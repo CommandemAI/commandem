@@ -53,6 +53,7 @@ import (
 
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/sources/beacon"
+	"github.com/Scarcrux/polaris/internal/sources/gh"
 	"github.com/Scarcrux/polaris/internal/sources/git"
 )
 
@@ -118,7 +119,7 @@ func printRootHelp() {
 Usage: polaris [--version] <command> [options]
 
 Commands:
-  status    Cross-project status (sources: beacon + git).
+  status    Cross-project status (sources: beacon + git + gh).
   open      Open a project in claude (default), VS Code, or Terminal.
   ack       Mute a project from the attention bucket until its state changes.
   snooze    Defer a project from the attention bucket for a duration.
@@ -163,7 +164,7 @@ func cmdStatus(args []string) int {
 
 	if len(projects) == 0 {
 		if *jsonOut {
-			out, err := wrapSourcesJSON(beaconRaw, nil)
+			out, err := wrapSourcesJSON(beaconRaw, nil, nil)
 			if err == nil {
 				fmt.Println(string(out))
 			}
@@ -179,24 +180,39 @@ func cmdStatus(args []string) int {
 	}
 
 	// Fan out augmentation sources in parallel.
-	var gitData map[string]project.GitStatus
+	var (
+		gitData map[string]project.GitStatus
+		ghData  map[string]project.GHStatus
+	)
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
 		gitData = git.Fetch(gctx, workingDirs)
 		return nil
 	})
+	if gh.Available() {
+		g.Go(func() error {
+			me := gh.CurrentUser(gctx)
+			ghData = gh.Fetch(gctx, workingDirs, me)
+			return nil
+		})
+	}
 	_ = g.Wait()
 
-	// Merge git data into projects by working_dir.
+	// Merge augmentation data into projects by working_dir.
 	for i := range projects {
-		if gs, ok := gitData[projects[i].WorkingDir]; ok {
+		wd := projects[i].WorkingDir
+		if gs, ok := gitData[wd]; ok {
 			gs := gs
 			projects[i].Git = &gs
+		}
+		if hs, ok := ghData[wd]; ok {
+			hs := hs
+			projects[i].GH = &hs
 		}
 	}
 
 	if *jsonOut {
-		out, err := wrapSourcesJSON(beaconRaw, gitData)
+		out, err := wrapSourcesJSON(beaconRaw, gitData, ghData)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 			return 1
@@ -218,7 +234,7 @@ func cmdStatus(args []string) int {
 	if len(attention) > 0 {
 		for _, p := range attention {
 			fmt.Printf("  %-28s  %s%s\n",
-				p.Name, projectStateSummary(p), gitTag(p))
+				p.Name, projectStateSummary(p), gitTag(p)+ghTag(p))
 			fmt.Printf("  %-28s  → %s\n", "", suggestedAction(p))
 		}
 	} else {
@@ -230,7 +246,7 @@ func cmdStatus(args []string) int {
 	if len(active) > 0 {
 		for _, p := range active {
 			fmt.Printf("  %-28s  %s%s\n",
-				p.Name, projectStateSummary(p), gitTag(p))
+				p.Name, projectStateSummary(p), gitTag(p)+ghTag(p))
 		}
 	} else {
 		fmt.Println("  (none)")
@@ -260,14 +276,21 @@ func cmdStatus(args []string) int {
 
 // wrapSourcesJSON produces the polaris status --json envelope. Beacon
 // data is passed through as raw bytes to preserve unknown fields beacon
-// may add. Git data is serialized as a map[working_dir]GitStatus.
-func wrapSourcesJSON(beaconRaw []byte, gitData map[string]project.GitStatus) ([]byte, error) {
+// may add. Git and gh data are serialized as map[working_dir]<source>.
+func wrapSourcesJSON(
+	beaconRaw []byte,
+	gitData map[string]project.GitStatus,
+	ghData map[string]project.GHStatus,
+) ([]byte, error) {
 	sources := map[string]any{}
 	if beaconRaw != nil {
 		sources["beacon"] = json.RawMessage(beaconRaw)
 	}
-	if gitData != nil && len(gitData) > 0 {
+	if len(gitData) > 0 {
 		sources["git"] = gitData
+	}
+	if len(ghData) > 0 {
+		sources["gh"] = ghData
 	}
 	return json.MarshalIndent(map[string]any{"sources": sources}, "", "  ")
 }
@@ -292,6 +315,32 @@ func gitTag(p project.Project) string {
 		parts = append(parts, "dirty")
 	}
 	return "  [" + strings.Join(parts, " ") + "]"
+}
+
+// ghTag returns a compact " [PR: 1 mine, 2 review]" suffix when the
+// project has noteworthy GitHub state, otherwise empty. ReviewRequested
+// is highlighted first because it's the strongest "act now" signal.
+func ghTag(p project.Project) string {
+	if p.GH == nil {
+		return ""
+	}
+	if p.GH.AwaitingMyReview == 0 && p.GH.MyOpenPRs == 0 && p.GH.OpenPRs == 0 {
+		return ""
+	}
+	var parts []string
+	if p.GH.AwaitingMyReview > 0 {
+		parts = append(parts, fmt.Sprintf("%d review", p.GH.AwaitingMyReview))
+	}
+	if p.GH.MyOpenPRs > 0 {
+		parts = append(parts, fmt.Sprintf("%d mine", p.GH.MyOpenPRs))
+	}
+	if p.GH.OpenPRs > 0 && (p.GH.AwaitingMyReview == 0 && p.GH.MyOpenPRs == 0) {
+		parts = append(parts, fmt.Sprintf("%d open", p.GH.OpenPRs))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "  [PR: " + strings.Join(parts, ", ") + "]"
 }
 
 func bucket(projects []project.Project, state *State, now time.Time) (
@@ -321,6 +370,12 @@ func bucket(projects []project.Project, state *State, now time.Time) (
 
 func attentionBucket(p project.Project) string {
 	if p.Error != "" {
+		return "attention"
+	}
+	// gh signal: reviews requested of the user are immediately actionable.
+	// Checked before periodic/long-run state so a quiet beacon project
+	// with a pending review still surfaces.
+	if p.GH != nil && p.GH.AwaitingMyReview > 0 {
 		return "attention"
 	}
 	if p.IsPeriodic {
@@ -375,6 +430,14 @@ func projectStateSummary(p project.Project) string {
 }
 
 func suggestedAction(p project.Project) string {
+	if p.GH != nil && p.GH.AwaitingMyReview > 0 {
+		noun := "PRs"
+		if p.GH.AwaitingMyReview == 1 {
+			noun = "PR"
+		}
+		return fmt.Sprintf("review %d %s requesting your review in %s",
+			p.GH.AwaitingMyReview, noun, p.Name)
+	}
 	if p.Error != "" {
 		return fmt.Sprintf("debug the error in %s", p.Name)
 	}
@@ -643,6 +706,13 @@ func attentionHash(p project.Project) string {
 		if p.RunningPID != nil {
 			fmt.Fprintf(h, "running_pid=%d\n", *p.RunningPID)
 		}
+	}
+	// gh state is folded in so an ack invalidates when review-request
+	// counts change. MyOpenPRs is excluded — pushing a new PR shouldn't
+	// re-surface an acked beacon-completion item.
+	if p.GH != nil {
+		fmt.Fprint(h, "gh\n")
+		fmt.Fprintf(h, "awaiting_review=%d\n", p.GH.AwaitingMyReview)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
