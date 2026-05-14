@@ -133,12 +133,48 @@ The current single-source code in `cmdStatus` shows the contract: each source re
 
 ## Code style
 
-- `gofmt -w` runs on every commit (will be a pre-commit hook once the Python `.pre-commit-config.yaml` is swapped for a Go-aware one). Until then, run `gofmt -w cmd/polaris/main.go && go vet ./...` before committing.
-- Conventional commits: `feat(scope):`, `fix(scope):`, `chore(scope):`, `docs(scope):`
-- Split large changes into per-module commits, not mega-commits
-- Go 1.24+, stdlib first (`flag`, `encoding/json`, `os/exec`, `errgroup` from `x/sync` when fan-out lands), add a dep only when stdlib genuinely doesn't fit. Cobra is the obvious candidate once the subcommand count outgrows `flag`'s ergonomics.
-- Errors flow up via `return ..., fmt.Errorf("context: %w", err)`; the CLI translates them to friendly stderr + exit code at the boundary
-- No em-dashes in user-facing strings; periods or "(detail)" instead
+- Go 1.24+, stdlib first (`flag`, `encoding/json`, `os/exec`, `errgroup` from `x/sync` when fan-out lands). Add a dep only when stdlib genuinely doesn't fit; cobra is the obvious candidate once subcommand count outgrows `flag`'s ergonomics.
+- Errors flow up via `return ..., fmt.Errorf("context: %w", err)`; the CLI translates them to friendly stderr + exit code at the boundary.
+- No em-dashes in user-facing strings; periods or "(detail)" instead.
+- `gofmt -w` and `go vet ./...` run automatically via the pre-commit hook (see "Commit conventions" below). If you skip the hook, run them manually before committing.
+
+## Commit conventions
+
+Polaris and beacon both follow [Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/) on a trunk-based workflow. Conventions are deliberately shared across the two repos so commit history reads consistently.
+
+**Format:** `<type>(<scope>): <subject>`. Subject in imperative mood, ≤ 72 chars.
+
+**Types:** `feat`, `fix`, `refactor`, `chore`, `docs`, `test`, `style`. Append `!` for breaking changes (`refactor!: rename foo to bar`) and include a `BREAKING CHANGE:` footer paragraph.
+
+**Scopes** (shared vocabulary across polaris and beacon):
+
+| scope    | use for |
+|----------|---------|
+| `cli`    | subcommand surface, flag handling, dispatch logic |
+| `lang`   | language migration, toolchain, interpreter version |
+| `admin`  | admin checks, ops scripts |
+| `ui`     | visual presentation (output formatting, glyphs, color) |
+| `ux`     | interaction flow, command surface ergonomics |
+| `install`| install path, distribution, packaging |
+| `claude` | Claude Code integration, CLAUDE.md, claude session handling |
+
+Omit the scope for cross-cutting commits (`docs: add ROADMAP.md`, `chore: bump version`).
+
+**Body:** wrap paragraphs at ~72 chars. Explain *why*, not *what* — the diff shows what.
+
+**Footers:** `BREAKING CHANGE: <description>`, `Refs: <link>`. Do **not** add `Co-Authored-By: Claude...` trailers — polaris and beacon are single-author projects; AI-assistance is implicit in the workflow and doesn't go in the Git author field.
+
+**Trunk-based workflow:**
+
+- All work commits direct to `master`. Feature branches only for genuinely speculative spikes that may not land.
+- No force-push to `master`. History is append-only once pushed.
+- No `--no-verify` to skip pre-commit hooks. If a hook fails, fix the issue and create a new commit.
+- Small, atomic commits per module/feature beat mega-commits — split when in doubt.
+
+**Pre-commit enforcement:** run `pre-commit install` once after cloning. Hooks per repo (defined in `.pre-commit-config.yaml`):
+
+- polaris: `gofmt` + `go vet`
+- beacon: `ruff --fix` + `ruff-format`
 
 ## Scope boundary
 
