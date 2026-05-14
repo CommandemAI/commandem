@@ -40,7 +40,13 @@ These probably want a small design discussion before code.
 
 ## Later (real product work)
 
-10. **Native macOS menubar shell.** Always-there ambient surface that consumes `polaris stream`. Starts as a thin client (Python `rumps` reusing beacon's pattern, or `getlantern/systray` in Go, or Swift) — render polaris's NDJSON, dispatch verbs by shelling back to the CLI. The bridge from "CLI command center" to the "replaces N VS Code windows" end state.
+10. **Native macOS menubar shell (Swift).** ~~Scaffolded.~~ `menubar/` is a SwiftPM package (macOS 13+) that builds `Polaris.app` with `LSUIElement=true` (no Dock icon). Currently a star icon + placeholder menu; stream consumption + per-project dispatch land next. Always-there ambient surface that consumes `polaris stream`. The bridge from "CLI command center" to the "replaces N VS Code windows" end state.
+
+   Sub-tasks (next iterations):
+   - **10a.** Spawn `polaris stream` as a subprocess; parse NDJSON line-by-line.
+   - **10b.** Render attention/active project lists in the menu, badge count on the icon.
+   - **10c.** Per-project dispatch (Open / Ack / Snooze) via shelling back to `polaris <verb>`.
+   - **10d.** Native macOS notification when a project enters attention.
 
 11. **Absorb beacon into polaris.** Beacon's actual job description (periodic project checks, long-running job monitoring, attention alerts) fits inside polaris's "command center for coding work." The current separation is historical (beacon shipped first), not architectural. Once polaris has phases 2-9 done — meaningfully bigger than beacon — port beacon's check runner + history + project TOMLs into polaris (Go); replace or keep-thin-wrapper the menubar. Goal: single binary, single install, no JSON subprocess seam. Until this lands, the two-language constellation in [[feedback-polaris-go-beacon-python]] is transitional, not permanent.
 
