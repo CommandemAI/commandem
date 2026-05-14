@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.venv/
+*.log
+
+.DS_Store
+
+# Claude Code per-machine settings stay local
+.claude/settings.local.json
+.claude/projects/
+.claude/scheduled_tasks.lock
+.claude/worktrees/
