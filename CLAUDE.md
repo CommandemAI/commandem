@@ -47,13 +47,20 @@ polaris log --follow <pat>    # live tail (Ctrl-C to exit)
 ```
 polaris/
 ├── go.mod
-└── cmd/polaris/main.go - flag-based subcommand dispatch + status + open
-                          (status source: beacon via os/exec; attention
-                           bucketing + suggested-action + open dispatch all
-                           inline in one file)
+├── cmd/polaris/main.go              - subcommand dispatch + bucketing
+│                                      + dispatch verbs + state (ack/snooze)
+└── internal/
+    ├── project/project.go           - shared Project + CheckResult +
+    │                                   GitStatus types (merged view)
+    └── sources/
+        ├── beacon/beacon.go         - `beacon status --json` adapter +
+        │                              project-registry lookup
+        └── git/git.go               - per-project git state (branch,
+                                       dirty, ahead/behind) via parallel
+                                       `git status --porcelain=v2`
 ```
 
-Still intentionally small. Internal packages (`internal/sources/`, `internal/actions/`, `internal/store/`) land only when they hold a real second implementation — YAGNI.
+Sources extracted into `internal/sources/<name>/` when the second source (git) landed. Dispatch actions (open, log) stay inline in `cmd/polaris/main.go` until a second non-trivial dispatch verb forces extraction into `internal/actions/`. State (ack/snooze) stays inline until it grows past two maps.
 
 ## How `polaris status` works
 

@@ -28,11 +28,11 @@ Ordered by what gives polaris the biggest jump in usefulness per hour of work.
 
 These probably want a small design discussion before code.
 
-5. **Second status source — `git status` per project.** Triggers the `internal/sources/` extraction documented in CLAUDE.md ("Migration trigger: when a second status source is added..."). Open questions: where does polaris get the list of git repos to check? Reuse `beacon projects --json` working dirs, or have polaris's own `~/.config/polaris/projects/` registry? Recommend the former until a project not in beacon needs tracking.
+5. ~~**Second status source — `git status` per project.**~~ — **SHIPPED.** Extracted sources into `internal/sources/beacon/` + `internal/sources/git/`, plus shared types in `internal/project/`. Git source returns map[working_dir]GitStatus from a parallel goroutine pool. Working_dir list still comes from beacon (registry-of-record decision unchanged).
 
-6. **Third status source — `gh pr list` for open PRs per project.** Same lookup-source question as (5); resolves the same way.
+6. **Third status source — `gh pr list` for open PRs per project.** Same lookup-source question as (5); resolves the same way. Implementation: `internal/sources/gh/gh.go` calling `gh pr list --json ...` per repo; concurrent fan-out parallel to the git source.
 
-7. **Parallel source fan-out + caching.** Once 2+ sources land, fan out via goroutines + `golang.org/x/sync/errgroup`. Add an mtime-invalidated cache for `beacon projects --json` and a short-TTL cache for source results. Sub-second `polaris status` target enforced here.
+7. ~~**Parallel source fan-out + caching.**~~ — **PARALLEL FAN-OUT SHIPPED** via `golang.org/x/sync/errgroup` in `cmd/polaris/main.go` cmdStatus. Caching (mtime-invalidated for `beacon projects --json`, short-TTL for source results) still pending; defer until phase 6+ shows actual repeat-fetch cost.
 
 8. **Attention rules become more interesting once 3 sources land.** Currently `suggestedAction` is one short string per project. With git + gh state in the mix, a project might be "running + dirty + open PR" — what's the right *single* suggested action? Likely worth pulling the heuristic out of `main.go` into a small rules package at that point.
 

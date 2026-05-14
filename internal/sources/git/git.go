@@ -1,0 +1,108 @@
+// Package git contributes per-project git state (branch, dirty,
+// ahead/behind) to polaris's project view. Operates as an
+// augmentation source: caller provides the working_dir list (sourced
+// from beacon today); git source returns a map keyed by working_dir.
+package git
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Scarcrux/polaris/internal/project"
+)
+
+// Fetch inspects each working_dir; for those that are git repos, runs
+// `git status --porcelain=v2 --branch` and returns the parsed state.
+// Each directory is inspected in its own goroutine so total wall time
+// is roughly the slowest single repo.
+//
+// Non-git directories are silently skipped (no entry in the result
+// map). Per-repo errors are logged to stderr and skipped, not
+// returned, so a single broken repo doesn't kill the whole fan-out.
+func Fetch(ctx context.Context, workingDirs []string) map[string]project.GitStatus {
+	results := make(map[string]project.GitStatus, len(workingDirs))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+
+	for _, dir := range workingDirs {
+		if !isGitRepo(dir) {
+			continue
+		}
+		wg.Add(1)
+		go func(d string) {
+			defer wg.Done()
+			gs, err := inspect(ctx, d)
+			if err != nil {
+				fmt.Fprintf(os.Stderr,
+					"polaris: git source: %s: %v\n", d, err)
+				return
+			}
+			mu.Lock()
+			results[d] = gs
+			mu.Unlock()
+		}(dir)
+	}
+	wg.Wait()
+	return results
+}
+
+func isGitRepo(dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, ".git"))
+	if err != nil {
+		return false
+	}
+	// `.git` can be a dir (normal repo) or a file (worktree); both count.
+	return info.Mode().IsRegular() || info.IsDir()
+}
+
+// inspect runs `git status --porcelain=v2 --branch` in dir and parses
+// the headers + change lines into a GitStatus.
+func inspect(ctx context.Context, dir string) (project.GitStatus, error) {
+	cmd := exec.CommandContext(ctx, "git",
+		"-C", dir, "status", "--porcelain=v2", "--branch")
+	out, err := cmd.Output()
+	if err != nil {
+		return project.GitStatus{}, fmt.Errorf("git status: %w", err)
+	}
+
+	gs := project.GitStatus{FetchedAt: time.Now()}
+	scanner := bufio.NewScanner(strings.NewReader(string(out)))
+	for scanner.Scan() {
+		line := scanner.Text()
+		switch {
+		case strings.HasPrefix(line, "# branch.head "):
+			gs.Branch = strings.TrimPrefix(line, "# branch.head ")
+		case strings.HasPrefix(line, "# branch.ab "):
+			// Format: "# branch.ab +A -B"
+			parts := strings.Fields(strings.TrimPrefix(line, "# branch.ab "))
+			if len(parts) == 2 {
+				gs.Ahead = parseAB(parts[0])
+				gs.Behind = parseAB(parts[1])
+			}
+		case strings.HasPrefix(line, "#"):
+			// Other headers (branch.oid, branch.upstream) — ignored for now.
+		default:
+			// Any non-header line means there's uncommitted state of
+			// some kind (modified, staged, untracked, etc.).
+			gs.Dirty = true
+		}
+	}
+	return gs, nil
+}
+
+func parseAB(s string) int {
+	// Strip the leading sign (`+` or `-`) and parse the magnitude.
+	if len(s) < 2 {
+		return 0
+	}
+	n, _ := strconv.Atoi(s[1:])
+	return n
+}

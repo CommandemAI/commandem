@@ -2,10 +2,12 @@
 //
 // Subcommands so far:
 //
-//	polaris status [--json]    Cross-project status, currently sourced from
-//	                           beacon (`beacon status --json`). Future sources
-//	                           (git, gh, claude session state) will fold in
-//	                           additively without changing the surface.
+//	polaris status [--json]    Cross-project status. Sources: beacon
+//	                           (project registry + attention state) + git
+//	                           (per-project branch, ahead/behind, dirty).
+//	                           Future sources (gh, claude session state)
+//	                           fold in additively. Sources fan out in
+//	                           parallel via errgroup.
 //
 //	polaris open <pattern>     First dispatch verb. Resolves <pattern> against
 //	                           beacon's project list and opens the project in
@@ -24,14 +26,15 @@
 //	                           project. --lines N (default 50), --follow for
 //	                           live tail.
 //
-// Sources and dispatch actions are intentionally pluggable but not
-// over-abstracted yet. The status-source registry lands when there is a
-// second source to register; the action registry lands when polaris ships
-// a second non-trivial dispatch verb beyond `open`. State (ack/snooze)
-// lives inline until it grows beyond two maps.
+// Sources live in internal/sources/<name>/ and contribute their own
+// data into project.Project. Dispatch actions stay inline here until
+// a second non-trivial verb beyond open/log forces extraction into
+// internal/actions/. State (ack/snooze) stays inline until it grows
+// past two maps.
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -45,37 +48,20 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"golang.org/x/sync/errgroup"
+
+	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/polaris/internal/sources/beacon"
+	"github.com/Scarcrux/polaris/internal/sources/git"
 )
 
 const version = "0.1.0"
 
-// Project is the polaris-typed view of a beacon project row. Optional
-// fields use pointer types so "not present" is distinct from zero/false.
-// Unknown fields beacon may add are dropped here but preserved verbatim
-// in the --json passthrough path (which never unmarshals).
-type Project struct {
-	Name           string        `json:"name"`
-	WorkingDir     string        `json:"working_dir"`
-	IsPeriodic     bool          `json:"is_periodic"`
-	CheckOK        *bool         `json:"check_ok"`
-	CheckResults   []CheckResult `json:"check_results"`
-	Error          string        `json:"error"`
-	RunningPID     *int          `json:"running_pid"`
-	RunningElapsed string        `json:"running_elapsed"`
-	ProgressDone   *int          `json:"progress_done"`
-	ProgressTotal  *int          `json:"progress_total"`
-	LastCompletion string        `json:"last_completion"`
-}
-
-type CheckResult struct {
-	Name string `json:"name"`
-	OK   bool   `json:"ok"`
-}
-
 // State is persisted in ~/Library/Application Support/polaris/state.json.
-// Acked entries suppress a project from the attention bucket as long as
-// its attention-relevant state is unchanged (hash match). Snoozed entries
-// suppress until a timestamp passes.
+// Acked entries suppress a project from the attention bucket as long
+// as its attention-relevant state is unchanged (hash match). Snoozed
+// entries suppress until a timestamp passes.
 type State struct {
 	SchemaVersion int                    `json:"schema_version"`
 	Acked         map[string]AckEntry    `json:"acked"`
@@ -132,7 +118,7 @@ func printRootHelp() {
 Usage: polaris [--version] <command> [options]
 
 Commands:
-  status    Cross-project status (currently sourced from beacon).
+  status    Cross-project status (sources: beacon + git).
   open      Open a project in claude (default), VS Code, or Terminal.
   ack       Mute a project from the attention bucket until its state changes.
   snooze    Defer a project from the attention bucket for a duration.
@@ -145,50 +131,77 @@ Run "polaris <command> -h" for command-specific usage.
 // ----- status -------------------------------------------------------
 
 func cmdStatus(args []string) int {
-	fs := flag.NewFlagSet("status", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: polaris status [--json]")
-		fs.PrintDefaults()
+	flagSet := flag.NewFlagSet("status", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris status [--json]")
+		flagSet.PrintDefaults()
 	}
-	jsonOut := fs.Bool("json", false, "Emit machine-readable JSON instead of a human summary.")
-	if err := fs.Parse(args); err != nil {
+	jsonOut := flagSet.Bool("json", false, "Emit machine-readable JSON instead of a human summary.")
+	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
 	}
 
-	if _, err := exec.LookPath("beacon"); err != nil {
+	if !beacon.Available() {
 		fmt.Fprintln(os.Stderr,
 			"polaris: `beacon` is not on PATH - status currently depends on it.\n"+
 				"Install with: pipx install --editable ~/Documents/Shared/beacon")
 		return 1
 	}
 
-	raw, err := runBeacon("status", "--json")
+	ctx := context.Background()
+
+	// Beacon is the registry: fetch project list first, then fan out
+	// to augmentation sources in parallel against beacon's working_dir set.
+	projects, beaconRaw, err := beacon.Fetch(ctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
 
+	if len(projects) == 0 {
+		if *jsonOut {
+			out, err := wrapSourcesJSON(beaconRaw, nil)
+			if err == nil {
+				fmt.Println(string(out))
+			}
+			return 0
+		}
+		fmt.Println("No projects tracked by beacon yet.")
+		return 0
+	}
+
+	workingDirs := make([]string, 0, len(projects))
+	for _, p := range projects {
+		workingDirs = append(workingDirs, p.WorkingDir)
+	}
+
+	// Fan out augmentation sources in parallel.
+	var gitData map[string]project.GitStatus
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		gitData = git.Fetch(gctx, workingDirs)
+		return nil
+	})
+	_ = g.Wait()
+
+	// Merge git data into projects by working_dir.
+	for i := range projects {
+		if gs, ok := gitData[projects[i].WorkingDir]; ok {
+			gs := gs
+			projects[i].Git = &gs
+		}
+	}
+
 	if *jsonOut {
-		out, err := wrapBeaconJSON(raw)
+		out, err := wrapSourcesJSON(beaconRaw, gitData)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 			return 1
 		}
 		fmt.Println(string(out))
-		return 0
-	}
-
-	var projects []Project
-	if err := json.Unmarshal(raw, &projects); err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: beacon emitted unparseable JSON: %v\n", err)
-		return 1
-	}
-
-	if len(projects) == 0 {
-		fmt.Println("No projects tracked by beacon yet.")
 		return 0
 	}
 
@@ -204,7 +217,8 @@ func cmdStatus(args []string) int {
 	fmt.Printf("Needs attention (%d):\n", len(attention))
 	if len(attention) > 0 {
 		for _, p := range attention {
-			fmt.Printf("  %-28s  %s\n", p.Name, projectStateSummary(p))
+			fmt.Printf("  %-28s  %s%s\n",
+				p.Name, projectStateSummary(p), gitTag(p))
 			fmt.Printf("  %-28s  → %s\n", "", suggestedAction(p))
 		}
 	} else {
@@ -215,7 +229,8 @@ func cmdStatus(args []string) int {
 	fmt.Printf("Active (%d):\n", len(active))
 	if len(active) > 0 {
 		for _, p := range active {
-			fmt.Printf("  %-28s  %s\n", p.Name, projectStateSummary(p))
+			fmt.Printf("  %-28s  %s%s\n",
+				p.Name, projectStateSummary(p), gitTag(p))
 		}
 	} else {
 		fmt.Println("  (none)")
@@ -243,30 +258,44 @@ func cmdStatus(args []string) int {
 	return 0
 }
 
-func runBeacon(args ...string) ([]byte, error) {
-	cmd := exec.Command("beacon", args...)
-	out, err := cmd.Output()
-	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			return nil, fmt.Errorf("`beacon %s` failed (exit %d): %s",
-				strings.Join(args, " "), exitErr.ExitCode(),
-				strings.TrimSpace(string(exitErr.Stderr)))
-		}
-		return nil, fmt.Errorf("`beacon %s` failed: %v", strings.Join(args, " "), err)
+// wrapSourcesJSON produces the polaris status --json envelope. Beacon
+// data is passed through as raw bytes to preserve unknown fields beacon
+// may add. Git data is serialized as a map[working_dir]GitStatus.
+func wrapSourcesJSON(beaconRaw []byte, gitData map[string]project.GitStatus) ([]byte, error) {
+	sources := map[string]any{}
+	if beaconRaw != nil {
+		sources["beacon"] = json.RawMessage(beaconRaw)
 	}
-	return out, nil
+	if gitData != nil && len(gitData) > 0 {
+		sources["git"] = gitData
+	}
+	return json.MarshalIndent(map[string]any{"sources": sources}, "", "  ")
 }
 
-func wrapBeaconJSON(beaconOut []byte) ([]byte, error) {
-	wrapper := map[string]map[string]json.RawMessage{
-		"sources": {"beacon": json.RawMessage(beaconOut)},
+// gitTag returns a compact " [main +2 -1 dirty]" suffix if the
+// project has noteworthy git state, otherwise an empty string.
+func gitTag(p project.Project) string {
+	if p.Git == nil {
+		return ""
 	}
-	return json.MarshalIndent(wrapper, "", "  ")
+	if !p.Git.Dirty && p.Git.Ahead == 0 && p.Git.Behind == 0 {
+		return ""
+	}
+	parts := []string{p.Git.Branch}
+	if p.Git.Ahead > 0 {
+		parts = append(parts, fmt.Sprintf("+%d", p.Git.Ahead))
+	}
+	if p.Git.Behind > 0 {
+		parts = append(parts, fmt.Sprintf("-%d", p.Git.Behind))
+	}
+	if p.Git.Dirty {
+		parts = append(parts, "dirty")
+	}
+	return "  [" + strings.Join(parts, " ") + "]"
 }
 
-func bucket(projects []Project, state *State, now time.Time) (
-	attention, active, quiet []Project, mutedAcked, mutedSnoozed int,
+func bucket(projects []project.Project, state *State, now time.Time) (
+	attention, active, quiet []project.Project, mutedAcked, mutedSnoozed int,
 ) {
 	for _, p := range projects {
 		if muted, reason := isMuted(p, state, now); muted {
@@ -290,7 +319,7 @@ func bucket(projects []Project, state *State, now time.Time) (
 	return
 }
 
-func attentionBucket(p Project) string {
+func attentionBucket(p project.Project) string {
 	if p.Error != "" {
 		return "attention"
 	}
@@ -309,7 +338,7 @@ func attentionBucket(p Project) string {
 	return "quiet"
 }
 
-func projectStateSummary(p Project) string {
+func projectStateSummary(p project.Project) string {
 	if p.IsPeriodic {
 		if p.CheckOK == nil {
 			return "(no check yet)"
@@ -345,7 +374,7 @@ func projectStateSummary(p Project) string {
 	return "idle"
 }
 
-func suggestedAction(p Project) string {
+func suggestedAction(p project.Project) string {
 	if p.Error != "" {
 		return fmt.Sprintf("debug the error in %s", p.Name)
 	}
@@ -367,26 +396,21 @@ func suggestedAction(p Project) string {
 // ----- open ---------------------------------------------------------
 
 func cmdOpen(args []string) int {
-	fs := flag.NewFlagSet("open", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(),
+	flagSet := flag.NewFlagSet("open", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(),
 			"Usage: polaris open <pattern> [--claude | --code | --terminal]")
-		fmt.Fprintln(fs.Output(),
-			"  <pattern> resolves as: exact match, then unique prefix (case-insensitive),")
-		fmt.Fprintln(fs.Output(),
-			"  then unique substring (case-insensitive). Ambiguity errors with candidates.")
-		fs.PrintDefaults()
+		flagSet.PrintDefaults()
 	}
-	useClaude := fs.Bool("claude", false, "Open a claude session in the project working_dir (default).")
-	useCode := fs.Bool("code", false, "Open the project in VS Code.")
-	useTerminal := fs.Bool("terminal", false, "Open a Terminal window in the project working_dir.")
-	if err := fs.Parse(args); err != nil {
+	useClaude := flagSet.Bool("claude", false, "Open a claude session in the project working_dir (default).")
+	useCode := flagSet.Bool("code", false, "Open the project in VS Code.")
+	useTerminal := flagSet.Bool("terminal", false, "Open a Terminal window in the project working_dir.")
+	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
 	}
-
 	count := 0
 	for _, b := range []bool{*useClaude, *useCode, *useTerminal} {
 		if b {
@@ -397,8 +421,7 @@ func cmdOpen(args []string) int {
 		fmt.Fprintln(os.Stderr, "polaris: --claude, --code, --terminal are mutually exclusive.")
 		return 2
 	}
-
-	positional := fs.Args()
+	positional := flagSet.Args()
 	if len(positional) < 1 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris open` requires a project pattern.")
 		return 2
@@ -409,28 +432,9 @@ func cmdOpen(args []string) int {
 	}
 	pattern := positional[0]
 
-	if _, err := exec.LookPath("beacon"); err != nil {
-		fmt.Fprintln(os.Stderr,
-			"polaris: `beacon` is not on PATH. `polaris open` currently looks up projects via beacon.\n"+
-				"Install with: pipx install --editable ~/Documents/Shared/beacon")
-		return 1
-	}
-
-	raw, err := runBeacon("projects", "--json")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
-		return 1
-	}
-
-	var projects []Project
-	if err := json.Unmarshal(raw, &projects); err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: beacon emitted unparseable JSON: %v\n", err)
-		return 1
-	}
-
-	match := matchProject(pattern, projects)
+	match, code := resolveProjectViaBeacon(pattern, "projects")
 	if match == nil {
-		return 1
+		return code
 	}
 
 	switch {
@@ -443,21 +447,18 @@ func cmdOpen(args []string) int {
 	}
 }
 
-func matchProject(pattern string, projects []Project) *Project {
+func matchProject(pattern string, projects []project.Project) *project.Project {
 	if len(projects) == 0 {
 		fmt.Fprintln(os.Stderr, "polaris: no projects known to beacon.")
 		return nil
 	}
-
 	for i := range projects {
 		if projects[i].Name == pattern {
 			return &projects[i]
 		}
 	}
-
 	patternLower := strings.ToLower(pattern)
-
-	var prefix []*Project
+	var prefix []*project.Project
 	for i := range projects {
 		if strings.HasPrefix(strings.ToLower(projects[i].Name), patternLower) {
 			prefix = append(prefix, &projects[i])
@@ -470,8 +471,7 @@ func matchProject(pattern string, projects []Project) *Project {
 		printAmbiguous(pattern, "prefix", prefix)
 		return nil
 	}
-
-	var substr []*Project
+	var substr []*project.Project
 	for i := range projects {
 		if strings.Contains(strings.ToLower(projects[i].Name), patternLower) {
 			substr = append(substr, &projects[i])
@@ -484,7 +484,6 @@ func matchProject(pattern string, projects []Project) *Project {
 		printAmbiguous(pattern, "substring", substr)
 		return nil
 	}
-
 	names := make([]string, 0, len(projects))
 	for _, p := range projects {
 		names = append(names, p.Name)
@@ -495,7 +494,7 @@ func matchProject(pattern string, projects []Project) *Project {
 	return nil
 }
 
-func printAmbiguous(pattern, kind string, matches []*Project) {
+func printAmbiguous(pattern, kind string, matches []*project.Project) {
 	fmt.Fprintf(os.Stderr,
 		"polaris: pattern '%s' matches multiple projects by %s:\n", pattern, kind)
 	for _, p := range matches {
@@ -623,10 +622,7 @@ func saveState(s *State) error {
 	return nil
 }
 
-// attentionHash captures the attention-relevant fields of a project so
-// that an ack auto-invalidates if any of them change. Sorted to be order-
-// independent against beacon's response shape.
-func attentionHash(p Project) string {
+func attentionHash(p project.Project) string {
 	h := sha256.New()
 	if p.IsPeriodic {
 		fmt.Fprint(h, "periodic\n")
@@ -651,9 +647,7 @@ func attentionHash(p Project) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// isMuted reports whether a project should be suppressed from buckets due
-// to an active ack (hash still matches) or snooze (until not yet passed).
-func isMuted(p Project, s *State, now time.Time) (muted bool, reason string) {
+func isMuted(p project.Project, s *State, now time.Time) (muted bool, reason string) {
 	if snz, ok := s.Snoozed[p.Name]; ok && now.Before(snz.Until) {
 		return true, "snoozed"
 	}
@@ -668,20 +662,22 @@ func isMuted(p Project, s *State, now time.Time) (muted bool, reason string) {
 // resolveProjectViaBeacon resolves a project pattern via beacon. Pass
 // "status" when you need attention-state fields for hashing, or
 // "projects" when only name/working_dir is needed.
-func resolveProjectViaBeacon(pattern, beaconSubcmd string) (*Project, int) {
-	if _, err := exec.LookPath("beacon"); err != nil {
+func resolveProjectViaBeacon(pattern, beaconSubcmd string) (*project.Project, int) {
+	if !beacon.Available() {
 		fmt.Fprintln(os.Stderr,
 			"polaris: `beacon` is not on PATH. polaris currently looks up projects via beacon.")
 		return nil, 1
 	}
-	raw, err := runBeacon(beaconSubcmd, "--json")
+	ctx := context.Background()
+	var projects []project.Project
+	var err error
+	if beaconSubcmd == "status" {
+		projects, _, err = beacon.Fetch(ctx)
+	} else {
+		projects, err = beacon.FetchProjects(ctx)
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
-		return nil, 1
-	}
-	var projects []Project
-	if err := json.Unmarshal(raw, &projects); err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: beacon emitted unparseable JSON: %v\n", err)
 		return nil, 1
 	}
 	match := matchProject(pattern, projects)
@@ -694,23 +690,23 @@ func resolveProjectViaBeacon(pattern, beaconSubcmd string) (*Project, int) {
 // ----- ack ----------------------------------------------------------
 
 func cmdAck(args []string) int {
-	fs := flag.NewFlagSet("ack", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: polaris ack <pattern> [--clear]")
-		fmt.Fprintln(fs.Output(),
+	flagSet := flag.NewFlagSet("ack", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris ack <pattern> [--clear]")
+		fmt.Fprintln(flagSet.Output(),
 			"  Marks the matched project as acked. It will not appear in the")
-		fmt.Fprintln(fs.Output(),
+		fmt.Fprintln(flagSet.Output(),
 			"  attention bucket until its underlying state changes.")
-		fs.PrintDefaults()
+		flagSet.PrintDefaults()
 	}
-	clear := fs.Bool("clear", false, "Remove existing ack instead of adding one.")
-	if err := fs.Parse(args); err != nil {
+	clear := flagSet.Bool("clear", false, "Remove existing ack instead of adding one.")
+	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
 	}
-	positional := fs.Args()
+	positional := flagSet.Args()
 	if len(positional) != 1 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris ack` requires a single project pattern.")
 		return 2
@@ -756,40 +752,28 @@ func cmdAck(args []string) int {
 // ----- snooze -------------------------------------------------------
 
 func cmdSnooze(args []string) int {
-	fs := flag.NewFlagSet("snooze", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(),
+	flagSet := flag.NewFlagSet("snooze", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(),
 			"Usage: polaris snooze <pattern> [--for <duration>] [--clear]")
-		fmt.Fprintln(fs.Output(),
+		fmt.Fprintln(flagSet.Output(),
 			"  Duration uses Go syntax: 1h, 30m, 24h, etc. Default 24h.")
-		fs.PrintDefaults()
+		flagSet.PrintDefaults()
 	}
-	forStr := fs.String("for", "24h", "Snooze duration (Go syntax: 1h, 30m, 24h).")
-	clear := fs.Bool("clear", false, "Remove existing snooze instead of adding one.")
-	if err := fs.Parse(args); err != nil {
+	forStr := flagSet.String("for", "24h", "Snooze duration (Go syntax: 1h, 30m, 24h).")
+	clear := flagSet.Bool("clear", false, "Remove existing snooze instead of adding one.")
+	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
 	}
-	positional := fs.Args()
+	positional := flagSet.Args()
 	if len(positional) != 1 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris snooze` requires a single project pattern.")
 		return 2
 	}
 	pattern := positional[0]
-
-	// Validate duration up front so a bad value isn't masked by a beacon
-	// lookup failure further down. Skipped for --clear, which doesn't use it.
-	var dur time.Duration
-	if !*clear {
-		var err error
-		dur, err = time.ParseDuration(*forStr)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "polaris: invalid duration '%s': %v\n", *forStr, err)
-			return 2
-		}
-	}
 
 	match, code := resolveProjectViaBeacon(pattern, "projects")
 	if match == nil {
@@ -814,6 +798,11 @@ func cmdSnooze(args []string) int {
 		fmt.Printf("polaris: cleared snooze for %s.\n", match.Name)
 		return 0
 	}
+	dur, err := time.ParseDuration(*forStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: invalid duration '%s': %v\n", *forStr, err)
+		return 2
+	}
 	until := time.Now().Add(dur).UTC()
 	state.Snoozed[match.Name] = SnoozeEntry{Until: until}
 	if err := saveState(state); err != nil {
@@ -828,27 +817,27 @@ func cmdSnooze(args []string) int {
 // ----- log ----------------------------------------------------------
 
 func cmdLog(args []string) int {
-	fs := flag.NewFlagSet("log", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(),
+	flagSet := flag.NewFlagSet("log", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(),
 			"Usage: polaris log <pattern> [--lines N] [--follow]")
-		fmt.Fprintln(fs.Output(),
+		fmt.Fprintln(flagSet.Output(),
 			"  Tails the most recent log file for the matched project.")
-		fmt.Fprintln(fs.Output(),
+		fmt.Fprintln(flagSet.Output(),
 			"  Log basename comes from beacon's last_completion; path is")
-		fmt.Fprintln(fs.Output(),
+		fmt.Fprintln(flagSet.Output(),
 			"  resolved by walking the project's working_dir.")
-		fs.PrintDefaults()
+		flagSet.PrintDefaults()
 	}
-	lines := fs.Int("lines", 50, "Number of trailing lines to show.")
-	follow := fs.Bool("follow", false, "Tail live (Ctrl-C to exit).")
-	if err := fs.Parse(args); err != nil {
+	lines := flagSet.Int("lines", 50, "Number of trailing lines to show.")
+	follow := flagSet.Bool("follow", false, "Tail live (Ctrl-C to exit).")
+	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
 	}
-	positional := fs.Args()
+	positional := flagSet.Args()
 	if len(positional) != 1 {
 		fmt.Fprintln(os.Stderr,
 			"polaris: `polaris log` requires a single project pattern.")
@@ -889,7 +878,6 @@ func cmdLog(args []string) int {
 	if err := cmd.Run(); err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
-			// Ctrl-C on tail -f returns non-zero; propagate the code.
 			return exitErr.ExitCode()
 		}
 		fmt.Fprintf(os.Stderr, "polaris: tail failed: %v\n", err)
@@ -898,21 +886,15 @@ func cmdLog(args []string) int {
 	return 0
 }
 
-// findLogFile locates a file by basename under workingDir, preferring
-// the direct path and falling back to a depth-bounded WalkDir. Hidden
-// dirs (.git, .venv, etc.) are skipped to keep the walk cheap. If
-// multiple files share the basename, the most-recently-modified is
-// returned.
 func findLogFile(workingDir, basename string) (string, error) {
 	direct := filepath.Join(workingDir, basename)
 	if _, err := os.Stat(direct); err == nil {
 		return direct, nil
 	}
-
 	var matches []string
 	walkErr := filepath.WalkDir(workingDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return nil // skip unreadable entries
+			return nil
 		}
 		if d.IsDir() {
 			name := d.Name()
