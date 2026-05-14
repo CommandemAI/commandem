@@ -94,9 +94,14 @@ final class PolarisStream {
             case "snapshot":
                 let snap = try JSONDecoder().decode(SnapshotPayload.self, from: data)
                 model.projects = snap.projects
-            case "attention_enter", "attention_leave":
-                // Snapshot reconciliation handles UI; deltas reserved for
-                // future native-notification triggers.
+            case "attention_enter":
+                if let payload = try? JSONDecoder().decode(ProjectPayload.self, from: data) {
+                    notifyAttention(project: payload.project)
+                }
+            case "attention_leave":
+                // Snapshot reconciliation handles UI for the leaving case;
+                // we don't fire a "no longer needs attention" notification
+                // because it would be noisy on ack/snooze actions.
                 break
             case "error":
                 if let payload = try? JSONDecoder().decode(ErrorPayload.self, from: data) {
@@ -137,4 +142,27 @@ private struct SnapshotPayload: Decodable {
 
 private struct ErrorPayload: Decodable {
     let message: String
+}
+
+private struct ProjectPayload: Decodable {
+    let project: String
+}
+
+/// Fire a native macOS notification when a project enters the attention
+/// bucket. Uses `osascript display notification` (the simplest path that
+/// works for an unsigned SwiftPM-built .app — UNUserNotificationCenter
+/// requires entitlements that we'd add when we ship a real signed app).
+private func notifyAttention(project: String) {
+    // Escape backslash + double-quote for safe AppleScript embedding.
+    let escaped = project
+        .replacingOccurrences(of: "\\", with: "\\\\")
+        .replacingOccurrences(of: "\"", with: "\\\"")
+    let script = "display notification \"\(escaped) needs attention\" with title \"polaris\""
+
+    let task = Process()
+    task.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+    task.arguments = ["-e", script]
+    task.standardOutput = FileHandle.nullDevice
+    task.standardError = FileHandle.nullDevice
+    try? task.run()
 }
