@@ -20,7 +20,7 @@ Ordered by what gives polaris the biggest jump in usefulness per hour of work.
 
 2. **`polaris ack` + `polaris snooze` + tiny state file** — first state persistence. Acked items drop out of attention until their underlying state changes (hash mismatch); snoozed items defer until a timestamp passes. State at `~/Library/Application Support/polaris/state.json`. Earns reactive-CLI behavior without yet needing a daemon.
 
-3. **`polaris log <project-pattern>`** — tails the most recent log file for a long-running project. Cheap follow-on using the same project-lookup path.
+3. ~~**`polaris log <project-pattern>`**~~ — **SHIPPED.** Tails the most recent log file. Path resolved by trying `<working_dir>/<last_completion>` first, then a depth-bounded WalkDir fallback.
 
 4. **Tag `v0.1.0` on polaris + push tag** — current code is shippable as a usable v0.1.0. Marks the first stable point for `go install github.com/Scarcrux/polaris/cmd/polaris@v0.1.0`.
 

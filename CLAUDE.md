@@ -37,6 +37,9 @@ polaris ack <pat> --clear     # remove existing ack
 polaris snooze <pattern>      # defer project from attention for 24h
 polaris snooze --for 1h <pat> # defer for a duration (Go syntax)
 polaris snooze <pat> --clear  # remove existing snooze
+polaris log <pattern>         # tail most recent log for a project
+polaris log --lines 200 <pat> # show more trailing lines (default 50)
+polaris log --follow <pat>    # live tail (Ctrl-C to exit)
 ```
 
 ## Project layout (current)
