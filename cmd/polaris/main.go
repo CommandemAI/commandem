@@ -59,7 +59,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/sources/git"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 // State is persisted in ~/Library/Application Support/polaris/state.json.
 // Acked entries suppress a project from the attention bucket as long
