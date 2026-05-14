@@ -36,7 +36,7 @@ These probably want a small design discussion before code.
 
 8. **Attention rules become more interesting once 3 sources land.** Currently `suggestedAction` is one short string per project. With git + gh state in the mix, a project might be "running + dirty + open PR" — what's the right *single* suggested action? Likely worth pulling the heuristic out of `main.go` into a small rules package at that point.
 
-9. **`polaris stream`** — long-lived process emitting NDJSON over stdout (`hello` + `snapshot` + `change`/`attention_enter`/`attention_leave`/`error` deltas). Foundation for any always-on consumer (menubar, watch loop, future Raycast plugin, etc.). Useful standalone for `polaris stream | jq` debugging too.
+9. ~~**`polaris stream`**~~ — **SHIPPED.** Long-lived process emitting NDJSON over stdout: `hello` + `snapshot` + `attention_enter`/`attention_leave` deltas per polling interval (default 3s, floor 250ms), plus `error` events for source-level failures. SIGINT/SIGTERM exit cleanly. Foundation for any always-on consumer (menubar, watch loop, future Raycast plugin). Useful standalone for `polaris stream | jq` debugging.
 
 ## Later (real product work)
 

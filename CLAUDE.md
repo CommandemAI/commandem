@@ -40,6 +40,8 @@ polaris snooze <pat> --clear  # remove existing snooze
 polaris log <pattern>         # tail most recent log for a project
 polaris log --lines 200 <pat> # show more trailing lines (default 50)
 polaris log --follow <pat>    # live tail (Ctrl-C to exit)
+polaris stream                # NDJSON stream of status + attention deltas
+polaris stream --interval 1s  # custom polling cadence (250ms floor)
 ```
 
 ## Project layout (current)
@@ -103,6 +105,24 @@ Pattern resolution is shared between `ack`, `snooze`, and `open` via `resolvePro
 Migration trigger: when state grows beyond ack+snooze (history, configuration, multiple registries, claude session tracking), extract into `internal/store/` with a small Store interface.
 
 **Stdlib `flag` quirk worth knowing:** flags must precede positional arguments — `polaris snooze --for 1h foo` works; `polaris snooze foo --for 1h` does not. This is a stdlib limitation cobra solves; the natural moment to migrate is when subcommand count grows past ~5-6.
+
+## How `polaris stream` works
+
+Long-lived NDJSON emitter on stdout. Foundation for any always-on consumer (menubar shell, watch loops, future Raycast plugin) — and useful standalone for `polaris stream | jq` debugging.
+
+Protocol (one JSON object per line, `\n`-delimited):
+
+1. `{"event":"hello","schema_version":1,"ts":"..."}` — emitted once at startup.
+2. `{"event":"snapshot","projects":[...],"ts":"..."}` — full project list with merged source state.
+3. `{"event":"attention_enter","project":"<name>","ts":"..."}` — a project just entered the attention bucket.
+4. `{"event":"attention_leave","project":"<name>","ts":"..."}` — a project just left the attention bucket (e.g., acked, snoozed, or state changed back to quiet/active).
+5. `{"event":"error","message":"...","ts":"..."}` — a source-level error occurred. Stream continues; the next tick retries.
+
+Polling interval: `--interval` flag, default 3s, floor 250ms (faster cadence overwhelms the source fan-out and gives no real responsiveness gain). State (ack/snooze) is re-read on every tick so changes from `polaris ack` in another shell take effect immediately.
+
+SIGINT / SIGTERM exit cleanly via `signal.NotifyContext`. The `fetchSnapshot` pipeline is shared with `cmdStatus` so the two surfaces stay in lockstep on what counts as attention.
+
+Migration trigger: when a second always-on consumer needs the stream (menubar + something else, or one of them needs richer events like per-source `change` deltas), extract the protocol/encoder into `internal/stream/` and version-bump `schema_version`. Until then, inline in `cmd/polaris/main.go`.
 
 ## Planned shape (not yet code)
 
