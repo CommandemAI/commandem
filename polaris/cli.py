@@ -95,13 +95,59 @@ def _cmd_status(json_out: bool = False) -> int:
         print("No projects tracked by beacon yet.")
         return 0
 
-    print(f"{'project':28s}  {'mode':14s}  state")
-    print("-" * 78)
+    grouped = {"attention": [], "active": [], "quiet": []}
     for r in rows:
-        mode = "periodic" if r["is_periodic"] else "long-running"
-        state = _project_state_summary(r)
-        print(f"{r['name']:28s}  {mode:14s}  {state}")
+        grouped[_attention_bucket(r)].append(r)
+
+    print(f"Needs attention ({len(grouped['attention'])}):")
+    if grouped["attention"]:
+        for r in grouped["attention"]:
+            state = _project_state_summary(r)
+            action = _suggested_action(r)
+            print(f"  {r['name']:28s}  {state}")
+            print(f"  {'':28s}  → {action}")
+    else:
+        print("  (none)")
+
+    print()
+    print(f"Active ({len(grouped['active'])}):")
+    if grouped["active"]:
+        for r in grouped["active"]:
+            state = _project_state_summary(r)
+            print(f"  {r['name']:28s}  {state}")
+    else:
+        print("  (none)")
+
+    if grouped["quiet"]:
+        names = ", ".join(r["name"] for r in grouped["quiet"])
+        print()
+        print(f"Quiet ({len(grouped['quiet'])}): {names}")
     return 0
+
+
+def _attention_bucket(r: dict) -> str:
+    """Categorize a project state into 'attention' / 'active' / 'quiet'.
+
+    attention: needs human action (failing checks, finished waiting for review,
+               error state).
+    active:    currently in motion, no action needed yet (running long-running
+               job).
+    quiet:     steady state, nothing to do (passing periodic checks, idle
+               long-running with no completion).
+    """
+    if r.get("error"):
+        return "attention"
+    if r["is_periodic"]:
+        ok = r.get("check_ok")
+        if ok is False:
+            return "attention"
+        return "quiet"
+    # long-running
+    if r.get("running_pid"):
+        return "active"
+    if r.get("last_completion"):
+        return "attention"
+    return "quiet"
 
 
 def _project_state_summary(r: dict) -> str:
@@ -114,7 +160,8 @@ def _project_state_summary(r: dict) -> str:
         if ok:
             return f"OK ({len(r.get('check_results', []))} checks)"
         fails = [c for c in r.get("check_results", []) if not c["ok"]]
-        return f"FAILING ({len(fails)} of {len(r.get('check_results', []))} checks)"
+        fail_names = ", ".join(c["name"] for c in fails)
+        return f"FAILING {len(fails)}/{len(r.get('check_results', []))}: {fail_names}"
     if r.get("error"):
         return f"ERROR: {r['error']}"
     if r.get("running_pid"):
@@ -125,8 +172,21 @@ def _project_state_summary(r: dict) -> str:
             tag += f"  elapsed={r['running_elapsed']}"
         return tag
     if r.get("last_completion"):
-        return f"finished ({r['last_completion']})"
+        return f"finished: {r['last_completion']}"
     return "idle"
+
+
+def _suggested_action(r: dict) -> str:
+    """Concrete next step to take. Kept opinionated and short — the goal is
+    'what's my next move?', not 'every option'."""
+    if r.get("error"):
+        return f"debug the error in {r['name']}"
+    if r["is_periodic"] and r.get("check_ok") is False:
+        fails = [c for c in r.get("check_results", []) if not c["ok"]]
+        return f"investigate {len(fails)} failing check(s) in {r['working_dir']}"
+    if r.get("last_completion") and not r.get("running_pid"):
+        return f"review results, then queue next run (working dir: {r['working_dir']})"
+    return "no action suggested"
 
 
 if __name__ == "__main__":
