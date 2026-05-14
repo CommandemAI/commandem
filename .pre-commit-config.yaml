@@ -3,4 +3,11 @@ repos:
     rev: v0.5.1
     hooks:
       - id: go-fmt
-      - id: go-vet
+  - repo: local
+    hooks:
+      - id: go-vet-all
+        name: go vet ./...
+        entry: bash -c 'go vet ./...'
+        language: system
+        pass_filenames: false
+        types: [go]
