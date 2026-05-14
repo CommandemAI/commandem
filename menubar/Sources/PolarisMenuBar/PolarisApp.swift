@@ -5,31 +5,83 @@ import SwiftUI
 // deliberately thin — it consumes the Go CLI's `polaris stream` NDJSON
 // output and shells back to `polaris` for dispatch verbs. All
 // state/source/dispatch logic lives in the Go core.
-//
-// Current scope (v0.1 of the shell): scaffolding only. A status item
-// + placeholder menu, no stream consumption yet. Next iteration wires
-// in `polaris stream`, renders attention/active project rows, and adds
-// per-row dispatch actions.
 @main
 struct PolarisApp: App {
+    @StateObject private var model = PolarisModel()
+    @State private var stream: PolarisStream?
+
     var body: some Scene {
-        MenuBarExtra("polaris", systemImage: "star.fill") {
-            MenuContent()
+        MenuBarExtra {
+            MenuContent(model: model)
+                .onAppear {
+                    if stream == nil {
+                        let s = PolarisStream(model: model)
+                        s.start()
+                        stream = s
+                    }
+                }
+        } label: {
+            Label(badgeText(model), systemImage: "star.fill")
         }
         .menuBarExtraStyle(.menu)
+    }
+
+    private func badgeText(_ m: PolarisModel) -> String {
+        let n = m.attentionProjects.count
+        return n == 0 ? "" : "\(n)"
     }
 }
 
 struct MenuContent: View {
+    @ObservedObject var model: PolarisModel
+
     var body: some View {
-        Text("polaris menubar (v0.1 scaffold)")
-            .font(.system(size: 12, weight: .medium))
+        if !model.streamConnected {
+            Text("polaris stream: not connected")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            if let err = model.lastError {
+                Text(err)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            Divider()
+        }
+
+        if model.attentionProjects.isEmpty {
+            Text("Needs attention: (none)")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+        } else {
+            Text("Needs attention (\(model.attentionProjects.count))")
+                .font(.system(size: 11, weight: .semibold))
+            ForEach(model.attentionProjects) { p in
+                projectRow(p)
+            }
+        }
 
         Divider()
 
-        Text("Stream wiring + attention list land in the next iteration.")
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
+        if model.activeProjects.isEmpty {
+            Text("Active: (none)")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+        } else {
+            Text("Active (\(model.activeProjects.count))")
+                .font(.system(size: 11, weight: .semibold))
+            ForEach(model.activeProjects) { p in
+                projectRow(p)
+            }
+        }
+
+        if !model.quietProjects.isEmpty {
+            Divider()
+            Menu("Quiet (\(model.quietProjects.count))") {
+                ForEach(model.quietProjects) { p in
+                    projectRow(p)
+                }
+            }
+        }
 
         Divider()
 
@@ -38,4 +90,67 @@ struct MenuContent: View {
         }
         .keyboardShortcut("q")
     }
+
+    @ViewBuilder
+    private func projectRow(_ p: PolarisProject) -> some View {
+        Menu {
+            Button("Open in claude") { dispatch { PolarisDispatch.open(polarisPath: $0, project: p.name) } }
+            Button("Open in VS Code") { dispatch { PolarisDispatch.openCode(polarisPath: $0, project: p.name) } }
+            Button("Open Terminal") { dispatch { PolarisDispatch.openTerminal(polarisPath: $0, project: p.name) } }
+            Divider()
+            Button("Ack") { dispatch { PolarisDispatch.ack(polarisPath: $0, project: p.name) } }
+            Button("Snooze 24h") { dispatch { PolarisDispatch.snooze(polarisPath: $0, project: p.name, duration: "24h") } }
+        } label: {
+            HStack {
+                Text(p.name)
+                    .font(.system(size: 12, weight: .medium))
+                Spacer()
+                Text(summary(of: p))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Wrap a dispatch call in a guard against missing polarisPath.
+    /// If polaris isn't located, the click silently no-ops; the UI
+    /// already surfaces the disconnected state in the header rows.
+    private func dispatch(_ action: (String) -> Void) {
+        guard let path = model.polarisPath else { return }
+        action(path)
+    }
+}
+
+/// One-line state summary mirroring the Go side's projectStateSummary +
+/// gitTag + ghTag tags. Kept short enough to read in a menubar row.
+func summary(of p: PolarisProject) -> String {
+    var parts: [String] = []
+    if let err = p.error, !err.isEmpty {
+        parts.append("ERROR: \(err)")
+    } else if p.isPeriodic == true {
+        if let ok = p.checkOK {
+            parts.append(ok ? "OK" : "FAILING")
+        } else {
+            parts.append("(no check)")
+        }
+    } else if let pid = p.runningPID {
+        parts.append("running pid=\(pid)")
+    } else if let last = p.lastCompletion, !last.isEmpty {
+        parts.append("finished")
+    } else {
+        parts.append("idle")
+    }
+    if let g = p.git, let branch = g.branch {
+        var bits: [String] = [branch]
+        if let a = g.ahead, a > 0 { bits.append("+\(a)") }
+        if let b = g.behind, b > 0 { bits.append("-\(b)") }
+        if g.dirty == true { bits.append("dirty") }
+        if bits.count > 1 {
+            parts.append("[\(bits.joined(separator: " "))]")
+        }
+    }
+    if let gh = p.gh, let r = gh.awaitingMyReview, r > 0 {
+        parts.append("\(r) PR review")
+    }
+    return parts.joined(separator: " · ")
 }

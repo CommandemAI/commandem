@@ -1,0 +1,100 @@
+import Foundation
+import SwiftUI
+
+// PolarisModel is the observable state SwiftUI views read from. Stream
+// events update it on the main actor; bucketing logic mirrors the Go
+// CLI's attentionBucket in cmd/polaris/main.go so the menubar stays in
+// lockstep with `polaris status`.
+@MainActor
+final class PolarisModel: ObservableObject {
+    @Published var projects: [PolarisProject] = []
+    @Published var streamConnected: Bool = false
+    @Published var lastError: String? = nil
+    @Published var polarisPath: String? = nil
+
+    var attentionProjects: [PolarisProject] {
+        projects.filter { isAttention($0) }
+    }
+
+    var activeProjects: [PolarisProject] {
+        projects.filter { !isAttention($0) && isActive($0) }
+    }
+
+    var quietProjects: [PolarisProject] {
+        projects.filter { !isAttention($0) && !isActive($0) }
+    }
+
+    private func isAttention(_ p: PolarisProject) -> Bool {
+        if let err = p.error, !err.isEmpty { return true }
+        if let gh = p.gh, let r = gh.awaitingMyReview, r > 0 { return true }
+        if p.isPeriodic == true {
+            if let ok = p.checkOK { return !ok }
+            return false
+        }
+        if p.runningPID != nil { return false }
+        if let last = p.lastCompletion, !last.isEmpty { return true }
+        return false
+    }
+
+    private func isActive(_ p: PolarisProject) -> Bool {
+        if p.isPeriodic == true { return false }
+        return p.runningPID != nil
+    }
+}
+
+// PolarisProject mirrors the Go side's project.Project type with
+// matching JSON tags. Decodes directly from snapshot payloads.
+struct PolarisProject: Codable, Identifiable, Hashable {
+    let name: String
+    let workingDir: String
+    let isPeriodic: Bool?
+    let checkOK: Bool?
+    let checkResults: [CheckResult]?
+    let error: String?
+    let runningPID: Int?
+    let runningElapsed: String?
+    let progressDone: Int?
+    let progressTotal: Int?
+    let lastCompletion: String?
+    let git: GitStatus?
+    let gh: GHStatus?
+
+    var id: String { name }
+
+    enum CodingKeys: String, CodingKey {
+        case name, error, git, gh
+        case workingDir = "working_dir"
+        case isPeriodic = "is_periodic"
+        case checkOK = "check_ok"
+        case checkResults = "check_results"
+        case runningPID = "running_pid"
+        case runningElapsed = "running_elapsed"
+        case progressDone = "progress_done"
+        case progressTotal = "progress_total"
+        case lastCompletion = "last_completion"
+    }
+}
+
+struct CheckResult: Codable, Hashable {
+    let name: String
+    let ok: Bool
+}
+
+struct GitStatus: Codable, Hashable {
+    let branch: String?
+    let dirty: Bool?
+    let ahead: Int?
+    let behind: Int?
+}
+
+struct GHStatus: Codable, Hashable {
+    let openPRs: Int?
+    let myOpenPRs: Int?
+    let awaitingMyReview: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case openPRs = "open_prs"
+        case myOpenPRs = "my_open_prs"
+        case awaitingMyReview = "awaiting_my_review"
+    }
+}
