@@ -42,11 +42,11 @@ These probably want a small design discussion before code.
 
 10. **Native macOS menubar shell (Swift).** ~~Scaffolded.~~ `menubar/` is a SwiftPM package (macOS 13+) that builds `Polaris.app` with `LSUIElement=true` (no Dock icon). Currently a star icon + placeholder menu; stream consumption + per-project dispatch land next. Always-there ambient surface that consumes `polaris stream`. The bridge from "CLI command center" to the "replaces N VS Code windows" end state.
 
-   Sub-tasks (next iterations):
-   - **10a.** Spawn `polaris stream` as a subprocess; parse NDJSON line-by-line.
-   - **10b.** Render attention/active project lists in the menu, badge count on the icon.
-   - **10c.** Per-project dispatch (Open / Ack / Snooze) via shelling back to `polaris <verb>`.
-   - **10d.** Native macOS notification when a project enters attention.
+   Sub-tasks:
+   - ~~**10a.** Spawn `polaris stream` as a subprocess; parse NDJSON line-by-line.~~ — **SHIPPED.** `PolarisStream` runs the subprocess and decodes envelope/snapshot/error events into a `PolarisModel`.
+   - ~~**10b.** Render attention/active project lists in the menu, badge count on the icon.~~ — **SHIPPED.** `MenuContent` renders three buckets (attention/active/quiet) with a count badge next to the star-fill icon when attention is non-empty.
+   - ~~**10c.** Per-project dispatch (Open / Ack / Snooze) via shelling back to `polaris <verb>`.~~ — **SHIPPED.** Each project row expands into a sub-menu with Open in claude / VS Code / Terminal, plus Ack and Snooze 24h. Fire-and-forget `Process` calls to the located polaris binary.
+   - **10d.** Native macOS notification when a project enters attention. Not started; `attention_enter` events are decoded but only update the badge count today.
 
 11. **Absorb beacon into polaris.** Beacon's actual job description (periodic project checks, long-running job monitoring, attention alerts) fits inside polaris's "command center for coding work." The current separation is historical (beacon shipped first), not architectural. Once polaris has phases 2-9 done — meaningfully bigger than beacon — port beacon's check runner + history + project TOMLs into polaris (Go); replace or keep-thin-wrapper the menubar. Goal: single binary, single install, no JSON subprocess seam. Until this lands, the two-language constellation in [[feedback-polaris-go-beacon-python]] is transitional, not permanent.
 
