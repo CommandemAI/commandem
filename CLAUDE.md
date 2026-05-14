@@ -124,6 +124,26 @@ SIGINT / SIGTERM exit cleanly via `signal.NotifyContext`. The `fetchSnapshot` pi
 
 Migration trigger: when a second always-on consumer needs the stream (menubar + something else, or one of them needs richer events like per-source `change` deltas), extract the protocol/encoder into `internal/stream/` and version-bump `schema_version`. Until then, inline in `cmd/polaris/main.go`.
 
+## How the macOS menubar shell works
+
+`menubar/` is a Swift package (SwiftPM, no Xcode project) that builds a thin SwiftUI app consuming the Go CLI's `polaris stream` NDJSON output. The shell deliberately owns no business logic: state, sources, and dispatch all live in the Go core. The shell only renders + reacts to user clicks (which shell back to `polaris` for action verbs).
+
+Layout:
+
+```
+menubar/
+├── Package.swift                          - SwiftPM manifest (macOS 13+)
+├── Sources/PolarisMenuBar/PolarisApp.swift - @main App + MenuBarExtra
+├── Resources/Info.plist                    - LSUIElement=true (no Dock icon)
+└── build.sh                                - swift build + .app wrap
+```
+
+Build: `./menubar/build.sh release` → produces `menubar/.build/Polaris.app`. Run with `open menubar/.build/Polaris.app`.
+
+The shell is deliberately a separate target from the Go binary: distinct toolchains, distinct languages, the only contact surface is the `polaris stream` subprocess (one direction) and `polaris <verb>` subprocess calls (the other direction). This means a Swift refresh, an alternative shell (Raycast plugin, web view), or a complete swap doesn't affect the Go core at all.
+
+Migration trigger: when more than ~500 lines of Swift live here, or when SwiftPM's app-bundle wrapping runs out, switch to a real Xcode project. Until then, SwiftPM keeps the build hermetic and git-friendly.
+
 ## Planned shape (not yet code)
 
 When new capabilities land, the expected layout. Don't pre-create dirs.
