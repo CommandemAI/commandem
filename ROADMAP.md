@@ -4,41 +4,49 @@ Living document. Update as items ship or scope shifts.
 
 ## Current state
 
-Pre-alpha. 4 commits on master, 0 deps, single working subcommand:
+Pre-alpha. 5 commits on master, zero deps (Go stdlib only), two working subcommands:
 
-- `polaris status [--json]` — attention-grouped view sourced from `beacon status --json`
-- `polaris status` output groups projects into **needs attention** / **active** / **quiet**, with concrete suggested next actions for the "needs attention" rows
-- JSON output wraps beacon's payload under `{"sources": {"beacon": [...]}}` so future sources fold in additively
+- `polaris status [--json]` — attention-grouped view sourced from `beacon status --json`. Buckets into **needs attention** / **active** / **quiet** with concrete suggested next actions for attention rows. JSON output wraps beacon's payload under `{"sources": {"beacon": [...]}}` so future sources fold in additively.
+- `polaris open <pattern> [--claude|--code|--terminal]` — first dispatch verb. Resolves pattern via beacon's project list (exact → unique prefix → unique substring); default opens `claude` in working_dir via osascript-driven Terminal.
 
+Polaris was rewritten from Python to Go in `d4fa260` for sub-10ms cold-start. Beacon stays Python (daemon, tied to rumps menubar). The two communicate via JSON.
 Latest beacon coupling: `cae3eb2` (beacon CLI subcommands), `a48de93` (beacon_alive admin-check fix).
 
 ## Up next (small, high-signal)
 
 Ordered by what gives polaris the biggest jump in usefulness per hour of work.
 
-1. **First dispatchable action: `polaris open <project-pattern>`** — opens the project in claude (`claude code` in working_dir) and/or VS Code. Converts polaris from advisor to commander. Implementation: stay inline in `cli.py`, add `_cmd_open`. Project lookup goes through `beacon projects --json` for now. ~50 lines.
+1. ~~**First dispatchable action: `polaris open <project-pattern>`**~~ — **SHIPPED in d4fa260** (Go). Converts polaris from advisor to commander.
 
-2. **`polaris log <project-pattern>`** — tails the most recent log file for a long-running project. Cheap follow-on to (1) using the same lookup path. ~30 lines.
+2. **`polaris ack` + `polaris snooze` + tiny state file** — first state persistence. Acked items drop out of attention until their underlying state changes (hash mismatch); snoozed items defer until a timestamp passes. State at `~/Library/Application Support/polaris/state.json`. Earns reactive-CLI behavior without yet needing a daemon.
 
-3. **Tag `v0.1.0` on polaris + push tag** — current code is shippable as a usable v0.1.0. Marks the first stable point for `pipx install git+ssh://...@v0.1.0`.
+3. **`polaris log <project-pattern>`** — tails the most recent log file for a long-running project. Cheap follow-on using the same project-lookup path.
+
+4. **Tag `v0.1.0` on polaris + push tag** — current code is shippable as a usable v0.1.0. Marks the first stable point for `go install github.com/Scarcrux/polaris/cmd/polaris@v0.1.0`.
 
 ## Soon (medium, requires design choice)
 
 These probably want a small design discussion before code.
 
-4. **Second status source — `git status` per project.** Triggers the `polaris/sources/` extraction documented in CLAUDE.md ("Migration trigger: when a second status source is added..."). Open questions: where does polaris get the list of git repos to check? Reuse `beacon projects --json` working dirs, or have polaris's own `~/.config/polaris/projects/` registry? Recommend the former until a project not in beacon needs tracking.
+5. **Second status source — `git status` per project.** Triggers the `internal/sources/` extraction documented in CLAUDE.md ("Migration trigger: when a second status source is added..."). Open questions: where does polaris get the list of git repos to check? Reuse `beacon projects --json` working dirs, or have polaris's own `~/.config/polaris/projects/` registry? Recommend the former until a project not in beacon needs tracking.
 
-5. **Third status source — `gh pr list` for open PRs per project.** Same lookup-source question as (4); resolves the same way.
+6. **Third status source — `gh pr list` for open PRs per project.** Same lookup-source question as (5); resolves the same way.
 
-6. **Attention rules become more interesting once 3 sources land.** Currently `_suggested_action` is one short string per project. With git + gh state in the mix, a project might be "running + dirty + open PR" — what's the right *single* suggested action? Likely worth pulling the heuristic out of `cli.py` into a small rules module at that point.
+7. **Parallel source fan-out + caching.** Once 2+ sources land, fan out via goroutines + `golang.org/x/sync/errgroup`. Add an mtime-invalidated cache for `beacon projects --json` and a short-TTL cache for source results. Sub-second `polaris status` target enforced here.
+
+8. **Attention rules become more interesting once 3 sources land.** Currently `suggestedAction` is one short string per project. With git + gh state in the mix, a project might be "running + dirty + open PR" — what's the right *single* suggested action? Likely worth pulling the heuristic out of `main.go` into a small rules package at that point.
+
+9. **`polaris stream`** — long-lived process emitting NDJSON over stdout (`hello` + `snapshot` + `change`/`attention_enter`/`attention_leave`/`error` deltas). Foundation for any always-on consumer (menubar, watch loop, future Raycast plugin, etc.). Useful standalone for `polaris stream | jq` debugging too.
 
 ## Later (real product work)
 
-7. **State persistence.** Polaris currently re-fetches everything on each invocation; no memory of what the user has already seen or acted on. Triggers `polaris/store.py` (JSONL or SQLite under `~/Library/Application Support/polaris/`). Add a `polaris ack` to mark items as handled. Add `polaris snooze <project>` to defer.
+10. **Native macOS menubar shell.** Always-there ambient surface that consumes `polaris stream`. Starts as a thin client (Python `rumps` reusing beacon's pattern, or `getlantern/systray` in Go, or Swift) — render polaris's NDJSON, dispatch verbs by shelling back to the CLI. The bridge from "CLI command center" to the "replaces N VS Code windows" end state.
 
-8. **One-way Notion sync (`polaris sync notion`).** Push the current attention list into a Notion DB. Local-first stance preserved: Notion is a target, not the system of record. Requires a `requests` dep.
+11. **Absorb beacon into polaris.** Beacon's actual job description (periodic project checks, long-running job monitoring, attention alerts) fits inside polaris's "command center for coding work." The current separation is historical (beacon shipped first), not architectural. Once polaris has phases 2-9 done — meaningfully bigger than beacon — port beacon's check runner + history + project TOMLs into polaris (Go); replace or keep-thin-wrapper the menubar. Goal: single binary, single install, no JSON subprocess seam. Until this lands, the two-language constellation in [[feedback-polaris-go-beacon-python]] is transitional, not permanent.
 
-9. **TUI (`polaris ui` or interactive `polaris`).** Likely `rich`-based. Only worth doing once status sources have grown enough that scanning the CLI output becomes painful.
+12. **One-way Notion sync (`polaris sync notion`).** Push the current attention list into a Notion DB. Local-first stance preserved: Notion is a target, not the system of record. Requires an HTTP dep (`net/http` is fine in Go stdlib).
+
+13. **TUI (`polaris ui` or interactive `polaris`).** Likely `charmbracelet/bubbletea`. Only worth doing if the menubar shell isn't enough for some workflows (SSH/remote contexts, dense single-window view, etc.). Lower priority once item 10 lands.
 
 ## Decisions pending
 
@@ -50,7 +58,7 @@ Items blocked on a user call before they can move forward.
 
 ## Tied to beacon
 
-Cross-project work that touches both repos.
+Cross-project work that touches both repos. These all become moot once item 11 (absorption) lands; meanwhile beacon stays the alert source.
 
 - **Tag `v0.3.0` on beacon** (currently `v0.2.1` is latest; pyproject says `0.3.0`; CLI subcommands warrant a minor bump).
 - **Delete `master-backup-pre-scrub`** on beacon once you're confident the Claude-trailer scrub is permanent.
@@ -61,8 +69,8 @@ Cross-project work that touches both repos.
 Scope-creep guards that should reject feature ideas pulling polaris off course:
 
 - No general PM / task tracking (no kanban, no calendar, no email).
-- No replacing beacon's role (beacon stays the alert source; polaris consumes).
 - No bidirectional Notion sync (one-way out only, if at all).
 - No non-coding work coordination.
+- No replacing beacon's role *today* — absorption is planned for phase 11, after polaris has its own substantial features. Until then, beacon stays the alert source and polaris consumes.
 
 When in doubt, reread `CLAUDE.md` "Scope boundary" section.
