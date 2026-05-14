@@ -4,13 +4,32 @@ Living document. Update as items ship or scope shifts.
 
 ## Current state
 
-Pre-alpha. 5 commits on master, zero deps (Go stdlib only), two working subcommands:
+**v0.2.0 shipped + significant work on top.** Polaris is a Go single-binary CLI with a Swift menubar shell. Eight subcommands, three status sources, polaris-owned project registry, native attention notifications.
 
-- `polaris status [--json]` — attention-grouped view sourced from `beacon status --json`. Buckets into **needs attention** / **active** / **quiet** with concrete suggested next actions for attention rows. JSON output wraps beacon's payload under `{"sources": {"beacon": [...]}}` so future sources fold in additively.
-- `polaris open <pattern> [--claude|--code|--terminal]` — first dispatch verb. Resolves pattern via beacon's project list (exact → unique prefix → unique substring); default opens `claude` in working_dir via osascript-driven Terminal.
+CLI surface (`cmd/polaris/main.go`):
+- `polaris status [--json]` — multi-source attention view (beacon + git + gh) via parallel errgroup fan-out. Buckets into **needs attention** / **active** / **quiet**; gh review-requested counts elevate a project to attention even when beacon is quiet. JSON output: `{"sources": {"beacon": [...], "git": {...}, "gh": {...}}}`.
+- `polaris open <pattern> [--claude|--code|--terminal]` — pattern-resolved dispatch into claude/VS Code/Terminal.
+- `polaris ack <pattern> [--clear]` — hash-based ack; auto-invalidates on state change (now includes gh review-request counts in the hash so a new review re-surfaces an acked project).
+- `polaris snooze <pattern> [--for 1h] [--clear]` — time-bounded mute.
+- `polaris log <pattern> [--lines N] [--follow]` — tails the latest log file.
+- `polaris stream [--interval 3s]` — long-lived NDJSON: `hello` + `snapshot` + `attention_enter`/`attention_leave` deltas + `error` events. SIGINT/SIGTERM exit cleanly.
+- `polaris projects` — list polaris's own registry (phase 11a).
+- `polaris migrate` — copy beacon's project TOMLs into polaris's registry (phase 11a).
 
-Polaris was rewritten from Python to Go in `d4fa260` for sub-10ms cold-start. Beacon stays Python (daemon, tied to rumps menubar). The two communicate via JSON.
-Latest beacon coupling: `cae3eb2` (beacon CLI subcommands), `a48de93` (beacon_alive admin-check fix).
+Architecture (`internal/`):
+- `project/project.go` — shared Project type with nested `Git`/`GH` augmentations.
+- `sources/beacon/`, `sources/git/`, `sources/gh/` — parallel sources, each contributes per-project state.
+- `registry/registry.go` — polaris-owned TOML registry under `~/Library/Application Support/polaris/projects/`. Schema mirrors beacon's 1:1 so absorption is a file copy.
+
+Menubar (`menubar/`):
+- SwiftPM package (macOS 13+), builds `Polaris.app` with `LSUIElement=true` (no Dock icon).
+- Consumes `polaris stream` NDJSON; renders attention/active/quiet buckets with a badge count.
+- Per-project sub-menus: Open (claude/VS Code/Terminal), Ack, Snooze 24h — shells back to `polaris <verb>`.
+- Native notifications on `attention_enter` via `osascript display notification`.
+
+Self-monitoring: `scripts/polaris_check.sh` is invoked by beacon's periodic checks; closes the loop where polaris is itself a polaris-tracked project. Build-clean + tests-pass are the current checks.
+
+Polaris was rewritten from Python to Go in `cc4e551` for sub-10ms cold-start. Beacon stays Python (transitional; phase 11 plans full absorption). The two communicate via JSON.
 
 ## Up next (small, high-signal)
 
@@ -34,7 +53,7 @@ These probably want a small design discussion before code.
 
 7. ~~**Parallel source fan-out + caching.**~~ — **PARALLEL FAN-OUT SHIPPED** via `golang.org/x/sync/errgroup` in `cmd/polaris/main.go` cmdStatus. Caching (mtime-invalidated for `beacon projects --json`, short-TTL for source results) still pending; defer until phase 6+ shows actual repeat-fetch cost.
 
-8. **Attention rules become more interesting once 3 sources land.** Currently `suggestedAction` is one short string per project. With git + gh state in the mix, a project might be "running + dirty + open PR" — what's the right *single* suggested action? Likely worth pulling the heuristic out of `main.go` into a small rules package at that point.
+8. ~~**Attention rules integrate gh/git signals.**~~ — **SHIPPED.** `attentionBucket` now elevates a project to attention when `p.GH.AwaitingMyReview > 0` (review-requested is the strongest "act now" signal). `suggestedAction` prefers the gh-derived recommendation ("review N PRs requesting your review in <project>") over beacon-only suggestions. `attentionHash` folds `AwaitingMyReview` into the hash so acks auto-invalidate when review-request counts change. Rules still live inline in `main.go`; extraction to `internal/rules/` waits until the heuristic grows past ~10 branches.
 
 9. ~~**`polaris stream`**~~ — **SHIPPED.** Long-lived process emitting NDJSON over stdout: `hello` + `snapshot` + `attention_enter`/`attention_leave` deltas per polling interval (default 3s, floor 250ms), plus `error` events for source-level failures. SIGINT/SIGTERM exit cleanly. Foundation for any always-on consumer (menubar, watch loop, future Raycast plugin). Useful standalone for `polaris stream | jq` debugging.
 
@@ -46,9 +65,18 @@ These probably want a small design discussion before code.
    - ~~**10a.** Spawn `polaris stream` as a subprocess; parse NDJSON line-by-line.~~ — **SHIPPED.** `PolarisStream` runs the subprocess and decodes envelope/snapshot/error events into a `PolarisModel`.
    - ~~**10b.** Render attention/active project lists in the menu, badge count on the icon.~~ — **SHIPPED.** `MenuContent` renders three buckets (attention/active/quiet) with a count badge next to the star-fill icon when attention is non-empty.
    - ~~**10c.** Per-project dispatch (Open / Ack / Snooze) via shelling back to `polaris <verb>`.~~ — **SHIPPED.** Each project row expands into a sub-menu with Open in claude / VS Code / Terminal, plus Ack and Snooze 24h. Fire-and-forget `Process` calls to the located polaris binary.
-   - **10d.** Native macOS notification when a project enters attention. Not started; `attention_enter` events are decoded but only update the badge count today.
+   - ~~**10d.** Native macOS notification when a project enters attention.~~ — **SHIPPED.** `PolarisStream.notifyAttention` fires via `osascript display notification` on each `attention_enter` event (avoids the `UNUserNotificationCenter` entitlement complexity for an unsigned SwiftPM build).
 
-11. **Absorb beacon into polaris.** Beacon's actual job description (periodic project checks, long-running job monitoring, attention alerts) fits inside polaris's "command center for coding work." The current separation is historical (beacon shipped first), not architectural. Once polaris has phases 2-9 done — meaningfully bigger than beacon — port beacon's check runner + history + project TOMLs into polaris (Go); replace or keep-thin-wrapper the menubar. Goal: single binary, single install, no JSON subprocess seam. Until this lands, the two-language constellation in [[feedback-polaris-go-beacon-python]] is transitional, not permanent.
+11. **Absorb beacon into polaris.** Beacon's actual job description (periodic project checks, long-running job monitoring, attention alerts) fits inside polaris's "command center for coding work." The current separation is historical (beacon shipped first), not architectural.
+
+   Sub-tasks:
+   - ~~**11a.** Polaris-owned project registry.~~ — **SHIPPED.** `internal/registry/` reads TOMLs from `~/Library/Application Support/polaris/projects/`; `polaris projects` lists; `polaris migrate` copies beacon's TOMLs into polaris's registry as a one-shot import. Schema mirrors beacon's 1:1.
+   - **11b.** Port beacon's check runner — periodic `check_command` execution + result aggregation — into polaris (Go). Today beacon still runs the checks and polaris reads the results via `beacon status --json`. Phase 11b lets polaris run checks itself, eliminating the beacon dependency for the periodic-mode story.
+   - **11c.** Port beacon's `history.jsonl` (alert history) into polaris. Once polaris is computing periodic results itself (11b), it needs the same append-only history beacon maintained.
+   - **11d.** Port beacon's long-running-job tracking (process_pattern, log_glob, completion_marker, progress_regex). Currently polaris reads `last_completion` / `running_pid` from beacon's status output; 11d lets polaris compute it directly from filesystem state.
+   - **11e.** Retire beacon's menubar in favor of polaris's. The Swift menubar already does the rendering; once 11b-d land, beacon's rumps menubar becomes redundant and beacon can be archived or shrunk to a deprecated shim.
+
+   Goal: single binary, single install, no JSON subprocess seam. Until 11b-e land, the two-language constellation in [[feedback-polaris-go-beacon-python]] is transitional, not permanent.
 
 12. **One-way Notion sync (`polaris sync notion`).** Push the current attention list into a Notion DB. Local-first stance preserved: Notion is a target, not the system of record. Requires an HTTP dep (`net/http` is fine in Go stdlib).
 
