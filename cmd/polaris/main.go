@@ -53,6 +53,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/sources/beacon"
@@ -115,6 +116,8 @@ func run(args []string) int {
 		return cmdProjects(args[1:])
 	case "migrate":
 		return cmdMigrate(args[1:])
+	case "check":
+		return cmdCheck(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "polaris: unknown command %q\n", args[0])
 		printRootHelp()
@@ -134,6 +137,7 @@ Commands:
   snooze    Defer a project from the attention bucket for a duration.
   log       Tail the most recent log file for a project.
   stream    Long-lived NDJSON stream of status snapshots + attention deltas.
+  check     Run a project's check_command on demand (phase 11b foundation).
   projects  List projects in the polaris registry (~/Library/Application Support/polaris/projects/).
   migrate   Copy beacon's project TOMLs into the polaris registry (phase 11).
 
@@ -1278,4 +1282,103 @@ func cmdMigrate(args []string) int {
 		fmt.Println("polaris: run `polaris projects` to verify.")
 	}
 	return 0
+}
+
+// ----- check (on-demand check execution) ----------------------------
+
+// cmdCheck runs a project's check_command on demand. Foundation for
+// phase 11b (eventually polaris runs check schedules itself instead
+// of relying on beacon). Resolves the pattern against polaris's own
+// registry; falls back gracefully when the registry is empty.
+func cmdCheck(args []string) int {
+	flagSet := flag.NewFlagSet("check", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(),
+			"Usage: polaris check <pattern> [--json]")
+		fmt.Fprintln(flagSet.Output(),
+			"  Runs the matched project's check_command in its working_dir.")
+		fmt.Fprintln(flagSet.Output(),
+			"  Project list comes from polaris's own registry; run")
+		fmt.Fprintln(flagSet.Output(),
+			"  `polaris migrate` once to import beacon's TOMLs.")
+		flagSet.PrintDefaults()
+	}
+	jsonOut := flagSet.Bool("json", false, "Emit the full Report as JSON.")
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	positional := flagSet.Args()
+	if len(positional) != 1 {
+		fmt.Fprintln(os.Stderr,
+			"polaris: `polaris check` requires a single project pattern.")
+		return 2
+	}
+	pattern := positional[0]
+
+	configs, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if len(configs) == 0 {
+		fmt.Fprintf(os.Stderr,
+			"polaris: no projects in polaris registry (%s).\n"+
+				"polaris: run `polaris migrate` to import beacon's TOMLs.\n",
+			registry.Dir())
+		return 1
+	}
+
+	cfg, err := checks.MatchConfig(pattern, configs)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if !cfg.IsPeriodic() {
+		fmt.Fprintf(os.Stderr,
+			"polaris: %s is not a periodic project (no check_command in %s).\n",
+			cfg.Name, cfg.ConfigPath)
+		return 2
+	}
+
+	ctx := context.Background()
+	report, err := checks.Run(ctx, *cfg)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: check failed to run: %v\n", err)
+		return 1
+	}
+
+	if *jsonOut {
+		data, err := json.MarshalIndent(report, "", "  ")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: marshal report: %v\n", err)
+			return 1
+		}
+		fmt.Println(string(data))
+		if report.AllOK() {
+			return 0
+		}
+		return 1
+	}
+
+	// Human output: per-check glyph + name, footer with timing.
+	fmt.Printf("Checks for %s (%dms, exit=%d):\n",
+		report.ProjectName, report.DurationMS, report.ExitCode)
+	for _, r := range report.Results {
+		glyph := "✓"
+		if !r.OK {
+			glyph = "✗"
+		}
+		fmt.Printf("  %s %s", glyph, r.Name)
+		if r.Msg != "" {
+			fmt.Printf("  — %s", r.Msg)
+		}
+		fmt.Println()
+	}
+	if report.AllOK() {
+		return 0
+	}
+	return 1
 }
