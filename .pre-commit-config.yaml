@@ -11,3 +11,9 @@ repos:
         language: system
         pass_filenames: false
         types: [go]
+      - id: go-test-all
+        name: go test ./...
+        entry: bash -c 'go test ./...'
+        language: system
+        pass_filenames: false
+        types: [go]
