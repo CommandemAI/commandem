@@ -21,39 +21,73 @@ pipx install --editable ~/Documents/Shared/polaris
 # CLI smoke check
 polaris --version
 polaris --help
-polaris status                                   # currently a stub
+
+# Real subcommands
+polaris status                # attention-grouped view across all known projects
+polaris status --json         # machine-readable; nested under sources.<name>
 ```
 
-## Project layout (current — pre-alpha)
+## Project layout (current)
 
 ```
 polaris/
-└── cli.py             - argparse entry point; stubs only for now
+└── cli.py             - argparse dispatch + status implementation
+                         (status source: beacon via subprocess; attention
+                          bucketing + suggested-action heuristics inline)
 ```
 
-This is intentionally minimal. Real structure (state store, status sources, dispatch actions) lands when the design firms up — don't pre-create empty subpackages.
+Still intentionally small. Subpackages (`sources/`, `actions/`, `store.py`) land only when they hold a real second implementation — YAGNI.
+
+## How `polaris status` works
+
+1. `_cmd_status` shells out to `beacon status --json` (the integration seam beacon added in its cae3eb2 commit). Polaris is read-only with respect to beacon.
+2. Each row from beacon is bucketed via `_attention_bucket` into one of:
+   - **attention** — failing checks, finished long-runs awaiting review, errors
+   - **active** — currently running long-running jobs
+   - **quiet** — passing periodic checks, idle long-runs
+3. For each "attention" row, `_suggested_action` returns one short opinionated next-step string. The goal is "what's my next move?", not exhaustive listing.
+4. The `--json` path wraps the raw beacon payload under `{"sources": {"beacon": [...]}}` so future sources can fold in additively without breaking schema:
+   ```json
+   {"sources": {"beacon": [...], "git": [...], "gh": [...]}}
+   ```
+
+If `beacon` is not on PATH, `polaris status` fails fast with a friendly stderr message — there is no fallback path yet.
 
 ## Planned shape (not yet code)
 
-When real features land, the expected file layout:
+When new capabilities land, the expected layout. Don't pre-create dirs.
 
 ```
 polaris/
-├── cli.py             - subcommand dispatch (status, open, dispatch, sync)
-├── store.py           - local state (JSONL or SQLite under App Support)
-├── project.py         - ProjectConfig (per-project TOML in ~/.config/polaris/projects/)
-├── sources/           - status sources (parallel to beacon/alerts/)
+├── cli.py             - subcommand dispatch (status today; open, dispatch, sync, log later)
+├── store.py           - local state (JSONL or SQLite under ~/Library/Application Support/polaris/)
+├── project.py         - ProjectConfig if polaris ever maintains its own registry
+│                        (today, the registry is whatever beacon knows about)
+├── sources/           - status sources (parallel to beacon/alerts/ pattern)
 │   ├── __init__.py    - register/dispatch
+│   ├── beacon.py      - extract current inline logic in cli.py into here
 │   ├── git.py         - dirty/clean, ahead/behind via `git status`
-│   ├── gh.py          - open PRs via `gh pr list`
-│   └── beacon.py      - read beacon's history.jsonl
-└── actions/           - dispatch actions
-    ├── claude.py      - launch claude session in project
+│   └── gh.py          - open PRs via `gh pr list`
+└── actions/           - dispatch actions polaris can invoke
+    ├── claude.py      - launch claude session in project working_dir
     ├── vscode.py      - open in VS Code
     └── terminal.py    - open new terminal at project root
 ```
 
-Defer creating subpackages until they hold at least one real implementation. The system prompt's YAGNI rule applies — no empty `sources/__init__.py` "for future use."
+Migration trigger: when a second status source (git or gh) is added, extract the beacon-source code from `_cmd_status` into `sources/beacon.py` and introduce the `sources/__init__.py` registry. Until then, inline.
+
+## Adding a status source (when the time comes)
+
+The current single-source code in `_cmd_status` shows the contract: each source returns a list of dicts that resemble beacon's payload (`name`, `working_dir`, plus mode-specific fields). When adding a second source:
+
+1. Create `polaris/sources/<name>.py` exporting a `fetch() -> list[dict]` function.
+2. Move the beacon-specific subprocess + parse logic from `cli.py` into `polaris/sources/beacon.py:fetch()`.
+3. Have `_cmd_status` call every registered `fetch()` and merge results.
+4. Output schema stays `{"sources": {"<name>": [...]}}` (already future-proof).
+
+## Tuning suggested actions
+
+`_suggested_action(r)` decides the one short string shown under each "attention" row. Edit this function to change the recommendation policy. Heuristic so far is opinionated — failing periodic checks → investigate in working_dir; finished long-run → review + queue next; error → debug. If the heuristic grows past ~10 branches it's worth pulling out into a small rules table; today it's not.
 
 ## Code style
 
