@@ -54,6 +54,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/sources/beacon"
 	"github.com/Scarcrux/polaris/internal/sources/gh"
 	"github.com/Scarcrux/polaris/internal/sources/git"
@@ -110,6 +111,10 @@ func run(args []string) int {
 		return cmdLog(args[1:])
 	case "stream":
 		return cmdStream(args[1:])
+	case "projects":
+		return cmdProjects(args[1:])
+	case "migrate":
+		return cmdMigrate(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "polaris: unknown command %q\n", args[0])
 		printRootHelp()
@@ -129,6 +134,8 @@ Commands:
   snooze    Defer a project from the attention bucket for a duration.
   log       Tail the most recent log file for a project.
   stream    Long-lived NDJSON stream of status snapshots + attention deltas.
+  projects  List projects in the polaris registry (~/Library/Application Support/polaris/projects/).
+  migrate   Copy beacon's project TOMLs into the polaris registry (phase 11).
 
 Run "polaris <command> -h" for command-specific usage.
 `)
@@ -1178,4 +1185,97 @@ func findLogFile(workingDir, basename string) (string, error) {
 		return "", errors.New("multiple matches found but none readable")
 	}
 	return best, nil
+}
+
+// ----- projects (registry listing) ----------------------------------
+
+func cmdProjects(args []string) int {
+	flagSet := flag.NewFlagSet("projects", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(),
+			"Usage: polaris projects [--json]")
+		fmt.Fprintln(flagSet.Output(),
+			"  List projects in polaris's own registry (independent of beacon).")
+		flagSet.PrintDefaults()
+	}
+	jsonOut := flagSet.Bool("json", false, "Emit machine-readable JSON.")
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+
+	configs, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+
+	if *jsonOut {
+		out, err := json.MarshalIndent(map[string]any{
+			"registry_dir": registry.Dir(),
+			"projects":     configs,
+		}, "", "  ")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+			return 1
+		}
+		fmt.Println(string(out))
+		return 0
+	}
+
+	if len(configs) == 0 {
+		fmt.Printf("No projects in polaris registry (%s).\n", registry.Dir())
+		fmt.Println("Run `polaris migrate` to copy beacon's projects, or drop TOMLs there yourself.")
+		return 0
+	}
+
+	fmt.Printf("polaris registry: %s\n", registry.Dir())
+	fmt.Printf("%-28s  %-10s  %s\n", "name", "mode", "working_dir")
+	fmt.Println(strings.Repeat("-", 90))
+	for _, c := range configs {
+		mode := "track"
+		switch {
+		case c.IsPeriodic():
+			mode = "periodic"
+		case c.IsLongRunning():
+			mode = "long-run"
+		}
+		fmt.Printf("%-28s  %-10s  %s\n", c.Name, mode, c.WorkingDir)
+	}
+	return 0
+}
+
+// ----- migrate (phase 11 step 1) ------------------------------------
+
+func cmdMigrate(args []string) int {
+	flagSet := flag.NewFlagSet("migrate", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris migrate")
+		fmt.Fprintln(flagSet.Output(),
+			"  Copy beacon's project TOMLs into polaris's registry directory.")
+		fmt.Fprintln(flagSet.Output(),
+			"  Existing TOMLs in polaris's registry are skipped (safe to re-run).")
+		flagSet.PrintDefaults()
+	}
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+
+	copied, skipped, err := registry.MigrateFromBeacon()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	fmt.Printf("polaris: registry %s\n", registry.Dir())
+	fmt.Printf("polaris: copied %d new project(s) from beacon, skipped %d already present.\n",
+		copied, skipped)
+	if copied > 0 {
+		fmt.Println("polaris: run `polaris projects` to verify.")
+	}
+	return 0
 }

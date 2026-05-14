@@ -1,0 +1,199 @@
+// Package registry loads polaris's project list from TOML files in the
+// polaris config directory ($HOME/Library/Application Support/polaris/
+// projects/). It is the canonical project registry per phase 11 of the
+// roadmap: polaris owning the list directly rather than asking beacon
+// via `beacon projects --json`.
+//
+// Schema mirrors beacon's TOML 1:1 so absorbing beacon's existing
+// projects/ dir is just a file copy. `polaris migrate` does that copy.
+//
+// Long-term: registry replaces beacon as the project source. Beacon's
+// runtime state (running_pid, last_completion, check_results) becomes
+// data polaris computes itself once phase 11b/c land; until then the
+// beacon source still enriches by working_dir lookup.
+package registry
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/Scarcrux/polaris/internal/project"
+)
+
+// ProjectConfig is the parsed shape of one TOML in the registry dir.
+// Combines the static config with the file's on-disk path so callers
+// can show "edit this" hints.
+type ProjectConfig struct {
+	Name                 string
+	WorkingDir           string
+	IconEmoji            string
+	CheckCommand         string
+	CheckIntervalMinutes int
+	ProcessPattern       string
+	LogGlob              string
+	CompletionMarker     string
+	ProgressRegex        string
+	ProgressTotal        int
+	QueueFile            string
+	ConfigPath           string
+}
+
+// IsPeriodic returns true if the project uses periodic check mode
+// (mirrors beacon's `is_periodic` derivation: presence of check_command).
+func (c ProjectConfig) IsPeriodic() bool { return c.CheckCommand != "" }
+
+// IsLongRunning returns true if the project uses long-running mode
+// (presence of process_pattern).
+func (c ProjectConfig) IsLongRunning() bool { return c.ProcessPattern != "" }
+
+// tomlProject is the wire shape used for decoding. Field names match
+// beacon's TOML schema verbatim so the same TOML files load in either
+// tool.
+type tomlProject struct {
+	Name                 string `toml:"name"`
+	WorkingDir           string `toml:"working_dir"`
+	IconEmoji            string `toml:"icon_emoji"`
+	CheckCommand         string `toml:"check_command"`
+	CheckIntervalMinutes int    `toml:"check_interval_minutes"`
+	ProcessPattern       string `toml:"process_pattern"`
+	LogGlob              string `toml:"log_glob"`
+	CompletionMarker     string `toml:"completion_marker"`
+	ProgressRegex        string `toml:"progress_regex"`
+	ProgressTotal        int    `toml:"progress_total"`
+	QueueFile            string `toml:"queue_file"`
+}
+
+// Dir returns polaris's project registry directory:
+// $HOME/Library/Application Support/polaris/projects/
+// Returns empty string if UserHomeDir fails (extremely unlikely on macOS).
+func Dir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, "Library", "Application Support", "polaris", "projects")
+}
+
+// Load reads all *.toml files from Dir() and returns the parsed
+// configurations sorted by Name. A missing directory returns nil, nil
+// (signaling "no projects registered yet" — caller decides whether to
+// fall back to beacon).
+func Load() ([]ProjectConfig, error) {
+	dir := Dir()
+	if dir == "" {
+		return nil, errors.New("could not resolve home directory")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("read registry dir %s: %w", dir, err)
+	}
+	var configs []ProjectConfig
+	for _, e := range entries {
+		if e.IsDir() || filepath.Ext(e.Name()) != ".toml" {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		var tp tomlProject
+		if _, err := toml.DecodeFile(path, &tp); err != nil {
+			return nil, fmt.Errorf("decode %s: %w", path, err)
+		}
+		if tp.Name == "" || tp.WorkingDir == "" {
+			return nil, fmt.Errorf("%s: name and working_dir are required", path)
+		}
+		configs = append(configs, ProjectConfig{
+			Name:                 tp.Name,
+			WorkingDir:           tp.WorkingDir,
+			IconEmoji:            tp.IconEmoji,
+			CheckCommand:         tp.CheckCommand,
+			CheckIntervalMinutes: tp.CheckIntervalMinutes,
+			ProcessPattern:       tp.ProcessPattern,
+			LogGlob:              tp.LogGlob,
+			CompletionMarker:     tp.CompletionMarker,
+			ProgressRegex:        tp.ProgressRegex,
+			ProgressTotal:        tp.ProgressTotal,
+			QueueFile:            tp.QueueFile,
+			ConfigPath:           path,
+		})
+	}
+	sort.Slice(configs, func(i, j int) bool { return configs[i].Name < configs[j].Name })
+	return configs, nil
+}
+
+// ToProjects converts ProjectConfigs to project.Project values with
+// only the static fields populated (Name, WorkingDir, IsPeriodic).
+// Augmentation sources (git, gh, future polaris-internal check runner)
+// fill the remaining runtime fields.
+func ToProjects(configs []ProjectConfig) []project.Project {
+	out := make([]project.Project, 0, len(configs))
+	for _, c := range configs {
+		out = append(out, project.Project{
+			Name:       c.Name,
+			WorkingDir: c.WorkingDir,
+			IsPeriodic: c.IsPeriodic(),
+		})
+	}
+	return out
+}
+
+// MigrateFromBeacon copies beacon's TOML files into polaris's registry
+// directory. Existing TOMLs in polaris's registry are not overwritten
+// (skipped); the call is safe to re-run. Returns counts so the caller
+// can report progress.
+//
+// Beacon's directory is hard-coded to the local convention
+// (~/Documents/Shared/beacon/projects). When phase 11 absorption
+// completes, this helper becomes the migration script and beacon's
+// projects/ goes away.
+func MigrateFromBeacon() (copied, skipped int, err error) {
+	src := beaconProjectsDir()
+	if src == "" {
+		return 0, 0, errors.New("could not resolve beacon projects dir")
+	}
+	if _, err := os.Stat(src); err != nil {
+		return 0, 0, fmt.Errorf("beacon projects dir not found at %s: %w", src, err)
+	}
+	dst := Dir()
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		return 0, 0, fmt.Errorf("create registry dir: %w", err)
+	}
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return 0, 0, fmt.Errorf("read %s: %w", src, err)
+	}
+	for _, e := range entries {
+		if e.IsDir() || filepath.Ext(e.Name()) != ".toml" {
+			continue
+		}
+		dstPath := filepath.Join(dst, e.Name())
+		if _, err := os.Stat(dstPath); err == nil {
+			skipped++
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(src, e.Name()))
+		if err != nil {
+			return copied, skipped, fmt.Errorf("read %s: %w", e.Name(), err)
+		}
+		if err := os.WriteFile(dstPath, data, 0o644); err != nil {
+			return copied, skipped, fmt.Errorf("write %s: %w", dstPath, err)
+		}
+		copied++
+	}
+	return copied, skipped, nil
+}
+
+func beaconProjectsDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, "Documents", "Shared", "beacon", "projects")
+}
