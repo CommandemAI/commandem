@@ -1,11 +1,18 @@
+# Go build artifacts
+/polaris
+/cmd/polaris/polaris
+*.test
+*.out
+
+# Python (beacon is still Python; keep these patterns at repo level)
 __pycache__/
 *.pyc
 *.egg-info/
 build/
 dist/
 .venv/
-*.log
 
+*.log
 .DS_Store
 
 # Claude Code per-machine settings stay local

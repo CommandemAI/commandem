@@ -6,14 +6,18 @@ Sibling project: [beacon](../beacon/) (menubar app + alert system for long-runni
 
 ## Install
 
-Pipx editable, same pattern as beacon. Gives polaris its own isolated venv so unrelated dependency changes in any project venv can't break the CLI.
+Polaris is a Go binary. Single-file `go install` puts it on `$PATH` (assuming `$GOBIN`/`~/go/bin` is in your `PATH`). No interpreter, no venv.
 
 ```bash
-brew install pipx                              # one-time
-pipx install --editable ~/Documents/Shared/polaris
-# `polaris` is on $PATH from any terminal.
-# `git pull` updates take effect on next invocation; no reinstall needed.
+# One-time
+go install github.com/Scarcrux/polaris/cmd/polaris@latest
+
+# Or for local development (rebuild + reinstall on each change)
+cd ~/Documents/Shared/polaris
+go install ./cmd/polaris
 ```
+
+The language choice (Go, not Python) is deliberate: polaris is a hot-path CLI with sub-10ms cold-start, single-binary distribution, and native goroutines for the parallel source fan-out coming in phase 3. Beacon stays in Python because it's a daemon (cold-start paid once via launchd) and tied to `rumps` for its menubar — the language asymmetry is intentional and the two communicate via JSON (`beacon status --json`, `beacon projects --json`), not shared code.
 
 ## Build & Run
 
@@ -25,18 +29,23 @@ polaris --help
 # Real subcommands
 polaris status                # attention-grouped view across all known projects
 polaris status --json         # machine-readable; nested under sources.<name>
+polaris open <pattern>        # open project in claude (default)
+polaris open <pat> --code     # open in VS Code instead
+polaris open <pat> --terminal # open a Terminal window in working_dir
 ```
 
 ## Project layout (current)
 
 ```
 polaris/
-└── cli.py             - argparse dispatch + status implementation
-                         (status source: beacon via subprocess; attention
-                          bucketing + suggested-action heuristics inline)
+├── go.mod
+└── cmd/polaris/main.go - flag-based subcommand dispatch + status + open
+                          (status source: beacon via os/exec; attention
+                           bucketing + suggested-action + open dispatch all
+                           inline in one file)
 ```
 
-Still intentionally small. Subpackages (`sources/`, `actions/`, `store.py`) land only when they hold a real second implementation — YAGNI.
+Still intentionally small. Internal packages (`internal/sources/`, `internal/actions/`, `internal/store/`) land only when they hold a real second implementation — YAGNI.
 
 ## How `polaris status` works
 
@@ -53,51 +62,61 @@ Still intentionally small. Subpackages (`sources/`, `actions/`, `store.py`) land
 
 If `beacon` is not on PATH, `polaris status` fails fast with a friendly stderr message — there is no fallback path yet.
 
+## How `polaris open` works
+
+`polaris open <pattern>` is polaris's first dispatch verb. It transitions the CLI from observer (`status`) to commander.
+
+1. `_fetch_projects` shells out to `beacon projects --json` to get the project list. No caching yet — a single subprocess inside the dispatch path is within the latency budget. Caching defers to a later phase when multi-source status forces it.
+2. `_match_project(pattern, projects)` resolves the pattern in order: exact name match (case-sensitive) → unique prefix (case-insensitive) → unique substring (case-insensitive). Ambiguity prints candidates and bails; no match prints the known-project list.
+3. Default dispatch target is `--claude`. Other targets selected via `--code` or `--terminal`, mutually exclusive at the argparse level.
+4. The three `_dispatch_open_*` helpers live inline in `cli.py` per the YAGNI rule. The claude dispatch uses `osascript` to drive Terminal.app, which is the reliable cross-shell way to spawn an interactive `claude` session.
+
+Migration trigger for actions: when polaris ships a second non-trivial dispatch verb beyond `open` (e.g., `resume`, `log`, `ack`), extract the inline `_dispatch_*` helpers from `cli.py` into `polaris/actions/` with a small action registry — parallel to how `sources/` will get extracted when the second status source lands.
+
 ## Planned shape (not yet code)
 
 When new capabilities land, the expected layout. Don't pre-create dirs.
 
 ```
 polaris/
-├── cli.py             - subcommand dispatch (status today; open, dispatch, sync, log later)
-├── store.py           - local state (JSONL or SQLite under ~/Library/Application Support/polaris/)
-├── project.py         - ProjectConfig if polaris ever maintains its own registry
-│                        (today, the registry is whatever beacon knows about)
-├── sources/           - status sources (parallel to beacon/alerts/ pattern)
-│   ├── __init__.py    - register/dispatch
-│   ├── beacon.py      - extract current inline logic in cli.py into here
-│   ├── git.py         - dirty/clean, ahead/behind via `git status`
-│   └── gh.py          - open PRs via `gh pr list`
-└── actions/           - dispatch actions polaris can invoke
-    ├── claude.py      - launch claude session in project working_dir
-    ├── vscode.py      - open in VS Code
-    └── terminal.py    - open new terminal at project root
+├── go.mod
+├── cmd/polaris/main.go    - subcommand dispatch (status + open today; resume, log, ack, etc. later)
+└── internal/
+    ├── store/             - local state under ~/Library/Application Support/polaris/
+    ├── project/           - ProjectConfig if polaris ever maintains its own registry
+    │                        (today, the registry is whatever beacon knows about)
+    ├── sources/           - status sources, each with a Fetch(ctx) ([]Project, error)
+    │   ├── beacon/        - extract current inline logic in cmd/polaris/main.go into here
+    │   ├── git/           - dirty/clean, ahead/behind via `git status`
+    │   └── gh/            - open PRs via `gh pr list`
+    └── actions/           - dispatch actions polaris can invoke
+        ├── claude/        - launch claude session in project working_dir
+        ├── vscode/        - open in VS Code
+        └── terminal/      - open new terminal at project root
 ```
 
-Migration trigger: when a second status source (git or gh) is added, extract the beacon-source code from `_cmd_status` into `sources/beacon.py` and introduce the `sources/__init__.py` registry. Until then, inline.
+Migration trigger: when a second status source (git or gh) is added, extract the beacon-source code from `cmd/polaris/main.go` into `internal/sources/beacon/` and introduce a small source registry. Until then, inline.
 
 ## Adding a status source (when the time comes)
 
-The current single-source code in `_cmd_status` shows the contract: each source returns a list of dicts that resemble beacon's payload (`name`, `working_dir`, plus mode-specific fields). When adding a second source:
+The current single-source code in `cmdStatus` shows the contract: each source returns a slice of `Project` (or a source-specific equivalent) keyed by `working_dir`. When adding a second source:
 
-1. Create `polaris/sources/<name>.py` exporting a `fetch() -> list[dict]` function.
-2. Move the beacon-specific subprocess + parse logic from `cli.py` into `polaris/sources/beacon.py:fetch()`.
-3. Have `_cmd_status` call every registered `fetch()` and merge results.
+1. Create `internal/sources/<name>/<name>.go` exporting `Fetch(ctx context.Context) ([]Project, error)`.
+2. Move the beacon-specific `os/exec` + `json.Unmarshal` logic from `cmd/polaris/main.go` into `internal/sources/beacon/beacon.go`.
+3. Have `cmdStatus` fan out across registered sources via `errgroup` (parallel; sub-second target enforced here) and merge results by `working_dir`.
 4. Output schema stays `{"sources": {"<name>": [...]}}` (already future-proof).
 
 ## Tuning suggested actions
 
-`_suggested_action(r)` decides the one short string shown under each "attention" row. Edit this function to change the recommendation policy. Heuristic so far is opinionated — failing periodic checks → investigate in working_dir; finished long-run → review + queue next; error → debug. If the heuristic grows past ~10 branches it's worth pulling out into a small rules table; today it's not.
+`suggestedAction(p)` decides the one short string shown under each "attention" row. Edit this function to change the recommendation policy. Heuristic so far is opinionated — failing periodic checks → investigate in working_dir; finished long-run → review + queue next; error → debug. If the heuristic grows past ~10 branches it's worth pulling out into a small rules table; today it's not.
 
 ## Code style
 
-Mirrors beacon:
-
-- Pre-commit runs `ruff` (lint, --fix) and `ruff-format` on every commit (see `.pre-commit-config.yaml`). Install with `pre-commit install` after cloning.
+- `gofmt -w` runs on every commit (will be a pre-commit hook once the Python `.pre-commit-config.yaml` is swapped for a Go-aware one). Until then, run `gofmt -w cmd/polaris/main.go && go vet ./...` before committing.
 - Conventional commits: `feat(scope):`, `fix(scope):`, `chore(scope):`, `docs(scope):`
 - Split large changes into per-module commits, not mega-commits
-- Python 3.11+, stdlib first (argparse / pathlib / tomllib), add a dep only when stdlib genuinely doesn't fit
-- f-strings, pathlib, type hints on public APIs
+- Go 1.24+, stdlib first (`flag`, `encoding/json`, `os/exec`, `errgroup` from `x/sync` when fan-out lands), add a dep only when stdlib genuinely doesn't fit. Cobra is the obvious candidate once the subcommand count outgrows `flag`'s ergonomics.
+- Errors flow up via `return ..., fmt.Errorf("context: %w", err)`; the CLI translates them to friendly stderr + exit code at the boundary
 - No em-dashes in user-facing strings; periods or "(detail)" instead
 
 ## Scope boundary
@@ -112,15 +131,16 @@ If a feature idea pulls polaris toward general PM / task tracking, reject it.
 
 ## Dependencies
 
-Currently zero. Add only when stdlib genuinely doesn't cut it. Likely future deps and their triggers:
+Currently zero (Go stdlib only). Add only when stdlib genuinely doesn't cut it. Likely future deps and their triggers:
 
-- `typer` / `click` — only if argparse's help formatting becomes a real pain
-- `rich` — only if TUI / colored output becomes a real need
-- `requests` — only if a sync backend needs HTTP
+- `github.com/spf13/cobra` — only if `flag`'s subcommand ergonomics become a real pain (likely around 6+ subcommands)
+- `golang.org/x/sync/errgroup` — when the second status source lands and parallel fan-out is needed
+- `github.com/charmbracelet/bubbletea` (or `lipgloss`) — only if colored output / TUI becomes a real need
+- `github.com/anthropics/anthropic-sdk-go` — only if/when polaris becomes a Claude Agent orchestrator (interpretation 3 in the platform memory)
 
 ## Releases
 
-Tags follow semver: `v0.1.0`, `v0.2.0`, etc. Bump both `pyproject.toml [project].version` and `polaris/__init__.py __version__` together (beacon got bitten by this split; learn from it). Push tags:
+Tags follow semver: `v0.1.0`, `v0.2.0`, etc. The version constant lives in `cmd/polaris/main.go` (the `version` const); bump it before tagging. Push tags:
 
 ```bash
 git tag -a v0.X.0 -m "summary of release"

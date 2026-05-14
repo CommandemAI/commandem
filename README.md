@@ -20,8 +20,14 @@ Pre-alpha scaffolding. The package installs and the `polaris` shim resolves; sub
 
 ## Install
 
+Polaris is a Go binary. Single-file install; no interpreter, no venv.
+
 ```bash
-brew install pipx                              # one-time
-pipx install --editable ~/Documents/Shared/polaris
-# After this, `polaris` is on $PATH from any terminal.
+# One-time
+go install github.com/Scarcrux/polaris/cmd/polaris@latest
+
+# Or for local development
+cd ~/Documents/Shared/polaris
+go install ./cmd/polaris
+# `polaris` is on $PATH if $GOBIN (typically ~/go/bin) is in your PATH.
 ```
