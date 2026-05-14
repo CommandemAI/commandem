@@ -2,31 +2,44 @@
 //
 // Subcommands so far:
 //
-//	polaris status [--json]   Cross-project status, currently sourced from
-//	                          beacon (`beacon status --json`). Future sources
-//	                          (git, gh, claude session state) will fold in
-//	                          additively without changing the surface.
+//	polaris status [--json]    Cross-project status, currently sourced from
+//	                           beacon (`beacon status --json`). Future sources
+//	                           (git, gh, claude session state) will fold in
+//	                           additively without changing the surface.
 //
-//	polaris open <pattern>    First dispatch verb. Resolves <pattern> against
-//	                          beacon's project list and opens the project in
-//	                          claude (default), VS Code (--code), or Terminal
-//	                          (--terminal).
+//	polaris open <pattern>     First dispatch verb. Resolves <pattern> against
+//	                           beacon's project list and opens the project in
+//	                           claude (default), VS Code (--code), or Terminal
+//	                           (--terminal).
+//
+//	polaris ack <pattern>      Mute a project from the attention bucket until
+//	                           its underlying state changes (hash mismatch).
+//	                           --clear removes an existing ack.
+//
+//	polaris snooze <pattern>   Defer a project from the attention bucket for a
+//	                           duration (default 24h, Go syntax via --for).
+//	                           --clear removes an existing snooze.
 //
 // Sources and dispatch actions are intentionally pluggable but not
 // over-abstracted yet. The status-source registry lands when there is a
 // second source to register; the action registry lands when polaris ships
-// a second non-trivial dispatch verb beyond `open`.
+// a second non-trivial dispatch verb beyond `open`. State (ack/snooze)
+// lives inline until it grows beyond two maps.
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
 
 const version = "0.1.0"
@@ -54,6 +67,27 @@ type CheckResult struct {
 	OK   bool   `json:"ok"`
 }
 
+// State is persisted in ~/Library/Application Support/polaris/state.json.
+// Acked entries suppress a project from the attention bucket as long as
+// its attention-relevant state is unchanged (hash match). Snoozed entries
+// suppress until a timestamp passes.
+type State struct {
+	SchemaVersion int                    `json:"schema_version"`
+	Acked         map[string]AckEntry    `json:"acked"`
+	Snoozed       map[string]SnoozeEntry `json:"snoozed"`
+}
+
+type AckEntry struct {
+	TS   time.Time `json:"ts"`
+	Hash string    `json:"hash"`
+}
+
+type SnoozeEntry struct {
+	Until time.Time `json:"until"`
+}
+
+const stateSchemaVersion = 1
+
 func main() {
 	os.Exit(run(os.Args[1:]))
 }
@@ -74,6 +108,10 @@ func run(args []string) int {
 		return cmdStatus(args[1:])
 	case "open":
 		return cmdOpen(args[1:])
+	case "ack":
+		return cmdAck(args[1:])
+	case "snooze":
+		return cmdSnooze(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "polaris: unknown command %q\n", args[0])
 		printRootHelp()
@@ -89,6 +127,8 @@ Usage: polaris [--version] <command> [options]
 Commands:
   status    Cross-project status (currently sourced from beacon).
   open      Open a project in claude (default), VS Code, or Terminal.
+  ack       Mute a project from the attention bucket until its state changes.
+  snooze    Defer a project from the attention bucket for a duration.
 
 Run "polaris <command> -h" for command-specific usage.
 `)
@@ -144,7 +184,14 @@ func cmdStatus(args []string) int {
 		return 0
 	}
 
-	attention, active, quiet := bucket(projects)
+	state, err := loadState()
+	if err != nil {
+		// Non-fatal: status still works without state, just no muting.
+		fmt.Fprintf(os.Stderr, "polaris: warning: %v\n", err)
+		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+	}
+
+	attention, active, quiet, mutedAcked, mutedSnoozed := bucket(projects, state, time.Now())
 
 	fmt.Printf("Needs attention (%d):\n", len(attention))
 	if len(attention) > 0 {
@@ -174,6 +221,17 @@ func cmdStatus(args []string) int {
 		fmt.Println()
 		fmt.Printf("Quiet (%d): %s\n", len(quiet), strings.Join(names, ", "))
 	}
+	if mutedAcked > 0 || mutedSnoozed > 0 {
+		var parts []string
+		if mutedAcked > 0 {
+			parts = append(parts, fmt.Sprintf("%d acked", mutedAcked))
+		}
+		if mutedSnoozed > 0 {
+			parts = append(parts, fmt.Sprintf("%d snoozed", mutedSnoozed))
+		}
+		fmt.Println()
+		fmt.Printf("Muted: %s\n", strings.Join(parts, ", "))
+	}
 	return 0
 }
 
@@ -199,8 +257,19 @@ func wrapBeaconJSON(beaconOut []byte) ([]byte, error) {
 	return json.MarshalIndent(wrapper, "", "  ")
 }
 
-func bucket(projects []Project) (attention, active, quiet []Project) {
+func bucket(projects []Project, state *State, now time.Time) (
+	attention, active, quiet []Project, mutedAcked, mutedSnoozed int,
+) {
 	for _, p := range projects {
+		if muted, reason := isMuted(p, state, now); muted {
+			switch reason {
+			case "acked":
+				mutedAcked++
+			case "snoozed":
+				mutedSnoozed++
+			}
+			continue
+		}
 		switch attentionBucket(p) {
 		case "attention":
 			attention = append(attention, p)
@@ -483,4 +552,267 @@ func escapeForAppleScript(s string) string {
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	s = strings.ReplaceAll(s, `"`, `\"`)
 	return s
+}
+
+// ----- state (ack / snooze) -----------------------------------------
+
+func stateDir() string {
+	if home, err := os.UserHomeDir(); err == nil {
+		return filepath.Join(home, "Library", "Application Support", "polaris")
+	}
+	return ""
+}
+
+func statePath() string {
+	return filepath.Join(stateDir(), "state.json")
+}
+
+func loadState() (*State, error) {
+	s := &State{
+		SchemaVersion: stateSchemaVersion,
+		Acked:         map[string]AckEntry{},
+		Snoozed:       map[string]SnoozeEntry{},
+	}
+	data, err := os.ReadFile(statePath())
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return s, nil
+		}
+		return nil, fmt.Errorf("read state: %w", err)
+	}
+	if err := json.Unmarshal(data, s); err != nil {
+		return nil, fmt.Errorf("parse state: %w", err)
+	}
+	if s.Acked == nil {
+		s.Acked = map[string]AckEntry{}
+	}
+	if s.Snoozed == nil {
+		s.Snoozed = map[string]SnoozeEntry{}
+	}
+	return s, nil
+}
+
+func saveState(s *State) error {
+	s.SchemaVersion = stateSchemaVersion
+	dir := stateDir()
+	if dir == "" {
+		return errors.New("could not determine state directory (UserHomeDir failed)")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("create state dir: %w", err)
+	}
+	data, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal state: %w", err)
+	}
+	tmp := statePath() + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return fmt.Errorf("write state: %w", err)
+	}
+	if err := os.Rename(tmp, statePath()); err != nil {
+		return fmt.Errorf("rename state: %w", err)
+	}
+	return nil
+}
+
+// attentionHash captures the attention-relevant fields of a project so
+// that an ack auto-invalidates if any of them change. Sorted to be order-
+// independent against beacon's response shape.
+func attentionHash(p Project) string {
+	h := sha256.New()
+	if p.IsPeriodic {
+		fmt.Fprint(h, "periodic\n")
+		names := make([]string, 0, len(p.CheckResults))
+		ok := make(map[string]bool, len(p.CheckResults))
+		for _, c := range p.CheckResults {
+			names = append(names, c.Name)
+			ok[c.Name] = c.OK
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			fmt.Fprintf(h, "%s:%t\n", n, ok[n])
+		}
+	} else {
+		fmt.Fprint(h, "longrun\n")
+		fmt.Fprintf(h, "last_completion=%s\n", p.LastCompletion)
+		fmt.Fprintf(h, "error=%s\n", p.Error)
+		if p.RunningPID != nil {
+			fmt.Fprintf(h, "running_pid=%d\n", *p.RunningPID)
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// isMuted reports whether a project should be suppressed from buckets due
+// to an active ack (hash still matches) or snooze (until not yet passed).
+func isMuted(p Project, s *State, now time.Time) (muted bool, reason string) {
+	if snz, ok := s.Snoozed[p.Name]; ok && now.Before(snz.Until) {
+		return true, "snoozed"
+	}
+	if ack, ok := s.Acked[p.Name]; ok {
+		if attentionHash(p) == ack.Hash {
+			return true, "acked"
+		}
+	}
+	return false, ""
+}
+
+// resolveProjectViaBeacon resolves a project pattern via beacon. Pass
+// "status" when you need attention-state fields for hashing, or
+// "projects" when only name/working_dir is needed.
+func resolveProjectViaBeacon(pattern, beaconSubcmd string) (*Project, int) {
+	if _, err := exec.LookPath("beacon"); err != nil {
+		fmt.Fprintln(os.Stderr,
+			"polaris: `beacon` is not on PATH. polaris currently looks up projects via beacon.")
+		return nil, 1
+	}
+	raw, err := runBeacon(beaconSubcmd, "--json")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return nil, 1
+	}
+	var projects []Project
+	if err := json.Unmarshal(raw, &projects); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: beacon emitted unparseable JSON: %v\n", err)
+		return nil, 1
+	}
+	match := matchProject(pattern, projects)
+	if match == nil {
+		return nil, 1
+	}
+	return match, 0
+}
+
+// ----- ack ----------------------------------------------------------
+
+func cmdAck(args []string) int {
+	fs := flag.NewFlagSet("ack", flag.ContinueOnError)
+	fs.Usage = func() {
+		fmt.Fprintln(fs.Output(), "Usage: polaris ack <pattern> [--clear]")
+		fmt.Fprintln(fs.Output(),
+			"  Marks the matched project as acked. It will not appear in the")
+		fmt.Fprintln(fs.Output(),
+			"  attention bucket until its underlying state changes.")
+		fs.PrintDefaults()
+	}
+	clear := fs.Bool("clear", false, "Remove existing ack instead of adding one.")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	positional := fs.Args()
+	if len(positional) != 1 {
+		fmt.Fprintln(os.Stderr, "polaris: `polaris ack` requires a single project pattern.")
+		return 2
+	}
+	pattern := positional[0]
+
+	match, code := resolveProjectViaBeacon(pattern, "status")
+	if match == nil {
+		return code
+	}
+
+	state, err := loadState()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if *clear {
+		if _, existed := state.Acked[match.Name]; !existed {
+			fmt.Printf("polaris: %s was not acked.\n", match.Name)
+			return 0
+		}
+		delete(state.Acked, match.Name)
+		if err := saveState(state); err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+			return 1
+		}
+		fmt.Printf("polaris: cleared ack for %s.\n", match.Name)
+		return 0
+	}
+	state.Acked[match.Name] = AckEntry{
+		TS:   time.Now().UTC(),
+		Hash: attentionHash(*match),
+	}
+	if err := saveState(state); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	fmt.Printf("polaris: acked %s (state: %s).\n",
+		match.Name, projectStateSummary(*match))
+	return 0
+}
+
+// ----- snooze -------------------------------------------------------
+
+func cmdSnooze(args []string) int {
+	fs := flag.NewFlagSet("snooze", flag.ContinueOnError)
+	fs.Usage = func() {
+		fmt.Fprintln(fs.Output(),
+			"Usage: polaris snooze <pattern> [--for <duration>] [--clear]")
+		fmt.Fprintln(fs.Output(),
+			"  Duration uses Go syntax: 1h, 30m, 24h, etc. Default 24h.")
+		fs.PrintDefaults()
+	}
+	forStr := fs.String("for", "24h", "Snooze duration (Go syntax: 1h, 30m, 24h).")
+	clear := fs.Bool("clear", false, "Remove existing snooze instead of adding one.")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	positional := fs.Args()
+	if len(positional) != 1 {
+		fmt.Fprintln(os.Stderr, "polaris: `polaris snooze` requires a single project pattern.")
+		return 2
+	}
+	pattern := positional[0]
+
+	// Validate duration up front so a bad value isn't masked by a beacon
+	// lookup failure further down. Skipped for --clear, which doesn't use it.
+	var dur time.Duration
+	if !*clear {
+		var err error
+		dur, err = time.ParseDuration(*forStr)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: invalid duration '%s': %v\n", *forStr, err)
+			return 2
+		}
+	}
+
+	match, code := resolveProjectViaBeacon(pattern, "projects")
+	if match == nil {
+		return code
+	}
+
+	state, err := loadState()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if *clear {
+		if _, existed := state.Snoozed[match.Name]; !existed {
+			fmt.Printf("polaris: %s was not snoozed.\n", match.Name)
+			return 0
+		}
+		delete(state.Snoozed, match.Name)
+		if err := saveState(state); err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+			return 1
+		}
+		fmt.Printf("polaris: cleared snooze for %s.\n", match.Name)
+		return 0
+	}
+	until := time.Now().Add(dur).UTC()
+	state.Snoozed[match.Name] = SnoozeEntry{Until: until}
+	if err := saveState(state); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	fmt.Printf("polaris: snoozed %s until %s.\n",
+		match.Name, until.Local().Format(time.RFC1123))
+	return 0
 }
