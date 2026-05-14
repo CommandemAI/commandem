@@ -27,6 +27,7 @@ type Project struct {
 
 	// --- augmentation source data (nil when unavailable) ---
 	Git *GitStatus `json:"git,omitempty"`
+	GH  *GHStatus  `json:"gh,omitempty"`
 }
 
 type CheckResult struct {
@@ -41,4 +42,15 @@ type GitStatus struct {
 	Ahead     int       `json:"ahead"`
 	Behind    int       `json:"behind"`
 	FetchedAt time.Time `json:"fetched_at"`
+}
+
+// GHStatus is the per-project view contributed by the gh (GitHub) source.
+// OpenPRs counts open PRs in the repo (any author); MyOpenPRs counts PRs
+// authored by the current user; AwaitingMyReview counts PRs where the
+// current user is requested as a reviewer.
+type GHStatus struct {
+	OpenPRs          int       `json:"open_prs"`
+	MyOpenPRs        int       `json:"my_open_prs"`
+	AwaitingMyReview int       `json:"awaiting_my_review"`
+	FetchedAt        time.Time `json:"fetched_at"`
 }
