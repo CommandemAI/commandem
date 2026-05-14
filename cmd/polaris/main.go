@@ -760,6 +760,14 @@ func cmdStream(args []string) int {
 			if state == nil {
 				state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 			}
+			// Emit a fresh snapshot each tick so consumers (menubar
+			// shell, etc.) keep per-project state in sync as beacon
+			// values (running_pid, last_completion, check_results) move.
+			// Deltas below remain useful for triggering notifications
+			// on attention transitions; the snapshot keeps the UI
+			// representative.
+			emit("snapshot", map[string]any{"projects": next.Projects})
+
 			cur := attentionSet(next.Projects, state, time.Now())
 			for name := range cur {
 				if _, was := last[name]; !was {
