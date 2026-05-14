@@ -32,6 +32,11 @@ polaris status --json         # machine-readable; nested under sources.<name>
 polaris open <pattern>        # open project in claude (default)
 polaris open <pat> --code     # open in VS Code instead
 polaris open <pat> --terminal # open a Terminal window in working_dir
+polaris ack <pattern>         # mute project from attention until state changes
+polaris ack <pat> --clear     # remove existing ack
+polaris snooze <pattern>      # defer project from attention for 24h
+polaris snooze --for 1h <pat> # defer for a duration (Go syntax)
+polaris snooze <pat> --clear  # remove existing snooze
 ```
 
 ## Project layout (current)
@@ -72,6 +77,22 @@ If `beacon` is not on PATH, `polaris status` fails fast with a friendly stderr m
 4. The three `_dispatch_open_*` helpers live inline in `cli.py` per the YAGNI rule. The claude dispatch uses `osascript` to drive Terminal.app, which is the reliable cross-shell way to spawn an interactive `claude` session.
 
 Migration trigger for actions: when polaris ships a second non-trivial dispatch verb beyond `open` (e.g., `resume`, `log`, `ack`), extract the inline `_dispatch_*` helpers from `cli.py` into `polaris/actions/` with a small action registry — parallel to how `sources/` will get extracted when the second status source lands.
+
+## How `polaris ack` and `polaris snooze` work
+
+First state persistence. Both commands write to `~/Library/Application Support/polaris/state.json` via atomic write (tmp + rename), schema `{"schema_version":1,"acked":{...},"snoozed":{...}}`.
+
+1. **`polaris ack <pattern>`** captures a SHA-256 of the project's attention-relevant fields (check_results for periodic; last_completion + error + running_pid for long-running) and stores it alongside an ack timestamp. While the hash matches on next status, the project is suppressed from the attention bucket. If the project's state changes (new check failure, new completion, error), the hash differs and the ack is auto-invalidated.
+2. **`polaris snooze <pattern> [--for <duration>]`** stores an `until` timestamp (default 24h, Go syntax: `1h`, `30m`, `24h`). While `time.Now()` is before `until`, the project is suppressed.
+3. **`polaris status`** loads state at the start of bucketing, applies suppression via `isMuted`, and shows a `Muted: N acked, M snoozed` footer when anything is suppressed.
+
+Pattern resolution is shared between `ack`, `snooze`, and `open` via `resolveProjectViaBeacon` — inline in `cmd/polaris/main.go` per YAGNI until the action surface grows further.
+
+`stateDir()` returns `~/Library/Application Support/polaris/`; cross-platform support (Linux XDG paths, Windows AppData) waits until anyone actually runs polaris off macOS.
+
+Migration trigger: when state grows beyond ack+snooze (history, configuration, multiple registries, claude session tracking), extract into `internal/store/` with a small Store interface.
+
+**Stdlib `flag` quirk worth knowing:** flags must precede positional arguments — `polaris snooze --for 1h foo` works; `polaris snooze foo --for 1h` does not. This is a stdlib limitation cobra solves; the natural moment to migrate is when subcommand count grows past ~5-6.
 
 ## Planned shape (not yet code)
 
