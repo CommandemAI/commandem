@@ -44,9 +44,11 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -106,6 +108,8 @@ func run(args []string) int {
 		return cmdSnooze(args[1:])
 	case "log":
 		return cmdLog(args[1:])
+	case "stream":
+		return cmdStream(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "polaris: unknown command %q\n", args[0])
 		printRootHelp()
@@ -124,9 +128,86 @@ Commands:
   ack       Mute a project from the attention bucket until its state changes.
   snooze    Defer a project from the attention bucket for a duration.
   log       Tail the most recent log file for a project.
+  stream    Long-lived NDJSON stream of status snapshots + attention deltas.
 
 Run "polaris <command> -h" for command-specific usage.
 `)
+}
+
+// snapshot is the merged cross-source view that drives both status
+// rendering and the stream protocol. Populated by fetchSnapshot.
+type snapshot struct {
+	Projects  []project.Project
+	BeaconRaw []byte
+	GitData   map[string]project.GitStatus
+	GHData    map[string]project.GHStatus
+}
+
+// fetchSnapshot is the shared pipeline behind cmdStatus and cmdStream:
+// pull project list from beacon (canonical registry), then fan out the
+// augmentation sources (git, gh) in parallel via errgroup, then merge.
+// Returns a populated snapshot or an error from beacon's side. Source-
+// level errors below beacon (git/gh per-repo) are swallowed inside each
+// source's Fetch — they never abort the snapshot.
+func fetchSnapshot(ctx context.Context) (*snapshot, error) {
+	if !beacon.Available() {
+		return nil, errors.New("`beacon` is not on PATH")
+	}
+	projects, beaconRaw, err := beacon.Fetch(ctx)
+	if err != nil {
+		return nil, err
+	}
+	snap := &snapshot{Projects: projects, BeaconRaw: beaconRaw}
+	if len(projects) == 0 {
+		return snap, nil
+	}
+
+	workingDirs := make([]string, 0, len(projects))
+	for _, p := range projects {
+		workingDirs = append(workingDirs, p.WorkingDir)
+	}
+
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		snap.GitData = git.Fetch(gctx, workingDirs)
+		return nil
+	})
+	if gh.Available() {
+		g.Go(func() error {
+			me := gh.CurrentUser(gctx)
+			snap.GHData = gh.Fetch(gctx, workingDirs, me)
+			return nil
+		})
+	}
+	_ = g.Wait()
+
+	for i := range snap.Projects {
+		wd := snap.Projects[i].WorkingDir
+		if gs, ok := snap.GitData[wd]; ok {
+			gs := gs
+			snap.Projects[i].Git = &gs
+		}
+		if hs, ok := snap.GHData[wd]; ok {
+			hs := hs
+			snap.Projects[i].GH = &hs
+		}
+	}
+	return snap, nil
+}
+
+// attentionSet returns the names of projects currently in the attention
+// bucket, applying ack/snooze suppression. Used by stream's delta logic.
+func attentionSet(projects []project.Project, state *State, now time.Time) map[string]struct{} {
+	set := make(map[string]struct{}, len(projects))
+	for _, p := range projects {
+		if muted, _ := isMuted(p, state, now); muted {
+			continue
+		}
+		if attentionBucket(p) == "attention" {
+			set[p.Name] = struct{}{}
+		}
+	}
+	return set
 }
 
 // ----- status -------------------------------------------------------
@@ -145,26 +226,23 @@ func cmdStatus(args []string) int {
 		return 2
 	}
 
-	if !beacon.Available() {
-		fmt.Fprintln(os.Stderr,
-			"polaris: `beacon` is not on PATH - status currently depends on it.\n"+
-				"Install with: pipx install --editable ~/Documents/Shared/beacon")
-		return 1
-	}
-
 	ctx := context.Background()
 
-	// Beacon is the registry: fetch project list first, then fan out
-	// to augmentation sources in parallel against beacon's working_dir set.
-	projects, beaconRaw, err := beacon.Fetch(ctx)
+	snap, err := fetchSnapshot(ctx)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		if strings.Contains(err.Error(), "`beacon` is not on PATH") {
+			fmt.Fprintln(os.Stderr,
+				"polaris: `beacon` is not on PATH - status currently depends on it.\n"+
+					"Install with: pipx install --editable ~/Documents/Shared/beacon")
+		} else {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		}
 		return 1
 	}
 
-	if len(projects) == 0 {
+	if len(snap.Projects) == 0 {
 		if *jsonOut {
-			out, err := wrapSourcesJSON(beaconRaw, nil, nil)
+			out, err := wrapSourcesJSON(snap.BeaconRaw, nil, nil)
 			if err == nil {
 				fmt.Println(string(out))
 			}
@@ -174,45 +252,10 @@ func cmdStatus(args []string) int {
 		return 0
 	}
 
-	workingDirs := make([]string, 0, len(projects))
-	for _, p := range projects {
-		workingDirs = append(workingDirs, p.WorkingDir)
-	}
-
-	// Fan out augmentation sources in parallel.
-	var (
-		gitData map[string]project.GitStatus
-		ghData  map[string]project.GHStatus
-	)
-	g, gctx := errgroup.WithContext(ctx)
-	g.Go(func() error {
-		gitData = git.Fetch(gctx, workingDirs)
-		return nil
-	})
-	if gh.Available() {
-		g.Go(func() error {
-			me := gh.CurrentUser(gctx)
-			ghData = gh.Fetch(gctx, workingDirs, me)
-			return nil
-		})
-	}
-	_ = g.Wait()
-
-	// Merge augmentation data into projects by working_dir.
-	for i := range projects {
-		wd := projects[i].WorkingDir
-		if gs, ok := gitData[wd]; ok {
-			gs := gs
-			projects[i].Git = &gs
-		}
-		if hs, ok := ghData[wd]; ok {
-			hs := hs
-			projects[i].GH = &hs
-		}
-	}
+	projects := snap.Projects
 
 	if *jsonOut {
-		out, err := wrapSourcesJSON(beaconRaw, gitData, ghData)
+		out, err := wrapSourcesJSON(snap.BeaconRaw, snap.GitData, snap.GHData)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 			return 1
@@ -624,6 +667,115 @@ func escapeForAppleScript(s string) string {
 	return s
 }
 
+// ----- stream -------------------------------------------------------
+
+// streamSchemaVersion is the format version emitted in the hello event.
+// Bump on any breaking change to the event vocabulary or payload shape.
+const streamSchemaVersion = 1
+
+// cmdStream emits a long-lived NDJSON stream over stdout, suitable for
+// always-on consumers (menubar shells, watch loops, jq pipelines).
+// Format:
+//
+//	{"event":"hello","schema_version":1,"ts":"..."}
+//	{"event":"snapshot","projects":[...],"ts":"..."}
+//	{"event":"attention_enter","project":"...","ts":"..."}
+//	{"event":"attention_leave","project":"...","ts":"..."}
+//	{"event":"error","message":"...","ts":"..."}
+//
+// Polls fetchSnapshot at --interval (default 3s) and diffs the attention
+// set between ticks. SIGINT/SIGTERM exit cleanly with status 0.
+func cmdStream(args []string) int {
+	flagSet := flag.NewFlagSet("stream", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(),
+			"Usage: polaris stream [--interval 3s]")
+		fmt.Fprintln(flagSet.Output(),
+			"  Emits NDJSON: hello, snapshot, then attention_enter/_leave")
+		fmt.Fprintln(flagSet.Output(),
+			"  deltas every --interval. SIGINT/SIGTERM exit cleanly.")
+		flagSet.PrintDefaults()
+	}
+	interval := flagSet.Duration("interval", 3*time.Second, "Polling interval.")
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if *interval < 250*time.Millisecond {
+		fmt.Fprintln(os.Stderr,
+			"polaris: --interval below 250ms is too aggressive for the source fan-out; clamping to 250ms.")
+		*interval = 250 * time.Millisecond
+	}
+
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	enc := json.NewEncoder(os.Stdout)
+	emit := func(event string, payload map[string]any) {
+		if payload == nil {
+			payload = map[string]any{}
+		}
+		payload["event"] = event
+		payload["ts"] = time.Now().UTC().Format(time.RFC3339Nano)
+		_ = enc.Encode(payload)
+	}
+
+	emit("hello", map[string]any{"schema_version": streamSchemaVersion})
+
+	snap, err := fetchSnapshot(ctx)
+	if err != nil {
+		emit("error", map[string]any{"message": err.Error()})
+		return 1
+	}
+	emit("snapshot", map[string]any{"projects": snap.Projects})
+
+	state, _ := loadState()
+	if state == nil {
+		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+	}
+	last := attentionSet(snap.Projects, state, time.Now())
+
+	ticker := time.NewTicker(*interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return 0
+		case <-ticker.C:
+			next, err := fetchSnapshot(ctx)
+			if err != nil {
+				// Don't emit a final spurious "error" during graceful
+				// shutdown: ctx cancel propagates into beacon's
+				// subprocess and surfaces here as a failed Fetch.
+				if ctx.Err() != nil {
+					return 0
+				}
+				emit("error", map[string]any{"message": err.Error()})
+				continue
+			}
+			state, _ = loadState()
+			if state == nil {
+				state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+			}
+			cur := attentionSet(next.Projects, state, time.Now())
+			for name := range cur {
+				if _, was := last[name]; !was {
+					emit("attention_enter", map[string]any{"project": name})
+				}
+			}
+			for name := range last {
+				if _, still := cur[name]; !still {
+					emit("attention_leave", map[string]any{"project": name})
+				}
+			}
+			last = cur
+		}
+	}
+}
+
 // ----- state (ack / snooze) -----------------------------------------
 
 func stateDir() string {
@@ -786,6 +938,20 @@ func cmdAck(args []string) int {
 	match, code := resolveProjectViaBeacon(pattern, "status")
 	if match == nil {
 		return code
+	}
+
+	// Enrich with gh state before hashing so the ack hash reflects every
+	// attention-driving source at ack time. Without this, the first
+	// status that picks up gh data would compute a different hash and
+	// auto-invalidate the ack.
+	if gh.Available() {
+		ctx := context.Background()
+		if me := gh.CurrentUser(ctx); me != "" {
+			ghData := gh.Fetch(ctx, []string{match.WorkingDir}, me)
+			if hs, ok := ghData[match.WorkingDir]; ok {
+				match.GH = &hs
+			}
+		}
 	}
 
 	state, err := loadState()
