@@ -20,6 +20,10 @@
 //	                           duration (default 24h, Go syntax via --for).
 //	                           --clear removes an existing snooze.
 //
+//	polaris log <pattern>      Tail the most recent log file for the matched
+//	                           project. --lines N (default 50), --follow for
+//	                           live tail.
+//
 // Sources and dispatch actions are intentionally pluggable but not
 // over-abstracted yet. The status-source registry lands when there is a
 // second source to register; the action registry lands when polaris ships
@@ -34,6 +38,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -112,6 +117,8 @@ func run(args []string) int {
 		return cmdAck(args[1:])
 	case "snooze":
 		return cmdSnooze(args[1:])
+	case "log":
+		return cmdLog(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "polaris: unknown command %q\n", args[0])
 		printRootHelp()
@@ -129,6 +136,7 @@ Commands:
   open      Open a project in claude (default), VS Code, or Terminal.
   ack       Mute a project from the attention bucket until its state changes.
   snooze    Defer a project from the attention bucket for a duration.
+  log       Tail the most recent log file for a project.
 
 Run "polaris <command> -h" for command-specific usage.
 `)
@@ -815,4 +823,133 @@ func cmdSnooze(args []string) int {
 	fmt.Printf("polaris: snoozed %s until %s.\n",
 		match.Name, until.Local().Format(time.RFC1123))
 	return 0
+}
+
+// ----- log ----------------------------------------------------------
+
+func cmdLog(args []string) int {
+	fs := flag.NewFlagSet("log", flag.ContinueOnError)
+	fs.Usage = func() {
+		fmt.Fprintln(fs.Output(),
+			"Usage: polaris log <pattern> [--lines N] [--follow]")
+		fmt.Fprintln(fs.Output(),
+			"  Tails the most recent log file for the matched project.")
+		fmt.Fprintln(fs.Output(),
+			"  Log basename comes from beacon's last_completion; path is")
+		fmt.Fprintln(fs.Output(),
+			"  resolved by walking the project's working_dir.")
+		fs.PrintDefaults()
+	}
+	lines := fs.Int("lines", 50, "Number of trailing lines to show.")
+	follow := fs.Bool("follow", false, "Tail live (Ctrl-C to exit).")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	positional := fs.Args()
+	if len(positional) != 1 {
+		fmt.Fprintln(os.Stderr,
+			"polaris: `polaris log` requires a single project pattern.")
+		return 2
+	}
+	pattern := positional[0]
+
+	match, code := resolveProjectViaBeacon(pattern, "status")
+	if match == nil {
+		return code
+	}
+
+	if match.LastCompletion == "" {
+		fmt.Fprintf(os.Stderr,
+			"polaris: no log file recorded for %s yet (beacon's last_completion is empty).\n",
+			match.Name)
+		return 1
+	}
+
+	logPath, err := findLogFile(match.WorkingDir, match.LastCompletion)
+	if err != nil {
+		fmt.Fprintf(os.Stderr,
+			"polaris: could not locate log file '%s' under %s: %v\n",
+			match.LastCompletion, match.WorkingDir, err)
+		return 1
+	}
+
+	fmt.Fprintf(os.Stderr, "polaris: tailing %s\n", logPath)
+
+	tailArgs := []string{"-n", fmt.Sprintf("%d", *lines)}
+	if *follow {
+		tailArgs = append(tailArgs, "-f")
+	}
+	tailArgs = append(tailArgs, logPath)
+	cmd := exec.Command("tail", tailArgs...)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			// Ctrl-C on tail -f returns non-zero; propagate the code.
+			return exitErr.ExitCode()
+		}
+		fmt.Fprintf(os.Stderr, "polaris: tail failed: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// findLogFile locates a file by basename under workingDir, preferring
+// the direct path and falling back to a depth-bounded WalkDir. Hidden
+// dirs (.git, .venv, etc.) are skipped to keep the walk cheap. If
+// multiple files share the basename, the most-recently-modified is
+// returned.
+func findLogFile(workingDir, basename string) (string, error) {
+	direct := filepath.Join(workingDir, basename)
+	if _, err := os.Stat(direct); err == nil {
+		return direct, nil
+	}
+
+	var matches []string
+	walkErr := filepath.WalkDir(workingDir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil // skip unreadable entries
+		}
+		if d.IsDir() {
+			name := d.Name()
+			if path != workingDir && (strings.HasPrefix(name, ".") ||
+				name == "node_modules" || name == "__pycache__") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.Name() == basename {
+			matches = append(matches, path)
+		}
+		return nil
+	})
+	if walkErr != nil && !errors.Is(walkErr, fs.ErrNotExist) {
+		return "", walkErr
+	}
+	if len(matches) == 0 {
+		return "", errors.New("file not found")
+	}
+	if len(matches) == 1 {
+		return matches[0], nil
+	}
+	var best string
+	var bestTime time.Time
+	for _, p := range matches {
+		info, err := os.Stat(p)
+		if err != nil {
+			continue
+		}
+		if info.ModTime().After(bestTime) {
+			bestTime = info.ModTime()
+			best = p
+		}
+	}
+	if best == "" {
+		return "", errors.New("multiple matches found but none readable")
+	}
+	return best, nil
 }
