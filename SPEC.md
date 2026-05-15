@@ -3,7 +3,8 @@
 The authoritative format every project follows to be coordinated by
 polaris. If something here disagrees with code, the code is the bug.
 
-Versioned with the spec: **contract v1**.
+Versioned with the spec: **contract v2** (v2 adds `run_command`; v1
+manifests remain valid — the field is optional).
 
 ## 1. How a project joins polaris
 
@@ -40,6 +41,7 @@ old TOMLs bootstrap-import via `polaris migrate`.)
 | `progress_regex` | string | no | Regex with **exactly one capture group** around the progress count. |
 | `progress_total` | int | no | Denominator for progress display. |
 | `queue_file` | string | no | Path to a queued-runs file (informational today). |
+| `run_command` | string | no (v2) | Shell command `polaris run` starts (detached, in `working_dir`). Enables process control without changing the project's mode. |
 
 ### Mode is mandatory and exclusive
 
@@ -95,10 +97,27 @@ Anything consuming polaris uses one of:
 
 These are stable contracts; breaking them is a major version bump.
 
-## 6. What's NOT in the contract (deliberately)
+## 6. Process control (v2, phase 15a)
 
-- polaris does not start your job (mode B is *tracking*, not launching).
-  Process control + agent orchestration are a separate roadmap phase,
-  not part of the v1 project contract.
+Opt-in via `run_command`. These are **explicit verbs only** — never
+triggered by the daemon, status, or stream:
+
+- `polaris run <project>` — starts `run_command` detached in
+  `working_dir`, in its own process group (survives the CLI exiting).
+  Output appended to `~/Library/Logs/polaris-run-<slug>.log`.
+- `polaris stop <project>` — `SIGTERM`s processes matching the
+  project's `process_pattern` (the same pattern longrun uses for
+  liveness). No `process_pattern` → nothing to stop.
+
+Mode is unchanged by `run_command`: a long-running project still
+declares `process_pattern`; `run_command` just gives polaris the verb
+to start it.
+
+## 7. What's NOT in the contract (deliberately)
+
+- Agent orchestration (autonomous headless Claude agents — roadmap
+  15b) is **not** in the contract. It changes Polaris from a command
+  center into an agent runtime; it is scoped, not shipped, and gated
+  on an explicit decision (Agent SDK dependency, spend, approval).
 - Notion / external sinks are downstream of `status --json`, never a
   source — the local-first stance is contractual.
