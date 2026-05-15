@@ -32,7 +32,14 @@ func Fetch(ctx context.Context) ([]project.Project, error) {
 		// missing check state just means no checks have run yet.
 		store = nil
 	}
+	return assemble(ctx, configs, store), nil
+}
 
+// assemble merges registry configs with check-store results and
+// long-running inspection into the merged project view. Same-package
+// (lowercase) so integration tests can drive it with fixture configs
+// + an in-memory store without touching the real support dir.
+func assemble(ctx context.Context, configs []registry.ProjectConfig, store *checks.CheckStore) []project.Project {
 	projects := make([]project.Project, 0, len(configs))
 	for _, cfg := range configs {
 		p := project.Project{
@@ -75,7 +82,7 @@ func Fetch(ctx context.Context) ([]project.Project, error) {
 		}
 		projects = append(projects, p)
 	}
-	return projects, nil
+	return projects
 }
 
 // Available reports whether the polaris-native source has any data
