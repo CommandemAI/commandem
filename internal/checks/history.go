@@ -39,11 +39,16 @@ func HistoryPath() string {
 	return ""
 }
 
-// OpenHistory returns a History handle. Doesn't open a long-lived
-// file descriptor — each Append opens/writes/closes so external tools
-// can tail the file without polaris holding it locked.
+// OpenHistory returns a History handle at the canonical location.
 func OpenHistory() (*History, error) {
-	p := HistoryPath()
+	return OpenHistoryAt(HistoryPath())
+}
+
+// OpenHistoryAt returns a History handle at an explicit path. Doesn't
+// open a long-lived file descriptor — each Append opens/writes/closes
+// so external tools can tail the file without polaris holding it
+// locked. Path injection exists for testability.
+func OpenHistoryAt(p string) (*History, error) {
 	if p == "" {
 		return nil, errors.New("could not determine history path")
 	}
