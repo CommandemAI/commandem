@@ -53,6 +53,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/polaris/internal/actions"
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/launchd"
@@ -690,11 +691,11 @@ func cmdOpen(args []string) int {
 
 	switch {
 	case *useCode:
-		return dispatchOpenCode(match.WorkingDir, match.Name)
+		return actions.OpenCode(match.WorkingDir, match.Name)
 	case *useTerminal:
-		return dispatchOpenTerminal(match.WorkingDir, match.Name)
+		return actions.OpenTerminal(match.WorkingDir, match.Name)
 	default:
-		return dispatchOpenClaude(match.WorkingDir, match.Name)
+		return actions.OpenClaude(match.WorkingDir, match.Name)
 	}
 }
 
@@ -752,64 +753,6 @@ func printAmbiguous(pattern, kind string, matches []*project.Project) {
 		fmt.Fprintf(os.Stderr, "  %s\n", p.Name)
 	}
 	fmt.Fprintln(os.Stderr, "polaris: be more specific.")
-}
-
-func dispatchOpenClaude(workingDir, name string) int {
-	if _, err := exec.LookPath("claude"); err != nil {
-		fmt.Fprintln(os.Stderr, "polaris: `claude` is not on PATH. Install Claude Code first.")
-		return 1
-	}
-	shellCmd := fmt.Sprintf("cd %s && claude", shellQuote(workingDir))
-	script := fmt.Sprintf(`tell application "Terminal"
-    activate
-    do script "%s"
-end tell`, escapeForAppleScript(shellCmd))
-	out, err := exec.Command("osascript", "-e", script).CombinedOutput()
-	if err != nil {
-		fmt.Fprintf(os.Stderr,
-			"polaris: failed to open claude in %s.\nstderr: %s\n",
-			name, strings.TrimSpace(string(out)))
-		return 1
-	}
-	fmt.Printf("polaris: opened claude in %s (%s).\n", name, workingDir)
-	return 0
-}
-
-func dispatchOpenCode(workingDir, name string) int {
-	if _, err := exec.LookPath("code"); err != nil {
-		fmt.Fprintln(os.Stderr,
-			"polaris: `code` CLI not on PATH. In VS Code, run the command "+
-				`'Shell Command: Install "code" command in PATH'.`)
-		return 1
-	}
-	if err := exec.Command("code", workingDir).Start(); err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: failed to open VS Code: %v\n", err)
-		return 1
-	}
-	fmt.Printf("polaris: opened VS Code in %s (%s).\n", name, workingDir)
-	return 0
-}
-
-func dispatchOpenTerminal(workingDir, name string) int {
-	out, err := exec.Command("open", "-a", "Terminal", workingDir).CombinedOutput()
-	if err != nil {
-		fmt.Fprintf(os.Stderr,
-			"polaris: failed to open Terminal in %s.\nstderr: %s\n",
-			name, strings.TrimSpace(string(out)))
-		return 1
-	}
-	fmt.Printf("polaris: opened Terminal in %s (%s).\n", name, workingDir)
-	return 0
-}
-
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
-func escapeForAppleScript(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `"`, `\"`)
-	return s
 }
 
 // ----- stream -------------------------------------------------------
