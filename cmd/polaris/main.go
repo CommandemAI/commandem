@@ -54,6 +54,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/checks"
+	"github.com/Scarcrux/polaris/internal/launchd"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/sources/beacon"
@@ -1435,11 +1436,38 @@ func cmdDaemon(args []string) int {
 	}
 	tick := flagSet.Duration("tick", 30*time.Second, "Scheduler tick interval (how often we look for due checks).")
 	concurrency := flagSet.Int("concurrency", 4, "Maximum concurrent check executions.")
+	install := flagSet.Bool("install", false, "Install + load the launchd agent so the daemon survives logout, then exit.")
+	uninstall := flagSet.Bool("uninstall", false, "Unload + remove the launchd agent, then exit.")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
+	}
+
+	if *install {
+		bin, err := os.Executable()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: cannot resolve own path: %v\n", err)
+			return 1
+		}
+		if err := launchd.Install(bin); err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: launchd install failed: %v\n", err)
+			return 1
+		}
+		plist, _ := launchd.PlistPath()
+		fmt.Printf("polaris: launchd agent installed and loaded (%s).\n", plist)
+		fmt.Println("polaris: the daemon now runs at login and restarts if it dies.")
+		fmt.Println("polaris: undo with `polaris daemon --uninstall`.")
+		return 0
+	}
+	if *uninstall {
+		if err := launchd.Uninstall(); err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: launchd uninstall failed: %v\n", err)
+			return 1
+		}
+		fmt.Println("polaris: launchd agent unloaded and removed.")
+		return 0
 	}
 
 	store, err := checks.LoadStore()
