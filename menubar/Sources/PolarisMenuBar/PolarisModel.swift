@@ -11,6 +11,23 @@ final class PolarisModel: ObservableObject {
     @Published var streamConnected: Bool = false
     @Published var lastError: String? = nil
     @Published var polarisPath: String? = nil
+    @Published var lastUpdated: Date? = nil
+    // Transient, auto-clearing status line for fire-and-forget actions.
+    @Published var toast: String? = nil
+
+    private var toastClear: Task<Void, Never>?
+
+    // flash shows a brief status message. Optimistic — dispatch is
+    // fire-and-forget, so this confirms the action was *sent*, not its
+    // exit; the stream surfaces the actual state change.
+    func flash(_ message: String) {
+        toast = message
+        toastClear?.cancel()
+        toastClear = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            if !Task.isCancelled { self?.toast = nil }
+        }
+    }
 
     var attentionProjects: [PolarisProject] {
         projects.filter { isAttention($0) }
