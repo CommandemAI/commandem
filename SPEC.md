@@ -130,4 +130,13 @@ to start it.
   you review its commits and push yourself. A `planned` task surfaces
   in the attention bucket until approved.
 - Notion / external sinks are downstream of `status --json`, never a
-  source — the local-first stance is contractual.
+  source — the local-first stance is contractual. `polaris sync notion`
+  (phase 12, shipped) is **strictly one-way**: it upserts one page per
+  unmuted project and the only read it performs against Notion is a
+  by-Name lookup for upsert idempotency — Notion data is never mapped
+  back into polaris state. Config: `POLARIS_NOTION_TOKEN` +
+  `POLARIS_NOTION_DB` (or `notion.toml` in the support dir). The
+  target database must have these properties: **Name** (title),
+  **State** (select), **Action** (rich_text), **WorkingDir**
+  (rich_text), **Updated** (date). `--dry-run` previews without a
+  token or any API call. No SDK dependency (stdlib `net/http`).

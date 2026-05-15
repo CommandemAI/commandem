@@ -78,7 +78,7 @@ These probably want a small design discussion before code.
 
    **Absorption shipped.** Beacon is no longer in the polaris read path. The two-language constellation is now optional; archiving beacon is the user's call.
 
-12. **One-way Notion sync (`polaris sync notion`).** Push the current attention list into a Notion DB. Local-first stance preserved: Notion is a target, not the system of record. Requires an HTTP dep (`net/http` is fine in Go stdlib).
+12. ~~**One-way Notion sync (`polaris sync notion`).**~~ — **SHIPPED.** `internal/sync/notion/` upserts one page per unmuted project (Name/State/Action/WorkingDir/Updated) into a Notion DB. Strictly one-way and contractual: the only Notion read is a by-Name lookup for upsert idempotency — never mapped back into polaris state (SPEC §6). Config via `POLARIS_NOTION_TOKEN`+`POLARIS_NOTION_DB` or `notion.toml`; `--dry-run` previews with no token/API call. stdlib `net/http`, no SDK dep. Decoupled (`notion.Row`, like `tui.Row`). Pure parts (buildProperties, LoadConfig precedence) unit-tested; HTTP is glue, not.
 
 13. ~~**TUI (`polaris ui`).**~~ — **SHIPPED.** `internal/tui/` (bubbletea + lipgloss): in-process consumer (fetch closure calls fetchSnapshot + rules directly, no stream parsing; dispatch shells back to the same binary so tui imports neither cmd/polaris nor internal/actions — no cycle). Keyboard-only (j/k/g/G nav, o/a/s dispatch, r refresh, q quit), adaptive colors that degrade on basic terminals, alt-screen restores scrollback — SSH-safe by construction. Non-TTY stdout degrades to a friendly message, not a crash. `Update` is pure + unit-tested (nav bounds, sort, quit, error). Live refresh on a tick.
 

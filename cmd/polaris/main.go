@@ -65,6 +65,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/sources/gh"
 	"github.com/Scarcrux/polaris/internal/sources/git"
 	polarisSrc "github.com/Scarcrux/polaris/internal/sources/polaris"
+	notionsink "github.com/Scarcrux/polaris/internal/sync/notion"
 	"github.com/Scarcrux/polaris/internal/tui"
 )
 
@@ -121,6 +122,8 @@ func run(args []string) int {
 		return cmdStream(args[1:])
 	case "ui":
 		return cmdUI(args[1:])
+	case "sync":
+		return cmdSync(args[1:])
 	case "projects":
 		return cmdProjects(args[1:])
 	case "migrate":
@@ -165,6 +168,7 @@ Commands:
   log       Tail the most recent log file for a project.
   stream    Long-lived NDJSON stream of status snapshots + attention deltas.
   ui        Interactive terminal UI (SSH-friendly); live status + dispatch.
+  sync      One-way push of current status to a sink (notion). --dry-run.
   check     Run a project's check_command on demand.
   run       Start a project's run_command (detached). Phase 15a.
   stop      Stop a long-running project's process (by process_pattern). Phase 15a.
@@ -2099,6 +2103,96 @@ func cmdUI(args []string) int {
 
 	if err := tui.Run(tui.New(fetch, dispatch, *interval)); err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: tui: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// ----- sync (phase 12: one-way export to a sink) --------------------
+
+// cmdSync pushes polaris's current per-project status to a downstream
+// sink. STRICTLY ONE-WAY and contractual (SPEC §6): the sink is never
+// read back into polaris state. Only target today: notion. Flags
+// follow the target (stdlib flag quirk): polaris sync notion --dry-run
+func cmdSync(args []string) int {
+	if len(args) < 1 {
+		fmt.Fprintln(os.Stderr, "polaris: usage: polaris sync notion [--dry-run]")
+		return 2
+	}
+	target := args[0]
+	if target != "notion" {
+		fmt.Fprintf(os.Stderr, "polaris: unknown sync target %q (only: notion)\n", target)
+		return 2
+	}
+	flagSet := flag.NewFlagSet("sync notion", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris sync notion [--dry-run]")
+		fmt.Fprintln(flagSet.Output(), "  One-way push of current status to a Notion DB. Notion is a")
+		fmt.Fprintln(flagSet.Output(), "  sink, never read back. Config: POLARIS_NOTION_TOKEN +")
+		fmt.Fprintln(flagSet.Output(), "  POLARIS_NOTION_DB, or notion.toml in the support dir.")
+		flagSet.PrintDefaults()
+	}
+	dryRun := flagSet.Bool("dry-run", false, "Print intended upserts; make no Notion API calls.")
+	if err := flagSet.Parse(args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+
+	var cfg notionsink.Config
+	if !*dryRun {
+		c, err := notionsink.LoadConfig()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+			return 1
+		}
+		cfg = c
+	}
+
+	ctx := context.Background()
+	snap, err := fetchSnapshot(ctx)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	st, _ := loadState()
+	if st == nil {
+		st = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+	}
+	now := time.Now()
+	var rows []notionsink.Row
+	for _, p := range snap.Projects {
+		if muted, _ := isMuted(p, st, now); muted {
+			continue
+		}
+		rows = append(rows, notionsink.Row{
+			Name:       p.Name,
+			State:      rules.Bucket(p),
+			Action:     rules.Suggest(p),
+			WorkingDir: p.WorkingDir,
+		})
+	}
+	if len(rows) == 0 {
+		fmt.Println("polaris: nothing to sync (no unmuted projects).")
+		return 0
+	}
+
+	logf := func(format string, a ...any) {
+		fmt.Fprintf(os.Stderr, "polaris: notion: "+format+"\n", a...)
+	}
+	r, err := notionsink.Push(ctx, cfg, rows, *dryRun, logf)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if *dryRun {
+		fmt.Printf("polaris: dry-run — %d project(s) would be upserted to Notion.\n", len(rows))
+		return 0
+	}
+	fmt.Printf("polaris: notion sync done — %d created, %d updated, %d failed.\n",
+		r.Created, r.Updated, r.Failed)
+	if r.Failed > 0 {
 		return 1
 	}
 	return 0
