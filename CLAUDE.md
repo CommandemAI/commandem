@@ -62,7 +62,7 @@ polaris/
                                        `git status --porcelain=v2`
 ```
 
-Sources extracted into `internal/sources/<name>/` when the second source (git) landed. Dispatch actions (open, log) stay inline in `cmd/polaris/main.go` until a second non-trivial dispatch verb forces extraction into `internal/actions/`. State (ack/snooze) stays inline until it grows past two maps.
+Sources are in `internal/sources/<name>/`. Dispatch primitives extracted into `internal/actions/` (the open/run/stop/ask/approve verb growth fired that trigger). Attention policy (bucket/suggest/hash/tags) extracted into `internal/rules/` — cohesion-motivated (four augmentation sources feed it) slightly ahead of the strict >10-branch trigger. State (ack/snooze) and the agent store stay inline in `cmd/polaris/main.go`.
 
 ## How `polaris status` works
 
@@ -179,7 +179,7 @@ The current single-source code in `cmdStatus` shows the contract: each source re
 
 ## Tuning suggested actions
 
-`suggestedAction(p)` decides the one short string shown under each "attention" row. Edit this function to change the recommendation policy. Heuristic so far is opinionated — failing periodic checks → investigate in working_dir; finished long-run → review + queue next; error → debug. If the heuristic grows past ~10 branches it's worth pulling out into a small rules table; today it's not.
+`rules.Suggest(p)` (in `internal/rules/`) decides the one short string shown under each "attention" row; `rules.Bucket` is the attention/active/quiet policy, `rules.Hash` the ack-invalidation hash, `rules.Tags` the per-source annotations. Edit `internal/rules/` to change attention policy. Heuristic is opinionated — gh review / agent-planned → attention; failing periodic checks → investigate; finished long-run → review + queue; error → debug. The package exists for cohesion (4 sources feed it); a true rules *table* (vs. branches) is still YAGNI until the policy genuinely needs data-driven configurability.
 
 ## Code style
 
