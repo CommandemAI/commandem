@@ -59,6 +59,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/sources/beacon"
 	"github.com/Scarcrux/polaris/internal/sources/gh"
 	"github.com/Scarcrux/polaris/internal/sources/git"
+	polarisSrc "github.com/Scarcrux/polaris/internal/sources/polaris"
 )
 
 const version = "0.3.0"
@@ -160,20 +161,42 @@ type snapshot struct {
 	GHData    map[string]project.GHStatus
 }
 
-// fetchSnapshot is the shared pipeline behind cmdStatus and cmdStream:
-// pull project list from beacon (canonical registry), then fan out the
-// augmentation sources (git, gh) in parallel via errgroup, then merge.
-// Returns a populated snapshot or an error from beacon's side. Source-
-// level errors below beacon (git/gh per-repo) are swallowed inside each
-// source's Fetch — they never abort the snapshot.
+// fetchSnapshot is the shared pipeline behind cmdStatus and cmdStream.
+// Source priority after phase 11e: polaris's own registry +
+// check_state + longrun inspection wins when populated; the beacon
+// source remains only as a transitional fallback when the polaris
+// registry is empty (fresh install before `polaris migrate`). Once
+// beacon is fully archived, that fallback can be removed.
+//
+// Augmentation sources (git, gh) fan out via errgroup against the
+// project list from whichever primary source supplied it. Source-
+// level errors below the primary are swallowed inside each source's
+// Fetch — they never abort the snapshot.
 func fetchSnapshot(ctx context.Context) (*snapshot, error) {
-	if !beacon.Available() {
-		return nil, errors.New("`beacon` is not on PATH")
+	var (
+		projects  []project.Project
+		beaconRaw []byte
+	)
+	switch {
+	case polarisSrc.Available():
+		ps, err := polarisSrc.Fetch(ctx)
+		if err != nil {
+			return nil, err
+		}
+		projects = ps
+	case beacon.Available():
+		ps, raw, err := beacon.Fetch(ctx)
+		if err != nil {
+			return nil, err
+		}
+		projects = ps
+		beaconRaw = raw
+	default:
+		return nil, errors.New(
+			"no project source available — populate polaris's registry " +
+				"(`polaris migrate`) or install beacon on PATH")
 	}
-	projects, beaconRaw, err := beacon.Fetch(ctx)
-	if err != nil {
-		return nil, err
-	}
+
 	snap := &snapshot{Projects: projects, BeaconRaw: beaconRaw}
 	if len(projects) == 0 {
 		return snap, nil

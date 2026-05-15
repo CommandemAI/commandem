@@ -14,14 +14,14 @@ import (
 	"time"
 
 	"github.com/Scarcrux/polaris/internal/checks"
+	"github.com/Scarcrux/polaris/internal/longrun"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
 )
 
 // Fetch reads polaris's registry and check state, returning a project
-// list with periodic state populated from the scheduler's last results.
-// Long-running state (running_pid, last_completion) is populated by
-// the longrun package in a separate phase 11d enrichment step.
+// list with periodic state from the scheduler's last results and
+// long-running state from filesystem/process inspection (phase 11d).
 func Fetch(ctx context.Context) ([]project.Project, error) {
 	configs, err := registry.Load()
 	if err != nil {
@@ -40,6 +40,18 @@ func Fetch(ctx context.Context) ([]project.Project, error) {
 			Name:       cfg.Name,
 			WorkingDir: cfg.WorkingDir,
 			IsPeriodic: cfg.IsPeriodic(),
+		}
+		if cfg.IsLongRunning() {
+			if lr, err := longrun.Inspect(ctx, cfg); err == nil && lr != nil {
+				p.RunningPID = lr.RunningPID
+				p.RunningElapsed = lr.RunningElapsed
+				p.LastCompletion = lr.LastCompletion
+				p.ProgressDone = lr.ProgressDone
+				p.ProgressTotal = lr.ProgressTotal
+				if lr.Error != "" {
+					p.Error = lr.Error
+				}
+			}
 		}
 		if store != nil {
 			if rep := store.Get(cfg.Name); rep != nil {
