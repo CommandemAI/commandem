@@ -123,6 +123,11 @@ to start it.
   permission. `polaris ask --mode acceptEdits|dontAsk|bypassPermissions`
   is the explicit opt-in "approve in advance" / full-auto path (no
   approve step). No new dependency — drives the `claude` CLI already
-  on PATH; `--max-budget-usd` is passed as a hard backstop.
+  on PATH; `--max-budget-usd` is passed as a hard backstop. A
+  non-overridable risky-op denylist (`--disallowedTools`) applies in
+  every mode: an agent can do anything locally reversible but can
+  never `git push`/`reset`/`rebase`/`filter-repo`/`remote`/`tag` —
+  you review its commits and push yourself. A `planned` task surfaces
+  in the attention bucket until approved.
 - Notion / external sinks are downstream of `status --json`, never a
   source — the local-first stance is contractual.
