@@ -1,0 +1,362 @@
+import AppKit
+import SwiftUI
+
+// PolarisWindowView is the full window shell (roadmap 16b) — the
+// richer sibling of the menubar, not a replacement. GitHub-Desktop
+// layout: a project sidebar (live from the same PolarisModel the
+// stream feeds) and a per-project detail with three tabs: Chat (live
+// `polaris chat`), History (read-only `polaris sessions`), Actions
+// (the existing dispatch verbs). Still a pure renderer — every bit of
+// logic is a `polaris` subprocess away in the Go core.
+struct PolarisWindowView: View {
+    @ObservedObject var model: PolarisModel
+    @State private var selection: String?
+
+    var body: some View {
+        NavigationSplitView {
+            List(selection: $selection) {
+                section("Needs attention", model.attentionProjects)
+                section("Active", model.activeProjects)
+                section("Quiet", model.quietProjects)
+            }
+            .navigationSplitViewColumnWidth(min: 220, ideal: 260)
+            .navigationTitle("Polaris")
+        } detail: {
+            if let name = selection,
+               let p = model.projects.first(where: { $0.name == name }) {
+                ProjectDetailView(project: p, model: model)
+                    .id(p.name)  // rebuild panes (and the chat) per project
+            } else {
+                ContentUnavailableCompat(
+                    title: "Select a project",
+                    systemImage: "sidebar.left",
+                    description: model.streamConnected
+                        ? "Pick a project to chat, browse history, or act."
+                        : "Connecting to polaris stream…")
+            }
+        }
+        .onAppear {
+            // A visible window earns a Dock icon; the menubar stays
+            // regardless. Reverted on disappear so the app returns to
+            // its menubar-only (LSUIElement) baseline.
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate(ignoringOtherApps: true)
+            if selection == nil {
+                selection = model.attentionProjects.first?.name
+                    ?? model.projects.first?.name
+            }
+        }
+        .onDisappear { NSApp.setActivationPolicy(.accessory) }
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ projects: [PolarisProject]) -> some View {
+        if !projects.isEmpty {
+            Section(title) {
+                ForEach(projects) { p in
+                    HStack {
+                        Text(p.name)
+                        Spacer()
+                        Text(summary(of: p))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .tag(p.name)
+                }
+            }
+        }
+    }
+}
+
+struct ProjectDetailView: View {
+    let project: PolarisProject
+    @ObservedObject var model: PolarisModel
+
+    enum Tab: String, CaseIterable { case chat = "Chat", history = "History", actions = "Actions" }
+    @State private var tab: Tab = .chat
+    // Set by History "Resume in Chat"; threaded into the chat as
+    // --resume and used as part of the chat view identity so a new
+    // resume id restarts the session.
+    @State private var resumeID: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                VStack(alignment: .leading) {
+                    Text(project.name).font(.title2).bold()
+                    Text(project.workingDir).font(.caption)
+                        .foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                Spacer()
+            }
+            .padding()
+
+            Picker("", selection: $tab) {
+                ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal)
+
+            Divider().padding(.top, 8)
+
+            switch tab {
+            case .chat:
+                ChatPaneView(project: project.name, model: model, resume: resumeID)
+                    .id("\(project.name)|\(resumeID ?? "")")
+            case .history:
+                HistoryPaneView(project: project.name, model: model) { sessionID in
+                    resumeID = sessionID
+                    tab = .chat
+                }
+            case .actions:
+                ActionsPaneView(project: project.name, model: model)
+            }
+        }
+    }
+}
+
+struct ChatPaneView: View {
+    let project: String
+    @ObservedObject var model: PolarisModel
+    let resume: String?
+
+    @StateObject private var chat = PolarisChat()
+    @State private var draft = ""
+    @State private var mode = "default"
+
+    private let modes = ["default", "plan", "acceptEdits", "dontAsk", "bypassPermissions"]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Picker("Mode", selection: $mode) {
+                    ForEach(modes, id: \.self) { Text($0).tag($0) }
+                }
+                .frame(width: 220)
+                if let r = resume, !r.isEmpty {
+                    Label("resumed", systemImage: "arrow.uturn.backward")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if chat.costUSD > 0 {
+                    Text(String(format: "$%.4f", chat.costUSD))
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                Circle()
+                    .fill(chat.connected ? Color.green : Color.secondary)
+                    .frame(width: 8, height: 8)
+            }
+            .padding(8)
+
+            if let err = chat.lastError {
+                Text(err).font(.caption).foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+            }
+
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(chat.messages) { m in
+                            bubble(role: m.role, text: m.text).id(m.id)
+                        }
+                        if !chat.streaming.isEmpty {
+                            bubble(role: "assistant", text: chat.streaming).id("streaming")
+                        }
+                    }
+                    .padding(12)
+                }
+                .onChange(of: chat.messages.count) { _ in
+                    withAnimation { proxy.scrollTo(chat.messages.last?.id, anchor: .bottom) }
+                }
+                .onChange(of: chat.streaming) { _ in
+                    proxy.scrollTo("streaming", anchor: .bottom)
+                }
+            }
+
+            Divider()
+            HStack(spacing: 8) {
+                TextField("Message \(project)…", text: $draft, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                    .lineLimit(1...5)
+                    .onSubmit(submit)
+                Button(action: submit) {
+                    Image(systemName: "paperplane.fill")
+                }
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                          || !chat.connected)
+            }
+            .padding(8)
+        }
+        .task(id: "\(project)|\(resume ?? "")|\(mode)") {
+            chat.stop()
+            chat.start(polarisPath: model.polarisPath, project: project,
+                       mode: mode, resume: resume)
+        }
+        .onDisappear { chat.stop() }
+    }
+
+    private func submit() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        chat.send(text)
+        draft = ""
+    }
+
+    @ViewBuilder
+    private func bubble(role: String, text: String) -> some View {
+        let isUser = role == "user"
+        let isSystem = role == "system"
+        HStack {
+            if isUser { Spacer(minLength: 40) }
+            Text(text)
+                .textSelection(.enabled)
+                .font(isSystem ? .caption : .body)
+                .foregroundStyle(isSystem ? .secondary : .primary)
+                .padding(isSystem ? 6 : 10)
+                .background(
+                    isUser ? Color.accentColor.opacity(0.18)
+                    : (isSystem ? Color.clear : Color.secondary.opacity(0.12)),
+                    in: RoundedRectangle(cornerRadius: 10))
+            if !isUser { Spacer(minLength: 40) }
+        }
+    }
+}
+
+struct HistoryPaneView: View {
+    let project: String
+    @ObservedObject var model: PolarisModel
+    let onResume: (String) -> Void
+
+    @State private var sessions: [PolarisSessions.SessionInfo] = []
+    @State private var selected: PolarisSessions.SessionInfo?
+    @State private var turns: [PolarisSessions.Turn] = []
+    @State private var loading = true
+
+    var body: some View {
+        HSplitView {
+            VStack(alignment: .leading) {
+                if loading {
+                    ProgressView().padding()
+                } else if sessions.isEmpty {
+                    Text("No Claude sessions for \(project).")
+                        .font(.caption).foregroundStyle(.secondary).padding()
+                }
+                List(sessions, selection: $selected) { s in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(s.lastActivity).font(.callout)
+                        Text("\(s.messages) messages").font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .tag(s)
+                }
+            }
+            .frame(minWidth: 220)
+
+            VStack(alignment: .leading) {
+                if let s = selected {
+                    HStack {
+                        Text(s.id).font(.caption.monospaced())
+                            .foregroundStyle(.secondary).textSelection(.enabled)
+                        Spacer()
+                        Button {
+                            onResume(s.id)
+                        } label: {
+                            Label("Resume in Chat", systemImage: "arrow.uturn.backward")
+                        }
+                    }
+                    .padding(8)
+                    Divider()
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 8) {
+                            ForEach(turns) { t in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(t.role.uppercased()).font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                    Text(t.text).font(.callout).textSelection(.enabled)
+                                }
+                            }
+                        }
+                        .padding(10)
+                    }
+                } else {
+                    ContentUnavailableCompat(
+                        title: "Select a session",
+                        systemImage: "clock.arrow.circlepath",
+                        description: "Browse its turns, or resume it live in Chat.")
+                }
+            }
+        }
+        .task(id: project) {
+            loading = true
+            sessions = await PolarisSessions.list(
+                polarisPath: model.polarisPath, project: project)
+            loading = false
+        }
+        .onChange(of: selected) { sel in
+            guard let sel else { turns = []; return }
+            _ = sel
+            Task {
+                turns = await PolarisSessions.turns(
+                    polarisPath: model.polarisPath, project: project, n: 200)
+            }
+        }
+    }
+}
+
+struct ActionsPaneView: View {
+    let project: String
+    @ObservedObject var model: PolarisModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Dispatch").font(.headline)
+            HStack {
+                Button("Open in claude") {
+                    PolarisDispatch.open(polarisPath: model.polarisPath, project: project)
+                }
+                Button("Open in VS Code") {
+                    PolarisDispatch.openCode(polarisPath: model.polarisPath, project: project)
+                }
+                Button("Open Terminal") {
+                    PolarisDispatch.openTerminal(polarisPath: model.polarisPath, project: project)
+                }
+            }
+            Divider()
+            Text("Attention").font(.headline)
+            HStack {
+                Button("Ack") {
+                    PolarisDispatch.ack(polarisPath: model.polarisPath, project: project)
+                }
+                Button("Snooze 24h") {
+                    PolarisDispatch.snooze(polarisPath: model.polarisPath,
+                                           project: project, duration: "24h")
+                }
+            }
+            Spacer()
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// ContentUnavailableCompat backports a minimal ContentUnavailableView
+// (macOS 14+) so the package keeps its macOS 13 deployment target.
+struct ContentUnavailableCompat: View {
+    let title: String
+    let systemImage: String
+    let description: String
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: systemImage)
+                .font(.system(size: 36)).foregroundStyle(.secondary)
+            Text(title).font(.title3)
+            Text(description).font(.callout).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding()
+    }
+}

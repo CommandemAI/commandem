@@ -1,0 +1,185 @@
+import Foundation
+import SwiftUI
+
+// PolarisChat is the bidirectional transport for the window's Chat
+// pane: the streaming sibling of PolarisStream. It spawns
+// `polaris chat <project>`, parses the ChatEvent NDJSON the Go proxy
+// emits, and writes user turns back to the subprocess stdin.
+//
+// Doctrine, same as everywhere else in this shell: NO chat logic
+// lives here. The Go proxy (internal/agents) owns the claude session,
+// the safety floor (denylist/budget/quota lock), and the session
+// state. This class is a pure renderer + keystroke pipe — it never
+// parses claude's wire schema (only polaris's stable ChatEvent), and
+// it cannot widen what the agent may do.
+@MainActor
+final class PolarisChat: ObservableObject {
+    // Finalized turns, oldest first.
+    @Published var messages: [ChatMessage] = []
+    // The in-progress assistant message assembled from token deltas;
+    // shown live, then committed to `messages` on the final message.
+    @Published var streaming: String = ""
+    @Published var connected: Bool = false
+    @Published var busy: Bool = false  // a turn is in flight
+    @Published var lastError: String? = nil
+    @Published var costUSD: Double = 0
+    @Published private(set) var sessionID: String? = nil
+
+    private var process: Process?
+    private var stdin: FileHandle?
+    private var readTask: Task<Void, Never>?
+
+    struct ChatMessage: Identifiable, Hashable {
+        let id = UUID()
+        let role: String  // "user" | "assistant" | "system"
+        let text: String
+    }
+
+    // start launches the proxy for `project`. `resume` continues a
+    // prior claude session id (the History -> Chat bridge). Safe to
+    // call again after stop(); a no-op if already running.
+    func start(polarisPath: String?, project: String, mode: String, resume: String?) {
+        guard process == nil else { return }
+        guard let polarisPath else {
+            lastError = "polaris path not resolved yet."
+            return
+        }
+        messages.removeAll()
+        streaming = ""
+        lastError = nil
+        costUSD = 0
+        sessionID = nil
+
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: polarisPath)
+        // Stdlib `flag` quirk: flags MUST precede the positional.
+        var args = ["chat", "--mode", mode]
+        if let resume, !resume.isEmpty { args += ["--resume", resume] }
+        args.append(project)
+        p.arguments = args
+
+        let inPipe = Pipe()
+        let outPipe = Pipe()
+        p.standardInput = inPipe
+        p.standardOutput = outPipe
+        p.standardError = Pipe()  // discard; errors arrive as ChatEvent
+
+        do {
+            try p.run()
+        } catch {
+            lastError = "chat spawn failed: \(error.localizedDescription)"
+            return
+        }
+        process = p
+        stdin = inPipe.fileHandleForWriting
+
+        // Task created from a @MainActor method inherits the main
+        // actor (same idiom as PolarisStream); the `for try await`
+        // over the pipe still suspends per line, so I/O never blocks
+        // the UI, but property writes need no actor hop.
+        readTask = Task { [weak self] in
+            let handle = outPipe.fileHandleForReading
+            do {
+                for try await line in handle.bytes.lines {
+                    if Task.isCancelled { break }
+                    if let data = line.data(using: .utf8) {
+                        self?.handle(data)
+                    }
+                }
+            } catch {
+                self?.lastError = "chat read: \(error.localizedDescription)"
+            }
+            self?.connected = false
+            self?.busy = false
+        }
+    }
+
+    // send writes one user turn. The Go proxy wraps it into claude's
+    // stream-json envelope — the window only ever speaks {"text":...}.
+    func send(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let stdin else { return }
+        messages.append(ChatMessage(role: "user", text: trimmed))
+        busy = true
+        let payload = ["text": trimmed]
+        guard var data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+        data.append(0x0A)  // newline-delimited
+        do {
+            try stdin.write(contentsOf: data)
+        } catch {
+            lastError = "send failed: \(error.localizedDescription)"
+            busy = false
+        }
+    }
+
+    // stop ends the session by closing claude's stdin (clean exit)
+    // and cancelling the reader. Idempotent.
+    func stop() {
+        readTask?.cancel()
+        readTask = nil
+        try? stdin?.close()
+        stdin = nil
+        process?.terminate()
+        process = nil
+        connected = false
+        busy = false
+    }
+
+    private func handle(_ data: Data) {
+        guard let ev = try? JSONDecoder().decode(ChatEvent.self, from: data) else { return }
+        switch ev.event {
+        case "hello":
+            connected = true
+            lastError = nil
+        case "session":
+            if let s = ev.sessionID, !s.isEmpty { sessionID = s }
+        case "delta":
+            if let t = ev.text { streaming += t }
+        case "message":
+            let role = ev.role ?? "assistant"
+            let text = ev.text ?? ""
+            if !text.isEmpty {
+                messages.append(ChatMessage(role: role, text: text))
+            }
+            // The final assistant message supersedes the live buffer.
+            if role == "assistant" { streaming = "" }
+        case "tool":
+            if let tool = ev.tool, !tool.isEmpty {
+                messages.append(ChatMessage(role: "system", text: "running \(tool)…"))
+            }
+        case "result":
+            if let c = ev.costUSD { costUSD = c }
+            streaming = ""
+            busy = false
+        case "error":
+            lastError = ev.message ?? "chat error"
+            busy = false
+        default:
+            break
+        }
+    }
+}
+
+// ChatEvent mirrors agents.ChatEvent (Go) with matching JSON tags.
+// The window decodes only this stable polaris surface, never claude's.
+struct ChatEvent: Decodable {
+    let event: String
+    let ts: String?
+    let text: String?
+    let role: String?
+    let tool: String?
+    let message: String?
+    let costUSD: Double?
+    let sessionID: String?
+    let schemaVersion: Int?
+    let mode: String?
+    let project: String?
+    let resumed: String?
+
+    enum CodingKeys: String, CodingKey {
+        case event, ts, text, role, tool, message, mode, project, resumed
+        case costUSD = "cost_usd"
+        case sessionID = "session_id"
+        case schemaVersion = "schema_version"
+    }
+}
