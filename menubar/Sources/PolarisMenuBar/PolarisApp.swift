@@ -13,15 +13,22 @@ struct PolarisApp: App {
     var body: some Scene {
         MenuBarExtra {
             MenuContent(model: model)
-                .onAppear {
+        } label: {
+            // The stream MUST start from the label, not the menu
+            // content: with `.menu` style SwiftUI builds the menu
+            // lazily (only on first click), so an `.onAppear` there
+            // never fires until clicked — the badge would stay empty
+            // and attention notifications would never fire. The label
+            // is evaluated as soon as the menubar item is installed,
+            // so `.task` here starts the stream at app launch.
+            Label(badgeText(model), systemImage: "star.fill")
+                .task {
                     if stream == nil {
                         let s = PolarisStream(model: model)
                         s.start()
                         stream = s
                     }
                 }
-        } label: {
-            Label(badgeText(model), systemImage: "star.fill")
         }
         .menuBarExtraStyle(.menu)
     }
