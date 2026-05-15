@@ -69,8 +69,6 @@ import (
 	"github.com/Scarcrux/polaris/internal/tui"
 )
 
-const version = "0.4.0"
-
 // State is persisted in ~/Library/Application Support/polaris/state.json.
 // Acked entries suppress a project from the attention bucket as long
 // as its attention-relevant state is unchanged (hash match). Snoozed
@@ -106,7 +104,7 @@ func run(args []string) int {
 		printRootHelp()
 		return 0
 	case "--version":
-		fmt.Printf("polaris %s\n", version)
+		fmt.Printf("polaris %s\n", resolveVersion())
 		return 0
 	case "status":
 		return cmdStatus(args[1:])
@@ -124,6 +122,10 @@ func run(args []string) int {
 		return cmdUI(args[1:])
 	case "sync":
 		return cmdSync(args[1:])
+	case "version":
+		return cmdVersion(args[1:])
+	case "update":
+		return cmdUpdate(args[1:])
 	case "projects":
 		return cmdProjects(args[1:])
 	case "migrate":
@@ -161,7 +163,7 @@ func printRootHelp() {
 Usage: polaris [--version] <command> [options]
 
 Commands:
-  status    Cross-project status (sources: beacon + git + gh).
+  status    Cross-project status (sources: registry + git + gh + claude).
   open      Open a project in claude (default), VS Code, or Terminal.
   ack       Mute a project from the attention bucket until its state changes.
   snooze    Defer a project from the attention bucket for a duration.
@@ -169,6 +171,8 @@ Commands:
   stream    Long-lived NDJSON stream of status snapshots + attention deltas.
   ui        Interactive terminal UI (SSH-friendly); live status + dispatch.
   sync      One-way push of current status to a sink (notion). --dry-run.
+  version   Print the build-stamped version; --check notifies if newer.
+  update    Explicit self-update via go install @latest (never automatic).
   check     Run a project's check_command on demand.
   run       Start a project's run_command (detached). Phase 15a.
   stop      Stop a long-running project's process (by process_pattern). Phase 15a.

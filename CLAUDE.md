@@ -9,13 +9,32 @@ Sibling project: [beacon](../beacon/) (menubar app + alert system for long-runni
 Polaris is a Go binary. Single-file `go install` puts it on `$PATH` (assuming `$GOBIN`/`~/go/bin` is in your `PATH`). No interpreter, no venv.
 
 ```bash
-# One-time
+# One-time (released version — version string comes from the module tag)
 go install github.com/Scarcrux/polaris/cmd/polaris@latest
 
-# Or for local development (rebuild + reinstall on each change)
+# Local development, version-stamped from `git describe` (preferred):
 cd ~/Documents/Shared/polaris
-go install ./cmd/polaris
+make install                 # go install with -ldflags -X main.version=...
+
+# Plain `go install ./cmd/polaris` also works — it just has no ldflags
+# stamp, so the version falls back to the embedded VCS revision
+# (e.g. "dev+abc1234 (dirty)"). resolveVersion() makes both honest;
+# the Makefile build is preferred because it reports a clean tag.
 ```
+
+Version + update surface (no auto-update — notify only):
+
+```bash
+polaris version             # resolved version + go/os/arch
+polaris version --check     # query GitHub tags; report if newer (no apply)
+polaris update              # explicit: go install ...@latest
+polaris update --restart-daemon   # also launchctl kickstart the daemon
+```
+
+`version --check` / the tag lookup go through the authenticated `gh`
+CLI first (the repo is private; an unauthenticated GitHub API request
+404s), falling back to an unauthenticated API GET for a public repo or
+when `gh` is absent.
 
 The language choice (Go, not Python) is deliberate: polaris is a hot-path CLI with sub-10ms cold-start, single-binary distribution, and native goroutines for the parallel source fan-out coming in phase 3. Beacon stays in Python because it's a daemon (cold-start paid once via launchd) and tied to `rumps` for its menubar — the language asymmetry is intentional and the two communicate via JSON (`beacon status --json`, `beacon projects --json`), not shared code.
 
@@ -247,9 +266,11 @@ Currently zero (Go stdlib only). Add only when stdlib genuinely doesn't cut it. 
 
 ## Releases
 
-Tags follow semver: `v0.1.0`, `v0.2.0`, etc. The version constant lives in `cmd/polaris/main.go` (the `version` const); bump it before tagging. Push tags:
+Tags follow semver: `v0.1.0`, `v0.2.0`, etc. **There is no hand-maintained version constant** — that was the bug `cmd/polaris/version.go` replaces. The tag *is* the version: `make install` stamps it via `git describe`, and `go install ...@vX.Y.Z` reports it from the module build info. So a release is just the tag — nothing in source to bump:
 
 ```bash
 git tag -a v0.X.0 -m "summary of release"
 git push origin --tags
 ```
+
+After tagging, `polaris version` on a clean checkout reports the new tag, and `polaris version --check` on older installs reports it as available.
