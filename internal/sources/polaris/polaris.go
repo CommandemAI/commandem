@@ -11,7 +11,6 @@ package polaris
 
 import (
 	"context"
-	"time"
 
 	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/longrun"
@@ -55,6 +54,15 @@ func Fetch(ctx context.Context) ([]project.Project, error) {
 		}
 		if store != nil {
 			if rep := store.Get(cfg.Name); rep != nil {
+				// Report the last-known result as-is. This matches
+				// beacon's behavior: status shows the most recent
+				// check outcome, not a live re-run. Staleness is NOT
+				// treated as failure — flipping CheckOK or setting
+				// Error here forces every project into the attention
+				// bucket whenever the daemon isn't running, which
+				// destroys the signal. A non-poisoning "(stale, Nh
+				// old)" annotation can be added later as a separate
+				// field that doesn't affect bucketing.
 				ok := rep.AllOK()
 				p.CheckOK = &ok
 				for _, r := range rep.Results {
@@ -62,18 +70,6 @@ func Fetch(ctx context.Context) ([]project.Project, error) {
 						Name: r.Name,
 						OK:   r.OK,
 					})
-				}
-				// Surface stale results explicitly: if a project hasn't been
-				// checked in 2x its interval, treat its check as unknown
-				// rather than reporting yesterday's pass as today's truth.
-				interval := time.Duration(cfg.CheckIntervalMinutes) * time.Minute
-				if interval == 0 {
-					interval = 15 * time.Minute
-				}
-				if time.Since(rep.StartedAt) > 2*interval {
-					stale := false
-					p.CheckOK = &stale
-					p.Error = "check is stale (daemon stopped?)"
 				}
 			}
 		}
