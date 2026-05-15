@@ -105,6 +105,13 @@ These probably want a small design discussion before code.
 
     Sequencing: 15a first (small, no new deps, immediately useful for the long-running projects). 15b is a deliberate, separately-scoped commitment — it changes polaris from "command center" to "agent runtime," which is a different product. Do not start 15b without an explicit decision; it is *scoped here*, not *queued*.
 
+16. **Desktop window shell + live chat proxy (in progress).** A full window UI (GitHub-Desktop-style), the richer sibling of the menubar — not a replacement for it. Sidebar = projects (live from `polaris stream`); per-project detail tabs: **Chat** (live bidirectional Claude), **History** (`polaris sessions --view --json`, read-only browse, click-to-resume into Chat), **Actions** (the existing open/ack/snooze dispatch). The window gets a Dock icon while open; the menubar is unchanged.
+
+    - **16a. `polaris chat` streaming proxy — Go foundation SHIPPED.** A new long-lived verb that proxies a `claude` stream-json session: reads polaris user-turn lines (`{"text":"..."}`) on stdin, emits `ChatEvent` NDJSON on stdout (`hello`→`session`→`delta`/`message`/`tool`/`result`, `error` on failure), schema-versioned in the hello like `polaris stream`. **Doctrine-preserving by construction:** all chat logic lives in `internal/agents` (`chat.go`) behind the *same* safety floor as `ask`/`approve` — `RiskyToolDenylist` via `--disallowedTools` in every mode, `--max-budget-usd` backstop, and the single-flight quota lock held for the whole session (a live chat draws quota like any agent; it cannot run concurrently with `ask`/`approve`/another chat). No new dependency (drives the `claude` CLI already on PATH). `--resume <session-id>` continues a prior session — the bridge from the History pane into live Chat. Pure parts (`chatArgs`, `claudeUserMessage`, `mapClaudeEvent`) are table-tested; the Swift side never parses claude's wire schema.
+    - **16b. Swift window scene — NEXT.** A `Window` scene added to the existing `menubar/` SwiftPM package (one shell, one transport seam): `NavigationSplitView` layout, a `PolarisChat` transport class mirroring `PolarisStream` (spawn `polaris chat`, parse `ChatEvent`, plus an stdin writer for user turns), a one-shot `polaris sessions --view --json` reader for History, and activation-policy flip (`.regular` while a window is open, back to `.accessory` when closed) for the Dock-icon behavior. Pure renderer — no claude logic, no safety policy in Swift.
+
+    Sequencing: 16a (the Go proxy + its contract) first so the window builds against a stable, tested seam; 16b is the larger Swift surface and depends on it.
+
 ## Decisions pending
 
 Items blocked on a user call before they can move forward.

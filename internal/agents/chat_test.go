@@ -1,0 +1,206 @@
+package agents
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+)
+
+// chatArgs must carry the SAME safety floor as claudeArgs — chat can
+// never be a hole around the denylist/budget/mode that ask/approve
+// enforce.
+func TestChatArgsSafetyFloor(t *testing.T) {
+	args := chatArgs("bypassPermissions", "")
+
+	joined := strings.Join(args, " ")
+	for _, must := range []string{
+		"-p",
+		"--input-format stream-json",
+		"--output-format stream-json",
+		"--include-partial-messages",
+	} {
+		if !strings.Contains(joined, must) {
+			t.Errorf("chatArgs missing %q (got %q)", must, joined)
+		}
+	}
+
+	var mode, budget, dis string
+	for i, a := range args {
+		switch a {
+		case "--permission-mode":
+			if i+1 < len(args) {
+				mode = args[i+1]
+			}
+		case "--max-budget-usd":
+			if i+1 < len(args) {
+				budget = args[i+1]
+			}
+		case "--disallowedTools":
+			if i+1 < len(args) {
+				dis = args[i+1]
+			}
+		}
+	}
+	if mode != "bypassPermissions" {
+		t.Errorf("--permission-mode = %q want bypassPermissions", mode)
+	}
+	if budget != MaxBudgetUSD {
+		t.Errorf("--max-budget-usd = %q want %q", budget, MaxBudgetUSD)
+	}
+	for _, must := range []string{"Bash(git push:*)", "Bash(git reset:*)", "Bash(git filter-repo:*)"} {
+		if !strings.Contains(dis, must) {
+			t.Errorf("chat denylist missing %q (got %q)", must, dis)
+		}
+	}
+
+	// Empty mode defaults; resume id is appended only when set.
+	if a := chatArgs("", ""); !contains(a, "default") {
+		t.Errorf("empty mode should default to \"default\", got %v", a)
+	}
+	withResume := chatArgs("plan", "sess-123")
+	if !contains(withResume, "--resume") || !contains(withResume, "sess-123") {
+		t.Errorf("resume id not threaded: %v", withResume)
+	}
+	if contains(chatArgs("plan", ""), "--resume") {
+		t.Error("--resume must be absent when no resume id")
+	}
+}
+
+func contains(ss []string, want string) bool {
+	for _, s := range ss {
+		if s == want {
+			return true
+		}
+	}
+	return false
+}
+
+func TestClaudeUserMessage(t *testing.T) {
+	b, err := claudeUserMessage("hello there")
+	if err != nil {
+		t.Fatalf("claudeUserMessage: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatalf("not valid JSON: %v", err)
+	}
+	if got["type"] != "user" {
+		t.Errorf("type = %v want user", got["type"])
+	}
+	msg, _ := got["message"].(map[string]any)
+	if msg == nil || msg["role"] != "user" {
+		t.Fatalf("message.role not user: %v", got["message"])
+	}
+	content, _ := msg["content"].([]any)
+	if len(content) != 1 {
+		t.Fatalf("content len = %d want 1", len(content))
+	}
+	first, _ := content[0].(map[string]any)
+	if first["type"] != "text" || first["text"] != "hello there" {
+		t.Errorf("content[0] = %v", first)
+	}
+}
+
+func TestMapClaudeEvent(t *testing.T) {
+	now := time.Unix(0, 0)
+
+	cases := []struct {
+		name      string
+		raw       string
+		wantLen   int
+		wantEvent string
+		check     func(t *testing.T, evs []ChatEvent)
+	}{
+		{
+			name:      "system init -> session id",
+			raw:       `{"type":"system","subtype":"init","session_id":"abc-123"}`,
+			wantLen:   1,
+			wantEvent: "session",
+			check: func(t *testing.T, e []ChatEvent) {
+				if e[0].Session != "abc-123" {
+					t.Errorf("session id = %q", e[0].Session)
+				}
+			},
+		},
+		{
+			name:      "text delta",
+			raw:       `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hel"}}}`,
+			wantLen:   1,
+			wantEvent: "delta",
+			check: func(t *testing.T, e []ChatEvent) {
+				if e[0].Text != "Hel" {
+					t.Errorf("delta text = %q", e[0].Text)
+				}
+			},
+		},
+		{
+			name:      "assistant text message",
+			raw:       `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Done."}]}}`,
+			wantLen:   1,
+			wantEvent: "message",
+			check: func(t *testing.T, e []ChatEvent) {
+				if e[0].Role != "assistant" || e[0].Text != "Done." {
+					t.Errorf("message = %+v", e[0])
+				}
+			},
+		},
+		{
+			name:      "assistant tool_use then text -> tool + message",
+			raw:       `{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Bash"},{"type":"text","text":"ran it"}]}}`,
+			wantLen:   2,
+			wantEvent: "tool",
+			check: func(t *testing.T, e []ChatEvent) {
+				if e[0].Tool != "Bash" {
+					t.Errorf("tool = %q", e[0].Tool)
+				}
+				if e[1].Event != "message" || e[1].Text != "ran it" {
+					t.Errorf("second event = %+v", e[1])
+				}
+			},
+		},
+		{
+			name:      "result success carries cost",
+			raw:       `{"type":"result","subtype":"success","total_cost_usd":0.0123,"session_id":"s1"}`,
+			wantLen:   1,
+			wantEvent: "result",
+			check: func(t *testing.T, e []ChatEvent) {
+				if e[0].CostUSD != 0.0123 {
+					t.Errorf("cost = %v", e[0].CostUSD)
+				}
+			},
+		},
+		{
+			name:      "result error -> error event",
+			raw:       `{"type":"result","is_error":true,"result":"budget exceeded"}`,
+			wantLen:   1,
+			wantEvent: "error",
+			check: func(t *testing.T, e []ChatEvent) {
+				if e[0].Message != "budget exceeded" {
+					t.Errorf("error msg = %q", e[0].Message)
+				}
+			},
+		},
+		{name: "unparseable -> nil", raw: `not json`, wantLen: 0},
+		{name: "unknown type -> nil", raw: `{"type":"ping"}`, wantLen: 0},
+		{name: "empty text delta dropped", raw: `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":""}}}`, wantLen: 0},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			evs := mapClaudeEvent([]byte(tc.raw), now)
+			if len(evs) != tc.wantLen {
+				t.Fatalf("len = %d want %d (%+v)", len(evs), tc.wantLen, evs)
+			}
+			if tc.wantLen > 0 && evs[0].Event != tc.wantEvent {
+				t.Fatalf("event = %q want %q", evs[0].Event, tc.wantEvent)
+			}
+			if tc.wantLen > 0 && evs[0].Ts == "" {
+				t.Error("event missing ts")
+			}
+			if tc.check != nil {
+				tc.check(t, evs)
+			}
+		})
+	}
+}
