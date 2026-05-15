@@ -94,6 +94,7 @@ final class PolarisStream {
             case "snapshot":
                 let snap = try JSONDecoder().decode(SnapshotPayload.self, from: data)
                 model.projects = snap.projects
+                model.lastUpdated = Date()
             case "attention_enter":
                 if let payload = try? JSONDecoder().decode(ProjectPayload.self, from: data) {
                     notifyAttention(project: payload.project)
