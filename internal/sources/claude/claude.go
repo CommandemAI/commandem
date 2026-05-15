@@ -266,6 +266,69 @@ func Transcript(path string, n int) ([]Turn, error) {
 	return turns, nil
 }
 
+// Stats aggregates a project's Claude usage across every session
+// transcript: message counts by role and token totals. One streaming
+// pass per file (bounded by transcript bytes, not held in memory).
+// Input tokens fold in cache create/read so the figure reflects real
+// context billed, not just fresh input.
+type Stats struct {
+	Sessions          int   `json:"sessions"`
+	UserMessages      int   `json:"user_messages"`
+	AssistantMessages int   `json:"assistant_messages"`
+	InputTokens       int64 `json:"input_tokens"`
+	OutputTokens      int64 `json:"output_tokens"`
+}
+
+func Aggregate(workingDir string) (Stats, error) {
+	var s Stats
+	dir, ok := sessionDir(workingDir)
+	if !ok {
+		return s, nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return s, err
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
+			continue
+		}
+		s.Sessions++
+		f, err := os.Open(filepath.Join(dir, e.Name()))
+		if err != nil {
+			continue
+		}
+		sc := bufio.NewScanner(f)
+		sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+		for sc.Scan() {
+			var tl transcriptLine
+			if json.Unmarshal(sc.Bytes(), &tl) != nil {
+				continue
+			}
+			switch tl.Type {
+			case "user":
+				s.UserMessages++
+			case "assistant":
+				s.AssistantMessages++
+				var m struct {
+					Usage struct {
+						Input       int64 `json:"input_tokens"`
+						Output      int64 `json:"output_tokens"`
+						CacheCreate int64 `json:"cache_creation_input_tokens"`
+						CacheRead   int64 `json:"cache_read_input_tokens"`
+					} `json:"usage"`
+				}
+				if json.Unmarshal(tl.Message, &m) == nil {
+					s.InputTokens += m.Usage.Input + m.Usage.CacheCreate + m.Usage.CacheRead
+					s.OutputTokens += m.Usage.Output
+				}
+			}
+		}
+		f.Close()
+	}
+	return s, nil
+}
+
 // flatten reduces a message's content (string, or array of typed
 // blocks) to a single readable line. Tool-use / tool-result / image
 // blocks collapse to a bracketed tag so the view stays scannable.

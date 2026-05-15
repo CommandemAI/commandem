@@ -152,6 +152,8 @@ func run(args []string) int {
 		return cmdChat(args[1:])
 	case "config":
 		return cmdConfig(args[1:])
+	case "stats":
+		return cmdStats(args[1:])
 	case "daemon":
 		return cmdDaemon(args[1:])
 	case "history":
@@ -188,6 +190,7 @@ Commands:
   sessions  List a project's Claude sessions; --view tails the latest transcript.
   chat      Live bidirectional Claude proxy (NDJSON); backs the desktop window's chat.
   config    List/print a project's Claude config files (CLAUDE.md, settings, mcp).
+  stats     Per-project Claude usage (your vs agent msgs, tokens) + git facts.
   daemon    Long-lived process that runs check_commands on each project's interval.
   history   Show the most recent state-transition events.
   projects  List projects in the polaris registry (~/Library/Application Support/polaris/projects/).
