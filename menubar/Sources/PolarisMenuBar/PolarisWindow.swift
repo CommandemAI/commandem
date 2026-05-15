@@ -8,19 +8,59 @@ import SwiftUI
 // `polaris chat`), History (read-only `polaris sessions`), Actions
 // (the existing dispatch verbs). Still a pure renderer — every bit of
 // logic is a `polaris` subprocess away in the Go core.
+// HiddenProjects is the window-local "hidden from the list" set,
+// persisted in UserDefaults (a view preference, not project state —
+// non-destructive, unlike `polaris remove`). Shared by the sidebar
+// filter and the Actions "Manage" toggle via @AppStorage reactivity.
+enum HiddenProjects {
+    static func parse(_ raw: String) -> Set<String> {
+        Set(raw.split(separator: "\n").map(String.init))
+    }
+    static func serialize(_ s: Set<String>) -> String {
+        s.sorted().joined(separator: "\n")
+    }
+}
+
 struct PolarisWindowView: View {
     @ObservedObject var model: PolarisModel
     @State private var selection: String?
+    @State private var showingAdd = false
+    @State private var showHidden = false
+    @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
+
+    private var hidden: Set<String> { HiddenProjects.parse(hiddenRaw) }
+
+    private func visible(_ ps: [PolarisProject]) -> [PolarisProject] {
+        showHidden ? ps : ps.filter { !hidden.contains($0.name) }
+    }
 
     var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
-                section("Needs attention", model.attentionProjects)
-                section("Active", model.activeProjects)
-                section("Quiet", model.quietProjects)
+                section("Needs attention", visible(model.attentionProjects))
+                section("Active", visible(model.activeProjects))
+                section("Quiet", visible(model.quietProjects))
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 260)
             .navigationTitle("Polaris")
+            .toolbar {
+                ToolbarItemGroup {
+                    Button {
+                        showingAdd = true
+                    } label: {
+                        Label("Add Project", systemImage: "plus")
+                    }
+                    if !hidden.isEmpty {
+                        Toggle(isOn: $showHidden) {
+                            Label("Show hidden (\(hidden.count))",
+                                  systemImage: showHidden ? "eye" : "eye.slash")
+                        }
+                    }
+                }
+            }
+            .sheet(isPresented: $showingAdd) {
+                AddProjectView(model: model)
+            }
         } detail: {
             if let name = selection,
                let p = model.projects.first(where: { $0.name == name }) {
@@ -328,6 +368,17 @@ struct ActionsPaneView: View {
     @ObservedObject var model: PolarisModel
     // Bumped after setup/register so the manifest check re-evaluates.
     @State private var refresh = 0
+    @State private var confirmingRemove = false
+    @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
+
+    private var isHidden: Bool {
+        HiddenProjects.parse(hiddenRaw).contains(project)
+    }
+    private func setHidden(_ hide: Bool) {
+        var s = HiddenProjects.parse(hiddenRaw)
+        if hide { s.insert(project) } else { s.remove(project) }
+        hiddenRaw = HiddenProjects.serialize(s)
+    }
 
     private var hasManifest: Bool {
         _ = refresh
@@ -383,10 +434,103 @@ struct ActionsPaneView: View {
                 Text("Scaffolds the template and opens it — pick mode A (periodic) or B (long-running) and fill the command, then Re-register.")
                     .font(.caption2).foregroundStyle(.secondary)
             }
+            Divider()
+            Text("Manage").font(.headline)
+            HStack {
+                Button(isHidden ? "Unhide from list" : "Hide from list") {
+                    setHidden(!isHidden)
+                }
+                Button(role: .destructive) {
+                    confirmingRemove = true
+                } label: {
+                    Text("Remove from polaris…")
+                }
+            }
+            Text("Hide is a view-only preference. Remove un-tracks the project (deletes its registry entry); the in-repo polaris.toml is kept, so you can re-add it later.")
+                .font(.caption2).foregroundStyle(.secondary)
             Spacer()
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
+        .alert("Remove \(project) from polaris?", isPresented: $confirmingRemove) {
+            Button("Cancel", role: .cancel) {}
+            Button("Remove", role: .destructive) {
+                PolarisDispatch.remove(polarisPath: model.polarisPath, project: project)
+            }
+        } message: {
+            Text("Deletes its registry entry. The in-repo polaris.toml is untouched; re-add it from the project directory later. Won't stop any running job.")
+        }
+    }
+}
+
+// AddProjectView is the "add a project from a code directory" flow,
+// reached from the sidebar's + button. It shells `polaris init <dir>`
+// (scaffold + open the toml to edit) then `polaris add <dir>`
+// (register) — the two-step the SPEC requires, since only the user
+// knows mode A vs B and the command. No logic in Swift; it just runs
+// the verbs and lets the stream surface the result.
+struct AddProjectView: View {
+    @ObservedObject var model: PolarisModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var dir = ""
+    @State private var scaffolded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Add a project").font(.title2).bold()
+            Text("Pick a code directory. polaris scaffolds a polaris.toml there and opens it — choose mode A (periodic) or B (long-running) and fill the command, then Register.")
+                .font(.callout).foregroundStyle(.secondary)
+
+            HStack {
+                TextField("Project directory", text: $dir)
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(scaffolded)
+                Button("Choose…") { chooseDir() }
+                    .disabled(scaffolded)
+            }
+
+            if scaffolded {
+                Label("Scaffolded + opened polaris.toml — fill the mode/command, then Register.",
+                      systemImage: "pencil")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                if scaffolded {
+                    Button("Register") {
+                        PolarisDispatch.register(polarisPath: model.polarisPath,
+                                                 workingDir: dir)
+                        dismiss()
+                    }
+                    .keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Scaffold") {
+                        PolarisDispatch.setup(polarisPath: model.polarisPath,
+                                              workingDir: dir)
+                        scaffolded = true
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(dir.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+        .padding(20)
+        .frame(width: 540)
+    }
+
+    private func chooseDir() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        panel.message = "Choose the project's code directory"
+        if panel.runModal() == .OK, let url = panel.url {
+            dir = url.path
+        }
     }
 }
 
