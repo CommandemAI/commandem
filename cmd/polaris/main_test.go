@@ -264,3 +264,17 @@ func TestIsMuted(t *testing.T) {
 		}
 	})
 }
+
+func TestLogSlug(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"RunSmoke", "runsmoke"},
+		{"Berkeley Bot", "berkeley-bot"},
+		{"a/b.c", "a-b-c"},
+		{"Stellar Research", "stellar-research"},
+	}
+	for _, tc := range tests {
+		if got := logSlug(tc.in); got != tc.want {
+			t.Errorf("logSlug(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

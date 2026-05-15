@@ -86,6 +86,7 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		ProgressRegex:        tp.ProgressRegex,
 		ProgressTotal:        tp.ProgressTotal,
 		QueueFile:            tp.QueueFile,
+		RunCommand:           tp.RunCommand,
 		ConfigPath:           mp,
 	}
 	if err := Validate(cfg); err != nil {
@@ -141,6 +142,7 @@ func Register(c ProjectConfig) (string, error) {
 		ProgressRegex:        c.ProgressRegex,
 		ProgressTotal:        c.ProgressTotal,
 		QueueFile:            c.QueueFile,
+		RunCommand:           c.RunCommand,
 	}
 	tmp := out + ".tmp"
 	f, err := os.Create(tmp)
