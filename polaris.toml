@@ -1,0 +1,27 @@
+# polaris project manifest — see SPEC.md for the full contract.
+# Committed at the project root; this is the authoritative
+# self-description. Re-run `polaris add .` after editing.
+
+name = "Polaris"
+working_dir = "/Users/scarcrux/Documents/Shared/polaris"
+icon_emoji = "⭐"
+
+# --- Mode A: periodic checks -------------------------------------
+# Provide check_command to run a health check on an interval. It must
+# print a JSON array [{ "name": str, "ok": bool, "msg": str }] and
+# exit 0 iff every check passed (non-JSON output falls back to one
+# synthesized result keyed on exit code). See SPEC.md "Check output".
+check_command = "./scripts/polaris_check.sh"
+check_interval_minutes = 15
+
+# --- Mode B: long-running job ------------------------------------
+# Provide process_pattern to track a long-running job by pgrep. Add
+# log_glob (relative to working_dir) to surface the latest log;
+# completion_marker marks "done"; progress_regex needs exactly one
+# capture group around the progress count.
+# process_pattern = "train.py"
+# log_glob = "results/*.log"
+# completion_marker = "RECOMMENDATION"
+# progress_regex = "window (\\d+) done"
+# progress_total = 140
+# queue_file = "results/queue.txt"
