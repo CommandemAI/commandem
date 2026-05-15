@@ -119,6 +119,10 @@ func run(args []string) int {
 		return cmdProjects(args[1:])
 	case "migrate":
 		return cmdMigrate(args[1:])
+	case "init":
+		return cmdInit(args[1:])
+	case "add":
+		return cmdAdd(args[1:])
 	case "check":
 		return cmdCheck(args[1:])
 	case "sessions":
@@ -151,6 +155,8 @@ Commands:
   daemon    Long-lived process that runs check_commands on each project's interval.
   history   Show the most recent state-transition events.
   projects  List projects in the polaris registry (~/Library/Application Support/polaris/projects/).
+  init      Scaffold a polaris.toml manifest in a project repo.
+  add       Register a project from its in-repo polaris.toml manifest.
   migrate   Copy beacon's project TOMLs into the polaris registry (phase 11).
 
 Run "polaris <command> -h" for command-specific usage.
@@ -1740,4 +1746,104 @@ func shortID(id string) string {
 		return id[:8]
 	}
 	return id
+}
+
+// ----- init / add (project manifest contract) -----------------------
+
+// cmdInit scaffolds a polaris.toml manifest in a project repo so it
+// can "adopt the format" with one command. Refuses to clobber an
+// existing manifest unless --force. The manifest is the authoritative
+// self-description (see SPEC.md); `polaris add` materializes it into
+// the central registry.
+func cmdInit(args []string) int {
+	flagSet := flag.NewFlagSet("init", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris init [path] [--name NAME] [--force]")
+		fmt.Fprintln(flagSet.Output(), "  Writes polaris.toml (default: current dir). See SPEC.md.")
+		flagSet.PrintDefaults()
+	}
+	nameFlag := flagSet.String("name", "", "Project name (default: basename of the target dir).")
+	force := flagSet.Bool("force", false, "Overwrite an existing polaris.toml.")
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	target := "."
+	if rest := flagSet.Args(); len(rest) == 1 {
+		target = rest[0]
+	} else if len(rest) > 1 {
+		fmt.Fprintln(os.Stderr, "polaris: `polaris init` takes at most one path.")
+		return 2
+	}
+	abs, err := filepath.Abs(target)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	manifestPath := registry.ManifestPath(abs)
+	if _, err := os.Stat(manifestPath); err == nil && !*force {
+		fmt.Fprintf(os.Stderr,
+			"polaris: %s already exists (use --force to overwrite).\n", manifestPath)
+		return 1
+	}
+	projName := *nameFlag
+	if projName == "" {
+		projName = filepath.Base(abs)
+	}
+	content := fmt.Sprintf(registry.ManifestTemplate, projName, abs)
+	if err := os.WriteFile(manifestPath, []byte(content), 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: write manifest: %v\n", err)
+		return 1
+	}
+	fmt.Printf("polaris: wrote %s\n", manifestPath)
+	fmt.Println("polaris: edit it (uncomment a mode), then `polaris add " + target + "`.")
+	return 0
+}
+
+// cmdAdd reads a project's in-repo polaris.toml, validates it against
+// the SPEC contract, and materializes it into the central registry.
+// Idempotent — re-run to re-sync after editing the manifest.
+func cmdAdd(args []string) int {
+	flagSet := flag.NewFlagSet("add", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris add <path>")
+		fmt.Fprintln(flagSet.Output(),
+			"  Reads <path>/polaris.toml, validates, registers it. Re-run to re-sync.")
+		flagSet.PrintDefaults()
+	}
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	rest := flagSet.Args()
+	if len(rest) != 1 {
+		fmt.Fprintln(os.Stderr, "polaris: `polaris add` requires a project path.")
+		return 2
+	}
+	abs, err := filepath.Abs(rest[0])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	cfg, err := registry.LoadManifest(abs)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	out, err := registry.Register(cfg)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	mode := "periodic"
+	if cfg.IsLongRunning() {
+		mode = "long-running"
+	}
+	fmt.Printf("polaris: registered %q (%s) -> %s\n", cfg.Name, mode, out)
+	fmt.Println("polaris: `polaris status` will now include it.")
+	return 0
 }

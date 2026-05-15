@@ -1,0 +1,131 @@
+package registry
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestValidate(t *testing.T) {
+	tests := []struct {
+		name    string
+		cfg     ProjectConfig
+		wantErr bool
+	}{
+		{"ok periodic", ProjectConfig{Name: "P", WorkingDir: "/p", CheckCommand: "true"}, false},
+		{"ok long-running", ProjectConfig{Name: "P", WorkingDir: "/p", ProcessPattern: "x"}, false},
+		{"missing name", ProjectConfig{WorkingDir: "/p", CheckCommand: "true"}, true},
+		{"missing working_dir", ProjectConfig{Name: "P", CheckCommand: "true"}, true},
+		{"no mode", ProjectConfig{Name: "P", WorkingDir: "/p"}, true},
+		{"both modes", ProjectConfig{Name: "P", WorkingDir: "/p", CheckCommand: "t", ProcessPattern: "x"}, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := Validate(tc.cfg)
+			if (err != nil) != tc.wantErr {
+				t.Errorf("Validate() err=%v, wantErr=%v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestLoadManifest(t *testing.T) {
+	dir := t.TempDir()
+	manifest := filepath.Join(dir, ManifestName)
+
+	t.Run("missing manifest", func(t *testing.T) {
+		if _, err := LoadManifest(dir); err == nil {
+			t.Error("expected error when polaris.toml absent")
+		}
+	})
+
+	t.Run("working_dir defaults to repo path", func(t *testing.T) {
+		if err := os.WriteFile(manifest,
+			[]byte("name = \"Demo\"\ncheck_command = \"true\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := LoadManifest(dir)
+		if err != nil {
+			t.Fatalf("LoadManifest: %v", err)
+		}
+		if cfg.Name != "Demo" {
+			t.Errorf("name = %q, want Demo", cfg.Name)
+		}
+		// working_dir omitted -> resolved to the manifest's dir.
+		abs, _ := filepath.Abs(dir)
+		if cfg.WorkingDir != abs {
+			t.Errorf("working_dir = %q, want %q", cfg.WorkingDir, abs)
+		}
+		if !cfg.IsPeriodic() {
+			t.Error("expected periodic mode")
+		}
+	})
+
+	t.Run("invalid manifest rejected", func(t *testing.T) {
+		// name present but no mode -> Validate fails through LoadManifest.
+		if err := os.WriteFile(manifest,
+			[]byte("name = \"NoMode\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadManifest(dir); err == nil {
+			t.Error("expected validation error for manifest with no mode")
+		}
+	})
+}
+
+func TestRegisterRoundTrip(t *testing.T) {
+	// Register writes into Dir() (the real support dir). Use a uniquely
+	// named project and clean it up so we don't pollute the registry.
+	cfg := ProjectConfig{
+		Name:         "polaris-spec-test-xyz",
+		WorkingDir:   "/tmp/polaris-spec-test-xyz",
+		CheckCommand: "true",
+	}
+	out, err := Register(cfg)
+	if err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	defer os.Remove(out)
+
+	if !strings.HasSuffix(out, "polaris-spec-test-xyz.toml") {
+		t.Errorf("unexpected registry path %q", out)
+	}
+	// Re-loading the whole registry must include it, parsed back equal.
+	configs, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	var found *ProjectConfig
+	for i := range configs {
+		if configs[i].Name == cfg.Name {
+			found = &configs[i]
+			break
+		}
+	}
+	if found == nil {
+		t.Fatal("registered project not found on reload")
+	}
+	if found.WorkingDir != cfg.WorkingDir || !found.IsPeriodic() {
+		t.Errorf("round-trip mismatch: %+v", found)
+	}
+
+	// Idempotent: re-Register overwrites the same slug, no error.
+	if _, err := Register(cfg); err != nil {
+		t.Errorf("re-Register should be idempotent, got %v", err)
+	}
+}
+
+func TestSlug(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"Berkeley Bot", "berkeley-bot"},
+		{"Polaris", "polaris"},
+		{"a/b__c", "a-b-c"},
+		{"  Leading/Trailing  ", "leading-trailing"},
+	}
+	for _, tc := range tests {
+		if got := slug(tc.in); got != tc.want {
+			t.Errorf("slug(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

@@ -91,6 +91,14 @@ These probably want a small design discussion before code.
 
     Local-first constraint (carried from the scope memory): the default posture is "no listening socket." Remote access is achieved by the user tunnelling (SSH), not by polaris exposing itself. 14a is almost certainly enough; 14b/c only if a concrete non-SSH consumer appears.
 
+15. **Launch & control work (net-new — not a finish-what's-there task).** Today polaris *observes* and *dispatches a human/interactive session* into a project; it does not start the project's actual work or run autonomous work. This phase makes polaris able to *act*, not just route. Two independent sub-tracks, gated behind explicit per-invocation intent (no implicit autonomous execution):
+
+    - **15a. Process control.** `polaris run <project>` starts the project's job from a new manifest field (`run_command`); `polaris stop <project>` kills it (by `process_pattern`); `polaris next <project>` dequeues from `queue_file` and starts the next run. Medium lift, fits the current architecture (registry + longrun already model the job; this adds the start/stop verbs). Manifest contract bump to v2 (adds `run_command`). Safety: `run`/`stop` are explicit verbs, never triggered by the daemon or status.
+
+    - **15b. Agent orchestration (the long-deferred "interpretation 3").** `polaris ask <project> "<task>"` spawns a **headless Claude agent** (via the Claude Agent SDK) in the project's working_dir; the agent works autonomously; polaris tracks it as durable state (running / awaiting-approval / done), surfaces it in `status`/`stream` like any other attention item, and `polaris sessions` already shows its transcript. This is the biggest lift in the whole roadmap: needs durable agent state, an approval surface (agent wants to push/merge → polaris asks you), spend tracking, and the Agent SDK dependency. Strong safety constraints — autonomous changes across N repos, real cost, no silent execution.
+
+    Sequencing: 15a first (small, no new deps, immediately useful for the long-running projects). 15b is a deliberate, separately-scoped commitment — it changes polaris from "command center" to "agent runtime," which is a different product. Do not start 15b without an explicit decision; it is *scoped here*, not *queued*.
+
 ## Decisions pending
 
 Items blocked on a user call before they can move forward.
