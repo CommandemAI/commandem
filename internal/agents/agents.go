@@ -35,6 +35,7 @@ import (
 type Phase string
 
 const (
+	Running  Phase = "running"  // a claude subprocess is in flight right now
 	Planned  Phase = "planned"  // plan produced, awaiting `polaris approve`
 	Executed Phase = "executed" // approved + run with write permission
 	Failed   Phase = "failed"   // plan or execute errored
@@ -235,6 +236,15 @@ func runClaude(ctx context.Context, workingDir, task, mode string) (string, erro
 	if _, err := exec.LookPath("claude"); err != nil {
 		return "", errors.New("`claude` is not on PATH")
 	}
+	// Single-flight: agents share the user's Claude quota, so a second
+	// concurrent run (another terminal, a script, the menubar) is
+	// refused with a clear ErrBusy rather than silently doubling the
+	// quota draw and risking rate-limit spillover into interactive use.
+	release, lerr := Acquire(workingDir, task)
+	if lerr != nil {
+		return "", lerr
+	}
+	defer release()
 	args := claudeArgs(task, mode)
 	cmd := exec.CommandContext(ctx, "claude", args...)
 	cmd.Dir = workingDir
