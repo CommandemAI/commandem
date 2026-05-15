@@ -89,6 +89,13 @@ func Load() ([]ProjectConfig, error) {
 	if dir == "" {
 		return nil, errors.New("could not resolve home directory")
 	}
+	return LoadFrom(dir)
+}
+
+// LoadFrom reads all *.toml files from an explicit directory. Path
+// injection exists so the registry is testable against fixture dirs
+// without touching the real support dir.
+func LoadFrom(dir string) ([]ProjectConfig, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
