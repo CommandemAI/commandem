@@ -101,11 +101,11 @@ Items blocked on a user call before they can move forward.
 
 ## Tied to beacon
 
-Cross-project work that touches both repos. These all become moot once item 11 (absorption) lands; meanwhile beacon stays the alert source.
+Cross-project work that touches both repos. Absorption (item 11) has landed, so these are now closeout rather than ongoing.
 
-- **Tag `v0.3.0` on beacon** (currently `v0.2.1` is latest; pyproject says `0.3.0`; CLI subcommands warrant a minor bump).
-- **Delete `master-backup-pre-scrub`** on beacon once you're confident the Claude-trailer scrub is permanent.
-- **Beacon admin_check cleanup**: `rebalance_agent` and `verify_agent` checks are failing (exit status 256). Those are fingnn-project agents and probably not the right thing for beacon to be checking by default — they belong in a fingnn-owned TOML, not in the shared `scripts/admin_check.py`. Worth pulling out.
+- ~~**Tag `v0.3.0` on beacon**~~ — **DONE.** Tagged + pushed (CLI subcommands + admin fixes + shared commit conventions since v0.2.1).
+- ~~**Delete `master-backup-pre-scrub`**~~ — **DONE.** Was local-only (never pushed), deleted (`e87f815`, reflog-recoverable). The Claude-trailer scrub is long-confirmed.
+- **Beacon admin_check cleanup** — **deliberately skipped.** `rebalance_agent`/`verify_agent` are fingnn-project launchd agents, not beacon's concern; and beacon's admin_check.py is moot now that polaris runs its own check scheduler (phase 11b). Reorganizing a retired component's checks is not worth it. If the fingnn agents' failures matter, that's a fingnn-repo task.
 
 ## Anti-goals (don't drift here)
 
