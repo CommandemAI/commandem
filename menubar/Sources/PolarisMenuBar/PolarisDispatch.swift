@@ -28,6 +28,43 @@ enum PolarisDispatch {
         run(polarisPath, ["snooze", "--for", duration, project])
     }
 
+    // setup scaffolds an in-repo polaris.toml then opens it for
+    // editing. `polaris init` deliberately writes a template (you pick
+    // mode A/B and fill the command — only you know that), so this
+    // sequences init -> open, NOT init -> blind add (which would fail
+    // SPEC validation with no mode set). Register is the separate
+    // explicit step once the file is filled.
+    static func setup(polarisPath: String?, workingDir: String) {
+        guard let polarisPath else {
+            NSLog("polaris menubar: setup skipped — polaris path not resolved yet")
+            return
+        }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: polarisPath)
+        p.arguments = ["init", workingDir]
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do {
+            try p.run()
+            p.waitUntilExit()  // the file must exist before we open it
+        } catch {
+            NSLog("polaris menubar: setup init failed: \(error.localizedDescription)")
+            return
+        }
+        // Open the scaffolded manifest in a text editor (`open -t`).
+        let opener = Process()
+        opener.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        opener.arguments = ["-t", "\(workingDir)/polaris.toml"]
+        try? opener.run()
+    }
+
+    // register validates + registers the (now filled-in) in-repo
+    // manifest. State reflects via the stream feed, like every other
+    // dispatch — fire and forget.
+    static func register(polarisPath: String?, workingDir: String) {
+        run(polarisPath, ["add", workingDir])
+    }
+
     private static func run(_ path: String?, _ args: [String]) {
         guard let path else {
             NSLog("polaris menubar: dispatch \(args.joined(separator: " ")) skipped — polaris path not resolved yet")

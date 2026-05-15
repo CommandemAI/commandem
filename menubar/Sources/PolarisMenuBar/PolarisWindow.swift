@@ -110,7 +110,8 @@ struct ProjectDetailView: View {
                     tab = .chat
                 }
             case .actions:
-                ActionsPaneView(project: project.name, model: model)
+                ActionsPaneView(project: project.name,
+                                workingDir: project.workingDir, model: model)
             }
         }
     }
@@ -308,7 +309,16 @@ struct HistoryPaneView: View {
 
 struct ActionsPaneView: View {
     let project: String
+    let workingDir: String
     @ObservedObject var model: PolarisModel
+    // Bumped after setup/register so the manifest check re-evaluates.
+    @State private var refresh = 0
+
+    private var hasManifest: Bool {
+        _ = refresh
+        return !workingDir.isEmpty &&
+            FileManager.default.fileExists(atPath: "\(workingDir)/polaris.toml")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -334,6 +344,29 @@ struct ActionsPaneView: View {
                     PolarisDispatch.snooze(polarisPath: model.polarisPath,
                                            project: project, duration: "24h")
                 }
+            }
+            Divider()
+            Text("polaris.toml").font(.headline)
+            if hasManifest {
+                Label("In-repo manifest present", systemImage: "checkmark.seal")
+                    .foregroundStyle(.green)
+                Text("This project carries its own polaris.toml — polaris can run its checks / longruns / agents, and the manifest travels with the code.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Re-register (polaris add)") {
+                    PolarisDispatch.register(polarisPath: model.polarisPath,
+                                             workingDir: workingDir)
+                    refresh += 1
+                }
+            } else {
+                Text("No in-repo polaris.toml — polaris can watch this project (git/gh status) but can't run checks, longruns, or agents on it until it declares itself.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Set up polaris.toml") {
+                    PolarisDispatch.setup(polarisPath: model.polarisPath,
+                                          workingDir: workingDir)
+                    refresh += 1  // file now exists -> flips to the present branch
+                }
+                Text("Scaffolds the template and opens it — pick mode A (periodic) or B (long-running) and fill the command, then Re-register.")
+                    .font(.caption2).foregroundStyle(.secondary)
             }
             Spacer()
         }
