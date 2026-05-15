@@ -53,6 +53,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/launchd"
 	"github.com/Scarcrux/polaris/internal/project"
@@ -129,6 +130,10 @@ func run(args []string) int {
 		return cmdRun(args[1:])
 	case "stop":
 		return cmdStop(args[1:])
+	case "ask":
+		return cmdAsk(args[1:])
+	case "approve":
+		return cmdApprove(args[1:])
 	case "sessions":
 		return cmdSessions(args[1:])
 	case "daemon":
@@ -157,6 +162,9 @@ Commands:
   check     Run a project's check_command on demand.
   run       Start a project's run_command (detached). Phase 15a.
   stop      Stop a long-running project's process (by process_pattern). Phase 15a.
+  ask       Run a headless Claude agent on a project. --mode plan (default,
+            dry-run) | acceptEdits | dontAsk | bypassPermissions. Phase 15b.
+  approve   Execute the plan from a prior 'polaris ask' (write permission).
   sessions  List a project's Claude sessions; --view tails the latest transcript.
   daemon    Long-lived process that runs check_commands on each project's interval.
   history   Show the most recent state-transition events.
@@ -2012,5 +2020,144 @@ func cmdStop(args []string) int {
 	}
 	fmt.Printf("polaris: sent SIGTERM to %s (pid %s).\n",
 		cfg.Name, strings.Join(pids, ", "))
+	return 0
+}
+
+// ----- ask / approve (phase 15b: agent orchestration, dry-run-first) -
+
+// cmdAsk runs a headless Claude agent against a project. Default
+// --mode plan is read-only dry-run-first: Claude proposes, changes
+// nothing, the plan is stored, and an explicit `polaris approve`
+// executes it. Non-plan modes (acceptEdits/dontAsk/bypassPermissions)
+// are the user's explicit "approve in advance" path — they execute
+// immediately with no approve step. Flags precede positionals
+// (stdlib flag): polaris ask --mode plan <pattern> <task...>
+func cmdAsk(args []string) int {
+	flagSet := flag.NewFlagSet("ask", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(),
+			"Usage: polaris ask [--mode plan|acceptEdits|dontAsk|bypassPermissions] <pattern> <task...>")
+		fmt.Fprintln(flagSet.Output(),
+			"  Default --mode plan: read-only; stores a plan for `polaris approve`.")
+		fmt.Fprintln(flagSet.Output(),
+			"  Non-plan modes execute immediately (approve-in-advance / auto).")
+		flagSet.PrintDefaults()
+	}
+	mode := flagSet.String("mode", "plan", "claude permission mode")
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if !agents.ValidModes[*mode] {
+		fmt.Fprintf(os.Stderr,
+			"polaris: invalid --mode %q (plan|acceptEdits|dontAsk|bypassPermissions|default).\n", *mode)
+		return 2
+	}
+	rest := flagSet.Args()
+	if len(rest) < 2 {
+		fmt.Fprintln(os.Stderr, "polaris: usage: polaris ask [--mode M] <pattern> <task...>")
+		return 2
+	}
+	cfg, code := resolveConfig(rest[0])
+	if cfg == nil {
+		return code
+	}
+	task := strings.Join(rest[1:], " ")
+
+	store, err := agents.LoadStore()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	now := time.Now().UTC()
+	st := &agents.State{Project: cfg.Name, Task: task, CreatedAt: now}
+
+	if *mode == "plan" {
+		fmt.Printf("polaris: planning (read-only) for %s — this consumes Claude quota...\n", cfg.Name)
+	} else {
+		fmt.Printf("polaris: running agent on %s in --mode %s (autonomous, no approve step)...\n", cfg.Name, *mode)
+	}
+	out, runErr := agents.Run(context.Background(), cfg.WorkingDir, task, *mode)
+	if runErr != nil {
+		st.Phase = agents.Failed
+		st.Err = runErr.Error()
+		_ = store.Set(st)
+		fmt.Fprintf(os.Stderr, "polaris: agent failed: %v\n", runErr)
+		return 1
+	}
+	if *mode == "plan" {
+		st.Plan = out
+		st.Phase = agents.Planned
+		_ = store.Set(st)
+		fmt.Printf("\n--- proposed plan (%s) ---\n%s\n\n", cfg.Name, out)
+		fmt.Printf("polaris: review above, then `polaris approve %s` to execute.\n", rest[0])
+		return 0
+	}
+	st.Plan = out
+	st.Phase = agents.Executed
+	_ = store.Set(st)
+	fmt.Printf("\n--- agent output (%s, --mode %s) ---\n%s\n", cfg.Name, *mode, out)
+	return 0
+}
+
+// cmdApprove executes the plan a prior `polaris ask` (plan mode)
+// stored, this time with write permission (acceptEdits). Requires a
+// project whose recorded agent task is still in the Planned phase —
+// the dry-run-first gate: nothing executes that wasn't planned and
+// explicitly approved.
+func cmdApprove(args []string) int {
+	flagSet := flag.NewFlagSet("approve", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris approve <pattern>")
+		fmt.Fprintln(flagSet.Output(),
+			"  Executes the plan from a prior `polaris ask` (acceptEdits).")
+		flagSet.PrintDefaults()
+	}
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	rest := flagSet.Args()
+	if len(rest) != 1 {
+		fmt.Fprintln(os.Stderr, "polaris: `polaris approve` requires a single project pattern.")
+		return 2
+	}
+	cfg, code := resolveConfig(rest[0])
+	if cfg == nil {
+		return code
+	}
+	store, err := agents.LoadStore()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	st := store.Get(cfg.Name)
+	if st == nil {
+		fmt.Fprintf(os.Stderr, "polaris: no agent task recorded for %s — run `polaris ask` first.\n", cfg.Name)
+		return 1
+	}
+	if st.Phase != agents.Planned {
+		fmt.Fprintf(os.Stderr,
+			"polaris: %s agent task is %q, not 'planned' — nothing to approve.\n",
+			cfg.Name, st.Phase)
+		return 1
+	}
+	fmt.Printf("polaris: executing approved plan for %s (write permission)...\n", cfg.Name)
+	out, runErr := agents.Execute(context.Background(), cfg.WorkingDir, st.Task)
+	if runErr != nil {
+		st.Phase = agents.Failed
+		st.Err = runErr.Error()
+		_ = store.Set(st)
+		fmt.Fprintf(os.Stderr, "polaris: execute failed: %v\n", runErr)
+		return 1
+	}
+	st.Phase = agents.Executed
+	st.Err = ""
+	_ = store.Set(st)
+	fmt.Printf("\n--- agent output (%s) ---\n%s\n", cfg.Name, out)
 	return 0
 }
