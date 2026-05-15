@@ -38,11 +38,14 @@ enum PolarisSessions {
         return sessions
     }
 
-    static func turns(polarisPath: String?, project: String, n: Int) async -> [Turn] {
-        // Flags before the positional (stdlib `flag` quirk).
-        guard let out = run(polarisPath,
-                            ["sessions", "--view", "--json", "--n", String(n), project])
-        else { return [] }
+    static func turns(polarisPath: String?, project: String,
+                      session: String, n: Int) async -> [Turn] {
+        // Flags before the positional (stdlib `flag` quirk). --session
+        // targets the selected session, not just the most recent.
+        var args = ["sessions", "--view", "--json", "--n", String(n)]
+        if !session.isEmpty { args += ["--session", session] }
+        args.append(project)
+        guard let out = run(polarisPath, args) else { return [] }
         var turns: [Turn] = []
         for line in out.split(separator: "\n") {
             if let data = line.data(using: .utf8),

@@ -41,6 +41,15 @@ struct PolarisWindowView: View {
         hiddenRaw = HiddenProjects.serialize(s)
     }
 
+    // statusColor mirrors the attention/active/quiet bucketing so the
+    // sidebar is scannable at a glance — orange = needs you, blue =
+    // working, dim = quiet.
+    private func statusColor(_ p: PolarisProject) -> Color {
+        if model.attentionProjects.contains(where: { $0.name == p.name }) { return .orange }
+        if model.activeProjects.contains(where: { $0.name == p.name }) { return .blue }
+        return .secondary
+    }
+
     var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
@@ -114,12 +123,18 @@ struct PolarisWindowView: View {
         if !projects.isEmpty {
             Section(title) {
                 ForEach(projects) { p in
-                    HStack {
-                        Text(p.name)
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(statusColor(p))
+                            .frame(width: 7, height: 7)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(p.name)
+                            Text(summary(of: p))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                         Spacer()
-                        Text(summary(of: p))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                     }
                     .tag(p.name)
                     .contextMenu { rowMenu(p) }
@@ -270,6 +285,15 @@ struct ChatPaneView: View {
                             bubble(role: "assistant", text: chat.streaming,
                                    historical: false).id("streaming")
                         }
+                        if chat.busy && chat.streaming.isEmpty {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.small)
+                                Text("assistant is thinking…")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 4)
+                            .id("thinking")
+                        }
                     }
                     .padding(12)
                 }
@@ -278,6 +302,9 @@ struct ChatPaneView: View {
                 }
                 .onChange(of: chat.streaming) { _ in
                     proxy.scrollTo("streaming", anchor: .bottom)
+                }
+                .onChange(of: chat.busy) { _ in
+                    if chat.busy { proxy.scrollTo("thinking", anchor: .bottom) }
                 }
             }
 
@@ -343,6 +370,7 @@ struct HistoryPaneView: View {
     @State private var selected: PolarisSessions.SessionInfo?
     @State private var turns: [PolarisSessions.Turn] = []
     @State private var loading = true
+    @State private var turnsLoading = false
 
     var body: some View {
         HSplitView {
@@ -378,17 +406,26 @@ struct HistoryPaneView: View {
                     }
                     .padding(8)
                     Divider()
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 8) {
-                            ForEach(turns) { t in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(t.role.uppercased()).font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                    Text(t.text).font(.callout).textSelection(.enabled)
+                    if turnsLoading {
+                        ProgressView().padding()
+                        Spacer()
+                    } else if turns.isEmpty {
+                        Text("No turns in this session.")
+                            .font(.caption).foregroundStyle(.secondary).padding()
+                        Spacer()
+                    } else {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 8) {
+                                ForEach(turns) { t in
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(t.role.uppercased()).font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                        Text(t.text).font(.callout).textSelection(.enabled)
+                                    }
                                 }
                             }
+                            .padding(10)
                         }
-                        .padding(10)
                     }
                 } else {
                     ContentUnavailableCompat(
@@ -406,10 +443,13 @@ struct HistoryPaneView: View {
         }
         .onChange(of: selected) { sel in
             guard let sel else { turns = []; return }
-            _ = sel
+            turnsLoading = true
             Task {
-                turns = await PolarisSessions.turns(
-                    polarisPath: model.polarisPath, project: project, n: 200)
+                let t = await PolarisSessions.turns(
+                    polarisPath: model.polarisPath, project: project,
+                    session: sel.id, n: 200)
+                turns = t
+                turnsLoading = false
             }
         }
     }
