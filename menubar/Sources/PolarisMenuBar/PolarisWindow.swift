@@ -27,18 +27,34 @@ struct PolarisWindowView: View {
     @State private var showingAdd = false
     @State private var showHidden = false
     @State private var removeTarget: String?
+    @State private var search = ""
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
 
     private var hidden: Set<String> { HiddenProjects.parse(hiddenRaw) }
 
     private func visible(_ ps: [PolarisProject]) -> [PolarisProject] {
-        showHidden ? ps : ps.filter { !hidden.contains($0.name) }
+        var out = showHidden ? ps : ps.filter { !hidden.contains($0.name) }
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        if !q.isEmpty {
+            out = out.filter { $0.name.lowercased().contains(q) }
+        }
+        return out
     }
 
     private func setHidden(_ name: String, _ hide: Bool) {
         var s = hidden
         if hide { s.insert(name) } else { s.remove(name) }
         hiddenRaw = HiddenProjects.serialize(s)
+    }
+
+    private var connectionStatus: String {
+        if !model.streamConnected { return "reconnecting…" }
+        if let t = model.lastUpdated {
+            let f = DateFormatter()
+            f.dateFormat = "HH:mm:ss"
+            return "connected · updated \(f.string(from: t))"
+        }
+        return "connected"
     }
 
     // statusColor mirrors the attention/active/quiet bucketing so the
@@ -59,6 +75,20 @@ struct PolarisWindowView: View {
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 260)
             .navigationTitle("Polaris")
+            .searchable(text: $search, placement: .sidebar,
+                        prompt: "Filter projects")
+            .safeAreaInset(edge: .bottom) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(model.streamConnected ? Color.green : Color.orange)
+                        .frame(width: 7, height: 7)
+                    Text(connectionStatus)
+                        .font(.caption2).foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(.bar)
+            }
             .toolbar {
                 ToolbarItemGroup {
                     Button {
@@ -84,6 +114,7 @@ struct PolarisWindowView: View {
                 Button("Remove", role: .destructive) {
                     if let t = removeTarget {
                         PolarisDispatch.remove(polarisPath: model.polarisPath, project: t)
+                        model.flash("Removed \(t)")
                     }
                     removeTarget = nil
                 }
@@ -116,6 +147,18 @@ struct PolarisWindowView: View {
             }
         }
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
+        .overlay(alignment: .bottom) {
+            if let t = model.toast {
+                Text(t)
+                    .font(.callout)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(.secondary.opacity(0.25)))
+                    .padding(.bottom, 36)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: model.toast)
     }
 
     @ViewBuilder
@@ -160,15 +203,18 @@ struct PolarisWindowView: View {
         Divider()
         Button("Ack") {
             PolarisDispatch.ack(polarisPath: model.polarisPath, project: p.name)
+            model.flash("Acked \(p.name)")
         }
         Button("Snooze 24h") {
             PolarisDispatch.snooze(polarisPath: model.polarisPath,
                                    project: p.name, duration: "24h")
+            model.flash("Snoozed \(p.name) 24h")
         }
         Divider()
         let isHidden = hidden.contains(p.name)
         Button(isHidden ? "Unhide from list" : "Hide from list") {
             setHidden(p.name, !isHidden)
+            model.flash(isHidden ? "Unhid \(p.name)" : "Hid \(p.name)")
         }
         Button("Remove from polaris…", role: .destructive) {
             removeTarget = p.name
@@ -207,6 +253,15 @@ struct ProjectDetailView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .padding(.horizontal)
+            .background {
+                // ⌘1..⌘4 switch tabs (invisible accelerator buttons).
+                ForEach(Array(Tab.allCases.enumerated()), id: \.offset) { i, t in
+                    Button("") { tab = t }
+                        .keyboardShortcut(
+                            KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
+                        .hidden()
+                }
+            }
 
             Divider().padding(.top, 8)
 
@@ -611,10 +666,12 @@ struct ActionsPaneView: View {
             HStack {
                 Button("Ack") {
                     PolarisDispatch.ack(polarisPath: model.polarisPath, project: project)
+                    model.flash("Acked \(project)")
                 }
                 Button("Snooze 24h") {
                     PolarisDispatch.snooze(polarisPath: model.polarisPath,
                                            project: project, duration: "24h")
+                    model.flash("Snoozed \(project) 24h")
                 }
             }
             Divider()
@@ -622,9 +679,11 @@ struct ActionsPaneView: View {
             HStack {
                 Button("Run") {
                     PolarisDispatch.runJob(polarisPath: model.polarisPath, project: project)
+                    model.flash("Started \(project)")
                 }
                 Button("Stop") {
                     PolarisDispatch.stopJob(polarisPath: model.polarisPath, project: project)
+                    model.flash("Stopping \(project)")
                 }
             }
             Text("Start the project's run_command (detached) / stop it by process_pattern. Errors if the manifest declares neither.")
