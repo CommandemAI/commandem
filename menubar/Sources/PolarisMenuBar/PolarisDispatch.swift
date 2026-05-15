@@ -65,6 +65,13 @@ enum PolarisDispatch {
         run(polarisPath, ["add", workingDir])
     }
 
+    // remove un-tracks a project (deletes its registry entry). The
+    // in-repo polaris.toml is kept by the Go side, so this is
+    // reversible via register(). The sidebar updates via the stream.
+    static func remove(polarisPath: String?, project: String) {
+        run(polarisPath, ["remove", project])
+    }
+
     private static func run(_ path: String?, _ args: [String]) {
         guard let path else {
             NSLog("polaris menubar: dispatch \(args.joined(separator: " ")) skipped — polaris path not resolved yet")
