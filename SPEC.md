@@ -115,9 +115,14 @@ to start it.
 
 ## 7. What's NOT in the contract (deliberately)
 
-- Agent orchestration (autonomous headless Claude agents — roadmap
-  15b) is **not** in the contract. It changes Polaris from a command
-  center into an agent runtime; it is scoped, not shipped, and gated
-  on an explicit decision (Agent SDK dependency, spend, approval).
+- Agent orchestration (roadmap 15b) ships **dry-run-first** and is
+  outside the project contract (it needs no manifest fields): `polaris
+  ask <project> "<task>"` runs a headless `claude` agent in
+  `--mode plan` (read-only — proposes, changes nothing), stores the
+  plan, and `polaris approve <project>` executes it with write
+  permission. `polaris ask --mode acceptEdits|dontAsk|bypassPermissions`
+  is the explicit opt-in "approve in advance" / full-auto path (no
+  approve step). No new dependency — drives the `claude` CLI already
+  on PATH; `--max-budget-usd` is passed as a hard backstop.
 - Notion / external sinks are downstream of `status --json`, never a
   source — the local-first stance is contractual.
