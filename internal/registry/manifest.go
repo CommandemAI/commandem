@@ -1,0 +1,180 @@
+package registry
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+)
+
+// ManifestName is the in-repo project manifest filename. A project
+// "adopts the polaris format" by committing this file at its root;
+// it is the authoritative self-description, versioned with the code.
+// The central registry (Dir()) is a materialized index of added
+// projects, re-synced by `polaris add`.
+const ManifestName = "polaris.toml"
+
+// ManifestTemplate is what `polaris init` scaffolds. Required fields
+// are uncommented; mode-specific fields are commented with guidance so
+// a new project fills in only what applies.
+const ManifestTemplate = `# polaris project manifest — see SPEC.md for the full contract.
+# Committed at the project root; this is the authoritative
+# self-description. Re-run ` + "`polaris add .`" + ` after editing.
+
+name = "%s"
+working_dir = "%s"
+# icon_emoji = "🛰️"
+
+# --- Mode A: periodic checks -------------------------------------
+# Provide check_command to run a health check on an interval. It must
+# print a JSON array [{ "name": str, "ok": bool, "msg": str }] and
+# exit 0 iff every check passed (non-JSON output falls back to one
+# synthesized result keyed on exit code). See SPEC.md "Check output".
+# check_command = "./scripts/polaris_check.sh"
+# check_interval_minutes = 15
+
+# --- Mode B: long-running job ------------------------------------
+# Provide process_pattern to track a long-running job by pgrep. Add
+# log_glob (relative to working_dir) to surface the latest log;
+# completion_marker marks "done"; progress_regex needs exactly one
+# capture group around the progress count.
+# process_pattern = "train.py"
+# log_glob = "results/*.log"
+# completion_marker = "RECOMMENDATION"
+# progress_regex = "window (\\d+) done"
+# progress_total = 140
+# queue_file = "results/queue.txt"
+`
+
+// ManifestPath returns <repoPath>/polaris.toml.
+func ManifestPath(repoPath string) string {
+	return filepath.Join(repoPath, ManifestName)
+}
+
+// LoadManifest reads and validates a project's in-repo polaris.toml.
+// working_dir defaults to repoPath when omitted (the common case —
+// the manifest lives at the working dir). Returns a ProjectConfig
+// with ConfigPath pointing at the manifest.
+func LoadManifest(repoPath string) (ProjectConfig, error) {
+	mp := ManifestPath(repoPath)
+	var tp tomlProject
+	if _, err := toml.DecodeFile(mp, &tp); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return ProjectConfig{}, fmt.Errorf("%s: no %s (run `polaris init` there)", repoPath, ManifestName)
+		}
+		return ProjectConfig{}, fmt.Errorf("decode %s: %w", mp, err)
+	}
+	if tp.WorkingDir == "" {
+		abs, err := filepath.Abs(repoPath)
+		if err != nil {
+			return ProjectConfig{}, fmt.Errorf("resolve %s: %w", repoPath, err)
+		}
+		tp.WorkingDir = abs
+	}
+	cfg := ProjectConfig{
+		Name:                 tp.Name,
+		WorkingDir:           tp.WorkingDir,
+		IconEmoji:            tp.IconEmoji,
+		CheckCommand:         tp.CheckCommand,
+		CheckIntervalMinutes: tp.CheckIntervalMinutes,
+		ProcessPattern:       tp.ProcessPattern,
+		LogGlob:              tp.LogGlob,
+		CompletionMarker:     tp.CompletionMarker,
+		ProgressRegex:        tp.ProgressRegex,
+		ProgressTotal:        tp.ProgressTotal,
+		QueueFile:            tp.QueueFile,
+		ConfigPath:           mp,
+	}
+	if err := Validate(cfg); err != nil {
+		return ProjectConfig{}, fmt.Errorf("%s: %w", mp, err)
+	}
+	return cfg, nil
+}
+
+// Validate enforces the SPEC contract: name + working_dir required,
+// and the project must declare exactly one mode (periodic OR
+// long-running) so the scheduler/longrun split is unambiguous.
+func Validate(c ProjectConfig) error {
+	if strings.TrimSpace(c.Name) == "" {
+		return errors.New("`name` is required")
+	}
+	if strings.TrimSpace(c.WorkingDir) == "" {
+		return errors.New("`working_dir` is required")
+	}
+	if c.IsPeriodic() && c.IsLongRunning() {
+		return errors.New("declare exactly one mode: check_command (periodic) OR process_pattern (long-running), not both")
+	}
+	if !c.IsPeriodic() && !c.IsLongRunning() {
+		return errors.New("declare a mode: check_command (periodic) or process_pattern (long-running)")
+	}
+	return nil
+}
+
+// Register materializes a validated ProjectConfig into the central
+// registry directory as <slug>.toml, returning the written path.
+// Idempotent: re-running overwrites the same slug, so `polaris add`
+// re-syncs an edited in-repo manifest.
+func Register(c ProjectConfig) (string, error) {
+	if err := Validate(c); err != nil {
+		return "", err
+	}
+	dir := Dir()
+	if dir == "" {
+		return "", errors.New("could not resolve registry directory")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("create registry dir: %w", err)
+	}
+	out := filepath.Join(dir, slug(c.Name)+".toml")
+	tp := tomlProject{
+		Name:                 c.Name,
+		WorkingDir:           c.WorkingDir,
+		IconEmoji:            c.IconEmoji,
+		CheckCommand:         c.CheckCommand,
+		CheckIntervalMinutes: c.CheckIntervalMinutes,
+		ProcessPattern:       c.ProcessPattern,
+		LogGlob:              c.LogGlob,
+		CompletionMarker:     c.CompletionMarker,
+		ProgressRegex:        c.ProgressRegex,
+		ProgressTotal:        c.ProgressTotal,
+		QueueFile:            c.QueueFile,
+	}
+	tmp := out + ".tmp"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return "", fmt.Errorf("write registry entry: %w", err)
+	}
+	if err := toml.NewEncoder(f).Encode(tp); err != nil {
+		f.Close()
+		return "", fmt.Errorf("encode registry entry: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return "", err
+	}
+	if err := os.Rename(tmp, out); err != nil {
+		return "", fmt.Errorf("install registry entry: %w", err)
+	}
+	return out, nil
+}
+
+// slug lowercases a project name and replaces runs of non-alnum with a
+// single dash, so "Berkeley Bot" -> "berkeley-bot.toml".
+func slug(name string) string {
+	var b strings.Builder
+	prevDash := false
+	for _, r := range strings.ToLower(name) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			prevDash = false
+			continue
+		}
+		if !prevDash {
+			b.WriteByte('-')
+			prevDash = true
+		}
+	}
+	return strings.Trim(b.String(), "-")
+}

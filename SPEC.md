@@ -1,0 +1,104 @@
+# polaris project contract (SPEC)
+
+The authoritative format every project follows to be coordinated by
+polaris. If something here disagrees with code, the code is the bug.
+
+Versioned with the spec: **contract v1**.
+
+## 1. How a project joins polaris
+
+A project declares itself with a **`polaris.toml` manifest committed at
+its root**. This file is the authoritative self-description — it travels
+with the code, is versioned with it, and is what "adopting the polaris
+format" means concretely.
+
+```
+cd ~/code/my-project
+polaris init                 # scaffolds ./polaris.toml
+$EDITOR polaris.toml         # uncomment a mode, fill required fields
+polaris add .                # validates + registers; re-run to re-sync
+```
+
+The central registry (`~/Library/Application Support/polaris/projects/`)
+is a **materialized index**, not the source of truth: `polaris add`
+copies the validated manifest there under a `<slug>.toml`. Editing the
+in-repo `polaris.toml` and re-running `polaris add .` re-syncs. (Beacon's
+old TOMLs bootstrap-import via `polaris migrate`.)
+
+## 2. `polaris.toml` schema
+
+| field | type | required | meaning |
+|---|---|---|---|
+| `name` | string | **yes** | Display name; also the registry slug source. |
+| `working_dir` | string | no (defaults to the manifest's dir) | Absolute path the project runs in. |
+| `icon_emoji` | string | no | Menubar/display glyph. |
+| `check_command` | string | mode A | Shell command run on an interval (periodic mode). |
+| `check_interval_minutes` | int | no (default 15) | Periodic cadence. |
+| `process_pattern` | string | mode B | `pgrep -f` pattern identifying the long-running job. |
+| `log_glob` | string | no | Glob (relative to `working_dir`) for the job's logs. |
+| `completion_marker` | string | no | Substring in the latest log meaning "finished". |
+| `progress_regex` | string | no | Regex with **exactly one capture group** around the progress count. |
+| `progress_total` | int | no | Denominator for progress display. |
+| `queue_file` | string | no | Path to a queued-runs file (informational today). |
+
+### Mode is mandatory and exclusive
+
+A project declares **exactly one** mode:
+
+- **Mode A — periodic** (`check_command` set): polaris's daemon runs the
+  command every `check_interval_minutes`.
+- **Mode B — long-running** (`process_pattern` set): polaris tracks the
+  process via pgrep + log inspection.
+
+Declaring both, or neither, is a validation error (`polaris add` rejects
+it). This keeps the scheduler/longrun split unambiguous.
+
+## 3. Check output contract (mode A)
+
+`check_command` MUST:
+
+- Print to stdout a JSON array: `[{"name": string, "ok": bool, "msg": string}, ...]`
+- Exit `0` iff **every** element has `"ok": true`; non-zero otherwise.
+
+```json
+[{"name":"go_build","ok":true,"msg":""},
+ {"name":"go_test","ok":false,"msg":"FAIL: TestFoo"}]
+```
+
+**Fallback:** if stdout is not a JSON array, polaris synthesizes a single
+result `{"name":"(stdout)","ok":<exit==0>,"msg":<trimmed output>}`. So a
+check that just exits 0/1 still works — it just won't have per-check
+granularity. `msg` is truncated to 400 chars in fallback.
+
+`scripts/polaris_check.sh` in this repo is the reference implementation.
+
+## 4. Long-running conventions (mode B)
+
+- `log_glob` is resolved relative to `working_dir`; the **most recently
+  modified** match is "the current log".
+- `completion_marker` is matched against the **last 64KB** of that log
+  (tail-only, so a 100MB log stays cheap to scan).
+- `progress_regex` must have one capture group; the **last** match's
+  group is parsed as the progress integer.
+- A live process (pgrep hit) → `active`; a completed run with no live
+  process → `attention` (awaiting your review).
+
+## 5. Consumption surfaces (read side)
+
+Anything consuming polaris uses one of:
+
+- `polaris status --json` — `{"sources": {...}}` envelope, merged per
+  project, augmentations nested (`git`, `gh`, `claude`).
+- `polaris stream` — long-lived NDJSON: `hello` → `snapshot` →
+  `attention_enter` / `attention_leave` / `error`. Schema-versioned in
+  the `hello` event.
+
+These are stable contracts; breaking them is a major version bump.
+
+## 6. What's NOT in the contract (deliberately)
+
+- polaris does not start your job (mode B is *tracking*, not launching).
+  Process control + agent orchestration are a separate roadmap phase,
+  not part of the v1 project contract.
+- Notion / external sinks are downstream of `status --json`, never a
+  source — the local-first stance is contractual.
