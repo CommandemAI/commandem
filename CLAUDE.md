@@ -1,4 +1,4 @@
-# polaris
+# Polaris
 
 Personal command center for coordinating coding work across multiple projects. Receives status from sources (git, gh, beacon, claude sessions), dispatches work back to them (open project in claude, VS Code, terminal). Local-first; Notion / Linear are optional sync targets at most.
 

@@ -1,4 +1,4 @@
-# polaris roadmap
+# Polaris roadmap
 
 Living document. Update as items ship or scope shifts.
 
