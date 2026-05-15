@@ -12,6 +12,7 @@ package polaris
 import (
 	"context"
 
+	"github.com/example-org/private-repo/internal/agents"
 	"github.com/example-org/private-repo/internal/checks"
 	"github.com/example-org/private-repo/internal/longrun"
 	"github.com/example-org/private-repo/internal/project"
@@ -32,7 +33,21 @@ func Fetch(ctx context.Context) ([]project.Project, error) {
 		// missing check state just means no checks have run yet.
 		store = nil
 	}
-	return assemble(ctx, configs, store), nil
+	ps := assemble(ctx, configs, store)
+	// Agent enrichment is done here, not in assemble, so the assemble
+	// integration tests stay hermetic (no real agents.json read).
+	if as, aerr := agents.LoadStore(); aerr == nil {
+		for i := range ps {
+			if st := as.Get(ps[i].Name); st != nil {
+				ps[i].Agent = &project.AgentStatus{
+					Task:      st.Task,
+					Phase:     string(st.Phase),
+					UpdatedAt: st.UpdatedAt,
+				}
+			}
+		}
+	}
+	return ps, nil
 }
 
 // assemble merges registry configs with check-store results and

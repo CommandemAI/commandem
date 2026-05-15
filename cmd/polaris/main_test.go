@@ -278,3 +278,61 @@ func TestLogSlug(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentTag(t *testing.T) {
+	tests := []struct {
+		name string
+		p    project.Project
+		want string
+	}{
+		{"nil agent", project.Project{}, ""},
+		{"empty phase", project.Project{Agent: &project.AgentStatus{}}, ""},
+		{"planned", project.Project{Agent: &project.AgentStatus{Phase: "planned"}},
+			"  <agent: plan awaiting approval>"},
+		{"executed", project.Project{Agent: &project.AgentStatus{Phase: "executed"}},
+			"  <agent: executed>"},
+		{"failed", project.Project{Agent: &project.AgentStatus{Phase: "failed"}},
+			"  <agent: failed>"},
+		{"unknown phase", project.Project{Agent: &project.AgentStatus{Phase: "weird"}}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := agentTag(tc.p); got != tc.want {
+				t.Errorf("agentTag() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAttentionBucket_PlannedAgentElevates(t *testing.T) {
+	// A quiet, passing periodic project with a planned agent task must
+	// still surface — the plan is waiting on the user's approve.
+	p := project.Project{
+		Name: "Foo", IsPeriodic: true, CheckOK: boolp(true),
+		Agent: &project.AgentStatus{Phase: "planned", Task: "x"},
+	}
+	if got := attentionBucket(p); got != "attention" {
+		t.Fatalf("planned-agent project bucketed %q, want attention", got)
+	}
+	// Executed agent is a quiet post-state, must NOT force attention.
+	p.Agent.Phase = "executed"
+	if got := attentionBucket(p); got != "quiet" {
+		t.Errorf("executed-agent passing project = %q, want quiet", got)
+	}
+}
+
+func TestAttentionHash_AgentSensitive(t *testing.T) {
+	base := project.Project{IsPeriodic: true,
+		CheckResults: []project.CheckResult{{Name: "b", OK: true}}}
+	h0 := attentionHash(base)
+	withPlan := base
+	withPlan.Agent = &project.AgentStatus{Phase: "planned", Task: "do x"}
+	if attentionHash(withPlan) == h0 {
+		t.Error("hash unchanged when an agent plan appeared (ack would not re-surface)")
+	}
+	executed := withPlan
+	executed.Agent = &project.AgentStatus{Phase: "executed", Task: "do x"}
+	if attentionHash(executed) == attentionHash(withPlan) {
+		t.Error("hash unchanged across planned->executed phase transition")
+	}
+}
