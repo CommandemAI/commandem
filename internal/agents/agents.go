@@ -232,6 +232,39 @@ func claudeArgs(task, mode string) []string {
 	}
 }
 
+// nestedSessionVars are the env markers Claude Code sets to detect a
+// genuinely nested interactive session (which would share runtime
+// resources). polaris may itself be launched from inside one — the
+// menubar app opened from a dev terminal, `polaris chat`/`ask` run
+// from within Claude Code — but a headless `claude -p` is a separate
+// process tree, not a nested session, so the guard is a false
+// positive here. Stripping CLAUDECODE is exactly the escape hatch
+// claude's own error message documents.
+var nestedSessionVars = []string{"CLAUDECODE", "CLAUDE_CODE_SSE_PORT"}
+
+// claudeEnv returns the parent environment minus the nested-session
+// markers, so every claude polaris spawns runs cleanly regardless of
+// how polaris was launched. A no-op when the vars are unset (polaris
+// run normally), strictly a false-positive fix — never widens what an
+// agent may do (that is governed by mode + the denylist).
+func claudeEnv() []string {
+	src := os.Environ()
+	out := make([]string, 0, len(src))
+	for _, kv := range src {
+		drop := false
+		for _, v := range nestedSessionVars {
+			if strings.HasPrefix(kv, v+"=") {
+				drop = true
+				break
+			}
+		}
+		if !drop {
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
 func runClaude(ctx context.Context, workingDir, task, mode string) (string, error) {
 	if _, err := exec.LookPath("claude"); err != nil {
 		return "", errors.New("`claude` is not on PATH")
@@ -248,6 +281,7 @@ func runClaude(ctx context.Context, workingDir, task, mode string) (string, erro
 	args := claudeArgs(task, mode)
 	cmd := exec.CommandContext(ctx, "claude", args...)
 	cmd.Dir = workingDir
+	cmd.Env = claudeEnv()
 	out, err := cmd.Output()
 	if err != nil {
 		var exitErr *exec.ExitError

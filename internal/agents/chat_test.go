@@ -76,6 +76,31 @@ func contains(ss []string, want string) bool {
 	return false
 }
 
+func TestClaudeEnvStripsNestedSessionMarkers(t *testing.T) {
+	t.Setenv("CLAUDECODE", "1")
+	t.Setenv("CLAUDE_CODE_SSE_PORT", "12345")
+	t.Setenv("POLARIS_KEEPME", "yes")
+
+	env := claudeEnv()
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "CLAUDECODE=") {
+			t.Error("claudeEnv must strip CLAUDECODE (nested-session false positive)")
+		}
+		if strings.HasPrefix(kv, "CLAUDE_CODE_SSE_PORT=") {
+			t.Error("claudeEnv must strip CLAUDE_CODE_SSE_PORT")
+		}
+	}
+	var kept bool
+	for _, kv := range env {
+		if kv == "POLARIS_KEEPME=yes" {
+			kept = true
+		}
+	}
+	if !kept {
+		t.Error("claudeEnv must preserve unrelated env vars")
+	}
+}
+
 func TestClaudeUserMessage(t *testing.T) {
 	b, err := claudeUserMessage("hello there")
 	if err != nil {

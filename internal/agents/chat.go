@@ -228,6 +228,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 
 	cmd := exec.CommandContext(ctx, "claude", chatArgs(opts.Mode, opts.ResumeID)...)
 	cmd.Dir = opts.WorkingDir
+	cmd.Env = claudeEnv() // strip nested-session markers (see agents.go)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return fmt.Errorf("chat: stdin pipe: %w", err)
