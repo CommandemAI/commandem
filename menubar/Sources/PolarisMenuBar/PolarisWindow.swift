@@ -26,12 +26,19 @@ struct PolarisWindowView: View {
     @State private var selection: String?
     @State private var showingAdd = false
     @State private var showHidden = false
+    @State private var removeTarget: String?
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
 
     private var hidden: Set<String> { HiddenProjects.parse(hiddenRaw) }
 
     private func visible(_ ps: [PolarisProject]) -> [PolarisProject] {
         showHidden ? ps : ps.filter { !hidden.contains($0.name) }
+    }
+
+    private func setHidden(_ name: String, _ hide: Bool) {
+        var s = hidden
+        if hide { s.insert(name) } else { s.remove(name) }
+        hiddenRaw = HiddenProjects.serialize(s)
     }
 
     var body: some View {
@@ -60,6 +67,19 @@ struct PolarisWindowView: View {
             }
             .sheet(isPresented: $showingAdd) {
                 AddProjectView(model: model)
+            }
+            .alert("Remove \(removeTarget ?? "") from polaris?",
+                   isPresented: Binding(get: { removeTarget != nil },
+                                        set: { if !$0 { removeTarget = nil } })) {
+                Button("Cancel", role: .cancel) { removeTarget = nil }
+                Button("Remove", role: .destructive) {
+                    if let t = removeTarget {
+                        PolarisDispatch.remove(polarisPath: model.polarisPath, project: t)
+                    }
+                    removeTarget = nil
+                }
+            } message: {
+                Text("Deletes its registry entry. The in-repo polaris.toml is kept, so you can re-add it later. Won't stop any running job.")
             }
         } detail: {
             if let name = selection,
@@ -102,8 +122,41 @@ struct PolarisWindowView: View {
                             .foregroundStyle(.secondary)
                     }
                     .tag(p.name)
+                    .contextMenu { rowMenu(p) }
                 }
             }
+        }
+    }
+
+    // rowMenu is the per-project right-click menu — the same verbs the
+    // detail tabs expose, one click away. Pure dispatch + local view
+    // state, no logic in Swift.
+    @ViewBuilder
+    private func rowMenu(_ p: PolarisProject) -> some View {
+        Button("Open in claude") {
+            PolarisDispatch.open(polarisPath: model.polarisPath, project: p.name)
+        }
+        Button("Open in VS Code") {
+            PolarisDispatch.openCode(polarisPath: model.polarisPath, project: p.name)
+        }
+        Button("Open Terminal") {
+            PolarisDispatch.openTerminal(polarisPath: model.polarisPath, project: p.name)
+        }
+        Divider()
+        Button("Ack") {
+            PolarisDispatch.ack(polarisPath: model.polarisPath, project: p.name)
+        }
+        Button("Snooze 24h") {
+            PolarisDispatch.snooze(polarisPath: model.polarisPath,
+                                   project: p.name, duration: "24h")
+        }
+        Divider()
+        let isHidden = hidden.contains(p.name)
+        Button(isHidden ? "Unhide from list" : "Hide from list") {
+            setHidden(p.name, !isHidden)
+        }
+        Button("Remove from polaris…", role: .destructive) {
+            removeTarget = p.name
         }
     }
 }
