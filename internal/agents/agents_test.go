@@ -1,6 +1,8 @@
 package agents
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -123,4 +125,46 @@ func TestClaudeArgs(t *testing.T) {
 			t.Errorf("denylist missing %q (got %q)", must, dis)
 		}
 	}
+}
+
+func TestAcquireLock(t *testing.T) {
+	lp := filepath.Join(t.TempDir(), "agents.lock")
+
+	rel, err := AcquireAt(lp, "ProjA", "task one")
+	if err != nil {
+		t.Fatalf("first acquire should succeed: %v", err)
+	}
+
+	// Second acquire while held by THIS (alive) process -> busy.
+	_, err2 := AcquireAt(lp, "ProjB", "task two")
+	var busy *ErrBusy
+	if !errors.As(err2, &busy) {
+		t.Fatalf("second acquire should be *ErrBusy, got %v", err2)
+	}
+	if busy.Project != "ProjA" {
+		t.Errorf("ErrBusy.Project = %q, want ProjA", busy.Project)
+	}
+
+	// Release, then re-acquire succeeds.
+	rel()
+	rel() // idempotent — must not panic
+	rel2, err3 := AcquireAt(lp, "ProjC", "task three")
+	if err3 != nil {
+		t.Fatalf("acquire after release should succeed: %v", err3)
+	}
+	rel2()
+}
+
+func TestAcquireReclaimsStaleLock(t *testing.T) {
+	lp := filepath.Join(t.TempDir(), "agents.lock")
+	// Hand-write a lock owned by a definitely-dead pid.
+	stale := `{"pid":999999999,"project":"Ghost","task":"x","started_at":"2026-01-01T00:00:00Z"}`
+	if err := os.WriteFile(lp, []byte(stale), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rel, err := AcquireAt(lp, "Live", "real task")
+	if err != nil {
+		t.Fatalf("stale lock must be reclaimed, got %v", err)
+	}
+	rel()
 }

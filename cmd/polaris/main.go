@@ -487,6 +487,12 @@ func agentTag(p project.Project) string {
 		return ""
 	}
 	switch p.Agent.Phase {
+	case "running":
+		ago := "?"
+		if !p.Agent.UpdatedAt.IsZero() {
+			ago = compactSince(time.Since(p.Agent.UpdatedAt))
+		}
+		return fmt.Sprintf("  <agent: running %s>", ago)
 	case "planned":
 		return "  <agent: plan awaiting approval>"
 	case "executed":
@@ -552,6 +558,10 @@ func attentionBucket(p project.Project) string {
 	// among the most actionable states polaris can surface.
 	if p.Agent != nil && p.Agent.Phase == "planned" {
 		return "attention"
+	}
+	// a running agent is in motion — active, not actionable yet.
+	if p.Agent != nil && p.Agent.Phase == "running" {
+		return "active"
 	}
 	if p.IsPeriodic {
 		if p.CheckOK != nil && !*p.CheckOK {
@@ -2105,6 +2115,10 @@ func cmdAsk(args []string) int {
 	}
 	now := time.Now().UTC()
 	st := &agents.State{Project: cfg.Name, Task: task, CreatedAt: now}
+	// Record Running before the (blocking) subprocess so a concurrent
+	// `polaris status` in another terminal sees the agent in flight.
+	st.Phase = agents.Running
+	_ = store.Set(st)
 
 	if *mode == "plan" {
 		fmt.Printf("polaris: planning (read-only) for %s — this consumes Claude quota...\n", cfg.Name)
@@ -2179,6 +2193,8 @@ func cmdApprove(args []string) int {
 		return 1
 	}
 	fmt.Printf("polaris: executing approved plan for %s (write permission)...\n", cfg.Name)
+	st.Phase = agents.Running
+	_ = store.Set(st)
 	out, runErr := agents.Execute(context.Background(), cfg.WorkingDir, st.Task)
 	if runErr != nil {
 		st.Phase = agents.Failed
