@@ -58,11 +58,12 @@ struct PolarisProject: Codable, Identifiable, Hashable {
     let lastCompletion: String?
     let git: GitStatus?
     let gh: GHStatus?
+    let agent: AgentStatus?
 
     var id: String { name }
 
     enum CodingKeys: String, CodingKey {
-        case name, error, git, gh
+        case name, error, git, gh, agent
         case workingDir = "working_dir"
         case isPeriodic = "is_periodic"
         case checkOK = "check_ok"
@@ -85,6 +86,11 @@ struct GitStatus: Codable, Hashable {
     let dirty: Bool?
     let ahead: Int?
     let behind: Int?
+}
+
+struct AgentStatus: Codable, Hashable {
+    let task: String?
+    let phase: String?  // planned | running | executed | failed
 }
 
 struct GHStatus: Codable, Hashable {
