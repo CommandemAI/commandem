@@ -351,7 +351,7 @@ func cmdStatus(args []string) int {
 	if len(attention) > 0 {
 		for _, p := range attention {
 			fmt.Printf("  %-28s  %s%s\n",
-				p.Name, projectStateSummary(p), gitTag(p)+ghTag(p)+claudeTag(p))
+				p.Name, projectStateSummary(p), gitTag(p)+ghTag(p)+claudeTag(p)+agentTag(p))
 			fmt.Printf("  %-28s  → %s\n", "", suggestedAction(p))
 		}
 	} else {
@@ -363,7 +363,7 @@ func cmdStatus(args []string) int {
 	if len(active) > 0 {
 		for _, p := range active {
 			fmt.Printf("  %-28s  %s%s\n",
-				p.Name, projectStateSummary(p), gitTag(p)+ghTag(p)+claudeTag(p))
+				p.Name, projectStateSummary(p), gitTag(p)+ghTag(p)+claudeTag(p)+agentTag(p))
 		}
 	} else {
 		fmt.Println("  (none)")
@@ -479,6 +479,25 @@ func claudeTag(p project.Project) string {
 	return fmt.Sprintf("  {claude: %d %s, %s ago}", p.Claude.SessionCount, noun, ago)
 }
 
+// agentTag surfaces a phase-15b agent task. A "planned" task is the
+// loud one — it's waiting on the user's `polaris approve` — so it
+// leads; executed/failed are quieter post-states.
+func agentTag(p project.Project) string {
+	if p.Agent == nil || p.Agent.Phase == "" {
+		return ""
+	}
+	switch p.Agent.Phase {
+	case "planned":
+		return "  <agent: plan awaiting approval>"
+	case "executed":
+		return "  <agent: executed>"
+	case "failed":
+		return "  <agent: failed>"
+	default:
+		return ""
+	}
+}
+
 // compactSince renders a duration as a short human string: 45s, 12m,
 // 3h, 2d. Coarse on purpose — status is a glance, not a stopwatch.
 func compactSince(d time.Duration) string {
@@ -527,6 +546,11 @@ func attentionBucket(p project.Project) string {
 	// Checked before periodic/long-run state so a quiet beacon project
 	// with a pending review still surfaces.
 	if p.GH != nil && p.GH.AwaitingMyReview > 0 {
+		return "attention"
+	}
+	// agent signal: a plan you asked for is waiting on your approve —
+	// among the most actionable states polaris can surface.
+	if p.Agent != nil && p.Agent.Phase == "planned" {
 		return "attention"
 	}
 	if p.IsPeriodic {
@@ -581,6 +605,9 @@ func projectStateSummary(p project.Project) string {
 }
 
 func suggestedAction(p project.Project) string {
+	if p.Agent != nil && p.Agent.Phase == "planned" {
+		return fmt.Sprintf("review the agent plan, then `polaris approve %s`", p.Name)
+	}
 	if p.GH != nil && p.GH.AwaitingMyReview > 0 {
 		noun := "PRs"
 		if p.GH.AwaitingMyReview == 1 {
@@ -981,6 +1008,11 @@ func attentionHash(p project.Project) string {
 	if p.GH != nil {
 		fmt.Fprint(h, "gh\n")
 		fmt.Fprintf(h, "awaiting_review=%d\n", p.GH.AwaitingMyReview)
+	}
+	// agent phase folded in so an ack auto-invalidates when a new plan
+	// appears (or its phase changes), re-surfacing it for review.
+	if p.Agent != nil {
+		fmt.Fprintf(h, "agent=%s:%s\n", p.Agent.Phase, p.Agent.Task)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
