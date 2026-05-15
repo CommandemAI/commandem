@@ -39,7 +39,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
+	"net"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -619,14 +621,19 @@ func cmdStream(args []string) int {
 	flagSet := flag.NewFlagSet("stream", flag.ContinueOnError)
 	flagSet.Usage = func() {
 		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris stream [--interval 3s]")
+			"Usage: polaris stream [--interval 3s] [--listen 127.0.0.1:7373]")
 		fmt.Fprintln(flagSet.Output(),
-			"  Emits NDJSON: hello, snapshot, then attention_enter/_leave")
+			"  Default: NDJSON to stdout. --listen serves the same stream")
 		fmt.Fprintln(flagSet.Output(),
-			"  deltas every --interval. SIGINT/SIGTERM exit cleanly.")
+			"  over TCP (one independent stream per connection) for a")
+		fmt.Fprintln(flagSet.Output(),
+			"  remote consumer via SSH tunnel. Loopback bind; non-loopback")
+		fmt.Fprintln(flagSet.Output(),
+			"  warns. SIGINT/SIGTERM exit cleanly.")
 		flagSet.PrintDefaults()
 	}
 	interval := flagSet.Duration("interval", 3*time.Second, "Polling interval.")
+	listen := flagSet.String("listen", "", "host:port to serve over TCP (e.g. 127.0.0.1:7373). Empty = stdout.")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -642,14 +649,56 @@ func cmdStream(args []string) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	enc := json.NewEncoder(os.Stdout)
+	if *listen == "" {
+		_ = streamConn(ctx, os.Stdout, *interval)
+		return 0
+	}
+
+	if !isLoopback(*listen) {
+		fmt.Fprintf(os.Stderr,
+			"polaris: warning: --listen %s is not loopback — this exposes the "+
+				"stream to the network. The intended model is a loopback bind + "+
+				"your own SSH tunnel, not polaris listening publicly.\n", *listen)
+	}
+	ln, err := net.Listen("tcp", *listen)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: cannot listen on %s: %v\n", *listen, err)
+		return 1
+	}
+	fmt.Fprintf(os.Stderr, "polaris: streaming on %s (Ctrl-C to stop)\n", ln.Addr())
+	go func() { <-ctx.Done(); _ = ln.Close() }()
+	for {
+		conn, aerr := ln.Accept()
+		if aerr != nil {
+			if ctx.Err() != nil {
+				return 0
+			}
+			continue
+		}
+		go func(c net.Conn) {
+			defer c.Close()
+			_ = streamConn(ctx, c, *interval)
+		}(conn)
+	}
+}
+
+// streamConn writes the NDJSON protocol (hello, snapshot, then a
+// snapshot + attention deltas every interval) to w until ctx is done
+// or a write fails. A dropped client ends that connection's loop
+// instead of spinning. Shared by the stdout and --listen paths.
+func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error {
+	enc := json.NewEncoder(w)
+	var werr error
 	emit := func(event string, payload map[string]any) {
+		if werr != nil {
+			return
+		}
 		if payload == nil {
 			payload = map[string]any{}
 		}
 		payload["event"] = event
 		payload["ts"] = time.Now().UTC().Format(time.RFC3339Nano)
-		_ = enc.Encode(payload)
+		werr = enc.Encode(payload)
 	}
 
 	emit("hello", map[string]any{"schema_version": streamSchemaVersion})
@@ -657,9 +706,12 @@ func cmdStream(args []string) int {
 	snap, err := fetchSnapshot(ctx)
 	if err != nil {
 		emit("error", map[string]any{"message": err.Error()})
-		return 1
+		return werr
 	}
 	emit("snapshot", map[string]any{"projects": snap.Projects})
+	if werr != nil {
+		return werr
+	}
 
 	state, _ := loadState()
 	if state == nil {
@@ -667,37 +719,30 @@ func cmdStream(args []string) int {
 	}
 	last := attentionSet(snap.Projects, state, time.Now())
 
-	ticker := time.NewTicker(*interval)
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
 	for {
 		select {
 		case <-ctx.Done():
-			return 0
+			return nil
 		case <-ticker.C:
-			next, err := fetchSnapshot(ctx)
-			if err != nil {
-				// Don't emit a final spurious "error" during graceful
-				// shutdown: ctx cancel propagates into beacon's
-				// subprocess and surfaces here as a failed Fetch.
+			next, ferr := fetchSnapshot(ctx)
+			if ferr != nil {
 				if ctx.Err() != nil {
-					return 0
+					return nil
 				}
-				emit("error", map[string]any{"message": err.Error()})
+				emit("error", map[string]any{"message": ferr.Error()})
+				if werr != nil {
+					return werr
+				}
 				continue
 			}
 			state, _ = loadState()
 			if state == nil {
 				state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 			}
-			// Emit a fresh snapshot each tick so consumers (menubar
-			// shell, etc.) keep per-project state in sync as beacon
-			// values (running_pid, last_completion, check_results) move.
-			// Deltas below remain useful for triggering notifications
-			// on attention transitions; the snapshot keeps the UI
-			// representative.
 			emit("snapshot", map[string]any{"projects": next.Projects})
-
 			cur := attentionSet(next.Projects, state, time.Now())
 			for name := range cur {
 				if _, was := last[name]; !was {
@@ -710,8 +755,28 @@ func cmdStream(args []string) int {
 				}
 			}
 			last = cur
+			if werr != nil {
+				return werr
+			}
 		}
 	}
+}
+
+// isLoopback reports whether host:port binds only the loopback
+// interface (the local-first default for --listen).
+func isLoopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	switch host {
+	case "127.0.0.1", "::1", "localhost", "":
+		return true
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsLoopback()
+	}
+	return false
 }
 
 // ----- state (ack / snooze) -----------------------------------------
