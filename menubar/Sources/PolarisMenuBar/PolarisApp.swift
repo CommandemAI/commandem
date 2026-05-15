@@ -31,7 +31,19 @@ struct PolarisApp: App {
                 }
         }
         .menuBarExtraStyle(.menu)
+
+        // The full window (roadmap 16b). Declared but not auto-shown:
+        // the app stays menubar-only (LSUIElement) until the user opens
+        // it from the menu; PolarisWindowView flips the activation
+        // policy so a Dock icon appears only while it's open.
+        Window("Polaris", id: PolarisApp.windowID) {
+            PolarisWindowView(model: model)
+                .frame(minWidth: 900, minHeight: 560)
+        }
+        .defaultSize(width: 1080, height: 680)
     }
+
+    static let windowID = "polaris-main"
 
     private func badgeText(_ m: PolarisModel) -> String {
         let n = m.attentionProjects.count
@@ -41,6 +53,7 @@ struct PolarisApp: App {
 
 struct MenuContent: View {
     @ObservedObject var model: PolarisModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         if !model.streamConnected {
@@ -91,6 +104,12 @@ struct MenuContent: View {
         }
 
         Divider()
+
+        Button("Open Polaris Window…") {
+            openWindow(id: PolarisApp.windowID)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        .keyboardShortcut("o")
 
         Button("Quit polaris menubar") {
             NSApplication.shared.terminate(nil)
