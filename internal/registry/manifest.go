@@ -162,6 +162,30 @@ func Register(c ProjectConfig) (string, error) {
 	return out, nil
 }
 
+// Remove deletes a project's materialized registry entry
+// (<slug>.toml) from the central registry, returning the removed
+// path. It deliberately does NOT touch the project's in-repo
+// polaris.toml — that is the source of truth (SPEC §1); this only
+// un-tracks the project centrally, and `polaris add <path>` re-adds
+// it. Errors if there is no such entry.
+func Remove(name string) (string, error) {
+	dir := Dir()
+	if dir == "" {
+		return "", errors.New("could not resolve registry directory")
+	}
+	out := filepath.Join(dir, slug(name)+".toml")
+	if _, err := os.Stat(out); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("no registry entry for %q (slug %q)", name, slug(name))
+		}
+		return "", err
+	}
+	if err := os.Remove(out); err != nil {
+		return "", fmt.Errorf("remove registry entry: %w", err)
+	}
+	return out, nil
+}
+
 // slug lowercases a project name and replaces runs of non-alnum with a
 // single dash, so "Berkeley Bot" -> "berkeley-bot.toml".
 func slug(name string) string {

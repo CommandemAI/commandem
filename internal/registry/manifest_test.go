@@ -116,6 +116,47 @@ func TestRegisterRoundTrip(t *testing.T) {
 	}
 }
 
+func TestRemove(t *testing.T) {
+	cfg := ProjectConfig{
+		Name:         "polaris-remove-test-xyz",
+		WorkingDir:   "/tmp/polaris-remove-test-xyz",
+		CheckCommand: "true",
+	}
+	out, err := Register(cfg)
+	if err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	// Defensive cleanup if an assertion fails before Remove runs.
+	defer os.Remove(out)
+
+	removed, err := Remove(cfg.Name)
+	if err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	if removed != out {
+		t.Errorf("Remove path = %q, want %q", removed, out)
+	}
+	if _, statErr := os.Stat(out); !os.IsNotExist(statErr) {
+		t.Error("registry entry should be gone after Remove")
+	}
+
+	// Reload must no longer include it.
+	configs, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	for _, c := range configs {
+		if c.Name == cfg.Name {
+			t.Error("removed project still present on reload")
+		}
+	}
+
+	// Removing a non-existent entry is a clear error, not a panic.
+	if _, err := Remove("definitely-not-a-registered-project-123"); err == nil {
+		t.Error("Remove of a missing entry should error")
+	}
+}
+
 func TestSlug(t *testing.T) {
 	tests := []struct{ in, want string }{
 		{"Berkeley Bot", "berkeley-bot"},
