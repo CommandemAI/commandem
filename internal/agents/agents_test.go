@@ -168,3 +168,48 @@ func TestAcquireReclaimsStaleLock(t *testing.T) {
 	}
 	rel()
 }
+
+func TestMaxConcurrentEnv(t *testing.T) {
+	t.Setenv("POLARIS_MAX_AGENTS", "")
+	if MaxConcurrent() != 1 {
+		t.Errorf("default MaxConcurrent = %d, want 1", MaxConcurrent())
+	}
+	t.Setenv("POLARIS_MAX_AGENTS", "3")
+	if MaxConcurrent() != 3 {
+		t.Errorf("MaxConcurrent = %d, want 3", MaxConcurrent())
+	}
+	// 0 / negative / garbage must floor to 1 — the guard can't be
+	// accidentally disabled.
+	for _, bad := range []string{"0", "-2", "abc"} {
+		t.Setenv("POLARIS_MAX_AGENTS", bad)
+		if MaxConcurrent() != 1 {
+			t.Errorf("POLARIS_MAX_AGENTS=%q -> %d, want floor 1", bad, MaxConcurrent())
+		}
+	}
+}
+
+func TestAcquireRespectsNSlots(t *testing.T) {
+	t.Setenv("POLARIS_MAX_AGENTS", "2")
+	lp := filepath.Join(t.TempDir(), "agents.lock")
+
+	r1, e1 := AcquireAt(lp, "A", "t1")
+	if e1 != nil {
+		t.Fatalf("slot 1 should be free: %v", e1)
+	}
+	r2, e2 := AcquireAt(lp, "B", "t2")
+	if e2 != nil {
+		t.Fatalf("slot 2 should be free (cap 2): %v", e2)
+	}
+	// Third must be refused — both slots held by this live process.
+	if _, e3 := AcquireAt(lp, "C", "t3"); e3 == nil {
+		t.Fatal("third acquire should be ErrBusy at cap 2")
+	}
+	// Free one slot, a new acquire fits again.
+	r1()
+	r3, e4 := AcquireAt(lp, "C", "t3")
+	if e4 != nil {
+		t.Fatalf("after releasing a slot, acquire should succeed: %v", e4)
+	}
+	r2()
+	r3()
+}
