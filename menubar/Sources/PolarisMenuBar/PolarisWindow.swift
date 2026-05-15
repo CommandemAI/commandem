@@ -238,8 +238,16 @@ struct ChatPaneView: View {
     @StateObject private var chat = PolarisChat()
     @State private var draft = ""
     @State private var mode = "default"
+    // Bumped by "New" to start a fresh session (ignoring `resume`).
+    @State private var convoNonce = 0
 
     private let modes = ["default", "plan", "acceptEdits", "dontAsk", "bypassPermissions"]
+
+    // Effective resume id: the History-provided one, unless the user
+    // started a new conversation here.
+    private var effectiveResume: String? {
+        convoNonce == 0 ? resume : nil
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -248,15 +256,30 @@ struct ChatPaneView: View {
                     ForEach(modes, id: \.self) { Text($0).tag($0) }
                 }
                 .frame(width: 220)
-                if let r = resume, !r.isEmpty {
+                if effectiveResume != nil {
                     Label("resumed", systemImage: "arrow.uturn.backward")
                         .font(.caption).foregroundStyle(.secondary)
+                }
+                if let sid = chat.sessionID, !sid.isEmpty {
+                    Text(sid.prefix(8))
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .help("Claude session \(sid)")
                 }
                 Spacer()
                 if chat.costUSD > 0 {
                     Text(String(format: "$%.4f", chat.costUSD))
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
+                if chat.busy || chat.connected {
+                    Button("Stop") { chat.stop() }
+                        .help("End this Claude session")
+                }
+                Button("New") {
+                    convoNonce += 1  // task id changes -> fresh session
+                }
+                .help("Start a fresh conversation")
                 Circle()
                     .fill(chat.connected ? Color.green : Color.secondary)
                     .frame(width: 8, height: 8)
@@ -328,10 +351,10 @@ struct ChatPaneView: View {
             }
             .padding(8)
         }
-        .task(id: "\(project)|\(resume ?? "")|\(mode)") {
+        .task(id: "\(project)|\(effectiveResume ?? "")|\(mode)|\(convoNonce)") {
             chat.stop()
             chat.start(polarisPath: model.polarisPath, project: project,
-                       mode: mode, resume: resume)
+                       mode: mode, resume: effectiveResume)
         }
         .onDisappear { chat.stop() }
     }
@@ -349,18 +372,26 @@ struct ChatPaneView: View {
         let isSystem = role == "system"
         HStack {
             if isUser { Spacer(minLength: 40) }
-            Text(text)
-                .textSelection(.enabled)
-                .font(isSystem ? .caption : .body)
-                .foregroundStyle(isSystem ? .secondary : .primary)
-                .padding(isSystem ? 6 : 10)
-                .background(
-                    isUser ? Color.accentColor.opacity(0.18)
-                    : (isSystem ? Color.clear : Color.secondary.opacity(0.12)),
-                    in: RoundedRectangle(cornerRadius: 10))
-                // Replayed history reads as context, not the live
-                // thread — dim it so the boundary is obvious.
-                .opacity(historical ? 0.6 : 1)
+            Group {
+                if isSystem {
+                    Text(text)
+                        .textSelection(.enabled)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(6)
+                } else {
+                    MarkdownText(text: text)
+                        .font(.body)
+                        .padding(10)
+                        .background(
+                            isUser ? Color.accentColor.opacity(0.18)
+                            : Color.secondary.opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
+            // Replayed history reads as context, not the live thread —
+            // dim it so the boundary is obvious.
+            .opacity(historical ? 0.6 : 1)
             if !isUser { Spacer(minLength: 40) }
         }
     }
