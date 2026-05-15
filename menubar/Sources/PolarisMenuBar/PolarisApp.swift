@@ -27,6 +27,10 @@ struct PolarisApp: App {
                         let s = PolarisStream(model: model)
                         s.start()
                         stream = s
+                        // Explicit user opt-in ("sure") — register
+                        // once at first launch; the menu toggle is the
+                        // sole control thereafter.
+                        LoginItem.honorInitialOptInOnce()
                     }
                 }
         }
@@ -54,6 +58,7 @@ struct PolarisApp: App {
 struct MenuContent: View {
     @ObservedObject var model: PolarisModel
     @Environment(\.openWindow) private var openWindow
+    @State private var loginItemError: String?
 
     var body: some View {
         if !model.streamConnected {
@@ -110,6 +115,24 @@ struct MenuContent: View {
             NSApp.activate(ignoringOtherApps: true)
         }
         .keyboardShortcut("o")
+
+        Toggle("Launch at Login", isOn: Binding(
+            get: { LoginItem.isEnabled },
+            set: { want in
+                do {
+                    try LoginItem.setEnabled(want)
+                    loginItemError = nil
+                } catch {
+                    loginItemError = error.localizedDescription
+                }
+            }))
+        if let e = loginItemError {
+            Text("login item: \(e)")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+        }
+
+        Divider()
 
         Button("Quit polaris menubar") {
             NSApplication.shared.terminate(nil)
