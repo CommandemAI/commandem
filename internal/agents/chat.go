@@ -1,0 +1,297 @@
+package agents
+
+// Chat is the live, bidirectional `claude` proxy backing `polaris chat`
+// and the desktop window's Chat pane. It is the streaming sibling of
+// Run/Plan/Execute: the SAME safety floor (RiskyToolDenylist,
+// MaxBudgetUSD, the single-flight quota lock), but instead of
+// one-prompt -> one-result it proxies a long-lived stream-json session.
+//
+// Doctrine: ALL chat logic lives here in Go. The Swift window is a pure
+// renderer — it pipes ChatEvent JSON from this proxy's stdout and
+// writes user turns to its stdin. The window owns no claude logic, no
+// safety policy, no session state, exactly like the menubar's
+// PolarisStream. This keeps the "thin shell, Go core" contract intact
+// even for an embedded chat.
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+// ChatSchemaVersion is carried in the hello event so a consumer can
+// detect a protocol change (same discipline as `polaris stream`).
+const ChatSchemaVersion = 1
+
+// ChatEvent is one polaris-framed line emitted on the proxy stdout.
+// A small, stable surface mapped from claude's stream-json so the
+// Swift side never parses claude's schema directly.
+type ChatEvent struct {
+	Event   string  `json:"event"` // hello|delta|message|tool|result|error
+	Ts      string  `json:"ts"`
+	Text    string  `json:"text,omitempty"`       // delta/message text
+	Role    string  `json:"role,omitempty"`       // message: assistant|user
+	Tool    string  `json:"tool,omitempty"`       // tool: tool name
+	Message string  `json:"message,omitempty"`    // error: detail
+	CostUSD float64 `json:"cost_usd,omitempty"`   // result
+	Session string  `json:"session_id,omitempty"` // hello/result
+	Schema  int     `json:"schema_version,omitempty"`
+	Mode    string  `json:"mode,omitempty"`    // hello
+	Project string  `json:"project,omitempty"` // hello
+	Resumed string  `json:"resumed,omitempty"` // hello (resumed session id)
+}
+
+// ChatOpts configures one proxy session.
+type ChatOpts struct {
+	Project    string // display name (lock + hello)
+	WorkingDir string // claude runs here
+	Mode       string // claude permission mode; "" -> "default"
+	ResumeID   string // optional: resume a prior claude session id
+}
+
+// chatArgs builds the claude argv for the streaming proxy. Pure +
+// package-visible so it is unit-tested without spawning claude. The
+// safety trio (mode, budget, denylist) is identical to claudeArgs:
+// chat MUST NOT be able to do anything `ask`/`approve` cannot.
+func chatArgs(mode, resumeID string) []string {
+	if mode == "" {
+		mode = "default"
+	}
+	a := []string{
+		"-p",
+		"--input-format", "stream-json",
+		"--output-format", "stream-json",
+		"--include-partial-messages",
+		"--verbose", // stream-json emits full events only with --verbose
+		"--permission-mode", mode,
+		"--max-budget-usd", MaxBudgetUSD,
+		"--disallowedTools", strings.Join(RiskyToolDenylist, " "),
+	}
+	if resumeID != "" {
+		a = append(a, "--resume", resumeID)
+	}
+	return a
+}
+
+// userTurn is the polaris-side stdin line the window writes: just the
+// text. The proxy wraps it into claude's stream-json user envelope so
+// the renderer never has to know claude's wire format.
+type userTurn struct {
+	Text string `json:"text"`
+}
+
+// claudeUserMessage is the exact stream-json line claude expects on
+// stdin for one user turn. Pure + unit-tested.
+func claudeUserMessage(text string) ([]byte, error) {
+	return json.Marshal(map[string]any{
+		"type": "user",
+		"message": map[string]any{
+			"role": "user",
+			"content": []any{
+				map[string]any{"type": "text", "text": text},
+			},
+		},
+	})
+}
+
+// mapClaudeEvent translates one claude stream-json line into zero or
+// more polaris ChatEvents. Pure, resilient, table-tested: an
+// unrecognized or unparseable line yields nil (skip, never crash) —
+// the same forgiving stance as the menubar stream parser.
+func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
+	ts := now.UTC().Format(time.RFC3339)
+	var head struct {
+		Type    string `json:"type"`
+		Subtype string `json:"subtype"`
+		Session string `json:"session_id"`
+	}
+	if err := json.Unmarshal(raw, &head); err != nil {
+		return nil
+	}
+	switch head.Type {
+	case "system":
+		// init carries the session id; surface it so the window can
+		// label / later resume the conversation.
+		if head.Subtype == "init" && head.Session != "" {
+			return []ChatEvent{{Event: "session", Ts: ts, Session: head.Session}}
+		}
+		return nil
+
+	case "stream_event":
+		// Token-level deltas (only with --include-partial-messages).
+		var se struct {
+			Event struct {
+				Type  string `json:"type"`
+				Delta struct {
+					Type string `json:"type"`
+					Text string `json:"text"`
+				} `json:"delta"`
+			} `json:"event"`
+		}
+		if err := json.Unmarshal(raw, &se); err != nil {
+			return nil
+		}
+		if se.Event.Type == "content_block_delta" &&
+			se.Event.Delta.Type == "text_delta" && se.Event.Delta.Text != "" {
+			return []ChatEvent{{Event: "delta", Ts: ts, Text: se.Event.Delta.Text}}
+		}
+		return nil
+
+	case "assistant", "user":
+		// A completed turn. Emit the assembled text plus any tool_use
+		// blocks so the window can show "running Bash…".
+		var m struct {
+			Message struct {
+				Role    string `json:"role"`
+				Content []struct {
+					Type string `json:"type"`
+					Text string `json:"text"`
+					Name string `json:"name"`
+				} `json:"content"`
+			} `json:"message"`
+		}
+		if err := json.Unmarshal(raw, &m); err != nil {
+			return nil
+		}
+		var out []ChatEvent
+		var b strings.Builder
+		for _, c := range m.Message.Content {
+			switch c.Type {
+			case "text":
+				b.WriteString(c.Text)
+			case "tool_use":
+				if c.Name != "" {
+					out = append(out, ChatEvent{Event: "tool", Ts: ts, Tool: c.Name})
+				}
+			}
+		}
+		role := m.Message.Role
+		if role == "" {
+			role = head.Type
+		}
+		if txt := strings.TrimSpace(b.String()); txt != "" {
+			out = append(out, ChatEvent{Event: "message", Ts: ts, Role: role, Text: txt})
+		}
+		return out
+
+	case "result":
+		var r struct {
+			TotalCostUSD float64 `json:"total_cost_usd"`
+			IsError      bool    `json:"is_error"`
+			Result       string  `json:"result"`
+		}
+		_ = json.Unmarshal(raw, &r)
+		if r.IsError {
+			msg := r.Result
+			if msg == "" {
+				msg = "claude reported an error result"
+			}
+			return []ChatEvent{{Event: "error", Ts: ts, Message: msg}}
+		}
+		return []ChatEvent{{
+			Event: "result", Ts: ts, CostUSD: r.TotalCostUSD, Session: head.Session,
+		}}
+	}
+	return nil
+}
+
+// Chat runs the proxy until ctx is cancelled or claude exits. It reads
+// polaris user-turn lines ({"text":"..."}) from `in`, forwards each as
+// a claude stream-json user message, and writes ChatEvent JSON lines to
+// `out`. It holds the single-flight quota lock for the whole session —
+// a live chat draws the user's Claude quota exactly like any agent, so
+// it must not run concurrently with `ask`/`approve` or another chat.
+func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error {
+	if _, err := exec.LookPath("claude"); err != nil {
+		return errors.New("`claude` is not on PATH")
+	}
+	if opts.Mode == "" {
+		opts.Mode = "default"
+	}
+	enc := json.NewEncoder(out)
+	emit := func(e ChatEvent) { _ = enc.Encode(e) }
+
+	// Single-flight: a live chat is a quota draw like any agent run.
+	release, lerr := Acquire(opts.Project, "chat")
+	if lerr != nil {
+		emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339),
+			Message: lerr.Error()})
+		return lerr
+	}
+	defer release()
+
+	cmd := exec.CommandContext(ctx, "claude", chatArgs(opts.Mode, opts.ResumeID)...)
+	cmd.Dir = opts.WorkingDir
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return fmt.Errorf("chat: stdin pipe: %w", err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return fmt.Errorf("chat: stdout pipe: %w", err)
+	}
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("chat: start claude: %w", err)
+	}
+
+	emit(ChatEvent{
+		Event: "hello", Ts: time.Now().UTC().Format(time.RFC3339),
+		Schema: ChatSchemaVersion, Mode: opts.Mode,
+		Project: opts.Project, Resumed: opts.ResumeID,
+	})
+
+	// stdin pump: polaris user-turn lines -> claude stream-json. A
+	// closed `in` (window quit) ends the session by closing claude's
+	// stdin, which makes claude exit cleanly.
+	go func() {
+		defer stdin.Close()
+		sc := bufio.NewScanner(in)
+		sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+		for sc.Scan() {
+			line := strings.TrimSpace(sc.Text())
+			if line == "" {
+				continue
+			}
+			var t userTurn
+			if json.Unmarshal([]byte(line), &t) != nil || t.Text == "" {
+				continue
+			}
+			msg, err := claudeUserMessage(t.Text)
+			if err != nil {
+				continue
+			}
+			if _, err := stdin.Write(append(msg, '\n')); err != nil {
+				return
+			}
+		}
+	}()
+
+	// stdout pump: claude stream-json -> polaris ChatEvents.
+	sc := bufio.NewScanner(stdout)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	for sc.Scan() {
+		for _, e := range mapClaudeEvent(sc.Bytes(), time.Now()) {
+			emit(e)
+		}
+	}
+
+	werr := cmd.Wait()
+	if werr != nil && ctx.Err() == nil {
+		detail := strings.TrimSpace(stderr.String())
+		if detail == "" {
+			detail = werr.Error()
+		}
+		emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339),
+			Message: "claude exited: " + detail})
+		return fmt.Errorf("chat: claude: %s", detail)
+	}
+	return nil
+}

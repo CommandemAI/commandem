@@ -129,6 +129,18 @@ to start it.
   never `git push`/`reset`/`rebase`/`filter-repo`/`remote`/`tag` —
   you review its commits and push yourself. A `planned` task surfaces
   in the attention bucket until approved.
+- The desktop window shell and `polaris chat` live proxy (roadmap 16)
+  are likewise outside the project contract — no manifest fields.
+  `polaris chat <project>` proxies a live `claude` stream-json session
+  (stdin: `{"text":"..."}` user turns; stdout: `ChatEvent` NDJSON,
+  schema-versioned in `hello` like `polaris stream`). It runs behind
+  the *same* floor as agent orchestration above: the non-overridable
+  `--disallowedTools` denylist in every mode, the `--max-budget-usd`
+  backstop, and the single-flight quota lock (a live chat cannot run
+  concurrently with `ask`/`approve`/another chat). `--resume <id>`
+  continues a prior session. These NDJSON I/O surfaces are stable
+  contracts (the Swift window is a pure renderer); breaking them is a
+  major version bump, same as `status --json` / `stream`.
 - Notion / external sinks are downstream of `status --json`, never a
   source — the local-first stance is contractual. `polaris sync notion`
   (phase 12, shipped) is **strictly one-way**: it upserts one page per
