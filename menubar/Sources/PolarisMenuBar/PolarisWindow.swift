@@ -159,11 +159,23 @@ struct ChatPaneView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(chat.messages) { m in
-                            bubble(role: m.role, text: m.text).id(m.id)
+                        ForEach(Array(chat.messages.enumerated()), id: \.element.id) { idx, m in
+                            bubble(role: m.role, text: m.text,
+                                   historical: m.historical).id(m.id)
+                            if m.historical,
+                               idx + 1 < chat.messages.count,
+                               !chat.messages[idx + 1].historical {
+                                Label("resumed session — earlier messages above",
+                                      systemImage: "arrow.uturn.backward")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 4)
+                            }
                         }
                         if !chat.streaming.isEmpty {
-                            bubble(role: "assistant", text: chat.streaming).id("streaming")
+                            bubble(role: "assistant", text: chat.streaming,
+                                   historical: false).id("streaming")
                         }
                     }
                     .padding(12)
@@ -207,7 +219,7 @@ struct ChatPaneView: View {
     }
 
     @ViewBuilder
-    private func bubble(role: String, text: String) -> some View {
+    private func bubble(role: String, text: String, historical: Bool) -> some View {
         let isUser = role == "user"
         let isSystem = role == "system"
         HStack {
@@ -221,6 +233,9 @@ struct ChatPaneView: View {
                     isUser ? Color.accentColor.opacity(0.18)
                     : (isSystem ? Color.clear : Color.secondary.opacity(0.12)),
                     in: RoundedRectangle(cornerRadius: 10))
+                // Replayed history reads as context, not the live
+                // thread — dim it so the boundary is obvious.
+                .opacity(historical ? 0.6 : 1)
             if !isUser { Spacer(minLength: 40) }
         }
     }

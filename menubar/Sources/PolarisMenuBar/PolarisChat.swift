@@ -33,6 +33,7 @@ final class PolarisChat: ObservableObject {
         let id = UUID()
         let role: String  // "user" | "assistant" | "system"
         let text: String
+        var historical = false  // replayed from a resumed session
     }
 
     // start launches the proxy for `project`. `resume` continues a
@@ -138,11 +139,14 @@ final class PolarisChat: ObservableObject {
         case "message":
             let role = ev.role ?? "assistant"
             let text = ev.text ?? ""
+            let historical = ev.historical ?? false
             if !text.isEmpty {
-                messages.append(ChatMessage(role: role, text: text))
+                messages.append(ChatMessage(role: role, text: text,
+                                            historical: historical))
             }
-            // The final assistant message supersedes the live buffer.
-            if role == "assistant" { streaming = "" }
+            // A live assistant message supersedes the streaming buffer;
+            // replayed history must not (there's no live turn yet).
+            if role == "assistant" && !historical { streaming = "" }
         case "tool":
             if let tool = ev.tool, !tool.isEmpty {
                 messages.append(ChatMessage(role: "system", text: "running \(tool)…"))
@@ -175,9 +179,11 @@ struct ChatEvent: Decodable {
     let mode: String?
     let project: String?
     let resumed: String?
+    let historical: Bool?
 
     enum CodingKeys: String, CodingKey {
         case event, ts, text, role, tool, message, mode, project, resumed
+        case historical
         case costUSD = "cost_usd"
         case sessionID = "session_id"
         case schemaVersion = "schema_version"

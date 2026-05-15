@@ -23,6 +23,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/Scarcrux/polaris/internal/sources/claude"
 )
 
 // ChatSchemaVersion is carried in the hello event so a consumer can
@@ -45,6 +47,12 @@ type ChatEvent struct {
 	Mode    string  `json:"mode,omitempty"`    // hello
 	Project string  `json:"project,omitempty"` // hello
 	Resumed string  `json:"resumed,omitempty"` // hello (resumed session id)
+	// Historical marks a `message` replayed from a resumed session's
+	// transcript (rendered distinctly) vs. a live turn. claude
+	// --resume restores context server-side but never replays prior
+	// turns on stdout, so without this the window would look empty on
+	// resume even though the model remembers everything.
+	Historical bool `json:"historical,omitempty"`
 }
 
 // ChatOpts configures one proxy session.
@@ -249,6 +257,17 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		Project: opts.Project, Resumed: opts.ResumeID,
 	})
 
+	// On resume, replay the prior transcript so the window shows the
+	// conversation it's continuing. claude --resume restores context
+	// internally but emits nothing for past turns; we read them from
+	// the session's own JSONL (the same parser `polaris sessions`
+	// uses) and emit them as historical messages before live events.
+	if opts.ResumeID != "" {
+		for _, e := range replayHistory(opts.WorkingDir, opts.ResumeID) {
+			emit(e)
+		}
+	}
+
 	// stdin pump: polaris user-turn lines -> claude stream-json. A
 	// closed `in` (window quit) ends the session by closing claude's
 	// stdin, which makes claude exit cleanly.
@@ -295,4 +314,46 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		return fmt.Errorf("chat: claude: %s", detail)
 	}
 	return nil
+}
+
+// replayHistory returns the resumed session's prior turns as
+// historical ChatEvents (oldest-first), read from the session's own
+// JSONL via the same parser `polaris sessions` uses. Best-effort: an
+// unknown session id or unreadable transcript yields no events —
+// resume still works (claude has the context), the window just won't
+// show the backlog. Never fatal to the chat.
+func replayHistory(workingDir, sessionID string) []ChatEvent {
+	sessions, err := claude.Sessions(workingDir)
+	if err != nil {
+		return nil
+	}
+	var path string
+	for _, s := range sessions {
+		if s.ID == sessionID {
+			path = s.Path
+			break
+		}
+	}
+	if path == "" {
+		return nil
+	}
+	turns, err := claude.Transcript(path, 500)
+	if err != nil {
+		return nil
+	}
+	out := make([]ChatEvent, 0, len(turns))
+	for _, t := range turns {
+		role := t.Role
+		if role != "user" && role != "assistant" {
+			role = "assistant"
+		}
+		out = append(out, ChatEvent{
+			Event:      "message",
+			Ts:         t.TS.UTC().Format(time.RFC3339),
+			Role:       role,
+			Text:       t.Text,
+			Historical: true,
+		})
+	}
+	return out
 }
