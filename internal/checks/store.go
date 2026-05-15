@@ -35,11 +35,17 @@ func StorePath() string {
 	return ""
 }
 
-// LoadStore reads the check store from disk. Missing file is not an
-// error — an empty store is returned and the file is created lazily on
-// the first Set + Save.
+// LoadStore reads the check store from its canonical on-disk location.
 func LoadStore() (*CheckStore, error) {
-	s := &CheckStore{path: StorePath(), data: map[string]*Report{}}
+	return LoadStoreAt(StorePath())
+}
+
+// LoadStoreAt reads the check store from an explicit path. Missing
+// file is not an error — an empty store is returned and the file is
+// created lazily on the first Set + Save. Path injection exists so
+// the store is testable without touching the real support dir.
+func LoadStoreAt(path string) (*CheckStore, error) {
+	s := &CheckStore{path: path, data: map[string]*Report{}}
 	if s.path == "" {
 		return nil, errors.New("could not determine check store path (UserHomeDir failed)")
 	}
