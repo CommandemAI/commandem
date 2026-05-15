@@ -65,6 +65,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/sources/gh"
 	"github.com/Scarcrux/polaris/internal/sources/git"
 	polarisSrc "github.com/Scarcrux/polaris/internal/sources/polaris"
+	"github.com/Scarcrux/polaris/internal/tui"
 )
 
 const version = "0.4.0"
@@ -118,6 +119,8 @@ func run(args []string) int {
 		return cmdLog(args[1:])
 	case "stream":
 		return cmdStream(args[1:])
+	case "ui":
+		return cmdUI(args[1:])
 	case "projects":
 		return cmdProjects(args[1:])
 	case "migrate":
@@ -161,6 +164,7 @@ Commands:
   snooze    Defer a project from the attention bucket for a duration.
   log       Tail the most recent log file for a project.
   stream    Long-lived NDJSON stream of status snapshots + attention deltas.
+  ui        Interactive terminal UI (SSH-friendly); live status + dispatch.
   check     Run a project's check_command on demand.
   run       Start a project's run_command (detached). Phase 15a.
   stop      Stop a long-running project's process (by process_pattern). Phase 15a.
@@ -2020,5 +2024,82 @@ func cmdApprove(args []string) int {
 	st.Err = ""
 	_ = store.Set(st)
 	fmt.Printf("\n--- agent output (%s) ---\n%s\n", cfg.Name, out)
+	return 0
+}
+
+// ----- ui (phase 13: interactive terminal UI) -----------------------
+
+// cmdUI runs the SSH-friendly interactive TUI. In-process consumer:
+// the fetch closure calls fetchSnapshot + rules directly (no stream
+// parsing); dispatch shells back to this same binary so the TUI need
+// not import internal/actions. Refuses non-TTY stdout so
+// `polaris ui | cat` / non-interactive ssh degrades cleanly to a
+// message instead of a crash.
+func cmdUI(args []string) int {
+	flagSet := flag.NewFlagSet("ui", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris ui [--interval 3s]")
+		fmt.Fprintln(flagSet.Output(), "  Interactive status + dispatch. Keyboard only (SSH-safe).")
+		flagSet.PrintDefaults()
+	}
+	interval := flagSet.Duration("interval", 3*time.Second, "Live refresh interval.")
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if fi, _ := os.Stdout.Stat(); fi == nil || fi.Mode()&os.ModeCharDevice == 0 {
+		fmt.Fprintln(os.Stderr,
+			"polaris: `polaris ui` needs an interactive terminal. Use `polaris status` for non-interactive output.")
+		return 1
+	}
+
+	fetch := func(ctx context.Context) ([]tui.Row, error) {
+		snap, err := fetchSnapshot(ctx)
+		if err != nil {
+			return nil, err
+		}
+		st, _ := loadState()
+		if st == nil {
+			st = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+		}
+		now := time.Now()
+		var rows []tui.Row
+		for _, p := range snap.Projects {
+			if muted, _ := isMuted(p, st, now); muted {
+				continue
+			}
+			rows = append(rows, tui.Row{
+				Name:    p.Name,
+				Bucket:  rules.Bucket(p),
+				Summary: projectStateSummary(p),
+				Tags:    rules.Tags(p),
+				Action:  rules.Suggest(p),
+			})
+		}
+		return rows, nil
+	}
+
+	self, exErr := os.Executable()
+	if exErr != nil {
+		self = "polaris"
+	}
+	dispatch := func(action, project string) error {
+		out, err := exec.Command(self, action, project).CombinedOutput()
+		if err != nil {
+			msg := strings.TrimSpace(string(out))
+			if msg == "" {
+				msg = err.Error()
+			}
+			return fmt.Errorf("%s", msg)
+		}
+		return nil
+	}
+
+	if err := tui.Run(tui.New(fetch, dispatch, *interval)); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: tui: %v\n", err)
+		return 1
+	}
 	return 0
 }
