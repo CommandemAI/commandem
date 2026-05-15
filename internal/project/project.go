@@ -29,6 +29,7 @@ type Project struct {
 	Git    *GitStatus    `json:"git,omitempty"`
 	GH     *GHStatus     `json:"gh,omitempty"`
 	Claude *ClaudeStatus `json:"claude,omitempty"`
+	Agent  *AgentStatus  `json:"agent,omitempty"`
 }
 
 type CheckResult struct {
@@ -57,6 +58,17 @@ type ClaudeStatus struct {
 	SessionCount int       `json:"session_count"`
 	LastActivity time.Time `json:"last_activity"`
 	LatestTitle  string    `json:"latest_title,omitempty"`
+}
+
+// AgentStatus is the per-project view of a phase-15b headless Claude
+// agent task. Phase is a plain string ("planned"|"executed"|"failed")
+// so this leaf type needn't import internal/agents. A "planned" task
+// is awaiting `polaris approve` — actionable, so it elevates the
+// project to the attention bucket.
+type AgentStatus struct {
+	Task      string    `json:"task"`
+	Phase     string    `json:"phase"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // GHStatus is the per-project view contributed by the gh (GitHub) source.
