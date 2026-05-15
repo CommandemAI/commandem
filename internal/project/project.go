@@ -26,8 +26,9 @@ type Project struct {
 	LastCompletion string        `json:"last_completion"`
 
 	// --- augmentation source data (nil when unavailable) ---
-	Git *GitStatus `json:"git,omitempty"`
-	GH  *GHStatus  `json:"gh,omitempty"`
+	Git    *GitStatus    `json:"git,omitempty"`
+	GH     *GHStatus     `json:"gh,omitempty"`
+	Claude *ClaudeStatus `json:"claude,omitempty"`
 }
 
 type CheckResult struct {
@@ -42,6 +43,20 @@ type GitStatus struct {
 	Ahead     int       `json:"ahead"`
 	Behind    int       `json:"behind"`
 	FetchedAt time.Time `json:"fetched_at"`
+}
+
+// ClaudeStatus is the per-project view contributed by the claude
+// source: a cheap stat-only summary of Claude Code sessions for this
+// project's working_dir. SessionCount is the number of transcript
+// files; LastActivity is the newest transcript's mtime; LatestTitle
+// is the ai-title of the most recent session (best-effort, may be
+// empty if not yet titled). Detailed per-session listing + transcript
+// viewing live behind `polaris sessions`, not here, so `polaris
+// status` stays stat-only and sub-second.
+type ClaudeStatus struct {
+	SessionCount int       `json:"session_count"`
+	LastActivity time.Time `json:"last_activity"`
+	LatestTitle  string    `json:"latest_title,omitempty"`
 }
 
 // GHStatus is the per-project view contributed by the gh (GitHub) source.

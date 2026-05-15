@@ -58,6 +58,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/sources/beacon"
+	"github.com/Scarcrux/polaris/internal/sources/claude"
 	"github.com/Scarcrux/polaris/internal/sources/gh"
 	"github.com/Scarcrux/polaris/internal/sources/git"
 	polarisSrc "github.com/Scarcrux/polaris/internal/sources/polaris"
@@ -120,6 +121,8 @@ func run(args []string) int {
 		return cmdMigrate(args[1:])
 	case "check":
 		return cmdCheck(args[1:])
+	case "sessions":
+		return cmdSessions(args[1:])
 	case "daemon":
 		return cmdDaemon(args[1:])
 	case "history":
@@ -144,6 +147,7 @@ Commands:
   log       Tail the most recent log file for a project.
   stream    Long-lived NDJSON stream of status snapshots + attention deltas.
   check     Run a project's check_command on demand.
+  sessions  List a project's Claude sessions; --view tails the latest transcript.
   daemon    Long-lived process that runs check_commands on each project's interval.
   history   Show the most recent state-transition events.
   projects  List projects in the polaris registry (~/Library/Application Support/polaris/projects/).
@@ -156,10 +160,11 @@ Run "polaris <command> -h" for command-specific usage.
 // snapshot is the merged cross-source view that drives both status
 // rendering and the stream protocol. Populated by fetchSnapshot.
 type snapshot struct {
-	Projects  []project.Project
-	BeaconRaw []byte
-	GitData   map[string]project.GitStatus
-	GHData    map[string]project.GHStatus
+	Projects   []project.Project
+	BeaconRaw  []byte
+	GitData    map[string]project.GitStatus
+	GHData     map[string]project.GHStatus
+	ClaudeData map[string]project.ClaudeStatus
 }
 
 // fetchSnapshot is the shared pipeline behind cmdStatus and cmdStream.
@@ -213,6 +218,10 @@ func fetchSnapshot(ctx context.Context) (*snapshot, error) {
 		snap.GitData = git.Fetch(gctx, workingDirs)
 		return nil
 	})
+	g.Go(func() error {
+		snap.ClaudeData = claude.Fetch(gctx, workingDirs)
+		return nil
+	})
 	if gh.Available() {
 		g.Go(func() error {
 			me := gh.CurrentUser(gctx)
@@ -231,6 +240,10 @@ func fetchSnapshot(ctx context.Context) (*snapshot, error) {
 		if hs, ok := snap.GHData[wd]; ok {
 			hs := hs
 			snap.Projects[i].GH = &hs
+		}
+		if cs, ok := snap.ClaudeData[wd]; ok {
+			cs := cs
+			snap.Projects[i].Claude = &cs
 		}
 	}
 	return snap, nil
@@ -318,7 +331,7 @@ func cmdStatus(args []string) int {
 	if len(attention) > 0 {
 		for _, p := range attention {
 			fmt.Printf("  %-28s  %s%s\n",
-				p.Name, projectStateSummary(p), gitTag(p)+ghTag(p))
+				p.Name, projectStateSummary(p), gitTag(p)+ghTag(p)+claudeTag(p))
 			fmt.Printf("  %-28s  → %s\n", "", suggestedAction(p))
 		}
 	} else {
@@ -330,7 +343,7 @@ func cmdStatus(args []string) int {
 	if len(active) > 0 {
 		for _, p := range active {
 			fmt.Printf("  %-28s  %s%s\n",
-				p.Name, projectStateSummary(p), gitTag(p)+ghTag(p))
+				p.Name, projectStateSummary(p), gitTag(p)+ghTag(p)+claudeTag(p))
 		}
 	} else {
 		fmt.Println("  (none)")
@@ -425,6 +438,40 @@ func ghTag(p project.Project) string {
 		return ""
 	}
 	return "  [PR: " + strings.Join(parts, ", ") + "]"
+}
+
+// claudeTag returns a compact " {claude: 3 sessions, 5m ago}" suffix
+// when the project has Claude session history, otherwise empty. The
+// recency hint is the strongest signal ("did I leave a session
+// mid-task here?"), so it leads.
+func claudeTag(p project.Project) string {
+	if p.Claude == nil || p.Claude.SessionCount == 0 {
+		return ""
+	}
+	noun := "sessions"
+	if p.Claude.SessionCount == 1 {
+		noun = "session"
+	}
+	ago := "?"
+	if !p.Claude.LastActivity.IsZero() {
+		ago = compactSince(time.Since(p.Claude.LastActivity))
+	}
+	return fmt.Sprintf("  {claude: %d %s, %s ago}", p.Claude.SessionCount, noun, ago)
+}
+
+// compactSince renders a duration as a short human string: 45s, 12m,
+// 3h, 2d. Coarse on purpose — status is a glance, not a stopwatch.
+func compactSince(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%dd", int(d.Hours()/24))
+	}
 }
 
 func bucket(projects []project.Project, state *State, now time.Time) (
@@ -1557,4 +1604,140 @@ func cmdHistory(args []string) int {
 		fmt.Println()
 	}
 	return 0
+}
+
+// ----- sessions (Claude session history) ----------------------------
+
+// cmdSessions lists a project's Claude Code sessions, or with --view
+// tails the most recent transcript. Project pattern resolves against
+// polaris's own registry (same path as `polaris check`).
+func cmdSessions(args []string) int {
+	flagSet := flag.NewFlagSet("sessions", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(),
+			"Usage: polaris sessions <pattern> [--view] [--n N] [--json]")
+		fmt.Fprintln(flagSet.Output(),
+			"  Lists Claude sessions for the matched project (newest first).")
+		fmt.Fprintln(flagSet.Output(),
+			"  --view shows the most recent session's recent turns.")
+		flagSet.PrintDefaults()
+	}
+	view := flagSet.Bool("view", false, "Show recent conversation turns of the most recent session.")
+	n := flagSet.Int("n", 0, "Limit: sessions listed, or turns shown with --view (0 = sensible default).")
+	jsonOut := flagSet.Bool("json", false, "Emit JSON.")
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	positional := flagSet.Args()
+	if len(positional) != 1 {
+		fmt.Fprintln(os.Stderr,
+			"polaris: `polaris sessions` requires a single project pattern.")
+		return 2
+	}
+	pattern := positional[0]
+
+	configs, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if len(configs) == 0 {
+		fmt.Fprintf(os.Stderr,
+			"polaris: no projects in polaris registry (%s).\n"+
+				"polaris: run `polaris migrate` to import beacon's TOMLs.\n",
+			registry.Dir())
+		return 1
+	}
+	cfg, err := checks.MatchConfig(pattern, configs)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+
+	sessions, err := claude.Sessions(cfg.WorkingDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: reading sessions for %s: %v\n", cfg.Name, err)
+		return 1
+	}
+	if len(sessions) == 0 {
+		fmt.Printf("No Claude sessions for %s (%s).\n", cfg.Name, cfg.WorkingDir)
+		return 0
+	}
+
+	if *view {
+		turns := *n
+		if turns == 0 {
+			turns = 20
+		}
+		latest := sessions[0]
+		tr, err := claude.Transcript(latest.Path, turns)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: reading transcript: %v\n", err)
+			return 1
+		}
+		if *jsonOut {
+			enc := json.NewEncoder(os.Stdout)
+			for _, t := range tr {
+				_ = enc.Encode(t)
+			}
+			return 0
+		}
+		title := latest.Title
+		if title == "" {
+			title = "(untitled)"
+		}
+		fmt.Printf("%s — session %s — %q (%d turns shown)\n\n",
+			cfg.Name, shortID(latest.ID), title, len(tr))
+		for _, t := range tr {
+			who := t.Role
+			if who == "assistant" {
+				who = "claude"
+			}
+			fmt.Printf("[%s] %s\n", who, t.Text)
+		}
+		return 0
+	}
+
+	if *jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		_ = enc.Encode(sessions)
+		return 0
+	}
+
+	limit := len(sessions)
+	if *n > 0 && *n < limit {
+		limit = *n
+	}
+	fmt.Printf("Claude sessions for %s (%d total):\n\n", cfg.Name, len(sessions))
+	for _, s := range sessions[:limit] {
+		ago := "?"
+		if !s.LastActivity.IsZero() {
+			ago = compactSince(time.Since(s.LastActivity)) + " ago"
+		}
+		title := s.Title
+		if title == "" {
+			title = "(untitled)"
+		}
+		fmt.Printf("  %s  %-10s  %3d msgs  %s\n",
+			shortID(s.ID), ago, s.Messages, title)
+	}
+	if limit < len(sessions) {
+		fmt.Printf("\n  ... %d older (raise --n to see more)\n", len(sessions)-limit)
+	}
+	fmt.Printf("\nView the latest: polaris sessions %s --view\n", pattern)
+	return 0
+}
+
+// shortID trims a session UUID to its first segment for compact display.
+func shortID(id string) string {
+	if i := strings.IndexByte(id, '-'); i > 0 {
+		return id[:i]
+	}
+	if len(id) > 8 {
+		return id[:8]
+	}
+	return id
 }

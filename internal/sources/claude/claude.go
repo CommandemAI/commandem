@@ -1,0 +1,310 @@
+// Package claude surfaces Claude Code session state per project by
+// reading ~/.claude/projects/<encoded-working-dir>/. It is the
+// Claude-aware source the platform-ambition memory always anticipated:
+// polaris tracks Claude work (sessions, transcripts), not just generic
+// git/gh state.
+//
+// Two access tiers, deliberately split for performance:
+//
+//   - Fetch is stat-only (count files + newest mtime + best-effort
+//     title). It runs inside the `polaris status` fan-out and must
+//     stay sub-second across ~20 projects, so it never parses a full
+//     transcript.
+//   - Sessions / Transcript parse JSONL and are only invoked by the
+//     explicit `polaris sessions` verb, where the cost is acceptable.
+package claude
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Scarcrux/polaris/internal/project"
+)
+
+// nonAlnum matches every character Claude Code rewrites to '-' when it
+// encodes a working_dir into a session directory name. Empirically the
+// rule is "every non-alphanumeric becomes '-'", no collapsing/trim:
+//
+//	/Users/x/Documents/Shared/Stellar Research
+//	  -> -Users-x-Documents-Shared-<redacted>-Research
+//	/Users/x/Library/Mobile Documents/com~apple~CloudDocs/Code/c
+//	  -> -Users-x-Library-Mobile-Documents-com-apple-CloudDocs-Code-c
+var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
+
+// EncodePath maps a working_dir to its ~/.claude/projects subdir name.
+func EncodePath(workingDir string) string {
+	return nonAlnum.ReplaceAllString(workingDir, "-")
+}
+
+func projectsRoot() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".claude", "projects"), nil
+}
+
+// sessionDir returns the ~/.claude/projects/<encoded> path for a
+// working_dir, and whether it exists.
+func sessionDir(workingDir string) (string, bool) {
+	root, err := projectsRoot()
+	if err != nil {
+		return "", false
+	}
+	dir := filepath.Join(root, EncodePath(workingDir))
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() {
+		return "", false
+	}
+	return dir, true
+}
+
+// Fetch is the stat-only augmentation entry point for `polaris status`.
+// Per working_dir: count *.jsonl transcripts, find the newest mtime,
+// and cheaply pull the latest title. Returns a map keyed by
+// working_dir; projects with no Claude history are absent.
+func Fetch(ctx context.Context, workingDirs []string) map[string]project.ClaudeStatus {
+	out := make(map[string]project.ClaudeStatus, len(workingDirs))
+	for _, wd := range workingDirs {
+		dir, ok := sessionDir(wd)
+		if !ok {
+			continue
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		var cs project.ClaudeStatus
+		var newest os.FileInfo
+		var newestPath string
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
+				continue
+			}
+			cs.SessionCount++
+			info, err := e.Info()
+			if err != nil {
+				continue
+			}
+			if newest == nil || info.ModTime().After(newest.ModTime()) {
+				newest = info
+				newestPath = filepath.Join(dir, e.Name())
+			}
+		}
+		if cs.SessionCount == 0 {
+			continue
+		}
+		if newest != nil {
+			cs.LastActivity = newest.ModTime()
+			cs.LatestTitle = latestTitle(newestPath)
+		}
+		out[wd] = cs
+	}
+	return out
+}
+
+// Session is one Claude Code transcript, summarized for `polaris
+// sessions` listing. Messages counts user+assistant turns only
+// (queue-operation / file-history-snapshot / attachment noise excluded).
+type Session struct {
+	ID           string    `json:"id"`
+	Title        string    `json:"title,omitempty"`
+	LastActivity time.Time `json:"last_activity"`
+	Messages     int       `json:"messages"`
+	Path         string    `json:"path"`
+}
+
+// Sessions lists all sessions for a project's working_dir, newest
+// first. Parses each transcript (bounded by file count, not size — we
+// only scan for title + message count + last timestamp).
+func Sessions(workingDir string) ([]Session, error) {
+	dir, ok := sessionDir(workingDir)
+	if !ok {
+		return nil, nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var sessions []Session
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
+			continue
+		}
+		p := filepath.Join(dir, e.Name())
+		s := summarize(p)
+		s.ID = strings.TrimSuffix(e.Name(), ".jsonl")
+		s.Path = p
+		sessions = append(sessions, s)
+	}
+	sort.Slice(sessions, func(i, j int) bool {
+		return sessions[i].LastActivity.After(sessions[j].LastActivity)
+	})
+	return sessions, nil
+}
+
+type transcriptLine struct {
+	Type      string          `json:"type"`
+	Title     string          `json:"title"`
+	Timestamp string          `json:"timestamp"`
+	Message   json.RawMessage `json:"message"`
+}
+
+// latestTitle scans a transcript for the most recent ai-title. Cheap
+// enough for Fetch: ai-title lines are small and we stop at the last
+// one (scan-to-end but no deep parse).
+func latestTitle(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	title := ""
+	for sc.Scan() {
+		var tl transcriptLine
+		if json.Unmarshal(sc.Bytes(), &tl) != nil {
+			continue
+		}
+		if tl.Type == "ai-title" && tl.Title != "" {
+			title = tl.Title
+		}
+	}
+	return title
+}
+
+func summarize(path string) Session {
+	var s Session
+	f, err := os.Open(path)
+	if err != nil {
+		return s
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	for sc.Scan() {
+		var tl transcriptLine
+		if json.Unmarshal(sc.Bytes(), &tl) != nil {
+			continue
+		}
+		switch tl.Type {
+		case "ai-title":
+			if tl.Title != "" {
+				s.Title = tl.Title
+			}
+		case "user", "assistant":
+			s.Messages++
+		}
+		if tl.Timestamp != "" {
+			if t, err := time.Parse(time.RFC3339Nano, tl.Timestamp); err == nil {
+				if t.After(s.LastActivity) {
+					s.LastActivity = t
+				}
+			}
+		}
+	}
+	return s
+}
+
+// Turn is one rendered conversation turn for `polaris sessions --view`.
+type Turn struct {
+	Role string    `json:"role"`
+	Text string    `json:"text"`
+	TS   time.Time `json:"ts"`
+}
+
+type msgEnvelope struct {
+	Role    string `json:"role"`
+	Content any    `json:"content"`
+}
+
+// Transcript returns the last n user/assistant turns of a session
+// file, oldest-first, with content flattened to plain text (tool
+// calls and attachments collapsed to a short placeholder).
+func Transcript(path string, n int) ([]Turn, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	var turns []Turn
+	for sc.Scan() {
+		var tl transcriptLine
+		if json.Unmarshal(sc.Bytes(), &tl) != nil {
+			continue
+		}
+		if tl.Type != "user" && tl.Type != "assistant" {
+			continue
+		}
+		var env msgEnvelope
+		if json.Unmarshal(tl.Message, &env) != nil {
+			continue
+		}
+		text := flatten(env.Content)
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		ts, _ := time.Parse(time.RFC3339Nano, tl.Timestamp)
+		turns = append(turns, Turn{Role: env.Role, Text: text, TS: ts})
+	}
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	if n > 0 && len(turns) > n {
+		turns = turns[len(turns)-n:]
+	}
+	return turns, nil
+}
+
+// flatten reduces a message's content (string, or array of typed
+// blocks) to a single readable line. Tool-use / tool-result / image
+// blocks collapse to a bracketed tag so the view stays scannable.
+func flatten(content any) string {
+	switch v := content.(type) {
+	case string:
+		return oneLine(v)
+	case []any:
+		var parts []string
+		for _, blk := range v {
+			m, ok := blk.(map[string]any)
+			if !ok {
+				continue
+			}
+			switch m["type"] {
+			case "text":
+				if s, ok := m["text"].(string); ok {
+					parts = append(parts, oneLine(s))
+				}
+			case "tool_use":
+				name, _ := m["name"].(string)
+				parts = append(parts, "[tool_use: "+name+"]")
+			case "tool_result":
+				parts = append(parts, "[tool_result]")
+			case "image":
+				parts = append(parts, "[image]")
+			}
+		}
+		return strings.Join(parts, " ")
+	default:
+		return ""
+	}
+}
+
+func oneLine(s string) string {
+	s = strings.ReplaceAll(s, "\n", " ")
+	s = strings.TrimSpace(s)
+	if len(s) > 200 {
+		s = s[:200] + "…"
+	}
+	return s
+}
