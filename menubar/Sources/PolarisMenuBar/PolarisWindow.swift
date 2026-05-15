@@ -228,7 +228,7 @@ struct ProjectDetailView: View {
 
     enum Tab: String, CaseIterable {
         case chat = "Chat", log = "Log", history = "History",
-             config = "Config", actions = "Actions"
+             config = "Config", stats = "Stats", actions = "Actions"
     }
     @State private var tab: Tab = .chat
     // Set by History "Resume in Chat"; threaded into the chat as
@@ -274,6 +274,8 @@ struct ProjectDetailView: View {
                 LogPaneView(project: project.name, model: model)
             case .config:
                 ConfigPaneView(project: project.name, model: model)
+            case .stats:
+                StatsPaneView(project: project.name, model: model)
             case .history:
                 HistoryPaneView(project: project.name, model: model) { sessionID in
                     resumeID = sessionID
@@ -520,6 +522,89 @@ struct LogPaneView: View {
     private func reload() {
         log.start(polarisPath: model.polarisPath, project: project,
                   lineCount: lineCount, follow: follow)
+    }
+}
+
+struct StatsPaneView: View {
+    let project: String
+    @ObservedObject var model: PolarisModel
+
+    @State private var stats: PolarisStats.Stats?
+    @State private var loading = true
+
+    private func grouped(_ n: Int) -> String {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        return f.string(from: NSNumber(value: n)) ?? "\(n)"
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if loading {
+                    ProgressView().padding()
+                } else if let s = stats {
+                    Text("Claude").font(.headline)
+                    let c = s.claude
+                    let total = max(1, c.userMessages + c.assistantMessages)
+                    VStack(alignment: .leading, spacing: 6) {
+                        statRow("Sessions", grouped(c.sessions))
+                        statRow("Your messages", grouped(c.userMessages))
+                        statRow("Agent messages", grouped(c.assistantMessages))
+                        // you vs agent ratio bar
+                        GeometryReader { geo in
+                            HStack(spacing: 2) {
+                                Rectangle().fill(Color.accentColor)
+                                    .frame(width: geo.size.width
+                                           * CGFloat(c.userMessages) / CGFloat(total))
+                                Rectangle().fill(Color.secondary)
+                            }
+                        }
+                        .frame(height: 8)
+                        .clipShape(Capsule())
+                        Text("you \(Int(Double(c.userMessages) / Double(total) * 100))% · agent \(Int(Double(c.assistantMessages) / Double(total) * 100))%")
+                            .font(.caption2).foregroundStyle(.secondary)
+                        Divider()
+                        statRow("Input tokens", grouped(c.inputTokens))
+                        statRow("Output tokens", grouped(c.outputTokens))
+                        Text("Input includes cache create/read — the context actually billed.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+
+                    if s.git.isRepo {
+                        Text("Git").font(.headline).padding(.top, 6)
+                        VStack(alignment: .leading, spacing: 6) {
+                            statRow("Branch", s.git.branch)
+                            statRow("Commits", grouped(s.git.commits))
+                            statRow("Tracked files", grouped(s.git.trackedFiles))
+                        }
+                    }
+                } else {
+                    ContentUnavailableCompat(
+                        title: "No stats",
+                        systemImage: "chart.bar",
+                        description: "Couldn't read stats for \(project).")
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .task(id: project) {
+            loading = true
+            stats = await PolarisStats.fetch(
+                polarisPath: model.polarisPath, project: project)
+            loading = false
+        }
+    }
+
+    @ViewBuilder
+    private func statRow(_ label: String, _ value: String) -> some View {
+        HStack {
+            Text(label).foregroundStyle(.secondary)
+            Spacer()
+            Text(value).font(.body.monospacedDigit())
+        }
+        .frame(maxWidth: 360)
     }
 }
 
