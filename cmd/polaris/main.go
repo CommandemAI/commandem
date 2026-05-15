@@ -125,6 +125,10 @@ func run(args []string) int {
 		return cmdAdd(args[1:])
 	case "check":
 		return cmdCheck(args[1:])
+	case "run":
+		return cmdRun(args[1:])
+	case "stop":
+		return cmdStop(args[1:])
 	case "sessions":
 		return cmdSessions(args[1:])
 	case "daemon":
@@ -151,6 +155,8 @@ Commands:
   log       Tail the most recent log file for a project.
   stream    Long-lived NDJSON stream of status snapshots + attention deltas.
   check     Run a project's check_command on demand.
+  run       Start a project's run_command (detached). Phase 15a.
+  stop      Stop a long-running project's process (by process_pattern). Phase 15a.
   sessions  List a project's Claude sessions; --view tails the latest transcript.
   daemon    Long-lived process that runs check_commands on each project's interval.
   history   Show the most recent state-transition events.
@@ -1845,5 +1851,166 @@ func cmdAdd(args []string) int {
 	}
 	fmt.Printf("polaris: registered %q (%s) -> %s\n", cfg.Name, mode, out)
 	fmt.Println("polaris: `polaris status` will now include it.")
+	return 0
+}
+
+// ----- run / stop (phase 15a: process control) ----------------------
+
+// logSlug sanitizes a project name into a filesystem-safe token for
+// the run-log filename.
+func logSlug(name string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			return r
+		case r >= 'A' && r <= 'Z':
+			return r + 32
+		default:
+			return '-'
+		}
+	}, name)
+}
+
+// resolveConfig resolves a project pattern against polaris's registry,
+// mirroring cmdCheck. Returns nil + an exit code on any failure.
+func resolveConfig(pattern string) (*registry.ProjectConfig, int) {
+	configs, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return nil, 1
+	}
+	if len(configs) == 0 {
+		fmt.Fprintf(os.Stderr,
+			"polaris: no projects in polaris registry (%s).\n"+
+				"polaris: run `polaris migrate` or `polaris add <path>`.\n",
+			registry.Dir())
+		return nil, 1
+	}
+	cfg, err := checks.MatchConfig(pattern, configs)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return nil, 1
+	}
+	return cfg, 0
+}
+
+// cmdRun starts a project's run_command detached, in its own process
+// group so it survives polaris exiting. Output goes to a polaris
+// run-log. This is an explicit verb — never daemon-triggered.
+func cmdRun(args []string) int {
+	flagSet := flag.NewFlagSet("run", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris run <pattern>")
+		fmt.Fprintln(flagSet.Output(),
+			"  Starts the matched project's run_command detached in its")
+		fmt.Fprintln(flagSet.Output(),
+			"  working_dir. Output -> ~/Library/Logs/polaris-run-<slug>.log.")
+		flagSet.PrintDefaults()
+	}
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	rest := flagSet.Args()
+	if len(rest) != 1 {
+		fmt.Fprintln(os.Stderr, "polaris: `polaris run` requires a single project pattern.")
+		return 2
+	}
+	cfg, code := resolveConfig(rest[0])
+	if cfg == nil {
+		return code
+	}
+	if strings.TrimSpace(cfg.RunCommand) == "" {
+		fmt.Fprintf(os.Stderr,
+			"polaris: %s has no run_command in its manifest (%s).\n"+
+				"polaris: add `run_command = \"...\"` and `polaris add` to re-sync.\n",
+			cfg.Name, cfg.ConfigPath)
+		return 2
+	}
+
+	home, _ := os.UserHomeDir()
+	logDir := filepath.Join(home, "Library", "Logs")
+	_ = os.MkdirAll(logDir, 0o755)
+	logPath := filepath.Join(logDir, "polaris-run-"+logSlug(cfg.Name)+".log")
+	lf, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: cannot open run-log: %v\n", err)
+		return 1
+	}
+	defer lf.Close()
+	fmt.Fprintf(lf, "\n=== polaris run %s @ %s ===\n%s\n",
+		cfg.Name, time.Now().Format(time.RFC3339), cfg.RunCommand)
+
+	cmd := exec.Command("/bin/sh", "-c", cfg.RunCommand)
+	cmd.Dir = cfg.WorkingDir
+	cmd.Stdout = lf
+	cmd.Stderr = lf
+	// Own process group so the job outlives the polaris CLI exiting.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: failed to start %s: %v\n", cfg.Name, err)
+		return 1
+	}
+	pid := cmd.Process.Pid
+	// Release: we don't wait. Reap nothing — it's its own group leader.
+	_ = cmd.Process.Release()
+	fmt.Printf("polaris: started %s (pid %d, detached).\n", cfg.Name, pid)
+	fmt.Printf("polaris: output -> %s\n", logPath)
+	if cfg.ProcessPattern != "" {
+		fmt.Printf("polaris: track with `polaris status`; stop with `polaris stop %s`.\n", rest[0])
+	}
+	return 0
+}
+
+// cmdStop kills a long-running project's process, identified by its
+// manifest process_pattern (the same pattern the longrun source uses
+// to detect liveness). Explicit verb; never daemon-triggered.
+func cmdStop(args []string) int {
+	flagSet := flag.NewFlagSet("stop", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris stop <pattern>")
+		fmt.Fprintln(flagSet.Output(),
+			"  Kills the matched project's process (by manifest process_pattern).")
+		flagSet.PrintDefaults()
+	}
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	rest := flagSet.Args()
+	if len(rest) != 1 {
+		fmt.Fprintln(os.Stderr, "polaris: `polaris stop` requires a single project pattern.")
+		return 2
+	}
+	cfg, code := resolveConfig(rest[0])
+	if cfg == nil {
+		return code
+	}
+	if strings.TrimSpace(cfg.ProcessPattern) == "" {
+		fmt.Fprintf(os.Stderr,
+			"polaris: %s has no process_pattern (not a long-running project); nothing to stop.\n",
+			cfg.Name)
+		return 2
+	}
+
+	pgrep := exec.Command("pgrep", "-f", cfg.ProcessPattern)
+	out, _ := pgrep.Output()
+	pids := strings.Fields(strings.TrimSpace(string(out)))
+	if len(pids) == 0 {
+		fmt.Printf("polaris: %s is not running (no process matches %q).\n",
+			cfg.Name, cfg.ProcessPattern)
+		return 0
+	}
+	kill := append([]string{"-TERM"}, pids...)
+	if err := exec.Command("kill", kill...).Run(); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: kill failed: %v\n", err)
+		return 1
+	}
+	fmt.Printf("polaris: sent SIGTERM to %s (pid %s).\n",
+		cfg.Name, strings.Join(pids, ", "))
 	return 0
 }
