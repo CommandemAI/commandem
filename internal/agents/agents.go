@@ -1,0 +1,224 @@
+// Package agents implements ROADMAP phase 15b on the dry-run-first
+// path: polaris can run a headless Claude agent against a project in
+// PLAN mode (read-only — Claude proposes, changes nothing), persist
+// the proposed plan as durable state, and only execute it after an
+// explicit, separate `polaris approve`.
+//
+// No new dependency: this drives the `claude` CLI already on PATH
+// (the same binary `polaris open` uses), via `claude -p
+// --permission-mode plan|acceptEdits`. Session persistence is left
+// ON so `polaris sessions` shows the agent's transcript like any
+// other Claude session.
+//
+// Spend safety here is quota/contention-aware, not dollar-based (the
+// user runs Claude on a Max subscription): plan runs are bounded
+// single invocations the human inspects before any execute, and
+// MaxBudgetUSD is still passed as a hard backstop.
+package agents
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Phase is the lifecycle of one agent task. The dry-run-first
+// contract: a task is always Planned before it can be Executed; there
+// is no path that executes without an intervening explicit approve.
+type Phase string
+
+const (
+	Planned  Phase = "planned"  // plan produced, awaiting `polaris approve`
+	Executed Phase = "executed" // approved + run with write permission
+	Failed   Phase = "failed"   // plan or execute errored
+)
+
+// State is the durable record for a project's current agent task.
+// One in-flight task per project keeps the model and the status
+// surface simple; a new `polaris ask` overwrites the previous record.
+type State struct {
+	Project   string    `json:"project"`
+	Task      string    `json:"task"`
+	Plan      string    `json:"plan"`
+	Phase     Phase     `json:"phase"`
+	Err       string    `json:"err,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// Store persists one State per project at
+// ~/Library/Application Support/polaris/agents.json. Mirrors the
+// proven CheckStore pattern: RWMutex for data, a separate saveMu so
+// concurrent saves can't race the tmp->path rename, path-injectable
+// constructor for testability.
+type Store struct {
+	path   string
+	mu     sync.RWMutex
+	saveMu sync.Mutex
+	data   map[string]*State
+}
+
+type storeFile struct {
+	SchemaVersion int               `json:"schema_version"`
+	Agents        map[string]*State `json:"agents"`
+}
+
+const storeSchemaVersion = 1
+
+// StorePath is the canonical on-disk location.
+func StorePath() string {
+	if home, err := os.UserHomeDir(); err == nil {
+		return filepath.Join(home, "Library", "Application Support", "polaris", "agents.json")
+	}
+	return ""
+}
+
+// LoadStore reads the agent store from the canonical location.
+func LoadStore() (*Store, error) { return LoadStoreAt(StorePath()) }
+
+// LoadStoreAt reads from an explicit path (testability). Missing file
+// is not an error — an empty store is returned.
+func LoadStoreAt(path string) (*Store, error) {
+	s := &Store{path: path, data: map[string]*State{}}
+	if path == "" {
+		return nil, errors.New("could not determine agents store path")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return s, nil
+		}
+		return nil, fmt.Errorf("read agents store: %w", err)
+	}
+	var f storeFile
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return nil, fmt.Errorf("parse agents store: %w", err)
+	}
+	if f.Agents != nil {
+		s.data = f.Agents
+	}
+	return s, nil
+}
+
+func (s *Store) Get(project string) *State {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.data[project]
+}
+
+func (s *Store) All() map[string]*State {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make(map[string]*State, len(s.data))
+	for k, v := range s.data {
+		out[k] = v
+	}
+	return out
+}
+
+func (s *Store) Set(st *State) error {
+	s.mu.Lock()
+	st.UpdatedAt = time.Now().UTC()
+	s.data[st.Project] = st
+	s.mu.Unlock()
+	return s.save()
+}
+
+func (s *Store) save() error {
+	s.saveMu.Lock()
+	defer s.saveMu.Unlock()
+	s.mu.RLock()
+	f := storeFile{SchemaVersion: storeSchemaVersion, Agents: s.data}
+	s.mu.RUnlock()
+	if s.path == "" {
+		return errors.New("no agents store path")
+	}
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
+		return fmt.Errorf("create state dir: %w", err)
+	}
+	data, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal agents store: %w", err)
+	}
+	tmp := s.path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return fmt.Errorf("write agents store: %w", err)
+	}
+	if err := os.Rename(tmp, s.path); err != nil {
+		return fmt.Errorf("install agents store: %w", err)
+	}
+	return nil
+}
+
+// MaxBudgetUSD is the hard backstop passed to every `claude` run via
+// --max-budget-usd. On a Max subscription this rarely binds, but it
+// guarantees a runaway agent loop can't burn unbounded credits once
+// the plan included in the 20x subscription lands.
+const MaxBudgetUSD = "5"
+
+// ValidModes are the claude --permission-mode values polaris exposes
+// via `polaris ask --mode`. "plan" is read-only (dry-run-first
+// default); the others execute with escalating autonomy. dontAsk and
+// bypassPermissions are the "approve in advance" / full-auto options.
+var ValidModes = map[string]bool{
+	"plan":              true,
+	"acceptEdits":       true,
+	"dontAsk":           true,
+	"bypassPermissions": true,
+	"default":           true,
+}
+
+// Run drives the agent in an explicit permission mode. Plan/Execute
+// are the named convenience paths; Run backs `polaris ask --mode`,
+// where a non-plan mode means "approve in advance" (no separate
+// `polaris approve` step).
+func Run(ctx context.Context, workingDir, task, mode string) (string, error) {
+	return runClaude(ctx, workingDir, task, mode)
+}
+
+// Plan runs the agent in PLAN mode: read-only, Claude proposes an
+// approach and changes nothing. Returns the plan text. This is the
+// safe, bounded, inspect-before-execute step.
+func Plan(ctx context.Context, workingDir, task string) (string, error) {
+	return runClaude(ctx, workingDir, task, "plan")
+}
+
+// Execute runs the agent with write permission (acceptEdits). Only
+// called by `polaris approve` after a human reviewed the plan.
+func Execute(ctx context.Context, workingDir, task string) (string, error) {
+	return runClaude(ctx, workingDir, task, "acceptEdits")
+}
+
+// runClaude drives the `claude` CLI headlessly. Session persistence is
+// intentionally left on (no --no-session-persistence) so the agent's
+// work shows up in `polaris sessions`.
+func runClaude(ctx context.Context, workingDir, task, mode string) (string, error) {
+	if _, err := exec.LookPath("claude"); err != nil {
+		return "", errors.New("`claude` is not on PATH")
+	}
+	args := []string{
+		"-p",
+		"--permission-mode", mode,
+		"--max-budget-usd", MaxBudgetUSD,
+		task,
+	}
+	cmd := exec.CommandContext(ctx, "claude", args...)
+	cmd.Dir = workingDir
+	out, err := cmd.Output()
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			return "", fmt.Errorf("claude (%s) failed: %s",
+				mode, strings.TrimSpace(string(exitErr.Stderr)))
+		}
+		return "", fmt.Errorf("claude (%s) failed: %w", mode, err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
