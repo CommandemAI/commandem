@@ -1,0 +1,216 @@
+// Package rules is polaris's attention policy: which bucket a project
+// lands in, the one-line suggested next action, the per-source status
+// tags, and the ack-invalidation hash. Extracted from cmd/polaris so
+// the policy fed by four augmentation sources has one home (cohesion-
+// motivated, slightly ahead of the strict >10-branch trigger).
+package rules
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Scarcrux/polaris/internal/project"
+)
+
+func GitTag(p project.Project) string {
+	if p.Git == nil {
+		return ""
+	}
+	if !p.Git.Dirty && p.Git.Ahead == 0 && p.Git.Behind == 0 {
+		return ""
+	}
+	parts := []string{p.Git.Branch}
+	if p.Git.Ahead > 0 {
+		parts = append(parts, fmt.Sprintf("+%d", p.Git.Ahead))
+	}
+	if p.Git.Behind > 0 {
+		parts = append(parts, fmt.Sprintf("-%d", p.Git.Behind))
+	}
+	if p.Git.Dirty {
+		parts = append(parts, "dirty")
+	}
+	return "  [" + strings.Join(parts, " ") + "]"
+}
+
+func GhTag(p project.Project) string {
+	if p.GH == nil {
+		return ""
+	}
+	if p.GH.AwaitingMyReview == 0 && p.GH.MyOpenPRs == 0 && p.GH.OpenPRs == 0 {
+		return ""
+	}
+	var parts []string
+	if p.GH.AwaitingMyReview > 0 {
+		parts = append(parts, fmt.Sprintf("%d review", p.GH.AwaitingMyReview))
+	}
+	if p.GH.MyOpenPRs > 0 {
+		parts = append(parts, fmt.Sprintf("%d mine", p.GH.MyOpenPRs))
+	}
+	if p.GH.OpenPRs > 0 && (p.GH.AwaitingMyReview == 0 && p.GH.MyOpenPRs == 0) {
+		parts = append(parts, fmt.Sprintf("%d open", p.GH.OpenPRs))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "  [PR: " + strings.Join(parts, ", ") + "]"
+}
+
+func ClaudeTag(p project.Project) string {
+	if p.Claude == nil || p.Claude.SessionCount == 0 {
+		return ""
+	}
+	noun := "sessions"
+	if p.Claude.SessionCount == 1 {
+		noun = "session"
+	}
+	ago := "?"
+	if !p.Claude.LastActivity.IsZero() {
+		ago = CompactSince(time.Since(p.Claude.LastActivity))
+	}
+	return fmt.Sprintf("  {claude: %d %s, %s ago}", p.Claude.SessionCount, noun, ago)
+}
+
+func AgentTag(p project.Project) string {
+	if p.Agent == nil || p.Agent.Phase == "" {
+		return ""
+	}
+	switch p.Agent.Phase {
+	case "running":
+		ago := "?"
+		if !p.Agent.UpdatedAt.IsZero() {
+			ago = CompactSince(time.Since(p.Agent.UpdatedAt))
+		}
+		return fmt.Sprintf("  <agent: running %s>", ago)
+	case "planned":
+		return "  <agent: plan awaiting approval>"
+	case "executed":
+		return "  <agent: executed>"
+	case "failed":
+		return "  <agent: failed>"
+	default:
+		return ""
+	}
+}
+
+func CompactSince(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%dd", int(d.Hours()/24))
+	}
+}
+
+func Bucket(p project.Project) string {
+	if p.Error != "" {
+		return "attention"
+	}
+	// gh signal: reviews requested of the user are immediately actionable.
+	// Checked before periodic/long-run state so a quiet beacon project
+	// with a pending review still surfaces.
+	if p.GH != nil && p.GH.AwaitingMyReview > 0 {
+		return "attention"
+	}
+	// agent signal: a plan you asked for is waiting on your approve —
+	// among the most actionable states polaris can surface.
+	if p.Agent != nil && p.Agent.Phase == "planned" {
+		return "attention"
+	}
+	// a running agent is in motion — active, not actionable yet.
+	if p.Agent != nil && p.Agent.Phase == "running" {
+		return "active"
+	}
+	if p.IsPeriodic {
+		if p.CheckOK != nil && !*p.CheckOK {
+			return "attention"
+		}
+		return "quiet"
+	}
+	if p.RunningPID != nil {
+		return "active"
+	}
+	if p.LastCompletion != "" {
+		return "attention"
+	}
+	return "quiet"
+}
+
+func Suggest(p project.Project) string {
+	if p.Agent != nil && p.Agent.Phase == "planned" {
+		return fmt.Sprintf("review the agent plan, then `polaris approve %s`", p.Name)
+	}
+	if p.GH != nil && p.GH.AwaitingMyReview > 0 {
+		noun := "PRs"
+		if p.GH.AwaitingMyReview == 1 {
+			noun = "PR"
+		}
+		return fmt.Sprintf("review %d %s requesting your review in %s",
+			p.GH.AwaitingMyReview, noun, p.Name)
+	}
+	if p.Error != "" {
+		return fmt.Sprintf("debug the error in %s", p.Name)
+	}
+	if p.IsPeriodic && p.CheckOK != nil && !*p.CheckOK {
+		fails := 0
+		for _, c := range p.CheckResults {
+			if !c.OK {
+				fails++
+			}
+		}
+		return fmt.Sprintf("investigate %d failing check(s) in %s", fails, p.WorkingDir)
+	}
+	if p.LastCompletion != "" && p.RunningPID == nil {
+		return fmt.Sprintf("review results, then queue next run (working dir: %s)", p.WorkingDir)
+	}
+	return "no action suggested"
+}
+
+func Hash(p project.Project) string {
+	h := sha256.New()
+	if p.IsPeriodic {
+		fmt.Fprint(h, "periodic\n")
+		names := make([]string, 0, len(p.CheckResults))
+		ok := make(map[string]bool, len(p.CheckResults))
+		for _, c := range p.CheckResults {
+			names = append(names, c.Name)
+			ok[c.Name] = c.OK
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			fmt.Fprintf(h, "%s:%t\n", n, ok[n])
+		}
+	} else {
+		fmt.Fprint(h, "longrun\n")
+		fmt.Fprintf(h, "last_completion=%s\n", p.LastCompletion)
+		fmt.Fprintf(h, "error=%s\n", p.Error)
+		if p.RunningPID != nil {
+			fmt.Fprintf(h, "running_pid=%d\n", *p.RunningPID)
+		}
+	}
+	// gh state is folded in so an ack invalidates when review-request
+	// counts change. MyOpenPRs is excluded — pushing a new PR shouldn't
+	// re-surface an acked beacon-completion item.
+	if p.GH != nil {
+		fmt.Fprint(h, "gh\n")
+		fmt.Fprintf(h, "awaiting_review=%d\n", p.GH.AwaitingMyReview)
+	}
+	// agent phase folded in so an ack auto-invalidates when a new plan
+	// appears (or its phase changes), re-surfacing it for review.
+	if p.Agent != nil {
+		fmt.Fprintf(h, "agent=%s:%s\n", p.Agent.Phase, p.Agent.Task)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// Tags concatenates every per-source annotation for one status line.
+func Tags(p project.Project) string {
+	return GitTag(p) + GhTag(p) + ClaudeTag(p) + AgentTag(p)
+}

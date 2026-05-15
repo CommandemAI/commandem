@@ -35,8 +35,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -59,6 +57,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/launchd"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/rules"
 	"github.com/Scarcrux/polaris/internal/sources/beacon"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
 	"github.com/Scarcrux/polaris/internal/sources/gh"
@@ -278,7 +277,7 @@ func attentionSet(projects []project.Project, state *State, now time.Time) map[s
 		if muted, _ := isMuted(p, state, now); muted {
 			continue
 		}
-		if attentionBucket(p) == "attention" {
+		if rules.Bucket(p) == "attention" {
 			set[p.Name] = struct{}{}
 		}
 	}
@@ -352,8 +351,8 @@ func cmdStatus(args []string) int {
 	if len(attention) > 0 {
 		for _, p := range attention {
 			fmt.Printf("  %-28s  %s%s\n",
-				p.Name, projectStateSummary(p), gitTag(p)+ghTag(p)+claudeTag(p)+agentTag(p))
-			fmt.Printf("  %-28s  → %s\n", "", suggestedAction(p))
+				p.Name, projectStateSummary(p), rules.Tags(p))
+			fmt.Printf("  %-28s  → %s\n", "", rules.Suggest(p))
 		}
 	} else {
 		fmt.Println("  (none)")
@@ -364,7 +363,7 @@ func cmdStatus(args []string) int {
 	if len(active) > 0 {
 		for _, p := range active {
 			fmt.Printf("  %-28s  %s%s\n",
-				p.Name, projectStateSummary(p), gitTag(p)+ghTag(p)+claudeTag(p)+agentTag(p))
+				p.Name, projectStateSummary(p), rules.Tags(p))
 		}
 	} else {
 		fmt.Println("  (none)")
@@ -415,111 +414,18 @@ func wrapSourcesJSON(
 
 // gitTag returns a compact " [main +2 -1 dirty]" suffix if the
 // project has noteworthy git state, otherwise an empty string.
-func gitTag(p project.Project) string {
-	if p.Git == nil {
-		return ""
-	}
-	if !p.Git.Dirty && p.Git.Ahead == 0 && p.Git.Behind == 0 {
-		return ""
-	}
-	parts := []string{p.Git.Branch}
-	if p.Git.Ahead > 0 {
-		parts = append(parts, fmt.Sprintf("+%d", p.Git.Ahead))
-	}
-	if p.Git.Behind > 0 {
-		parts = append(parts, fmt.Sprintf("-%d", p.Git.Behind))
-	}
-	if p.Git.Dirty {
-		parts = append(parts, "dirty")
-	}
-	return "  [" + strings.Join(parts, " ") + "]"
-}
-
 // ghTag returns a compact " [PR: 1 mine, 2 review]" suffix when the
 // project has noteworthy GitHub state, otherwise empty. ReviewRequested
 // is highlighted first because it's the strongest "act now" signal.
-func ghTag(p project.Project) string {
-	if p.GH == nil {
-		return ""
-	}
-	if p.GH.AwaitingMyReview == 0 && p.GH.MyOpenPRs == 0 && p.GH.OpenPRs == 0 {
-		return ""
-	}
-	var parts []string
-	if p.GH.AwaitingMyReview > 0 {
-		parts = append(parts, fmt.Sprintf("%d review", p.GH.AwaitingMyReview))
-	}
-	if p.GH.MyOpenPRs > 0 {
-		parts = append(parts, fmt.Sprintf("%d mine", p.GH.MyOpenPRs))
-	}
-	if p.GH.OpenPRs > 0 && (p.GH.AwaitingMyReview == 0 && p.GH.MyOpenPRs == 0) {
-		parts = append(parts, fmt.Sprintf("%d open", p.GH.OpenPRs))
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return "  [PR: " + strings.Join(parts, ", ") + "]"
-}
-
 // claudeTag returns a compact " {claude: 3 sessions, 5m ago}" suffix
 // when the project has Claude session history, otherwise empty. The
 // recency hint is the strongest signal ("did I leave a session
 // mid-task here?"), so it leads.
-func claudeTag(p project.Project) string {
-	if p.Claude == nil || p.Claude.SessionCount == 0 {
-		return ""
-	}
-	noun := "sessions"
-	if p.Claude.SessionCount == 1 {
-		noun = "session"
-	}
-	ago := "?"
-	if !p.Claude.LastActivity.IsZero() {
-		ago = compactSince(time.Since(p.Claude.LastActivity))
-	}
-	return fmt.Sprintf("  {claude: %d %s, %s ago}", p.Claude.SessionCount, noun, ago)
-}
-
 // agentTag surfaces a phase-15b agent task. A "planned" task is the
 // loud one — it's waiting on the user's `polaris approve` — so it
 // leads; executed/failed are quieter post-states.
-func agentTag(p project.Project) string {
-	if p.Agent == nil || p.Agent.Phase == "" {
-		return ""
-	}
-	switch p.Agent.Phase {
-	case "running":
-		ago := "?"
-		if !p.Agent.UpdatedAt.IsZero() {
-			ago = compactSince(time.Since(p.Agent.UpdatedAt))
-		}
-		return fmt.Sprintf("  <agent: running %s>", ago)
-	case "planned":
-		return "  <agent: plan awaiting approval>"
-	case "executed":
-		return "  <agent: executed>"
-	case "failed":
-		return "  <agent: failed>"
-	default:
-		return ""
-	}
-}
-
 // compactSince renders a duration as a short human string: 45s, 12m,
 // 3h, 2d. Coarse on purpose — status is a glance, not a stopwatch.
-func compactSince(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return fmt.Sprintf("%ds", int(d.Seconds()))
-	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d.Minutes()))
-	case d < 24*time.Hour:
-		return fmt.Sprintf("%dh", int(d.Hours()))
-	default:
-		return fmt.Sprintf("%dd", int(d.Hours()/24))
-	}
-}
-
 func bucket(projects []project.Project, state *State, now time.Time) (
 	attention, active, quiet []project.Project, mutedAcked, mutedSnoozed int,
 ) {
@@ -533,7 +439,7 @@ func bucket(projects []project.Project, state *State, now time.Time) (
 			}
 			continue
 		}
-		switch attentionBucket(p) {
+		switch rules.Bucket(p) {
 		case "attention":
 			attention = append(attention, p)
 		case "active":
@@ -543,40 +449,6 @@ func bucket(projects []project.Project, state *State, now time.Time) (
 		}
 	}
 	return
-}
-
-func attentionBucket(p project.Project) string {
-	if p.Error != "" {
-		return "attention"
-	}
-	// gh signal: reviews requested of the user are immediately actionable.
-	// Checked before periodic/long-run state so a quiet beacon project
-	// with a pending review still surfaces.
-	if p.GH != nil && p.GH.AwaitingMyReview > 0 {
-		return "attention"
-	}
-	// agent signal: a plan you asked for is waiting on your approve —
-	// among the most actionable states polaris can surface.
-	if p.Agent != nil && p.Agent.Phase == "planned" {
-		return "attention"
-	}
-	// a running agent is in motion — active, not actionable yet.
-	if p.Agent != nil && p.Agent.Phase == "running" {
-		return "active"
-	}
-	if p.IsPeriodic {
-		if p.CheckOK != nil && !*p.CheckOK {
-			return "attention"
-		}
-		return "quiet"
-	}
-	if p.RunningPID != nil {
-		return "active"
-	}
-	if p.LastCompletion != "" {
-		return "attention"
-	}
-	return "quiet"
 }
 
 func projectStateSummary(p project.Project) string {
@@ -613,36 +485,6 @@ func projectStateSummary(p project.Project) string {
 		return fmt.Sprintf("finished: %s", p.LastCompletion)
 	}
 	return "idle"
-}
-
-func suggestedAction(p project.Project) string {
-	if p.Agent != nil && p.Agent.Phase == "planned" {
-		return fmt.Sprintf("review the agent plan, then `polaris approve %s`", p.Name)
-	}
-	if p.GH != nil && p.GH.AwaitingMyReview > 0 {
-		noun := "PRs"
-		if p.GH.AwaitingMyReview == 1 {
-			noun = "PR"
-		}
-		return fmt.Sprintf("review %d %s requesting your review in %s",
-			p.GH.AwaitingMyReview, noun, p.Name)
-	}
-	if p.Error != "" {
-		return fmt.Sprintf("debug the error in %s", p.Name)
-	}
-	if p.IsPeriodic && p.CheckOK != nil && !*p.CheckOK {
-		fails := 0
-		for _, c := range p.CheckResults {
-			if !c.OK {
-				fails++
-			}
-		}
-		return fmt.Sprintf("investigate %d failing check(s) in %s", fails, p.WorkingDir)
-	}
-	if p.LastCompletion != "" && p.RunningPID == nil {
-		return fmt.Sprintf("review results, then queue next run (working dir: %s)", p.WorkingDir)
-	}
-	return "no action suggested"
 }
 
 // ----- open ---------------------------------------------------------
@@ -933,49 +775,12 @@ func saveState(s *State) error {
 	return nil
 }
 
-func attentionHash(p project.Project) string {
-	h := sha256.New()
-	if p.IsPeriodic {
-		fmt.Fprint(h, "periodic\n")
-		names := make([]string, 0, len(p.CheckResults))
-		ok := make(map[string]bool, len(p.CheckResults))
-		for _, c := range p.CheckResults {
-			names = append(names, c.Name)
-			ok[c.Name] = c.OK
-		}
-		sort.Strings(names)
-		for _, n := range names {
-			fmt.Fprintf(h, "%s:%t\n", n, ok[n])
-		}
-	} else {
-		fmt.Fprint(h, "longrun\n")
-		fmt.Fprintf(h, "last_completion=%s\n", p.LastCompletion)
-		fmt.Fprintf(h, "error=%s\n", p.Error)
-		if p.RunningPID != nil {
-			fmt.Fprintf(h, "running_pid=%d\n", *p.RunningPID)
-		}
-	}
-	// gh state is folded in so an ack invalidates when review-request
-	// counts change. MyOpenPRs is excluded — pushing a new PR shouldn't
-	// re-surface an acked beacon-completion item.
-	if p.GH != nil {
-		fmt.Fprint(h, "gh\n")
-		fmt.Fprintf(h, "awaiting_review=%d\n", p.GH.AwaitingMyReview)
-	}
-	// agent phase folded in so an ack auto-invalidates when a new plan
-	// appears (or its phase changes), re-surfacing it for review.
-	if p.Agent != nil {
-		fmt.Fprintf(h, "agent=%s:%s\n", p.Agent.Phase, p.Agent.Task)
-	}
-	return hex.EncodeToString(h.Sum(nil))
-}
-
 func isMuted(p project.Project, s *State, now time.Time) (muted bool, reason string) {
 	if snz, ok := s.Snoozed[p.Name]; ok && now.Before(snz.Until) {
 		return true, "snoozed"
 	}
 	if ack, ok := s.Acked[p.Name]; ok {
-		if attentionHash(p) == ack.Hash {
+		if rules.Hash(p) == ack.Hash {
 			return true, "acked"
 		}
 	}
@@ -1075,7 +880,7 @@ func cmdAck(args []string) int {
 	}
 	state.Acked[match.Name] = AckEntry{
 		TS:   time.Now().UTC(),
-		Hash: attentionHash(*match),
+		Hash: rules.Hash(*match),
 	}
 	if err := saveState(state); err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
@@ -1720,7 +1525,7 @@ func cmdSessions(args []string) int {
 	for _, s := range sessions[:limit] {
 		ago := "?"
 		if !s.LastActivity.IsZero() {
-			ago = compactSince(time.Since(s.LastActivity)) + " ago"
+			ago = rules.CompactSince(time.Since(s.LastActivity)) + " ago"
 		}
 		title := s.Title
 		if title == "" {
