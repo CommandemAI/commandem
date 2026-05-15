@@ -134,6 +134,8 @@ func run(args []string) int {
 		return cmdInit(args[1:])
 	case "add":
 		return cmdAdd(args[1:])
+	case "remove":
+		return cmdRemove(args[1:])
 	case "check":
 		return cmdCheck(args[1:])
 	case "run":
@@ -188,6 +190,7 @@ Commands:
   projects  List projects in the polaris registry (~/Library/Application Support/polaris/projects/).
   init      Scaffold a polaris.toml manifest in a project repo.
   add       Register a project from its in-repo polaris.toml manifest.
+  remove    Un-track a project (deletes its registry entry; in-repo toml kept).
   migrate   Copy beacon's project TOMLs into the polaris registry (phase 11).
 
 Run "polaris <command> -h" for command-specific usage.
@@ -1729,6 +1732,47 @@ func cmdAdd(args []string) int {
 	}
 	fmt.Printf("polaris: registered %q (%s) -> %s\n", cfg.Name, mode, out)
 	fmt.Println("polaris: `polaris status` will now include it.")
+	return 0
+}
+
+// cmdRemove un-tracks a project: deletes its materialized registry
+// entry. It deliberately does NOT delete the project's in-repo
+// polaris.toml (the source of truth, SPEC §1) — re-add anytime with
+// `polaris add <path>`. The pattern resolves against the registry
+// like ack/snooze/ask, so a prefix works.
+func cmdRemove(args []string) int {
+	flagSet := flag.NewFlagSet("remove", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris remove <pattern>")
+		fmt.Fprintln(flagSet.Output(),
+			"  Un-tracks the project (deletes its registry entry). The in-repo")
+		fmt.Fprintln(flagSet.Output(),
+			"  polaris.toml is untouched; re-add with `polaris add <path>`.")
+		flagSet.PrintDefaults()
+	}
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	rest := flagSet.Args()
+	if len(rest) != 1 {
+		fmt.Fprintln(os.Stderr, "polaris: `polaris remove` requires a single project pattern.")
+		return 2
+	}
+	cfg, code := resolveConfig(rest[0])
+	if cfg == nil {
+		return code
+	}
+	out, err := registry.Remove(cfg.Name)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	fmt.Printf("polaris: removed %q from the registry (%s).\n", cfg.Name, out)
+	fmt.Printf("polaris: in-repo polaris.toml untouched; re-add with `polaris add %s`.\n",
+		cfg.WorkingDir)
 	return 0
 }
 
