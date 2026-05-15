@@ -2,6 +2,7 @@ package agents
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -86,5 +87,40 @@ func TestStoreConcurrentSaves(t *testing.T) {
 	}
 	if reloaded, err := LoadStoreAt(path); err != nil || reloaded.Get("P") == nil {
 		t.Fatalf("store corrupted after concurrent saves: err=%v", err)
+	}
+}
+
+func TestClaudeArgs(t *testing.T) {
+	args := claudeArgs("fix the failing test", "bypassPermissions")
+
+	// Prompt must be the final positional arg.
+	if args[len(args)-1] != "fix the failing test" {
+		t.Errorf("task should be last arg, got %q", args[len(args)-1])
+	}
+
+	for i, a := range args {
+		if a == "--permission-mode" && (i+1 >= len(args) || args[i+1] != "bypassPermissions") {
+			t.Error("--permission-mode not followed by the mode")
+		}
+		if a == "--max-budget-usd" && (i+1 >= len(args) || args[i+1] != MaxBudgetUSD) {
+			t.Error("--max-budget-usd not followed by the cap")
+		}
+	}
+
+	// The risky-op denylist must always be present, even in the most
+	// permissive mode — this is the safety floor.
+	var dis string
+	for i, a := range args {
+		if a == "--disallowedTools" && i+1 < len(args) {
+			dis = args[i+1]
+		}
+	}
+	if dis == "" {
+		t.Fatal("--disallowedTools missing — agents would be unguarded")
+	}
+	for _, must := range []string{"Bash(git push:*)", "Bash(git reset:*)", "Bash(git filter-repo:*)"} {
+		if !strings.Contains(dis, must) {
+			t.Errorf("denylist missing %q (got %q)", must, dis)
+		}
 	}
 }
