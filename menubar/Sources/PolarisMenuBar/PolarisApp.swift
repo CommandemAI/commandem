@@ -175,31 +175,31 @@ struct MenuContent: View {
 func summary(of p: PolarisProject) -> String {
     var parts: [String] = []
     if let err = p.error, !err.isEmpty {
-        parts.append("ERROR: \(err)")
+        parts.append("error: \(err)")
     } else if p.isPeriodic == true {
         if let ok = p.checkOK {
-            parts.append(ok ? "OK" : "FAILING")
+            parts.append(ok ? "checks passing" : "checks failing")
         } else {
-            parts.append("(no check)")
+            parts.append("no check configured")
         }
     } else if let pid = p.runningPID {
-        parts.append("running pid=\(pid)")
+        parts.append("running (pid \(pid))")
     } else if let last = p.lastCompletion, !last.isEmpty {
-        parts.append("finished")
+        parts.append("finished — awaiting review")
     } else {
         parts.append("idle")
     }
     if let g = p.git, let branch = g.branch {
         var bits: [String] = [branch]
-        if let a = g.ahead, a > 0 { bits.append("+\(a)") }
-        if let b = g.behind, b > 0 { bits.append("-\(b)") }
-        if g.dirty == true { bits.append("dirty") }
+        if let a = g.ahead, a > 0 { bits.append("\(a) ahead") }
+        if let b = g.behind, b > 0 { bits.append("\(b) behind") }
+        if g.dirty == true { bits.append("uncommitted changes") }
         if bits.count > 1 {
-            parts.append("[\(bits.joined(separator: " "))]")
+            parts.append(bits.joined(separator: ", "))
         }
     }
     if let gh = p.gh, let r = gh.awaitingMyReview, r > 0 {
-        parts.append("\(r) PR review")
+        parts.append(r == 1 ? "1 PR to review" : "\(r) PRs to review")
     }
     return parts.joined(separator: " · ")
 }
