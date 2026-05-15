@@ -1,0 +1,79 @@
+// Package polaris is the native status source — reads polaris's own
+// registry + check_state.json instead of asking beacon. This is the
+// phase 11 replacement for the beacon source: once polaris is running
+// its own scheduler (cmdDaemon), the beacon dependency becomes
+// optional and beacon can be archived.
+//
+// For the transitional period both sources coexist. main.go's
+// fetchSnapshot prefers polaris (registry-backed) when projects are
+// present, falling back to beacon when the polaris registry is empty.
+package polaris
+
+import (
+	"context"
+	"time"
+
+	"github.com/Scarcrux/polaris/internal/checks"
+	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/polaris/internal/registry"
+)
+
+// Fetch reads polaris's registry and check state, returning a project
+// list with periodic state populated from the scheduler's last results.
+// Long-running state (running_pid, last_completion) is populated by
+// the longrun package in a separate phase 11d enrichment step.
+func Fetch(ctx context.Context) ([]project.Project, error) {
+	configs, err := registry.Load()
+	if err != nil {
+		return nil, err
+	}
+	store, err := checks.LoadStore()
+	if err != nil {
+		// Non-fatal: registry alone is enough to enumerate projects;
+		// missing check state just means no checks have run yet.
+		store = nil
+	}
+
+	projects := make([]project.Project, 0, len(configs))
+	for _, cfg := range configs {
+		p := project.Project{
+			Name:       cfg.Name,
+			WorkingDir: cfg.WorkingDir,
+			IsPeriodic: cfg.IsPeriodic(),
+		}
+		if store != nil {
+			if rep := store.Get(cfg.Name); rep != nil {
+				ok := rep.AllOK()
+				p.CheckOK = &ok
+				for _, r := range rep.Results {
+					p.CheckResults = append(p.CheckResults, project.CheckResult{
+						Name: r.Name,
+						OK:   r.OK,
+					})
+				}
+				// Surface stale results explicitly: if a project hasn't been
+				// checked in 2x its interval, treat its check as unknown
+				// rather than reporting yesterday's pass as today's truth.
+				interval := time.Duration(cfg.CheckIntervalMinutes) * time.Minute
+				if interval == 0 {
+					interval = 15 * time.Minute
+				}
+				if time.Since(rep.StartedAt) > 2*interval {
+					stale := false
+					p.CheckOK = &stale
+					p.Error = "check is stale (daemon stopped?)"
+				}
+			}
+		}
+		projects = append(projects, p)
+	}
+	return projects, nil
+}
+
+// Available reports whether the polaris-native source has any data
+// (registry contains at least one project). When false, callers fall
+// back to the beacon source for the transitional period.
+func Available() bool {
+	configs, err := registry.Load()
+	return err == nil && len(configs) > 0
+}
