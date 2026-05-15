@@ -1512,10 +1512,11 @@ func cmdSessions(args []string) int {
 		fmt.Fprintln(flagSet.Output(),
 			"  Lists Claude sessions for the matched project (newest first).")
 		fmt.Fprintln(flagSet.Output(),
-			"  --view shows the most recent session's recent turns.")
+			"  --view shows a session's recent turns (most recent, or --session ID).")
 		flagSet.PrintDefaults()
 	}
-	view := flagSet.Bool("view", false, "Show recent conversation turns of the most recent session.")
+	view := flagSet.Bool("view", false, "Show recent conversation turns of a session.")
+	session := flagSet.String("session", "", "With --view: target this session id (default: most recent).")
 	n := flagSet.Int("n", 0, "Limit: sessions listed, or turns shown with --view (0 = sensible default).")
 	jsonOut := flagSet.Bool("json", false, "Emit JSON.")
 	if err := flagSet.Parse(args); err != nil {
@@ -1566,6 +1567,21 @@ func cmdSessions(args []string) int {
 			turns = 20
 		}
 		latest := sessions[0]
+		if *session != "" {
+			found := false
+			for _, s := range sessions {
+				if s.ID == *session {
+					latest = s
+					found = true
+					break
+				}
+			}
+			if !found {
+				fmt.Fprintf(os.Stderr,
+					"polaris: no session %q for %s.\n", *session, cfg.Name)
+				return 1
+			}
+		}
 		tr, err := claude.Transcript(latest.Path, turns)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: reading transcript: %v\n", err)
