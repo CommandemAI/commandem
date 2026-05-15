@@ -118,6 +118,10 @@ func run(args []string) int {
 		return cmdMigrate(args[1:])
 	case "check":
 		return cmdCheck(args[1:])
+	case "daemon":
+		return cmdDaemon(args[1:])
+	case "history":
+		return cmdHistory(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "polaris: unknown command %q\n", args[0])
 		printRootHelp()
@@ -137,7 +141,9 @@ Commands:
   snooze    Defer a project from the attention bucket for a duration.
   log       Tail the most recent log file for a project.
   stream    Long-lived NDJSON stream of status snapshots + attention deltas.
-  check     Run a project's check_command on demand (phase 11b foundation).
+  check     Run a project's check_command on demand.
+  daemon    Long-lived process that runs check_commands on each project's interval.
+  history   Show the most recent state-transition events.
   projects  List projects in the polaris registry (~/Library/Application Support/polaris/projects/).
   migrate   Copy beacon's project TOMLs into the polaris registry (phase 11).
 
@@ -1381,4 +1387,123 @@ func cmdCheck(args []string) int {
 		return 0
 	}
 	return 1
+}
+
+// ----- daemon (periodic check scheduler) ----------------------------
+
+// cmdDaemon runs a long-lived process that executes each periodic
+// project's check_command on its check_interval_minutes cadence.
+// Results land in ~/Library/Application Support/polaris/check_state.json
+// (read by the polaris-native status source) and state transitions
+// append to history.jsonl.
+//
+// Foreground-only today; launchd or `polaris daemon &` is the path
+// for keeping it alive across terminal sessions.
+func cmdDaemon(args []string) int {
+	flagSet := flag.NewFlagSet("daemon", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(),
+			"Usage: polaris daemon [--tick 30s] [--concurrency 4]")
+		fmt.Fprintln(flagSet.Output(),
+			"  Runs periodic checks on each project's check_interval_minutes.")
+		fmt.Fprintln(flagSet.Output(),
+			"  Results land in check_state.json; transitions in history.jsonl.")
+		flagSet.PrintDefaults()
+	}
+	tick := flagSet.Duration("tick", 30*time.Second, "Scheduler tick interval (how often we look for due checks).")
+	concurrency := flagSet.Int("concurrency", 4, "Maximum concurrent check executions.")
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+
+	store, err := checks.LoadStore()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	history, err := checks.OpenHistory()
+	if err != nil {
+		// Non-fatal: daemon still runs without history, just no
+		// transition log. Print a warning and continue.
+		fmt.Fprintf(os.Stderr, "polaris: warning: history disabled: %v\n", err)
+		history = nil
+	}
+
+	sched := &checks.Scheduler{
+		Store:       store,
+		History:     history,
+		TickEvery:   *tick,
+		Concurrency: *concurrency,
+	}
+
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	if err := sched.Run(ctx, registry.Load); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// ----- history -------------------------------------------------------
+
+// cmdHistory prints the most recent state-transition events from
+// history.jsonl. Useful as a post-mortem ("what happened overnight")
+// without needing to keep the menubar open.
+func cmdHistory(args []string) int {
+	flagSet := flag.NewFlagSet("history", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris history [--n N] [--json]")
+		fmt.Fprintln(flagSet.Output(),
+			"  Reads polaris's history.jsonl. Each line is one transition")
+		fmt.Fprintln(flagSet.Output(),
+			"  (check_failed, check_recovered, first_check, etc.).")
+		flagSet.PrintDefaults()
+	}
+	n := flagSet.Int("n", 20, "Number of trailing entries to show (0 for all).")
+	jsonOut := flagSet.Bool("json", false, "Emit raw NDJSON instead of formatted lines.")
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+
+	history, err := checks.OpenHistory()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	entries, err := history.Tail(*n)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if len(entries) == 0 {
+		fmt.Println("No history yet (run `polaris daemon` to start recording).")
+		return 0
+	}
+	if *jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		for _, e := range entries {
+			_ = enc.Encode(e)
+		}
+		return 0
+	}
+	for _, e := range entries {
+		fmt.Printf("%s  %-28s  %s",
+			e.TS.Local().Format("2006-01-02 15:04:05"),
+			e.Project, e.Event)
+		if e.Detail != nil {
+			if d, ok := e.Detail["exit_code"]; ok {
+				fmt.Printf("  (exit=%v)", d)
+			}
+		}
+		fmt.Println()
+	}
+	return 0
 }
