@@ -180,7 +180,9 @@ struct ProjectDetailView: View {
     let project: PolarisProject
     @ObservedObject var model: PolarisModel
 
-    enum Tab: String, CaseIterable { case chat = "Chat", history = "History", actions = "Actions" }
+    enum Tab: String, CaseIterable {
+        case chat = "Chat", log = "Log", history = "History", actions = "Actions"
+    }
     @State private var tab: Tab = .chat
     // Set by History "Resume in Chat"; threaded into the chat as
     // --resume and used as part of the chat view identity so a new
@@ -212,6 +214,8 @@ struct ProjectDetailView: View {
             case .chat:
                 ChatPaneView(project: project.name, model: model, resume: resumeID)
                     .id("\(project.name)|\(resumeID ?? "")")
+            case .log:
+                LogPaneView(project: project.name, model: model)
             case .history:
                 HistoryPaneView(project: project.name, model: model) { sessionID in
                     resumeID = sessionID
@@ -359,6 +363,74 @@ struct ChatPaneView: View {
                 .opacity(historical ? 0.6 : 1)
             if !isUser { Spacer(minLength: 40) }
         }
+    }
+}
+
+struct LogPaneView: View {
+    let project: String
+    @ObservedObject var model: PolarisModel
+
+    @StateObject private var log = PolarisLog()
+    @State private var follow = false
+    @State private var lineCount = 200
+    private let lineChoices = [50, 200, 500, 2000]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Picker("Lines", selection: $lineCount) {
+                    ForEach(lineChoices, id: \.self) { Text("\($0)").tag($0) }
+                }
+                .frame(width: 130)
+                Toggle("Follow", isOn: $follow)
+                Button("Refresh") { reload() }
+                Spacer()
+                if log.running && follow {
+                    HStack(spacing: 5) {
+                        Circle().fill(.green).frame(width: 8, height: 8)
+                        Text("live").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(8)
+            if let e = log.lastError {
+                Text(e).font(.caption).foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+            }
+            Divider()
+            if log.lines.isEmpty && !log.running {
+                ContentUnavailableCompat(
+                    title: "No log",
+                    systemImage: "doc.text.magnifyingglass",
+                    description: "No log file found for \(project), or it's empty.")
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(log.lines.enumerated()), id: \.offset) { _, ln in
+                                Text(ln.isEmpty ? " " : ln)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            Color.clear.frame(height: 1).id("logEnd")
+                        }
+                        .padding(8)
+                    }
+                    .onChange(of: log.lines.count) { _ in
+                        proxy.scrollTo("logEnd", anchor: .bottom)
+                    }
+                }
+            }
+        }
+        .task(id: "\(project)|\(lineCount)|\(follow)") { reload() }
+        .onDisappear { log.stop() }
+    }
+
+    private func reload() {
+        log.start(polarisPath: model.polarisPath, project: project,
+                  lineCount: lineCount, follow: follow)
     }
 }
 
