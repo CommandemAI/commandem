@@ -227,7 +227,8 @@ struct ProjectDetailView: View {
     @ObservedObject var model: PolarisModel
 
     enum Tab: String, CaseIterable {
-        case chat = "Chat", log = "Log", history = "History", actions = "Actions"
+        case chat = "Chat", log = "Log", history = "History",
+             config = "Config", actions = "Actions"
     }
     @State private var tab: Tab = .chat
     // Set by History "Resume in Chat"; threaded into the chat as
@@ -271,6 +272,8 @@ struct ProjectDetailView: View {
                     .id("\(project.name)|\(resumeID ?? "")")
             case .log:
                 LogPaneView(project: project.name, model: model)
+            case .config:
+                ConfigPaneView(project: project.name, model: model)
             case .history:
                 HistoryPaneView(project: project.name, model: model) { sessionID in
                     resumeID = sessionID
@@ -517,6 +520,88 @@ struct LogPaneView: View {
     private func reload() {
         log.start(polarisPath: model.polarisPath, project: project,
                   lineCount: lineCount, follow: follow)
+    }
+}
+
+struct ConfigPaneView: View {
+    let project: String
+    @ObservedObject var model: PolarisModel
+
+    @State private var entries: [PolarisConfig.Entry] = []
+    @State private var selected: PolarisConfig.Entry?
+    @State private var contents = ""
+    @State private var loadingList = true
+    @State private var loadingFile = false
+
+    var body: some View {
+        HSplitView {
+            VStack(alignment: .leading) {
+                if loadingList { ProgressView().padding() }
+                List(entries, selection: $selected) { e in
+                    HStack {
+                        Image(systemName: e.exists
+                              ? "doc.text" : "doc.text.below.ecg")
+                            .foregroundStyle(e.exists ? .primary : .secondary)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(e.name)
+                            Text(e.exists ? "\(e.size) bytes" : "absent")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .tag(e)
+                }
+            }
+            .frame(minWidth: 200)
+
+            VStack(alignment: .leading) {
+                if let s = selected {
+                    HStack {
+                        Text(s.path).font(.caption.monospaced())
+                            .foregroundStyle(.secondary).textSelection(.enabled)
+                        Spacer()
+                    }
+                    .padding(8)
+                    Divider()
+                    if loadingFile {
+                        ProgressView().padding(); Spacer()
+                    } else if !s.exists {
+                        ContentUnavailableCompat(
+                            title: "Not present",
+                            systemImage: "doc.badge.ellipsis",
+                            description: "\(s.name) doesn't exist in this project.")
+                    } else {
+                        ScrollView {
+                            Text(contents.isEmpty ? "(empty)" : contents)
+                                .font(.system(.callout, design: .monospaced))
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(10)
+                        }
+                    }
+                } else {
+                    ContentUnavailableCompat(
+                        title: "Claude config",
+                        systemImage: "gearshape",
+                        description: "CLAUDE.md, .claude/settings*, .mcp.json, polaris.toml — read-only.")
+                }
+            }
+        }
+        .task(id: project) {
+            loadingList = true
+            entries = await PolarisConfig.list(
+                polarisPath: model.polarisPath, project: project)
+            loadingList = false
+        }
+        .onChange(of: selected) { sel in
+            guard let sel, sel.exists else { contents = ""; return }
+            loadingFile = true
+            Task {
+                let c = await PolarisConfig.show(
+                    polarisPath: model.polarisPath, project: project, name: sel.name)
+                contents = c
+                loadingFile = false
+            }
+        }
     }
 }
 
