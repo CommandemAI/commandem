@@ -82,6 +82,15 @@ These probably want a small design discussion before code.
 
 13. **TUI (`polaris ui` or interactive `polaris`).** Likely `charmbracelet/bubbletea`. Only worth doing if the menubar shell isn't enough for some workflows (SSH/remote contexts, dense single-window view, etc.). Lower priority once item 10 lands.
 
+14. **Remote support.** Observe + dispatch polaris from a machine that isn't the host (laptop away from desk, phone, remote dev box). The menubar is Mac-local and useless when away from the host; this is the gap.
+
+    Approaches, cheapest to most ambitious:
+    - **14a. SSH workflow (zero code).** SSH into the host, run `polaris status` / `polaris ui` / `polaris open`. Works *today* for read + dispatch since polaris runs on the host. The only deliverable is documenting it + ensuring the TUI (phase 13) is SSH-friendly (no mouse, degrades without truecolor). This is the local-first-correct default — no network surface, no new auth.
+    - **14b. Networked `polaris stream`.** A `--listen` mode that serves the NDJSON stream over a Unix domain socket (then SSH-tunnelled) or a localhost TCP port. Lets a remote consumer (future web view, phone shortcut) subscribe without an SSH interactive session. Security: bind localhost-only by default; remote access is the user's SSH tunnel, not polaris opening a port to the network.
+    - **14c. polaris control server.** HTTP/gRPC endpoint exposing status + dispatch verbs. Most capable, biggest surface, most security burden (auth, TLS). Only if 14a/b prove insufficient. Strong anti-goal pull here — keep it behind a localhost bind + explicit opt-in; polaris must never become an internet-exposed daemon by default.
+
+    Local-first constraint (carried from the scope memory): the default posture is "no listening socket." Remote access is achieved by the user tunnelling (SSH), not by polaris exposing itself. 14a is almost certainly enough; 14b/c only if a concrete non-SSH consumer appears.
+
 ## Decisions pending
 
 Items blocked on a user call before they can move forward.
