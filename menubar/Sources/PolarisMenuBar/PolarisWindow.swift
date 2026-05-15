@@ -219,7 +219,8 @@ struct ProjectDetailView: View {
                 }
             case .actions:
                 ActionsPaneView(project: project.name,
-                                workingDir: project.workingDir, model: model)
+                                workingDir: project.workingDir,
+                                agent: project.agent, model: model)
             }
         }
     }
@@ -458,11 +459,19 @@ struct HistoryPaneView: View {
 struct ActionsPaneView: View {
     let project: String
     let workingDir: String
+    let agent: AgentStatus?
     @ObservedObject var model: PolarisModel
     // Bumped after setup/register so the manifest check re-evaluates.
     @State private var refresh = 0
     @State private var confirmingRemove = false
+    @State private var agentTask = ""
+    @State private var agentMode = "plan"
+    @State private var agentBusy = false
+    @State private var agentOutput = ""
+    @State private var canApproveInline = false
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
+
+    private let agentModes = ["plan", "acceptEdits", "dontAsk", "bypassPermissions"]
 
     private var isHidden: Bool {
         HiddenProjects.parse(hiddenRaw).contains(project)
@@ -480,6 +489,7 @@ struct ActionsPaneView: View {
     }
 
     var body: some View {
+        ScrollView {
         VStack(alignment: .leading, spacing: 12) {
             Text("Dispatch").font(.headline)
             HStack {
@@ -504,6 +514,73 @@ struct ActionsPaneView: View {
                                            project: project, duration: "24h")
                 }
             }
+            Divider()
+            Text("Process control").font(.headline)
+            HStack {
+                Button("Run") {
+                    PolarisDispatch.runJob(polarisPath: model.polarisPath, project: project)
+                }
+                Button("Stop") {
+                    PolarisDispatch.stopJob(polarisPath: model.polarisPath, project: project)
+                }
+            }
+            Text("Start the project's run_command (detached) / stop it by process_pattern. Errors if the manifest declares neither.")
+                .font(.caption2).foregroundStyle(.secondary)
+
+            Divider()
+            Text("Agent").font(.headline)
+            if let a = agent, let phase = a.phase {
+                if phase == "planned", let t = a.task, !t.isEmpty {
+                    Label("Planned: \(t)", systemImage: "checklist")
+                        .font(.callout)
+                    Button("Approve & Execute") { Task { await runApprove() } }
+                        .disabled(agentBusy)
+                    Text("A dry-run plan is waiting. Approve runs it with write permission.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                } else if phase == "running" {
+                    Label("Agent running…", systemImage: "hourglass")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if let t = a.task, !t.isEmpty {
+                    Label("Last: \(t) (\(phase))", systemImage: "clock.arrow.circlepath")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            HStack {
+                TextField("Ask the agent to…", text: $agentTask)
+                    .textFieldStyle(.roundedBorder)
+                Picker("", selection: $agentMode) {
+                    ForEach(agentModes, id: \.self) { Text($0).tag($0) }
+                }
+                .labelsHidden().frame(width: 150)
+            }
+            HStack(spacing: 8) {
+                Button(agentMode == "plan" ? "Plan (dry-run)" : "Run agent (\(agentMode))") {
+                    Task { await runAsk() }
+                }
+                .disabled(agentBusy ||
+                          agentTask.trimmingCharacters(in: .whitespaces).isEmpty)
+                if canApproveInline && !agentBusy {
+                    Button("Approve & Execute") { Task { await runApprove() } }
+                }
+                if agentBusy {
+                    ProgressView().controlSize(.small)
+                    Text("working… (consumes Claude quota)")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if !agentOutput.isEmpty {
+                ScrollView {
+                    Text(agentOutput)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                }
+                .frame(maxHeight: 220)
+                .background(Color.secondary.opacity(0.08),
+                            in: RoundedRectangle(cornerRadius: 6))
+            }
+
             Divider()
             Text("polaris.toml").font(.headline)
             if hasManifest {
@@ -541,10 +618,10 @@ struct ActionsPaneView: View {
             }
             Text("Hide is a view-only preference. Remove un-tracks the project (deletes its registry entry); the in-repo polaris.toml is kept, so you can re-add it later.")
                 .font(.caption2).foregroundStyle(.secondary)
-            Spacer()
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
+        }
         .alert("Remove \(project) from polaris?", isPresented: $confirmingRemove) {
             Button("Cancel", role: .cancel) {}
             Button("Remove", role: .destructive) {
@@ -553,6 +630,34 @@ struct ActionsPaneView: View {
         } message: {
             Text("Deletes its registry entry. The in-repo polaris.toml is untouched; re-add it from the project directory later. Won't stop any running job.")
         }
+    }
+
+    // runAsk drives `polaris ask --mode <m> <project> <task>` and shows
+    // its output (the plan in plan mode). Long-running (claude); the
+    // single-flight lock means a busy error is surfaced verbatim. After
+    // a successful plan, the inline Approve becomes available.
+    @MainActor private func runAsk() async {
+        agentBusy = true
+        agentOutput = ""
+        canApproveInline = false
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath,
+            ["ask", "--mode", agentMode, project,
+             agentTask.trimmingCharacters(in: .whitespacesAndNewlines)])
+        agentOutput = r.output
+        canApproveInline = r.ok && agentMode == "plan"
+        agentBusy = false
+    }
+
+    // runApprove executes the stored plan (write permission). Used by
+    // both the inline post-plan button and the snapshot-driven banner
+    // when a plan was made elsewhere (CLI / another session).
+    @MainActor private func runApprove() async {
+        agentBusy = true
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath,
+            ["approve", project])
+        agentOutput = r.output
+        canApproveInline = false
+        agentBusy = false
     }
 }
 

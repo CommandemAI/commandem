@@ -72,6 +72,18 @@ enum PolarisDispatch {
         run(polarisPath, ["remove", project])
     }
 
+    // runJob / stopJob are phase-15a process control: start the
+    // project's run_command (detached) / SIGTERM its process_pattern.
+    // Explicit verbs, fire-and-forget; the stream reflects the state
+    // change (running pid -> idle and back).
+    static func runJob(polarisPath: String?, project: String) {
+        run(polarisPath, ["run", project])
+    }
+
+    static func stopJob(polarisPath: String?, project: String) {
+        run(polarisPath, ["stop", project])
+    }
+
     private static func run(_ path: String?, _ args: [String]) {
         guard let path else {
             NSLog("polaris menubar: dispatch \(args.joined(separator: " ")) skipped — polaris path not resolved yet")
