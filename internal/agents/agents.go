@@ -199,16 +199,43 @@ func Execute(ctx context.Context, workingDir, task string) (string, error) {
 // runClaude drives the `claude` CLI headlessly. Session persistence is
 // intentionally left on (no --no-session-persistence) so the agent's
 // work shows up in `polaris sessions`.
+// RiskyToolDenylist is applied via --disallowedTools to EVERY spawned
+// agent, in every mode (including bypassPermissions). The principle:
+// an unattended agent may do anything locally reversible — edit, add,
+// rm a file, commit — because that all resolves to a reviewable diff
+// you can revert. It may NOT do anything that escapes a reviewable
+// local diff: push outward, rewrite/destroy history, or repoint
+// remotes/tags. You review the agent's commits and push yourself.
+// This is the safety floor that makes `--mode bypassPermissions`
+// tolerable; it is not user-overridable by design.
+var RiskyToolDenylist = []string{
+	"Bash(git push:*)",
+	"Bash(git reset:*)",
+	"Bash(git rebase:*)",
+	"Bash(git filter-repo:*)",
+	"Bash(git filter-branch:*)",
+	"Bash(git remote:*)",
+	"Bash(git tag:*)",
+}
+
+// claudeArgs builds the argv for a headless agent run. Pure + exported-
+// to-package so it's unit-testable without invoking claude. Order:
+// flags before the positional task (the prompt is the final arg).
+func claudeArgs(task, mode string) []string {
+	return []string{
+		"-p",
+		"--permission-mode", mode,
+		"--max-budget-usd", MaxBudgetUSD,
+		"--disallowedTools", strings.Join(RiskyToolDenylist, " "),
+		task,
+	}
+}
+
 func runClaude(ctx context.Context, workingDir, task, mode string) (string, error) {
 	if _, err := exec.LookPath("claude"); err != nil {
 		return "", errors.New("`claude` is not on PATH")
 	}
-	args := []string{
-		"-p",
-		"--permission-mode", mode,
-		"--max-budget-usd", MaxBudgetUSD,
-		task,
-	}
+	args := claudeArgs(task, mode)
 	cmd := exec.CommandContext(ctx, "claude", args...)
 	cmd.Dir = workingDir
 	out, err := cmd.Output()
