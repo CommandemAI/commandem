@@ -134,7 +134,7 @@ struct MenuContent: View {
 
         Divider()
 
-        Button("Quit polaris menubar") {
+        Button("Quit") {
             NSApplication.shared.terminate(nil)
         }
         .keyboardShortcut("q")
