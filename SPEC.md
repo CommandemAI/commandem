@@ -1,4 +1,4 @@
-# polaris project contract (SPEC)
+# Polaris project contract (SPEC)
 
 The authoritative format every project follows to be coordinated by
 polaris. If something here disagrees with code, the code is the bug.

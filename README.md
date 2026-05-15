@@ -1,4 +1,4 @@
-# polaris
+# Polaris
 
 Personal command center for coordinating coding work across multiple projects.
 
