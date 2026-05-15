@@ -69,14 +69,14 @@ These probably want a small design discussion before code.
 
 11. **Absorb beacon into polaris.** Beacon's actual job description (periodic project checks, long-running job monitoring, attention alerts) fits inside polaris's "command center for coding work." The current separation is historical (beacon shipped first), not architectural.
 
-   Sub-tasks:
-   - ~~**11a.** Polaris-owned project registry.~~ — **SHIPPED.** `internal/registry/` reads TOMLs from `~/Library/Application Support/polaris/projects/`; `polaris projects` lists; `polaris migrate` copies beacon's TOMLs into polaris's registry as a one-shot import. Schema mirrors beacon's 1:1.
-   - **11b.** Port beacon's check runner — periodic `check_command` execution + result aggregation — into polaris (Go). Today beacon still runs the checks and polaris reads the results via `beacon status --json`. Phase 11b lets polaris run checks itself, eliminating the beacon dependency for the periodic-mode story.
-   - **11c.** Port beacon's `history.jsonl` (alert history) into polaris. Once polaris is computing periodic results itself (11b), it needs the same append-only history beacon maintained.
-   - **11d.** Port beacon's long-running-job tracking (process_pattern, log_glob, completion_marker, progress_regex). Currently polaris reads `last_completion` / `running_pid` from beacon's status output; 11d lets polaris compute it directly from filesystem state.
-   - **11e.** Retire beacon's menubar in favor of polaris's. The Swift menubar already does the rendering; once 11b-d land, beacon's rumps menubar becomes redundant and beacon can be archived or shrunk to a deprecated shim.
+   Sub-tasks (all **SHIPPED** as of v0.4.0):
+   - ~~**11a.** Polaris-owned project registry.~~ `internal/registry/` reads TOMLs from `~/Library/Application Support/polaris/projects/`; `polaris projects` lists; `polaris migrate` copies beacon's TOMLs into polaris's registry. Schema mirrors beacon's 1:1.
+   - ~~**11b.** Check runner.~~ `internal/checks/` runs check_commands on each project's `check_interval_minutes`. `polaris daemon` is the foreground loop (launchd-managed in prod). `polaris check <pattern>` runs on demand. Results persist to `check_state.json` via atomic writes with saveMu serialization.
+   - ~~**11c.** History.~~ `internal/checks/history.go` appends transitions (check_failed, check_recovered, first_check) to `history.jsonl`. `polaris history --n N` tails the recent ones.
+   - ~~**11d.** Long-running tracking.~~ `internal/longrun/` ports beacon's process_pattern/log_glob/completion_marker/progress_regex logic to Go. Wired into the polaris source so the same Fetch returns both periodic + long-running state.
+   - ~~**11e.** Polaris source primary.~~ `fetchSnapshot` now prefers `polaris.Fetch` over `beacon.Fetch`. Beacon source remains as a fallback only when the polaris registry is empty. Operationally retiring beacon (stopping its launchd daemon, pointing launchd at `polaris daemon`) is a user action, not code.
 
-   Goal: single binary, single install, no JSON subprocess seam. Until 11b-e land, the two-language constellation in [[feedback-polaris-go-beacon-python]] is transitional, not permanent.
+   **Absorption shipped.** Beacon is no longer in the polaris read path. The two-language constellation is now optional; archiving beacon is the user's call.
 
 12. **One-way Notion sync (`polaris sync notion`).** Push the current attention list into a Notion DB. Local-first stance preserved: Notion is a target, not the system of record. Requires an HTTP dep (`net/http` is fine in Go stdlib).
 
