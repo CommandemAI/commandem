@@ -93,7 +93,7 @@ func TestStoreConcurrentSaves(t *testing.T) {
 }
 
 func TestClaudeArgs(t *testing.T) {
-	args := claudeArgs("fix the failing test", "bypassPermissions")
+	args := claudeArgs("fix the failing test", "bypassPermissions", "")
 
 	// Prompt must be the final positional arg.
 	if args[len(args)-1] != "fix the failing test" {
@@ -123,6 +123,30 @@ func TestClaudeArgs(t *testing.T) {
 	for _, must := range []string{"Bash(git push:*)", "Bash(git reset:*)", "Bash(git filter-repo:*)"} {
 		if !strings.Contains(dis, must) {
 			t.Errorf("denylist missing %q (got %q)", must, dis)
+		}
+	}
+
+	// --model: threaded for a real selection, absent for ""/"default",
+	// and the prompt stays the final positional either way.
+	m := claudeArgs("do it", "plan", "opus")
+	if m[len(m)-1] != "do it" {
+		t.Errorf("task must remain last with --model, got %q", m[len(m)-1])
+	}
+	var modelVal string
+	for i, a := range m {
+		if a == "--model" && i+1 < len(m) {
+			modelVal = m[i+1]
+		}
+	}
+	if modelVal != "opus" {
+		t.Errorf("--model not threaded, got %q", modelVal)
+	}
+	for _, none := range []string{"", "default"} {
+		a := claudeArgs("t", "plan", none)
+		for _, x := range a {
+			if x == "--model" {
+				t.Errorf("--model must be absent for %q", none)
+			}
 		}
 	}
 }
