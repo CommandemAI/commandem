@@ -1,15 +1,40 @@
-# Stamped build: `make install` injects `git describe` so the binary
-# self-reports an honest version without a hand-maintained constant.
-# Plain `go install ./cmd/polaris` still works — it falls back to Go
+# Stamped build: injects `git describe` so the binary self-reports an
+# honest version without a hand-maintained constant. Plain
+# `go install ./cmd/polaris` still works — it falls back to Go
 # build-info (module version when installed by tag, else dev+commit).
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-X main.version=$(VERSION)"
 
-.PHONY: build install test vet
+# Install destination: GOBIN if set, else GOPATH/bin (where a plain
+# `go install` would land it), so `make install` stays a drop-in.
+GOBINDIR := $(shell go env GOBIN)
+ifeq ($(GOBINDIR),)
+GOBINDIR := $(shell go env GOPATH)/bin
+endif
+
+.PHONY: build install universal test vet
+
+# Fast native single-arch build for local iteration.
 build:
-	go build $(LDFLAGS) -o ./polaris ./cmd/polaris
-install:
-	go install $(LDFLAGS) ./cmd/polaris
+	CGO_ENABLED=0 go build $(LDFLAGS) -o ./polaris ./cmd/polaris
+
+# `make install` builds a UNIVERSAL (arm64 + x86_64) binary. A stock
+# `go install` follows the Go *toolchain's* arch — if Go itself is the
+# Intel build (common: a Homebrew/installer Go under Rosetta on Apple
+# Silicon), it emits an Intel-only `polaris`. macOS then runs that
+# under Rosetta and shows the "Intel app, support ending" deprecation
+# warning. A universal binary runs natively on Apple Silicon (no
+# Rosetta, no warning) and still runs on Intel Macs. polaris is pure
+# Go stdlib (CGO off), so cross-compiling both slices is clean.
+install: universal
+universal:
+	@mkdir -p "$(GOBINDIR)"
+	CGO_ENABLED=0 GOARCH=arm64 go build $(LDFLAGS) -o /tmp/polaris-arm64 ./cmd/polaris
+	CGO_ENABLED=0 GOARCH=amd64 go build $(LDFLAGS) -o /tmp/polaris-amd64 ./cmd/polaris
+	lipo -create -output "$(GOBINDIR)/polaris" /tmp/polaris-arm64 /tmp/polaris-amd64
+	@rm -f /tmp/polaris-arm64 /tmp/polaris-amd64
+	@file "$(GOBINDIR)/polaris"
+
 test:
 	go test ./...
 vet:
