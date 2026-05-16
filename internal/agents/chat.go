@@ -22,6 +22,7 @@ import (
 	"io"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Scarcrux/polaris/internal/sources/claude"
@@ -296,6 +297,13 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// replay) so the client has a deterministic "initial load done".
 	emit(ChatEvent{Event: "ready", Ts: time.Now().UTC().Format(time.RFC3339)})
 
+	// Tracks whether the user ever sent a turn. A fresh (non-resumed)
+	// session that received none is an abandoned spawn — claude still
+	// wrote a <id>.jsonl with only its system/init line, which would
+	// otherwise pollute the resume picker forever. Cross-goroutine
+	// (set in the stdin pump, read after Wait) so it's atomic.
+	var sentUserTurn atomic.Bool
+
 	// stdin pump: polaris user-turn lines -> claude stream-json. A
 	// closed `in` (window quit) ends the session by closing claude's
 	// stdin, which makes claude exit cleanly.
@@ -320,19 +328,38 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			if _, err := stdin.Write(append(msg, '\n')); err != nil {
 				return
 			}
+			sentUserTurn.Store(true)
 		}
 	}()
 
-	// stdout pump: claude stream-json -> polaris ChatEvents.
+	// stdout pump: claude stream-json -> polaris ChatEvents. The
+	// session id from the system/init line is captured so an empty,
+	// never-used session can be pruned on exit.
+	var liveSessionID string
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 	for sc.Scan() {
 		for _, e := range mapClaudeEvent(sc.Bytes(), time.Now()) {
+			if e.Event == "session" && e.Session != "" {
+				liveSessionID = e.Session
+			}
 			emit(e)
 		}
 	}
 
 	werr := cmd.Wait()
+
+	// Prune the transcript claude just created if this was a fresh
+	// session that never received a user turn. Done after Wait so the
+	// process is fully reaped and its session file (a separate FD from
+	// stdout) is flushed and closed — no writer race. PruneIfEmpty
+	// re-parses the file and only unlinks one with zero user/assistant
+	// turns, so a resumed session or any real conversation is never at
+	// risk even if the bookkeeping above were wrong. Runs regardless of
+	// exit reason: a never-used session has nothing of value to keep.
+	if opts.ResumeID == "" && liveSessionID != "" && !sentUserTurn.Load() {
+		claude.PruneIfEmpty(opts.WorkingDir, liveSessionID)
+	}
 	if werr != nil && ctx.Err() == nil {
 		detail := strings.TrimSpace(stderr.String())
 		if detail == "" {

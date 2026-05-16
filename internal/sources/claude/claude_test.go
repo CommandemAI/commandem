@@ -80,6 +80,61 @@ func TestEncodePath(t *testing.T) {
 	}
 }
 
+// TestSessionsFiltersEmptyAndPrune covers the abandoned-proxy-spawn
+// fix: Sessions() must hide a transcript with zero user/assistant
+// turns (it shows as "0001-01-01T00:00:00 · 0 msgs" in the picker),
+// and PruneIfEmpty must delete only such a transcript — never one
+// with real content.
+func TestSessionsFiltersEmptyAndPrune(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	const workingDir = "/fake/proj"
+	dir := filepath.Join(home, ".claude", "projects", EncodePath(workingDir))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	real := `{"type":"user","message":{"role":"user","content":"hi"},"timestamp":"2026-05-16T10:00:00Z"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"yo"}]},"timestamp":"2026-05-16T10:00:01Z"}`
+	// An abandoned spawn: only claude's system/init line, no turns.
+	empty := `{"type":"system","subtype":"init","session_id":"empty"}`
+	for name, body := range map[string]string{"real": real, "empty": empty} {
+		if err := os.WriteFile(filepath.Join(dir, name+".jsonl"),
+			[]byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := Sessions(workingDir)
+	if err != nil {
+		t.Fatalf("Sessions: %v", err)
+	}
+	if len(got) != 1 || got[0].ID != "real" {
+		t.Fatalf("Sessions = %+v, want exactly the 'real' session", got)
+	}
+
+	if _, ok := SessionPath(workingDir, "missing"); ok {
+		t.Error("SessionPath(missing) = ok, want not ok")
+	}
+	if p, ok := SessionPath(workingDir, "empty"); !ok ||
+		filepath.Base(p) != "empty.jsonl" {
+		t.Errorf("SessionPath(empty) = %q,%v", p, ok)
+	}
+
+	if !PruneIfEmpty(workingDir, "empty") {
+		t.Error("PruneIfEmpty(empty) = false, want it removed")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "empty.jsonl")); !os.IsNotExist(err) {
+		t.Error("empty.jsonl still present after prune")
+	}
+	// Safety net: a real conversation is never unlinked, even if asked.
+	if PruneIfEmpty(workingDir, "real") {
+		t.Error("PruneIfEmpty(real) = true, real history must survive")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "real.jsonl")); err != nil {
+		t.Errorf("real.jsonl missing after prune: %v", err)
+	}
+}
+
 func TestFlatten(t *testing.T) {
 	tests := []struct {
 		name string
