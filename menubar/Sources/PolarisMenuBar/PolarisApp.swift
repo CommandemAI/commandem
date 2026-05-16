@@ -77,106 +77,131 @@ struct MenuContent: View {
     @AppStorage(ChatEffortPrefs.defaultKey) private var defaultEffort = "default"
 
     var body: some View {
-        if !model.streamConnected {
-            Text("polaris stream: not connected")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-            if let err = model.lastError {
-                Text(err)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-            Divider()
+        // Status header — Docker's "● Docker Desktop is running": a
+        // non-interactive row with a colored dot. A Circle() shape
+        // (not an SF symbol) so the green/orange fill survives NSMenu's
+        // template tinting.
+        Label {
+            Text(model.streamConnected
+                ? "Polaris is running"
+                : "Polaris is reconnecting…")
+        } icon: {
+            Circle()
+                .fill(model.streamConnected ? Color.green : Color.orange)
+                .frame(width: 8, height: 8)
         }
-
-        if model.attentionProjects.isEmpty {
-            Text("Needs attention: (none)")
+        if !model.streamConnected, let err = model.lastError {
+            Text(err)
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
-        } else {
-            Text("Needs attention (\(model.attentionProjects.count))")
-                .font(.system(size: 11, weight: .semibold))
-            ForEach(model.attentionProjects) { p in
-                projectRow(p)
-            }
         }
 
         Divider()
 
-        if model.activeProjects.isEmpty {
-            Text("Active: (none)")
-                .font(.system(size: 11))
+        // The dashboard content: what needs attention / is active.
+        // Native Sections give Docker's grouped-with-caption look
+        // without hand-rolled header Text.
+        if model.attentionProjects.isEmpty && model.activeProjects.isEmpty {
+            Label("All projects quiet", systemImage: "checkmark.circle")
                 .foregroundStyle(.secondary)
-        } else {
-            Text("Active (\(model.activeProjects.count))")
-                .font(.system(size: 11, weight: .semibold))
-            ForEach(model.activeProjects) { p in
-                projectRow(p)
-            }
         }
-
-        if !model.quietProjects.isEmpty {
-            Divider()
-            Menu("Quiet (\(model.quietProjects.count))") {
-                ForEach(model.quietProjects) { p in
-                    projectRow(p)
+        if !model.attentionProjects.isEmpty {
+            Section("Needs attention") {
+                ForEach(model.attentionProjects) { p in
+                    projectRow(p, icon: "exclamationmark.triangle.fill",
+                               tint: .orange)
                 }
             }
         }
+        if !model.activeProjects.isEmpty {
+            Section("Active") {
+                ForEach(model.activeProjects) { p in
+                    projectRow(p, icon: "bolt.fill", tint: .blue)
+                }
+            }
+        }
+        if !model.quietProjects.isEmpty {
+            Menu {
+                ForEach(model.quietProjects) { p in
+                    projectRow(p, icon: "circle", tint: .secondary)
+                }
+            } label: {
+                Label("Quiet (\(model.quietProjects.count))",
+                      systemImage: "moon.zzz")
+            }
+        }
 
         Divider()
 
-        Button("Open Polaris Window…") {
+        // Primary nav + identity — Docker's "Go to the Dashboard" /
+        // "scarcrux ›" pairing.
+        Button {
             openWindow(id: PolarisApp.windowID)
             NSApp.activate(ignoringOtherApps: true)
+        } label: {
+            Label("Open Polaris Window", systemImage: "macwindow")
         }
         .keyboardShortcut("o")
 
-        Toggle("Launch at Login", isOn: Binding(
-            get: { LoginItem.isEnabled },
-            set: { want in
-                do {
-                    try LoginItem.setEnabled(want)
-                    loginItemError = nil
-                } catch {
-                    loginItemError = error.localizedDescription
-                }
-            }))
-        if let e = loginItemError {
-            Text("login item: \(e)")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-        }
-
-        Picker("Default agent mode", selection: $defaultMode) {
-            ForEach(ChatModePrefs.all, id: \.self) { Text($0).tag($0) }
-        }
-        Picker("Default model", selection: $defaultModel) {
-            ForEach(ChatModelPrefs.all, id: \.self) { Text($0).tag($0) }
-        }
-        Picker("Default effort", selection: $defaultEffort) {
-            ForEach(ChatEffortPrefs.all, id: \.self) { Text($0).tag($0) }
-        }
-
-        Menu("Claude account") {
+        Menu {
             Button("Switch account…") {
                 dispatch { PolarisDispatch.accountLogin(polarisPath: $0) }
             }
             Button("Log out") {
                 dispatch { PolarisDispatch.accountLogout(polarisPath: $0) }
             }
+        } label: {
+            Label("Claude account", systemImage: "person.crop.circle")
         }
 
         Divider()
 
-        Button("Quit") {
+        // Settings rolled into one submenu — Docker's "Settings… ⌘,".
+        // The inline pickers/toggle were the bulk of the "amateurish"
+        // top-level clutter; they belong one level down.
+        Menu {
+            Toggle("Launch at Login", isOn: Binding(
+                get: { LoginItem.isEnabled },
+                set: { want in
+                    do {
+                        try LoginItem.setEnabled(want)
+                        loginItemError = nil
+                    } catch {
+                        loginItemError = error.localizedDescription
+                    }
+                }))
+            if let e = loginItemError {
+                Text("login item: \(e)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            Divider()
+            Picker("Default agent mode", selection: $defaultMode) {
+                ForEach(ChatModePrefs.all, id: \.self) { Text($0).tag($0) }
+            }
+            Picker("Default model", selection: $defaultModel) {
+                ForEach(ChatModelPrefs.all, id: \.self) { Text($0).tag($0) }
+            }
+            Picker("Default effort", selection: $defaultEffort) {
+                ForEach(ChatEffortPrefs.all, id: \.self) { Text($0).tag($0) }
+            }
+        } label: {
+            Label("Settings", systemImage: "gearshape")
+        }
+
+        Divider()
+
+        Button {
             NSApplication.shared.terminate(nil)
+        } label: {
+            Label("Quit Polaris", systemImage: "power")
         }
         .keyboardShortcut("q")
     }
 
     @ViewBuilder
-    private func projectRow(_ p: PolarisProject) -> some View {
+    private func projectRow(_ p: PolarisProject, icon: String,
+                            tint: Color) -> some View {
         Menu {
             Button("Open in claude") { dispatch { PolarisDispatch.open(polarisPath: $0, project: p.name) } }
             Button("Open in VS Code") { dispatch { PolarisDispatch.openCode(polarisPath: $0, project: p.name) } }
@@ -186,6 +211,8 @@ struct MenuContent: View {
             Button("Snooze 24h") { dispatch { PolarisDispatch.snooze(polarisPath: $0, project: p.name, duration: "24h") } }
         } label: {
             HStack {
+                Image(systemName: icon)
+                    .foregroundStyle(tint)
                 Text(p.name)
                     .font(.system(size: 12, weight: .medium))
                 Spacer()
