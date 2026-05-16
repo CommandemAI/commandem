@@ -289,6 +289,12 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			emit(e)
 		}
 	}
+	// Boundary between the (possibly bulk) replayed transcript and
+	// live events: lets the renderer apply history as ONE batch and
+	// scroll to the bottom exactly once, instead of chasing every
+	// streamed historical message. Always emitted (even with no
+	// replay) so the client has a deterministic "initial load done".
+	emit(ChatEvent{Event: "ready", Ts: time.Now().UTC().Format(time.RFC3339)})
 
 	// stdin pump: polaris user-turn lines -> claude stream-json. A
 	// closed `in` (window quit) ends the session by closing claude's

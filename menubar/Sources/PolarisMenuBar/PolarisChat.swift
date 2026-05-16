@@ -31,6 +31,10 @@ final class PolarisChat: ObservableObject {
     private var process: Process?
     private var stdin: FileHandle?
     private var readTask: Task<Void, Never>?
+    // Replayed transcript is buffered and applied as ONE batch on
+    // "ready" (or first live content), so the view scrolls to the
+    // bottom once instead of chasing every streamed historical line.
+    private var historyBuffer: [ChatMessage] = []
 
     // Identity of the conversation this object is driving. The Chat
     // view (recreated on every tab switch) compares this to decide
@@ -158,20 +162,27 @@ final class PolarisChat: ObservableObject {
             lastError = nil
         case "session":
             if let s = ev.sessionID, !s.isEmpty { sessionID = s }
+        case "ready":
+            flushHistory()  // one batch, one scroll
         case "delta":
+            flushHistory()
             if let t = ev.text { streaming += t }
         case "message":
             let role = ev.role ?? "assistant"
             let text = ev.text ?? ""
             let historical = ev.historical ?? false
-            if !text.isEmpty {
-                messages.append(ChatMessage(role: role, text: text,
-                                            historical: historical))
+            guard !text.isEmpty else { break }
+            if historical {
+                // Buffer — don't mutate @Published per line.
+                historyBuffer.append(
+                    ChatMessage(role: role, text: text, historical: true))
+            } else {
+                flushHistory()
+                messages.append(ChatMessage(role: role, text: text))
+                if role == "assistant" { streaming = "" }
             }
-            // A live assistant message supersedes the streaming buffer;
-            // replayed history must not (there's no live turn yet).
-            if role == "assistant" && !historical { streaming = "" }
         case "tool":
+            flushHistory()
             if let tool = ev.tool, !tool.isEmpty {
                 messages.append(ChatMessage(role: "system", text: "running \(tool)…"))
             }
@@ -185,6 +196,15 @@ final class PolarisChat: ObservableObject {
         default:
             break
         }
+    }
+
+    // flushHistory applies the buffered replayed transcript in a
+    // single @Published mutation — one body update, one scroll to
+    // bottom — instead of an append (and scroll) per historical line.
+    private func flushHistory() {
+        guard !historyBuffer.isEmpty else { return }
+        messages.append(contentsOf: historyBuffer)
+        historyBuffer.removeAll()
     }
 }
 
