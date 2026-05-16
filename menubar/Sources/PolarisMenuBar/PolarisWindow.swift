@@ -1583,6 +1583,7 @@ struct UsageView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var report: PolarisUsage.Report?
     @State private var loading = true
+    @State private var seg = 0  // 0 = local (polaris), 1 = claude.ai live
 
     private func g(_ n: Int) -> String {
         let f = NumberFormatter(); f.numberStyle = .decimal
@@ -1593,12 +1594,19 @@ struct UsageView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Claude usage").font(.title2).bold()
+                Picker("", selection: $seg) {
+                    Text("Local (polaris)").tag(0)
+                    Text("claude.ai (live)").tag(1)
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 280)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
             .padding()
             Divider()
-            if loading {
+            if seg == 1 {
+                ClaudeUsagePane()
+            } else if loading {
                 ProgressView().frame(maxWidth: .infinity).padding(40)
             } else if let r = report {
                 ScrollView {
@@ -1638,7 +1646,7 @@ struct UsageView: View {
                     description: "Couldn't read usage.")
             }
         }
-        .frame(width: 560, height: 560)
+        .frame(width: 780, height: 700)
         .task {
             report = await PolarisUsage.fetch(polarisPath: model.polarisPath)
             loading = false
