@@ -31,6 +31,7 @@ struct PolarisWindowView: View {
     @State private var showPalette = false
     @State private var filter: SidebarFilter = .all
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
+    @AppStorage("polaris.lastProject") private var lastProject = ""
 
     enum SidebarFilter: String, CaseIterable {
         case all = "All", attention = "Attention", active = "Active"
@@ -148,8 +149,9 @@ struct PolarisWindowView: View {
                 Button("Cancel", role: .cancel) { removeTarget = nil }
                 Button("Remove", role: .destructive) {
                     if let t = removeTarget {
-                        PolarisDispatch.remove(polarisPath: model.polarisPath, project: t)
-                        model.flash("Removed \(t)")
+                        model.runCaptured(["remove", t], path: model.polarisPath,
+                                          success: "Removed \(t)",
+                                          failure: "Remove failed")
                     }
                     removeTarget = nil
                 }
@@ -177,9 +179,19 @@ struct PolarisWindowView: View {
             NSApp.setActivationPolicy(.regular)
             NSApp.activate(ignoringOtherApps: true)
             if selection == nil {
-                selection = model.attentionProjects.first?.name
-                    ?? model.projects.first?.name
+                // Restore the last project if it still exists, else
+                // fall back to the attention-first default.
+                if !lastProject.isEmpty,
+                   model.projects.contains(where: { $0.name == lastProject }) {
+                    selection = lastProject
+                } else {
+                    selection = model.attentionProjects.first?.name
+                        ?? model.projects.first?.name
+                }
             }
+        }
+        .onChange(of: selection) { sel in
+            if let sel { lastProject = sel }
         }
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
         .overlay(alignment: .bottom) {
@@ -287,6 +299,8 @@ struct ProjectDetailView: View {
              actions = "Actions"
     }
     @State private var tab: Tab = .chat
+    // Last tab persists across launches/project switches.
+    @AppStorage("polaris.lastTab") private var lastTabRaw = "Chat"
     // Set by History "Resume in Chat"; threaded into the chat as
     // --resume and used as part of the chat view identity so a new
     // resume id restarts the session.
@@ -380,6 +394,10 @@ struct ProjectDetailView: View {
                                 agent: project.agent, model: model)
             }
         }
+        .onAppear {
+            if let t = Tab(rawValue: lastTabRaw) { tab = t }
+        }
+        .onChange(of: tab) { lastTabRaw = $0.rawValue }
     }
 }
 
@@ -737,6 +755,7 @@ struct StatsPaneView: View {
 
     @State private var stats: PolarisStats.Stats?
     @State private var loading = true
+    @State private var reload = 0
 
     private func grouped(_ n: Int) -> String {
         let f = NumberFormatter()
@@ -747,6 +766,10 @@ struct StatsPaneView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Spacer()
+                    Button("Refresh") { reload += 1 }
+                }
                 if loading {
                     ProgressView().padding()
                 } else if let s = stats {
@@ -795,7 +818,7 @@ struct StatsPaneView: View {
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: project) {
+        .task(id: "\(project)|\(reload)") {
             loading = true
             stats = await PolarisStats.fetch(
                 polarisPath: model.polarisPath, project: project)
@@ -823,10 +846,16 @@ struct ConfigPaneView: View {
     @State private var contents = ""
     @State private var loadingList = true
     @State private var loadingFile = false
+    @State private var reload = 0
 
     var body: some View {
         HSplitView {
             VStack(alignment: .leading) {
+                HStack {
+                    Spacer()
+                    Button("Refresh") { reload += 1 }
+                }
+                .padding(.horizontal, 6).padding(.top, 6)
                 if loadingList { ProgressView().padding() }
                 List(entries, selection: $selected) { e in
                     HStack {
@@ -877,7 +906,7 @@ struct ConfigPaneView: View {
                 }
             }
         }
-        .task(id: project) {
+        .task(id: "\(project)|\(reload)") {
             loadingList = true
             entries = await PolarisConfig.list(
                 polarisPath: model.polarisPath, project: project)
@@ -906,10 +935,16 @@ struct HistoryPaneView: View {
     @State private var turns: [PolarisSessions.Turn] = []
     @State private var loading = true
     @State private var turnsLoading = false
+    @State private var reload = 0
 
     var body: some View {
         HSplitView {
             VStack(alignment: .leading) {
+                HStack {
+                    Spacer()
+                    Button("Refresh") { reload += 1 }
+                }
+                .padding(.horizontal, 6).padding(.top, 6)
                 if loading {
                     ProgressView().padding()
                 } else if sessions.isEmpty {
@@ -970,7 +1005,7 @@ struct HistoryPaneView: View {
                 }
             }
         }
-        .task(id: project) {
+        .task(id: "\(project)|\(reload)") {
             loading = true
             sessions = await PolarisSessions.list(
                 polarisPath: model.polarisPath, project: project)
@@ -1054,12 +1089,14 @@ struct ActionsPaneView: View {
             Text("Process control").font(.headline)
             HStack {
                 Button("Run") {
-                    PolarisDispatch.runJob(polarisPath: model.polarisPath, project: project)
-                    model.flash("Started \(project)")
+                    model.runCaptured(["run", project], path: model.polarisPath,
+                                      success: "Started \(project)",
+                                      failure: "Run failed")
                 }
                 Button("Stop") {
-                    PolarisDispatch.stopJob(polarisPath: model.polarisPath, project: project)
-                    model.flash("Stopping \(project)")
+                    model.runCaptured(["stop", project], path: model.polarisPath,
+                                      success: "Stopped \(project)",
+                                      failure: "Stop failed")
                 }
             }
             Text("Start the project's run_command (detached) / stop it by process_pattern. Errors if the manifest declares neither.")
@@ -1127,8 +1164,9 @@ struct ActionsPaneView: View {
                 Text("This project carries its own polaris.toml — polaris can run its checks / longruns / agents, and the manifest travels with the code.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Re-register (polaris add)") {
-                    PolarisDispatch.register(polarisPath: model.polarisPath,
-                                             workingDir: workingDir)
+                    model.runCaptured(["add", workingDir], path: model.polarisPath,
+                                      success: "Re-registered \(project)",
+                                      failure: "Register failed")
                     refresh += 1
                 }
             } else {
@@ -1163,7 +1201,9 @@ struct ActionsPaneView: View {
         .alert("Remove \(project) from polaris?", isPresented: $confirmingRemove) {
             Button("Cancel", role: .cancel) {}
             Button("Remove", role: .destructive) {
-                PolarisDispatch.remove(polarisPath: model.polarisPath, project: project)
+                model.runCaptured(["remove", project], path: model.polarisPath,
+                                  success: "Removed \(project)",
+                                  failure: "Remove failed")
             }
         } message: {
             Text("Deletes its registry entry. The in-repo polaris.toml is untouched; re-add it from the project directory later. Won't stop any running job.")
@@ -1237,8 +1277,9 @@ struct AddProjectView: View {
                 Button("Cancel") { dismiss() }
                 if scaffolded {
                     Button("Register") {
-                        PolarisDispatch.register(polarisPath: model.polarisPath,
-                                                 workingDir: dir)
+                        model.runCaptured(["add", dir], path: model.polarisPath,
+                                          success: "Registered project",
+                                          failure: "Register failed")
                         dismiss()
                     }
                     .keyboardShortcut(.defaultAction)
