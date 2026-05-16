@@ -362,27 +362,49 @@ func Aggregate(workingDir string) (Stats, error) {
 	return AggregateFrom(dir)
 }
 
-// AggregateFrom is the path-injectable core of Aggregate (so the
+// AggregateFrom is the path-injectable all-time aggregate (so the
 // JSONL parsing + token math is unit-testable without ~/.claude). A
 // missing dir is "no sessions", not an error.
 func AggregateFrom(dir string) (Stats, error) {
-	var s Stats
+	all, _, err := AggregateWindowFrom(dir, time.Time{})
+	return all, err
+}
+
+// AggregateWithWindow returns all-time stats and, when since is
+// non-zero, stats restricted to messages timestamped at/after since
+// (the current rate-limit rolling window) — in ONE pass per
+// transcript, so the windowed figure costs no extra parse.
+func AggregateWithWindow(workingDir string, since time.Time) (all, window Stats, err error) {
+	dir, ok := sessionDir(workingDir)
+	if !ok {
+		return Stats{}, Stats{}, nil
+	}
+	return AggregateWindowFrom(dir, since)
+}
+
+// AggregateWindowFrom is the path-injectable core. since.IsZero()
+// means "all-time only" (window stays empty and the per-line time
+// parse is skipped). Lines without a parseable timestamp are NOT
+// counted toward the window — an honest undercount beats guessing.
+func AggregateWindowFrom(dir string, since time.Time) (all, window Stats, err error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return s, nil
+			return all, window, nil
 		}
-		return s, err
+		return all, window, err
 	}
+	windowed := !since.IsZero()
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
 			continue
 		}
-		s.Sessions++
-		f, err := os.Open(filepath.Join(dir, e.Name()))
-		if err != nil {
+		all.Sessions++
+		f, ferr := os.Open(filepath.Join(dir, e.Name()))
+		if ferr != nil {
 			continue
 		}
+		sessionInWindow := false
 		sc := bufio.NewScanner(f)
 		sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 		for sc.Scan() {
@@ -390,11 +412,17 @@ func AggregateFrom(dir string) (Stats, error) {
 			if json.Unmarshal(sc.Bytes(), &tl) != nil {
 				continue
 			}
-			switch tl.Type {
-			case "user":
-				s.UserMessages++
-			case "assistant":
-				s.AssistantMessages++
+			if tl.Type != "user" && tl.Type != "assistant" {
+				continue
+			}
+			inWin := false
+			if windowed && tl.Timestamp != "" {
+				if t, perr := time.Parse(time.RFC3339Nano, tl.Timestamp); perr == nil && !t.Before(since) {
+					inWin = true
+				}
+			}
+			var in, out int64
+			if tl.Type == "assistant" {
 				var m struct {
 					Usage struct {
 						Input       int64 `json:"input_tokens"`
@@ -404,14 +432,32 @@ func AggregateFrom(dir string) (Stats, error) {
 					} `json:"usage"`
 				}
 				if json.Unmarshal(tl.Message, &m) == nil {
-					s.InputTokens += m.Usage.Input + m.Usage.CacheCreate + m.Usage.CacheRead
-					s.OutputTokens += m.Usage.Output
+					in = m.Usage.Input + m.Usage.CacheCreate + m.Usage.CacheRead
+					out = m.Usage.Output
+				}
+				all.AssistantMessages++
+				all.InputTokens += in
+				all.OutputTokens += out
+			} else {
+				all.UserMessages++
+			}
+			if inWin {
+				sessionInWindow = true
+				if tl.Type == "assistant" {
+					window.AssistantMessages++
+					window.InputTokens += in
+					window.OutputTokens += out
+				} else {
+					window.UserMessages++
 				}
 			}
 		}
+		if sessionInWindow {
+			window.Sessions++
+		}
 		f.Close()
 	}
-	return s, nil
+	return all, window, nil
 }
 
 // flatten reduces a message's content (string, or array of typed

@@ -75,3 +75,92 @@ func recordRateLimitEvent(project, session string, ev ChatEvent) {
 	}
 	recordRateLimit(rateLimitLogPath(), project, session, ev)
 }
+
+// windowDurations maps a rate_limit type to its rolling-window
+// length. Unknown types yield ok=false (we won't fabricate a window).
+var windowDurations = map[string]time.Duration{
+	"five_hour": 5 * time.Hour,
+}
+
+// RateWindow is the current rolling window derived from the most
+// recent persisted rate-limit observation.
+type RateWindow struct {
+	Type     string    // e.g. "five_hour"
+	Status   string    // claude's status at last observation
+	Overage  bool      // isUsingOverage at last observation
+	ResetsAt time.Time // when the window rolls (RFC3339 from the event)
+	Start    time.Time // ResetsAt - window duration
+	Stale    bool      // ResetsAt already passed (no fresh event since)
+}
+
+// LatestWindow reads ratelimit.jsonl and returns the current window
+// from the most recent observation. ok=false when there is no
+// telemetry yet or the window duration for its type is unknown.
+// Path-injectable for tests.
+func LatestWindow() (RateWindow, bool) {
+	return latestWindowFrom(rateLimitLogPath())
+}
+
+func latestWindowFrom(path string) (RateWindow, bool) {
+	if path == "" {
+		return RateWindow{}, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return RateWindow{}, false
+	}
+	// Pick the record with the latest observation time. The log is
+	// append-only/chronological, but scanning all is cheap (one short
+	// line per infrequent event) and robust to any reordering.
+	var best rateLimitRecord
+	var bestTS time.Time
+	for _, line := range splitLines(data) {
+		var r rateLimitRecord
+		if json.Unmarshal(line, &r) != nil || r.ResetsAt == "" {
+			continue
+		}
+		ts, err := time.Parse(time.RFC3339, r.TS)
+		if err != nil {
+			continue
+		}
+		if best.ResetsAt == "" || ts.After(bestTS) {
+			best, bestTS = r, ts
+		}
+	}
+	if best.ResetsAt == "" {
+		return RateWindow{}, false
+	}
+	dur, known := windowDurations[best.RateType]
+	if !known {
+		return RateWindow{}, false
+	}
+	reset, err := time.Parse(time.RFC3339, best.ResetsAt)
+	if err != nil {
+		return RateWindow{}, false
+	}
+	return RateWindow{
+		Type:     best.RateType,
+		Status:   best.Status,
+		Overage:  best.Overage,
+		ResetsAt: reset,
+		Start:    reset.Add(-dur),
+		Stale:    time.Now().After(reset),
+	}, true
+}
+
+func splitLines(b []byte) [][]byte {
+	var out [][]byte
+	start := 0
+	for i, c := range b {
+		if c == '\n' {
+			if i > start {
+				out = append(out, b[start:i])
+			}
+			start = i + 1
+		}
+	}
+	if start < len(b) {
+		out = append(out, b[start:])
+	}
+	return out
+}
