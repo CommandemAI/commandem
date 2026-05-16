@@ -29,6 +29,7 @@ struct PolarisWindowView: View {
     @State private var removeTarget: String?
     @State private var search = ""
     @State private var showPalette = false
+    @State private var showUsage = false
     @State private var filter: SidebarFilter = .all
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
     @AppStorage("polaris.lastProject") private var lastProject = ""
@@ -175,6 +176,12 @@ struct PolarisWindowView: View {
                         Label("Sort", systemImage: "arrow.up.arrow.down")
                     }
                     .help("Sort: name or recently active")
+                    Button {
+                        showUsage = true
+                    } label: {
+                        Label("Usage", systemImage: "chart.bar")
+                    }
+                    .help("Claude usage across all projects")
                     if !hidden.isEmpty {
                         Toggle(isOn: $showHidden) {
                             Label("Show hidden (\(hidden.count))",
@@ -188,6 +195,9 @@ struct PolarisWindowView: View {
             }
             .sheet(isPresented: $showPalette) {
                 CommandPaletteView(model: model, selection: $selection)
+            }
+            .sheet(isPresented: $showUsage) {
+                UsageView(model: model)
             }
             .alert("Remove \(removeTarget ?? "") from polaris?",
                    isPresented: Binding(get: { removeTarget != nil },
@@ -456,9 +466,18 @@ struct ProjectDetailView: View {
             if let t = Tab(rawValue: lastTabRaw) { tab = t }
             if chatMode.isEmpty {
                 chatMode = ChatModePrefs.mode(for: project.name)
+                // Resume the last conversation across app restarts.
+                if let s = LastSession.get(project.name), !s.isEmpty {
+                    chatPick = .resume(s)
+                }
             }
         }
         .onChange(of: tab) { lastTabRaw = $0.rawValue }
+        .onChange(of: chat.sessionID) { sid in
+            if let sid, !sid.isEmpty {
+                LastSession.set(sid, for: project.name)
+            }
+        }
         // The chat stops only when the PROJECT changes or the window
         // closes (ProjectDetailView is recreated per project via .id),
         // never on a mere tab switch.
@@ -493,6 +512,20 @@ enum ChatModePrefs {
 // (which persists across tab switches) so the selection — and the
 // live session — survive leaving and returning to the Chat tab.
 enum SessionPick: Equatable { case fresh, resume(String) }
+
+// LastSession remembers the most recent Claude session id per
+// project (UserDefaults) so Chat resumes that conversation after an
+// app restart — the subprocess can't survive a quit, but `--resume`
+// + transcript replay makes reopening feel continuous.
+enum LastSession {
+    private static func key(_ p: String) -> String { "polaris.lastSession.\(p)" }
+    static func get(_ project: String) -> String? {
+        UserDefaults.standard.string(forKey: key(project))
+    }
+    static func set(_ id: String, for project: String) {
+        UserDefaults.standard.set(id, forKey: key(project))
+    }
+}
 
 struct ChatPaneView: View {
     let project: String
@@ -1539,6 +1572,86 @@ struct CommandPaletteView: View {
         }
         .frame(width: 520)
         .onAppear { focused = true }
+    }
+}
+
+// UsageView shows `polaris usage` — Claude usage summed across all
+// projects + a per-project breakdown. Reached from the toolbar; the
+// honest "total usage" (consumption, not subscription headroom).
+struct UsageView: View {
+    @ObservedObject var model: PolarisModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var report: PolarisUsage.Report?
+    @State private var loading = true
+
+    private func g(_ n: Int) -> String {
+        let f = NumberFormatter(); f.numberStyle = .decimal
+        return f.string(from: NSNumber(value: n)) ?? "\(n)"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Claude usage").font(.title2).bold()
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+            .padding()
+            Divider()
+            if loading {
+                ProgressView().frame(maxWidth: .infinity).padding(40)
+            } else if let r = report {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Total · \(r.projects.count) projects")
+                            .font(.headline)
+                        VStack(alignment: .leading, spacing: 5) {
+                            row("Sessions", g(r.total.sessions))
+                            row("Your messages", g(r.total.userMessages))
+                            row("Agent messages", g(r.total.assistantMessages))
+                            row("Input tokens", g(r.total.inputTokens))
+                            row("Output tokens", g(r.total.outputTokens))
+                        }
+                        Text("Consumption across all registered projects. Anthropic exposes no subscription-quota/headroom API — this is what's used, not what's left.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                        Divider()
+                        Text("By project (busiest first)").font(.headline)
+                        ForEach(r.projects) { p in
+                            if p.sessions > 0 {
+                                HStack {
+                                    Text(p.name)
+                                    Spacer()
+                                    Text("\(g(p.sessions)) sess · you \(g(p.userMessages)) / agent \(g(p.assistantMessages)) · \(g(p.outputTokens)) out")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                    .padding()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                ContentUnavailableCompat(
+                    title: "No usage data",
+                    systemImage: "chart.bar",
+                    description: "Couldn't read usage.")
+            }
+        }
+        .frame(width: 560, height: 560)
+        .task {
+            report = await PolarisUsage.fetch(polarisPath: model.polarisPath)
+            loading = false
+        }
+    }
+
+    @ViewBuilder private func row(_ label: String, _ value: String) -> some View {
+        HStack {
+            Text(label).foregroundStyle(.secondary)
+            Spacer()
+            Text(value).font(.body.monospacedDigit())
+        }
+        .frame(maxWidth: 380)
     }
 }
 
