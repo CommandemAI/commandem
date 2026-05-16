@@ -74,13 +74,19 @@ func cmdChat(args []string) int {
 	defer stop()
 
 	err := agents.Chat(ctx, agents.ChatOpts{
-		Project:             cfg.Name,
-		WorkingDir:          cfg.WorkingDir,
-		Mode:                *mode,
-		ResumeID:            *resume,
-		Model:               *model,
-		Effort:              *effort,
-		InteractiveApproval: *approve,
+		Project:    cfg.Name,
+		WorkingDir: cfg.WorkingDir,
+		Mode:       *mode,
+		ResumeID:   *resume,
+		Model:      *model,
+		Effort:     *effort,
+		// Either the flag (explicit CLI use) or the env var. The
+		// desktop client uses the ENV var deliberately: an older
+		// polaris binary errors on an unknown --flag (Go's flag pkg
+		// doesn't ignore it) but silently ignores an unknown env var,
+		// so new-app/old-binary skew degrades to prior behavior
+		// instead of breaking chat entirely.
+		InteractiveApproval: *approve || os.Getenv("POLARIS_CHAT_APPROVE") == "1",
 	}, os.Stdin, os.Stdout)
 	if err != nil && ctx.Err() == nil {
 		// The error was already emitted as an `error` ChatEvent on
