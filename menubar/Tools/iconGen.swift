@@ -79,28 +79,80 @@ func star(_ ctx: CGContext, _ c: CGPoint, _ r: CGFloat,
     }
 }
 
-// A crisp 4-point star (Polaris) — the menu-bar glyph. The full bear
-// figure is unreadable at ~16px; a single North Star is unmistakable
-// at any size and pairs with the constellation app icon (icon = the
-// whole story, menu bar = the star you steer by).
-func drawPolarisGlyph(_ ctx: CGContext, _ s: CGFloat) {
-    let c = CGPoint(x: s / 2, y: s / 2)
-    let R = s * 0.46          // spike reach
-    let w = s * 0.14          // waist half-width
+// The menu-bar glyph: a bear paw print. Deliberately NOT a 4-point
+// star (that's the Gemini / generic-AI sparkle). A paw is
+// unmistakably "bear," reads crisply at 16px, and pairs with the
+// constellation Great Bear app icon (the bear in the sky, its paw in
+// your menu bar). Template image — macOS tints it for the menu bar.
+func drawBearGlyph(_ ctx: CGContext, _ s: CGFloat) {
     ctx.setFillColor(NSColor.black.cgColor)
-    let star = CGMutablePath()
-    let pts: [(CGFloat, CGFloat)] = [(0, R), (w, w), (R, 0), (w, -w),
-                                     (0, -R), (-w, -w), (-R, 0), (-w, w)]
-    star.move(to: CGPoint(x: c.x + pts[0].0, y: c.y + pts[0].1))
-    for p in pts.dropFirst() {
-        star.addLine(to: CGPoint(x: c.x + p.0, y: c.y + p.1))
+    func oval(_ cx: CGFloat, _ cy: CGFloat, _ rx: CGFloat, _ ry: CGFloat) {
+        ctx.fillEllipse(in: CGRect(x: s * (cx - rx), y: s * (cy - ry),
+                                   width: s * rx * 2, height: s * ry * 2))
     }
-    star.closeSubpath()
-    ctx.addPath(star); ctx.fillPath()
+    // Main pad: a plump rounded shape (rounded triangle), lower-center.
+    let pad = CGMutablePath()
+    pad.move(to: CGPoint(x: s * 0.50, y: s * 0.085))
+    pad.addCurve(to: CGPoint(x: s * 0.235, y: s * 0.30),
+                 control1: CGPoint(x: s * 0.33, y: s * 0.085),
+                 control2: CGPoint(x: s * 0.215, y: s * 0.17))
+    pad.addCurve(to: CGPoint(x: s * 0.50, y: s * 0.56),
+                 control1: CGPoint(x: s * 0.255, y: s * 0.44),
+                 control2: CGPoint(x: s * 0.37, y: s * 0.56))
+    pad.addCurve(to: CGPoint(x: s * 0.765, y: s * 0.30),
+                 control1: CGPoint(x: s * 0.63, y: s * 0.56),
+                 control2: CGPoint(x: s * 0.745, y: s * 0.44))
+    pad.addCurve(to: CGPoint(x: s * 0.50, y: s * 0.085),
+                 control1: CGPoint(x: s * 0.785, y: s * 0.17),
+                 control2: CGPoint(x: s * 0.67, y: s * 0.085))
+    pad.closeSubpath()
+    ctx.addPath(pad); ctx.fillPath()
+    // Four toe pads in an arc above.
+    oval(0.385, 0.74, 0.085, 0.105)   // inner left
+    oval(0.615, 0.74, 0.085, 0.105)   // inner right
+    oval(0.20, 0.62, 0.075, 0.095)    // outer left
+    oval(0.80, 0.62, 0.075, 0.095)    // outer right
+}
+
+// drawPolaris — the North Star in the app icon. A luminous orb with a
+// soft halo, NOT a chunky 4-point star (that reads as the Gemini /
+// AI-sparkle logo). Thin, faint, long rays give a "bright distant
+// star" twinkle without the gem silhouette.
+func drawPolaris(_ ctx: CGContext, _ c: CGPoint, _ s: CGFloat,
+                 color: NSColor) {
+    // outer bloom
+    ctx.saveGState()
+    ctx.setShadow(offset: .zero, blur: s * 0.085,
+                  color: color.withAlphaComponent(0.95).cgColor)
+    ctx.setFillColor(color.withAlphaComponent(0.9).cgColor)
+    let mr = s * 0.028
+    ctx.fillEllipse(in: CGRect(x: c.x - mr, y: c.y - mr, width: mr * 2, height: mr * 2))
+    ctx.restoreGState()
+    // faint halo ring
+    let hr = s * 0.055
+    ctx.setStrokeColor(color.withAlphaComponent(0.22).cgColor)
+    ctx.setLineWidth(max(1, s * 0.004))
+    ctx.strokeEllipse(in: CGRect(x: c.x - hr, y: c.y - hr, width: hr * 2, height: hr * 2))
+    // thin long twinkle rays (hairline, low alpha — not a sparkle gem)
+    ctx.saveGState()
+    ctx.setStrokeColor(color.withAlphaComponent(0.30).cgColor)
+    ctx.setLineWidth(max(1, s * 0.0035))
+    ctx.setLineCap(.round)
+    let L = s * 0.16
+    for (dx, dy) in [(1.0, 0.0), (0.0, 1.0)] {
+        ctx.move(to: CGPoint(x: c.x - CGFloat(dx) * L, y: c.y - CGFloat(dy) * L))
+        ctx.addLine(to: CGPoint(x: c.x + CGFloat(dx) * L, y: c.y + CGFloat(dy) * L))
+    }
+    ctx.strokePath()
+    ctx.restoreGState()
+    // bright core
+    let cr = s * 0.018
+    ctx.setFillColor(NSColor.white.cgColor)
+    ctx.fillEllipse(in: CGRect(x: c.x - cr, y: c.y - cr, width: cr * 2, height: cr * 2))
 }
 
 func drawIcon(_ ctx: CGContext, _ s: CGFloat, template: Bool) {
-    if template { drawPolarisGlyph(ctx, s); return }
+    if template { drawBearGlyph(ctx, s); return }
     let fg = NSColor(calibratedRed: 0.80, green: 0.87, blue: 1.0, alpha: 1)
     let bearGlow = NSColor(calibratedRed: 0.45, green: 0.60, blue: 1.0, alpha: 1)
 
@@ -163,9 +215,8 @@ func drawIcon(_ ctx: CGContext, _ s: CGFloat, template: Bool) {
         star(ctx, P(k), max(1.4, s * (big ? 0.020 : 0.014)),
              glow: template ? 0 : s * (big ? 0.022 : 0.014), color: fg)
     }
-    // Polaris — the bright guide
-    star(ctx, pol, max(2.4, s * 0.032),
-         glow: template ? 0 : s * 0.06, color: fg, spikes: true)
+    // Polaris — the bright guide (luminous orb, not an AI sparkle)
+    drawPolaris(ctx, pol, s, color: fg)
 }
 
 func render(size: Int, template: Bool) -> NSBitmapImageRep {
