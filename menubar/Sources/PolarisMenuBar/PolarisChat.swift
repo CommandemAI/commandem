@@ -44,6 +44,18 @@ final class PolarisChat: ObservableObject {
         let preview: String
     }
 
+    // Live rate-limit headroom from claude's own rate_limit_event —
+    // hard facts (not an estimate). Persists across turns within the
+    // session; cleared on stop(). Drives the header banner.
+    @Published var rateLimit: RateLimit? = nil
+
+    struct RateLimit: Equatable {
+        let status: String     // e.g. "allowed"
+        let type: String       // e.g. "five_hour"
+        let resetsAt: Date?    // window reset, local-rendered
+        let overage: Bool      // drawing on overage allowance
+    }
+
     private var process: Process?
     private var stdin: FileHandle?
     private var readTask: Task<Void, Never>?
@@ -207,6 +219,7 @@ final class PolarisChat: ObservableObject {
         loading = false
         busy = false
         pendingConfirm = nil
+        rateLimit = nil
     }
 
     private func handle(_ data: Data) {
@@ -261,6 +274,14 @@ final class PolarisChat: ObservableObject {
             loading = false
             busy = false
             pendingConfirm = nil
+        case "ratelimit":
+            guard let st = ev.rateStatus, !st.isEmpty else { break }
+            let iso = ISO8601DateFormatter()
+            rateLimit = RateLimit(
+                status: st,
+                type: ev.rateType ?? "",
+                resetsAt: ev.resetsAt.flatMap { iso.date(from: $0) },
+                overage: ev.overage ?? false)
         default:
             break
         }
@@ -298,14 +319,21 @@ struct ChatEvent: Decodable {
     let historical: Bool?
     let confirmID: String?   // confirm: gated-tool request id
     let toolInput: String?   // confirm: short input preview
+    let rateStatus: String?  // ratelimit: claude's status (e.g. "allowed")
+    let rateType: String?    // ratelimit: window type (e.g. "five_hour")
+    let resetsAt: String?    // ratelimit: RFC3339 UTC window reset
+    let overage: Bool?       // ratelimit: drawing on overage
 
     enum CodingKeys: String, CodingKey {
         case event, ts, text, role, tool, message, mode, project, resumed
-        case historical
+        case historical, overage
         case costUSD = "cost_usd"
         case sessionID = "session_id"
         case schemaVersion = "schema_version"
         case confirmID = "confirm_id"
         case toolInput = "tool_input"
+        case rateStatus = "rate_status"
+        case rateType = "rate_type"
+        case resetsAt = "resets_at"
     }
 }

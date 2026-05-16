@@ -264,6 +264,22 @@ func TestMapClaudeEvent(t *testing.T) {
 				}
 			},
 		},
+		{
+			name:      "rate_limit_event -> ratelimit (resetsAt -> RFC3339, overage)",
+			raw:       `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1778958000,"rateLimitType":"five_hour","overageStatus":"allowed","isUsingOverage":true}}`,
+			wantLen:   1,
+			wantEvent: "ratelimit",
+			check: func(t *testing.T, evs []ChatEvent) {
+				e := evs[0]
+				if e.RateStatus != "allowed" || e.RateType != "five_hour" || !e.Overage {
+					t.Errorf("ratelimit fields = %+v", e)
+				}
+				if e.ResetsAt != time.Unix(1778958000, 0).UTC().Format(time.RFC3339) {
+					t.Errorf("ResetsAt = %q", e.ResetsAt)
+				}
+			},
+		},
+		{name: "rate_limit_event empty status -> nil", raw: `{"type":"rate_limit_event","rate_limit_info":{}}`, wantLen: 0},
 		{name: "unparseable -> nil", raw: `not json`, wantLen: 0},
 		{name: "unknown type -> nil", raw: `{"type":"ping"}`, wantLen: 0},
 		{name: "empty text delta dropped", raw: `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":""}}}`, wantLen: 0},
