@@ -150,6 +150,10 @@ func run(args []string) int {
 		return cmdSessions(args[1:])
 	case "chat":
 		return cmdChat(args[1:])
+	case "__chat-permission-hook":
+		// Hidden: claude spawns this as the chat PreToolUse hook. Not
+		// in printRootHelp by design — it is not a user-facing verb.
+		return cmdChatPermissionHook(args[1:])
 	case "config":
 		return cmdConfig(args[1:])
 	case "stats":

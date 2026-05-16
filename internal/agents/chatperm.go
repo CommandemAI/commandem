@@ -1,0 +1,294 @@
+package agents
+
+// Interactive per-tool approval for the chat proxy.
+//
+// Mechanism (ToS-clean, no reverse engineering): the proxy spawns
+// claude with a documented PreToolUse hook (via --settings). claude
+// runs that hook before every consequential tool and BLOCKS its turn
+// until the hook returns a decision (empirically verified: claude
+// waits the hook's full runtime and honors a deny under
+// --permission-mode default in headless -p mode). The hook is a tiny
+// `polaris __chat-permission-hook` process; it rendezvouses with this
+// running proxy over a proxy-owned unix socket. The proxy emits a
+// `confirm` ChatEvent to the window, waits for the user's Allow/Deny
+// routed back in on the proxy's own stdin, and replies to the hook.
+//
+// Safety invariants:
+//   - The hard floor stays --disallowedTools (RiskyToolDenylist),
+//     unchanged. claude evaluates that BEFORE the hook, so a denied
+//     tool never reaches this gate — an Allow here can only un-gate a
+//     tool claude already permits, never un-deny a denied one.
+//   - Fail-closed everywhere: timeout, ctx cancel, proxy gone,
+//     malformed input, socket error -> deny.
+//   - Socket lives in a 0700 temp dir (owner-only); no token needed.
+//   - Lifetime-scoped: created per chat session, unlinked on exit.
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+// interactiveApprovalMatcher is the claude hook `matcher` (a regex
+// over tool name): the consequential, state-changing tools only.
+// Read-only tools (Read/Glob/Grep/WebSearch/WebFetch/...) are
+// deliberately NOT gated — prompting on every file read would make the
+// feature unusable. This mirrors what "ask me before tools" means in
+// practice.
+const interactiveApprovalMatcher = "Bash|Edit|Write|NotebookEdit|MultiEdit"
+
+// permTimeout is the authoritative wait for a human decision. The
+// claude-side hook `timeout` is set well above this so the proxy
+// always decides first (deny + a notice on expiry), rather than claude
+// killing the hook out from under us.
+const permTimeout = 5 * time.Minute
+
+// hookMatcherTimeoutSecs is the claude hook `timeout` (seconds): a
+// generous ceiling above permTimeout so the proxy is authoritative.
+const hookMatcherTimeoutSecs = 600
+
+// hookPayload is the subset of claude's PreToolUse hook stdin the
+// gate needs. The hook process forwards its stdin verbatim; the proxy
+// parses this.
+type hookPayload struct {
+	ToolName  string          `json:"tool_name"`
+	ToolInput json.RawMessage `json:"tool_input"`
+	ToolUseID string          `json:"tool_use_id"`
+}
+
+// permDecision is the proxy -> hook reply over the unix socket.
+type permDecision struct {
+	Decision string `json:"decision"` // "allow" | "deny"
+	Reason   string `json:"reason,omitempty"`
+}
+
+// permGate is the proxy-side permission rendezvous.
+type permGate struct {
+	dir  string // 0700 temp dir holding the socket
+	sock string // absolute unix socket path
+	ln   net.Listener
+	emit func(ChatEvent)
+
+	mu      sync.Mutex
+	pending map[string]chan permDecision // keyed by confirm id
+	closed  bool
+}
+
+// newPermGate creates the owner-only socket the hook will dial.
+func newPermGate(emit func(ChatEvent)) (*permGate, error) {
+	dir, err := os.MkdirTemp("", "polchat")
+	if err != nil {
+		return nil, fmt.Errorf("perm gate: tempdir: %w", err)
+	}
+	sock := filepath.Join(dir, "s.sock")
+	// macOS sun_path is ~104 bytes; the temp path above is well under,
+	// but guard so a pathological TMPDIR fails loudly here (where it's
+	// recoverable: the chat just runs without interactive approval)
+	// rather than at connect time.
+	if len(sock) > 100 {
+		os.RemoveAll(dir)
+		return nil, errors.New("perm gate: socket path too long")
+	}
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		os.RemoveAll(dir)
+		return nil, fmt.Errorf("perm gate: listen: %w", err)
+	}
+	return &permGate{
+		dir: dir, sock: sock, ln: ln, emit: emit,
+		pending: map[string]chan permDecision{},
+	}, nil
+}
+
+// settingsJSON is the inline --settings value: a PreToolUse hook that
+// invokes `polaris __chat-permission-hook --sock <sock>`. exe is the
+// resolved polaris binary path.
+func (g *permGate) settingsJSON(exe string) string {
+	cmd := shellQuote(exe) + " __chat-permission-hook --sock " + shellQuote(g.sock)
+	cfg := map[string]any{
+		"hooks": map[string]any{
+			"PreToolUse": []any{
+				map[string]any{
+					"matcher": interactiveApprovalMatcher,
+					"hooks": []any{
+						map[string]any{
+							"type":    "command",
+							"command": cmd,
+							"timeout": hookMatcherTimeoutSecs,
+						},
+					},
+				},
+			},
+		},
+	}
+	b, _ := json.Marshal(cfg)
+	return string(b)
+}
+
+// serve accepts hook connections until ctx is done or the gate is
+// closed. One connection == one gated tool call.
+func (g *permGate) serve(ctx context.Context) {
+	for {
+		conn, err := g.ln.Accept()
+		if err != nil {
+			return // listener closed (gate.close) — normal shutdown
+		}
+		go g.handle(ctx, conn)
+	}
+}
+
+// handle services one hook connection: read the payload, emit a
+// confirm event, wait for the routed-in decision, reply. Fail-closed.
+func (g *permGate) handle(ctx context.Context, conn net.Conn) {
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(permTimeout + 30*time.Second))
+
+	r := bufio.NewReader(conn)
+	line, err := r.ReadBytes('\n')
+	if err != nil && len(line) == 0 {
+		return
+	}
+	var p hookPayload
+	if json.Unmarshal(line, &p) != nil || p.ToolName == "" {
+		writeDecision(conn, permDecision{Decision: "deny",
+			Reason: "polaris: unreadable permission request"})
+		return
+	}
+	id := p.ToolUseID
+	if id == "" {
+		id = fmt.Sprintf("c_%d", time.Now().UnixNano())
+	}
+
+	ch := make(chan permDecision, 1)
+	g.mu.Lock()
+	if g.closed {
+		g.mu.Unlock()
+		writeDecision(conn, permDecision{Decision: "deny",
+			Reason: "polaris: chat is shutting down"})
+		return
+	}
+	g.pending[id] = ch
+	g.mu.Unlock()
+	defer func() {
+		g.mu.Lock()
+		delete(g.pending, id)
+		g.mu.Unlock()
+	}()
+
+	g.emit(ChatEvent{
+		Event:     "confirm",
+		Ts:        time.Now().UTC().Format(time.RFC3339),
+		ConfirmID: id,
+		Tool:      p.ToolName,
+		ToolInput: previewToolInput(p.ToolName, p.ToolInput),
+	})
+
+	select {
+	case d := <-ch:
+		writeDecision(conn, d)
+	case <-ctx.Done():
+		writeDecision(conn, permDecision{Decision: "deny",
+			Reason: "polaris: chat ended before you decided"})
+	case <-time.After(permTimeout):
+		g.emit(ChatEvent{
+			Event: "message", Role: "system",
+			Ts:   time.Now().UTC().Format(time.RFC3339),
+			Text: fmt.Sprintf("permission prompt for %s timed out — denied", p.ToolName),
+		})
+		writeDecision(conn, permDecision{Decision: "deny",
+			Reason: "polaris: approval timed out"})
+	}
+}
+
+// resolve routes a window decision (arrived on the proxy stdin) to the
+// waiting hook handler. Unknown/duplicate ids are ignored (idempotent).
+func (g *permGate) resolve(id, decision, reason string) {
+	if decision != "allow" {
+		decision = "deny" // fail-closed: anything not an explicit allow
+	}
+	g.mu.Lock()
+	ch := g.pending[id]
+	g.mu.Unlock()
+	if ch == nil {
+		return
+	}
+	select {
+	case ch <- permDecision{Decision: decision, Reason: reason}:
+	default:
+	}
+}
+
+// close stops accepting, denies any in-flight prompts, and unlinks the
+// socket. Idempotent.
+func (g *permGate) close() {
+	g.mu.Lock()
+	if g.closed {
+		g.mu.Unlock()
+		return
+	}
+	g.closed = true
+	pend := g.pending
+	g.pending = map[string]chan permDecision{}
+	g.mu.Unlock()
+
+	for _, ch := range pend {
+		select {
+		case ch <- permDecision{Decision: "deny", Reason: "polaris: chat ended"}:
+		default:
+		}
+	}
+	g.ln.Close()
+	os.RemoveAll(g.dir)
+}
+
+func writeDecision(conn net.Conn, d permDecision) {
+	b, _ := json.Marshal(d)
+	conn.Write(append(b, '\n'))
+}
+
+// shellQuote single-quote-wraps s for a POSIX sh command string
+// (claude runs hook `command` via the shell). Safe for arbitrary
+// paths, including spaces.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// previewToolInput renders a short, human one-liner for the approval
+// card: the command for Bash, the path for edits, else compact JSON.
+// Bounded so a huge input can't bloat the event.
+func previewToolInput(tool string, raw json.RawMessage) string {
+	var m map[string]any
+	_ = json.Unmarshal(raw, &m)
+	pick := func(keys ...string) string {
+		for _, k := range keys {
+			if v, ok := m[k].(string); ok && v != "" {
+				return v
+			}
+		}
+		return ""
+	}
+	var s string
+	switch tool {
+	case "Bash":
+		s = pick("command")
+	case "Edit", "Write", "NotebookEdit", "MultiEdit":
+		s = pick("file_path", "notebook_path", "path")
+	}
+	if s == "" {
+		s = string(raw)
+	}
+	s = strings.TrimSpace(strings.ReplaceAll(s, "\n", " "))
+	const max = 200
+	if len(s) > max {
+		s = s[:max] + "…"
+	}
+	return s
+}
