@@ -96,6 +96,35 @@ enum Snapshot {
         shot("06-usage", into: dir, size: CGSize(width: 800, height: 720)) {
             UsageView(model: m)
         }
+        // The sidebar can't be audited in 02-window (NavigationSplitView
+        // off-screen renders it white), so render its rows standalone
+        // via the extracted ProjectRow.
+        shot("07-sidebar", into: dir, size: CGSize(width: 264, height: 700)) {
+            List {
+                bucket("Needs attention", m.attentionProjects, .orange)
+                bucket("Active", m.activeProjects, .blue)
+                bucket("Quiet", m.quietProjects, .secondary)
+            }
+            .listStyle(.sidebar)
+        }
+    }
+
+    @ViewBuilder
+    private static func bucket(_ title: String, _ ps: [PolarisProject],
+                               _ color: Color) -> some View {
+        if !ps.isEmpty {
+            let isAttn = color == .orange
+            let isActive = color == .blue
+            Section(title) {
+                ForEach(ps) { p in
+                    ProjectRow(
+                        name: p.name,
+                        detail: sidebarDetail(p, attention: isAttn,
+                                              active: isActive),
+                        dotColor: color)
+                }
+            }
+        }
     }
 
     // ImageRenderer renders ScrollView / observed-model / async app

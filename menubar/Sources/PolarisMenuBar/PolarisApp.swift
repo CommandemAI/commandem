@@ -207,6 +207,22 @@ struct MenuContent: View {
 
 /// One-line state summary mirroring the Go side's projectStateSummary +
 /// gitTag + ghTag tags. Kept short enough to read in a menubar row.
+// sidebarDetail is the sidebar's one-line text, single source of
+// truth shared by the live sidebar (PolarisWindowView.rowDetail) and
+// the snapshot harness so the audit is faithful: full summary for
+// attention/active rows; for quiet rows only a git note (the colored
+// dot already says "quiet/fine" — restating "checks passing" is
+// noise).
+func sidebarDetail(_ p: PolarisProject, attention: Bool, active: Bool) -> String {
+    if attention || active { return summary(of: p) }
+    guard let g = p.git else { return "" }
+    var bits: [String] = []
+    if let a = g.ahead, a > 0 { bits.append("\(a) ahead") }
+    if let b = g.behind, b > 0 { bits.append("\(b) behind") }
+    if g.dirty == true { bits.append("uncommitted changes") }
+    return bits.joined(separator: ", ")
+}
+
 func summary(of p: PolarisProject) -> String {
     var parts: [String] = []
     if let err = p.error, !err.isEmpty {
