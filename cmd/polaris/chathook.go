@@ -1,0 +1,105 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"time"
+)
+
+// cmdChatPermissionHook is the hidden `polaris __chat-permission-hook`
+// subcommand: the PreToolUse hook the chat proxy registers with claude
+// (via --settings) for interactive per-tool approval. It is NOT a
+// user-facing verb — claude spawns it, once per gated tool call.
+//
+// Contract (verified against claude 2.1.50, see the hook-contract
+// memory): claude writes the tool request as JSON on this process's
+// stdin and BLOCKS its turn until this process prints a decision on
+// stdout and exits 0. We forward claude's payload verbatim to the
+// running proxy over its unix socket, wait for the user's Allow/Deny,
+// and emit the documented hookSpecificOutput decision.
+//
+// Fail-closed by construction: ANY error (no socket, refused, timeout,
+// malformed) yields a deny. stdout carries ONLY the decision JSON
+// (claude parses it); everything else is silence. Always exits 0 so
+// claude reads the decision rather than treating a non-zero exit as a
+// hook failure.
+func cmdChatPermissionHook(args []string) int {
+	fs := flag.NewFlagSet("__chat-permission-hook", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	sock := fs.String("sock", "", "proxy permission socket path")
+	if err := fs.Parse(args); err != nil {
+		emitHookDecision("deny", "polaris: bad hook invocation")
+		return 0
+	}
+
+	payload, _ := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+
+	decision, reason := askProxy(*sock, payload)
+	emitHookDecision(decision, reason)
+	return 0
+}
+
+// askProxy round-trips the claude payload to the proxy and returns its
+// decision. Any failure -> deny (fail-closed).
+func askProxy(sock string, payload []byte) (decision, reason string) {
+	if sock == "" {
+		return "deny", "polaris: no permission socket"
+	}
+	conn, err := net.DialTimeout("unix", sock, 5*time.Second)
+	if err != nil {
+		return "deny", "polaris: chat proxy not reachable"
+	}
+	defer conn.Close()
+	// Generous ceiling: the proxy is authoritative at ~5min and the
+	// claude hook `timeout` is 600s; 9min keeps us inside both so we
+	// return a clean decision rather than being killed.
+	conn.SetDeadline(time.Now().Add(9 * time.Minute))
+
+	if _, err := conn.Write(append(trimNL(payload), '\n')); err != nil {
+		return "deny", "polaris: could not relay permission request"
+	}
+	line, err := bufio.NewReader(conn).ReadBytes('\n')
+	if err != nil && len(line) == 0 {
+		return "deny", "polaris: no decision from chat proxy"
+	}
+	var d struct {
+		Decision string `json:"decision"`
+		Reason   string `json:"reason"`
+	}
+	if json.Unmarshal(line, &d) != nil {
+		return "deny", "polaris: unreadable decision"
+	}
+	if d.Decision != "allow" { // fail-closed: only explicit allow allows
+		if d.Reason == "" {
+			d.Reason = "polaris: denied"
+		}
+		return "deny", d.Reason
+	}
+	return "allow", d.Reason
+}
+
+// emitHookDecision writes the one JSON object claude expects on the
+// hook's stdout for a PreToolUse decision.
+func emitHookDecision(decision, reason string) {
+	out := map[string]any{
+		"hookSpecificOutput": map[string]any{
+			"hookEventName":            "PreToolUse",
+			"permissionDecision":       decision,
+			"permissionDecisionReason": reason,
+		},
+	}
+	b, _ := json.Marshal(out)
+	fmt.Fprintln(os.Stdout, string(b))
+}
+
+func trimNL(b []byte) []byte {
+	for len(b) > 0 && (b[len(b)-1] == '\n' || b[len(b)-1] == '\r') {
+		b = b[:len(b)-1]
+	}
+	return b
+}

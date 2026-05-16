@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"sync/atomic"
@@ -30,24 +31,31 @@ import (
 
 // ChatSchemaVersion is carried in the hello event so a consumer can
 // detect a protocol change (same discipline as `polaris stream`).
-const ChatSchemaVersion = 1
+// v2 adds the `confirm` event + the inbound decision line for
+// interactive per-tool approval.
+const ChatSchemaVersion = 2
 
 // ChatEvent is one polaris-framed line emitted on the proxy stdout.
 // A small, stable surface mapped from claude's stream-json so the
 // Swift side never parses claude's schema directly.
 type ChatEvent struct {
-	Event   string  `json:"event"` // hello|delta|message|tool|result|error
-	Ts      string  `json:"ts"`
-	Text    string  `json:"text,omitempty"`       // delta/message text
-	Role    string  `json:"role,omitempty"`       // message: assistant|user
-	Tool    string  `json:"tool,omitempty"`       // tool: tool name
-	Message string  `json:"message,omitempty"`    // error: detail
-	CostUSD float64 `json:"cost_usd,omitempty"`   // result
-	Session string  `json:"session_id,omitempty"` // hello/result
-	Schema  int     `json:"schema_version,omitempty"`
-	Mode    string  `json:"mode,omitempty"`    // hello
-	Project string  `json:"project,omitempty"` // hello
-	Resumed string  `json:"resumed,omitempty"` // hello (resumed session id)
+	Event   string `json:"event"` // hello|delta|message|tool|result|error|confirm
+	Ts      string `json:"ts"`
+	Text    string `json:"text,omitempty"`    // delta/message text
+	Role    string `json:"role,omitempty"`    // message: assistant|user|system
+	Tool    string `json:"tool,omitempty"`    // tool/confirm: tool name
+	Message string `json:"message,omitempty"` // error: detail
+	// confirm: a gated tool is awaiting the user's Allow/Deny. The
+	// window answers by writing {"confirm_id":..,"decision":..} back
+	// on the proxy stdin. See chatperm.go.
+	ConfirmID string  `json:"confirm_id,omitempty"`
+	ToolInput string  `json:"tool_input,omitempty"` // confirm: short preview
+	CostUSD   float64 `json:"cost_usd,omitempty"`   // result
+	Session   string  `json:"session_id,omitempty"` // hello/result
+	Schema    int     `json:"schema_version,omitempty"`
+	Mode      string  `json:"mode,omitempty"`    // hello
+	Project   string  `json:"project,omitempty"` // hello
+	Resumed   string  `json:"resumed,omitempty"` // hello (resumed session id)
 	// Historical marks a `message` replayed from a resumed session's
 	// transcript (rendered distinctly) vs. a live turn. claude
 	// --resume restores context server-side but never replays prior
@@ -64,13 +72,19 @@ type ChatOpts struct {
 	ResumeID   string // optional: resume a prior claude session id
 	Model      string // claude --model; "" / "default" -> claude default
 	Effort     string // claude --effort low|medium|high; "" -> default
+	// InteractiveApproval opts this session into per-tool Allow/Deny
+	// prompts (the chat client proves it can render them). Only honored
+	// in "default" mode: the other modes have explicit non-interactive
+	// semantics the user deliberately chose. Off -> exact prior
+	// behavior, so a raw `polaris chat` / old client never regresses.
+	InteractiveApproval bool
 }
 
 // chatArgs builds the claude argv for the streaming proxy. Pure +
 // package-visible so it is unit-tested without spawning claude. The
 // safety trio (mode, budget, denylist) is identical to claudeArgs:
 // chat MUST NOT be able to do anything `ask`/`approve` cannot.
-func chatArgs(mode, resumeID, model, effort string) []string {
+func chatArgs(mode, resumeID, model, effort, settingsJSON string) []string {
 	if mode == "" {
 		mode = "default"
 	}
@@ -86,6 +100,12 @@ func chatArgs(mode, resumeID, model, effort string) []string {
 	}
 	a = append(a, modelArgs(model)...)
 	a = append(a, effortArgs(effort)...)
+	// Interactive approval: a PreToolUse hook injected via --settings.
+	// Inline JSON (verified to work in claude 2.1.50). Empty -> not
+	// enabled, exact prior argv.
+	if settingsJSON != "" {
+		a = append(a, "--settings", settingsJSON)
+	}
 	if resumeID != "" {
 		a = append(a, "--resume", resumeID)
 	}
@@ -99,6 +119,16 @@ func chatArgs(mode, resumeID, model, effort string) []string {
 type userTurn struct {
 	Text   string   `json:"text"`
 	Images []string `json:"images,omitempty"` // base64 PNG, no data: prefix
+}
+
+// decisionLine is the other thing the window writes on the proxy
+// stdin: an Allow/Deny answer to a `confirm` event. Disambiguated
+// from a userTurn purely by a non-empty confirm_id, so the protocol
+// stays one line type per direction.
+type decisionLine struct {
+	ConfirmID string `json:"confirm_id"`
+	Decision  string `json:"decision"` // "allow" | "deny"
+	Reason    string `json:"reason,omitempty"`
 }
 
 // claudeUserMessage is the exact stream-json line claude expects on
@@ -257,7 +287,30 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	}
 	defer release()
 
-	cmd := exec.CommandContext(ctx, "claude", chatArgs(opts.Mode, opts.ResumeID, opts.Model, opts.Effort)...)
+	// Interactive per-tool approval: honored only in "default" mode
+	// (the other modes carry explicit non-interactive intent). If
+	// anything in the setup fails we log a notice and continue WITHOUT
+	// the gate — degrade to the static floor, never fail the chat.
+	var gate *permGate
+	settingsJSON := ""
+	if opts.InteractiveApproval && opts.Mode == "default" {
+		if exe, err := os.Executable(); err != nil {
+			emit(ChatEvent{Event: "message", Role: "system",
+				Ts:   time.Now().UTC().Format(time.RFC3339),
+				Text: "interactive approval unavailable (cannot resolve polaris path); using static permissions"})
+		} else if g, err := newPermGate(emit); err != nil {
+			emit(ChatEvent{Event: "message", Role: "system",
+				Ts:   time.Now().UTC().Format(time.RFC3339),
+				Text: "interactive approval unavailable (" + err.Error() + "); using static permissions"})
+		} else {
+			gate = g
+			settingsJSON = g.settingsJSON(exe)
+			go gate.serve(ctx)
+			defer gate.close()
+		}
+	}
+
+	cmd := exec.CommandContext(ctx, "claude", chatArgs(opts.Mode, opts.ResumeID, opts.Model, opts.Effort, settingsJSON)...)
 	cmd.Dir = opts.WorkingDir
 	cmd.Env = claudeEnv() // strip nested-session markers (see agents.go)
 	stdin, err := cmd.StdinPipe()
@@ -314,6 +367,15 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		for sc.Scan() {
 			line := strings.TrimSpace(sc.Text())
 			if line == "" {
+				continue
+			}
+			// Decision lines (Allow/Deny answers) are routed to the
+			// permission gate, never forwarded to claude as a turn.
+			var d decisionLine
+			if json.Unmarshal([]byte(line), &d) == nil && d.ConfirmID != "" {
+				if gate != nil {
+					gate.resolve(d.ConfirmID, d.Decision, d.Reason)
+				}
 				continue
 			}
 			var t userTurn

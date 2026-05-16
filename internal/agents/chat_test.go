@@ -11,7 +11,7 @@ import (
 // never be a hole around the denylist/budget/mode that ask/approve
 // enforce.
 func TestChatArgsSafetyFloor(t *testing.T) {
-	args := chatArgs("bypassPermissions", "", "", "")
+	args := chatArgs("bypassPermissions", "", "", "", "")
 
 	joined := strings.Join(args, " ")
 	for _, must := range []string{
@@ -55,36 +55,36 @@ func TestChatArgsSafetyFloor(t *testing.T) {
 	}
 
 	// Empty mode defaults; resume id is appended only when set.
-	if a := chatArgs("", "", "", ""); !contains(a, "default") {
+	if a := chatArgs("", "", "", "", ""); !contains(a, "default") {
 		t.Errorf("empty mode should default to \"default\", got %v", a)
 	}
-	withResume := chatArgs("plan", "sess-123", "", "")
+	withResume := chatArgs("plan", "sess-123", "", "", "")
 	if !contains(withResume, "--resume") || !contains(withResume, "sess-123") {
 		t.Errorf("resume id not threaded: %v", withResume)
 	}
-	if contains(chatArgs("plan", "", "", ""), "--resume") {
+	if contains(chatArgs("plan", "", "", "", ""), "--resume") {
 		t.Error("--resume must be absent when no resume id")
 	}
 	// --model: present for a real selection, absent for ""/"default".
-	withModel := chatArgs("plan", "", "sonnet", "")
+	withModel := chatArgs("plan", "", "sonnet", "", "")
 	if !contains(withModel, "--model") || !contains(withModel, "sonnet") {
 		t.Errorf("model not threaded: %v", withModel)
 	}
-	if contains(chatArgs("plan", "", "", ""), "--model") {
+	if contains(chatArgs("plan", "", "", "", ""), "--model") {
 		t.Error("--model must be absent when model is empty")
 	}
-	if contains(chatArgs("plan", "", "default", ""), "--model") {
+	if contains(chatArgs("plan", "", "default", "", ""), "--model") {
 		t.Error("--model must be absent when model is \"default\"")
 	}
 	// --effort: present for low|medium|high, absent otherwise.
-	withEffort := chatArgs("plan", "", "", "medium")
+	withEffort := chatArgs("plan", "", "", "medium", "")
 	if !contains(withEffort, "--effort") || !contains(withEffort, "medium") {
 		t.Errorf("effort not threaded: %v", withEffort)
 	}
-	if contains(chatArgs("plan", "", "", ""), "--effort") {
+	if contains(chatArgs("plan", "", "", "", ""), "--effort") {
 		t.Error("--effort must be absent when empty")
 	}
-	if contains(chatArgs("plan", "", "", "bogus"), "--effort") {
+	if contains(chatArgs("plan", "", "", "bogus", ""), "--effort") {
 		t.Error("--effort must be absent for an invalid level")
 	}
 }
