@@ -79,39 +79,35 @@ func star(_ ctx: CGContext, _ c: CGPoint, _ r: CGFloat,
     }
 }
 
-// The menu-bar glyph: a bear paw print. Deliberately NOT a 4-point
-// star (that's the Gemini / generic-AI sparkle). A paw is
-// unmistakably "bear," reads crisply at 16px, and pairs with the
-// constellation Great Bear app icon (the bear in the sky, its paw in
-// your menu bar). Template image — macOS tints it for the menu bar.
-func drawBearGlyph(_ ctx: CGContext, _ s: CGFloat) {
+// The menu-bar glyph: the Big Dipper asterism. It's THE instrument
+// for finding Polaris, unmistakably a constellation (not the Gemini
+// 4-point sparkle, not a paw), and ties the menu bar to the Great
+// Bear app icon — the Dipper is its bright stars. Template image, so
+// macOS tints it for the menu bar.
+func drawDipperGlyph(_ ctx: CGContext, _ s: CGFloat) {
+    // handle (0..2) -> bowl (3..6); edge 6-3 closes the bowl.
+    let dip: [CGPoint] = [
+        .init(x: 0.08, y: 0.70), .init(x: 0.26, y: 0.62),
+        .init(x: 0.43, y: 0.55), .init(x: 0.58, y: 0.50),
+        .init(x: 0.63, y: 0.30), .init(x: 0.86, y: 0.26),
+        .init(x: 0.80, y: 0.50),
+    ]
+    let pad = s * 0.12, w = s - pad * 2
+    let p = dip.map { CGPoint(x: pad + $0.x * w, y: pad + $0.y * w) }
+    ctx.setStrokeColor(NSColor.black.cgColor)
     ctx.setFillColor(NSColor.black.cgColor)
-    func oval(_ cx: CGFloat, _ cy: CGFloat, _ rx: CGFloat, _ ry: CGFloat) {
-        ctx.fillEllipse(in: CGRect(x: s * (cx - rx), y: s * (cy - ry),
-                                   width: s * rx * 2, height: s * ry * 2))
+    ctx.setLineWidth(s * 0.026)
+    ctx.setLineCap(.round)
+    ctx.setLineJoin(.round)
+    for (a, b) in [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 3)] {
+        ctx.move(to: p[a]); ctx.addLine(to: p[b])
     }
-    // Main pad: a plump rounded shape (rounded triangle), lower-center.
-    let pad = CGMutablePath()
-    pad.move(to: CGPoint(x: s * 0.50, y: s * 0.085))
-    pad.addCurve(to: CGPoint(x: s * 0.235, y: s * 0.30),
-                 control1: CGPoint(x: s * 0.33, y: s * 0.085),
-                 control2: CGPoint(x: s * 0.215, y: s * 0.17))
-    pad.addCurve(to: CGPoint(x: s * 0.50, y: s * 0.56),
-                 control1: CGPoint(x: s * 0.255, y: s * 0.44),
-                 control2: CGPoint(x: s * 0.37, y: s * 0.56))
-    pad.addCurve(to: CGPoint(x: s * 0.765, y: s * 0.30),
-                 control1: CGPoint(x: s * 0.63, y: s * 0.56),
-                 control2: CGPoint(x: s * 0.745, y: s * 0.44))
-    pad.addCurve(to: CGPoint(x: s * 0.50, y: s * 0.085),
-                 control1: CGPoint(x: s * 0.785, y: s * 0.17),
-                 control2: CGPoint(x: s * 0.67, y: s * 0.085))
-    pad.closeSubpath()
-    ctx.addPath(pad); ctx.fillPath()
-    // Four toe pads in an arc above.
-    oval(0.385, 0.74, 0.085, 0.105)   // inner left
-    oval(0.615, 0.74, 0.085, 0.105)   // inner right
-    oval(0.20, 0.62, 0.075, 0.095)    // outer left
-    oval(0.80, 0.62, 0.075, 0.095)    // outer right
+    ctx.strokePath()
+    for q in p {
+        let r = s * 0.040
+        ctx.fillEllipse(in: CGRect(x: q.x - r, y: q.y - r,
+                                   width: r * 2, height: r * 2))
+    }
 }
 
 // drawPolaris — the North Star in the app icon. A luminous orb with a
@@ -152,7 +148,7 @@ func drawPolaris(_ ctx: CGContext, _ c: CGPoint, _ s: CGFloat,
 }
 
 func drawIcon(_ ctx: CGContext, _ s: CGFloat, template: Bool) {
-    if template { drawBearGlyph(ctx, s); return }
+    if template { drawDipperGlyph(ctx, s); return }
     let fg = NSColor(calibratedRed: 0.80, green: 0.87, blue: 1.0, alpha: 1)
     let bearGlow = NSColor(calibratedRed: 0.45, green: 0.60, blue: 1.0, alpha: 1)
 
@@ -262,9 +258,11 @@ p.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
 p.arguments = ["-c", "icns", "-o", icns, iconset]
 try! p.run(); p.waitUntilExit()
 
-writePNG(render(size: 36, template: true),
+// High-res source so macOS downsamples it crisply to the ~18pt
+// menu-bar size (a 36px source rendered a blurry smudge).
+writePNG(render(size: 128, template: true),
          resDir.appendingPathComponent("MenuBarIcon.png").path)
-writePNG(render(size: 18, template: true),
+writePNG(render(size: 36, template: true),
          resDir.appendingPathComponent("MenuBarIcon@1x.png").path)
 
 print("wrote \(icns) (status \(p.terminationStatus)) + MenuBarIcon.png")
