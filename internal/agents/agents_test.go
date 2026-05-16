@@ -173,89 +173,143 @@ func TestClaudeArgs(t *testing.T) {
 	}
 }
 
-func TestAcquireLock(t *testing.T) {
+// Per-project single-flight: the SAME working dir is refused while
+// live; DIFFERENT projects run concurrently (the multi-project fix).
+func TestPerProjectLock(t *testing.T) {
+	t.Setenv("POLARIS_MAX_AGENTS", "")             // no global cap
+	t.Setenv("POLARIS_MAX_AGENTS_PER_PROJECT", "") // default: 1
 	lp := filepath.Join(t.TempDir(), "agents.lock")
 
-	rel, err := AcquireAt(lp, "ProjA", "task one")
+	rel, err := AcquireAt(lp, "/work/projA", "ProjA", "chat")
 	if err != nil {
 		t.Fatalf("first acquire should succeed: %v", err)
 	}
 
-	// Second acquire while held by THIS (alive) process -> busy.
-	_, err2 := AcquireAt(lp, "ProjB", "task two")
+	// Same working dir while live -> busy, naming THAT project.
+	_, errSame := AcquireAt(lp, "/work/projA", "ProjA", "ask")
 	var busy *ErrBusy
-	if !errors.As(err2, &busy) {
-		t.Fatalf("second acquire should be *ErrBusy, got %v", err2)
+	if !errors.As(errSame, &busy) {
+		t.Fatalf("same-project acquire should be *ErrBusy, got %v", errSame)
 	}
-	if busy.Project != "ProjA" {
-		t.Errorf("ErrBusy.Project = %q, want ProjA", busy.Project)
+	if busy.Project != "ProjA" || busy.Global {
+		t.Errorf("ErrBusy = %+v, want project ProjA, non-global", busy)
 	}
 
-	// Release, then re-acquire succeeds.
+	// A DIFFERENT project must NOT be blocked (the reported bug).
+	relB, errB := AcquireAt(lp, "/work/projB", "ProjB", "chat")
+	if errB != nil {
+		t.Fatalf("different project must run concurrently, got %v", errB)
+	}
+	relC, errC := AcquireAt(lp, "/work/projC", "ProjC", "chat")
+	if errC != nil {
+		t.Fatalf("third distinct project must also run, got %v", errC)
+	}
+
 	rel()
 	rel() // idempotent — must not panic
-	rel2, err3 := AcquireAt(lp, "ProjC", "task three")
-	if err3 != nil {
-		t.Fatalf("acquire after release should succeed: %v", err3)
+	// projA freed -> same dir acquires again.
+	relA2, errA2 := AcquireAt(lp, "/work/projA", "ProjA", "chat")
+	if errA2 != nil {
+		t.Fatalf("acquire after release should succeed: %v", errA2)
 	}
-	rel2()
+	relA2()
+	relB()
+	relC()
 }
 
 func TestAcquireReclaimsStaleLock(t *testing.T) {
 	lp := filepath.Join(t.TempDir(), "agents.lock")
-	// Hand-write a lock owned by a definitely-dead pid.
-	stale := `{"pid":999999999,"project":"Ghost","task":"x","started_at":"2026-01-01T00:00:00Z"}`
+	// A lock held by a definitely-dead pid for the same key must be
+	// reclaimed, not block forever.
+	stale := `{"holders":[{"pid":999999999,"key":"/work/p","project":"Ghost","task":"chat","started_at":"2026-01-01T00:00:00Z"}]}`
 	if err := os.WriteFile(lp, []byte(stale), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	rel, err := AcquireAt(lp, "Live", "real task")
+	rel, err := AcquireAt(lp, "/work/p", "Live", "chat")
 	if err != nil {
 		t.Fatalf("stale lock must be reclaimed, got %v", err)
 	}
 	rel()
 }
 
-func TestMaxConcurrentEnv(t *testing.T) {
+func TestGlobalCapEnv(t *testing.T) {
 	t.Setenv("POLARIS_MAX_AGENTS", "")
-	if MaxConcurrent() != 1 {
-		t.Errorf("default MaxConcurrent = %d, want 1", MaxConcurrent())
+	if _, has := globalCap(); has {
+		t.Error("unset POLARIS_MAX_AGENTS must mean no global cap")
 	}
 	t.Setenv("POLARIS_MAX_AGENTS", "3")
-	if MaxConcurrent() != 3 {
-		t.Errorf("MaxConcurrent = %d, want 3", MaxConcurrent())
+	if n, has := globalCap(); !has || n != 3 {
+		t.Errorf("globalCap = (%d,%v), want (3,true)", n, has)
 	}
-	// 0 / negative / garbage must floor to 1 — the guard can't be
-	// accidentally disabled.
+	// 0 / negative / garbage -> no cap (the per-project guard, not a
+	// global floor, is the un-disable-able correctness invariant).
 	for _, bad := range []string{"0", "-2", "abc"} {
 		t.Setenv("POLARIS_MAX_AGENTS", bad)
-		if MaxConcurrent() != 1 {
-			t.Errorf("POLARIS_MAX_AGENTS=%q -> %d, want floor 1", bad, MaxConcurrent())
+		if _, has := globalCap(); has {
+			t.Errorf("POLARIS_MAX_AGENTS=%q must yield no cap", bad)
 		}
 	}
 }
 
-func TestAcquireRespectsNSlots(t *testing.T) {
+// With an explicit global cap, total concurrent runs across DISTINCT
+// projects are bounded; the refusal is flagged Global.
+func TestGlobalCapBoundsDistinctProjects(t *testing.T) {
 	t.Setenv("POLARIS_MAX_AGENTS", "2")
+	t.Setenv("POLARIS_MAX_AGENTS_PER_PROJECT", "") // default 1, distinct keys
 	lp := filepath.Join(t.TempDir(), "agents.lock")
 
-	r1, e1 := AcquireAt(lp, "A", "t1")
+	r1, e1 := AcquireAt(lp, "/w/a", "A", "chat")
 	if e1 != nil {
-		t.Fatalf("slot 1 should be free: %v", e1)
+		t.Fatalf("slot 1 free: %v", e1)
 	}
-	r2, e2 := AcquireAt(lp, "B", "t2")
+	r2, e2 := AcquireAt(lp, "/w/b", "B", "chat")
 	if e2 != nil {
-		t.Fatalf("slot 2 should be free (cap 2): %v", e2)
+		t.Fatalf("slot 2 free (cap 2): %v", e2)
 	}
-	// Third must be refused — both slots held by this live process.
-	if _, e3 := AcquireAt(lp, "C", "t3"); e3 == nil {
-		t.Fatal("third acquire should be ErrBusy at cap 2")
+	_, e3 := AcquireAt(lp, "/w/c", "C", "chat")
+	var busy *ErrBusy
+	if !errors.As(e3, &busy) || !busy.Global || busy.Limit != 2 {
+		t.Fatalf("third distinct project at cap 2 must be Global ErrBusy, got %v", e3)
 	}
-	// Free one slot, a new acquire fits again.
 	r1()
-	r3, e4 := AcquireAt(lp, "C", "t3")
+	r3, e4 := AcquireAt(lp, "/w/c", "C", "chat")
 	if e4 != nil {
 		t.Fatalf("after releasing a slot, acquire should succeed: %v", e4)
 	}
 	r2()
 	r3()
+}
+
+// A project that deliberately fans out concurrent workers raises the
+// per-project cap; 0 = unlimited within a project.
+func TestPerProjectCapOverride(t *testing.T) {
+	t.Setenv("POLARIS_MAX_AGENTS", "")
+	lp := filepath.Join(t.TempDir(), "agents.lock")
+	const dir = "/w/fanout"
+
+	t.Setenv("POLARIS_MAX_AGENTS_PER_PROJECT", "3")
+	var rels []func()
+	for i := 0; i < 3; i++ {
+		r, e := AcquireAt(lp, dir, "Fan", "worker")
+		if e != nil {
+			t.Fatalf("worker %d under cap 3 should run: %v", i+1, e)
+		}
+		rels = append(rels, r)
+	}
+	if _, e := AcquireAt(lp, dir, "Fan", "worker"); e == nil {
+		t.Fatal("4th worker must be refused at per-project cap 3")
+	}
+	for _, r := range rels {
+		r()
+	}
+
+	// 0 -> unlimited within the project.
+	t.Setenv("POLARIS_MAX_AGENTS_PER_PROJECT", "0")
+	for i := 0; i < 6; i++ {
+		r, e := AcquireAt(lp, dir, "Fan", "worker")
+		if e != nil {
+			t.Fatalf("unlimited per-project: worker %d refused: %v", i+1, e)
+		}
+		defer r()
+	}
 }
