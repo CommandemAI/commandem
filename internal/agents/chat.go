@@ -32,8 +32,9 @@ import (
 // ChatSchemaVersion is carried in the hello event so a consumer can
 // detect a protocol change (same discipline as `polaris stream`).
 // v2 adds the `confirm` event + the inbound decision line for
-// interactive per-tool approval.
-const ChatSchemaVersion = 2
+// interactive per-tool approval. v3 adds the `ratelimit` event
+// (claude's rate_limit_event surfaced as headroom telemetry).
+const ChatSchemaVersion = 3
 
 // ResumeLatest is the sentinel ResumeID meaning "resume this
 // project's most recent session." Resolved cheaply (file mtime, no
@@ -45,7 +46,7 @@ const ResumeLatest = "@latest"
 // A small, stable surface mapped from claude's stream-json so the
 // Swift side never parses claude's schema directly.
 type ChatEvent struct {
-	Event   string `json:"event"` // hello|delta|message|tool|result|error|confirm
+	Event   string `json:"event"` // hello|delta|message|tool|result|error|confirm|ratelimit
 	Ts      string `json:"ts"`
 	Text    string `json:"text,omitempty"`    // delta/message text
 	Role    string `json:"role,omitempty"`    // message: assistant|user|system
@@ -54,14 +55,22 @@ type ChatEvent struct {
 	// confirm: a gated tool is awaiting the user's Allow/Deny. The
 	// window answers by writing {"confirm_id":..,"decision":..} back
 	// on the proxy stdin. See chatperm.go.
-	ConfirmID string  `json:"confirm_id,omitempty"`
-	ToolInput string  `json:"tool_input,omitempty"` // confirm: short preview
-	CostUSD   float64 `json:"cost_usd,omitempty"`   // result
-	Session   string  `json:"session_id,omitempty"` // hello/result
-	Schema    int     `json:"schema_version,omitempty"`
-	Mode      string  `json:"mode,omitempty"`    // hello
-	Project   string  `json:"project,omitempty"` // hello
-	Resumed   string  `json:"resumed,omitempty"` // hello (resumed session id)
+	ConfirmID string `json:"confirm_id,omitempty"`
+	ToolInput string `json:"tool_input,omitempty"` // confirm: short preview
+	// ratelimit: claude's own rate_limit_event, the only live headroom
+	// signal Anthropic exposes through the CLI. Hard facts, not
+	// estimates — surfaced for the chat banner and persisted (see
+	// ratelimit.go) so a later empirical model can learn from them.
+	RateStatus string  `json:"rate_status,omitempty"` // e.g. "allowed"
+	RateType   string  `json:"rate_type,omitempty"`   // e.g. "five_hour"
+	ResetsAt   string  `json:"resets_at,omitempty"`   // RFC3339 UTC
+	Overage    bool    `json:"overage,omitempty"`     // isUsingOverage
+	CostUSD    float64 `json:"cost_usd,omitempty"`    // result
+	Session    string  `json:"session_id,omitempty"`  // hello/result
+	Schema     int     `json:"schema_version,omitempty"`
+	Mode       string  `json:"mode,omitempty"`    // hello
+	Project    string  `json:"project,omitempty"` // hello
+	Resumed    string  `json:"resumed,omitempty"` // hello (resumed session id)
 	// Historical marks a `message` replayed from a resumed session's
 	// transcript (rendered distinctly) vs. a live turn. claude
 	// --resume restores context server-side but never replays prior
@@ -264,6 +273,31 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 		return []ChatEvent{{
 			Event: "result", Ts: ts, CostUSD: r.TotalCostUSD, Session: head.Session,
 		}}
+
+	case "rate_limit_event":
+		// The only live headroom signal Anthropic exposes through the
+		// CLI. resetsAt is unix seconds; surface it as RFC3339 so the
+		// renderer shows it in the user's local time.
+		var rl struct {
+			Info struct {
+				Status         string `json:"status"`
+				ResetsAt       int64  `json:"resetsAt"`
+				RateLimitType  string `json:"rateLimitType"`
+				IsUsingOverage bool   `json:"isUsingOverage"`
+			} `json:"rate_limit_info"`
+		}
+		if json.Unmarshal(raw, &rl) != nil || rl.Info.Status == "" {
+			return nil
+		}
+		resets := ""
+		if rl.Info.ResetsAt > 0 {
+			resets = time.Unix(rl.Info.ResetsAt, 0).UTC().Format(time.RFC3339)
+		}
+		return []ChatEvent{{
+			Event: "ratelimit", Ts: ts,
+			RateStatus: rl.Info.Status, RateType: rl.Info.RateLimitType,
+			ResetsAt: resets, Overage: rl.Info.IsUsingOverage,
+		}}
 	}
 	return nil
 }
@@ -422,6 +456,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			if e.Event == "session" && e.Session != "" {
 				liveSessionID = e.Session
 			}
+			// Persist headroom telemetry for the future empirical
+			// model (best-effort; never blocks the stream).
+			recordRateLimitEvent(opts.Project, liveSessionID, e)
 			emit(e)
 		}
 	}
