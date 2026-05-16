@@ -162,7 +162,7 @@ struct MenuContent: View {
             Button("Open in VS Code") { dispatch { PolarisDispatch.openCode(polarisPath: $0, project: p.name) } }
             Button("Open Terminal") { dispatch { PolarisDispatch.openTerminal(polarisPath: $0, project: p.name) } }
             Divider()
-            Button("Ack") { dispatch { PolarisDispatch.ack(polarisPath: $0, project: p.name) } }
+            Button("Acknowledge") { dispatch { PolarisDispatch.ack(polarisPath: $0, project: p.name) } }
             Button("Snooze 24h") { dispatch { PolarisDispatch.snooze(polarisPath: $0, project: p.name, duration: "24h") } }
         } label: {
             HStack {
