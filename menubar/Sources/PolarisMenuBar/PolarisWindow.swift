@@ -255,6 +255,15 @@ struct ProjectDetailView: View {
     // --resume and used as part of the chat view identity so a new
     // resume id restarts the session.
     @State private var resumeID: String?
+    // Bumped after Set up so the callout re-checks for the manifest.
+    @State private var manifestRefresh = 0
+
+    private var hasManifest: Bool {
+        _ = manifestRefresh
+        return !project.workingDir.isEmpty &&
+            FileManager.default.fileExists(
+                atPath: "\(project.workingDir)/polaris.toml")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -267,6 +276,32 @@ struct ProjectDetailView: View {
                 Spacer()
             }
             .padding()
+
+            if !hasManifest {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("No polaris.toml in this project")
+                            .font(.callout).bold()
+                        Text("polaris can watch git/PRs but can't run its checks, longruns, or agents until it declares itself.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Set up polaris.toml…") {
+                        PolarisDispatch.setup(polarisPath: model.polarisPath,
+                                              workingDir: project.workingDir)
+                        model.flash("Scaffolded polaris.toml for \(project.name)")
+                        manifestRefresh += 1
+                        tab = .actions
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .padding(10)
+                .background(Color.orange.opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 8))
+                .padding(.horizontal).padding(.bottom, 8)
+            }
 
             Picker("", selection: $tab) {
                 ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
