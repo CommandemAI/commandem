@@ -62,13 +62,14 @@ type ChatOpts struct {
 	Mode       string // claude permission mode; "" -> "default"
 	ResumeID   string // optional: resume a prior claude session id
 	Model      string // claude --model; "" / "default" -> claude default
+	Effort     string // claude --effort low|medium|high; "" -> default
 }
 
 // chatArgs builds the claude argv for the streaming proxy. Pure +
 // package-visible so it is unit-tested without spawning claude. The
 // safety trio (mode, budget, denylist) is identical to claudeArgs:
 // chat MUST NOT be able to do anything `ask`/`approve` cannot.
-func chatArgs(mode, resumeID, model string) []string {
+func chatArgs(mode, resumeID, model, effort string) []string {
 	if mode == "" {
 		mode = "default"
 	}
@@ -83,6 +84,7 @@ func chatArgs(mode, resumeID, model string) []string {
 		"--disallowedTools", strings.Join(RiskyToolDenylist, " "),
 	}
 	a = append(a, modelArgs(model)...)
+	a = append(a, effortArgs(effort)...)
 	if resumeID != "" {
 		a = append(a, "--resume", resumeID)
 	}
@@ -236,7 +238,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	}
 	defer release()
 
-	cmd := exec.CommandContext(ctx, "claude", chatArgs(opts.Mode, opts.ResumeID, opts.Model)...)
+	cmd := exec.CommandContext(ctx, "claude", chatArgs(opts.Mode, opts.ResumeID, opts.Model, opts.Effort)...)
 	cmd.Dir = opts.WorkingDir
 	cmd.Env = claudeEnv() // strip nested-session markers (see agents.go)
 	stdin, err := cmd.StdinPipe()
