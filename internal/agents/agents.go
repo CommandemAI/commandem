@@ -50,6 +50,7 @@ type State struct {
 	Plan      string    `json:"plan"`
 	Phase     Phase     `json:"phase"`
 	Err       string    `json:"err,omitempty"`
+	Model     string    `json:"model,omitempty"` // claude --model (approve reuses the plan's)
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -180,21 +181,21 @@ var ValidModes = map[string]bool{
 // are the named convenience paths; Run backs `polaris ask --mode`,
 // where a non-plan mode means "approve in advance" (no separate
 // `polaris approve` step).
-func Run(ctx context.Context, workingDir, task, mode string) (string, error) {
-	return runClaude(ctx, workingDir, task, mode)
+func Run(ctx context.Context, workingDir, task, mode, model string) (string, error) {
+	return runClaude(ctx, workingDir, task, mode, model)
 }
 
 // Plan runs the agent in PLAN mode: read-only, Claude proposes an
 // approach and changes nothing. Returns the plan text. This is the
 // safe, bounded, inspect-before-execute step.
-func Plan(ctx context.Context, workingDir, task string) (string, error) {
-	return runClaude(ctx, workingDir, task, "plan")
+func Plan(ctx context.Context, workingDir, task, model string) (string, error) {
+	return runClaude(ctx, workingDir, task, "plan", model)
 }
 
 // Execute runs the agent with write permission (acceptEdits). Only
 // called by `polaris approve` after a human reviewed the plan.
-func Execute(ctx context.Context, workingDir, task string) (string, error) {
-	return runClaude(ctx, workingDir, task, "acceptEdits")
+func Execute(ctx context.Context, workingDir, task, model string) (string, error) {
+	return runClaude(ctx, workingDir, task, "acceptEdits", model)
 }
 
 // runClaude drives the `claude` CLI headlessly. Session persistence is
@@ -222,14 +223,25 @@ var RiskyToolDenylist = []string{
 // claudeArgs builds the argv for a headless agent run. Pure + exported-
 // to-package so it's unit-testable without invoking claude. Order:
 // flags before the positional task (the prompt is the final arg).
-func claudeArgs(task, mode string) []string {
-	return []string{
+func claudeArgs(task, mode, model string) []string {
+	a := []string{
 		"-p",
 		"--permission-mode", mode,
 		"--max-budget-usd", MaxBudgetUSD,
 		"--disallowedTools", strings.Join(RiskyToolDenylist, " "),
-		task,
 	}
+	a = append(a, modelArgs(model)...)
+	return append(a, task)
+}
+
+// modelArgs returns ["--model", m] for a real selection, or nothing
+// for "" / "default" (let claude use its configured default). Shared
+// by agent runs and the chat proxy so the safety floor is identical.
+func modelArgs(model string) []string {
+	if m := strings.TrimSpace(model); m != "" && m != "default" {
+		return []string{"--model", m}
+	}
+	return nil
 }
 
 // nestedSessionVars are the env markers Claude Code sets to detect a
@@ -265,7 +277,7 @@ func claudeEnv() []string {
 	return out
 }
 
-func runClaude(ctx context.Context, workingDir, task, mode string) (string, error) {
+func runClaude(ctx context.Context, workingDir, task, mode, model string) (string, error) {
 	if _, err := exec.LookPath("claude"); err != nil {
 		return "", errors.New("`claude` is not on PATH")
 	}
@@ -278,7 +290,7 @@ func runClaude(ctx context.Context, workingDir, task, mode string) (string, erro
 		return "", lerr
 	}
 	defer release()
-	args := claudeArgs(task, mode)
+	args := claudeArgs(task, mode, model)
 	cmd := exec.CommandContext(ctx, "claude", args...)
 	cmd.Dir = workingDir
 	cmd.Env = claudeEnv()

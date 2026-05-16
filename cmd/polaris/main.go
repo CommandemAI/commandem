@@ -1983,6 +1983,8 @@ func cmdAsk(args []string) int {
 		flagSet.PrintDefaults()
 	}
 	mode := flagSet.String("mode", "plan", "claude permission mode")
+	model := flagSet.String("model", "",
+		"claude model (sonnet|opus|haiku or a full id; empty = claude default)")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -2011,7 +2013,7 @@ func cmdAsk(args []string) int {
 		return 1
 	}
 	now := time.Now().UTC()
-	st := &agents.State{Project: cfg.Name, Task: task, CreatedAt: now}
+	st := &agents.State{Project: cfg.Name, Task: task, Model: *model, CreatedAt: now}
 	// Record Running before the (blocking) subprocess so a concurrent
 	// `polaris status` in another terminal sees the agent in flight.
 	st.Phase = agents.Running
@@ -2022,7 +2024,7 @@ func cmdAsk(args []string) int {
 	} else {
 		fmt.Printf("polaris: running agent on %s in --mode %s (autonomous, no approve step)...\n", cfg.Name, *mode)
 	}
-	out, runErr := agents.Run(context.Background(), cfg.WorkingDir, task, *mode)
+	out, runErr := agents.Run(context.Background(), cfg.WorkingDir, task, *mode, *model)
 	if runErr != nil {
 		st.Phase = agents.Failed
 		st.Err = runErr.Error()
@@ -2092,7 +2094,7 @@ func cmdApprove(args []string) int {
 	fmt.Printf("polaris: executing approved plan for %s (write permission)...\n", cfg.Name)
 	st.Phase = agents.Running
 	_ = store.Set(st)
-	out, runErr := agents.Execute(context.Background(), cfg.WorkingDir, st.Task)
+	out, runErr := agents.Execute(context.Background(), cfg.WorkingDir, st.Task, st.Model)
 	if runErr != nil {
 		st.Phase = agents.Failed
 		st.Err = runErr.Error()
