@@ -28,6 +28,7 @@ struct PolarisWindowView: View {
     @State private var showHidden = false
     @State private var removeTarget: String?
     @State private var search = ""
+    @State private var showPalette = false
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
 
     private var hidden: Set<String> { HiddenProjects.parse(hiddenRaw) }
@@ -92,6 +93,13 @@ struct PolarisWindowView: View {
             .toolbar {
                 ToolbarItemGroup {
                     Button {
+                        showPalette = true
+                    } label: {
+                        Label("Command palette", systemImage: "command")
+                    }
+                    .keyboardShortcut("k", modifiers: .command)
+                    .help("Command palette (⌘K)")
+                    Button {
                         showingAdd = true
                     } label: {
                         Label("Add Project", systemImage: "plus")
@@ -106,6 +114,9 @@ struct PolarisWindowView: View {
             }
             .sheet(isPresented: $showingAdd) {
                 AddProjectView(model: model)
+            }
+            .sheet(isPresented: $showPalette) {
+                CommandPaletteView(model: model, selection: $selection)
             }
             .alert("Remove \(removeTarget ?? "") from polaris?",
                    isPresented: Binding(get: { removeTarget != nil },
@@ -221,9 +232,9 @@ struct PolarisWindowView: View {
             PolarisDispatch.openTerminal(polarisPath: model.polarisPath, project: p.name)
         }
         Divider()
-        Button("Ack") {
+        Button("Acknowledge") {
             PolarisDispatch.ack(polarisPath: model.polarisPath, project: p.name)
-            model.flash("Acked \(p.name)")
+            model.flash("Acknowledged \(p.name)")
         }
         Button("Snooze 24h") {
             PolarisDispatch.snooze(polarisPath: model.polarisPath,
@@ -921,9 +932,9 @@ struct ActionsPaneView: View {
             Divider()
             Text("Attention").font(.headline)
             HStack {
-                Button("Ack") {
+                Button("Acknowledge") {
                     PolarisDispatch.ack(polarisPath: model.polarisPath, project: project)
-                    model.flash("Acked \(project)")
+                    model.flash("Acknowledged \(project)")
                 }
                 Button("Snooze 24h") {
                     PolarisDispatch.snooze(polarisPath: model.polarisPath,
@@ -1020,7 +1031,7 @@ struct ActionsPaneView: View {
                                           workingDir: workingDir)
                     refresh += 1  // file now exists -> flips to the present branch
                 }
-                Text("Scaffolds the template and opens it — pick mode A (periodic) or B (long-running) and fill the command, then Re-register.")
+                Text("Writes the template into the repo (doesn't open it) — edit it: pick mode A (periodic) or B (long-running), fill the command, then Re-register.")
                     .font(.caption2).foregroundStyle(.secondary)
             }
             Divider()
@@ -1096,7 +1107,7 @@ struct AddProjectView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Add a project").font(.title2).bold()
-            Text("Pick a code directory. polaris scaffolds a polaris.toml there and opens it — choose mode A (periodic) or B (long-running) and fill the command, then Register.")
+            Text("Pick a code directory. polaris writes a polaris.toml template there (it won't open it) — edit it: choose mode A (periodic) or B (long-running), fill the command, then Register.")
                 .font(.callout).foregroundStyle(.secondary)
 
             HStack {
@@ -1108,7 +1119,7 @@ struct AddProjectView: View {
             }
 
             if scaffolded {
-                Label("Scaffolded + opened polaris.toml — fill the mode/command, then Register.",
+                Label("Wrote polaris.toml — open & edit it (mode + command), then Register.",
                       systemImage: "pencil")
                     .font(.callout).foregroundStyle(.secondary)
             }
@@ -1148,6 +1159,118 @@ struct AddProjectView: View {
         if panel.runModal() == .OK, let url = panel.url {
             dir = url.path
         }
+    }
+}
+
+// CommandPaletteView is the ⌘K quick-switcher — the defining
+// "command center" interaction. Type to fuzzy-filter projects and
+// verbs; Enter runs the top match, click runs any. macOS-13-friendly
+// (no .onKeyPress): Enter = top result, click = that result, Esc =
+// close. Pure dispatch + selection; no logic in Swift.
+struct CommandPaletteView: View {
+    @ObservedObject var model: PolarisModel
+    @Binding var selection: String?
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @FocusState private var focused: Bool
+
+    private struct Item: Identifiable {
+        let id = UUID()
+        let title: String
+        let run: () -> Void
+    }
+
+    private var items: [Item] {
+        var out: [Item] = []
+        for p in model.projects.sorted(by: { $0.name < $1.name }) {
+            let n = p.name
+            out.append(Item(title: "Go to \(n)") { selection = n })
+            out.append(Item(title: "\(n) — Open in claude") {
+                PolarisDispatch.open(polarisPath: model.polarisPath, project: n)
+                model.flash("Opening \(n) in claude")
+            })
+            out.append(Item(title: "\(n) — Open in VS Code") {
+                PolarisDispatch.openCode(polarisPath: model.polarisPath, project: n)
+            })
+            out.append(Item(title: "\(n) — Run") {
+                PolarisDispatch.runJob(polarisPath: model.polarisPath, project: n)
+                model.flash("Started \(n)")
+            })
+            out.append(Item(title: "\(n) — Stop") {
+                PolarisDispatch.stopJob(polarisPath: model.polarisPath, project: n)
+                model.flash("Stopping \(n)")
+            })
+            out.append(Item(title: "\(n) — Acknowledge") {
+                PolarisDispatch.ack(polarisPath: model.polarisPath, project: n)
+                model.flash("Acknowledged \(n)")
+            })
+            out.append(Item(title: "\(n) — Snooze 24h") {
+                PolarisDispatch.snooze(polarisPath: model.polarisPath,
+                                       project: n, duration: "24h")
+                model.flash("Snoozed \(n) 24h")
+            })
+        }
+        return out
+    }
+
+    private var filtered: [Item] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return Array(items.prefix(50)) }
+        // every query token must appear (cheap fuzzy-ish AND match)
+        let toks = q.split(separator: " ").map(String.init)
+        return items.filter { it in
+            let t = it.title.lowercased()
+            return toks.allSatisfy { t.contains($0) }
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TextField("Jump to a project or run a verb…", text: $query)
+                .textFieldStyle(.plain)
+                .font(.title3)
+                .padding(14)
+                .focused($focused)
+                .onSubmit {
+                    if let first = filtered.first { first.run(); dismiss() }
+                }
+            Divider()
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(filtered) { it in
+                        Button {
+                            it.run(); dismiss()
+                        } label: {
+                            HStack {
+                                Text(it.title)
+                                Spacer()
+                            }
+                            .contentShape(Rectangle())
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if filtered.isEmpty {
+                        Text("No matches")
+                            .foregroundStyle(.secondary)
+                            .padding(20)
+                    }
+                }
+            }
+            .frame(maxHeight: 360)
+            Divider()
+            HStack {
+                Text("↩ run top match · click to run · esc to close")
+                    .font(.caption2).foregroundStyle(.secondary)
+                Spacer()
+                Button("Close") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(8)
+        }
+        .frame(width: 520)
+        .onAppear { focused = true }
     }
 }
 
