@@ -1,0 +1,130 @@
+import AppKit
+import SwiftUI
+
+// Snapshot is a development UI-audit harness. Set POLARIS_SNAPSHOT to
+// an output directory and launch the app: it renders every major
+// view (with a deterministic fixture model — no subprocesses, no
+// network, reproducible) to PNGs via ImageRenderer, then exits. No
+// UI-scripting / accessibility flakiness. Not in any normal path —
+// the delegate is a no-op unless the env var is set.
+//
+//   POLARIS_SNAPSHOT=~/Pictures/polaris-snapshots \
+//     ./menubar/.build/release/PolarisMenuBar
+//
+// (menubar/snapshots.sh wraps build + run + reveal.)
+final class SnapshotDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ note: Notification) {
+        guard let out = ProcessInfo.processInfo
+            .environment["POLARIS_SNAPSHOT"], !out.isEmpty else { return }
+        let dir = (out as NSString).expandingTildeInPath
+        try? FileManager.default.createDirectory(
+            atPath: dir, withIntermediateDirectories: true)
+        MainActor.assumeIsolated {
+            Snapshot.renderAll(into: dir)
+        }
+        FileHandle.standardError.write(
+            Data("polaris: wrote UI snapshots to \(dir)\n".utf8))
+        NSApp.terminate(nil)
+    }
+}
+
+@MainActor
+enum Snapshot {
+    // Deterministic fixture: projects across every bucket + an agent
+    // "planned" task, so the audit shows real layout with real-ish
+    // strings (long names, failing/finished/running states).
+    static func fixtureModel() -> PolarisModel {
+        let json = """
+        [
+          {"name":"Stellar Research","working_dir":"/Users/x/Stellar Research",
+           "is_periodic":false,"last_completion":"s135_sentiment_25yr.log",
+           "git":{"branch":"main","dirty":true,"ahead":0,"behind":0}},
+          {"name":"Berkeley Bot","working_dir":"/Users/x/berkeleybot",
+           "is_periodic":true,"check_ok":false,
+           "check_results":[{"name":"go_test","ok":false},{"name":"go_vet","ok":true}],
+           "git":{"branch":"main","dirty":true,"ahead":2,"behind":0}},
+          {"name":"Claimer","working_dir":"/Users/x/claimer",
+           "is_periodic":false,"running_pid":4321,"running_elapsed":"12m",
+           "progress_done":7,"progress_total":20},
+          {"name":"Polaris","working_dir":"/Users/x/polaris",
+           "is_periodic":true,"check_ok":true,
+           "git":{"branch":"master","dirty":false,"ahead":0,"behind":0},
+           "agent":{"task":"add a usage section to the README","phase":"planned"},
+           "claude":{"session_count":3,"last_activity":"2026-05-16T11:00:00Z"}},
+          {"name":"HearthSim","working_dir":"/Users/x/HearthSim",
+           "is_periodic":true,"check_ok":true},
+          {"name":"a tester Portfolio 2026","working_dir":"/Users/x/tester-2026-portfolio",
+           "is_periodic":true,"check_ok":true}
+        ]
+        """
+        let m = PolarisModel()
+        if let data = json.data(using: .utf8),
+           let ps = try? JSONDecoder().decode([PolarisProject].self, from: data) {
+            m.projects = ps
+        }
+        m.streamConnected = true
+        m.lastUpdated = Date(timeIntervalSince1970: 1_747_400_000)
+        m.polarisPath = nil  // dispatch inert; panes show their static layout
+        return m
+    }
+
+    static func renderAll(into dir: String) {
+        let m = fixtureModel()
+        let attn = m.attentionProjects.first
+            ?? m.projects.first ?? PolarisProject(
+                name: "Demo", workingDir: "/tmp/demo", isPeriodic: true,
+                checkOK: true, checkResults: nil, error: nil, runningPID: nil,
+                runningElapsed: nil, progressDone: nil, progressTotal: nil,
+                lastCompletion: nil, git: nil, gh: nil, agent: nil, claude: nil)
+
+        shot("01-overview", into: dir, size: CGSize(width: 720, height: 760)) {
+            OverviewView(model: m, connection: "connected · updated 11:00:00",
+                         onSelect: { _ in }, onAdd: {}, onPalette: {}, onUsage: {})
+        }
+        shot("02-window", into: dir, size: CGSize(width: 1120, height: 720)) {
+            PolarisWindowView(model: m)
+        }
+        shot("03-detail", into: dir, size: CGSize(width: 860, height: 720)) {
+            ProjectDetailView(project: attn, model: m)
+        }
+        shot("04-command-palette", into: dir, size: CGSize(width: 560, height: 460)) {
+            CommandPaletteView(model: m, selection: .constant(nil))
+        }
+        shot("05-add-project", into: dir, size: CGSize(width: 560, height: 280)) {
+            AddProjectView(model: m)
+        }
+        shot("06-usage", into: dir, size: CGSize(width: 800, height: 720)) {
+            UsageView(model: m)
+        }
+    }
+
+    // ImageRenderer renders ScrollView / observed-model / async app
+    // views blank. Host the view in an off-screen NSHostingView in a
+    // real window, spin the runloop so layout + `.task`/`.onAppear`
+    // settle, then cacheDisplay the actual rendered pixels — the real
+    // SwiftUI pipeline, no Screen-Recording permission.
+    private static func shot(_ name: String, into dir: String,
+                             size: CGSize,
+                             @ViewBuilder _ view: () -> some View) {
+        let root = view()
+            .frame(width: size.width, height: size.height)
+            .background(Color(nsColor: .windowBackgroundColor))
+        let host = NSHostingView(rootView: AnyView(root))
+        host.frame = CGRect(origin: .zero, size: size)
+        let win = NSWindow(contentRect: host.frame,
+                            styleMask: [.borderless], backing: .buffered,
+                            defer: false)
+        win.contentView = host
+        win.orderFrontRegardless()
+        // Let SwiftUI lay out and async work (.task/.onAppear) finish.
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        host.layoutSubtreeIfNeeded()
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)
+        else { win.orderOut(nil); return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        if let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
+        }
+        win.orderOut(nil)
+    }
+}
