@@ -20,6 +20,11 @@ final class PolarisChat: ObservableObject {
     // shown live, then committed to `messages` on the final message.
     @Published var streaming: String = ""
     @Published var connected: Bool = false
+    // True from spawn until the proxy's `ready` boundary (process
+    // launch + connect + any resumed-transcript replay). Drives the
+    // initial loading animation — distinct from `busy` (a live turn
+    // in flight). Cleared on ready / first content / error / stop.
+    @Published var loading: Bool = false
     @Published var busy: Bool = false  // a turn is in flight
     @Published var lastError: String? = nil
     // Non-fatal, expected transient state (e.g. binary path not
@@ -116,6 +121,7 @@ final class PolarisChat: ObservableObject {
         }
         process = p
         stdin = inPipe.fileHandleForWriting
+        loading = true  // until the proxy's `ready` boundary
 
         // Task created from a @MainActor method inherits the main
         // actor (same idiom as PolarisStream); the `for try await`
@@ -135,14 +141,17 @@ final class PolarisChat: ObservableObject {
             }
             self?.connected = false
             self?.busy = false
+            self?.loading = false
         }
         // Resilience against an older `polaris` binary that doesn't
         // emit `ready` (the app shells a separately-installed CLI):
         // if a resumed transcript is still buffered shortly after
-        // start, show it anyway rather than strand it.
+        // start, show it anyway rather than strand it — and end the
+        // loading state so an old binary can't leave it spinning.
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             self?.flushHistory()
+            self?.loading = false
         }
     }
 
@@ -195,6 +204,7 @@ final class PolarisChat: ObservableObject {
         process?.terminate()
         process = nil
         connected = false
+        loading = false
         busy = false
         pendingConfirm = nil
     }
@@ -208,8 +218,10 @@ final class PolarisChat: ObservableObject {
         case "session":
             if let s = ev.sessionID, !s.isEmpty { sessionID = s }
         case "ready":
+            loading = false  // initial load done (deterministic boundary)
             flushHistory()  // one batch, one scroll
         case "delta":
+            loading = false  // defensive: live content even if ready missed
             flushHistory()
             if let t = ev.text { streaming += t }
         case "message":
@@ -246,6 +258,7 @@ final class PolarisChat: ObservableObject {
             pendingConfirm = nil
         case "error":
             lastError = ev.message ?? "chat error"
+            loading = false
             busy = false
             pendingConfirm = nil
         default:
