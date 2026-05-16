@@ -29,6 +29,25 @@ final class PolarisModel: ObservableObject {
         }
     }
 
+    // runCaptured runs a polaris verb to completion and flashes the
+    // REAL result — for destructive/important verbs (remove, register,
+    // run, stop) where an optimistic "done" toast would lie if the
+    // command actually failed. (open/ack/snooze stay fire-and-forget:
+    // the stream reflects those, and they rarely fail.)
+    func runCaptured(_ args: [String], path: String?,
+                     success: String, failure: String) {
+        Task {
+            let r = await PolarisExec.capture(polarisPath: path, args)
+            if r.ok {
+                flash(success)
+            } else {
+                let line = r.output.split(separator: "\n").first
+                    .map(String.init) ?? "failed"
+                flash("\(failure): \(line.prefix(90))")
+            }
+        }
+    }
+
     var attentionProjects: [PolarisProject] {
         projects.filter { isAttention($0) }
     }
