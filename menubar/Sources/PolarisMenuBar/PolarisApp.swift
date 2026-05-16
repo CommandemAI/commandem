@@ -70,6 +70,8 @@ struct MenuContent: View {
     @Environment(\.openWindow) private var openWindow
     @State private var loginItemError: String?
     @AppStorage(ChatModePrefs.defaultKey) private var defaultMode = "default"
+    @AppStorage(ChatModelPrefs.defaultKey) private var defaultModel = "default"
+    @AppStorage(ChatEffortPrefs.defaultKey) private var defaultEffort = "default"
 
     var body: some View {
         if !model.streamConnected {
@@ -145,6 +147,12 @@ struct MenuContent: View {
 
         Picker("Default agent mode", selection: $defaultMode) {
             ForEach(ChatModePrefs.all, id: \.self) { Text($0).tag($0) }
+        }
+        Picker("Default model", selection: $defaultModel) {
+            ForEach(ChatModelPrefs.all, id: \.self) { Text($0).tag($0) }
+        }
+        Picker("Default effort", selection: $defaultEffort) {
+            ForEach(ChatEffortPrefs.all, id: \.self) { Text($0).tag($0) }
         }
 
         Menu("Claude account") {
