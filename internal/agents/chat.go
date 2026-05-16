@@ -35,6 +35,12 @@ import (
 // interactive per-tool approval.
 const ChatSchemaVersion = 2
 
+// ResumeLatest is the sentinel ResumeID meaning "resume this
+// project's most recent session." Resolved cheaply (file mtime, no
+// parse) so the window can default to the recent conversation without
+// blocking chat startup on a full session-list scan.
+const ResumeLatest = "@latest"
+
 // ChatEvent is one polaris-framed line emitted on the proxy stdout.
 // A small, stable surface mapped from claude's stream-json so the
 // Swift side never parses claude's schema directly.
@@ -275,6 +281,17 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	if opts.Mode == "" {
 		opts.Mode = "default"
 	}
+	// "@latest" resolves to the project's newest session via a cheap
+	// mtime scan (no transcript parsing). This is how the window opens
+	// "the most recent conversation" without blocking startup on a
+	// full parse of every session file. Unresolved -> a fresh session.
+	if opts.ResumeID == ResumeLatest {
+		if id, ok := claude.MostRecentSessionID(opts.WorkingDir); ok {
+			opts.ResumeID = id
+		} else {
+			opts.ResumeID = ""
+		}
+	}
 	enc := json.NewEncoder(out)
 	emit := func(e ChatEvent) { _ = enc.Encode(e) }
 
@@ -434,28 +451,25 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	return nil
 }
 
-// replayHistory returns the resumed session's prior turns as
-// historical ChatEvents (oldest-first), read from the session's own
-// JSONL via the same parser `polaris sessions` uses. Best-effort: an
-// unknown session id or unreadable transcript yields no events —
-// resume still works (claude has the context), the window just won't
-// show the backlog. Never fatal to the chat.
+// replayReturnTurns caps how many prior turns the window shows on
+// resume. claude --resume restores the FULL conversation server-side
+// regardless; this is only the visible scrollback, so a modest tail
+// keeps continuity without parsing/emitting/rendering thousands of
+// historical messages (the dominant open-a-conversation cost).
+const replayReturnTurns = 150
+
+// replayHistory returns the resumed session's last turns as
+// historical ChatEvents (oldest-first). It resolves the path directly
+// via claude.SessionPath (an os.Stat) — NOT claude.Sessions, which
+// would fully parse every session file in the project just to find
+// one. Best-effort: an unknown id or unreadable transcript yields no
+// events (resume still works; the window just won't show backlog).
 func replayHistory(workingDir, sessionID string) []ChatEvent {
-	sessions, err := claude.Sessions(workingDir)
-	if err != nil {
+	path, ok := claude.SessionPath(workingDir, sessionID)
+	if !ok {
 		return nil
 	}
-	var path string
-	for _, s := range sessions {
-		if s.ID == sessionID {
-			path = s.Path
-			break
-		}
-	}
-	if path == "" {
-		return nil
-	}
-	turns, err := claude.Transcript(path, 500)
+	turns, err := claude.Transcript(path, replayReturnTurns)
 	if err != nil {
 		return nil
 	}

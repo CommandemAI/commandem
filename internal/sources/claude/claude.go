@@ -160,6 +160,39 @@ func Sessions(workingDir string) ([]Session, error) {
 	return sessions, nil
 }
 
+// MostRecentSessionID returns the id of the project's newest
+// non-trivial session, picked by file mtime — a cheap os.ReadDir +
+// Stat, NO transcript parsing (unlike Sessions). The chat proxy uses
+// this to resume the latest conversation without blocking startup on
+// a full scan of every session file. A tiny size floor skips the
+// ~200-byte snapshot-only stubs an abandoned spawn can leave.
+func MostRecentSessionID(workingDir string) (string, bool) {
+	dir, ok := sessionDir(workingDir)
+	if !ok {
+		return "", false
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", false
+	}
+	var newestID string
+	var newest time.Time
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || info.Size() < 2048 { // skip empty/stub sessions
+			continue
+		}
+		if newestID == "" || info.ModTime().After(newest) {
+			newest = info.ModTime()
+			newestID = strings.TrimSuffix(e.Name(), ".jsonl")
+		}
+	}
+	return newestID, newestID != ""
+}
+
 // SessionPath returns the on-disk transcript path for a session id
 // under a project's working_dir, and whether the file exists. The
 // chat proxy uses this to prune a session it just created.
