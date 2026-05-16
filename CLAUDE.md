@@ -169,7 +169,7 @@ menubar/
 └── build.sh                                - swift build + .app wrap
 ```
 
-Build: `./menubar/build.sh release` → produces `menubar/.build/Polaris.app`. Run with `open menubar/.build/Polaris.app`.
+Build: `./menubar/build.sh release` → produces `menubar/.build/Polaris.app` (run with `open menubar/.build/Polaris.app`). For daily use, `./menubar/build.sh release install` also copies it to `/Applications/Polaris.app` — the durable location, so the Launch-at-Login registration and Dock icon survive rebuilds (the `.build/` dir is wiped each build). `LoginItem` self-heals: if the bundle moves, it re-points the SMAppService registration on next launch.
 
 The shell is deliberately a separate target from the Go binary: distinct toolchains, distinct languages, the only contact surface is the `polaris stream` subprocess (one direction) and `polaris <verb>` subprocess calls (the other direction). This means a Swift refresh, an alternative shell (Raycast plugin, web view), or a complete swap doesn't affect the Go core at all.
 
