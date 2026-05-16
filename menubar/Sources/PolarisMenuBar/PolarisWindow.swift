@@ -352,12 +352,17 @@ struct ProjectDetailView: View {
     @State private var tab: Tab = .chat
     // Last tab persists across launches/project switches.
     @AppStorage("polaris.lastTab") private var lastTabRaw = "Chat"
-    // Set by History "Resume in Chat"; threaded into the chat as
-    // --resume and used as part of the chat view identity so a new
-    // resume id restarts the session.
-    @State private var resumeID: String?
     // Bumped after Set up so the callout re-checks for the manifest.
     @State private var manifestRefresh = 0
+
+    // Chat lives HERE (not in ChatPaneView) so the live session +
+    // transcript survive switching to another tab and back —
+    // ProjectDetailView persists for the project's whole lifetime
+    // (it's recreated only when the project changes, via .id).
+    @StateObject private var chat = PolarisChat()
+    @State private var chatMode = ""
+    @State private var chatPick: SessionPick = .fresh
+    @State private var chatPickNonce = 0
 
     private var hasManifest: Bool {
         _ = manifestRefresh
@@ -424,8 +429,9 @@ struct ProjectDetailView: View {
 
             switch tab {
             case .chat:
-                ChatPaneView(project: project.name, model: model, resume: resumeID)
-                    .id("\(project.name)|\(resumeID ?? "")")
+                ChatPaneView(project: project.name, model: model,
+                             chat: chat, mode: $chatMode,
+                             pick: $chatPick, pickNonce: $chatPickNonce)
             case .log:
                 LogPaneView(project: project.name, model: model)
             case .activity:
@@ -436,7 +442,8 @@ struct ProjectDetailView: View {
                 StatsPaneView(project: project.name, model: model)
             case .history:
                 HistoryPaneView(project: project.name, model: model) { sessionID in
-                    resumeID = sessionID
+                    chatPick = .resume(sessionID)
+                    chatPickNonce += 1
                     tab = .chat
                 }
             case .actions:
@@ -447,8 +454,15 @@ struct ProjectDetailView: View {
         }
         .onAppear {
             if let t = Tab(rawValue: lastTabRaw) { tab = t }
+            if chatMode.isEmpty {
+                chatMode = ChatModePrefs.mode(for: project.name)
+            }
         }
         .onChange(of: tab) { lastTabRaw = $0.rawValue }
+        // The chat stops only when the PROJECT changes or the window
+        // closes (ProjectDetailView is recreated per project via .id),
+        // never on a mere tab switch.
+        .onDisappear { chat.stop() }
     }
 }
 
@@ -475,46 +489,43 @@ enum ChatModePrefs {
     }
 }
 
+// Which conversation the Chat tab drives. Lives in ProjectDetailView
+// (which persists across tab switches) so the selection — and the
+// live session — survive leaving and returning to the Chat tab.
+enum SessionPick: Equatable { case fresh, resume(String) }
+
 struct ChatPaneView: View {
     let project: String
     @ObservedObject var model: PolarisModel
-    let resume: String?
+    // chat is owned by ProjectDetailView (persists across tab
+    // switches); the view is recreated on every tab toggle but the
+    // session + transcript are not.
+    @ObservedObject var chat: PolarisChat
+    @Binding var mode: String
+    @Binding var pick: SessionPick
+    @Binding var pickNonce: Int
 
-    @StateObject private var chat = PolarisChat()
     @State private var draft = ""
-    @State private var mode: String
-    // Which conversation to drive: the History-provided one (inherit),
-    // a fresh one, or one the user picked from the in-Chat session
-    // menu. pickNonce forces a restart even when re-picking the same.
-    enum SessionPick: Equatable { case inherit, fresh, resume(String) }
-    @State private var pick: SessionPick = .inherit
-    @State private var pickNonce = 0
     @State private var sessions: [PolarisSessions.SessionInfo] = []
-
-    init(project: String, model: PolarisModel, resume: String?) {
-        self.project = project
-        self.model = model
-        self.resume = resume
-        // Per-project saved mode, else the global default.
-        _mode = State(initialValue: ChatModePrefs.mode(for: project))
-    }
 
     private let modes = ChatModePrefs.all
 
     private var effectiveResume: String? {
         switch pick {
-        case .inherit: return resume
         case .fresh: return nil
         case .resume(let id): return id
         }
     }
 
     private var sessionLabel: String {
-        if case .fresh = pick { return "New conversation" }
         if let r = effectiveResume, !r.isEmpty {
             return "Session " + r.prefix(8)
         }
         return "New conversation"
+    }
+
+    private var chatKey: String {
+        "\(project)|\(effectiveResume ?? "")|\(mode)|\(pickNonce)"
     }
 
     var body: some View {
@@ -606,13 +617,21 @@ struct ChatPaneView: View {
                     .padding(12)
                 }
                 .onChange(of: chat.messages.count) { _ in
-                    withAnimation { proxy.scrollTo(chat.messages.last?.id, anchor: .bottom) }
+                    // No animation: a resumed transcript appends many
+                    // messages at once — animating each is the "slow
+                    // to jump to newest" jank. Instant is snappy.
+                    proxy.scrollTo(chat.messages.last?.id, anchor: .bottom)
                 }
                 .onChange(of: chat.streaming) { _ in
                     proxy.scrollTo("streaming", anchor: .bottom)
                 }
                 .onChange(of: chat.busy) { _ in
                     if chat.busy { proxy.scrollTo("thinking", anchor: .bottom) }
+                }
+                .onAppear {
+                    // Returning to the Chat tab with a loaded
+                    // transcript: jump straight to the newest message.
+                    proxy.scrollTo(chat.messages.last?.id, anchor: .bottom)
                 }
             }
 
@@ -631,8 +650,15 @@ struct ChatPaneView: View {
             }
             .padding(8)
         }
-        .task(id: "\(project)|\(effectiveResume ?? "")|\(mode)|\(pickNonce)") {
+        .task(id: chatKey) {
+            // Preserve the live session across tab switches: the view
+            // is recreated on every tab toggle, but if it's the same
+            // conversation already running, do NOT restart it (that's
+            // what dropped the transcript). Restart only when the key
+            // actually changed (mode / picked session / New).
+            if chat.controlKey == chatKey && chat.everStarted { return }
             chat.stop()
+            chat.controlKey = chatKey
             chat.start(polarisPath: model.polarisPath, project: project,
                        mode: mode, resume: effectiveResume)
         }
@@ -641,7 +667,6 @@ struct ChatPaneView: View {
                 polarisPath: model.polarisPath, project: project)
         }
         .onChange(of: mode) { ChatModePrefs.setMode($0, for: project) }
-        .onDisappear { chat.stop() }
     }
 
     private func submit() {

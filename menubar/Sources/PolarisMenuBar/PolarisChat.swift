@@ -29,6 +29,13 @@ final class PolarisChat: ObservableObject {
     private var stdin: FileHandle?
     private var readTask: Task<Void, Never>?
 
+    // Identity of the conversation this object is driving. The Chat
+    // view (recreated on every tab switch) compares this to decide
+    // whether to preserve the running session or restart — so the
+    // transcript survives leaving and returning to the Chat tab.
+    var controlKey = ""
+    private(set) var everStarted = false
+
     struct ChatMessage: Identifiable, Hashable {
         let id = UUID()
         let role: String  // "user" | "assistant" | "system"
@@ -41,6 +48,7 @@ final class PolarisChat: ObservableObject {
     // call again after stop(); a no-op if already running.
     func start(polarisPath: String?, project: String, mode: String, resume: String?) {
         guard process == nil else { return }
+        everStarted = true
         guard let polarisPath else {
             lastError = "polaris path not resolved yet."
             return
