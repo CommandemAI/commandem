@@ -296,7 +296,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	emit := func(e ChatEvent) { _ = enc.Encode(e) }
 
 	// Single-flight: a live chat is a quota draw like any agent run.
-	release, lerr := Acquire(opts.Project, "chat")
+	release, lerr := Acquire(opts.WorkingDir, opts.Project, "chat")
 	if lerr != nil {
 		emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339),
 			Message: lerr.Error()})
