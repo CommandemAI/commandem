@@ -46,7 +46,8 @@ final class PolarisChat: ObservableObject {
     // start launches the proxy for `project`. `resume` continues a
     // prior claude session id (the History -> Chat bridge). Safe to
     // call again after stop(); a no-op if already running.
-    func start(polarisPath: String?, project: String, mode: String, resume: String?) {
+    func start(polarisPath: String?, project: String, mode: String,
+               resume: String?, model: String = "", effort: String = "") {
         guard process == nil else { return }
         everStarted = true
         guard let polarisPath else {
@@ -63,6 +64,10 @@ final class PolarisChat: ObservableObject {
         p.executableURL = URL(fileURLWithPath: polarisPath)
         // Stdlib `flag` quirk: flags MUST precede the positional.
         var args = ["chat", "--mode", mode]
+        if model != "" && model != "default" { args += ["--model", model] }
+        if ["low", "medium", "high"].contains(effort) {
+            args += ["--effort", effort]
+        }
         if let resume, !resume.isEmpty { args += ["--resume", resume] }
         args.append(project)
         p.arguments = args
