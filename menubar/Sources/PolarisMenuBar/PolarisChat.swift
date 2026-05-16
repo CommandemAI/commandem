@@ -116,6 +116,14 @@ final class PolarisChat: ObservableObject {
             self?.connected = false
             self?.busy = false
         }
+        // Resilience against an older `polaris` binary that doesn't
+        // emit `ready` (the app shells a separately-installed CLI):
+        // if a resumed transcript is still buffered shortly after
+        // start, show it anyway rather than strand it.
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            self?.flushHistory()
+        }
     }
 
     // send writes one user turn (text + optional base64-PNG images).
@@ -201,7 +209,11 @@ final class PolarisChat: ObservableObject {
     // flushHistory applies the buffered replayed transcript in a
     // single @Published mutation — one body update, one scroll to
     // bottom — instead of an append (and scroll) per historical line.
-    private func flushHistory() {
+    // Normally driven by the `ready` event; also called on first live
+    // content, and on a timed fallback so an OLDER `polaris` binary
+    // (no `ready` — the app shells a separately-installed CLI) can't
+    // strand a resumed transcript invisibly.
+    func flushHistory() {
         guard !historyBuffer.isEmpty else { return }
         messages.append(contentsOf: historyBuffer)
         historyBuffer.removeAll()
