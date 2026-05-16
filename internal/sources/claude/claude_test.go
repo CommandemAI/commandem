@@ -79,7 +79,7 @@ func TestAggregateWindowFrom(t *testing.T) {
 	}
 	since := mustTime(t, "2026-05-16T12:00:00Z")
 
-	all, win, err := AggregateWindowFrom(dir, since)
+	all, win, err := AggregateWindowFrom(dir, since, time.Time{})
 	if err != nil {
 		t.Fatalf("AggregateWindowFrom: %v", err)
 	}
@@ -101,7 +101,7 @@ func TestAggregateWindowFrom(t *testing.T) {
 	}
 
 	// since zero -> all-time only, window empty, no extra work.
-	a2, w2, _ := AggregateWindowFrom(dir, time.Time{})
+	a2, w2, _ := AggregateWindowFrom(dir, time.Time{}, time.Time{})
 	if a2 != all || (w2 != Stats{}) {
 		t.Errorf("zero since: all=%+v window=%+v", a2, w2)
 	}

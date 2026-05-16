@@ -366,7 +366,7 @@ func Aggregate(workingDir string) (Stats, error) {
 // JSONL parsing + token math is unit-testable without ~/.claude). A
 // missing dir is "no sessions", not an error.
 func AggregateFrom(dir string) (Stats, error) {
-	all, _, err := AggregateWindowFrom(dir, time.Time{})
+	all, _, err := AggregateWindowFrom(dir, time.Time{}, time.Time{})
 	return all, err
 }
 
@@ -375,18 +375,28 @@ func AggregateFrom(dir string) (Stats, error) {
 // (the current rate-limit rolling window) — in ONE pass per
 // transcript, so the windowed figure costs no extra parse.
 func AggregateWithWindow(workingDir string, since time.Time) (all, window Stats, err error) {
+	return AggregateWindowRange(workingDir, since, time.Time{})
+}
+
+// AggregateWindowRange is AggregateWithWindow with an upper bound:
+// the window counts messages in [since, until]. until.IsZero() means
+// open-ended (up to now). Used by the phase-3 estimator to measure
+// what was consumed in a PAST window up to the moment the included
+// allowance was hit.
+func AggregateWindowRange(workingDir string, since, until time.Time) (all, window Stats, err error) {
 	dir, ok := sessionDir(workingDir)
 	if !ok {
 		return Stats{}, Stats{}, nil
 	}
-	return AggregateWindowFrom(dir, since)
+	return AggregateWindowFrom(dir, since, until)
 }
 
 // AggregateWindowFrom is the path-injectable core. since.IsZero()
 // means "all-time only" (window stays empty and the per-line time
-// parse is skipped). Lines without a parseable timestamp are NOT
-// counted toward the window — an honest undercount beats guessing.
-func AggregateWindowFrom(dir string, since time.Time) (all, window Stats, err error) {
+// parse is skipped). until bounds the window above (zero = open).
+// Lines without a parseable timestamp are NOT counted toward the
+// window — an honest undercount beats guessing.
+func AggregateWindowFrom(dir string, since, until time.Time) (all, window Stats, err error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -417,7 +427,8 @@ func AggregateWindowFrom(dir string, since time.Time) (all, window Stats, err er
 			}
 			inWin := false
 			if windowed && tl.Timestamp != "" {
-				if t, perr := time.Parse(time.RFC3339Nano, tl.Timestamp); perr == nil && !t.Before(since) {
+				if t, perr := time.Parse(time.RFC3339Nano, tl.Timestamp); perr == nil &&
+					!t.Before(since) && (until.IsZero() || !t.After(until)) {
 					inWin = true
 				}
 			}

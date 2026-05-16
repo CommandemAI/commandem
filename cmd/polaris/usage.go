@@ -1,10 +1,12 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"time"
 
@@ -30,12 +32,107 @@ type windowReport struct {
 	ResetsAt string       `json:"resets_at"` // RFC3339
 	Stale    bool         `json:"stale"`     // window already rolled
 	Consumed claude.Stats `json:"consumed"`
+	// Empirical estimate (phase 3). Nil until ≥1 overage-flip has
+	// ever been observed. PctUsed is an UPPER bound (vs the median
+	// observed limit-hit) — polaris-observed proxy, not ground truth.
+	Estimate *agents.QuotaEstimate `json:"estimate,omitempty"`
+	PctUsed  int                   `json:"pct_used,omitempty"`
 }
 
 type usageReport struct {
 	Total    claude.Stats  `json:"total"`
 	Window   *windowReport `json:"window,omitempty"`
 	Projects []usageRow    `json:"projects"`
+}
+
+// quotaSample is one persisted ceiling observation: polaris-observed
+// output tokens consumed in a past window UP TO the moment its
+// included allowance was hit. Cached so each window is measured once.
+type quotaSample struct {
+	ResetsAt  string `json:"resets_at"`
+	FlipTS    string `json:"flip_ts"`
+	OutTokens int64  `json:"out_tokens"`
+}
+
+func quotaSamplesPath() string {
+	return filepath.Join(stateDir(), "quota_samples.jsonl")
+}
+
+// estimateQuota samples any not-yet-measured overage-flip windows
+// (bounded to the most recent few; cached append-only) and returns
+// the empirical estimate. The sample for a window is polaris-observed
+// output tokens in [Start, FlipTS] across all registered projects —
+// a conservative lower bound on the true ceiling.
+func estimateQuota(configs []registry.ProjectConfig) agents.QuotaEstimate {
+	flips := agents.RateLimitFlips()
+	if len(flips) > 8 { // bound the on-demand work; newest-first
+		flips = flips[:8]
+	}
+	seen := map[string]int64{}
+	if raw, err := os.ReadFile(quotaSamplesPath()); err == nil {
+		for _, ln := range splitJSONL(raw) {
+			var s quotaSample
+			if json.Unmarshal(ln, &s) == nil && s.ResetsAt != "" {
+				seen[s.ResetsAt] = s.OutTokens
+			}
+		}
+	}
+	for _, w := range flips {
+		key := w.ResetsAt.UTC().Format(time.RFC3339)
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		var out int64
+		for _, c := range configs {
+			_, win, err := claude.AggregateWindowRange(c.WorkingDir, w.Start, w.FlipTS)
+			if err == nil {
+				out += win.OutputTokens
+			}
+		}
+		seen[key] = out
+		appendQuotaSample(quotaSample{
+			ResetsAt: key, FlipTS: w.FlipTS.UTC().Format(time.RFC3339), OutTokens: out,
+		})
+	}
+	outs := make([]int64, 0, len(seen))
+	for _, v := range seen {
+		outs = append(outs, v)
+	}
+	return agents.EstimateFromSamples(outs)
+}
+
+func appendQuotaSample(s quotaSample) {
+	line, err := json.Marshal(s)
+	if err != nil {
+		return
+	}
+	if err := os.MkdirAll(stateDir(), 0o755); err != nil {
+		return
+	}
+	f, err := os.OpenFile(quotaSamplesPath(),
+		os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_, _ = f.Write(append(line, '\n'))
+}
+
+func splitJSONL(b []byte) [][]byte {
+	var out [][]byte
+	start := 0
+	for i, c := range b {
+		if c == '\n' {
+			if i > start {
+				out = append(out, b[start:i])
+			}
+			start = i + 1
+		}
+	}
+	if start < len(b) {
+		out = append(out, b[start:])
+	}
+	return out
 }
 
 // cmdUsage aggregates Claude usage across EVERY registered project —
@@ -101,6 +198,24 @@ func cmdUsage(args []string) int {
 		}
 		rep.Projects = append(rep.Projects, usageRow{Name: c.Name, Stats: st})
 	}
+	// Empirical headroom estimate (phase 3) — only when there's a
+	// current window AND at least one overage-flip was ever observed.
+	if rep.Window != nil {
+		if est := estimateQuota(configs); est.Samples > 0 {
+			rep.Window.Estimate = &est
+			if est.MedianOut > 0 {
+				p := int(rep.Window.Consumed.OutputTokens * 100 / est.MedianOut)
+				if p < 0 {
+					p = 0
+				}
+				if p > 999 {
+					p = 999
+				}
+				rep.Window.PctUsed = p
+			}
+		}
+	}
+
 	// Busiest first (by output tokens — the work the agent produced).
 	sort.Slice(rep.Projects, func(i, j int) bool {
 		return rep.Projects[i].OutputTokens > rep.Projects[j].OutputTokens
@@ -136,7 +251,18 @@ func cmdUsage(args []string) int {
 		fmt.Printf("    agent messages      %s\n", commifyInt64(int64(c.AssistantMessages)))
 		fmt.Printf("    input tokens        %s\n", commifyInt64(c.InputTokens))
 		fmt.Printf("    output tokens       %s\n", commifyInt64(c.OutputTokens))
-		fmt.Println("    (polaris-observed runs only; claude.ai / other CLI not counted)")
+		if e := w.Estimate; e != nil {
+			wsfx := "s"
+			if e.Samples == 1 {
+				wsfx = ""
+			}
+			fmt.Printf("    est. headroom       ≈ ≥%d%% used  (median limit-hit ~%s out-tok over %d window%s; range %s–%s)\n",
+				w.PctUsed, commifyInt64(e.MedianOut), e.Samples,
+				wsfx, commifyInt64(e.MinOut), commifyInt64(e.MaxOut))
+		} else {
+			fmt.Println("    est. headroom       unknown (no observed limit-hit yet)")
+		}
+		fmt.Println("    (polaris-observed proxy; claude.ai / other CLI not counted — that page is ground truth)")
 		fmt.Println()
 	}
 	for _, p := range rep.Projects {
