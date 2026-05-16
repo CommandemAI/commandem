@@ -731,10 +731,15 @@ struct ChatPaneView: View {
                     .padding(12)
                 }
                 .onChange(of: chat.messages.count) { _ in
-                    // No animation: a resumed transcript appends many
-                    // messages at once — animating each is the "slow
-                    // to jump to newest" jank. Instant is snappy.
-                    proxy.scrollTo(chat.messages.last?.id, anchor: .bottom)
+                    // History now arrives as ONE batch (PolarisChat
+                    // buffers it until "ready"), so this fires once.
+                    // Defer the scroll a tick so the LazyVStack has
+                    // laid out the new rows — otherwise it lands short
+                    // and visibly corrects (the "awkward jump").
+                    let id = chat.messages.last?.id
+                    DispatchQueue.main.async {
+                        proxy.scrollTo(id, anchor: .bottom)
+                    }
                 }
                 .onChange(of: chat.streaming) { _ in
                     proxy.scrollTo("streaming", anchor: .bottom)
@@ -744,8 +749,12 @@ struct ChatPaneView: View {
                 }
                 .onAppear {
                     // Returning to the Chat tab with a loaded
-                    // transcript: jump straight to the newest message.
-                    proxy.scrollTo(chat.messages.last?.id, anchor: .bottom)
+                    // transcript: jump straight to the newest message
+                    // (after layout, so it lands exactly at bottom).
+                    let id = chat.messages.last?.id
+                    DispatchQueue.main.async {
+                        proxy.scrollTo(id, anchor: .bottom)
+                    }
                 }
             }
 
