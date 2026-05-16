@@ -157,6 +157,12 @@ struct PolarisWindowView: View {
             .toolbar {
                 ToolbarItemGroup {
                     Button {
+                        selection = nil
+                    } label: {
+                        Label("Overview", systemImage: "house")
+                    }
+                    .help("Overview / Home")
+                    Button {
                         showPalette = true
                     } label: {
                         Label("Command palette", systemImage: "command")
@@ -221,12 +227,11 @@ struct PolarisWindowView: View {
                 ProjectDetailView(project: p, model: model)
                     .id(p.name)  // rebuild panes (and the chat) per project
             } else {
-                ContentUnavailableCompat(
-                    title: "Select a project",
-                    systemImage: "sidebar.left",
-                    description: model.streamConnected
-                        ? "Pick a project to chat, browse history, or act."
-                        : "Connecting to polaris stream…")
+                OverviewView(model: model, connection: connectionStatus,
+                             onSelect: { selection = $0 },
+                             onAdd: { showingAdd = true },
+                             onPalette: { showPalette = true },
+                             onUsage: { showUsage = true })
             }
         }
         .onAppear {
@@ -1789,6 +1794,151 @@ struct UsageView: View {
             Text(value).font(.body.monospacedDigit())
         }
         .frame(maxWidth: 380)
+    }
+}
+
+// OverviewView is the Docker-Desktop-style landing: a global
+// at-a-glance dashboard (status, bucket counts, what needs you,
+// recent activity, usage snapshot, quick actions) instead of a bare
+// "select a project" placeholder. Shown when no project is selected
+// or via the Home toolbar button.
+struct OverviewView: View {
+    @ObservedObject var model: PolarisModel
+    let connection: String
+    let onSelect: (String) -> Void
+    let onAdd: () -> Void
+    let onPalette: () -> Void
+    let onUsage: () -> Void
+
+    @State private var activity: [PolarisHistory.Entry] = []
+    @State private var usage: PolarisUsage.Totals?
+
+    private func g(_ n: Int) -> String {
+        let f = NumberFormatter(); f.numberStyle = .decimal
+        return f.string(from: NSNumber(value: n)) ?? "\(n)"
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 8) {
+                    Image(systemName: "location.north.fill")
+                    Text("polaris").font(.title).bold()
+                    Spacer()
+                    Circle()
+                        .fill(model.streamConnected ? .green : .orange)
+                        .frame(width: 8, height: 8)
+                    Text(connection).font(.caption).foregroundStyle(.secondary)
+                }
+
+                HStack(spacing: 12) {
+                    stat("Needs attention", model.attentionProjects.count, .orange) {
+                        if let p = model.attentionProjects.first { onSelect(p.name) }
+                    }
+                    stat("Active", model.activeProjects.count, .blue) {
+                        if let p = model.activeProjects.first { onSelect(p.name) }
+                    }
+                    stat("Quiet", model.quietProjects.count, .secondary) {
+                        if let p = model.quietProjects.first { onSelect(p.name) }
+                    }
+                    stat("Projects", model.projects.count, .primary) {}
+                }
+
+                Text("Needs attention").font(.headline)
+                if model.attentionProjects.isEmpty {
+                    Text("Nothing needs you right now.")
+                        .foregroundStyle(.secondary).font(.callout)
+                } else {
+                    ForEach(model.attentionProjects) { p in
+                        Button { onSelect(p.name) } label: {
+                            HStack {
+                                Circle().fill(.orange).frame(width: 7, height: 7)
+                                Text(p.name)
+                                Spacer()
+                                Text(summary(of: p)).font(.caption)
+                                    .foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                Divider()
+                Text("Recent activity").font(.headline)
+                if activity.isEmpty {
+                    Text("No recent transitions.")
+                        .foregroundStyle(.secondary).font(.callout)
+                } else {
+                    ForEach(activity.prefix(7)) { e in
+                        let ok = e.detail?.ok
+                        HStack(spacing: 8) {
+                            Image(systemName: ok == false
+                                  ? "xmark.octagon.fill" : "circle.fill")
+                                .font(.caption2)
+                                .foregroundStyle(ok == false ? Color.red
+                                    : (ok == true ? .green : .secondary))
+                            Text(e.project).font(.callout)
+                            Text(e.event.replacingOccurrences(of: "_", with: " "))
+                                .font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Text(e.ts.prefix(16)).font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                if let u = usage {
+                    Divider()
+                    HStack {
+                        Text("Usage").font(.headline)
+                        Spacer()
+                        Button("Details") { onUsage() }
+                    }
+                    Text("\(g(u.sessions)) sessions · you \(g(u.userMessages)) / agent \(g(u.assistantMessages)) · \(g(u.outputTokens)) output tokens")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+
+                Divider()
+                HStack(spacing: 10) {
+                    Button { onAdd() } label: {
+                        Label("Add Project", systemImage: "plus")
+                    }
+                    Button { onPalette() } label: {
+                        Label("Command palette", systemImage: "command")
+                    }
+                    Button { onUsage() } label: {
+                        Label("Usage", systemImage: "chart.bar")
+                    }
+                    Spacer()
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .task {
+            activity = await PolarisHistory.recent(
+                polarisPath: model.polarisPath, project: nil, limit: 40)
+            usage = await PolarisUsage.fetch(
+                polarisPath: model.polarisPath)?.total
+        }
+    }
+
+    @ViewBuilder
+    private func stat(_ label: String, _ n: Int, _ color: Color,
+                      _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(n)").font(.system(size: 30, weight: .bold))
+                    .foregroundStyle(color)
+                Text(label).font(.caption).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(Color.secondary.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
     }
 }
 
