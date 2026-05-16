@@ -11,46 +11,82 @@ import (
 	"time"
 )
 
-// Quota-contention guard. Agents draw on the same Claude subscription
-// quota the user spends interactively, so concurrent agent runs both
-// multiply the draw and risk rate-limiting that degrades the user's
-// live session. The constraint is "serialize to N": at most
-// MaxConcurrent() agents run at once (default 1 — the single-user
-// shared-quota safe default; raise via POLARIS_MAX_AGENTS once an
-// unattended loop genuinely needs parallelism).
+// Concurrency policy for agent/chat runs. Two tunable caps, safe
+// defaults — NOT a rigid lock (claude already isolates each run's
+// session by its own id; the only genuine same-dir risks are two
+// chats both --resume-ing the same latest session, and overlapping
+// git edits in a deliberate fan-out, which the orchestrator owns):
 //
-// The lock file holds the live holders list. Holders whose pid is no
-// longer alive are stale and silently pruned, so a crashed run never
-// permanently consumes a slot.
+//   - Per project (same working dir): default 1. This protects the
+//     common footgun — clicking around the menubar and accidentally
+//     double-spawning a session on one project — and keeps two chats
+//     off the same resumed session. A deliberate parallel workflow
+//     (e.g. a project fanning out N concurrent sonnet workers) raises
+//     POLARIS_MAX_AGENTS_PER_PROJECT (0 = unlimited).
+//   - Global (all projects): default unlimited. Serializing projects
+//     against each other would defeat polaris's whole purpose (a
+//     command center across MANY projects). The quota-conscious set
+//     POLARIS_MAX_AGENTS=N to bound total concurrent runs.
+//
+// The lock file holds the live holders. Holders whose pid is gone are
+// stale and silently pruned, so a crashed run never wedges a project.
 
-// MaxConcurrent is how many agents may run simultaneously. Default 1.
-// POLARIS_MAX_AGENTS overrides it (floored at 1 — 0/negative/garbage
-// fall back to 1 so the guard can't be accidentally disabled).
-func MaxConcurrent() int {
-	if v := os.Getenv("POLARIS_MAX_AGENTS"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 1 {
-			return n
+// perProjectCap is the max concurrent runs allowed for ONE working
+// dir. Default 1; POLARIS_MAX_AGENTS_PER_PROJECT overrides (>=1, or 0
+// for unlimited so a fan-out workflow is unconstrained per project).
+func perProjectCap() (limit int, unlimited bool) {
+	if v := os.Getenv("POLARIS_MAX_AGENTS_PER_PROJECT"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			if n == 0 {
+				return 0, true
+			}
+			if n >= 1 {
+				return n, false
+			}
 		}
 	}
-	return 1
+	return 1, false // safe default: one run per project
 }
 
-// ErrBusy is returned by Acquire when a live agent already holds the
-// lock. It carries the holder so the caller can show a useful message.
+// globalCap returns an optional ceiling on TOTAL concurrent agents
+// across all projects, from POLARIS_MAX_AGENTS. Unset/invalid -> no
+// global cap. Opt-in by design: polaris coordinates many projects, so
+// it must not serialize them against one another out of the box.
+func globalCap() (limit int, has bool) {
+	if v := os.Getenv("POLARIS_MAX_AGENTS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 1 {
+			return n, true
+		}
+	}
+	return 0, false
+}
+
+// ErrBusy is returned by Acquire when a run is refused. It carries the
+// blocking holder so the caller can show a useful message.
 type ErrBusy struct {
 	Project string
 	Task    string
 	PID     int
 	Since   time.Time
+	Global  bool // true: refused by the global cap, not same-project
+	Limit   int  // the global cap, when Global
 }
 
 func (e *ErrBusy) Error() string {
-	return fmt.Sprintf("an agent is already running for %q (pid %d, %s ago) — wait for it or stop it",
-		e.Project, e.PID, time.Since(e.Since).Round(time.Second))
+	ago := time.Since(e.Since).Round(time.Second)
+	if e.Global {
+		return fmt.Sprintf(
+			"global agent limit (%d) reached; oldest is %q (pid %d, %s ago) — stop one or raise POLARIS_MAX_AGENTS",
+			e.Limit, e.Project, e.PID, ago)
+	}
+	return fmt.Sprintf(
+		"an agent (%s) is already running for %q (pid %d, %s ago) — wait for it or stop it",
+		e.Task, e.Project, e.PID, ago)
 }
 
 type holder struct {
 	PID       int       `json:"pid"`
+	Key       string    `json:"key"` // working dir — the dedup identity
 	Project   string    `json:"project"`
 	Task      string    `json:"task"`
 	StartedAt time.Time `json:"started_at"`
@@ -68,22 +104,47 @@ func LockPath() string {
 	return ""
 }
 
-// Acquire takes the global agent lock for (project, task). Returns a
-// release func on success; an *ErrBusy if a live holder exists. A
-// stale lock (holder pid dead) is reclaimed. Path-injectable for tests.
-func Acquire(project, task string) (release func(), err error) {
-	return AcquireAt(LockPath(), project, task)
+// Acquire takes the agent lock. key is the project's working dir (the
+// dedup identity: same dir == same git tree + claude session dir).
+// label is the human project name shown in messages. Returns a
+// release func on success; an *ErrBusy if the same project is already
+// running, or (when configured) the global cap is reached. Stale
+// holders (dead pids) are reclaimed. Path-injectable for tests.
+func Acquire(key, label, task string) (release func(), err error) {
+	return AcquireAt(LockPath(), key, label, task)
 }
 
-func AcquireAt(path, project, task string) (func(), error) {
+func AcquireAt(path, key, label, task string) (func(), error) {
 	if path == "" {
 		return nil, errors.New("could not determine agent lock path")
 	}
 
 	live := readLiveHolders(path) // dead pids already pruned
-	if len(live) >= MaxConcurrent() {
-		// Report the oldest live holder — the one most likely to be
-		// the long-pole the user should wait on or stop.
+
+	// Per-project cap (default 1; raise for an intentional fan-out).
+	if ppc, unlimited := perProjectCap(); !unlimited {
+		var same []holder
+		for _, h := range live {
+			if h.Key == key {
+				same = append(same, h)
+			}
+		}
+		if len(same) >= ppc {
+			oldest := same[0]
+			for _, h := range same[1:] {
+				if h.StartedAt.Before(oldest.StartedAt) {
+					oldest = h
+				}
+			}
+			return nil, &ErrBusy{
+				Project: oldest.Project, Task: oldest.Task,
+				PID: oldest.PID, Since: oldest.StartedAt,
+			}
+		}
+	}
+
+	// Optional global cap across all projects (opt-in).
+	if cap, has := globalCap(); has && len(live) >= cap {
 		oldest := live[0]
 		for _, h := range live[1:] {
 			if h.StartedAt.Before(oldest.StartedAt) {
@@ -93,13 +154,17 @@ func AcquireAt(path, project, task string) (func(), error) {
 		return nil, &ErrBusy{
 			Project: oldest.Project, Task: oldest.Task,
 			PID: oldest.PID, Since: oldest.StartedAt,
+			Global: true, Limit: cap,
 		}
 	}
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("create lock dir: %w", err)
 	}
-	me := holder{PID: os.Getpid(), Project: project, Task: task, StartedAt: time.Now().UTC()}
+	me := holder{
+		PID: os.Getpid(), Key: key, Project: label,
+		Task: task, StartedAt: time.Now().UTC(),
+	}
 	if err := writeHolders(path, append(live, me)); err != nil {
 		return nil, err
 	}
@@ -110,11 +175,11 @@ func AcquireAt(path, project, task string) (func(), error) {
 		}
 		released = true
 		// Re-read, drop only our own entry, write back. Re-reading
-		// (rather than caching) means we compose correctly with other
-		// holders acquiring/releasing concurrently.
-		kept := readLiveHolders(path)[:0:0]
+		// (rather than caching) composes correctly with other holders
+		// acquiring/releasing concurrently.
+		var kept []holder
 		for _, h := range readLiveHolders(path) {
-			if h.PID != os.Getpid() {
+			if !(h.PID == os.Getpid() && h.Key == key) {
 				kept = append(kept, h)
 			}
 		}

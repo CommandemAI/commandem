@@ -299,7 +299,7 @@ func runClaude(ctx context.Context, workingDir, task, mode, model, effort string
 	// concurrent run (another terminal, a script, the menubar) is
 	// refused with a clear ErrBusy rather than silently doubling the
 	// quota draw and risking rate-limit spillover into interactive use.
-	release, lerr := Acquire(workingDir, task)
+	release, lerr := Acquire(workingDir, filepath.Base(workingDir), task)
 	if lerr != nil {
 		return "", lerr
 	}
