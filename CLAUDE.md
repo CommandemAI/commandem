@@ -61,6 +61,18 @@ polaris log --lines 200 <pat> # show more trailing lines (default 50)
 polaris log --follow <pat>    # live tail (Ctrl-C to exit)
 polaris stream                # NDJSON stream of status + attention deltas
 polaris stream --interval 1s  # custom polling cadence (250ms floor)
+
+# Agent / chat / inspection (also back the desktop window's tabs)
+polaris ask <pat> "<task>"    # headless agent, --mode plan (dry-run) default
+polaris approve <pat>         # execute the plan a prior `ask` stored
+polaris chat <pat>            # live bidirectional Claude proxy (NDJSON)
+polaris chat --resume <id> <pat>  # continue a prior session (History->Chat)
+polaris sessions <pat>        # list Claude sessions; --view [--session ID] tails one
+polaris config <pat>          # list/--show a project's Claude config files
+polaris stats <pat>           # your vs agent messages, tokens, git commits/files
+polaris run <pat>             # start the project's run_command (detached)
+polaris stop <pat>            # stop it (by process_pattern)
+polaris remove <pat>          # un-track a project (registry entry; in-repo toml kept)
 ```
 
 ## Project layout (current)

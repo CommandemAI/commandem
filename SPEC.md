@@ -141,6 +141,16 @@ to start it.
   continues a prior session. These NDJSON I/O surfaces are stable
   contracts (the Swift window is a pure renderer); breaking them is a
   major version bump, same as `status --json` / `stream`.
+- `polaris config` and `polaris stats` (roadmap 16 follow-ons) are
+  read-only inspectors, also outside the project contract (no
+  manifest fields): `config` lists/prints a project's Claude
+  config/instruction files (CLAUDE.md, `.claude/settings*`,
+  `.mcp.json`, polaris.toml) — project-scoped, never the user's
+  global `~/.claude`; `stats` aggregates Claude usage (your vs agent
+  messages, tokens) + cheap git facts. `--json` shapes back the
+  window's Config/Stats tabs (stable contracts, same bump rule).
+  `polaris remove` deletes only the materialized registry entry; the
+  in-repo polaris.toml (the source of truth, §1) is never touched.
 - Notion / external sinks are downstream of `status --json`, never a
   source — the local-first stance is contractual. `polaris sync notion`
   (phase 12, shipped) is **strictly one-way**: it upserts one page per

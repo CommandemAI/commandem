@@ -18,6 +18,8 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -280,13 +282,23 @@ type Stats struct {
 }
 
 func Aggregate(workingDir string) (Stats, error) {
-	var s Stats
 	dir, ok := sessionDir(workingDir)
 	if !ok {
-		return s, nil
+		return Stats{}, nil
 	}
+	return AggregateFrom(dir)
+}
+
+// AggregateFrom is the path-injectable core of Aggregate (so the
+// JSONL parsing + token math is unit-testable without ~/.claude). A
+// missing dir is "no sessions", not an error.
+func AggregateFrom(dir string) (Stats, error) {
+	var s Stats
 	entries, err := os.ReadDir(dir)
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return s, nil
+		}
 		return s, err
 	}
 	for _, e := range entries {
