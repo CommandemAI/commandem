@@ -60,7 +60,12 @@ struct PolarisApp: App {
                                         withExtension: "png"),
               let img = NSImage(contentsOf: url) else { return nil }
         img.isTemplate = true
-        img.size = NSSize(width: 18, height: 18)
+        // Size to the menu-bar height, preserving the glyph's native
+        // (wide) aspect — NOT a forced square, which shrank it to a
+        // speck. macOS lays the item out from this point size.
+        let h: CGFloat = 17
+        let aspect = img.size.height > 0 ? img.size.width / img.size.height : 1.8
+        img.size = NSSize(width: round(h * aspect), height: h)
         return img
     }()
 

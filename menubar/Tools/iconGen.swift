@@ -46,7 +46,7 @@ let edges: [(String, String)] = [
 let dipperStars = ["phecda", "megrez", "alioth", "mizar", "alkaid", "dubhe", "merak"]
 
 func map(_ p: CGPoint, _ s: CGFloat) -> CGPoint {
-    let pad = s * 0.15, w = s - pad * 2
+    let pad = s * 0.10, w = s - pad * 2
     return CGPoint(x: pad + p.x * w, y: pad + p.y * w)
 }
 
@@ -84,7 +84,7 @@ func star(_ ctx: CGContext, _ c: CGPoint, _ r: CGFloat,
 // 4-point sparkle, not a paw), and ties the menu bar to the Great
 // Bear app icon — the Dipper is its bright stars. Template image, so
 // macOS tints it for the menu bar.
-func drawDipperGlyph(_ ctx: CGContext, _ s: CGFloat) {
+func drawDipperGlyph(_ ctx: CGContext, _ cw: CGFloat, _ ch: CGFloat) {
     // handle (0..2) -> bowl (3..6); edge 6-3 closes the bowl.
     let dip: [CGPoint] = [
         .init(x: 0.08, y: 0.70), .init(x: 0.26, y: 0.62),
@@ -92,11 +92,28 @@ func drawDipperGlyph(_ ctx: CGContext, _ s: CGFloat) {
         .init(x: 0.63, y: 0.30), .init(x: 0.86, y: 0.26),
         .init(x: 0.80, y: 0.50),
     ]
-    let pad = s * 0.12, w = s - pad * 2
-    let p = dip.map { CGPoint(x: pad + $0.x * w, y: pad + $0.y * w) }
+    // Fit the asterism's bounding box to fill the canvas (preserving
+    // aspect) with just enough margin for the stroke + dot radius —
+    // so the glyph is as LARGE as possible, not a speck floating in a
+    // square. The caller sizes the canvas to the Dipper's own aspect.
+    let xs = dip.map(\.x), ys = dip.map(\.y)
+    let minX = xs.min()!, maxX = xs.max()!
+    let minY = ys.min()!, maxY = ys.max()!
+    let bw = maxX - minX, bh = maxY - minY
+    let unit = min(cw, ch)
+    let lw = unit * 0.07
+    let dr = unit * 0.105
+    let mx = dr + lw, my = dr + lw            // keep strokes/dots in-frame
+    let sc = min((cw - 2 * mx) / bw, (ch - 2 * my) / bh)
+    let drawW = bw * sc, drawH = bh * sc
+    let offX = (cw - drawW) / 2, offY = (ch - drawH) / 2
+    func P(_ pt: CGPoint) -> CGPoint {
+        CGPoint(x: offX + (pt.x - minX) * sc, y: offY + (pt.y - minY) * sc)
+    }
+    let p = dip.map(P)
     ctx.setStrokeColor(NSColor.black.cgColor)
     ctx.setFillColor(NSColor.black.cgColor)
-    ctx.setLineWidth(s * 0.026)
+    ctx.setLineWidth(lw)
     ctx.setLineCap(.round)
     ctx.setLineJoin(.round)
     for (a, b) in [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 3)] {
@@ -104,9 +121,8 @@ func drawDipperGlyph(_ ctx: CGContext, _ s: CGFloat) {
     }
     ctx.strokePath()
     for q in p {
-        let r = s * 0.040
-        ctx.fillEllipse(in: CGRect(x: q.x - r, y: q.y - r,
-                                   width: r * 2, height: r * 2))
+        ctx.fillEllipse(in: CGRect(x: q.x - dr, y: q.y - dr,
+                                   width: dr * 2, height: dr * 2))
     }
 }
 
@@ -148,7 +164,8 @@ func drawPolaris(_ ctx: CGContext, _ c: CGPoint, _ s: CGFloat,
 }
 
 func drawIcon(_ ctx: CGContext, _ s: CGFloat, template: Bool) {
-    if template { drawDipperGlyph(ctx, s); return }
+    // template (menu-bar Dipper) renders via renderDipper, not here.
+    _ = template
     let fg = NSColor(calibratedRed: 0.80, green: 0.87, blue: 1.0, alpha: 1)
     let bearGlow = NSColor(calibratedRed: 0.45, green: 0.60, blue: 1.0, alpha: 1)
 
@@ -228,6 +245,23 @@ func render(size: Int, template: Bool) -> NSBitmapImageRep {
     return rep
 }
 
+// renderDipper draws the menu-bar glyph into a NON-square canvas at
+// the Dipper's own wide aspect, so when macOS scales it to the menu
+// bar height it stays large and crisp (a square canvas wasted ~60%
+// of the height and made it a speck).
+func renderDipper(_ w: Int, _ h: Int) -> NSBitmapImageRep {
+    let rep = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h,
+        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    let g = NSGraphicsContext(bitmapImageRep: rep)!
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = g
+    drawDipperGlyph(g.cgContext, CGFloat(w), CGFloat(h))
+    NSGraphicsContext.restoreGraphicsState()
+    return rep
+}
+
 func writePNG(_ rep: NSBitmapImageRep, _ path: String) {
     try! rep.representation(using: .png, properties: [:])!
         .write(to: URL(fileURLWithPath: path))
@@ -260,9 +294,11 @@ try! p.run(); p.waitUntilExit()
 
 // High-res source so macOS downsamples it crisply to the ~18pt
 // menu-bar size (a 36px source rendered a blurry smudge).
-writePNG(render(size: 128, template: true),
+// Wide aspect (~1.85:1) matching the Dipper; hi-res so it downsamples
+// crisply at the ~16-18pt menu-bar height.
+writePNG(renderDipper(296, 160),
          resDir.appendingPathComponent("MenuBarIcon.png").path)
-writePNG(render(size: 36, template: true),
+writePNG(renderDipper(74, 40),
          resDir.appendingPathComponent("MenuBarIcon@1x.png").path)
 
 print("wrote \(icns) (status \(p.terminationStatus)) + MenuBarIcon.png")
