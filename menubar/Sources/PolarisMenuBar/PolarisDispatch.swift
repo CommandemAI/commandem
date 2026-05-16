@@ -78,6 +78,18 @@ enum PolarisDispatch {
         run(polarisPath, ["stop", project])
     }
 
+    // Claude (CLI) account: login opens a Terminal running
+    // `claude auth login` (interactive sign-in / switch account);
+    // logout runs `claude auth logout`. polaris only dispatches the
+    // official flow — it never touches the token.
+    static func accountLogin(polarisPath: String?) {
+        run(polarisPath, ["account", "login"])
+    }
+
+    static func accountLogout(polarisPath: String?) {
+        run(polarisPath, ["account", "logout"])
+    }
+
     private static func run(_ path: String?, _ args: [String]) {
         guard let path else {
             NSLog("polaris menubar: dispatch \(args.joined(separator: " ")) skipped — polaris path not resolved yet")

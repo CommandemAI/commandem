@@ -39,6 +39,30 @@ end tell`, escapeForAppleScript(shellCmd))
 	return 0
 }
 
+// ClaudeAuthLogin opens a Terminal running `claude auth login` so the
+// interactive sign-in (browser / prompts) can complete in a real TTY.
+// polaris NEVER handles the token — claude owns its own auth; this is
+// just dispatch, like OpenClaude.
+func ClaudeAuthLogin() int {
+	if _, err := exec.LookPath("claude"); err != nil {
+		fmt.Fprintln(os.Stderr, "polaris: `claude` is not on PATH. Install Claude Code first.")
+		return 1
+	}
+	script := fmt.Sprintf(`tell application "Terminal"
+    activate
+    do script "%s"
+end tell`, escapeForAppleScript("claude auth login"))
+	out, err := exec.Command("osascript", "-e", script).CombinedOutput()
+	if err != nil {
+		fmt.Fprintf(os.Stderr,
+			"polaris: failed to open `claude auth login`.\nstderr: %s\n",
+			strings.TrimSpace(string(out)))
+		return 1
+	}
+	fmt.Println("polaris: opened `claude auth login` in Terminal — complete sign-in there.")
+	return 0
+}
+
 // OpenCode opens workingDir in VS Code via the `code` CLI.
 func OpenCode(workingDir, name string) int {
 	if _, err := exec.LookPath("code"); err != nil {
