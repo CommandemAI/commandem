@@ -32,12 +32,40 @@ struct PolarisWindowView: View {
     @State private var filter: SidebarFilter = .all
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
     @AppStorage("polaris.lastProject") private var lastProject = ""
+    @AppStorage("polaris.pinnedProjects") private var pinnedRaw = ""
+    @AppStorage("polaris.sortMode") private var sortRaw = "name"
 
     enum SidebarFilter: String, CaseIterable {
         case all = "All", attention = "Attention", active = "Active"
     }
 
     private var hidden: Set<String> { HiddenProjects.parse(hiddenRaw) }
+    private var pinned: Set<String> { HiddenProjects.parse(pinnedRaw) }
+
+    private func setPinned(_ name: String, _ on: Bool) {
+        var s = pinned
+        if on { s.insert(name) } else { s.remove(name) }
+        pinnedRaw = HiddenProjects.serialize(s)
+    }
+
+    // arrange sorts by the chosen mode; "recent" uses claude's
+    // last_activity (ISO strings sort chronologically as text, no
+    // date parsing needed). dropPinned removes pinned projects so
+    // they only appear in the top Pinned section, not duplicated.
+    private func arrange(_ ps: [PolarisProject],
+                         dropPinned: Bool) -> [PolarisProject] {
+        var out = dropPinned ? ps.filter { !pinned.contains($0.name) } : ps
+        if sortRaw == "recent" {
+            out.sort {
+                ($0.claude?.lastActivity ?? "") > ($1.claude?.lastActivity ?? "")
+            }
+        } else {
+            out.sort {
+                $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            }
+        }
+        return out
+    }
 
     private func visible(_ ps: [PolarisProject]) -> [PolarisProject] {
         var out = showHidden ? ps : ps.filter { !hidden.contains($0.name) }
@@ -76,14 +104,23 @@ struct PolarisWindowView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
+                let pins = arrange(
+                    visible(model.projects).filter { pinned.contains($0.name) },
+                    dropPinned: false)
+                if !pins.isEmpty {
+                    section("Pinned", pins)
+                }
                 if filter == .all || filter == .attention {
-                    section("Needs attention", visible(model.attentionProjects))
+                    section("Needs attention",
+                            arrange(visible(model.attentionProjects), dropPinned: true))
                 }
                 if filter == .all || filter == .active {
-                    section("Active", visible(model.activeProjects))
+                    section("Active",
+                            arrange(visible(model.activeProjects), dropPinned: true))
                 }
                 if filter == .all {
-                    section("Quiet", visible(model.quietProjects))
+                    section("Quiet",
+                            arrange(visible(model.quietProjects), dropPinned: true))
                 }
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 260)
@@ -129,6 +166,15 @@ struct PolarisWindowView: View {
                     } label: {
                         Label("Add Project", systemImage: "plus")
                     }
+                    Menu {
+                        Picker("Sort", selection: $sortRaw) {
+                            Text("Name").tag("name")
+                            Text("Recently active").tag("recent")
+                        }
+                    } label: {
+                        Label("Sort", systemImage: "arrow.up.arrow.down")
+                    }
+                    .help("Sort: name or recently active")
                     if !hidden.isEmpty {
                         Toggle(isOn: $showHidden) {
                             Label("Show hidden (\(hidden.count))",
@@ -278,6 +324,11 @@ struct PolarisWindowView: View {
             model.flash("Snoozed \(p.name) 24h")
         }
         Divider()
+        let isPinned = pinned.contains(p.name)
+        Button(isPinned ? "Unpin" : "Pin to top") {
+            setPinned(p.name, !isPinned)
+            model.flash(isPinned ? "Unpinned \(p.name)" : "Pinned \(p.name)")
+        }
         let isHidden = hidden.contains(p.name)
         Button(isHidden ? "Unhide from list" : "Hide from list") {
             setHidden(p.name, !isHidden)
@@ -1070,6 +1121,7 @@ struct ActionsPaneView: View {
     @State private var agentOutput = ""
     @State private var canApproveInline = false
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
+    @AppStorage("polaris.pinnedProjects") private var pinnedRaw = ""
 
     private let agentModes = ["plan", "acceptEdits", "dontAsk", "bypassPermissions"]
 
@@ -1080,6 +1132,14 @@ struct ActionsPaneView: View {
         var s = HiddenProjects.parse(hiddenRaw)
         if hide { s.insert(project) } else { s.remove(project) }
         hiddenRaw = HiddenProjects.serialize(s)
+    }
+    private var isPinned: Bool {
+        HiddenProjects.parse(pinnedRaw).contains(project)
+    }
+    private func setPinned(_ on: Bool) {
+        var s = HiddenProjects.parse(pinnedRaw)
+        if on { s.insert(project) } else { s.remove(project) }
+        pinnedRaw = HiddenProjects.serialize(s)
     }
 
     private var hasManifest: Bool {
@@ -1214,6 +1274,9 @@ struct ActionsPaneView: View {
             Divider()
             Text("Manage").font(.headline)
             HStack {
+                Button(isPinned ? "Unpin" : "Pin to top") {
+                    setPinned(!isPinned)
+                }
                 Button(isHidden ? "Unhide from list" : "Hide from list") {
                     setHidden(!isHidden)
                 }
