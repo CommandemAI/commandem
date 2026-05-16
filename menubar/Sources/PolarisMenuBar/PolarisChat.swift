@@ -108,14 +108,19 @@ final class PolarisChat: ObservableObject {
         }
     }
 
-    // send writes one user turn. The Go proxy wraps it into claude's
-    // stream-json envelope — the window only ever speaks {"text":...}.
-    func send(_ text: String) {
+    // send writes one user turn (text + optional base64-PNG images).
+    // The Go proxy wraps it into claude's stream-json envelope — the
+    // window only ever speaks {"text":...,"images":[...]}.
+    func send(_ text: String, images: [String] = []) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let stdin else { return }
-        messages.append(ChatMessage(role: "user", text: trimmed))
+        guard let stdin, !trimmed.isEmpty || !images.isEmpty else { return }
+        let label = images.isEmpty ? trimmed
+            : (trimmed.isEmpty ? "🖼 \(images.count) image\(images.count == 1 ? "" : "s")"
+               : "\(trimmed)  🖼 \(images.count)")
+        messages.append(ChatMessage(role: "user", text: label))
         busy = true
-        let payload = ["text": trimmed]
+        var payload: [String: Any] = ["text": trimmed]
+        if !images.isEmpty { payload["images"] = images }
         guard var data = try? JSONSerialization.data(withJSONObject: payload) else { return }
         data.append(0x0A)  // newline-delimited
         do {

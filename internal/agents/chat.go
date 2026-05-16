@@ -91,23 +91,41 @@ func chatArgs(mode, resumeID, model, effort string) []string {
 	return a
 }
 
-// userTurn is the polaris-side stdin line the window writes: just the
-// text. The proxy wraps it into claude's stream-json user envelope so
-// the renderer never has to know claude's wire format.
+// userTurn is the polaris-side stdin line the window writes: text and
+// optional base64-encoded images (PNG). The proxy wraps it into
+// claude's stream-json user envelope so the renderer never has to
+// know claude's wire format.
 type userTurn struct {
-	Text string `json:"text"`
+	Text   string   `json:"text"`
+	Images []string `json:"images,omitempty"` // base64 PNG, no data: prefix
 }
 
 // claudeUserMessage is the exact stream-json line claude expects on
-// stdin for one user turn. Pure + unit-tested.
-func claudeUserMessage(text string) ([]byte, error) {
+// stdin for one user turn. Image blocks (if any) precede the text,
+// matching Anthropic's content-block convention. Pure + unit-tested.
+func claudeUserMessage(text string, images []string) ([]byte, error) {
+	content := make([]any, 0, len(images)+1)
+	for _, b64 := range images {
+		if b64 == "" {
+			continue
+		}
+		content = append(content, map[string]any{
+			"type": "image",
+			"source": map[string]any{
+				"type":       "base64",
+				"media_type": "image/png",
+				"data":       b64,
+			},
+		})
+	}
+	if text != "" || len(content) == 0 {
+		content = append(content, map[string]any{"type": "text", "text": text})
+	}
 	return json.Marshal(map[string]any{
 		"type": "user",
 		"message": map[string]any{
-			"role": "user",
-			"content": []any{
-				map[string]any{"type": "text", "text": text},
-			},
+			"role":    "user",
+			"content": content,
 		},
 	})
 }
@@ -285,10 +303,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 				continue
 			}
 			var t userTurn
-			if json.Unmarshal([]byte(line), &t) != nil || t.Text == "" {
+			if json.Unmarshal([]byte(line), &t) != nil ||
+				(t.Text == "" && len(t.Images) == 0) {
 				continue
 			}
-			msg, err := claudeUserMessage(t.Text)
+			msg, err := claudeUserMessage(t.Text, t.Images)
 			if err != nil {
 				continue
 			}

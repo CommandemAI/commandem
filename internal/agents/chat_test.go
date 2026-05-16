@@ -124,7 +124,7 @@ func TestClaudeEnvStripsNestedSessionMarkers(t *testing.T) {
 }
 
 func TestClaudeUserMessage(t *testing.T) {
-	b, err := claudeUserMessage("hello there")
+	b, err := claudeUserMessage("hello there", nil)
 	if err != nil {
 		t.Fatalf("claudeUserMessage: %v", err)
 	}
@@ -146,6 +146,42 @@ func TestClaudeUserMessage(t *testing.T) {
 	first, _ := content[0].(map[string]any)
 	if first["type"] != "text" || first["text"] != "hello there" {
 		t.Errorf("content[0] = %v", first)
+	}
+
+	// With images: image blocks precede the text block.
+	bi, err := claudeUserMessage("look", []string{"QUJD", ""})
+	if err != nil {
+		t.Fatalf("claudeUserMessage(images): %v", err)
+	}
+	var gi map[string]any
+	_ = json.Unmarshal(bi, &gi)
+	mi, _ := gi["message"].(map[string]any)
+	ci, _ := mi["content"].([]any)
+	if len(ci) != 2 { // one image (empty one skipped) + text
+		t.Fatalf("content len = %d want 2 (%v)", len(ci), ci)
+	}
+	img, _ := ci[0].(map[string]any)
+	if img["type"] != "image" {
+		t.Errorf("content[0] type = %v want image", img["type"])
+	}
+	src, _ := img["source"].(map[string]any)
+	if src["type"] != "base64" || src["media_type"] != "image/png" ||
+		src["data"] != "QUJD" {
+		t.Errorf("image source = %v", src)
+	}
+	txt, _ := ci[1].(map[string]any)
+	if txt["type"] != "text" || txt["text"] != "look" {
+		t.Errorf("content[1] = %v", txt)
+	}
+
+	// Image-only (no text): just the image block, no empty text block.
+	bo, _ := claudeUserMessage("", []string{"QUJD"})
+	var go_ map[string]any
+	_ = json.Unmarshal(bo, &go_)
+	mo, _ := go_["message"].(map[string]any)
+	co, _ := mo["content"].([]any)
+	if len(co) != 1 {
+		t.Fatalf("image-only content len = %d want 1", len(co))
 	}
 }
 
