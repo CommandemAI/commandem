@@ -530,6 +530,25 @@ enum ChatModePrefs {
     }
 }
 
+// ChatDraftPrefs persists the unsent composer text PER PROJECT.
+// SwiftUI recreates ChatPaneView on every tab switch and recreates
+// ProjectDetailView on every project switch (.id(p.name)), so a
+// typed-but-unsent message held in transient @State was silently
+// destroyed with no transcript to recover it from. Persisting it
+// (UserDefaults, like the other per-project chat prefs) keeps it
+// across tab/project switches and app relaunch.
+enum ChatDraftPrefs {
+    private static func key(_ p: String) -> String { "polaris.chatDraft.\(p)" }
+    static func draft(for project: String) -> String {
+        UserDefaults.standard.string(forKey: key(project)) ?? ""
+    }
+    static func setDraft(_ s: String, for project: String) {
+        let k = key(project)
+        if s.isEmpty { UserDefaults.standard.removeObject(forKey: k) }
+        else { UserDefaults.standard.set(s, forKey: k) }
+    }
+}
+
 // ChatModelPrefs / ChatEffortPrefs mirror ChatModePrefs for the
 // claude --model and --effort selections: per-project choice,
 // global default fallback, "default" = let claude decide.
@@ -904,6 +923,11 @@ struct ChatPaneView: View {
         .onChange(of: mode) { ChatModePrefs.setMode($0, for: project) }
         .onChange(of: chatModel) { ChatModelPrefs.setModel($0, for: project) }
         .onChange(of: chatEffort) { ChatEffortPrefs.setEffort($0, for: project) }
+        // Restore the per-project draft when this view (re)appears —
+        // tab switch or project switch both recreate it — and persist
+        // every keystroke so a teardown can't lose an unsent message.
+        .onAppear { draft = ChatDraftPrefs.draft(for: project) }
+        .onChange(of: draft) { ChatDraftPrefs.setDraft($0, for: project) }
     }
 
     private func submit() {
