@@ -22,10 +22,9 @@ rm -rf "${APP}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
 cp ".build/${CONFIG}/PolarisMenuBar" "${APP}/Contents/MacOS/Polaris"
 cp Resources/Info.plist "${APP}/Contents/Info.plist"
-# Icons (generate with: swift Tools/iconGen.swift). The Dock icon is
-# the Great Bear constellation; the menu bar uses the Polaris glyph.
+# App/Dock icon (generate with: swift Tools/iconGen.swift). The menu
+# bar uses an SF Symbol directly in SwiftUI — no bundled image.
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "${APP}/Contents/Resources/AppIcon.icns"
-[ -f Resources/MenuBarIcon.png ] && cp Resources/MenuBarIcon.png "${APP}/Contents/Resources/MenuBarIcon.png"
 
 RUN_APP="${APP}"
 if [ "${DO_INSTALL}" = "install" ]; then
