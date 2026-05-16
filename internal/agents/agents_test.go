@@ -93,7 +93,7 @@ func TestStoreConcurrentSaves(t *testing.T) {
 }
 
 func TestClaudeArgs(t *testing.T) {
-	args := claudeArgs("fix the failing test", "bypassPermissions", "")
+	args := claudeArgs("fix the failing test", "bypassPermissions", "", "")
 
 	// Prompt must be the final positional arg.
 	if args[len(args)-1] != "fix the failing test" {
@@ -128,7 +128,7 @@ func TestClaudeArgs(t *testing.T) {
 
 	// --model: threaded for a real selection, absent for ""/"default",
 	// and the prompt stays the final positional either way.
-	m := claudeArgs("do it", "plan", "opus")
+	m := claudeArgs("do it", "plan", "opus", "")
 	if m[len(m)-1] != "do it" {
 		t.Errorf("task must remain last with --model, got %q", m[len(m)-1])
 	}
@@ -142,10 +142,32 @@ func TestClaudeArgs(t *testing.T) {
 		t.Errorf("--model not threaded, got %q", modelVal)
 	}
 	for _, none := range []string{"", "default"} {
-		a := claudeArgs("t", "plan", none)
+		a := claudeArgs("t", "plan", none, "")
 		for _, x := range a {
 			if x == "--model" {
 				t.Errorf("--model must be absent for %q", none)
+			}
+		}
+	}
+
+	// --effort: threaded for low|medium|high, absent otherwise.
+	e := claudeArgs("do it", "plan", "", "high")
+	if e[len(e)-1] != "do it" {
+		t.Errorf("task must remain last with --effort, got %q", e[len(e)-1])
+	}
+	var effVal string
+	for i, a := range e {
+		if a == "--effort" && i+1 < len(e) {
+			effVal = e[i+1]
+		}
+	}
+	if effVal != "high" {
+		t.Errorf("--effort not threaded, got %q", effVal)
+	}
+	for _, none := range []string{"", "default", "bogus"} {
+		for _, x := range claudeArgs("t", "plan", "", none) {
+			if x == "--effort" {
+				t.Errorf("--effort must be absent for %q", none)
 			}
 		}
 	}

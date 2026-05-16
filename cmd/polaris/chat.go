@@ -41,6 +41,7 @@ func cmdChat(args []string) int {
 		"claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default)")
 	resume := fs.String("resume", "", "resume a prior Claude session id")
 	model := fs.String("model", "", "claude model (e.g. sonnet, opus, haiku, or a full id; empty = claude default)")
+	effort := fs.String("effort", "", "claude effort level (low|medium|high; empty = default)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -76,6 +77,7 @@ func cmdChat(args []string) int {
 		Mode:       *mode,
 		ResumeID:   *resume,
 		Model:      *model,
+		Effort:     *effort,
 	}, os.Stdin, os.Stdout)
 	if err != nil && ctx.Err() == nil {
 		// The error was already emitted as an `error` ChatEvent on
