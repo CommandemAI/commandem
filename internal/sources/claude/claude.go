@@ -142,6 +142,14 @@ func Sessions(workingDir string) ([]Session, error) {
 		}
 		p := filepath.Join(dir, e.Name())
 		s := summarize(p)
+		// Skip abandoned transcripts: a chat proxy spawn that never
+		// received a user turn still leaves a <id>.jsonl with only a
+		// system/init line. It has no content to resume and pollutes
+		// the picker as "0001-01-01T00:00:00 · 0 msgs" (zero-value
+		// time). Nothing meaningful is ever lost by hiding it.
+		if s.Messages == 0 {
+			continue
+		}
 		s.ID = strings.TrimSuffix(e.Name(), ".jsonl")
 		s.Path = p
 		sessions = append(sessions, s)
@@ -150,6 +158,38 @@ func Sessions(workingDir string) ([]Session, error) {
 		return sessions[i].LastActivity.After(sessions[j].LastActivity)
 	})
 	return sessions, nil
+}
+
+// SessionPath returns the on-disk transcript path for a session id
+// under a project's working_dir, and whether the file exists. The
+// chat proxy uses this to prune a session it just created.
+func SessionPath(workingDir, id string) (string, bool) {
+	dir, ok := sessionDir(workingDir)
+	if !ok || id == "" {
+		return "", false
+	}
+	p := filepath.Join(dir, id+".jsonl")
+	info, err := os.Stat(p)
+	if err != nil || info.IsDir() {
+		return "", false
+	}
+	return p, true
+}
+
+// PruneIfEmpty deletes a session transcript iff it has zero
+// user/assistant turns — an abandoned proxy spawn (Chat tab opened,
+// no message sent). It re-parses the file and only unlinks a
+// genuinely empty one, so it can never destroy real history even if
+// the caller's bookkeeping is wrong. Returns whether it removed it.
+func PruneIfEmpty(workingDir, id string) bool {
+	p, ok := SessionPath(workingDir, id)
+	if !ok {
+		return false
+	}
+	if summarize(p).Messages != 0 {
+		return false
+	}
+	return os.Remove(p) == nil
 }
 
 type transcriptLine struct {
