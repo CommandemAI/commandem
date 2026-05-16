@@ -29,7 +29,12 @@ struct PolarisWindowView: View {
     @State private var removeTarget: String?
     @State private var search = ""
     @State private var showPalette = false
+    @State private var filter: SidebarFilter = .all
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
+
+    enum SidebarFilter: String, CaseIterable {
+        case all = "All", attention = "Attention", active = "Active"
+    }
 
     private var hidden: Set<String> { HiddenProjects.parse(hiddenRaw) }
 
@@ -70,12 +75,31 @@ struct PolarisWindowView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
-                section("Needs attention", visible(model.attentionProjects))
-                section("Active", visible(model.activeProjects))
-                section("Quiet", visible(model.quietProjects))
+                if filter == .all || filter == .attention {
+                    section("Needs attention", visible(model.attentionProjects))
+                }
+                if filter == .all || filter == .active {
+                    section("Active", visible(model.activeProjects))
+                }
+                if filter == .all {
+                    section("Quiet", visible(model.quietProjects))
+                }
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 260)
             .navigationTitle("Polaris")
+            .safeAreaInset(edge: .top) {
+                Picker("", selection: $filter) {
+                    Text("All").tag(SidebarFilter.all)
+                    Text("Attention (\(visible(model.attentionProjects).count))")
+                        .tag(SidebarFilter.attention)
+                    Text("Active (\(visible(model.activeProjects).count))")
+                        .tag(SidebarFilter.active)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.horizontal, 8).padding(.vertical, 6)
+                .background(.bar)
+            }
             .searchable(text: $search, placement: .sidebar,
                         prompt: "Filter projects")
             .safeAreaInset(edge: .bottom) {
