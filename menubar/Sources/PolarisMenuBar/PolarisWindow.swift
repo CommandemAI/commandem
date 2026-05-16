@@ -258,8 +258,9 @@ struct ProjectDetailView: View {
     @ObservedObject var model: PolarisModel
 
     enum Tab: String, CaseIterable {
-        case chat = "Chat", log = "Log", history = "History",
-             config = "Config", stats = "Stats", actions = "Actions"
+        case chat = "Chat", log = "Log", activity = "Activity",
+             history = "History", config = "Config", stats = "Stats",
+             actions = "Actions"
     }
     @State private var tab: Tab = .chat
     // Set by History "Resume in Chat"; threaded into the chat as
@@ -338,6 +339,8 @@ struct ProjectDetailView: View {
                     .id("\(project.name)|\(resumeID ?? "")")
             case .log:
                 LogPaneView(project: project.name, model: model)
+            case .activity:
+                ActivityPaneView(project: project.name, model: model)
             case .config:
                 ConfigPaneView(project: project.name, model: model)
             case .stats:
@@ -552,6 +555,87 @@ struct ChatPaneView: View {
             .opacity(historical ? 0.6 : 1)
             if !isUser { Spacer(minLength: 40) }
         }
+    }
+}
+
+struct ActivityPaneView: View {
+    let project: String
+    @ObservedObject var model: PolarisModel
+
+    @State private var entries: [PolarisHistory.Entry] = []
+    @State private var loading = true
+    @State private var allProjects = false
+
+    private func tone(_ e: PolarisHistory.Entry) -> (Color, String) {
+        if let ok = e.detail?.ok { return ok ? (.green, "checkmark.circle.fill")
+                                              : (.red, "xmark.octagon.fill") }
+        let ev = e.event.lowercased()
+        if ev.contains("fail") || ev.contains("error") {
+            return (.red, "xmark.octagon.fill")
+        }
+        if ev.contains("recover") || ev.contains("finish")
+            || ev.contains("complete") {
+            return (.green, "checkmark.circle.fill")
+        }
+        return (.secondary, "circle.fill")
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Toggle("All projects", isOn: $allProjects)
+                Spacer()
+                Button("Refresh") { Task { await load() } }
+            }
+            .padding(8)
+            Divider()
+            if loading {
+                ProgressView().padding(); Spacer()
+            } else if entries.isEmpty {
+                ContentUnavailableCompat(
+                    title: "No activity",
+                    systemImage: "clock.arrow.circlepath",
+                    description: allProjects
+                        ? "No recorded state transitions yet."
+                        : "No recorded transitions for \(project) yet.")
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(entries) { e in
+                            let (col, icon) = tone(e)
+                            HStack(spacing: 10) {
+                                Image(systemName: icon)
+                                    .foregroundStyle(col).font(.caption)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    HStack(spacing: 6) {
+                                        if allProjects {
+                                            Text(e.project).font(.callout).bold()
+                                        }
+                                        Text(e.event.replacingOccurrences(
+                                            of: "_", with: " "))
+                                            .font(.callout)
+                                    }
+                                    Text(e.ts).font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            Divider()
+                        }
+                    }
+                }
+            }
+        }
+        .task(id: "\(project)|\(allProjects)") { await load() }
+    }
+
+    private func load() async {
+        loading = true
+        entries = await PolarisHistory.recent(
+            polarisPath: model.polarisPath,
+            project: allProjects ? nil : project)
+        loading = false
     }
 }
 
