@@ -1895,7 +1895,23 @@ struct UsageView: View {
                                 row("Input tokens", g(w.consumed.inputTokens))
                                 row("Output tokens", g(w.consumed.outputTokens))
                             }
-                            Text("Used this window by polaris-observed runs only — claude.ai / other CLI use draws the same quota but isn't counted here.")
+                            if let e = w.estimate, let p = w.pctUsed {
+                                let tone: Color = w.overage || p >= 100 ? .red
+                                    : (p >= 80 ? .orange : .secondary)
+                                HStack(spacing: 6) {
+                                    Image(systemName: "gauge.medium")
+                                    Text("est. headroom ≈ ≥\(p)% used")
+                                        .bold()
+                                    Text("· median limit-hit ~\(g(e.medianOut)) out-tok over \(e.samples) window\(e.samples == 1 ? "" : "s") (range \(g(e.minOut))–\(g(e.maxOut)))")
+                                        .foregroundStyle(.secondary)
+                                }
+                                .font(.caption)
+                                .foregroundStyle(tone)
+                            } else {
+                                Text("est. headroom: unknown (no observed limit-hit yet)")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Text("Estimate is a polaris-observed proxy (upper-bound %), not ground truth — claude.ai / other CLI draws the same quota uncounted; that page is authoritative.")
                                 .font(.caption2).foregroundStyle(.secondary)
                             Divider()
                         }
