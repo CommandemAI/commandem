@@ -22,6 +22,9 @@ final class PolarisChat: ObservableObject {
     @Published var connected: Bool = false
     @Published var busy: Bool = false  // a turn is in flight
     @Published var lastError: String? = nil
+    // Non-fatal, expected transient state (e.g. binary path not
+    // resolved yet at cold start) — shown muted, NOT alarming red.
+    @Published var notice: String? = nil
     @Published var costUSD: Double = 0
     @Published private(set) var sessionID: String? = nil
 
@@ -51,12 +54,15 @@ final class PolarisChat: ObservableObject {
         guard process == nil else { return }
         everStarted = true
         guard let polarisPath else {
-            lastError = "polaris path not resolved yet."
+            // Expected at cold start until the stream resolves the
+            // binary — a muted notice, not a red error.
+            notice = "Connecting… (resolving the polaris binary)"
             return
         }
         messages.removeAll()
         streaming = ""
         lastError = nil
+        notice = nil
         costUSD = 0
         sessionID = nil
 

@@ -275,24 +275,10 @@ struct PolarisWindowView: View {
         if !projects.isEmpty {
             Section(title) {
                 ForEach(projects) { p in
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(statusColor(p))
-                            .frame(width: 7, height: 7)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(p.name)
-                            let d = rowDetail(p)
-                            if !d.isEmpty {
-                                Text(d)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                        }
-                        Spacer()
-                    }
-                    .tag(p.name)
-                    .contextMenu { rowMenu(p) }
+                    ProjectRow(name: p.name, detail: rowDetail(p),
+                               dotColor: statusColor(p))
+                        .tag(p.name)
+                        .contextMenu { rowMenu(p) }
                 }
             }
         }
@@ -304,15 +290,10 @@ struct PolarisWindowView: View {
     // there is one; attention/active rows show the full summary
     // (which is genuinely informative there).
     private func rowDetail(_ p: PolarisProject) -> String {
-        let attention = model.attentionProjects.contains { $0.name == p.name }
-        let active = model.activeProjects.contains { $0.name == p.name }
-        if attention || active { return summary(of: p) }
-        guard let g = p.git else { return "" }
-        var bits: [String] = []
-        if let a = g.ahead, a > 0 { bits.append("\(a) ahead") }
-        if let b = g.behind, b > 0 { bits.append("\(b) behind") }
-        if g.dirty == true { bits.append("uncommitted changes") }
-        return bits.joined(separator: ", ")
+        sidebarDetail(
+            p,
+            attention: model.attentionProjects.contains { $0.name == p.name },
+            active: model.activeProjects.contains { $0.name == p.name })
     }
 
     // rowMenu is the per-project right-click menu — the same verbs the
@@ -352,6 +333,33 @@ struct PolarisWindowView: View {
         }
         Button("Remove from polaris…", role: .destructive) {
             removeTarget = p.name
+        }
+    }
+}
+
+// ProjectRow is one sidebar row — extracted so it has a single
+// definition and the snapshot harness can render the sidebar
+// accurately (the live NavigationSplitView sidebar renders white in
+// off-screen capture). Pure: caller supplies the computed dot color
+// and detail string.
+struct ProjectRow: View {
+    let name: String
+    let detail: String
+    let dotColor: Color
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle().fill(dotColor).frame(width: 7, height: 7)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name)
+                if !detail.isEmpty {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer()
         }
     }
 }
@@ -681,6 +689,10 @@ struct ChatPaneView: View {
 
             if let err = chat.lastError {
                 Text(err).font(.caption).foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+            } else if let n = chat.notice {
+                Text(n).font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 8)
             }
