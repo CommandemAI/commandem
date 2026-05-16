@@ -710,6 +710,31 @@ struct ChatPaneView: View {
                     .padding(.horizontal, 8)
             }
 
+            // Live headroom from claude's own rate_limit_event — hard
+            // facts, not an estimate. Muted normally; orange on
+            // overage; red if actually rate-limited.
+            if let rl = chat.rateLimit {
+                let limited = rl.status.lowercased() != "allowed"
+                let window = rl.type == "five_hour" ? "5-hour limit"
+                    : (rl.type.isEmpty ? "usage limit" : rl.type)
+                let resetStr: String = rl.resetsAt.map {
+                    let f = DateFormatter()
+                    f.timeStyle = .short; f.dateStyle = .none
+                    return " · resets \(f.string(from: $0))"
+                } ?? ""
+                HStack(spacing: 6) {
+                    Image(systemName: limited ? "exclamationmark.triangle.fill"
+                          : (rl.overage ? "bolt.fill" : "clock"))
+                    Text(limited ? "rate limited\(resetStr)"
+                         : (rl.overage ? "on overage · \(window)\(resetStr)"
+                            : "\(window)\(resetStr)"))
+                }
+                .font(.caption)
+                .foregroundStyle(limited ? .red : (rl.overage ? .orange : .secondary))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8)
+            }
+
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
