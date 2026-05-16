@@ -27,10 +27,11 @@ struct PolarisApp: App {
                         let s = PolarisStream(model: model)
                         s.start()
                         stream = s
-                        // Explicit user opt-in ("sure") — register
-                        // once at first launch; the menu toggle is the
-                        // sole control thereafter.
-                        LoginItem.honorInitialOptInOnce()
+                        // Honor the initial opt-in; re-point the
+                        // login item if the bundle moved (e.g. into
+                        // /Applications). Never re-enables a user
+                        // who turned it off.
+                        LoginItem.reconcileAtLaunch()
                     }
                 }
         }

@@ -6,7 +6,12 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
+# Usage: build.sh [debug|release] [install]
+#   install -> also copy to /Applications/Polaris.app (the durable
+#   location: a stable path so the Launch-at-Login registration and
+#   Dock icon survive rebuilds, unlike the wiped .build/ dir).
 CONFIG="${1:-release}"
+DO_INSTALL="${2:-}"
 APP=".build/Polaris.app"
 
 echo "Building (config=${CONFIG})..."
@@ -22,7 +27,22 @@ cp Resources/Info.plist "${APP}/Contents/Info.plist"
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "${APP}/Contents/Resources/AppIcon.icns"
 [ -f Resources/MenuBarIcon.png ] && cp Resources/MenuBarIcon.png "${APP}/Contents/Resources/MenuBarIcon.png"
 
+RUN_APP="${APP}"
+if [ "${DO_INSTALL}" = "install" ]; then
+  DEST="/Applications/Polaris.app"
+  echo "Installing to ${DEST}..."
+  # Quit a running instance so the bundle isn't replaced under it.
+  pkill -f "Polaris.app/Contents/MacOS/Polaris" 2>/dev/null || true
+  sleep 1
+  rm -rf "${DEST}"
+  cp -R "${APP}" "${DEST}"
+  RUN_APP="${DEST}"
+fi
+
 echo ""
 echo "Built ${APP}"
-echo "Run:   open ${APP}"
+if [ "${DO_INSTALL}" = "install" ]; then
+  echo "Installed /Applications/Polaris.app (durable: survives rebuilds)"
+fi
+echo "Run:   open ${RUN_APP}"
 echo "Quit:  click the menubar star and choose 'Quit' (or pkill Polaris)"

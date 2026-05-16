@@ -3,42 +3,63 @@ import ServiceManagement
 
 // LoginItem wraps the modern, sanctioned login-item API
 // (SMAppService, macOS 13+ — no LaunchAgent plist to litter, no
-// dependency). This is an app-lifecycle preference, not project
-// coordination logic, so it correctly lives in the Swift shell (the
-// Go CLI has no bundle identity to register). SMAppService itself is
-// the source of truth — registration survives relaunch — so there is
-// no parallel UserDefaults state to keep in sync, only a one-time
-// "honor the user's initial yes" flag.
+// dependency). An app-lifecycle preference, not project logic, so it
+// correctly lives in the Swift shell (the Go CLI has no bundle
+// identity to register).
+//
+// SMAppService registers by bundle *identifier* but records the
+// launched bundle's *path*. If the .app moves (e.g. dev build dir ->
+// /Applications) the recorded path goes stale and login launch
+// silently breaks. So we track which path we last registered and
+// re-point on a move — self-healing — alongside the user's intent.
 enum LoginItem {
+    private static let wantedKey = "loginItem.wanted"        // user intent
+    private static let pathKey = "loginItem.registeredPath"  // last registered bundle
+    private static let initKey = "loginItem.didInit"
+
     /// True when the app is currently registered to launch at login.
     static var isEnabled: Bool {
         SMAppService.mainApp.status == .enabled
     }
 
-    /// Register / unregister the main app as a login item. Throws the
-    /// underlying SMAppService error so the UI can surface it honestly
-    /// (an unsigned app run from a build dir can be refused by the OS;
-    /// /Applications + a signed build is the reliable path).
+    /// Register / unregister, recording intent + the bundle path the
+    /// registration points at. Throws the underlying SMAppService
+    /// error so the UI can surface it honestly (an unsigned app run
+    /// from a build dir can be refused; /Applications + signed is the
+    /// reliable path).
     static func setEnabled(_ enabled: Bool) throws {
+        let d = UserDefaults.standard
+        d.set(enabled, forKey: wantedKey)
         let svc = SMAppService.mainApp
         if enabled {
             if svc.status != .enabled { try svc.register() }
+            d.set(Bundle.main.bundlePath, forKey: pathKey)
         } else {
-            // .unregister() throws if it was never registered; only
-            // call it when there is something to remove.
             if svc.status == .enabled { try svc.unregister() }
+            d.removeObject(forKey: pathKey)
         }
     }
 
-    private static let initialKey = "loginItem.didHonorInitialOptIn"
-
-    /// Called once at launch: the user explicitly opted in ("sure"),
-    /// so register on first run — but only once. After that the toggle
-    /// is the sole control; we never fight a user who turned it off.
-    static func honorInitialOptInOnce() {
+    /// Called once at launch. First run: honor the explicit opt-in
+    /// ("sure"). Thereafter: respect the user's choice, but if they
+    /// want it on and the bundle has moved since we registered (or it
+    /// isn't actually enabled), re-register from the current location.
+    /// We never re-enable something the user turned off.
+    static func reconcileAtLaunch() {
         let d = UserDefaults.standard
-        guard !d.bool(forKey: initialKey) else { return }
-        d.set(true, forKey: initialKey)
-        try? setEnabled(true)
+        if !d.bool(forKey: initKey) {
+            d.set(true, forKey: initKey)
+            try? setEnabled(true)
+            return
+        }
+        guard d.bool(forKey: wantedKey) else { return }
+        let here = Bundle.main.bundlePath
+        if d.string(forKey: pathKey) != here {
+            // Bundle moved (e.g. into /Applications) — re-point.
+            try? SMAppService.mainApp.unregister()
+            try? setEnabled(true)
+        } else if !isEnabled {
+            try? setEnabled(true)
+        }
     }
 }
