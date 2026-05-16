@@ -147,6 +147,15 @@ struct MenuContent: View {
             ForEach(ChatModePrefs.all, id: \.self) { Text($0).tag($0) }
         }
 
+        Menu("Claude account") {
+            Button("Switch account…") {
+                dispatch { PolarisDispatch.accountLogin(polarisPath: $0) }
+            }
+            Button("Log out") {
+                dispatch { PolarisDispatch.accountLogout(polarisPath: $0) }
+            }
+        }
+
         Divider()
 
         Button("Quit") {
