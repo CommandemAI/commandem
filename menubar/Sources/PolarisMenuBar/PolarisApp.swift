@@ -7,6 +7,9 @@ import SwiftUI
 // state/source/dispatch logic lives in the Go core.
 @main
 struct PolarisApp: App {
+    // No-op unless POLARIS_SNAPSHOT is set, in which case it renders
+    // the UI-audit PNGs and exits (see Snapshot.swift).
+    @NSApplicationDelegateAdaptor(SnapshotDelegate.self) private var snap
     @StateObject private var model = PolarisModel()
     @State private var stream: PolarisStream?
 
