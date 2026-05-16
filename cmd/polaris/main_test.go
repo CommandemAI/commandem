@@ -141,3 +141,49 @@ func TestLogSlug(t *testing.T) {
 		}
 	}
 }
+
+func TestCommifyInt64(t *testing.T) {
+	tests := []struct {
+		in   int64
+		want string
+	}{
+		{0, "0"},
+		{7, "7"},
+		{999, "999"},
+		{1000, "1,000"},
+		{12345, "12,345"},
+		{100000, "100,000"},
+		{1234567, "1,234,567"},
+		{26485829, "26,485,829"},
+		{11611411808, "11,611,411,808"},
+	}
+	for _, tc := range tests {
+		if got := commifyInt64(tc.in); got != tc.want {
+			t.Errorf("commifyInt64(%d) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+// isLoopback gates the `stream --listen` bind — a non-loopback host
+// must NOT be treated as loopback (it would expose dispatch on the
+// network). Security-relevant, so pin the behavior.
+func TestIsLoopback(t *testing.T) {
+	loop := []string{
+		"127.0.0.1", "127.0.0.1:7337", "::1", "[::1]:7337",
+		"localhost", "localhost:8080", "", "127.5.5.5",
+	}
+	for _, a := range loop {
+		if !isLoopback(a) {
+			t.Errorf("isLoopback(%q) = false, want true", a)
+		}
+	}
+	notLoop := []string{
+		"0.0.0.0", "0.0.0.0:7337", "192.168.1.10", "10.0.0.1:9000",
+		"8.8.8.8", "example.com", "example.com:443",
+	}
+	for _, a := range notLoop {
+		if isLoopback(a) {
+			t.Errorf("isLoopback(%q) = true, want false", a)
+		}
+	}
+}
