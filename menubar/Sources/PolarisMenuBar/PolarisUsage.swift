@@ -40,6 +40,22 @@ enum PolarisUsage {
     // Consumption within the current rate-limit rolling window
     // (claude's own resets_at). Hard accounting of polaris-observed
     // runs — NOT a quota %. nil when there's no telemetry yet.
+    // Empirical estimate (phase 3). nil until ≥1 overage-flip was
+    // ever observed. pctUsed is an UPPER bound vs the median observed
+    // limit-hit — a polaris-observed proxy, not ground truth.
+    struct Estimate: Decodable {
+        let samples: Int
+        let minOut: Int
+        let medianOut: Int
+        let maxOut: Int
+        enum CodingKeys: String, CodingKey {
+            case samples
+            case minOut = "min_out"
+            case medianOut = "median_out"
+            case maxOut = "max_out"
+        }
+    }
+
     struct Window: Decodable {
         let type: String
         let status: String
@@ -47,9 +63,12 @@ enum PolarisUsage {
         let resetsAt: String   // RFC3339
         let stale: Bool
         let consumed: Totals
+        let estimate: Estimate?
+        let pctUsed: Int?
         enum CodingKeys: String, CodingKey {
-            case type, status, overage, stale, consumed
+            case type, status, overage, stale, consumed, estimate
             case resetsAt = "resets_at"
+            case pctUsed = "pct_used"
         }
     }
 
