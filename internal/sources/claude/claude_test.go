@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestAggregateFrom(t *testing.T) {
@@ -55,6 +56,64 @@ not json
 	if err != nil || z.Sessions != 0 {
 		t.Errorf("missing dir: got %+v err %v, want zero/no error", z, err)
 	}
+}
+
+// TestAggregateWindowFrom: a single pass yields all-time AND a
+// since-filtered window; lines without a timestamp never count toward
+// the window; a session counts in-window only if it had in-window
+// activity.
+func TestAggregateWindowFrom(t *testing.T) {
+	dir := t.TempDir()
+	// old.jsonl: all before the cutoff.
+	old := `{"type":"user","message":{"role":"user","content":"a"},"timestamp":"2026-05-16T08:00:00Z"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"b"}],"usage":{"input_tokens":100,"output_tokens":10}},"timestamp":"2026-05-16T08:00:01Z"}`
+	// recent.jsonl: one before, one after the cutoff; one no-timestamp.
+	recent := `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"x"}],"usage":{"input_tokens":50,"output_tokens":5}},"timestamp":"2026-05-16T11:30:00Z"}
+{"type":"user","message":{"role":"user","content":"q"},"timestamp":"2026-05-16T13:00:00Z"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"y"}],"usage":{"input_tokens":200,"output_tokens":40}},"timestamp":"2026-05-16T13:00:01Z"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"z"}],"usage":{"input_tokens":999,"output_tokens":999}}}`
+	for n, b := range map[string]string{"old": old, "recent": recent} {
+		if err := os.WriteFile(filepath.Join(dir, n+".jsonl"), []byte(b), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	since := mustTime(t, "2026-05-16T12:00:00Z")
+
+	all, win, err := AggregateWindowFrom(dir, since)
+	if err != nil {
+		t.Fatalf("AggregateWindowFrom: %v", err)
+	}
+	// All-time: 2 sessions, 2 user, 4 assistant, in 100+50+200+999, out 10+5+40+999.
+	if all.Sessions != 2 || all.UserMessages != 2 || all.AssistantMessages != 4 {
+		t.Errorf("all = %+v", all)
+	}
+	if all.InputTokens != 1349 || all.OutputTokens != 1054 {
+		t.Errorf("all tokens = %d/%d want 1349/1054", all.InputTokens, all.OutputTokens)
+	}
+	// Window (>= 12:00): only recent.jsonl's 13:00 user + 13:00:01
+	// assistant. The 11:30 line is before; the no-timestamp line is
+	// excluded; old.jsonl entirely before.
+	if win.Sessions != 1 || win.UserMessages != 1 || win.AssistantMessages != 1 {
+		t.Errorf("window = %+v, want 1 sess / 1 user / 1 assistant", win)
+	}
+	if win.InputTokens != 200 || win.OutputTokens != 40 {
+		t.Errorf("window tokens = %d/%d want 200/40", win.InputTokens, win.OutputTokens)
+	}
+
+	// since zero -> all-time only, window empty, no extra work.
+	a2, w2, _ := AggregateWindowFrom(dir, time.Time{})
+	if a2 != all || (w2 != Stats{}) {
+		t.Errorf("zero since: all=%+v window=%+v", a2, w2)
+	}
+}
+
+func mustTime(t *testing.T, s string) time.Time {
+	t.Helper()
+	tm, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tm
 }
 
 // TestEncodePath pins the working_dir -> ~/.claude/projects subdir
