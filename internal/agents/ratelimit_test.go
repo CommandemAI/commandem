@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestRecordRateLimitAppends(t *testing.T) {
@@ -50,4 +51,68 @@ func TestRecordRateLimitAppends(t *testing.T) {
 	// is ignored by the canonical entry point.
 	recordRateLimit("", "X", "Y", ChatEvent{Event: "ratelimit"})
 	recordRateLimitEvent("X", "Y", ChatEvent{Event: "message"}) // must not panic/log
+}
+
+func TestLatestWindowFrom(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "ratelimit.jsonl")
+
+	// No file yet -> not ok. Empty path -> not ok.
+	if _, ok := latestWindowFrom(p); ok {
+		t.Error("missing log must yield ok=false")
+	}
+	if _, ok := latestWindowFrom(""); ok {
+		t.Error("empty path must yield ok=false")
+	}
+
+	reset := time.Now().Add(2 * time.Hour).UTC().Truncate(time.Second)
+	lines := []string{
+		// older observation, earlier reset
+		`{"ts":"2026-05-16T09:00:00Z","project":"P","session":"s","status":"allowed","rate_type":"five_hour","resets_at":"2026-05-16T12:00:00Z","overage":false}`,
+		// newest observation (latest ts) -> this one wins
+		`{"ts":"` + time.Now().UTC().Format(time.RFC3339) + `","project":"P","session":"s","status":"allowed","rate_type":"five_hour","resets_at":"` + reset.Format(time.RFC3339) + `","overage":true}`,
+		// unknown type, even if it were newest, isn't usable on its own
+		`{"ts":"2026-05-16T01:00:00Z","project":"P","session":"s","status":"allowed","rate_type":"weird","resets_at":"2026-05-16T02:00:00Z"}`,
+	}
+	if err := os.WriteFile(p, []byte(joinLines(lines)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w, ok := latestWindowFrom(p)
+	if !ok {
+		t.Fatal("expected a usable window")
+	}
+	if w.Type != "five_hour" || !w.Overage || w.Stale {
+		t.Errorf("window = %+v (want five_hour, overage, not stale)", w)
+	}
+	if !w.ResetsAt.Equal(reset) {
+		t.Errorf("ResetsAt = %v want %v", w.ResetsAt, reset)
+	}
+	if got := w.ResetsAt.Sub(w.Start); got != 5*time.Hour {
+		t.Errorf("window span = %v want 5h", got)
+	}
+
+	// A past reset -> Stale.
+	past := `{"ts":"` + time.Now().UTC().Format(time.RFC3339) +
+		`","project":"P","session":"s","status":"allowed","rate_type":"five_hour","resets_at":"2020-01-01T00:00:00Z"}`
+	if err := os.WriteFile(p, []byte(past+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if w, ok := latestWindowFrom(p); !ok || !w.Stale {
+		t.Errorf("past reset must be Stale: ok=%v w=%+v", ok, w)
+	}
+
+	// Only an unknown type present -> not usable.
+	if err := os.WriteFile(p, []byte(lines[2]+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := latestWindowFrom(p); ok {
+		t.Error("unknown rate_type alone must yield ok=false")
+	}
+}
+
+func joinLines(ls []string) string {
+	out := ""
+	for _, l := range ls {
+		out += l + "\n"
+	}
+	return out
 }

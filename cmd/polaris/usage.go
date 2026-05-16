@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"time"
 
+	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
 )
@@ -18,9 +20,22 @@ type usageRow struct {
 	claude.Stats
 }
 
+// windowReport is consumption within the current rate-limit rolling
+// window, derived from claude's own resets_at. Hard accounting of
+// polaris-observed runs — NOT a quota percentage (no headroom API).
+type windowReport struct {
+	Type     string       `json:"type"`
+	Status   string       `json:"status"`
+	Overage  bool         `json:"overage"`
+	ResetsAt string       `json:"resets_at"` // RFC3339
+	Stale    bool         `json:"stale"`     // window already rolled
+	Consumed claude.Stats `json:"consumed"`
+}
+
 type usageReport struct {
-	Total    claude.Stats `json:"total"`
-	Projects []usageRow   `json:"projects"`
+	Total    claude.Stats  `json:"total"`
+	Window   *windowReport `json:"window,omitempty"`
+	Projects []usageRow    `json:"projects"`
 }
 
 // cmdUsage aggregates Claude usage across EVERY registered project —
@@ -52,8 +67,23 @@ func cmdUsage(args []string) int {
 	}
 
 	var rep usageReport
+
+	// Current rolling window from claude's own telemetry (phase 1's
+	// persisted resets_at). When known, the same single pass that
+	// computes all-time also sums consumption since the window start.
+	win, haveWin := agents.LatestWindow()
+	since := time.Time{}
+	if haveWin {
+		since = win.Start
+		rep.Window = &windowReport{
+			Type: win.Type, Status: win.Status, Overage: win.Overage,
+			ResetsAt: win.ResetsAt.UTC().Format(time.RFC3339),
+			Stale:    win.Stale,
+		}
+	}
+
 	for _, c := range configs {
-		st, aerr := claude.Aggregate(c.WorkingDir)
+		st, w, aerr := claude.AggregateWithWindow(c.WorkingDir, since)
 		if aerr != nil {
 			continue
 		}
@@ -62,6 +92,13 @@ func cmdUsage(args []string) int {
 		rep.Total.AssistantMessages += st.AssistantMessages
 		rep.Total.InputTokens += st.InputTokens
 		rep.Total.OutputTokens += st.OutputTokens
+		if rep.Window != nil {
+			rep.Window.Consumed.Sessions += w.Sessions
+			rep.Window.Consumed.UserMessages += w.UserMessages
+			rep.Window.Consumed.AssistantMessages += w.AssistantMessages
+			rep.Window.Consumed.InputTokens += w.InputTokens
+			rep.Window.Consumed.OutputTokens += w.OutputTokens
+		}
 		rep.Projects = append(rep.Projects, usageRow{Name: c.Name, Stats: st})
 	}
 	// Busiest first (by output tokens — the work the agent produced).
@@ -81,6 +118,27 @@ func cmdUsage(args []string) int {
 	fmt.Printf("    input tokens        %s\n", commifyInt64(t.InputTokens))
 	fmt.Printf("    output tokens       %s\n", commifyInt64(t.OutputTokens))
 	fmt.Println()
+	if w := rep.Window; w != nil {
+		c := w.Consumed
+		hdr := fmt.Sprintf("Current %s window", w.Type)
+		if w.Stale {
+			hdr = fmt.Sprintf("Last %s window (rolled — run a chat to refresh)", w.Type)
+		}
+		fmt.Printf("  %s\n", hdr)
+		if reset, perr := time.Parse(time.RFC3339, w.ResetsAt); perr == nil {
+			fmt.Printf("    resets              %s\n",
+				reset.Local().Format("Mon 3:04 PM"))
+		}
+		if w.Overage {
+			fmt.Println("    overage             YES (included allowance spent)")
+		}
+		fmt.Printf("    your messages       %s\n", commifyInt64(int64(c.UserMessages)))
+		fmt.Printf("    agent messages      %s\n", commifyInt64(int64(c.AssistantMessages)))
+		fmt.Printf("    input tokens        %s\n", commifyInt64(c.InputTokens))
+		fmt.Printf("    output tokens       %s\n", commifyInt64(c.OutputTokens))
+		fmt.Println("    (polaris-observed runs only; claude.ai / other CLI not counted)")
+		fmt.Println()
+	}
 	for _, p := range rep.Projects {
 		if p.Sessions == 0 {
 			continue

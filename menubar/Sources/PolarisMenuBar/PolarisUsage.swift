@@ -37,8 +37,25 @@ enum PolarisUsage {
         }
     }
 
+    // Consumption within the current rate-limit rolling window
+    // (claude's own resets_at). Hard accounting of polaris-observed
+    // runs — NOT a quota %. nil when there's no telemetry yet.
+    struct Window: Decodable {
+        let type: String
+        let status: String
+        let overage: Bool
+        let resetsAt: String   // RFC3339
+        let stale: Bool
+        let consumed: Totals
+        enum CodingKeys: String, CodingKey {
+            case type, status, overage, stale, consumed
+            case resetsAt = "resets_at"
+        }
+    }
+
     struct Report: Decodable {
         let total: Totals
+        let window: Window?
         let projects: [Row]
     }
 

@@ -1865,6 +1865,40 @@ struct UsageView: View {
             } else if let r = report {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
+                        if let w = r.window {
+                            let win = w.type == "five_hour" ? "5-hour" : w.type
+                            let reset: String = {
+                                let iso = ISO8601DateFormatter()
+                                guard let d = iso.date(from: w.resetsAt) else { return "" }
+                                let f = DateFormatter()
+                                f.dateFormat = "EEE h:mm a"
+                                return f.string(from: d)
+                            }()
+                            HStack(spacing: 6) {
+                                Image(systemName: w.overage ? "bolt.fill"
+                                      : (w.stale ? "clock.badge.exclamationmark" : "clock"))
+                                Text(w.stale
+                                     ? "Last \(win) window (rolled — run a chat to refresh)"
+                                     : "Current \(win) window · resets \(reset)")
+                                    .font(.headline)
+                                if w.overage {
+                                    Text("ON OVERAGE").font(.caption2).bold()
+                                        .padding(.horizontal, 5).padding(.vertical, 1)
+                                        .background(Color.orange.opacity(0.25),
+                                                    in: Capsule())
+                                }
+                            }
+                            .foregroundStyle(w.overage ? .orange : .primary)
+                            VStack(alignment: .leading, spacing: 5) {
+                                row("Your messages", g(w.consumed.userMessages))
+                                row("Agent messages", g(w.consumed.assistantMessages))
+                                row("Input tokens", g(w.consumed.inputTokens))
+                                row("Output tokens", g(w.consumed.outputTokens))
+                            }
+                            Text("Used this window by polaris-observed runs only — claude.ai / other CLI use draws the same quota but isn't counted here.")
+                                .font(.caption2).foregroundStyle(.secondary)
+                            Divider()
+                        }
                         Text("Total · \(r.projects.count) projects")
                             .font(.headline)
                         VStack(alignment: .leading, spacing: 5) {
