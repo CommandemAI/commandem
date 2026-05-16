@@ -387,7 +387,10 @@ struct ProjectDetailView: View {
     @State private var chatMode = ""
     @State private var chatModel = ""
     @State private var chatEffort = ""
-    @State private var chatPick: SessionPick = .fresh
+    // .auto: open the project's most recent session by default. This
+    // @State resets per project (ProjectDetailView is recreated via
+    // .id on project change), so the default re-applies per project.
+    @State private var chatPick: SessionPick = .auto
     @State private var chatPickNonce = 0
 
     private var hasManifest: Bool {
@@ -569,7 +572,10 @@ enum ChatEffortPrefs {
 // Which conversation the Chat tab drives. Lives in ProjectDetailView
 // (which persists across tab switches) so the selection — and the
 // live session — survive leaving and returning to the Chat tab.
-enum SessionPick: Equatable { case fresh, resume(String) }
+// .auto = "not chosen yet": resolve to the project's most recently
+// modified session (or fresh if it has none). .fresh / .resume are
+// explicit user choices that override the default.
+enum SessionPick: Equatable { case auto, fresh, resume(String) }
 
 // LastSession remembers the most recent Claude session id per
 // project (UserDefaults) so Chat resumes that conversation after an
@@ -601,6 +607,11 @@ struct ChatPaneView: View {
     @State private var draft = ""
     @State private var pendingImages: [String] = []  // base64 PNG
     @State private var sessions: [PolarisSessions.SessionInfo] = []
+    // Gate: don't start the chat until the session list is resolved,
+    // so an `.auto` pick can open the most recent session in ONE spawn
+    // instead of starting fresh and then restarting (which would also
+    // leave an abandoned empty session behind).
+    @State private var sessionsLoaded = false
 
     private let modes = ChatModePrefs.all
     private let models = ChatModelPrefs.all
@@ -610,6 +621,10 @@ struct ChatPaneView: View {
         switch pick {
         case .fresh: return nil
         case .resume(let id): return id
+        case .auto:
+            // Most recently modified session (Go sorts newest-first and
+            // filters empties); nil -> the project has none, start fresh.
+            return sessions.first?.id
         }
     }
 
@@ -621,7 +636,10 @@ struct ChatPaneView: View {
     }
 
     private var chatKey: String {
-        "\(project)|\(effectiveResume ?? "")|\(mode)|\(chatModel)|\(chatEffort)|\(pickNonce)"
+        // sessionsLoaded is part of the key so the start task re-fires
+        // once the list resolves (incl. the no-sessions case, where
+        // effectiveResume stays nil but we still must start fresh).
+        "\(project)|\(effectiveResume ?? "")|\(mode)|\(chatModel)|\(chatEffort)|\(pickNonce)|\(sessionsLoaded)"
     }
 
     var body: some View {
@@ -756,6 +774,22 @@ struct ChatPaneView: View {
                         proxy.scrollTo(id, anchor: .bottom)
                     }
                 }
+                .overlay {
+                    // Initial load: spawn + connect + (on resume) replay
+                    // the transcript. Covers the otherwise-blank pane
+                    // until the proxy's `ready` boundary.
+                    if chat.loading && chat.messages.isEmpty
+                        && chat.streaming.isEmpty {
+                        VStack(spacing: 10) {
+                            ProgressView()
+                            Text(effectiveResume == nil
+                                 ? "Starting Claude…"
+                                 : "Loading conversation…")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
             }
 
             Divider()
@@ -835,6 +869,10 @@ struct ChatPaneView: View {
             // what dropped the transcript). Restart only when the key
             // actually changed (mode / picked session / New).
             if chat.controlKey == chatKey && chat.everStarted { return }
+            // With an unresolved `.auto` pick, wait for the session
+            // list: starting now would spawn a fresh session we'd
+            // immediately discard to resume the most recent one.
+            if pick == .auto && !sessionsLoaded { return }
             chat.stop()
             chat.controlKey = chatKey
             chat.start(polarisPath: model.polarisPath, project: project,
@@ -844,6 +882,7 @@ struct ChatPaneView: View {
         .task(id: project) {
             sessions = await PolarisSessions.list(
                 polarisPath: model.polarisPath, project: project)
+            sessionsLoaded = true  // releases the .auto start gate
         }
         .onChange(of: mode) { ChatModePrefs.setMode($0, for: project) }
         .onChange(of: chatModel) { ChatModelPrefs.setModel($0, for: project) }
