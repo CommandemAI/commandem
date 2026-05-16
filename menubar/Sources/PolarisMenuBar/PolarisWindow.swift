@@ -172,10 +172,13 @@ struct PolarisWindowView: View {
                             .frame(width: 7, height: 7)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(p.name)
-                            Text(summary(of: p))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                            let d = rowDetail(p)
+                            if !d.isEmpty {
+                                Text(d)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
                         }
                         Spacer()
                     }
@@ -184,6 +187,23 @@ struct PolarisWindowView: View {
                 }
             }
         }
+    }
+
+    // rowDetail keeps the sidebar scannable: the colored dot already
+    // says attention/active/quiet, so restating "checks passing" on
+    // every quiet row is noise. Quiet rows show only a git note if
+    // there is one; attention/active rows show the full summary
+    // (which is genuinely informative there).
+    private func rowDetail(_ p: PolarisProject) -> String {
+        let attention = model.attentionProjects.contains { $0.name == p.name }
+        let active = model.activeProjects.contains { $0.name == p.name }
+        if attention || active { return summary(of: p) }
+        guard let g = p.git else { return "" }
+        var bits: [String] = []
+        if let a = g.ahead, a > 0 { bits.append("\(a) ahead") }
+        if let b = g.behind, b > 0 { bits.append("\(b) behind") }
+        if g.dirty == true { bits.append("uncommitted changes") }
+        return bits.joined(separator: ", ")
     }
 
     // rowMenu is the per-project right-click menu — the same verbs the
