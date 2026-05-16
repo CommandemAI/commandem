@@ -27,6 +27,17 @@ final class PolarisChat: ObservableObject {
     @Published var notice: String? = nil
     @Published var costUSD: Double = 0
     @Published private(set) var sessionID: String? = nil
+    // A gated tool is awaiting the user's Allow/Deny. Non-nil drives
+    // the inline approval card; cleared the instant a decision is sent
+    // (or the turn ends / session stops). The Go proxy owns the policy
+    // and fail-closed timeout — this is purely the render + the answer.
+    @Published var pendingConfirm: PendingConfirm? = nil
+
+    struct PendingConfirm: Identifiable, Equatable {
+        let id: String   // confirm_id (claude's tool_use_id)
+        let tool: String
+        let preview: String
+    }
 
     private var process: Process?
     private var stdin: FileHandle?
@@ -81,6 +92,15 @@ final class PolarisChat: ObservableObject {
         if let resume, !resume.isEmpty { args += ["--resume", resume] }
         args.append(project)
         p.arguments = args
+        // Opt into interactive per-tool approval via the environment,
+        // NOT a --flag: an older polaris binary errors on an unknown
+        // flag but ignores an unknown env var, so a new-app/old-binary
+        // skew degrades to prior (no-prompt) behavior instead of
+        // breaking chat. The Go proxy still only activates prompts in
+        // "default" mode regardless.
+        var env = ProcessInfo.processInfo.environment
+        env["POLARIS_CHAT_APPROVE"] = "1"
+        p.environment = env
 
         let inPipe = Pipe()
         let outPipe = Pipe()
@@ -149,6 +169,22 @@ final class PolarisChat: ObservableObject {
         }
     }
 
+    // decide answers a pending `confirm` with Allow/Deny by writing the
+    // decision line back on the proxy stdin. The Go side owns the
+    // policy + fail-closed timeout; clearing pendingConfirm here is
+    // just the UI returning to the composer. If the write fails the
+    // proxy still fails closed (denies) on its own timeout.
+    func decide(_ id: String, allow: Bool) {
+        pendingConfirm = nil
+        guard let stdin else { return }
+        let payload: [String: Any] = [
+            "confirm_id": id, "decision": allow ? "allow" : "deny"]
+        guard var data = try? JSONSerialization.data(withJSONObject: payload)
+        else { return }
+        data.append(0x0A)
+        try? stdin.write(contentsOf: data)
+    }
+
     // stop ends the session by closing claude's stdin (clean exit)
     // and cancelling the reader. Idempotent.
     func stop() {
@@ -160,6 +196,7 @@ final class PolarisChat: ObservableObject {
         process = nil
         connected = false
         busy = false
+        pendingConfirm = nil
     }
 
     private func handle(_ data: Data) {
@@ -194,13 +231,23 @@ final class PolarisChat: ObservableObject {
             if let tool = ev.tool, !tool.isEmpty {
                 messages.append(ChatMessage(role: "system", text: "running \(tool)…"))
             }
+        case "confirm":
+            flushHistory()
+            if let id = ev.confirmID, !id.isEmpty {
+                pendingConfirm = PendingConfirm(
+                    id: id,
+                    tool: ev.tool ?? "tool",
+                    preview: ev.toolInput ?? "")
+            }
         case "result":
             if let c = ev.costUSD { costUSD = c }
             streaming = ""
             busy = false
+            pendingConfirm = nil
         case "error":
             lastError = ev.message ?? "chat error"
             busy = false
+            pendingConfirm = nil
         default:
             break
         }
@@ -236,6 +283,8 @@ struct ChatEvent: Decodable {
     let project: String?
     let resumed: String?
     let historical: Bool?
+    let confirmID: String?   // confirm: gated-tool request id
+    let toolInput: String?   // confirm: short input preview
 
     enum CodingKeys: String, CodingKey {
         case event, ts, text, role, tool, message, mode, project, resumed
@@ -243,5 +292,7 @@ struct ChatEvent: Decodable {
         case costUSD = "cost_usd"
         case sessionID = "session_id"
         case schemaVersion = "schema_version"
+        case confirmID = "confirm_id"
+        case toolInput = "tool_input"
     }
 }

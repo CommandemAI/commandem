@@ -759,6 +759,41 @@ struct ChatPaneView: View {
             }
 
             Divider()
+            if let pc = chat.pendingConfirm {
+                // A gated tool is waiting on the user. Deny is the safe
+                // choice: Esc denies; Allow is click-only (no Return
+                // binding) so a reflexive keypress can't auto-approve.
+                // The Go proxy fails closed on its own timeout if the
+                // window never answers.
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "hand.raised.fill")
+                            .foregroundStyle(.orange)
+                        Text("Allow \(pc.tool)?")
+                            .font(.system(size: 12, weight: .semibold))
+                        Spacer()
+                    }
+                    if !pc.preview.isEmpty {
+                        Text(pc.preview)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(3)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    HStack {
+                        Spacer()
+                        Button("Deny") { chat.decide(pc.id, allow: false) }
+                            .keyboardShortcut(.cancelAction)
+                        Button("Allow") { chat.decide(pc.id, allow: true) }
+                    }
+                }
+                .padding(10)
+                .background(Color.orange.opacity(0.08))
+                .overlay(RoundedRectangle(cornerRadius: 8)
+                    .stroke(Color.orange.opacity(0.4)))
+                .padding(.horizontal, 8).padding(.top, 6)
+            }
             if !pendingImages.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "photo.on.rectangle")
@@ -782,12 +817,14 @@ struct ChatPaneView: View {
                     .textFieldStyle(.roundedBorder)
                     .lineLimit(1...5)
                     .onSubmit(submit)
+                    .disabled(chat.pendingConfirm != nil)
                 Button(action: submit) {
                     Image(systemName: "paperplane.fill")
                 }
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled((draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                           && pendingImages.isEmpty) || !chat.connected)
+                           && pendingImages.isEmpty) || !chat.connected
+                          || chat.pendingConfirm != nil)
             }
             .padding(8)
         }
