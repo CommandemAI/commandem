@@ -432,8 +432,13 @@ struct ChatPaneView: View {
     @StateObject private var chat = PolarisChat()
     @State private var draft = ""
     @State private var mode: String
-    // Bumped by "New" to start a fresh session (ignoring `resume`).
-    @State private var convoNonce = 0
+    // Which conversation to drive: the History-provided one (inherit),
+    // a fresh one, or one the user picked from the in-Chat session
+    // menu. pickNonce forces a restart even when re-picking the same.
+    enum SessionPick: Equatable { case inherit, fresh, resume(String) }
+    @State private var pick: SessionPick = .inherit
+    @State private var pickNonce = 0
+    @State private var sessions: [PolarisSessions.SessionInfo] = []
 
     init(project: String, model: PolarisModel, resume: String?) {
         self.project = project
@@ -445,10 +450,20 @@ struct ChatPaneView: View {
 
     private let modes = ChatModePrefs.all
 
-    // Effective resume id: the History-provided one, unless the user
-    // started a new conversation here.
     private var effectiveResume: String? {
-        convoNonce == 0 ? resume : nil
+        switch pick {
+        case .inherit: return resume
+        case .fresh: return nil
+        case .resume(let id): return id
+        }
+    }
+
+    private var sessionLabel: String {
+        if case .fresh = pick { return "New conversation" }
+        if let r = effectiveResume, !r.isEmpty {
+            return "Session " + r.prefix(8)
+        }
+        return "New conversation"
     }
 
     var body: some View {
@@ -457,11 +472,27 @@ struct ChatPaneView: View {
                 Picker("Mode", selection: $mode) {
                     ForEach(modes, id: \.self) { Text($0).tag($0) }
                 }
-                .frame(width: 220)
-                if effectiveResume != nil {
-                    Label("resumed", systemImage: "arrow.uturn.backward")
-                        .font(.caption).foregroundStyle(.secondary)
+                .frame(width: 200)
+                Menu {
+                    Button("New conversation") {
+                        pick = .fresh; pickNonce += 1
+                    }
+                    if !sessions.isEmpty {
+                        Divider()
+                        Section("Resume a session") {
+                            ForEach(sessions) { s in
+                                Button {
+                                    pick = .resume(s.id); pickNonce += 1
+                                } label: {
+                                    Text("\(s.lastActivity.prefix(16))  ·  \(s.messages) msgs")
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    Label(sessionLabel, systemImage: "bubble.left.and.bubble.right")
                 }
+                .fixedSize()
                 if let sid = chat.sessionID, !sid.isEmpty {
                     Text(sid.prefix(8))
                         .font(.caption.monospaced())
@@ -478,10 +509,6 @@ struct ChatPaneView: View {
                     Button("Stop") { chat.stop() }
                         .help("End this Claude session")
                 }
-                Button("New") {
-                    convoNonce += 1  // task id changes -> fresh session
-                }
-                .help("Start a fresh conversation")
                 Circle()
                     .fill(chat.connected ? Color.green : Color.secondary)
                     .frame(width: 8, height: 8)
@@ -553,10 +580,14 @@ struct ChatPaneView: View {
             }
             .padding(8)
         }
-        .task(id: "\(project)|\(effectiveResume ?? "")|\(mode)|\(convoNonce)") {
+        .task(id: "\(project)|\(effectiveResume ?? "")|\(mode)|\(pickNonce)") {
             chat.stop()
             chat.start(polarisPath: model.polarisPath, project: project,
                        mode: mode, resume: effectiveResume)
+        }
+        .task(id: project) {
+            sessions = await PolarisSessions.list(
+                polarisPath: model.polarisPath, project: project)
         }
         .onChange(of: mode) { ChatModePrefs.setMode($0, for: project) }
         .onDisappear { chat.stop() }
