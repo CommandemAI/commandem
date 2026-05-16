@@ -371,6 +371,8 @@ struct ProjectDetailView: View {
     // (it's recreated only when the project changes, via .id).
     @StateObject private var chat = PolarisChat()
     @State private var chatMode = ""
+    @State private var chatModel = ""
+    @State private var chatEffort = ""
     @State private var chatPick: SessionPick = .fresh
     @State private var chatPickNonce = 0
 
@@ -441,6 +443,7 @@ struct ProjectDetailView: View {
             case .chat:
                 ChatPaneView(project: project.name, model: model,
                              chat: chat, mode: $chatMode,
+                             chatModel: $chatModel, chatEffort: $chatEffort,
                              pick: $chatPick, pickNonce: $chatPickNonce)
             case .log:
                 LogPaneView(project: project.name, model: model)
@@ -466,6 +469,8 @@ struct ProjectDetailView: View {
             if let t = Tab(rawValue: lastTabRaw) { tab = t }
             if chatMode.isEmpty {
                 chatMode = ChatModePrefs.mode(for: project.name)
+                chatModel = ChatModelPrefs.model(for: project.name)
+                chatEffort = ChatEffortPrefs.effort(for: project.name)
                 // Resume the last conversation across app restarts.
                 if let s = LastSession.get(project.name), !s.isEmpty {
                     chatPick = .resume(s)
@@ -508,6 +513,45 @@ enum ChatModePrefs {
     }
 }
 
+// ChatModelPrefs / ChatEffortPrefs mirror ChatModePrefs for the
+// claude --model and --effort selections: per-project choice,
+// global default fallback, "default" = let claude decide.
+enum ChatModelPrefs {
+    static let all = ["default", "opus", "sonnet", "haiku"]
+    static let defaultKey = "polaris.defaultChatModel"
+    private static func key(_ p: String) -> String { "polaris.chatModel.\(p)" }
+    static var defaultModel: String {
+        let m = UserDefaults.standard.string(forKey: defaultKey) ?? "default"
+        return all.contains(m) ? m : "default"
+    }
+    static func model(for project: String) -> String {
+        if let m = UserDefaults.standard.string(forKey: key(project)),
+           all.contains(m) { return m }
+        return defaultModel
+    }
+    static func setModel(_ m: String, for project: String) {
+        UserDefaults.standard.set(m, forKey: key(project))
+    }
+}
+
+enum ChatEffortPrefs {
+    static let all = ["default", "low", "medium", "high"]
+    static let defaultKey = "polaris.defaultChatEffort"
+    private static func key(_ p: String) -> String { "polaris.chatEffort.\(p)" }
+    static var defaultEffort: String {
+        let e = UserDefaults.standard.string(forKey: defaultKey) ?? "default"
+        return all.contains(e) ? e : "default"
+    }
+    static func effort(for project: String) -> String {
+        if let e = UserDefaults.standard.string(forKey: key(project)),
+           all.contains(e) { return e }
+        return defaultEffort
+    }
+    static func setEffort(_ e: String, for project: String) {
+        UserDefaults.standard.set(e, forKey: key(project))
+    }
+}
+
 // Which conversation the Chat tab drives. Lives in ProjectDetailView
 // (which persists across tab switches) so the selection — and the
 // live session — survive leaving and returning to the Chat tab.
@@ -535,6 +579,8 @@ struct ChatPaneView: View {
     // session + transcript are not.
     @ObservedObject var chat: PolarisChat
     @Binding var mode: String
+    @Binding var chatModel: String
+    @Binding var chatEffort: String
     @Binding var pick: SessionPick
     @Binding var pickNonce: Int
 
@@ -542,6 +588,8 @@ struct ChatPaneView: View {
     @State private var sessions: [PolarisSessions.SessionInfo] = []
 
     private let modes = ChatModePrefs.all
+    private let models = ChatModelPrefs.all
+    private let efforts = ChatEffortPrefs.all
 
     private var effectiveResume: String? {
         switch pick {
@@ -558,7 +606,7 @@ struct ChatPaneView: View {
     }
 
     private var chatKey: String {
-        "\(project)|\(effectiveResume ?? "")|\(mode)|\(pickNonce)"
+        "\(project)|\(effectiveResume ?? "")|\(mode)|\(chatModel)|\(chatEffort)|\(pickNonce)"
     }
 
     var body: some View {
@@ -567,7 +615,15 @@ struct ChatPaneView: View {
                 Picker("Mode", selection: $mode) {
                     ForEach(modes, id: \.self) { Text($0).tag($0) }
                 }
-                .frame(width: 200)
+                .frame(width: 170)
+                Picker("Model", selection: $chatModel) {
+                    ForEach(models, id: \.self) { Text($0).tag($0) }
+                }
+                .frame(width: 110).help("claude --model")
+                Picker("Effort", selection: $chatEffort) {
+                    ForEach(efforts, id: \.self) { Text($0).tag($0) }
+                }
+                .frame(width: 110).help("claude --effort")
                 Menu {
                     Button("New conversation") {
                         pick = .fresh; pickNonce += 1
@@ -693,13 +749,16 @@ struct ChatPaneView: View {
             chat.stop()
             chat.controlKey = chatKey
             chat.start(polarisPath: model.polarisPath, project: project,
-                       mode: mode, resume: effectiveResume)
+                       mode: mode, resume: effectiveResume,
+                       model: chatModel, effort: chatEffort)
         }
         .task(id: project) {
             sessions = await PolarisSessions.list(
                 polarisPath: model.polarisPath, project: project)
         }
         .onChange(of: mode) { ChatModePrefs.setMode($0, for: project) }
+        .onChange(of: chatModel) { ChatModelPrefs.setModel($0, for: project) }
+        .onChange(of: chatEffort) { ChatEffortPrefs.setEffort($0, for: project) }
     }
 
     private func submit() {
@@ -1175,6 +1234,8 @@ struct ActionsPaneView: View {
     @State private var confirmingRemove = false
     @State private var agentTask = ""
     @State private var agentMode = "plan"
+    @State private var agentModel = "default"
+    @State private var agentEffort = "default"
     @State private var agentBusy = false
     @State private var agentOutput = ""
     @State private var canApproveInline = false
@@ -1275,7 +1336,15 @@ struct ActionsPaneView: View {
                 Picker("", selection: $agentMode) {
                     ForEach(agentModes, id: \.self) { Text($0).tag($0) }
                 }
-                .labelsHidden().frame(width: 150)
+                .labelsHidden().frame(width: 140)
+                Picker("", selection: $agentModel) {
+                    ForEach(ChatModelPrefs.all, id: \.self) { Text($0).tag($0) }
+                }
+                .labelsHidden().frame(width: 100).help("claude --model")
+                Picker("", selection: $agentEffort) {
+                    ForEach(ChatEffortPrefs.all, id: \.self) { Text($0).tag($0) }
+                }
+                .labelsHidden().frame(width: 100).help("claude --effort")
             }
             HStack(spacing: 8) {
                 Button(agentMode == "plan" ? "Plan (dry-run)" : "Run agent (\(agentMode))") {
@@ -1370,9 +1439,16 @@ struct ActionsPaneView: View {
         agentBusy = true
         agentOutput = ""
         canApproveInline = false
-        let r = await PolarisExec.capture(polarisPath: model.polarisPath,
-            ["ask", "--mode", agentMode, project,
-             agentTask.trimmingCharacters(in: .whitespacesAndNewlines)])
+        var args = ["ask", "--mode", agentMode]
+        if agentModel != "" && agentModel != "default" {
+            args += ["--model", agentModel]
+        }
+        if ["low", "medium", "high"].contains(agentEffort) {
+            args += ["--effort", agentEffort]
+        }
+        args.append(project)  // flags before the positional (flag quirk)
+        args.append(agentTask.trimmingCharacters(in: .whitespacesAndNewlines))
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath, args)
         agentOutput = r.output
         canApproveInline = r.ok && agentMode == "plan"
         agentBusy = false
