@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 // PolarisWindowView is the full window shell (roadmap 16b) — the
 // richer sibling of the menubar, not a replacement. GitHub-Desktop
@@ -585,6 +586,7 @@ struct ChatPaneView: View {
     @Binding var pickNonce: Int
 
     @State private var draft = ""
+    @State private var pendingImages: [String] = []  // base64 PNG
     @State private var sessions: [PolarisSessions.SessionInfo] = []
 
     private let modes = ChatModePrefs.all
@@ -725,7 +727,25 @@ struct ChatPaneView: View {
             }
 
             Divider()
+            if !pendingImages.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "photo.on.rectangle")
+                    Text("\(pendingImages.count) image\(pendingImages.count == 1 ? "" : "s") attached")
+                        .font(.caption)
+                    Button("Clear") { pendingImages.removeAll() }
+                        .font(.caption)
+                    Spacer()
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8).padding(.top, 6)
+            }
             HStack(spacing: 8) {
+                Button {
+                    attachImage()
+                } label: {
+                    Image(systemName: "paperclip")
+                }
+                .help("Attach an image (uses the clipboard image if there is one, else pick a file)")
                 TextField("Message \(project)…", text: $draft, axis: .vertical)
                     .textFieldStyle(.roundedBorder)
                     .lineLimit(1...5)
@@ -734,8 +754,8 @@ struct ChatPaneView: View {
                     Image(systemName: "paperplane.fill")
                 }
                 .keyboardShortcut(.return, modifiers: .command)
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                          || !chat.connected)
+                .disabled((draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                           && pendingImages.isEmpty) || !chat.connected)
             }
             .padding(8)
         }
@@ -763,9 +783,42 @@ struct ChatPaneView: View {
 
     private func submit() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        chat.send(text)
+        guard !text.isEmpty || !pendingImages.isEmpty else { return }
+        chat.send(text, images: pendingImages)
         draft = ""
+        pendingImages.removeAll()
+    }
+
+    // attachImage grabs an image off the clipboard if present, else
+    // opens a file picker; encodes it to base64 PNG for the next send.
+    private func attachImage() {
+        if let img = NSPasteboard.general.readObjects(
+            forClasses: [NSImage.self], options: nil)?.first as? NSImage,
+            let b64 = Self.pngBase64(img) {
+            pendingImages.append(b64)
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.png, .jpeg, .tiff, .gif, .image]
+        if panel.runModal() == .OK {
+            for url in panel.urls {
+                if let img = NSImage(contentsOf: url),
+                   let b64 = Self.pngBase64(img) {
+                    pendingImages.append(b64)
+                }
+            }
+        }
+    }
+
+    private static func pngBase64(_ image: NSImage) -> String? {
+        guard let tiff = image.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff),
+              let png = rep.representation(using: .png, properties: [:])
+        else { return nil }
+        return png.base64EncodedString()
     }
 
     @ViewBuilder
