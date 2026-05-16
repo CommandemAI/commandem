@@ -53,14 +53,26 @@ struct PolarisApp: App {
 
     static let windowID = "polaris-main"
 
-    // Menu-bar glyph: the same SF Symbol as the app icon
-    // (location.north.fill — "orient / your fixed point"). Used
-    // directly — Apple's glyph is a perfect template at any size,
-    // auto-tinted by macOS, so there's no bundled PNG to size or
-    // ship.
+    // Menu-bar glyph: the California grizzly, matching the app icon.
+    // A SMOOTHED silhouette (the flag bear's fur detail is morphed
+    // away so it stays crisp at ~16px — a literal trace turns to mush
+    // that small). Embedded as a base64 PNG and decoded once into a
+    // template image macOS auto-tints for light/dark menu bars; kept
+    // in-code (not a bundled file) so the SwiftPM build stays a
+    // single artifact, the same rationale the old SF Symbol had.
     @ViewBuilder private var menubarIcon: some View {
-        Image(systemName: "location.north.fill")
+        Image(nsImage: Self.bearGlyph).renderingMode(.template)
     }
+
+    private static let bearGlyph: NSImage = {
+        let b64 = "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"
+        let img = NSImage(data: Data(base64Encoded: b64) ?? Data()) ?? NSImage()
+        let s = img.size
+        let h: CGFloat = 16  // ~ menu-bar cap height
+        img.size = NSSize(width: h * (s.width / max(s.height, 1)), height: h)
+        img.isTemplate = true  // macOS recolors for the active menu bar
+        return img
+    }()
 
     private func badgeText(_ m: PolarisModel) -> String {
         let n = m.attentionProjects.count
