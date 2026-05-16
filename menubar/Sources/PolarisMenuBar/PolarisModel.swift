@@ -95,11 +95,12 @@ struct PolarisProject: Codable, Identifiable, Hashable {
     let git: GitStatus?
     let gh: GHStatus?
     let agent: AgentStatus?
+    let claude: ClaudeStatus?
 
     var id: String { name }
 
     enum CodingKeys: String, CodingKey {
-        case name, error, git, gh, agent
+        case name, error, git, gh, agent, claude
         case workingDir = "working_dir"
         case isPeriodic = "is_periodic"
         case checkOK = "check_ok"
@@ -122,6 +123,15 @@ struct GitStatus: Codable, Hashable {
     let dirty: Bool?
     let ahead: Int?
     let behind: Int?
+}
+
+struct ClaudeStatus: Codable, Hashable {
+    let sessionCount: Int?
+    let lastActivity: String?  // ISO-8601; used for "Recent" sort
+    enum CodingKeys: String, CodingKey {
+        case sessionCount = "session_count"
+        case lastActivity = "last_activity"
+    }
 }
 
 struct AgentStatus: Codable, Hashable {
