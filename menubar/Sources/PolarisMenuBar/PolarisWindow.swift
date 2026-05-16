@@ -619,18 +619,24 @@ struct ChatPaneView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
+                Text("Mode").font(.caption).foregroundStyle(.secondary)
                 Picker("Mode", selection: $mode) {
                     ForEach(modes, id: \.self) { Text($0).tag($0) }
                 }
-                .frame(width: 170)
+                .pickerStyle(.menu).fixedSize().labelsHidden()
+                .help("claude permission mode")
+                Text("Model").font(.caption).foregroundStyle(.secondary)
                 Picker("Model", selection: $chatModel) {
                     ForEach(models, id: \.self) { Text($0).tag($0) }
                 }
-                .frame(width: 110).help("claude --model")
+                .pickerStyle(.menu).fixedSize().labelsHidden()
+                .help("claude --model")
+                Text("Effort").font(.caption).foregroundStyle(.secondary)
                 Picker("Effort", selection: $chatEffort) {
                     ForEach(efforts, id: \.self) { Text($0).tag($0) }
                 }
-                .frame(width: 110).help("claude --effort")
+                .pickerStyle(.menu).fixedSize().labelsHidden()
+                .help("claude --effort")
                 Menu {
                     Button("New conversation") {
                         pick = .fresh; pickNonce += 1
@@ -1394,15 +1400,15 @@ struct ActionsPaneView: View {
                 Picker("", selection: $agentMode) {
                     ForEach(agentModes, id: \.self) { Text($0).tag($0) }
                 }
-                .labelsHidden().frame(width: 140)
+                .pickerStyle(.menu).fixedSize().labelsHidden()
                 Picker("", selection: $agentModel) {
                     ForEach(ChatModelPrefs.all, id: \.self) { Text($0).tag($0) }
                 }
-                .labelsHidden().frame(width: 100).help("claude --model")
+                .pickerStyle(.menu).fixedSize().labelsHidden().help("claude --model")
                 Picker("", selection: $agentEffort) {
                     ForEach(ChatEffortPrefs.all, id: \.self) { Text($0).tag($0) }
                 }
-                .labelsHidden().frame(width: 100).help("claude --effort")
+                .pickerStyle(.menu).fixedSize().labelsHidden().help("claude --effort")
             }
             HStack(spacing: 8) {
                 Button(agentMode == "plan" ? "Plan (dry-run)" : "Run agent (\(agentMode))") {
