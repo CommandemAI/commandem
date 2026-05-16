@@ -345,6 +345,29 @@ struct ProjectDetailView: View {
     }
 }
 
+// ChatModePrefs persists the chat permission mode: a per-project
+// choice that survives relaunch, falling back to a user-set global
+// default. View preference, not project state — UserDefaults, like
+// the hidden-projects set.
+enum ChatModePrefs {
+    static let all = ["default", "plan", "acceptEdits", "dontAsk", "bypassPermissions"]
+    static let defaultKey = "polaris.defaultChatMode"
+    private static func key(_ p: String) -> String { "polaris.chatMode.\(p)" }
+
+    static var defaultMode: String {
+        let m = UserDefaults.standard.string(forKey: defaultKey) ?? "default"
+        return all.contains(m) ? m : "default"
+    }
+    static func mode(for project: String) -> String {
+        if let m = UserDefaults.standard.string(forKey: key(project)),
+           all.contains(m) { return m }
+        return defaultMode
+    }
+    static func setMode(_ m: String, for project: String) {
+        UserDefaults.standard.set(m, forKey: key(project))
+    }
+}
+
 struct ChatPaneView: View {
     let project: String
     @ObservedObject var model: PolarisModel
@@ -352,11 +375,19 @@ struct ChatPaneView: View {
 
     @StateObject private var chat = PolarisChat()
     @State private var draft = ""
-    @State private var mode = "default"
+    @State private var mode: String
     // Bumped by "New" to start a fresh session (ignoring `resume`).
     @State private var convoNonce = 0
 
-    private let modes = ["default", "plan", "acceptEdits", "dontAsk", "bypassPermissions"]
+    init(project: String, model: PolarisModel, resume: String?) {
+        self.project = project
+        self.model = model
+        self.resume = resume
+        // Per-project saved mode, else the global default.
+        _mode = State(initialValue: ChatModePrefs.mode(for: project))
+    }
+
+    private let modes = ChatModePrefs.all
 
     // Effective resume id: the History-provided one, unless the user
     // started a new conversation here.
@@ -471,6 +502,7 @@ struct ChatPaneView: View {
             chat.start(polarisPath: model.polarisPath, project: project,
                        mode: mode, resume: effectiveResume)
         }
+        .onChange(of: mode) { ChatModePrefs.setMode($0, for: project) }
         .onDisappear { chat.stop() }
     }
 

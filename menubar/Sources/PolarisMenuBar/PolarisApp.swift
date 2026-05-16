@@ -69,6 +69,7 @@ struct MenuContent: View {
     @ObservedObject var model: PolarisModel
     @Environment(\.openWindow) private var openWindow
     @State private var loginItemError: String?
+    @AppStorage(ChatModePrefs.defaultKey) private var defaultMode = "default"
 
     var body: some View {
         if !model.streamConnected {
@@ -140,6 +141,10 @@ struct MenuContent: View {
             Text("login item: \(e)")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
+        }
+
+        Picker("Default agent mode", selection: $defaultMode) {
+            ForEach(ChatModePrefs.all, id: \.self) { Text($0).tag($0) }
         }
 
         Divider()
