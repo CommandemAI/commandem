@@ -323,7 +323,7 @@ func attentionSet(projects []project.Project, state *State, now time.Time) map[s
 
 // splitFocused partitions quiet-bucket projects into those with
 // recent Claude activity (focused -> promoted to a full status row so
-// the "● working" marker shows) and the rest (kept in the compact
+// the "working <ago>" marker shows) and the rest (kept in the compact
 // "Quiet (N): names" line). Pure + now-injected so it is testable
 // without capturing stdout. rules.Focus never changes the bucket;
 // this only changes how a quiet project is displayed.
@@ -425,7 +425,7 @@ func cmdStatus(args []string) int {
 
 	if len(quiet) > 0 {
 		// A quiet project you're actively working in is promoted to a
-		// full row so its "● working" marker is visible; the rest stay
+		// full row so its "working <ago>" marker is visible; the rest stay
 		// in the compact names line. Ambient: still the quiet bucket,
 		// just surfaced (rules.Focus never changes the bucket).
 		focused, rest := splitFocused(quiet, time.Now())

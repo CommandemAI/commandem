@@ -107,7 +107,7 @@ func ClaudeTag(p project.Project) string {
 	// explicit "what you're working on" marker. Ambient only - this
 	// changes the row's annotation, never its bucket or notifications.
 	if Focus(p, time.Now()) {
-		return fmt.Sprintf("  ● working %s ago {claude: %d %s}", ago, p.Claude.SessionCount, noun)
+		return fmt.Sprintf("  working %s ago {claude: %d %s}", ago, p.Claude.SessionCount, noun)
 	}
 	return fmt.Sprintf("  {claude: %d %s, %s ago}", p.Claude.SessionCount, noun, ago)
 }
