@@ -262,8 +262,47 @@ func sidebarDetail(_ p: PolarisProject, attention: Bool, active: Bool) -> String
     return bits.joined(separator: ", ")
 }
 
+// Lenient RFC3339(Nano) parser: the Go side emits time.RFC3339Nano
+// (up to 9 fractional digits + numeric offset), which ISO8601DateFormatter
+// won't reliably parse. Strip the fractional seconds and parse the
+// stable second+offset form. POSIX locale so it's locale-independent.
+private let polarisRFC3339: DateFormatter = {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.dateFormat = "yyyy-MM-dd'T'HH:mm:ssXXXXX"
+    return f
+}()
+
+private func compactAgo(_ secs: TimeInterval) -> String {
+    let s = Int(max(0, secs))
+    if s < 60 { return "\(s)s" }
+    if s < 3600 { return "\(s / 60)m" }
+    if s < 86400 { return "\(s / 3600)h" }
+    return "\(s / 86400)d"
+}
+
+// claudeFocusMarker mirrors rules.Focus client-side (the snapshot
+// already carries last_activity, so no protocol change): "what you're
+// working on now" == Claude activity within 30m, with a 1h future-skew
+// grace. Ambient only - never a notification, never a bucket change.
+// NOTE: the 30m matches rules.defaultFocusWindow; the
+// POLARIS_FOCUS_WINDOW override is CLI-only and intentionally not
+// mirrored here (the menubar is a glance surface).
+func claudeFocusMarker(_ iso: String?) -> String? {
+    guard let iso, !iso.isEmpty else { return nil }
+    let stripped = iso.replacingOccurrences(
+        of: "\\.[0-9]+", with: "", options: .regularExpression)
+    guard let d = polarisRFC3339.date(from: stripped) else { return nil }
+    let secs = Date().timeIntervalSince(d)
+    guard secs < 1800, secs > -3600 else { return nil }
+    return "● working \(compactAgo(secs)) ago"
+}
+
 func summary(of p: PolarisProject) -> String {
     var parts: [String] = []
+    if let mark = claudeFocusMarker(p.claude?.lastActivity) {
+        parts.append(mark)
+    }
     if let err = p.error, !err.isEmpty {
         parts.append("error: \(err)")
     } else if p.isPeriodic == true {
