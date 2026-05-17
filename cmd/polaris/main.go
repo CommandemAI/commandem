@@ -204,7 +204,7 @@ Commands:
   account   Claude auth: status / login (switch account) / logout (claude auth).
   daemon    Long-lived process that runs check_commands on each project's interval.
   history   Show the most recent state-transition events.
-  projects  List projects in the polaris registry (~/Library/Application Support/polaris/projects/).
+  projects  List projects in the polaris registry (prints the dir).
   init      Scaffold a polaris.toml manifest in a project repo.
   add       Register a project from its in-repo polaris.toml manifest.
   remove    Un-track a project (deletes its registry entry; in-repo toml kept).
