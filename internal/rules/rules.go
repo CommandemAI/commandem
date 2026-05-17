@@ -163,7 +163,24 @@ func CompactSince(d time.Duration) string {
 	}
 }
 
+// Bucket is the attention policy. "active" is deliberately
+// presence-inclusive (a conscious broadening from purely-operational):
+// a project you're working on RIGHT NOW - open in VS Code or recent
+// Claude/chat activity (rules.Focus) - is "active", not "quiet", even
+// if it's a healthy periodic project with nothing operationally
+// running. Actionable still wins: a focused project that also needs
+// attention stays "attention" (baseBucket returns before the focus
+// promotion). Still ambient: this changes the bucket only, never
+// notifications or the ack hash.
 func Bucket(p project.Project) string {
+	b := baseBucket(p)
+	if b == "quiet" && Focus(p, time.Now()) {
+		return "active"
+	}
+	return b
+}
+
+func baseBucket(p project.Project) string {
 	if p.Error != "" {
 		return "attention"
 	}
