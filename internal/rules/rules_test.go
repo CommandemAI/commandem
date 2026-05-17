@@ -1,7 +1,9 @@
 package rules
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/Scarcrux/polaris/internal/project"
 )
@@ -175,5 +177,69 @@ func TestAttentionHash_AgentSensitive(t *testing.T) {
 	executed.Agent = &project.AgentStatus{Phase: "executed", Task: "do x"}
 	if Hash(executed) == Hash(withPlan) {
 		t.Error("hash unchanged across planned->executed phase transition")
+	}
+}
+
+func TestFocus(t *testing.T) {
+	now := time.Date(2026, 5, 17, 12, 0, 0, 0, time.UTC)
+	cl := func(ago time.Duration) project.Project {
+		return project.Project{Claude: &project.ClaudeStatus{
+			SessionCount: 1, LastActivity: now.Add(-ago)}}
+	}
+	tests := []struct {
+		name string
+		p    project.Project
+		want bool
+	}{
+		{"nil claude", project.Project{}, false},
+		{"zero LastActivity", project.Project{Claude: &project.ClaudeStatus{SessionCount: 2}}, false},
+		{"5m ago: focused", cl(5 * time.Minute), true},
+		{"just under window (29m)", cl(29 * time.Minute), true},
+		{"just over window (31m)", cl(31 * time.Minute), false},
+		{"hours ago: not focused", cl(6 * time.Hour), false},
+		{"small future skew (10m): tolerated", cl(-10 * time.Minute), true},
+		{"garbage far-future: not focused", cl(-48 * time.Hour), false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Focus(tc.p, now); got != tc.want {
+				t.Errorf("Focus() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+
+	// POLARIS_FOCUS_WINDOW widens/narrows the window; invalid falls back.
+	old := cl(45 * time.Minute) // outside the 30m default
+	if Focus(old, now) {
+		t.Fatal("45m should be outside the default 30m window")
+	}
+	t.Setenv("POLARIS_FOCUS_WINDOW", "2h")
+	if !Focus(old, now) {
+		t.Error("45m should be inside an overridden 2h window")
+	}
+	t.Setenv("POLARIS_FOCUS_WINDOW", "nonsense")
+	if Focus(old, now) {
+		t.Error("invalid POLARIS_FOCUS_WINDOW must fall back to the 30m default")
+	}
+}
+
+// ClaudeTag elevates to the "● working" marker on recent activity and
+// stays the neutral form otherwise; Tags surfaces it inline (so the
+// CLI status row needs no change).
+func TestClaudeTagFocus(t *testing.T) {
+	recent := project.Project{Claude: &project.ClaudeStatus{
+		SessionCount: 3, LastActivity: time.Now().Add(-5 * time.Minute)}}
+	if tag := ClaudeTag(recent); !strings.Contains(tag, "● working") ||
+		!strings.Contains(tag, "claude: 3 sessions") {
+		t.Errorf("recent ClaudeTag = %q, want focus marker + session count", tag)
+	}
+	stale := project.Project{Claude: &project.ClaudeStatus{
+		SessionCount: 3, LastActivity: time.Now().Add(-25 * time.Hour)}}
+	if tag := ClaudeTag(stale); strings.Contains(tag, "●") ||
+		!strings.Contains(tag, "{claude: 3 sessions,") {
+		t.Errorf("stale ClaudeTag = %q, want neutral form, no marker", tag)
+	}
+	if got := Tags(recent); !strings.Contains(got, "● working") {
+		t.Errorf("Tags() must carry the inline focus marker, got %q", got)
 	}
 }

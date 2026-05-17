@@ -9,12 +9,44 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/Scarcrux/polaris/internal/project"
 )
+
+// defaultFocusWindow is how recently a project must have had Claude
+// activity to count as "what you're working on now".
+const defaultFocusWindow = 30 * time.Minute
+
+// focusWindow is defaultFocusWindow, overridable via
+// POLARIS_FOCUS_WINDOW (a Go duration: 45m, 2h, ...). Invalid /
+// non-positive values fall back to the default.
+func focusWindow() time.Duration {
+	if v := os.Getenv("POLARIS_FOCUS_WINDOW"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			return d
+		}
+	}
+	return defaultFocusWindow
+}
+
+// Focus reports whether the project has had recent enough Claude
+// activity to be "what you're working on now". AMBIENT signal only:
+// it deliberately does NOT influence Bucket / Suggest / Hash, and
+// nothing notifies on it - it only annotates the status row (see
+// ClaudeTag). The small future-skew grace (an hour) tolerates
+// clock/mtime skew without letting a garbage far-future timestamp
+// stick "focused" forever.
+func Focus(p project.Project, now time.Time) bool {
+	if p.Claude == nil || p.Claude.LastActivity.IsZero() {
+		return false
+	}
+	d := now.Sub(p.Claude.LastActivity)
+	return d < focusWindow() && d > -time.Hour
+}
 
 func GitTag(p project.Project) string {
 	if p.Git == nil {
@@ -70,6 +102,12 @@ func ClaudeTag(p project.Project) string {
 	ago := "?"
 	if !p.Claude.LastActivity.IsZero() {
 		ago = CompactSince(time.Since(p.Claude.LastActivity))
+	}
+	// Recent activity elevates the neutral recency hint into the
+	// explicit "what you're working on" marker. Ambient only - this
+	// changes the row's annotation, never its bucket or notifications.
+	if Focus(p, time.Now()) {
+		return fmt.Sprintf("  ● working %s ago {claude: %d %s}", ago, p.Claude.SessionCount, noun)
 	}
 	return fmt.Sprintf("  {claude: %d %s, %s ago}", p.Claude.SessionCount, noun, ago)
 }
