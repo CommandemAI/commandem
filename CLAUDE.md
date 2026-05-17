@@ -168,7 +168,7 @@ Polling interval: `--interval` flag, default 3s, floor 250ms (faster cadence ove
 
 SIGINT / SIGTERM exit cleanly via `signal.NotifyContext`. The `fetchSnapshot` pipeline is shared with `cmdStatus` so the two surfaces stay in lockstep on what counts as attention.
 
-Migration trigger: when a second always-on consumer needs the stream (menubar + something else, or one of them needs richer events like per-source `change` deltas), extract the protocol/encoder into `internal/stream/` and version-bump `schema_version`. Until then, inline in `cmd/polaris/main.go`.
+Migration trigger: when a second always-on consumer needs the stream (menubar + something else, or one of them needs richer events like per-source `change` deltas), extract the protocol/encoder into `internal/stream/` and version-bump `schema_version`. Until then, inline in `cmd/polaris/main.go`. (Status: the menubar made this the second consumer; the extraction is consciously deferred until a consumer needs richer events. See "Migration trigger status".)
 
 ## How the macOS menubar shell works
 
@@ -229,7 +229,7 @@ The current single-source code in `cmdStatus` shows the contract: each source re
 
 ## Code style
 
-- Go 1.24+, stdlib first (`flag`, `encoding/json`, `os/exec`, `errgroup` from `x/sync` when fan-out lands). Add a dep only when stdlib genuinely doesn't fit; cobra is the obvious candidate once subcommand count outgrows `flag`'s ergonomics.
+- Go 1.25+ (the `go.mod` toolchain line is the source of truth), stdlib first (`flag`, `encoding/json`, `os/exec`, `errgroup` from `x/sync` when fan-out lands). Add a dep only when stdlib genuinely doesn't fit; cobra is the obvious candidate once subcommand count outgrows `flag`'s ergonomics.
 - Errors flow up via `return ..., fmt.Errorf("context: %w", err)`; the CLI translates them to friendly stderr + exit code at the boundary.
 - No em-dashes in user-facing strings; periods or "(detail)" instead.
 - `gofmt -w` and `go vet ./...` run automatically via the pre-commit hook (see "Commit conventions" below). If you skip the hook, run them manually before committing.
@@ -314,11 +314,71 @@ they're not silently overshot):
   ratelimit.jsonl, quota_samples.jsonl, check_state.json,
   history.jsonl, the registry). Consciously deferred: each store is
   small and self-contained; extract when a shared Store interface
-  earns its keep, not before. The duplicated support-dir path is the
-  main debt.
+  earns its keep, not before. The duplicated support-dir path (once
+  called the main debt) is now PAID: `internal/support` is the single
+  resolver (`Dir`/`Path`/`LogDir`); every store and the registry call
+  it, and it is the one place the deferred Linux XDG / Windows AppData
+  work lands. The remaining `internal/store/` debt is the Store
+  *interface*, not the path.
+- **`internal/stream/`** - FIRED (the macOS menubar is the second
+  always-on consumer the trigger named, alongside `polaris stream |
+  jq`). Consciously deferred: the protocol is still a stable, tested
+  seam (schema_version + the documented event list) and no consumer
+  yet needs richer per-source `change` deltas. Extract + version-bump
+  `schema_version` when one does; until then the encoder stays inline
+  in `cmd/polaris/main.go`.
 - **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (several kLOC).
   Deferred: SwiftPM still builds hermetically + git-friendly; migrate
   only if the `.app` wrapping in `build.sh` actually breaks.
+
+## Beacon-source retirement (planned, not yet executed)
+
+`internal/sources/beacon` (the `beacon status/projects --json`
+adapter) is being superseded by polaris's own registry
+(`internal/registry` + `polarisSrc`). This is the deliberate
+direction, not drift: polaris is the command center / system of
+record; beacon is a sensor.
+
+**Scope of the retirement (read this first):** it retires *beacon as
+a project source*, NOT beacon the app. Beacon stays the alert /
+long-running-job sensor, and polaris still ingests beacon's *history*
+as one status input (see "Scope boundary"). Only the registry/project
+adapter goes away.
+
+Current coupling (traced, so the plan is honest):
+
+- **Status** (`fetchSnapshot` in `cmd/polaris/main.go`): a
+  `switch { case polarisSrc.Available(): … case beacon.Available(): …
+  default: error }`. The registry is already preferred; beacon is the
+  fallback. Low coupling.
+- **Dispatch** (`resolveProjectViaBeacon`, used by
+  open/ack/snooze/log/…): still beacon-ONLY, and hard-errors if
+  `beacon` is off PATH. This is the real blocker - dispatch has no
+  registry-based resolver yet.
+
+Ordered plan:
+
+1. Give dispatch a registry-first resolver (mirror the status
+   switch): registry/`polarisSrc` lookup, beacon only as fallback.
+   This is the load-bearing step; it removes the dispatch hard
+   dependency. (Likely the moment to unify resolution into one
+   `resolveProject` shared by status + dispatch.)
+2. With dispatch off beacon, beacon source is status-fallback-only.
+   Emit a one-time deprecation notice when that fallback fires,
+   pointing at `polaris migrate`.
+3. Remove `internal/sources/beacon`, the `case beacon.Available()`
+   arm, and the `beacon.Available()` guards; update the `default`
+   "no project source" error to drop the beacon mention.
+4. Drop the now-stale `reference_beacon_cli_seam` risk: once the
+   adapter is gone, a beacon `--json` schema change can no longer
+   break polaris.
+
+Execution trigger: step 1 can be done any time (it's a pure
+improvement - dispatch works without beacon). Steps 3-4 fire when the
+registry is the de facto system of record - concretely, when the
+status beacon-fallback arm is observed dead in normal use. Until
+then this stays a written plan, deliberately not executed (the
+fallback still serves un-migrated setups).
 
 ## Releases
 
