@@ -115,7 +115,7 @@ enum Snapshot {
             List {
                 bucket("Needs attention", m.attentionProjects, .orange)
                 bucket("Active", m.activeProjects, .blue)
-                bucket("Quiet", m.quietProjects, .secondary)
+                bucket("Idle", m.quietProjects, .secondary)
             }
             .listStyle(.sidebar)
         }
