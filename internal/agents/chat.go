@@ -26,6 +26,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Scarcrux/polaris/internal/claudebin"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
 )
 
@@ -405,8 +406,9 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 // a live chat draws the user's Claude quota exactly like any agent, so
 // it must not run concurrently with `ask`/`approve` or another chat.
 func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error {
-	if _, err := exec.LookPath("claude"); err != nil {
-		return errors.New("`claude` is not on PATH")
+	claudeBin := claudebin.Path()
+	if claudeBin == "" {
+		return errors.New(claudebin.NotFoundMsg)
 	}
 	if opts.Mode == "" {
 		opts.Mode = "default"
@@ -457,7 +459,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		}
 	}
 
-	cmd := exec.CommandContext(ctx, "claude", chatArgs(opts.Mode, opts.ResumeID, opts.Model, opts.Effort, settingsJSON)...)
+	cmd := exec.CommandContext(ctx, claudeBin, chatArgs(opts.Mode, opts.ResumeID, opts.Model, opts.Effort, settingsJSON)...)
 	cmd.Dir = opts.WorkingDir
 	cmd.Env = claudeEnv() // strip nested-session markers (see agents.go)
 	stdin, err := cmd.StdinPipe()

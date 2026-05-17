@@ -28,6 +28,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Scarcrux/polaris/internal/claudebin"
 	"github.com/Scarcrux/polaris/internal/support"
 )
 
@@ -301,12 +302,15 @@ func claudeEnv() []string {
 			out = append(out, kv)
 		}
 	}
-	return out
+	// Ensure node/claude resolve even under a minimal GUI PATH (the
+	// menubar spawns polaris with /usr/bin:/bin:/usr/sbin:/sbin).
+	return claudebin.EnsurePATH(out)
 }
 
 func runClaude(ctx context.Context, workingDir, task, mode, model, effort string) (string, error) {
-	if _, err := exec.LookPath("claude"); err != nil {
-		return "", errors.New("`claude` is not on PATH")
+	claudeBin := claudebin.Path()
+	if claudeBin == "" {
+		return "", errors.New(claudebin.NotFoundMsg)
 	}
 	// Single-flight: agents share the user's Claude quota, so a second
 	// concurrent run (another terminal, a script, the menubar) is
@@ -318,7 +322,7 @@ func runClaude(ctx context.Context, workingDir, task, mode, model, effort string
 	}
 	defer release()
 	args := claudeArgs(task, mode, model, effort)
-	cmd := exec.CommandContext(ctx, "claude", args...)
+	cmd := exec.CommandContext(ctx, claudeBin, args...)
 	cmd.Dir = workingDir
 	cmd.Env = claudeEnv()
 	out, err := cmd.Output()

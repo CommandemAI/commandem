@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/Scarcrux/polaris/internal/claudebin"
 )
 
 // OpenClaude spawns a Terminal window running `claude` in workingDir.
@@ -19,8 +21,12 @@ import (
 // command in a new Terminal; it requires the one-time Terminal
 // automation permission.
 func OpenClaude(workingDir, name string) int {
-	if _, err := exec.LookPath("claude"); err != nil {
-		fmt.Fprintln(os.Stderr, "polaris: `claude` is not on PATH. Install Claude Code first.")
+	// Guard only: the actual `claude` runs in Terminal.app under the
+	// login shell (which resolves it fine); this just avoids opening
+	// a Terminal when claude genuinely isn't installed. Resolver, not
+	// bare LookPath, so a GUI-minimal PATH doesn't false-negative.
+	if claudebin.Path() == "" {
+		fmt.Fprintln(os.Stderr, "polaris: "+claudebin.NotFoundMsg+". Install Claude Code first.")
 		return 1
 	}
 	shellCmd := fmt.Sprintf("cd %s && claude", shellQuote(workingDir))
@@ -44,8 +50,12 @@ end tell`, escapeForAppleScript(shellCmd))
 // polaris NEVER handles the token - claude owns its own auth; this is
 // just dispatch, like OpenClaude.
 func ClaudeAuthLogin() int {
-	if _, err := exec.LookPath("claude"); err != nil {
-		fmt.Fprintln(os.Stderr, "polaris: `claude` is not on PATH. Install Claude Code first.")
+	// Guard only: the actual `claude` runs in Terminal.app under the
+	// login shell (which resolves it fine); this just avoids opening
+	// a Terminal when claude genuinely isn't installed. Resolver, not
+	// bare LookPath, so a GUI-minimal PATH doesn't false-negative.
+	if claudebin.Path() == "" {
+		fmt.Fprintln(os.Stderr, "polaris: "+claudebin.NotFoundMsg+". Install Claude Code first.")
 		return 1
 	}
 	script := fmt.Sprintf(`tell application "Terminal"

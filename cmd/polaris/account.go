@@ -6,6 +6,7 @@ import (
 	"os/exec"
 
 	"github.com/Scarcrux/polaris/internal/actions"
+	"github.com/Scarcrux/polaris/internal/claudebin"
 )
 
 // cmdAccount wraps the `claude auth` flow so the desktop shell can
@@ -42,11 +43,14 @@ func cmdAccount(args []string) int {
 // claude's own output straight through (status/logout are safe to
 // capture; login is not — that's handled separately).
 func claudeAuth(verb string) int {
-	if _, err := exec.LookPath("claude"); err != nil {
-		fmt.Fprintln(os.Stderr, "polaris: `claude` is not on PATH.")
+	claudeBin := claudebin.Path()
+	if claudeBin == "" {
+		fmt.Fprintln(os.Stderr, "polaris: "+claudebin.NotFoundMsg)
 		return 1
 	}
-	out, err := exec.Command("claude", "auth", verb).CombinedOutput()
+	cmd := exec.Command(claudeBin, "auth", verb)
+	cmd.Env = claudebin.EnsurePATH(os.Environ())
+	out, err := cmd.CombinedOutput()
 	os.Stdout.Write(out)
 	if err != nil {
 		return 1
