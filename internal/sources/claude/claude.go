@@ -160,12 +160,15 @@ func Sessions(workingDir string) ([]Session, error) {
 	return sessions, nil
 }
 
-// MostRecentSessionID returns the id of the project's newest
-// non-trivial session, picked by file mtime — a cheap os.ReadDir +
-// Stat, NO transcript parsing (unlike Sessions). The chat proxy uses
-// this to resume the latest conversation without blocking startup on
-// a full scan of every session file. A tiny size floor skips the
-// ~200-byte snapshot-only stubs an abandoned spawn can leave.
+// MostRecentSessionID returns the id of the project's newest session
+// that actually contains a conversation, newest-first by file mtime.
+// The chat proxy uses this to resume the latest conversation without
+// the full Sessions() parse of every file. It does NOT use a raw size
+// floor — a legitimate short exchange can be well under 2KB, and
+// skipping it silently lost the conversation on resume. Instead it
+// content-checks candidates newest-first (a cheap bounded head read)
+// and returns the first with a real user/assistant turn, so abandoned
+// snapshot-only stubs are rejected without dropping short sessions.
 func MostRecentSessionID(workingDir string) (string, bool) {
 	dir, ok := sessionDir(workingDir)
 	if !ok {
@@ -175,22 +178,59 @@ func MostRecentSessionID(workingDir string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	var newestID string
-	var newest time.Time
+	type cand struct {
+		id   string
+		path string
+		mod  time.Time
+	}
+	var cands []cand
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
 			continue
 		}
 		info, err := e.Info()
-		if err != nil || info.Size() < 2048 { // skip empty/stub sessions
+		if err != nil {
 			continue
 		}
-		if newestID == "" || info.ModTime().After(newest) {
-			newest = info.ModTime()
-			newestID = strings.TrimSuffix(e.Name(), ".jsonl")
+		cands = append(cands, cand{
+			id:   strings.TrimSuffix(e.Name(), ".jsonl"),
+			path: filepath.Join(dir, e.Name()),
+			mod:  info.ModTime(),
+		})
+	}
+	sort.Slice(cands, func(i, j int) bool { return cands[i].mod.After(cands[j].mod) })
+	for _, c := range cands {
+		if hasConversation(c.path) {
+			return c.id, true
 		}
 	}
-	return newestID, newestID != ""
+	return "", false
+}
+
+// hasConversation reports whether a transcript holds at least one
+// user/assistant turn, scanning only a bounded prefix (a real session
+// has a turn within the first lines; a stub is 1-3 lines, so this is
+// cheap and stops early either way).
+func hasConversation(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	for i := 0; i < 400 && sc.Scan(); i++ {
+		var tl struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(sc.Bytes(), &tl) != nil {
+			continue
+		}
+		if tl.Type == "user" || tl.Type == "assistant" {
+			return true
+		}
+	}
+	return false
 }
 
 // SessionPath returns the on-disk transcript path for a session id

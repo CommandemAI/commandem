@@ -194,6 +194,49 @@ func TestSessionsFiltersEmptyAndPrune(t *testing.T) {
 	}
 }
 
+// MostRecentSessionID must pick a SHORT but real session over a newer
+// snapshot-only stub — the old `< 2048` size floor skipped the short
+// real one and silently lost the conversation on resume.
+func TestMostRecentSessionIDContentGated(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	const workingDir = "/fake/proj2"
+	dir := filepath.Join(home, ".claude", "projects", EncodePath(workingDir))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A genuine short exchange, well under the old 2KB floor.
+	short := `{"type":"system","subtype":"init","session_id":"short"}
+{"type":"user","message":{"role":"user","content":"hi"},"timestamp":"2026-05-16T10:00:00Z"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"ok"}]},"timestamp":"2026-05-16T10:00:01Z"}`
+	if len(short) >= 2048 {
+		t.Fatalf("fixture must be < 2KB to exercise the bug (was %d)", len(short))
+	}
+	// An abandoned snapshot-only stub, made the NEWEST file.
+	stub := `{"type":"file-history-snapshot","messageId":"x","snapshot":{}}`
+	if err := os.WriteFile(filepath.Join(dir, "short.jsonl"), []byte(short), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "stub.jsonl"), []byte(stub), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Hour)
+	os.Chtimes(filepath.Join(dir, "short.jsonl"), old, old)
+	// stub.jsonl keeps "now" mtime -> it is the newest by mtime.
+
+	id, ok := MostRecentSessionID(workingDir)
+	if !ok || id != "short" {
+		t.Fatalf("MostRecentSessionID = %q,%v; want \"short\",true (short real session, not the newer stub)", id, ok)
+	}
+
+	// No sessions at all -> not ok.
+	empty := filepath.Join(home, ".claude", "projects", EncodePath("/fake/empty"))
+	os.MkdirAll(empty, 0o755)
+	if _, ok := MostRecentSessionID("/fake/empty"); ok {
+		t.Error("empty project must yield ok=false")
+	}
+}
+
 func TestFlatten(t *testing.T) {
 	tests := []struct {
 		name string
