@@ -26,6 +26,17 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             Data("polaris: wrote UI snapshots to \(dir)\n".utf8))
         NSApp.terminate(nil)
     }
+
+    // Quit / Cmd-Q: SwiftUI does not guarantee the Window scene's
+    // .onDisappear fires on terminate, so stop every live chat here —
+    // otherwise a quit with the window open orphans the `polaris
+    // chat` (and its claude + quota lock) until pipe EOF eventually
+    // reaps it. This is the deterministic teardown.
+    func applicationWillTerminate(_ note: Notification) {
+        MainActor.assumeIsolated {
+            ChatRegistry.shared.stopAll()
+        }
+    }
 }
 
 @MainActor
