@@ -1,7 +1,7 @@
 import Foundation
 
 // PolarisDispatch fires polaris CLI verbs in response to menubar
-// clicks. Every action shells out to the Go binary — the shell
+// clicks. Every action shells out to the Go binary - the shell
 // owns no business logic, just translates user clicks into
 // `polaris <verb>` calls. stdout/stderr are dropped because the
 // menubar reflects state changes via the stream feed, not via
@@ -30,13 +30,13 @@ enum PolarisDispatch {
 
     // setup scaffolds an in-repo polaris.toml (`polaris init`). It
     // deliberately writes a template (you pick mode A/B and fill the
-    // command — only you know that), so this is init only, NOT init
+    // command - only you know that), so this is init only, NOT init
     // -> blind add (which would fail SPEC validation with no mode
-    // set). It does NOT open the file — you open/edit it on your own
+    // set). It does NOT open the file - you open/edit it on your own
     // terms; Register is the separate explicit step once filled.
     static func setup(polarisPath: String?, workingDir: String) {
         guard let polarisPath else {
-            NSLog("polaris menubar: setup skipped — polaris path not resolved yet")
+            NSLog("polaris menubar: setup skipped - polaris path not resolved yet")
             return
         }
         let p = Process()
@@ -54,7 +54,7 @@ enum PolarisDispatch {
 
     // register validates + registers the (now filled-in) in-repo
     // manifest. State reflects via the stream feed, like every other
-    // dispatch — fire and forget.
+    // dispatch - fire and forget.
     static func register(polarisPath: String?, workingDir: String) {
         run(polarisPath, ["add", workingDir])
     }
@@ -81,7 +81,7 @@ enum PolarisDispatch {
     // Claude (CLI) account: login opens a Terminal running
     // `claude auth login` (interactive sign-in / switch account);
     // logout runs `claude auth logout`. polaris only dispatches the
-    // official flow — it never touches the token.
+    // official flow - it never touches the token.
     static func accountLogin(polarisPath: String?) {
         run(polarisPath, ["account", "login"])
     }
@@ -92,7 +92,7 @@ enum PolarisDispatch {
 
     private static func run(_ path: String?, _ args: [String]) {
         guard let path else {
-            NSLog("polaris menubar: dispatch \(args.joined(separator: " ")) skipped — polaris path not resolved yet")
+            NSLog("polaris menubar: dispatch \(args.joined(separator: " ")) skipped - polaris path not resolved yet")
             return
         }
         let process = Process()
@@ -102,7 +102,7 @@ enum PolarisDispatch {
         process.standardError = FileHandle.nullDevice
         do {
             try process.run()
-            // Fire and forget — stream events will reflect any state
+            // Fire and forget - stream events will reflect any state
             // change. open spawns a child the menubar doesn't track.
         } catch {
             NSLog("polaris menubar: dispatch \(args.joined(separator: " ")) failed: \(error.localizedDescription)")

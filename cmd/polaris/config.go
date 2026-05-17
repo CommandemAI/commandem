@@ -11,7 +11,7 @@ import (
 
 // claudeConfigFiles are the Claude-related config/instruction files a
 // project may carry, surfaced read-only by `polaris config` (and the
-// window's Config tab). Project-scoped only — polaris never reads or
+// window's Config tab). Project-scoped only - polaris never reads or
 // writes the user's global ~/.claude.
 var claudeConfigFiles = []struct {
 	Name string // stable key the UI/CLI selects by
@@ -32,7 +32,7 @@ type configEntry struct {
 }
 
 // cmdConfig lists (or prints) a project's Claude config/instruction
-// files. Read-only and project-scoped — an inspector, not an editor.
+// files. Read-only and project-scoped - an inspector, not an editor.
 //
 //	polaris config <pattern>            # human list
 //	polaris config --json <pattern>     # machine list (window)
@@ -98,7 +98,7 @@ func cmdConfig(args []string) int {
 	}
 	fmt.Printf("Claude config for %s (%s):\n\n", cfg.Name, cfg.WorkingDir)
 	for _, e := range entries {
-		mark := "—"
+		mark := "-"
 		if e.Exists {
 			mark = fmt.Sprintf("%d bytes", e.Size)
 		}

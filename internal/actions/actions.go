@@ -1,4 +1,4 @@
-// Package actions holds polaris's dispatch primitives — the "how to
+// Package actions holds polaris's dispatch primitives - the "how to
 // open a project" mechanics, extracted from cmd/polaris/main.go once
 // the verb surface grew past open/log (run, stop, ask, approve all
 // shipped). main.go owns arg parsing + orchestration; this package
@@ -41,7 +41,7 @@ end tell`, escapeForAppleScript(shellCmd))
 
 // ClaudeAuthLogin opens a Terminal running `claude auth login` so the
 // interactive sign-in (browser / prompts) can complete in a real TTY.
-// polaris NEVER handles the token — claude owns its own auth; this is
+// polaris NEVER handles the token - claude owns its own auth; this is
 // just dispatch, like OpenClaude.
 func ClaudeAuthLogin() int {
 	if _, err := exec.LookPath("claude"); err != nil {
@@ -59,7 +59,7 @@ end tell`, escapeForAppleScript("claude auth login"))
 			strings.TrimSpace(string(out)))
 		return 1
 	}
-	fmt.Println("polaris: opened `claude auth login` in Terminal — complete sign-in there.")
+	fmt.Println("polaris: opened `claude auth login` in Terminal - complete sign-in there.")
 	return 0
 }
 

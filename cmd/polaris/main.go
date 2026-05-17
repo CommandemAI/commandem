@@ -152,7 +152,7 @@ func run(args []string) int {
 		return cmdChat(args[1:])
 	case "__chat-permission-hook":
 		// Hidden: claude spawns this as the chat PreToolUse hook. Not
-		// in printRootHelp by design — it is not a user-facing verb.
+		// in printRootHelp by design - it is not a user-facing verb.
 		return cmdChatPermissionHook(args[1:])
 	case "config":
 		return cmdConfig(args[1:])
@@ -233,7 +233,7 @@ type snapshot struct {
 // Augmentation sources (git, gh) fan out via errgroup against the
 // project list from whichever primary source supplied it. Source-
 // level errors below the primary are swallowed inside each source's
-// Fetch — they never abort the snapshot.
+// Fetch - they never abort the snapshot.
 func fetchSnapshot(ctx context.Context) (*snapshot, error) {
 	var (
 		projects  []project.Project
@@ -255,7 +255,7 @@ func fetchSnapshot(ctx context.Context) (*snapshot, error) {
 		beaconRaw = raw
 	default:
 		return nil, errors.New(
-			"no project source available — populate polaris's registry " +
+			"no project source available - populate polaris's registry " +
 				"(`polaris migrate`) or install beacon on PATH")
 	}
 
@@ -458,10 +458,10 @@ func wrapSourcesJSON(
 // recency hint is the strongest signal ("did I leave a session
 // mid-task here?"), so it leads.
 // agentTag surfaces a phase-15b agent task. A "planned" task is the
-// loud one — it's waiting on the user's `polaris approve` — so it
+// loud one - it's waiting on the user's `polaris approve` - so it
 // leads; executed/failed are quieter post-states.
 // compactSince renders a duration as a short human string: 45s, 12m,
-// 3h, 2d. Coarse on purpose — status is a glance, not a stopwatch.
+// 3h, 2d. Coarse on purpose - status is a glance, not a stopwatch.
 func bucket(projects []project.Project, state *State, now time.Time) (
 	attention, active, quiet []project.Project, mutedAcked, mutedSnoozed int,
 ) {
@@ -690,7 +690,7 @@ func cmdStream(args []string) int {
 
 	if !isLoopback(*listen) {
 		fmt.Fprintf(os.Stderr,
-			"polaris: warning: --listen %s is not loopback — this exposes the "+
+			"polaris: warning: --listen %s is not loopback - this exposes the "+
 				"stream to the network. The intended model is a loopback bind + "+
 				"your own SSH tunnel, not polaris listening publicly.\n", *listen)
 	}
@@ -1359,7 +1359,7 @@ func cmdCheck(args []string) int {
 		}
 		fmt.Printf("  %s %s", glyph, r.Name)
 		if r.Msg != "" {
-			fmt.Printf("  — %s", r.Msg)
+			fmt.Printf("  - %s", r.Msg)
 		}
 		fmt.Println()
 	}
@@ -1614,7 +1614,7 @@ func cmdSessions(args []string) int {
 		if title == "" {
 			title = "(untitled)"
 		}
-		fmt.Printf("%s — session %s — %q (%d turns shown)\n\n",
+		fmt.Printf("%s - session %s - %q (%d turns shown)\n\n",
 			cfg.Name, shortID(latest.ID), title, len(tr))
 		for _, t := range tr {
 			who := t.Role
@@ -1723,7 +1723,7 @@ func cmdInit(args []string) int {
 
 // cmdAdd reads a project's in-repo polaris.toml, validates it against
 // the SPEC contract, and materializes it into the central registry.
-// Idempotent — re-run to re-sync after editing the manifest.
+// Idempotent - re-run to re-sync after editing the manifest.
 func cmdAdd(args []string) int {
 	flagSet := flag.NewFlagSet("add", flag.ContinueOnError)
 	flagSet.Usage = func() {
@@ -1769,7 +1769,7 @@ func cmdAdd(args []string) int {
 
 // cmdRemove un-tracks a project: deletes its materialized registry
 // entry. It deliberately does NOT delete the project's in-repo
-// polaris.toml (the source of truth, SPEC §1) — re-add anytime with
+// polaris.toml (the source of truth, SPEC §1) - re-add anytime with
 // `polaris add <path>`. The pattern resolves against the registry
 // like ack/snooze/ask, so a prefix works.
 func cmdRemove(args []string) int {
@@ -1850,7 +1850,7 @@ func resolveConfig(pattern string) (*registry.ProjectConfig, int) {
 
 // cmdRun starts a project's run_command detached, in its own process
 // group so it survives polaris exiting. Output goes to a polaris
-// run-log. This is an explicit verb — never daemon-triggered.
+// run-log. This is an explicit verb - never daemon-triggered.
 func cmdRun(args []string) int {
 	flagSet := flag.NewFlagSet("run", flag.ContinueOnError)
 	flagSet.Usage = func() {
@@ -1908,7 +1908,7 @@ func cmdRun(args []string) int {
 		return 1
 	}
 	pid := cmd.Process.Pid
-	// Release: we don't wait. Reap nothing — it's its own group leader.
+	// Release: we don't wait. Reap nothing - it's its own group leader.
 	_ = cmd.Process.Release()
 	fmt.Printf("polaris: started %s (pid %d, detached).\n", cfg.Name, pid)
 	fmt.Printf("polaris: output -> %s\n", logPath)
@@ -1975,7 +1975,7 @@ func cmdStop(args []string) int {
 // --mode plan is read-only dry-run-first: Claude proposes, changes
 // nothing, the plan is stored, and an explicit `polaris approve`
 // executes it. Non-plan modes (acceptEdits/dontAsk/bypassPermissions)
-// are the user's explicit "approve in advance" path — they execute
+// are the user's explicit "approve in advance" path - they execute
 // immediately with no approve step. Flags precede positionals
 // (stdlib flag): polaris ask --mode plan <pattern> <task...>
 func cmdAsk(args []string) int {
@@ -2029,7 +2029,7 @@ func cmdAsk(args []string) int {
 	_ = store.Set(st)
 
 	if *mode == "plan" {
-		fmt.Printf("polaris: planning (read-only) for %s — this consumes Claude quota...\n", cfg.Name)
+		fmt.Printf("polaris: planning (read-only) for %s - this consumes Claude quota...\n", cfg.Name)
 	} else {
 		fmt.Printf("polaris: running agent on %s in --mode %s (autonomous, no approve step)...\n", cfg.Name, *mode)
 	}
@@ -2058,7 +2058,7 @@ func cmdAsk(args []string) int {
 
 // cmdApprove executes the plan a prior `polaris ask` (plan mode)
 // stored, this time with write permission (acceptEdits). Requires a
-// project whose recorded agent task is still in the Planned phase —
+// project whose recorded agent task is still in the Planned phase -
 // the dry-run-first gate: nothing executes that wasn't planned and
 // explicitly approved.
 func cmdApprove(args []string) int {
@@ -2091,12 +2091,12 @@ func cmdApprove(args []string) int {
 	}
 	st := store.Get(cfg.Name)
 	if st == nil {
-		fmt.Fprintf(os.Stderr, "polaris: no agent task recorded for %s — run `polaris ask` first.\n", cfg.Name)
+		fmt.Fprintf(os.Stderr, "polaris: no agent task recorded for %s - run `polaris ask` first.\n", cfg.Name)
 		return 1
 	}
 	if st.Phase != agents.Planned {
 		fmt.Fprintf(os.Stderr,
-			"polaris: %s agent task is %q, not 'planned' — nothing to approve.\n",
+			"polaris: %s agent task is %q, not 'planned' - nothing to approve.\n",
 			cfg.Name, st.Phase)
 		return 1
 	}
@@ -2274,10 +2274,10 @@ func cmdSync(args []string) int {
 		return 1
 	}
 	if *dryRun {
-		fmt.Printf("polaris: dry-run — %d project(s) would be upserted to Notion.\n", len(rows))
+		fmt.Printf("polaris: dry-run - %d project(s) would be upserted to Notion.\n", len(rows))
 		return 0
 	}
-	fmt.Printf("polaris: notion sync done — %d created, %d updated, %d failed.\n",
+	fmt.Printf("polaris: notion sync done - %d created, %d updated, %d failed.\n",
 		r.Created, r.Updated, r.Failed)
 	if r.Failed > 0 {
 		return 1

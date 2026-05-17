@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 // PolarisApp is the macOS menubar shell entrypoint. The shell is
-// deliberately thin — it consumes the Go CLI's `polaris stream` NDJSON
+// deliberately thin - it consumes the Go CLI's `polaris stream` NDJSON
 // output and shells back to `polaris` for dispatch verbs. All
 // state/source/dispatch logic lives in the Go core.
 @main
@@ -20,7 +20,7 @@ struct PolarisApp: App {
             // The stream MUST start from the label, not the menu
             // content: with `.menu` style SwiftUI builds the menu
             // lazily (only on first click), so an `.onAppear` there
-            // never fires until clicked — the badge would stay empty
+            // never fires until clicked - the badge would stay empty
             // and attention notifications would never fire. The label
             // is evaluated as soon as the menubar item is installed,
             // so `.task` here starts the stream at app launch.
@@ -55,7 +55,7 @@ struct PolarisApp: App {
 
     // Menu-bar glyph: the California grizzly, matching the app icon.
     // A SMOOTHED silhouette (the flag bear's fur detail is morphed
-    // away so it stays crisp at ~16px — a literal trace turns to mush
+    // away so it stays crisp at ~16px - a literal trace turns to mush
     // that small). Embedded as a base64 PNG and decoded once into a
     // template image macOS auto-tints for light/dark menu bars; kept
     // in-code (not a bundled file) so the SwiftPM build stays a
@@ -89,7 +89,7 @@ struct MenuContent: View {
     @AppStorage(ChatEffortPrefs.defaultKey) private var defaultEffort = "default"
 
     var body: some View {
-        // Status header — Docker's "● Docker Desktop is running": a
+        // Status header - Docker's "● Docker Desktop is running": a
         // non-interactive row with a colored dot. A Circle() shape
         // (not an SF symbol) so the green/orange fill survives NSMenu's
         // template tinting.
@@ -145,7 +145,7 @@ struct MenuContent: View {
 
         Divider()
 
-        // Primary nav + identity — Docker's "Go to the Dashboard" /
+        // Primary nav + identity - Docker's "Go to the Dashboard" /
         // "scarcrux ›" pairing.
         Button {
             openWindow(id: PolarisApp.windowID)
@@ -168,7 +168,7 @@ struct MenuContent: View {
 
         Divider()
 
-        // Settings rolled into one submenu — Docker's "Settings… ⌘,".
+        // Settings rolled into one submenu - Docker's "Settings… ⌘,".
         // The inline pickers/toggle were the bulk of the "amateurish"
         // top-level clutter; they belong one level down.
         Menu {
@@ -250,7 +250,7 @@ struct MenuContent: View {
 // truth shared by the live sidebar (PolarisWindowView.rowDetail) and
 // the snapshot harness so the audit is faithful: full summary for
 // attention/active rows; for quiet rows only a git note (the colored
-// dot already says "quiet/fine" — restating "checks passing" is
+// dot already says "quiet/fine" - restating "checks passing" is
 // noise).
 func sidebarDetail(_ p: PolarisProject, attention: Bool, active: Bool) -> String {
     if attention || active { return summary(of: p) }
@@ -275,7 +275,7 @@ func summary(of p: PolarisProject) -> String {
     } else if let pid = p.runningPID {
         parts.append("running (pid \(pid))")
     } else if let last = p.lastCompletion, !last.isEmpty {
-        parts.append("finished — awaiting review")
+        parts.append("finished - awaiting review")
     } else {
         parts.append("idle")
     }
