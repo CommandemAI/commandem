@@ -191,18 +191,23 @@ func claudeUserMessage(text string, images []string) ([]byte, error) {
 	})
 }
 
-// capText bounds a tool result to toolResultCap, reporting whether it
-// was cut (rune-safe so a multibyte char is never split).
+// capText bounds a tool result to toolResultCap bytes, rune-safe (a
+// multibyte char is never split). Single O(n) pass — walk the string
+// by rune and cut at the last rune boundary within budget; the old
+// trim-one-rune-and-re-encode loop was O(n^2) on big multibyte output
+// on the stream hot path.
 func capText(s string) (string, bool) {
 	if len(s) <= toolResultCap {
 		return s, false
 	}
-	r := []rune(s)
-	// toolResultCap is a byte budget; trim runes until under it.
-	for len(string(r)) > toolResultCap {
-		r = r[:len(r)-1]
+	cut := 0
+	for i := range s { // i is a byte index at each rune boundary
+		if i > toolResultCap {
+			break
+		}
+		cut = i
 	}
-	return string(r), true
+	return s[:cut], true
 }
 
 // flattenToolResult renders a tool_result's `content` (a string, or
@@ -548,8 +553,13 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 				liveSessionID = e.Session
 			}
 			// Persist headroom telemetry for the future empirical
-			// model (best-effort; never blocks the stream).
-			recordRateLimitEvent(opts.Project, liveSessionID, e)
+			// model — off the stream goroutine so a slow/stalled disk
+			// can't freeze emitting subsequent events. rate_limit
+			// events are infrequent so an unbounded `go` is fine; e is
+			// a value copy, the strings are immutable.
+			if e.Event == "ratelimit" {
+				go recordRateLimitEvent(opts.Project, liveSessionID, e)
+			}
 			emit(e)
 		}
 	}
