@@ -20,7 +20,7 @@ const ManifestName = "polaris.toml"
 // ManifestTemplate is what `polaris init` scaffolds. Required fields
 // are uncommented; mode-specific fields are commented with guidance so
 // a new project fills in only what applies.
-const ManifestTemplate = `# polaris project manifest — see SPEC.md for the full contract.
+const ManifestTemplate = `# polaris project manifest - see SPEC.md for the full contract.
 # Committed at the project root; this is the authoritative
 # self-description. Re-run ` + "`polaris add .`" + ` after editing.
 
