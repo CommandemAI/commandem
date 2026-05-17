@@ -85,7 +85,7 @@ enum Snapshot {
             PolarisWindowView(model: m)
         }
         shot("03-detail", into: dir, size: CGSize(width: 860, height: 720)) {
-            ProjectDetailView(project: attn, model: m)
+            ProjectDetailView(project: attn, model: m, chat: PolarisChat())
         }
         shot("04-command-palette", into: dir, size: CGSize(width: 560, height: 460)) {
             CommandPaletteView(model: m, selection: .constant(nil))

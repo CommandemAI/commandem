@@ -222,6 +222,12 @@ final class PolarisChat: ObservableObject {
         rateLimit = nil
     }
 
+    // True only while the proxy process is actually alive. The
+    // reattach guard uses this so a registry-held chat that was
+    // stopped or whose claude exited is restarted on the next visit
+    // (revived) instead of reattaching to a dead pane.
+    var isRunning: Bool { process?.isRunning == true }
+
     private func handle(_ data: Data) {
         guard let ev = try? JSONDecoder().decode(ChatEvent.self, from: data) else { return }
         switch ev.event {
@@ -335,5 +341,32 @@ struct ChatEvent: Decodable {
         case rateStatus = "rate_status"
         case rateType = "rate_type"
         case resetsAt = "resets_at"
+    }
+}
+
+// ChatRegistry owns one PolarisChat per project, ABOVE
+// ProjectDetailView (which SwiftUI destroys/recreates on every
+// project switch via .id). Keeping the chat here means a live session
+// — its process, transcript, and any in-flight turn — survives
+// navigating away to another project and back, instead of being torn
+// down and only partially recoverable via replay. Lazily created;
+// `chats` is intentionally not @Published (mutating it must not
+// re-render the window — views observe their specific PolarisChat).
+@MainActor
+final class ChatRegistry: ObservableObject {
+    private var chats: [String: PolarisChat] = [:]
+
+    func chat(for project: String) -> PolarisChat {
+        if let c = chats[project] { return c }
+        let c = PolarisChat()
+        chats[project] = c
+        return c
+    }
+
+    // Window teardown: stop every live chat so no orphan `polaris
+    // chat` / claude processes survive the window. Idempotent.
+    func stopAll() {
+        for c in chats.values { c.stop() }
+        chats.removeAll()
     }
 }
