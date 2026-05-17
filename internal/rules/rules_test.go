@@ -223,23 +223,24 @@ func TestFocus(t *testing.T) {
 	}
 }
 
-// ClaudeTag elevates to the "● working" marker on recent activity and
-// stays the neutral form otherwise; Tags surfaces it inline (so the
-// CLI status row needs no change).
+// ClaudeTag elevates to a "working <ago>" marker on recent activity
+// and stays the neutral form otherwise; Tags surfaces it inline (so
+// the CLI status row needs no change). No glyph: the word is the
+// marker (a glyph collided with the sidebar's status dot).
 func TestClaudeTagFocus(t *testing.T) {
 	recent := project.Project{Claude: &project.ClaudeStatus{
 		SessionCount: 3, LastActivity: time.Now().Add(-5 * time.Minute)}}
-	if tag := ClaudeTag(recent); !strings.Contains(tag, "● working") ||
+	if tag := ClaudeTag(recent); !strings.Contains(tag, "working ") ||
 		!strings.Contains(tag, "claude: 3 sessions") {
 		t.Errorf("recent ClaudeTag = %q, want focus marker + session count", tag)
 	}
 	stale := project.Project{Claude: &project.ClaudeStatus{
 		SessionCount: 3, LastActivity: time.Now().Add(-25 * time.Hour)}}
-	if tag := ClaudeTag(stale); strings.Contains(tag, "●") ||
+	if tag := ClaudeTag(stale); strings.Contains(tag, "working") ||
 		!strings.Contains(tag, "{claude: 3 sessions,") {
 		t.Errorf("stale ClaudeTag = %q, want neutral form, no marker", tag)
 	}
-	if got := Tags(recent); !strings.Contains(got, "● working") {
+	if got := Tags(recent); !strings.Contains(got, "working ") {
 		t.Errorf("Tags() must carry the inline focus marker, got %q", got)
 	}
 }
