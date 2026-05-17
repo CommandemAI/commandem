@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -85,7 +86,6 @@ func Fetch(ctx context.Context, workingDirs []string) map[string]project.ClaudeS
 		}
 		var cs project.ClaudeStatus
 		var newest os.FileInfo
-		var newestPath string
 		for _, e := range entries {
 			if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
 				continue
@@ -97,7 +97,6 @@ func Fetch(ctx context.Context, workingDirs []string) map[string]project.ClaudeS
 			}
 			if newest == nil || info.ModTime().After(newest.ModTime()) {
 				newest = info
-				newestPath = filepath.Join(dir, e.Name())
 			}
 		}
 		if cs.SessionCount == 0 {
@@ -105,7 +104,6 @@ func Fetch(ctx context.Context, workingDirs []string) map[string]project.ClaudeS
 		}
 		if newest != nil {
 			cs.LastActivity = newest.ModTime()
-			cs.LatestTitle = latestTitle(newestPath)
 		}
 		out[wd] = cs
 	}
@@ -272,30 +270,6 @@ type transcriptLine struct {
 	Message   json.RawMessage `json:"message"`
 }
 
-// latestTitle scans a transcript for the most recent ai-title. Cheap
-// enough for Fetch: ai-title lines are small and we stop at the last
-// one (scan-to-end but no deep parse).
-func latestTitle(path string) string {
-	f, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	title := ""
-	for sc.Scan() {
-		var tl transcriptLine
-		if json.Unmarshal(sc.Bytes(), &tl) != nil {
-			continue
-		}
-		if tl.Type == "ai-title" && tl.Title != "" {
-			title = tl.Title
-		}
-	}
-	return title
-}
-
 func summarize(path string) Session {
 	var s Session
 	f, err := os.Open(path)
@@ -304,7 +278,7 @@ func summarize(path string) Session {
 	}
 	defer f.Close()
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024) // match other scanners
 	for sc.Scan() {
 		var tl transcriptLine
 		if json.Unmarshal(sc.Bytes(), &tl) != nil {
@@ -503,10 +477,18 @@ func AggregateWindowFrom(dir string, since, until time.Time) (all, window Stats,
 				}
 			}
 		}
+		serr := sc.Err()
 		if sessionInWindow {
 			window.Sessions++
 		}
 		f.Close()
+		// Surface a scan failure (e.g. a line over the 8MB buffer)
+		// rather than silently returning undercounted totals — the
+		// caller can skip/flag the project instead of trusting wrong
+		// usage numbers.
+		if serr != nil {
+			return all, window, fmt.Errorf("scan %s: %w", e.Name(), serr)
+		}
 	}
 	return all, window, nil
 }
