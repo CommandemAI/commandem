@@ -73,6 +73,11 @@ final class PolarisModel: ObservableObject {
     }
 
     private func isActive(_ p: PolarisProject) -> Bool {
+        // Mirrors rules.Bucket's focus promotion: a project you're
+        // working on right now (open in VS Code / recent Claude or
+        // chat) is active, not quiet. isAttention is checked first by
+        // the callers, so an actionable project still wins.
+        if focusMarker(p) != nil { return true }
         if p.isPeriodic == true { return false }
         return p.runningPID != nil
     }
