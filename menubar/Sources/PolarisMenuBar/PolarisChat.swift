@@ -59,6 +59,12 @@ final class PolarisChat: ObservableObject {
     private var process: Process?
     private var stdin: FileHandle?
     private var readTask: Task<Void, Never>?
+    // The old-binary "no ready" fallback flush. Tracked so stop()/a
+    // restart can cancel it — otherwise (the chat now lives in a
+    // registry, so the instance outlives a stop) it could fire ~1.5s
+    // later onto a DIFFERENT session started for the same project,
+    // dumping stale history and clearing the new session's loading.
+    private var fallbackTask: Task<Void, Never>?
     // Replayed transcript is buffered and applied as ONE batch on
     // "ready" (or first live content), so the view scrolls to the
     // bottom once instead of chasing every streamed historical line.
@@ -168,8 +174,9 @@ final class PolarisChat: ObservableObject {
         // if a resumed transcript is still buffered shortly after
         // start, show it anyway rather than strand it — and end the
         // loading state so an old binary can't leave it spinning.
-        Task { [weak self] in
+        fallbackTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if Task.isCancelled { return }
             self?.flushHistory()
             self?.loading = false
         }
@@ -219,6 +226,8 @@ final class PolarisChat: ObservableObject {
     func stop() {
         readTask?.cancel()
         readTask = nil
+        fallbackTask?.cancel()
+        fallbackTask = nil
         try? stdin?.close()
         stdin = nil
         process?.terminate()
@@ -267,14 +276,29 @@ final class PolarisChat: ObservableObject {
             }
         case "tool":
             guard let tool = ev.tool, !tool.isEmpty else { break }
-            let m = ChatMessage(
-                role: "tool", text: "",
-                historical: ev.historical ?? false,
-                toolID: ev.toolID ?? "",
-                toolName: tool, toolInput: ev.toolInput ?? "")
-            if m.historical {
+            let hist = ev.historical ?? false
+            let tid = ev.toolID ?? ""
+            var m = ChatMessage(
+                role: "tool", text: "", historical: hist,
+                toolID: tid, toolName: tool, toolInput: ev.toolInput ?? "")
+            // Out-of-order safety: if the result for this id already
+            // arrived as a standalone orphan row, fold it in (and drop
+            // the orphan) so the call row isn't a permanent spinner.
+            let adopt = { (list: inout [ChatMessage]) in
+                if !tid.isEmpty, let i = list.lastIndex(where: {
+                    $0.role == "tool" && $0.toolID == tid
+                        && $0.toolName == "result" && $0.toolResult != nil
+                }) {
+                    m.toolResult = list[i].toolResult
+                    m.toolError = list[i].toolError
+                    list.remove(at: i)
+                }
+            }
+            if hist {
+                adopt(&historyBuffer)
                 historyBuffer.append(m)  // batched like other history
             } else {
+                adopt(&messages)
                 flushHistory()
                 messages.append(m)
             }
@@ -412,17 +436,32 @@ struct ChatEvent: Decodable {
 // re-render the window — views observe their specific PolarisChat).
 @MainActor
 final class ChatRegistry: ObservableObject {
+    // App-lifetime singleton so app-termination (AppDelegate) can
+    // stopAll() — otherwise a quit with the window open orphaned the
+    // claude processes (they only died indirectly via pipe EOF).
+    static let shared = ChatRegistry()
+    private init() {}
+
     private var chats: [String: PolarisChat] = [:]
 
     func chat(for project: String) -> PolarisChat {
         if let c = chats[project] { return c }
+        // Reap only OTHER projects' never-started chats: those hold no
+        // transcript (pure leak from browsing). A stopped-but-started
+        // chat is kept — it has a transcript the user may return to
+        // (and the start task revives it via replay anyway); reaping
+        // an everStarted chat, especially the one on screen, would
+        // blank it.
+        for (k, c) in chats where k != project && !c.everStarted {
+            chats.removeValue(forKey: k)
+        }
         let c = PolarisChat()
         chats[project] = c
         return c
     }
 
-    // Window teardown: stop every live chat so no orphan `polaris
-    // chat` / claude processes survive the window. Idempotent.
+    // Window/app teardown: stop every live chat so no orphan `polaris
+    // chat` / claude processes survive. Idempotent.
     func stopAll() {
         for c in chats.values { c.stop() }
         chats.removeAll()

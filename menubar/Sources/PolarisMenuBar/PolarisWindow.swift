@@ -24,9 +24,10 @@ enum HiddenProjects {
 
 struct PolarisWindowView: View {
     @ObservedObject var model: PolarisModel
-    // Owns each project's chat above ProjectDetailView so a live
-    // session survives switching projects and back (see ChatRegistry).
-    @StateObject private var chatRegistry = ChatRegistry()
+    // App-lifetime singleton so a live chat survives project switches
+    // AND so app-termination (AppDelegate) can stop every chat. Not
+    // observed (it isn't @Published; views observe their PolarisChat).
+    private let chatRegistry = ChatRegistry.shared
     @State private var selection: String?
     @State private var showingAdd = false
     @State private var showHidden = false
@@ -632,6 +633,7 @@ struct ChatPaneView: View {
     let seeded: Bool  // parent finished seeding mode/model/effort/pick
 
     @State private var draft = ""
+    @State private var draftSaveTask: Task<Void, Never>?
     @State private var pendingImages: [String] = []  // base64 PNG
     @State private var sessions: [PolarisSessions.SessionInfo] = []
     // Which tool rows are expanded (by message id) — collapsed by
@@ -951,11 +953,24 @@ struct ChatPaneView: View {
         .onChange(of: mode) { ChatModePrefs.setMode($0, for: project) }
         .onChange(of: chatModel) { ChatModelPrefs.setModel($0, for: project) }
         .onChange(of: chatEffort) { ChatEffortPrefs.setEffort($0, for: project) }
-        // Restore the per-project draft when this view (re)appears —
-        // tab switch or project switch both recreate it — and persist
-        // every keystroke so a teardown can't lose an unsent message.
+        // Restore the per-project draft when this view (re)appears
+        // (tab/project switch both recreate it). Persist DEBOUNCED
+        // (~400ms) instead of per-keystroke so typing doesn't hammer
+        // UserDefaults on the chat actor; flush immediately on
+        // disappear so a navigation teardown still can't lose it.
         .onAppear { draft = ChatDraftPrefs.draft(for: project) }
-        .onChange(of: draft) { ChatDraftPrefs.setDraft($0, for: project) }
+        .onChange(of: draft) { v in
+            draftSaveTask?.cancel()
+            draftSaveTask = Task { [project] in
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                if Task.isCancelled { return }
+                ChatDraftPrefs.setDraft(v, for: project)
+            }
+        }
+        .onDisappear {
+            draftSaveTask?.cancel()
+            ChatDraftPrefs.setDraft(draft, for: project)
+        }
     }
 
     private func submit() {
@@ -963,6 +978,10 @@ struct ChatPaneView: View {
         guard !text.isEmpty || !pendingImages.isEmpty else { return }
         chat.send(text, images: pendingImages)
         draft = ""
+        // Clear the persisted draft synchronously: a crash/quit right
+        // after sending must not resurrect the just-sent text.
+        draftSaveTask?.cancel()
+        ChatDraftPrefs.setDraft("", for: project)
         pendingImages.removeAll()
     }
 
