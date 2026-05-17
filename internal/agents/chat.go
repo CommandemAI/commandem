@@ -553,6 +553,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			emit(e)
 		}
 	}
+	// A scan error (e.g. a line over the 8MB buffer, or a read
+	// failure) ends the loop just like clean EOF — without this the
+	// stream would silently appear to "end" mid-conversation with no
+	// error surfaced.
+	scanErr := sc.Err()
 
 	werr := cmd.Wait()
 
@@ -567,14 +572,21 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	if opts.ResumeID == "" && liveSessionID != "" && !sentUserTurn.Load() {
 		claude.PruneIfEmpty(opts.WorkingDir, liveSessionID)
 	}
-	if werr != nil && ctx.Err() == nil {
-		detail := strings.TrimSpace(stderr.String())
-		if detail == "" {
-			detail = werr.Error()
+	if ctx.Err() == nil {
+		if scanErr != nil {
+			emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339),
+				Message: "chat: reading claude output: " + scanErr.Error()})
+			return fmt.Errorf("chat: read claude output: %w", scanErr)
 		}
-		emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339),
-			Message: "claude exited: " + detail})
-		return fmt.Errorf("chat: claude: %s", detail)
+		if werr != nil {
+			detail := strings.TrimSpace(stderr.String())
+			if detail == "" {
+				detail = werr.Error()
+			}
+			emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339),
+				Message: "claude exited: " + detail})
+			return fmt.Errorf("chat: claude: %s", detail)
+		}
 	}
 	return nil
 }

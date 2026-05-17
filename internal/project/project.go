@@ -47,17 +47,14 @@ type GitStatus struct {
 }
 
 // ClaudeStatus is the per-project view contributed by the claude
-// source: a cheap stat-only summary of Claude Code sessions for this
-// project's working_dir. SessionCount is the number of transcript
-// files; LastActivity is the newest transcript's mtime; LatestTitle
-// is the ai-title of the most recent session (best-effort, may be
-// empty if not yet titled). Detailed per-session listing + transcript
-// viewing live behind `polaris sessions`, not here, so `polaris
-// status` stays stat-only and sub-second.
+// source: a cheap STAT-ONLY summary (SessionCount = number of
+// transcript files; LastActivity = newest transcript's mtime). It
+// deliberately does NOT parse transcripts — titles / per-session
+// listing / transcript viewing live behind `polaris sessions`, so
+// `polaris status`'s fan-out stays sub-second.
 type ClaudeStatus struct {
 	SessionCount int       `json:"session_count"`
 	LastActivity time.Time `json:"last_activity"`
-	LatestTitle  string    `json:"latest_title,omitempty"`
 }
 
 // AgentStatus is the per-project view of a phase-15b headless Claude
