@@ -24,6 +24,9 @@ enum HiddenProjects {
 
 struct PolarisWindowView: View {
     @ObservedObject var model: PolarisModel
+    // Owns each project's chat above ProjectDetailView so a live
+    // session survives switching projects and back (see ChatRegistry).
+    @StateObject private var chatRegistry = ChatRegistry()
     @State private var selection: String?
     @State private var showingAdd = false
     @State private var showHidden = false
@@ -224,8 +227,12 @@ struct PolarisWindowView: View {
         } detail: {
             if let name = selection,
                let p = model.projects.first(where: { $0.name == name }) {
-                ProjectDetailView(project: p, model: model)
-                    .id(p.name)  // rebuild panes (and the chat) per project
+                ProjectDetailView(project: p, model: model,
+                                  chat: chatRegistry.chat(for: p.name))
+                    // Rebuild the per-project panes (mode/pick reset
+                    // per project) — but the chat is owned by the
+                    // registry, so it is NOT torn down here.
+                    .id(p.name)
             } else {
                 OverviewView(model: model, connection: connectionStatus,
                              onSelect: { selection = $0 },
@@ -255,7 +262,12 @@ struct PolarisWindowView: View {
         .onChange(of: selection) { sel in
             if let sel { lastProject = sel }
         }
-        .onDisappear { NSApp.setActivationPolicy(.accessory) }
+        .onDisappear {
+            NSApp.setActivationPolicy(.accessory)
+            // Window closed: stop every live chat so no orphan
+            // `polaris chat` / claude processes outlive the window.
+            chatRegistry.stopAll()
+        }
         .overlay(alignment: .bottom) {
             if let t = model.toast {
                 Text(t)
@@ -379,11 +391,12 @@ struct ProjectDetailView: View {
     // Bumped after Set up so the callout re-checks for the manifest.
     @State private var manifestRefresh = 0
 
-    // Chat lives HERE (not in ChatPaneView) so the live session +
-    // transcript survive switching to another tab and back —
-    // ProjectDetailView persists for the project's whole lifetime
-    // (it's recreated only when the project changes, via .id).
-    @StateObject private var chat = PolarisChat()
+    // Chat is OWNED BY ChatRegistry (above this view) and injected,
+    // so the live session + transcript + any in-flight turn survive
+    // not just tab switches but PROJECT switches — this view is
+    // recreated per project via .id, which previously destroyed the
+    // chat and lost anything not yet flushed to the transcript.
+    @ObservedObject var chat: PolarisChat
     @State private var chatMode = ""
     @State private var chatModel = ""
     @State private var chatEffort = ""
@@ -391,7 +404,10 @@ struct ProjectDetailView: View {
     // @State resets per project (ProjectDetailView is recreated via
     // .id on project change), so the default re-applies per project.
     @State private var chatPick: SessionPick = .auto
-    @State private var chatPickNonce = 0
+    // False until .onAppear seeds mode/model/effort/pick. The chat
+    // start task waits for this so its reattach key isn't computed
+    // from transient defaults (see the gate in ChatPaneView).
+    @State private var seeded = false
 
     private var hasManifest: Bool {
         _ = manifestRefresh
@@ -461,7 +477,7 @@ struct ProjectDetailView: View {
                 ChatPaneView(project: project.name, model: model,
                              chat: chat, mode: $chatMode,
                              chatModel: $chatModel, chatEffort: $chatEffort,
-                             pick: $chatPick, pickNonce: $chatPickNonce)
+                             pick: $chatPick, seeded: seeded)
             case .log:
                 LogPaneView(project: project.name, model: model)
             case .activity:
@@ -473,7 +489,6 @@ struct ProjectDetailView: View {
             case .history:
                 HistoryPaneView(project: project.name, model: model) { sessionID in
                     chatPick = .resume(sessionID)
-                    chatPickNonce += 1
                     tab = .chat
                 }
             case .actions:
@@ -488,22 +503,25 @@ struct ProjectDetailView: View {
                 chatMode = ChatModePrefs.mode(for: project.name)
                 chatModel = ChatModelPrefs.model(for: project.name)
                 chatEffort = ChatEffortPrefs.effort(for: project.name)
-                // Resume the last conversation across app restarts.
-                if let s = LastSession.get(project.name), !s.isEmpty {
-                    chatPick = .resume(s)
-                }
+                // pick stays .auto -> "@latest": the proxy resolves
+                // the most-recent session server-side, which IS "the
+                // last conversation" (incl. across app restarts), and
+                // keeps chatKey stable so a project round-trip
+                // reattaches the live chat instead of restarting it.
             }
+            // Gate the chat-start task until these are seeded, so the
+            // reattach key is computed from real values (not transient
+            // "") — otherwise a project round-trip would compute a
+            // mismatched key and wrongly RESTART the live chat,
+            // reintroducing the message loss this fix removes.
+            seeded = true
         }
         .onChange(of: tab) { lastTabRaw = $0.rawValue }
-        .onChange(of: chat.sessionID) { sid in
-            if let sid, !sid.isEmpty {
-                LastSession.set(sid, for: project.name)
-            }
-        }
-        // The chat stops only when the PROJECT changes or the window
-        // closes (ProjectDetailView is recreated per project via .id),
-        // never on a mere tab switch.
-        .onDisappear { chat.stop() }
+        // NOTE: deliberately NO chat.stop() here. The chat is owned by
+        // ChatRegistry and must keep running when this view is torn
+        // down on a project switch — that teardown losing in-flight
+        // turns was the bug. It stops only on the explicit Stop button
+        // or window close (ChatRegistry.stopAll).
     }
 }
 
@@ -595,20 +613,10 @@ enum ChatEffortPrefs {
 // modified session (or fresh if it has none). .fresh / .resume are
 // explicit user choices that override the default.
 enum SessionPick: Equatable { case auto, fresh, resume(String) }
-
-// LastSession remembers the most recent Claude session id per
-// project (UserDefaults) so Chat resumes that conversation after an
-// app restart — the subprocess can't survive a quit, but `--resume`
-// + transcript replay makes reopening feel continuous.
-enum LastSession {
-    private static func key(_ p: String) -> String { "polaris.lastSession.\(p)" }
-    static func get(_ project: String) -> String? {
-        UserDefaults.standard.string(forKey: key(project))
-    }
-    static func set(_ id: String, for project: String) {
-        UserDefaults.standard.set(id, forKey: key(project))
-    }
-}
+// (LastSession removed: .auto -> "@latest" resolves the most-recent
+// session server-side by mtime — that already restores "the last
+// conversation" across app restarts, and keeps chatKey stable so a
+// project round-trip reattaches the live chat.)
 
 struct ChatPaneView: View {
     let project: String
@@ -621,7 +629,7 @@ struct ChatPaneView: View {
     @Binding var chatModel: String
     @Binding var chatEffort: String
     @Binding var pick: SessionPick
-    @Binding var pickNonce: Int
+    let seeded: Bool  // parent finished seeding mode/model/effort/pick
 
     @State private var draft = ""
     @State private var pendingImages: [String] = []  // base64 PNG
@@ -652,8 +660,15 @@ struct ChatPaneView: View {
         }
     }
 
+    // Identity of the conversation this pane drives. Must be
+    // REPRODUCIBLE across ProjectDetailView recreation (project
+    // switch) so the start task reattaches to the registry's live
+    // chat instead of restarting it: every component is either
+    // constant (project), persisted per-project (mode/model/effort),
+    // or a stable default (pick=.auto -> "@latest"). No view-local
+    // nonce — that reset on recreation and caused spurious restarts.
     private var chatKey: String {
-        "\(project)|\(effectiveResume ?? "")|\(mode)|\(chatModel)|\(chatEffort)|\(pickNonce)"
+        "\(project)|\(effectiveResume ?? "")|\(mode)|\(chatModel)|\(chatEffort)|\(seeded)"
     }
 
     var body: some View {
@@ -679,14 +694,14 @@ struct ChatPaneView: View {
                 .help("claude --effort")
                 Menu {
                     Button("New conversation") {
-                        pick = .fresh; pickNonce += 1
+                        pick = .fresh
                     }
                     if !sessions.isEmpty {
                         Divider()
                         Section("Resume a session") {
                             ForEach(sessions) { s in
                                 Button {
-                                    pick = .resume(s.id); pickNonce += 1
+                                    pick = .resume(s.id)
                                 } label: {
                                     Text("\(s.lastActivity.prefix(16))  ·  \(s.messages) msgs")
                                 }
@@ -902,12 +917,18 @@ struct ChatPaneView: View {
             .padding(8)
         }
         .task(id: chatKey) {
-            // Preserve the live session across tab switches: the view
-            // is recreated on every tab toggle, but if it's the same
-            // conversation already running, do NOT restart it (that's
-            // what dropped the transcript). Restart only when the key
-            // actually changed (mode / picked session / New).
-            if chat.controlKey == chatKey && chat.everStarted { return }
+            // Wait until the parent has seeded mode/model/effort/pick;
+            // starting now would compute a key from transient defaults
+            // and then wrongly restart the live chat once seeded.
+            if !seeded { return }
+            // Reattach, don't restart: the chat is owned by
+            // ChatRegistry and survives tab AND project switches. If
+            // it's already the same conversation running, leave it
+            // (that teardown is what dropped messages). Restart only
+            // on a real change (mode / model / effort / picked
+            // session / New).
+            if chat.controlKey == chatKey && chat.everStarted
+                && chat.isRunning { return }
             chat.stop()
             chat.controlKey = chatKey
             chat.start(polarisPath: model.polarisPath, project: project,
