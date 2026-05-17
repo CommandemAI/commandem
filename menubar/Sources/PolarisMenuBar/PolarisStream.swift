@@ -11,10 +11,44 @@ import Foundation
 // purely transport. macOS GUI apps inherit a minimal PATH that
 // typically excludes ~/go/bin, so the binary lookup walks common
 // install locations rather than relying on /usr/bin/env.
+//
+// Robustness (three failure modes that previously went SILENT, all
+// presenting identically as "menubar shows nothing / stale, no
+// error"):
+//
+//  1. Notification hygiene. An iterative long-run (e.g. a research
+//     job that runs -> finishes -> re-runs) genuinely transitions
+//     active->attention every cycle, so the Go stream correctly
+//     emits one attention_enter per completion. Firing a macOS
+//     notification on every one of those spams the user. We notify
+//     ONCE per attention episode and only re-arm after a SUSTAINED
+//     absence (rearmCooldown), so a flapping job alerts once, not
+//     per cycle, while a genuinely new episode still alerts.
+//  2. A recognized event whose typed payload fails to decode (schema
+//     drift) was swallowed by the same catch as forward-compat
+//     unknown lines, blanking the UI with no error. Now surfaced.
+//  3. If the child goes quiet WITHOUT closing the pipe, the read
+//     loop blocks forever: stale data, no error, no respawn. A
+//     freshness watchdog kills a stalled child so runLoop respawns.
 @MainActor
 final class PolarisStream {
     private let model: PolarisModel
     private var task: Task<Void, Never>?
+
+    // Notification-episode state. notifiedEpisode = projects already
+    // alerted for their CURRENT attention episode; cleared per project
+    // only after rearmCooldown of sustained absence.
+    private var inAttention: Set<String> = []
+    private var notifiedEpisode: Set<String> = []
+    private var rearmTasks: [String: Task<Void, Never>] = [:]
+
+    // Last snapshot wall-clock; the watchdog declares a stall when no
+    // snapshot has arrived for staleThreshold (the stream emits one
+    // every ~3s, so ~6 missed ticks).
+    private var lastSnapshotAt = Date()
+
+    private static let rearmCooldown: Double = 600   // 10 min sustained leave re-arms
+    private static let staleThreshold: Double = 20   // 20s of silence == stalled
 
     init(model: PolarisModel) {
         self.model = model
@@ -30,6 +64,8 @@ final class PolarisStream {
     func stop() {
         task?.cancel()
         task = nil
+        for t in rearmTasks.values { t.cancel() }
+        rearmTasks.removeAll()
     }
 
     private func runLoop() async {
@@ -69,6 +105,32 @@ final class PolarisStream {
         model.streamConnected = true
         model.lastError = nil
 
+        // Fresh connection == clean notification slate. The server
+        // seeds its attention baseline from the initial snapshot and
+        // does NOT emit attention_enter for already-attention projects,
+        // so a reconnect intentionally does not re-alert them.
+        notifiedEpisode.removeAll()
+        inAttention.removeAll()
+        for t in rearmTasks.values { t.cancel() }
+        rearmTasks.removeAll()
+        lastSnapshotAt = Date()
+
+        // Watchdog: if the child goes silent without EOF, terminate it
+        // so the read loop ends and runLoop respawns.
+        let watchdog = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                guard let self else { return }
+                if Date().timeIntervalSince(self.lastSnapshotAt) > Self.staleThreshold {
+                    self.model.lastError = "stream stalled (no update in \(Int(Self.staleThreshold))s); reconnecting"
+                    self.model.streamConnected = false
+                    process.terminate()
+                    return
+                }
+            }
+        }
+        defer { watchdog.cancel() }
+
         do {
             for try await line in outPipe.fileHandleForReading.bytes.lines {
                 if Task.isCancelled { break }
@@ -86,33 +148,71 @@ final class PolarisStream {
     }
 
     private func handle(line data: Data) {
-        do {
-            let env = try JSONDecoder().decode(StreamEnvelope.self, from: data)
-            switch env.event {
-            case "hello":
-                model.lastError = nil
-            case "snapshot":
+        // Envelope failing to decode == a genuinely unknown transport
+        // line: skip for forward-compat. A KNOWN event whose typed
+        // payload then fails is a real problem, handled per-case.
+        guard let env = try? JSONDecoder().decode(StreamEnvelope.self, from: data) else {
+            return
+        }
+        switch env.event {
+        case "hello":
+            model.lastError = nil
+        case "snapshot":
+            do {
                 let snap = try JSONDecoder().decode(SnapshotPayload.self, from: data)
                 model.projects = snap.projects
                 model.lastUpdated = Date()
-            case "attention_enter":
-                if let payload = try? JSONDecoder().decode(ProjectPayload.self, from: data) {
-                    notifyAttention(project: payload.project)
-                }
-            case "attention_leave":
-                // Snapshot reconciliation handles UI for the leaving case;
-                // we don't fire a "no longer needs attention" notification
-                // because it would be noisy on ack/snooze actions.
-                break
-            case "error":
-                if let payload = try? JSONDecoder().decode(ErrorPayload.self, from: data) {
-                    model.lastError = payload.message
-                }
-            default:
-                break
+                lastSnapshotAt = Date()
+                model.lastError = nil
+            } catch {
+                // Schema drift between Go and this decoder: surface it
+                // instead of silently blanking the project list.
+                model.lastError = "snapshot decode failed: \(error)"
             }
-        } catch {
-            // Skip unparseable lines.
+        case "attention_enter":
+            if let payload = try? JSONDecoder().decode(ProjectPayload.self, from: data) {
+                enterAttention(payload.project)
+            }
+        case "attention_leave":
+            if let payload = try? JSONDecoder().decode(ProjectPayload.self, from: data) {
+                leaveAttention(payload.project)
+            }
+        case "error":
+            if let payload = try? JSONDecoder().decode(ErrorPayload.self, from: data) {
+                model.lastError = payload.message
+            }
+        default:
+            break
+        }
+    }
+
+    // A project entered the attention bucket. Notify at most once per
+    // episode; a re-entry while still within the cooldown of a recent
+    // leave (the iterative-job flap) is intentionally silent.
+    private func enterAttention(_ project: String) {
+        inAttention.insert(project)
+        rearmTasks[project]?.cancel()   // back in attention: cancel pending re-arm
+        rearmTasks[project] = nil
+        guard !notifiedEpisode.contains(project) else { return }
+        notifiedEpisode.insert(project)
+        notifyAttention(project: project)
+    }
+
+    // A project left attention. Re-arm its notification only after a
+    // SUSTAINED absence, so active<->attention flapping (a research
+    // job re-running every few minutes) does not re-alert each cycle.
+    private func leaveAttention(_ project: String) {
+        inAttention.remove(project)
+        rearmTasks[project]?.cancel()
+        rearmTasks[project] = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.rearmCooldown * 1_000_000_000))
+            guard let self, !Task.isCancelled else { return }
+            // Only re-arm if the project is STILL absent: a flap that
+            // re-entered before the cooldown stays suppressed.
+            if !self.inAttention.contains(project) {
+                self.notifiedEpisode.remove(project)
+            }
+            self.rearmTasks[project] = nil
         }
     }
 
