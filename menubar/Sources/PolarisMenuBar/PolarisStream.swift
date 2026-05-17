@@ -42,10 +42,15 @@ final class PolarisStream {
     private var notifiedEpisode: Set<String> = []
     private var rearmTasks: [String: Task<Void, Never>] = [:]
 
-    // Last snapshot wall-clock; the watchdog declares a stall when no
-    // snapshot has arrived for staleThreshold (the stream emits one
-    // every ~3s, so ~6 missed ticks).
-    private var lastSnapshotAt = Date()
+    // Wall-clock of the last line of ANY kind received from the child.
+    // The watchdog gates on liveness (bytes flowing), NOT on snapshot
+    // decode success: the Go stream emits `error` events (no snapshot)
+    // every tick during a source outage, and a schema-drift snapshot
+    // fails to decode - in both cases the child is alive and emitting,
+    // so keying the watchdog on decoded snapshots alone would kill a
+    // healthy child every ~staleThreshold seconds (a respawn storm in
+    // exactly the degraded conditions where stability matters most).
+    private var lastLineAt = Date()
 
     private static let rearmCooldown: Double = 600   // 10 min sustained leave re-arms
     private static let staleThreshold: Double = 20   // 20s of silence == stalled
@@ -113,7 +118,7 @@ final class PolarisStream {
         inAttention.removeAll()
         for t in rearmTasks.values { t.cancel() }
         rearmTasks.removeAll()
-        lastSnapshotAt = Date()
+        lastLineAt = Date()
 
         // Watchdog: if the child goes silent without EOF, terminate it
         // so the read loop ends and runLoop respawns.
@@ -121,8 +126,8 @@ final class PolarisStream {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
                 guard let self else { return }
-                if Date().timeIntervalSince(self.lastSnapshotAt) > Self.staleThreshold {
-                    self.model.lastError = "stream stalled (no update in \(Int(Self.staleThreshold))s); reconnecting"
+                if Date().timeIntervalSince(self.lastLineAt) > Self.staleThreshold {
+                    self.model.lastError = "stream stalled (no output in \(Int(Self.staleThreshold))s); reconnecting"
                     self.model.streamConnected = false
                     process.terminate()
                     return
@@ -134,6 +139,10 @@ final class PolarisStream {
         do {
             for try await line in outPipe.fileHandleForReading.bytes.lines {
                 if Task.isCancelled { break }
+                // ANY line proves the child is alive (liveness), even a
+                // forward-compat unknown line or an `error` event. Decode
+                // correctness is surfaced separately via model.lastError.
+                lastLineAt = Date()
                 if let data = line.data(using: .utf8) {
                     handle(line: data)
                 }
@@ -162,7 +171,6 @@ final class PolarisStream {
                 let snap = try JSONDecoder().decode(SnapshotPayload.self, from: data)
                 model.projects = snap.projects
                 model.lastUpdated = Date()
-                lastSnapshotAt = Date()
                 model.lastError = nil
             } catch {
                 // Schema drift between Go and this decoder: surface it
@@ -206,6 +214,12 @@ final class PolarisStream {
         rearmTasks[project]?.cancel()
         rearmTasks[project] = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(Self.rearmCooldown * 1_000_000_000))
+            // INVARIANT (load-bearing): `try?` swallows the
+            // CancellationError, so a cancelled task FALLS THROUGH to
+            // here rather than exiting. The `!Task.isCancelled` check
+            // below is the ONLY thing preventing a cancelled re-arm
+            // from wrongly clearing notifiedEpisode and re-enabling
+            // notification spam. Do not remove or reorder it.
             guard let self, !Task.isCancelled else { return }
             // Only re-arm if the project is STILL absent: a flap that
             // re-entered before the cooldown stays suppressed.
