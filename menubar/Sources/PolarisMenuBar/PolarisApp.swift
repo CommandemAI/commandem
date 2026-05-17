@@ -108,6 +108,16 @@ struct MenuContent: View {
                 .foregroundStyle(.secondary)
         }
 
+        // Primary action sits right after the status row, not buried
+        // below the dashboard - it's the most-used entry point.
+        Button {
+            openWindow(id: PolarisApp.windowID)
+            NSApp.activate(ignoringOtherApps: true)
+        } label: {
+            Label("Open Polaris Window", systemImage: "macwindow")
+        }
+        .keyboardShortcut("o")
+
         Divider()
 
         // The dashboard content: what needs attention / is active.
@@ -145,16 +155,7 @@ struct MenuContent: View {
 
         Divider()
 
-        // Primary nav + identity - Docker's "Go to the Dashboard" /
-        // "scarcrux ›" pairing.
-        Button {
-            openWindow(id: PolarisApp.windowID)
-            NSApp.activate(ignoringOtherApps: true)
-        } label: {
-            Label("Open Polaris Window", systemImage: "macwindow")
-        }
-        .keyboardShortcut("o")
-
+        // Identity - Docker's "scarcrux ›" pairing.
         Menu {
             Button("Switch account…") {
                 dispatch { PolarisDispatch.accountLogin(polarisPath: $0) }
