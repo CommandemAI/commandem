@@ -90,6 +90,10 @@ final class PolarisChat: ObservableObject {
         var toolInput = ""
         var toolResult: String? = nil
         var toolError = false
+        // A standalone result row created because its tool call hadn't
+        // arrived yet. Identified by THIS flag, not by toolName (an
+        // MCP tool may legitimately be named "result").
+        var isOrphanResult = false
     }
 
     // start launches the proxy for `project`. `resume` continues a
@@ -281,24 +285,26 @@ final class PolarisChat: ObservableObject {
             var m = ChatMessage(
                 role: "tool", text: "", historical: hist,
                 toolID: tid, toolName: tool, toolInput: ev.toolInput ?? "")
-            // Out-of-order safety: if the result for this id already
-            // arrived as a standalone orphan row, fold it in (and drop
-            // the orphan) so the call row isn't a permanent spinner.
-            let adopt = { (list: inout [ChatMessage]) in
+            // Out-of-order safety: a standalone orphan result for this
+            // id may already sit in EITHER list (a live result before
+            // the historical replay of its own call, or vice versa).
+            // Fold it in and drop the orphan, wherever it is, so the
+            // call row never stays a permanent spinner.
+            let adopt: (inout [ChatMessage]) -> Bool = { list in
                 if !tid.isEmpty, let i = list.lastIndex(where: {
-                    $0.role == "tool" && $0.toolID == tid
-                        && $0.toolName == "result" && $0.toolResult != nil
+                    $0.isOrphanResult && $0.toolID == tid
                 }) {
                     m.toolResult = list[i].toolResult
                     m.toolError = list[i].toolError
                     list.remove(at: i)
+                    return true
                 }
+                return false
             }
+            if !adopt(&historyBuffer) { _ = adopt(&messages) }
             if hist {
-                adopt(&historyBuffer)
                 historyBuffer.append(m)  // batched like other history
             } else {
-                adopt(&messages)
                 flushHistory()
                 messages.append(m)
             }
@@ -351,17 +357,17 @@ final class PolarisChat: ObservableObject {
         historyBuffer.removeAll()
     }
 
-    // Attach a tool_result to its tool call (correlated by toolID).
-    // Searches the right list — historyBuffer for replayed turns
-    // (still batched), messages for live — so a result lands on its
-    // call row. No match (out-of-order / orphan) -> a standalone
-    // result row, so output is never silently dropped.
+    // Attach a tool_result to its tool call (correlated by toolID),
+    // searching BOTH lists (the call may be a buffered historical row
+    // or a live one). No match (result arrived first / orphan) -> a
+    // standalone result row flagged isOrphanResult, which the matching
+    // `tool` event later adopts; output is never silently dropped.
     private func attachToolResult(id: String, text: String,
                                   isError: Bool, historical: Bool) {
         let put = { (list: inout [ChatMessage]) -> Bool in
-            if let i = list.lastIndex(where: {
+            if !id.isEmpty, let i = list.lastIndex(where: {
                 $0.role == "tool" && $0.toolID == id
-                    && !id.isEmpty && $0.toolResult == nil
+                    && !$0.isOrphanResult && $0.toolResult == nil
             }) {
                 list[i].toolResult = text
                 list[i].toolError = isError
@@ -369,18 +375,16 @@ final class PolarisChat: ObservableObject {
             }
             return false
         }
+        if put(&historyBuffer) || put(&messages) { return }
+        let orphan = ChatMessage(
+            role: "tool", text: "", historical: historical,
+            toolID: id, toolName: "result",
+            toolResult: text, toolError: isError, isOrphanResult: true)
         if historical {
-            if put(&historyBuffer) { return }
-            historyBuffer.append(ChatMessage(
-                role: "tool", text: "", historical: true,
-                toolID: id, toolName: "result",
-                toolResult: text, toolError: isError))
+            historyBuffer.append(orphan)
         } else {
-            if put(&messages) { return }
             flushHistory()
-            messages.append(ChatMessage(
-                role: "tool", text: "", toolID: id, toolName: "result",
-                toolResult: text, toolError: isError))
+            messages.append(orphan)
         }
     }
 }
@@ -446,13 +450,19 @@ final class ChatRegistry: ObservableObject {
 
     func chat(for project: String) -> PolarisChat {
         if let c = chats[project] { return c }
-        // Reap only OTHER projects' never-started chats: those hold no
-        // transcript (pure leak from browsing). A stopped-but-started
-        // chat is kept — it has a transcript the user may return to
-        // (and the start task revives it via replay anyway); reaping
-        // an everStarted chat, especially the one on screen, would
-        // blank it.
-        for (k, c) in chats where k != project && !c.everStarted {
+        // Reap every OTHER project's chat that is NOT currently
+        // running. Never-started and stopped/exited chats hold nothing
+        // unrecoverable: a revisit re-creates the chat and
+        // resume-replays the transcript (the design's own fallback).
+        // Only live background sessions (and the requested project)
+        // are kept, so the registry is bounded by ACTIVE chats, not by
+        // how many projects were browsed. (`everStarted` was the wrong
+        // predicate — it's set on the universal start path, so the old
+        // reap never fired.) Keys are snapshotted first: mutating
+        // `chats` while iterating it is undefined.
+        let dead = chats.keys.filter { $0 != project && !(chats[$0]?.isRunning ?? false) }
+        for k in dead {
+            chats[k]?.stop()
             chats.removeValue(forKey: k)
         }
         let c = PolarisChat()
