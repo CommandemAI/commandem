@@ -100,12 +100,23 @@ func (s *CheckStore) Save() error {
 	s.saveMu.Lock()
 	defer s.saveMu.Unlock()
 
+	// Deep-copy under the read lock: json.Marshal must not traverse
+	// the live map / shared *Report pointers (incl. the Results
+	// slice) that a concurrent Set / a GetAll caller can mutate.
+	// (Confirmed race before this: TestCheckStoreConcurrentSaves
+	// under -race.)
 	s.mu.RLock()
-	f := checkStoreFile{
-		SchemaVersion: checkStoreSchemaVersion,
-		Reports:       s.data,
+	reports := make(map[string]*Report, len(s.data))
+	for k, v := range s.data {
+		cp := *v
+		cp.Results = append([]Result(nil), v.Results...)
+		reports[k] = &cp
 	}
 	s.mu.RUnlock()
+	f := checkStoreFile{
+		SchemaVersion: checkStoreSchemaVersion,
+		Reports:       reports,
+	}
 
 	dir := filepath.Dir(s.path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
