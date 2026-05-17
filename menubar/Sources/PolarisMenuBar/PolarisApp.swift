@@ -281,15 +281,19 @@ private func compactAgo(_ secs: TimeInterval) -> String {
     return "\(s / 86400)d"
 }
 
-// claudeFocusMarker mirrors rules.Focus client-side (the snapshot
-// already carries last_activity, so no protocol change): "what you're
-// working on now" == Claude activity within 30m, with a 1h future-skew
-// grace. Ambient only - never a notification, never a bucket change.
-// NOTE: the 30m matches rules.defaultFocusWindow; the
-// POLARIS_FOCUS_WINDOW override is CLI-only and intentionally not
-// mirrored here (the menubar is a glance surface).
-func claudeFocusMarker(_ iso: String?) -> String? {
-    guard let iso, !iso.isEmpty else { return nil }
+// focusMarker mirrors rules.Focus client-side (a UNION: open in VS
+// Code, sourced server-side into vscode_open, OR recent Claude
+// activity within 30m with a 1h future-skew grace). Reason-aware so
+// it works with zero Claude history. Ambient only - never a
+// notification, never a bucket change. NOTE: the 30m matches
+// rules.defaultFocusWindow; the POLARIS_FOCUS_WINDOW override is
+// CLI-only and intentionally not mirrored here (the menubar is a
+// glance surface).
+func focusMarker(_ p: PolarisProject) -> String? {
+    if p.vscodeOpen == true {
+        return "working (vs code)"
+    }
+    guard let iso = p.claude?.lastActivity, !iso.isEmpty else { return nil }
     let stripped = iso.replacingOccurrences(
         of: "\\.[0-9]+", with: "", options: .regularExpression)
     guard let d = polarisRFC3339.date(from: stripped) else { return nil }
@@ -300,7 +304,7 @@ func claudeFocusMarker(_ iso: String?) -> String? {
 
 func summary(of p: PolarisProject) -> String {
     var parts: [String] = []
-    if let mark = claudeFocusMarker(p.claude?.lastActivity) {
+    if let mark = focusMarker(p) {
         parts.append(mark)
     }
     if let err = p.error, !err.isEmpty {

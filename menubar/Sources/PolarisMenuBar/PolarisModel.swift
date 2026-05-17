@@ -96,11 +96,13 @@ struct PolarisProject: Codable, Identifiable, Hashable {
     let gh: GHStatus?
     let agent: AgentStatus?
     let claude: ClaudeStatus?
+    let vscodeOpen: Bool?  // omitempty on the Go side -> nil when not open
 
     var id: String { name }
 
     enum CodingKeys: String, CodingKey {
         case name, error, git, gh, agent, claude
+        case vscodeOpen = "vscode_open"
         case workingDir = "working_dir"
         case isPeriodic = "is_periodic"
         case checkOK = "check_ok"

@@ -86,7 +86,8 @@ enum Snapshot {
                 name: "Demo", workingDir: "/tmp/demo", isPeriodic: true,
                 checkOK: true, checkResults: nil, error: nil, runningPID: nil,
                 runningElapsed: nil, progressDone: nil, progressTotal: nil,
-                lastCompletion: nil, git: nil, gh: nil, agent: nil, claude: nil)
+                lastCompletion: nil, git: nil, gh: nil, agent: nil, claude: nil,
+                vscodeOpen: nil)
 
         shot("01-overview", into: dir, size: CGSize(width: 720, height: 760)) {
             OverviewView(model: m, connection: "connected · updated 11:00:00",
