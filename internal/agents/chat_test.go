@@ -243,6 +243,65 @@ func TestMapClaudeEvent(t *testing.T) {
 			},
 		},
 		{
+			name:      "tool_use carries id + input preview",
+			raw:       `{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"tu1","name":"Bash","input":{"command":"echo hi","description":"d"}}]}}`,
+			wantLen:   1,
+			wantEvent: "tool",
+			check: func(t *testing.T, e []ChatEvent) {
+				if e[0].Tool != "Bash" || e[0].ToolID != "tu1" || e[0].ToolInput != "echo hi" {
+					t.Errorf("tool event = %+v", e[0])
+				}
+			},
+		},
+		{
+			name:      "tool_result (string content) -> tool_result event",
+			raw:       `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tu1","content":"the output","is_error":false}]}}`,
+			wantLen:   1,
+			wantEvent: "tool_result",
+			check: func(t *testing.T, e []ChatEvent) {
+				if e[0].ToolID != "tu1" || e[0].Text != "the output" || e[0].ToolError {
+					t.Errorf("tool_result = %+v", e[0])
+				}
+			},
+		},
+		{
+			name:      "tool_result error + array content flattened",
+			raw:       `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tu2","is_error":true,"content":[{"type":"text","text":"boom"},{"type":"image"}]}]}}`,
+			wantLen:   1,
+			wantEvent: "tool_result",
+			check: func(t *testing.T, e []ChatEvent) {
+				if !e[0].ToolError || e[0].ToolID != "tu2" || e[0].Text != "boom\n[image]" {
+					t.Errorf("tool_result err = %+v", e[0])
+				}
+			},
+		},
+		{
+			name:      "string content user turn -> message (replay path)",
+			raw:       `{"type":"user","message":{"role":"user","content":"hello there"}}`,
+			wantLen:   1,
+			wantEvent: "message",
+			check: func(t *testing.T, e []ChatEvent) {
+				if e[0].Role != "user" || e[0].Text != "hello there" {
+					t.Errorf("string-content message = %+v", e[0])
+				}
+			},
+		},
+		{
+			name: "huge tool_result is capped + marked",
+			raw: `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t","content":"` +
+				strings.Repeat("x", 20000) + `"}]}}`,
+			wantLen:   1,
+			wantEvent: "tool_result",
+			check: func(t *testing.T, e []ChatEvent) {
+				if len(e[0].Text) > toolResultCap+120 {
+					t.Errorf("tool_result not capped: %d bytes", len(e[0].Text))
+				}
+				if !strings.Contains(e[0].Text, "truncated") {
+					t.Error("capped tool_result must note truncation")
+				}
+			},
+		},
+		{
 			name:      "result success carries cost",
 			raw:       `{"type":"result","subtype":"success","total_cost_usd":0.0123,"session_id":"s1"}`,
 			wantLen:   1,

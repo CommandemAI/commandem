@@ -33,8 +33,17 @@ import (
 // detect a protocol change (same discipline as `polaris stream`).
 // v2 adds the `confirm` event + the inbound decision line for
 // interactive per-tool approval. v3 adds the `ratelimit` event
-// (claude's rate_limit_event surfaced as headroom telemetry).
-const ChatSchemaVersion = 3
+// (claude's rate_limit_event surfaced as headroom telemetry). v4
+// adds `tool` input + the `tool_result` event (resolved tool calls).
+const ChatSchemaVersion = 4
+
+// toolResultCap bounds a tool_result's text on the proxy side: tool
+// output can be megabytes (a big file read, full test output).
+// Capping here keeps the stream, the persisted transcript replay, and
+// the renderer all bounded. Generous enough that "expand" in the UI
+// is still useful; the truly-full output is available via
+// `polaris sessions --view`.
+const toolResultCap = 8000
 
 // ResumeLatest is the sentinel ResumeID meaning "resume this
 // project's most recent session." Resolved cheaply (file mtime, no
@@ -46,9 +55,9 @@ const ResumeLatest = "@latest"
 // A small, stable surface mapped from claude's stream-json so the
 // Swift side never parses claude's schema directly.
 type ChatEvent struct {
-	Event   string `json:"event"` // hello|delta|message|tool|result|error|confirm|ratelimit
+	Event   string `json:"event"` // hello|delta|message|tool|tool_result|result|error|confirm|ratelimit
 	Ts      string `json:"ts"`
-	Text    string `json:"text,omitempty"`    // delta/message text
+	Text    string `json:"text,omitempty"`    // delta/message/tool_result text
 	Role    string `json:"role,omitempty"`    // message: assistant|user|system
 	Tool    string `json:"tool,omitempty"`    // tool/confirm: tool name
 	Message string `json:"message,omitempty"` // error: detail
@@ -56,7 +65,13 @@ type ChatEvent struct {
 	// window answers by writing {"confirm_id":..,"decision":..} back
 	// on the proxy stdin. See chatperm.go.
 	ConfirmID string `json:"confirm_id,omitempty"`
-	ToolInput string `json:"tool_input,omitempty"` // confirm: short preview
+	ToolInput string `json:"tool_input,omitempty"` // tool/confirm: input preview
+	// tool / tool_result: a tool call and its outcome, correlated by
+	// ToolID (claude's tool_use id). `tool` carries Tool+ToolInput;
+	// `tool_result` carries Text (server-capped) + ToolError. The
+	// window renders them as one collapsible call/result row.
+	ToolID    string `json:"tool_id,omitempty"`
+	ToolError bool   `json:"tool_error,omitempty"` // tool_result: is_error
 	// ratelimit: claude's own rate_limit_event, the only live headroom
 	// signal Anthropic exposes through the CLI. Hard facts, not
 	// estimates — surfaced for the chat banner and persisted (see
@@ -176,6 +191,52 @@ func claudeUserMessage(text string, images []string) ([]byte, error) {
 	})
 }
 
+// capText bounds a tool result to toolResultCap, reporting whether it
+// was cut (rune-safe so a multibyte char is never split).
+func capText(s string) (string, bool) {
+	if len(s) <= toolResultCap {
+		return s, false
+	}
+	r := []rune(s)
+	// toolResultCap is a byte budget; trim runes until under it.
+	for len(string(r)) > toolResultCap {
+		r = r[:len(r)-1]
+	}
+	return string(r), true
+}
+
+// flattenToolResult renders a tool_result's `content` (a string, or
+// an array of typed blocks) to plain text. Best-effort: unknown
+// shapes fall back to the raw JSON so nothing is silently dropped.
+func flattenToolResult(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var arr []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &arr) == nil {
+		var parts []string
+		for _, a := range arr {
+			switch a.Type {
+			case "text":
+				if a.Text != "" {
+					parts = append(parts, a.Text)
+				}
+			case "image":
+				parts = append(parts, "[image]")
+			}
+		}
+		return strings.Join(parts, "\n")
+	}
+	return string(raw)
+}
+
 // mapClaudeEvent translates one claude stream-json line into zero or
 // more polaris ChatEvents. Pure, resilient, table-tested: an
 // unrecognized or unparseable line yields nil (skip, never crash) —
@@ -220,36 +281,66 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 		return nil
 
 	case "assistant", "user":
-		// A completed turn. Emit the assembled text plus any tool_use
-		// blocks so the window can show "running Bash…".
+		// A completed turn. Content is polymorphic: a plain string
+		// (common for user turns in the persisted transcript) OR an
+		// array of typed blocks (text / tool_use / tool_result).
+		// Emit assembled text as `message`, each tool_use as `tool`
+		// (with id + input preview), each tool_result as `tool_result`
+		// (capped text + is_error), correlated by tool id.
 		var m struct {
 			Message struct {
-				Role    string `json:"role"`
-				Content []struct {
-					Type string `json:"type"`
-					Text string `json:"text"`
-					Name string `json:"name"`
-				} `json:"content"`
+				Role    string          `json:"role"`
+				Content json.RawMessage `json:"content"`
 			} `json:"message"`
 		}
 		if err := json.Unmarshal(raw, &m); err != nil {
 			return nil
 		}
-		var out []ChatEvent
-		var b strings.Builder
-		for _, c := range m.Message.Content {
-			switch c.Type {
-			case "text":
-				b.WriteString(c.Text)
-			case "tool_use":
-				if c.Name != "" {
-					out = append(out, ChatEvent{Event: "tool", Ts: ts, Tool: c.Name})
-				}
-			}
-		}
 		role := m.Message.Role
 		if role == "" {
 			role = head.Type
+		}
+		var out []ChatEvent
+		var b strings.Builder
+
+		var str string
+		if json.Unmarshal(m.Message.Content, &str) == nil {
+			b.WriteString(str) // string content -> plain message
+		} else {
+			var blocks []struct {
+				Type      string          `json:"type"`
+				Text      string          `json:"text"`
+				Name      string          `json:"name"`
+				ID        string          `json:"id"`
+				Input     json.RawMessage `json:"input"`
+				ToolUseID string          `json:"tool_use_id"`
+				Content   json.RawMessage `json:"content"`
+				IsError   bool            `json:"is_error"`
+			}
+			_ = json.Unmarshal(m.Message.Content, &blocks)
+			for _, c := range blocks {
+				switch c.Type {
+				case "text":
+					b.WriteString(c.Text)
+				case "tool_use":
+					if c.Name != "" {
+						out = append(out, ChatEvent{
+							Event: "tool", Ts: ts, Tool: c.Name,
+							ToolID:    c.ID,
+							ToolInput: previewToolInput(c.Name, c.Input),
+						})
+					}
+				case "tool_result":
+					txt, truncated := capText(flattenToolResult(c.Content))
+					if truncated {
+						txt += "\n… (truncated; full output via polaris sessions --view)"
+					}
+					out = append(out, ChatEvent{
+						Event: "tool_result", Ts: ts,
+						ToolID: c.ToolUseID, ToolError: c.IsError, Text: txt,
+					})
+				}
+			}
 		}
 		if txt := strings.TrimSpace(b.String()); txt != "" {
 			out = append(out, ChatEvent{Event: "message", Ts: ts, Role: role, Text: txt})
@@ -496,33 +587,61 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 const replayReturnTurns = 150
 
 // replayHistory returns the resumed session's last turns as
-// historical ChatEvents (oldest-first). It resolves the path directly
-// via claude.SessionPath (an os.Stat) — NOT claude.Sessions, which
-// would fully parse every session file in the project just to find
-// one. Best-effort: an unknown id or unreadable transcript yields no
-// events (resume still works; the window just won't show backlog).
+// historical ChatEvents. It feeds the transcript's own user/assistant
+// JSONL lines through the SAME mapClaudeEvent the live stream uses —
+// so a resumed conversation renders identically to a live one,
+// including resolved tool calls/results, with one renderer (no drift,
+// no "[tool_use]" placeholders). Path resolved via claude.SessionPath
+// (an os.Stat) — NOT claude.Sessions (which would parse every session
+// file). Best-effort: unreadable transcript -> no events (resume
+// still works server-side; the window just won't show backlog).
 func replayHistory(workingDir, sessionID string) []ChatEvent {
 	path, ok := claude.SessionPath(workingDir, sessionID)
 	if !ok {
 		return nil
 	}
-	turns, err := claude.Transcript(path, replayReturnTurns)
+	f, err := os.Open(path)
 	if err != nil {
 		return nil
 	}
-	out := make([]ChatEvent, 0, len(turns))
-	for _, t := range turns {
-		role := t.Role
-		if role != "user" && role != "assistant" {
-			role = "assistant"
+	defer f.Close()
+
+	type rawTurn struct {
+		line []byte
+		ts   time.Time
+	}
+	// Keep only the last replayReturnTurns conversational lines (a
+	// bounded tail — claude has the FULL context server-side; this is
+	// just visible scrollback).
+	var tail []rawTurn
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	for sc.Scan() {
+		var head struct {
+			Type      string `json:"type"`
+			Timestamp string `json:"timestamp"`
 		}
-		out = append(out, ChatEvent{
-			Event:      "message",
-			Ts:         t.TS.UTC().Format(time.RFC3339),
-			Role:       role,
-			Text:       t.Text,
-			Historical: true,
-		})
+		if json.Unmarshal(sc.Bytes(), &head) != nil {
+			continue
+		}
+		if head.Type != "user" && head.Type != "assistant" {
+			continue
+		}
+		t, perr := time.Parse(time.RFC3339Nano, head.Timestamp)
+		if perr != nil {
+			t = time.Now()
+		}
+		tail = append(tail, rawTurn{append([]byte(nil), sc.Bytes()...), t})
+		if len(tail) > replayReturnTurns {
+			tail = tail[1:]
+		}
+	}
+	var out []ChatEvent
+	for _, rt := range tail {
+		for _, e := range mapClaudeEvent(rt.line, rt.ts) {
+			e.Historical = true
+			out = append(out, e)
+		}
 	}
 	return out
 }

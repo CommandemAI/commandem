@@ -634,6 +634,9 @@ struct ChatPaneView: View {
     @State private var draft = ""
     @State private var pendingImages: [String] = []  // base64 PNG
     @State private var sessions: [PolarisSessions.SessionInfo] = []
+    // Which tool rows are expanded (by message id) — collapsed by
+    // default so big tool output never floods the transcript.
+    @State private var expandedTools: Set<UUID> = []
 
     private let modes = ChatModePrefs.all
     private let models = ChatModelPrefs.all
@@ -773,8 +776,12 @@ struct ChatPaneView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
                         ForEach(Array(chat.messages.enumerated()), id: \.element.id) { idx, m in
-                            bubble(role: m.role, text: m.text,
-                                   historical: m.historical).id(m.id)
+                            if m.role == "tool" {
+                                toolRow(m).id(m.id)
+                            } else {
+                                bubble(role: m.role, text: m.text,
+                                       historical: m.historical).id(m.id)
+                            }
                             if m.historical,
                                idx + 1 < chat.messages.count,
                                !chat.messages[idx + 1].historical {
@@ -989,6 +996,66 @@ struct ChatPaneView: View {
               let png = rep.representation(using: .png, properties: [:])
         else { return nil }
         return png.base64EncodedString()
+    }
+
+    // A resolved tool call: a compact header (name + input preview +
+    // status) that expands to the result. Collapsed by default so a
+    // huge tool output never floods the pane (the Go side already
+    // caps the body; "expand" reveals up to that cap).
+    @ViewBuilder
+    private func toolRow(_ m: PolarisChat.ChatMessage) -> some View {
+        let expanded = expandedTools.contains(m.id)
+        let hasResult = m.toolResult != nil
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                if expanded { expandedTools.remove(m.id) }
+                else { expandedTools.insert(m.id) }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "gearshape.2")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text(m.toolName)
+                        .font(.system(size: 12, weight: .semibold))
+                    if !m.toolInput.isEmpty {
+                        Text(m.toolInput)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                    Spacer()
+                    if hasResult {
+                        Image(systemName: m.toolError
+                              ? "xmark.circle.fill" : "checkmark.circle")
+                            .foregroundStyle(m.toolError ? .red : .green)
+                            .font(.caption)
+                    } else {
+                        ProgressView().controlSize(.mini)
+                    }
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if expanded, let r = m.toolResult {
+                ScrollView {
+                    Text(r.isEmpty ? "(no output)" : r)
+                        .font(.system(size: 11, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 220)
+                .padding(8)
+                .background(Color.secondary.opacity(0.08),
+                            in: RoundedRectangle(cornerRadius: 6))
+            }
+        }
+        .padding(8)
+        .background(
+            (m.toolError ? Color.red.opacity(0.06)
+                : Color.secondary.opacity(0.05)),
+            in: RoundedRectangle(cornerRadius: 8))
+        .opacity(m.historical ? 0.85 : 1)
     }
 
     @ViewBuilder
