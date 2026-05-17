@@ -105,6 +105,20 @@ func TestAggregateWindowFrom(t *testing.T) {
 	if a2 != all || (w2 != Stats{}) {
 		t.Errorf("zero since: all=%+v window=%+v", a2, w2)
 	}
+
+	// Non-zero `until` (the phase-3 path: measure a window UP TO a
+	// past instant). [12:00, 13:00:00]: the 13:00:00 user line is
+	// included (== until, not After), the 13:00:01 assistant line is
+	// excluded (After until), 11:30 excluded (before since).
+	until := mustTime(t, "2026-05-16T13:00:00Z")
+	_, w3, err := AggregateWindowFrom(dir, since, until)
+	if err != nil {
+		t.Fatalf("AggregateWindowFrom(until): %v", err)
+	}
+	if w3.UserMessages != 1 || w3.AssistantMessages != 0 ||
+		w3.OutputTokens != 0 || w3.Sessions != 1 {
+		t.Errorf("until-bounded window = %+v; want 1 user / 0 assistant / 0 out / 1 sess", w3)
+	}
 }
 
 func mustTime(t *testing.T, s string) time.Time {
