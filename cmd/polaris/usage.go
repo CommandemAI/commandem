@@ -64,8 +64,8 @@ func quotaSamplesPath() string {
 const maxQuotaSamples = 50
 
 // estimateQuota measures any not-yet-cached overage-flip windows
-// (bounded to the most recent few) and returns the empirical
-// estimate. Each window's sample is polaris-observed output tokens in
+// (bounded to the most recent maxQuotaSamples) and returns the
+// empirical estimate. Each window's sample is polaris-observed output tokens in
 // [Start, FlipTS] across all registered projects - a conservative
 // lower bound on the true ceiling. The cache is keyed by window, so a
 // window is measured exactly ONCE; an uncached batch is computed in a
@@ -96,14 +96,26 @@ func estimateQuota(configs []registry.ProjectConfig) agents.QuotaEstimate {
 				}
 			}
 		}
+		added := false
 		for i, w := range pending {
+			// A 0-token sample (empty/erroring registry, or a window
+			// predating any local transcript) is "not yet
+			// measurable", not "the ceiling was 0" — caching it would
+			// crush MedianOut and make PctUsed explode. Leave it
+			// uncached so it's retried next run.
+			if sum[i] <= 0 {
+				continue
+			}
 			cached[w.ResetsAt.UTC().Format(time.RFC3339)] = quotaSample{
 				ResetsAt:  w.ResetsAt.UTC().Format(time.RFC3339),
 				FlipTS:    w.FlipTS.UTC().Format(time.RFC3339),
 				OutTokens: sum[i],
 			}
+			added = true
 		}
-		saveQuotaSamples(cached)
+		if added {
+			saveQuotaSamples(cached)
+		}
 	}
 
 	outs := make([]int64, 0, len(cached))
@@ -223,6 +235,12 @@ func cmdUsage(args []string) int {
 	for _, c := range configs {
 		st, w, aerr := claude.AggregateWithWindow(c.WorkingDir, since)
 		if aerr != nil {
+			// Don't trust a partial parse — but don't drop the project
+			// silently either: a scan failure (e.g. an over-long
+			// transcript line) would otherwise vanish from the totals
+			// with zero signal.
+			fmt.Fprintf(os.Stderr,
+				"polaris: warning: skipped %q usage (%v)\n", c.Name, aerr)
 			continue
 		}
 		rep.Total.Sessions += st.Sessions
