@@ -94,14 +94,16 @@ polaris/
 │   └── version.go stats.go
 └── internal/
     ├── project/        - shared merged Project/Git/Claude types
-    ├── rules/          - attention policy (Bucket/Suggest/Hash/Tags)
+    ├── rules/          - attention policy (Bucket/Focus/Suggest/Hash/Tags)
     ├── actions/        - dispatch primitives (open/run/stop/...)
     ├── agents/         - chat proxy, interactive-approval gate,
     │                     per-project concurrency lock, rate-limit +
     │                     quota model, agent State store
     ├── checks/ longrun/ launchd/ registry/ tui/ sync/notion/
-    └── sources/        - beacon, git, gh, claude, polaris (each
-                          Fetch(ctx) -> per-project state)
+    └── sources/        - beacon, git, gh, claude, polaris, vscode
+                          (each Fetch(ctx) -> per-project state;
+                          vscode = which projects are open in VS Code,
+                          process-gated so a closed editor isn't stale)
 ```
 
 State + the agent store stay inline (state.json / agents.json /
@@ -118,10 +120,18 @@ deferred, not forgotten.
    is one source among git/gh/claude, not the whole story.
 2. `internal/rules`: `rules.Bucket` sorts each project into
    **attention** (failing checks / finished long-run awaiting review /
-   error / agent-planned / PR to review), **active** (running
-   long-run), or **quiet**. `rules.Suggest` returns the one
+   error / agent-planned / PR to review), **active**, or **idle**
+   (displayed "Idle"; the internal bucket token is still `quiet`).
+   "active" is presence-inclusive: a running long-run OR a *focused*
+   project. `rules.Focus` = open in VS Code (the `vscode` source) or
+   recent Claude/chat activity (default 30m; `POLARIS_FOCUS_WINDOW`
+   overrides, CLI-side only - the menubar mirrors a fixed 30m). Focus
+   is strictly AMBIENT: it only promotes idle->active and adds the
+   `rules.FocusTag` "working ..." annotation; it never produces
+   attention and never notifies. `rules.Suggest` returns the one
    opinionated next-step string; `rules.Hash` backs ack
-   auto-invalidation; `rules.Tags` the per-source annotations.
+   auto-invalidation (Focus is excluded, so acks don't thrash as
+   editors open/close); `rules.Tags` the per-source annotations.
 3. `--json` nests under `{"sources": {"<name>": [...]}}` so sources
    fold in additively without a schema break.
 4. State (ack/snooze) is applied during bucketing via `isMuted`.
@@ -225,7 +235,7 @@ The current single-source code in `cmdStatus` shows the contract: each source re
 
 ## Tuning suggested actions
 
-`rules.Suggest(p)` (in `internal/rules/`) decides the one short string shown under each "attention" row; `rules.Bucket` is the attention/active/quiet policy, `rules.Hash` the ack-invalidation hash, `rules.Tags` the per-source annotations. Edit `internal/rules/` to change attention policy. Heuristic is opinionated — gh review / agent-planned → attention; failing periodic checks → investigate; finished long-run → review + queue; error → debug. The package exists for cohesion (4 sources feed it); a true rules *table* (vs. branches) is still YAGNI until the policy genuinely needs data-driven configurability.
+`rules.Suggest(p)` (in `internal/rules/`) decides the one short string shown under each "attention" row; `rules.Bucket` is the attention/active/idle policy (focus-aware: `rules.Focus` promotes a focused project idle→active and `rules.FocusTag` annotates it; ambient only, never attention/notify), `rules.Hash` the ack-invalidation hash, `rules.Tags` the per-source annotations. Edit `internal/rules/` to change attention policy. Heuristic is opinionated — gh review / agent-planned → attention; failing periodic checks → investigate; finished long-run → review + queue; error → debug; open-in-VS-Code or recent Claude/chat → active (not idle). The package exists for cohesion (several sources feed it: git/gh/claude/agent/vscode); a true rules *table* (vs. branches) is still YAGNI until the policy genuinely needs data-driven configurability.
 
 ## Code style
 
