@@ -69,9 +69,10 @@ func sessionDir(workingDir string) (string, bool) {
 	return dir, true
 }
 
-// Fetch is the stat-only augmentation entry point for `polaris status`.
-// Per working_dir: count *.jsonl transcripts, find the newest mtime,
-// and cheaply pull the latest title. Returns a map keyed by
+// Fetch is the STAT-ONLY augmentation entry point for `polaris
+// status`. Per working_dir: count *.jsonl transcripts and find the
+// newest mtime — no transcript is opened or parsed (titles/per-session
+// detail live behind `polaris sessions`). Returns a map keyed by
 // working_dir; projects with no Claude history are absent.
 func Fetch(ctx context.Context, workingDirs []string) map[string]project.ClaudeStatus {
 	out := make(map[string]project.ClaudeStatus, len(workingDirs))
