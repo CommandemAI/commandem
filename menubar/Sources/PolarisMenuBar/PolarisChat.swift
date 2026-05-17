@@ -73,9 +73,17 @@ final class PolarisChat: ObservableObject {
 
     struct ChatMessage: Identifiable, Hashable {
         let id = UUID()
-        let role: String  // "user" | "assistant" | "system"
+        let role: String  // "user" | "assistant" | "system" | "tool"
         let text: String
         var historical = false  // replayed from a resumed session
+        // role == "tool": a resolved tool call. toolResult is filled
+        // in later when the matching tool_result arrives (correlated
+        // by toolID). Rendered as one collapsible call/result row.
+        var toolID = ""
+        var toolName = ""
+        var toolInput = ""
+        var toolResult: String? = nil
+        var toolError = false
     }
 
     // start launches the proxy for `project`. `resume` continues a
@@ -258,10 +266,23 @@ final class PolarisChat: ObservableObject {
                 if role == "assistant" { streaming = "" }
             }
         case "tool":
-            flushHistory()
-            if let tool = ev.tool, !tool.isEmpty {
-                messages.append(ChatMessage(role: "system", text: "running \(tool)…"))
+            guard let tool = ev.tool, !tool.isEmpty else { break }
+            let m = ChatMessage(
+                role: "tool", text: "",
+                historical: ev.historical ?? false,
+                toolID: ev.toolID ?? "",
+                toolName: tool, toolInput: ev.toolInput ?? "")
+            if m.historical {
+                historyBuffer.append(m)  // batched like other history
+            } else {
+                flushHistory()
+                messages.append(m)
             }
+        case "tool_result":
+            attachToolResult(
+                id: ev.toolID ?? "", text: ev.text ?? "",
+                isError: ev.toolError ?? false,
+                historical: ev.historical ?? false)
         case "confirm":
             flushHistory()
             if let id = ev.confirmID, !id.isEmpty {
@@ -305,6 +326,39 @@ final class PolarisChat: ObservableObject {
         messages.append(contentsOf: historyBuffer)
         historyBuffer.removeAll()
     }
+
+    // Attach a tool_result to its tool call (correlated by toolID).
+    // Searches the right list — historyBuffer for replayed turns
+    // (still batched), messages for live — so a result lands on its
+    // call row. No match (out-of-order / orphan) -> a standalone
+    // result row, so output is never silently dropped.
+    private func attachToolResult(id: String, text: String,
+                                  isError: Bool, historical: Bool) {
+        let put = { (list: inout [ChatMessage]) -> Bool in
+            if let i = list.lastIndex(where: {
+                $0.role == "tool" && $0.toolID == id
+                    && !id.isEmpty && $0.toolResult == nil
+            }) {
+                list[i].toolResult = text
+                list[i].toolError = isError
+                return true
+            }
+            return false
+        }
+        if historical {
+            if put(&historyBuffer) { return }
+            historyBuffer.append(ChatMessage(
+                role: "tool", text: "", historical: true,
+                toolID: id, toolName: "result",
+                toolResult: text, toolError: isError))
+        } else {
+            if put(&messages) { return }
+            flushHistory()
+            messages.append(ChatMessage(
+                role: "tool", text: "", toolID: id, toolName: "result",
+                toolResult: text, toolError: isError))
+        }
+    }
 }
 
 // ChatEvent mirrors agents.ChatEvent (Go) with matching JSON tags.
@@ -324,7 +378,9 @@ struct ChatEvent: Decodable {
     let resumed: String?
     let historical: Bool?
     let confirmID: String?   // confirm: gated-tool request id
-    let toolInput: String?   // confirm: short input preview
+    let toolInput: String?   // tool/confirm: input preview
+    let toolID: String?      // tool/tool_result: correlation id
+    let toolError: Bool?     // tool_result: is_error
     let rateStatus: String?  // ratelimit: claude's status (e.g. "allowed")
     let rateType: String?    // ratelimit: window type (e.g. "five_hour")
     let resetsAt: String?    // ratelimit: RFC3339 UTC window reset
@@ -338,6 +394,8 @@ struct ChatEvent: Decodable {
         case schemaVersion = "schema_version"
         case confirmID = "confirm_id"
         case toolInput = "tool_input"
+        case toolID = "tool_id"
+        case toolError = "tool_error"
         case rateStatus = "rate_status"
         case rateType = "rate_type"
         case resetsAt = "resets_at"
