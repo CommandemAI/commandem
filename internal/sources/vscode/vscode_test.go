@@ -23,6 +23,16 @@ func TestFileURIToPath(t *testing.T) {
 	}
 }
 
+// forceVSCodeRunning stubs the process gate so storage.json parsing
+// is exercised deterministically regardless of whether VS Code is
+// actually running on the test machine.
+func forceVSCodeRunning(t *testing.T, running bool) {
+	t.Helper()
+	orig := vscodeRunning
+	vscodeRunning = func(context.Context) bool { return running }
+	t.Cleanup(func() { vscodeRunning = orig })
+}
+
 func writeStorage(t *testing.T, body string) {
 	t.Helper()
 	home := t.TempDir()
@@ -38,6 +48,7 @@ func writeStorage(t *testing.T, body string) {
 }
 
 func TestFetchOpenFolders(t *testing.T) {
+	forceVSCodeRunning(t, true)
 	// lastActiveWindow + openedWindows; one percent-encoded; a
 	// workspace window (no folder) ignored; a project not open absent.
 	writeStorage(t, `{
@@ -72,6 +83,7 @@ func TestFetchOpenFolders(t *testing.T) {
 }
 
 func TestFetchToleratesMissingAndGarbage(t *testing.T) {
+	forceVSCodeRunning(t, true)
 	// No storage.json at all (VS Code never run): empty, no panic.
 	t.Setenv("HOME", t.TempDir())
 	if g := Fetch(context.Background(), []string{"/Users/x/p"}); len(g) != 0 {
@@ -86,5 +98,23 @@ func TestFetchToleratesMissingAndGarbage(t *testing.T) {
 	writeStorage(t, `{"other": 1}`)
 	if g := Fetch(context.Background(), []string{"/Users/x/p"}); len(g) != 0 {
 		t.Errorf("no windowsState must yield empty, got %v", g)
+	}
+}
+
+// The headline round-5 bug: storage.json is last-session layout, so a
+// perfectly valid window list must NOT be reported when VS Code isn't
+// running (else a closed editor shows projects as Active forever).
+func TestFetchGatedWhenNotRunning(t *testing.T) {
+	forceVSCodeRunning(t, false)
+	writeStorage(t, `{"windowsState":{"openedWindows":[
+	  {"folder":"file:///Users/x/polaris"}]}}`)
+	if g := Fetch(context.Background(), []string{"/Users/x/polaris"}); len(g) != 0 {
+		t.Errorf("VS Code not running: must report nothing, got %v", g)
+	}
+	// And it IS reported once running (same fixture) - proves the gate
+	// is the only thing suppressing it.
+	forceVSCodeRunning(t, true)
+	if g := Fetch(context.Background(), []string{"/Users/x/polaris"}); !g["/Users/x/polaris"] {
+		t.Error("VS Code running: the open folder should be reported")
 	}
 }
