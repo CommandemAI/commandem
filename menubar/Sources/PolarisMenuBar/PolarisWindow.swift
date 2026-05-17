@@ -125,7 +125,7 @@ struct PolarisWindowView: View {
                             arrange(visible(model.activeProjects), dropPinned: true))
                 }
                 if filter == .all {
-                    section("Quiet",
+                    section("Idle",
                             arrange(visible(model.quietProjects), dropPinned: true))
                 }
             }
@@ -324,9 +324,9 @@ struct PolarisWindowView: View {
             PolarisDispatch.openTerminal(polarisPath: model.polarisPath, project: p.name)
         }
         Divider()
-        Button("Acknowledge") {
+        Button("Dismiss") {
             PolarisDispatch.ack(polarisPath: model.polarisPath, project: p.name)
-            model.flash("Acknowledged \(p.name)")
+            model.flash("Dismissed \(p.name)")
         }
         Button("Snooze 24h") {
             PolarisDispatch.snooze(polarisPath: model.polarisPath,
@@ -1594,9 +1594,9 @@ struct ActionsPaneView: View {
             Divider()
             Text("Attention").font(.headline)
             HStack {
-                Button("Acknowledge") {
+                Button("Dismiss") {
                     PolarisDispatch.ack(polarisPath: model.polarisPath, project: project)
-                    model.flash("Acknowledged \(project)")
+                    model.flash("Dismissed \(project)")
                 }
                 Button("Snooze 24h") {
                     PolarisDispatch.snooze(polarisPath: model.polarisPath,
@@ -1886,9 +1886,9 @@ struct CommandPaletteView: View {
                 PolarisDispatch.stopJob(polarisPath: model.polarisPath, project: n)
                 model.flash("Stopping \(n)")
             })
-            out.append(Item(title: "\(n) - Acknowledge") {
+            out.append(Item(title: "\(n) - Dismiss") {
                 PolarisDispatch.ack(polarisPath: model.polarisPath, project: n)
-                model.flash("Acknowledged \(n)")
+                model.flash("Dismissed \(n)")
             })
             out.append(Item(title: "\(n) - Snooze 24h") {
                 PolarisDispatch.snooze(polarisPath: model.polarisPath,
@@ -2139,7 +2139,7 @@ struct OverviewView: View {
                     stat("Active", model.activeProjects.count, .blue) {
                         if let p = model.activeProjects.first { onSelect(p.name) }
                     }
-                    stat("Quiet", model.quietProjects.count, .secondary) {
+                    stat("Idle", model.quietProjects.count, .secondary) {
                         if let p = model.quietProjects.first { onSelect(p.name) }
                     }
                     stat("Projects", model.projects.count, .primary) {}

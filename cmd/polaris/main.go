@@ -425,7 +425,7 @@ func cmdStatus(args []string) int {
 			names = append(names, p.Name)
 		}
 		fmt.Println()
-		fmt.Printf("Quiet (%d): %s\n", len(quiet), strings.Join(names, ", "))
+		fmt.Printf("Idle (%d): %s\n", len(quiet), strings.Join(names, ", "))
 	}
 	if mutedAcked > 0 || mutedSnoozed > 0 {
 		var parts []string
