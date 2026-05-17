@@ -1,0 +1,93 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/Scarcrux/polaris/internal/registry"
+)
+
+func TestSplitJSONL(t *testing.T) {
+	cases := []struct {
+		in   string
+		want int
+	}{
+		{"", 0},
+		{"\n\n", 0},                     // blank lines skipped
+		{`{"a":1}`, 1},                  // no trailing newline
+		{"{\"a\":1}\n", 1},              // trailing newline
+		{"{\"a\":1}\n{\"b\":2}", 2},     // two, last unterminated
+		{"{\"a\":1}\n\n{\"b\":2}\n", 2}, // blank line between
+	}
+	for _, c := range cases {
+		if got := splitJSONL([]byte(c.in)); len(got) != c.want {
+			t.Errorf("splitJSONL(%q) = %d lines, want %d", c.in, len(got), c.want)
+		}
+	}
+}
+
+func TestAppendQuotaSampleRoundTrip(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	appendQuotaSample(quotaSample{ResetsAt: "2026-05-16T19:00:00Z", FlipTS: "2026-05-16T17:30:00Z", OutTokens: 1200})
+	appendQuotaSample(quotaSample{ResetsAt: "2026-05-17T00:00:00Z", FlipTS: "2026-05-16T22:00:00Z", OutTokens: 800})
+
+	f, err := os.Open(quotaSamplesPath())
+	if err != nil {
+		t.Fatalf("cache not created: %v", err)
+	}
+	defer f.Close()
+	var got []quotaSample
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		var q quotaSample
+		if err := json.Unmarshal(sc.Bytes(), &q); err != nil {
+			t.Fatalf("line not valid JSON: %v", err)
+		}
+		got = append(got, q)
+	}
+	if len(got) != 2 || got[0].OutTokens != 1200 || got[1].ResetsAt != "2026-05-17T00:00:00Z" {
+		t.Fatalf("round-trip mismatch: %+v", got)
+	}
+}
+
+// estimateQuota with an empty registry must NOT sample (no transcript
+// parsing); with cached samples for every observed flip it returns
+// the empirical estimate purely from the cache.
+func TestEstimateQuotaFromCache(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	supp := filepath.Join(home, "Library", "Application Support", "polaris")
+	if err := os.MkdirAll(supp, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Two overage-flip windows in the rate-limit telemetry.
+	rl := `{"ts":"2026-05-16T17:30:00Z","project":"P","session":"s","status":"allowed","rate_type":"five_hour","resets_at":"2026-05-16T19:00:00Z","overage":true}
+{"ts":"2026-05-16T22:00:00Z","project":"P","session":"s","status":"allowed","rate_type":"five_hour","resets_at":"2026-05-17T00:00:00Z","overage":true}`
+	if err := os.WriteFile(filepath.Join(supp, "ratelimit.jsonl"), []byte(rl), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Both windows already sampled -> estimateQuota does zero parsing.
+	qs := `{"resets_at":"2026-05-16T19:00:00Z","flip_ts":"2026-05-16T17:30:00Z","out_tokens":1000}
+{"resets_at":"2026-05-17T00:00:00Z","flip_ts":"2026-05-16T22:00:00Z","out_tokens":3000}`
+	if err := os.WriteFile(filepath.Join(supp, "quota_samples.jsonl"), []byte(qs), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	est := estimateQuota([]registry.ProjectConfig{}) // empty registry
+	if est.Samples != 2 {
+		t.Fatalf("Samples = %d, want 2", est.Samples)
+	}
+	if est.MinOut != 1000 || est.MaxOut != 3000 || est.MedianOut != 2000 {
+		t.Errorf("estimate = %+v; want min1000 median2000 max3000", est)
+	}
+
+	// No telemetry at all -> no estimate (Samples 0).
+	os.Remove(filepath.Join(supp, "ratelimit.jsonl"))
+	os.Remove(filepath.Join(supp, "quota_samples.jsonl"))
+	if est := estimateQuota(nil); est.Samples != 0 {
+		t.Errorf("no telemetry must yield Samples=0, got %+v", est)
+	}
+}
