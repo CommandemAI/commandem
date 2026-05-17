@@ -110,12 +110,17 @@ func LoadStoreAt(path string) (*Store, error) {
 	return s, nil
 }
 
+// Get returns the shared *State for project (nil if absent). The
+// pointer aliases the store's live entry - treat it as read-only;
+// mutating it races a concurrent Set/save (see save's deep copy).
 func (s *Store) Get(project string) *State {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.data[project]
 }
 
+// All returns a fresh map (safe to add/remove keys), but the *State
+// values alias the store's live entries - read-only, same caveat as Get.
 func (s *Store) All() map[string]*State {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

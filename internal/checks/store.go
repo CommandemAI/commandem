@@ -73,7 +73,8 @@ func (s *CheckStore) Get(name string) *Report {
 	return s.data[name]
 }
 
-// GetAll returns a snapshot map of all reports. Safe to mutate.
+// GetAll returns a fresh map (safe to add/remove keys), but the
+// *Report values are shared with the store - treat them as read-only.
 func (s *CheckStore) GetAll() map[string]*Report {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
