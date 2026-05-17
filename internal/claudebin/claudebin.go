@@ -1,0 +1,110 @@
+// Package claudebin resolves the `claude` executable to an absolute
+// path.
+//
+// Why this exists (not bare exec.LookPath("claude")): polaris's
+// chat/agent/account dispatch is frequently spawned by the macOS
+// menubar app, which - like any Finder/launchd-launched GUI -
+// inherits a minimal PATH (/usr/bin:/bin:/usr/sbin:/sbin). The
+// `claude` CLI installs to /opt/homebrew/bin or ~/.local/bin,
+// NEITHER on that PATH, so exec.LookPath fails and chat never
+// starts ("`claude` is not on PATH"). Same lesson already applied to
+// locating the `polaris` binary itself (menubar findPolaris()).
+//
+// Returning an ABSOLUTE path also makes the subsequent exec
+// PATH-independent and pins which `claude` runs when several versions
+// are installed (e.g. a stale ~/.local/bin alongside a current
+// homebrew one) - relevant because the chat proxy + the PreToolUse
+// hook contract are version-sensitive.
+package claudebin
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+// candidates is the ordered search list, mirroring a typical login
+// shell's precedence: Apple-silicon homebrew first (the user's
+// interactive `claude`), then the official installer locations, then
+// Intel/usr-local. A package var so tests can substitute it.
+var candidates = func() []string {
+	c := []string{"/opt/homebrew/bin/claude"}
+	if home, err := os.UserHomeDir(); err == nil {
+		c = append(c,
+			filepath.Join(home, ".local", "bin", "claude"),
+			filepath.Join(home, ".claude", "local", "claude"))
+	}
+	return append(c, "/usr/local/bin/claude")
+}
+
+// Path returns the absolute path to `claude`, or "" if none is found
+// (the caller emits a precise error). First existing executable in
+// the candidate list wins; `exec.LookPath` (inherited PATH) is the
+// last resort so a non-standard install still works from a normal
+// shell.
+func Path() string {
+	for _, c := range candidates() {
+		if isExecutable(c) {
+			return c
+		}
+	}
+	if p, err := exec.LookPath("claude"); err == nil {
+		return p
+	}
+	return ""
+}
+
+// NotFoundMsg is the shared, precise error text (lists where we
+// looked) so every call site reports the same actionable message.
+const NotFoundMsg = "`claude` not found (looked in /opt/homebrew/bin, " +
+	"~/.local/bin, ~/.claude/local, /usr/local/bin, and $PATH)"
+
+// PathDirs are the directories that must be on a child `claude`'s
+// PATH for it to run when polaris is spawned with a minimal GUI PATH.
+// Resolving the claude BINARY isn't enough: `claude` is a Node
+// script (`#!/usr/bin/env node`), so its own PATH must also find
+// `node` (and any tool it shells). Includes the resolved claude's
+// own dir (node is normally installed beside it) plus the standard
+// locations.
+func PathDirs() []string {
+	var dirs []string
+	if p := Path(); p != "" {
+		dirs = append(dirs, filepath.Dir(p))
+	}
+	dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin")
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".local", "bin"))
+	}
+	return dirs
+}
+
+// EnsurePATH returns env with PathDirs() PREPENDED to its PATH (the
+// existing PATH is preserved after, so a richer inherited PATH still
+// wins for anything we didn't add). Use for every `claude` exec so a
+// GUI-minimal PATH still resolves node/claude and its tools.
+func EnsurePATH(env []string) []string {
+	pre := strings.Join(PathDirs(), ":")
+	out := make([]string, 0, len(env)+1)
+	found := false
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "PATH=") {
+			out = append(out, "PATH="+pre+":"+strings.TrimPrefix(kv, "PATH="))
+			found = true
+		} else {
+			out = append(out, kv)
+		}
+	}
+	if !found {
+		out = append(out, "PATH="+pre)
+	}
+	return out
+}
+
+func isExecutable(path string) bool {
+	fi, err := os.Stat(path)
+	if err != nil || fi.IsDir() {
+		return false
+	}
+	return fi.Mode()&0o111 != 0
+}
