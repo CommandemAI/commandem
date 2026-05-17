@@ -30,6 +30,12 @@ type Project struct {
 	GH     *GHStatus     `json:"gh,omitempty"`
 	Claude *ClaudeStatus `json:"claude,omitempty"`
 	Agent  *AgentStatus  `json:"agent,omitempty"`
+
+	// VSCodeOpen: this project's working_dir is currently open as a
+	// VS Code window (internal/sources/vscode). One input to
+	// rules.Focus. omitempty keeps the snapshot/JSON unchanged when
+	// false - additive and backward-compatible.
+	VSCodeOpen bool `json:"vscode_open,omitempty"`
 }
 
 type CheckResult struct {

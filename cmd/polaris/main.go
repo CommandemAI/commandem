@@ -65,6 +65,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/sources/gh"
 	"github.com/Scarcrux/polaris/internal/sources/git"
 	polarisSrc "github.com/Scarcrux/polaris/internal/sources/polaris"
+	"github.com/Scarcrux/polaris/internal/sources/vscode"
 	"github.com/Scarcrux/polaris/internal/support"
 	notionsink "github.com/Scarcrux/polaris/internal/sync/notion"
 	"github.com/Scarcrux/polaris/internal/tui"
@@ -222,6 +223,7 @@ type snapshot struct {
 	GitData    map[string]project.GitStatus
 	GHData     map[string]project.GHStatus
 	ClaudeData map[string]project.ClaudeStatus
+	VSCodeData map[string]bool
 }
 
 // fetchSnapshot is the shared pipeline behind cmdStatus and cmdStream.
@@ -279,6 +281,10 @@ func fetchSnapshot(ctx context.Context) (*snapshot, error) {
 		snap.ClaudeData = claude.Fetch(gctx, workingDirs)
 		return nil
 	})
+	g.Go(func() error {
+		snap.VSCodeData = vscode.Fetch(gctx, workingDirs)
+		return nil
+	})
 	if gh.Available() {
 		g.Go(func() error {
 			me := gh.CurrentUser(gctx)
@@ -301,6 +307,9 @@ func fetchSnapshot(ctx context.Context) (*snapshot, error) {
 		if cs, ok := snap.ClaudeData[wd]; ok {
 			cs := cs
 			snap.Projects[i].Claude = &cs
+		}
+		if snap.VSCodeData[wd] {
+			snap.Projects[i].VSCodeOpen = true
 		}
 	}
 	return snap, nil
