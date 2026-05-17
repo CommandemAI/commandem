@@ -33,19 +33,37 @@ func focusWindow() time.Duration {
 	return defaultFocusWindow
 }
 
-// Focus reports whether the project has had recent enough Claude
-// activity to be "what you're working on now". AMBIENT signal only:
+// Focus reports whether a project is "what you're working on now":
+// currently open in VS Code, OR recent enough Claude activity. UNION
+// by design - either signal alone means you're on it. AMBIENT only:
 // it deliberately does NOT influence Bucket / Suggest / Hash, and
 // nothing notifies on it - it only annotates the status row (see
-// ClaudeTag). The small future-skew grace (an hour) tolerates
+// FocusTag). The small Claude future-skew grace (an hour) tolerates
 // clock/mtime skew without letting a garbage far-future timestamp
 // stick "focused" forever.
 func Focus(p project.Project, now time.Time) bool {
+	if p.VSCodeOpen {
+		return true
+	}
 	if p.Claude == nil || p.Claude.LastActivity.IsZero() {
 		return false
 	}
 	d := now.Sub(p.Claude.LastActivity)
 	return d < focusWindow() && d > -time.Hour
+}
+
+// FocusTag is the inline "what you're working on" marker, reason-
+// aware so it works even with zero Claude history (VS Code-open).
+// Plain text, no glyph (a glyph collided with the sidebar's status
+// dot). Empty when the project is not in focus.
+func FocusTag(p project.Project) string {
+	if p.VSCodeOpen {
+		return "  working (vs code)"
+	}
+	if Focus(p, time.Now()) { // here: Claude-recency (VSCodeOpen handled above)
+		return fmt.Sprintf("  working %s ago", CompactSince(time.Since(p.Claude.LastActivity)))
+	}
+	return ""
 }
 
 func GitTag(p project.Project) string {
@@ -103,12 +121,10 @@ func ClaudeTag(p project.Project) string {
 	if !p.Claude.LastActivity.IsZero() {
 		ago = CompactSince(time.Since(p.Claude.LastActivity))
 	}
-	// Recent activity elevates the neutral recency hint into the
-	// explicit "what you're working on" marker. Ambient only - this
-	// changes the row's annotation, never its bucket or notifications.
-	if Focus(p, time.Now()) {
-		return fmt.Sprintf("  working %s ago {claude: %d %s}", ago, p.Claude.SessionCount, noun)
-	}
+	// Neutral session/recency detail. The "what you're working on"
+	// marker is FocusTag's job now (it also covers VS Code-open with
+	// no Claude history) - keeping it out of here avoids a duplicate
+	// "<ago>" and the prior glyph/dot collision.
 	return fmt.Sprintf("  {claude: %d %s, %s ago}", p.Claude.SessionCount, noun, ago)
 }
 
@@ -250,5 +266,7 @@ func Hash(p project.Project) string {
 
 // Tags concatenates every per-source annotation for one status line.
 func Tags(p project.Project) string {
-	return GitTag(p) + GhTag(p) + ClaudeTag(p) + AgentTag(p)
+	// FocusTag leads: "working ..." is the at-a-glance "you're on
+	// this" cue and should precede the source detail tags.
+	return FocusTag(p) + GitTag(p) + GhTag(p) + ClaudeTag(p) + AgentTag(p)
 }

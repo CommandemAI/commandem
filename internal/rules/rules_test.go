@@ -199,6 +199,11 @@ func TestFocus(t *testing.T) {
 		{"hours ago: not focused", cl(6 * time.Hour), false},
 		{"small future skew (10m): tolerated", cl(-10 * time.Minute), true},
 		{"garbage far-future: not focused", cl(-48 * time.Hour), false},
+		{"vscode open: focused regardless of claude",
+			project.Project{VSCodeOpen: true}, true},
+		{"vscode open overrides stale claude",
+			project.Project{VSCodeOpen: true, Claude: &project.ClaudeStatus{
+				LastActivity: now.Add(-99 * time.Hour)}}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -223,24 +228,36 @@ func TestFocus(t *testing.T) {
 	}
 }
 
-// ClaudeTag elevates to a "working <ago>" marker on recent activity
-// and stays the neutral form otherwise; Tags surfaces it inline (so
-// the CLI status row needs no change). No glyph: the word is the
-// marker (a glyph collided with the sidebar's status dot).
-func TestClaudeTagFocus(t *testing.T) {
-	recent := project.Project{Claude: &project.ClaudeStatus{
+// FocusTag is the standalone, reason-aware "working" marker (no
+// glyph - a glyph collided with the sidebar status dot). ClaudeTag
+// is now always the neutral session/recency detail; Tags leads with
+// FocusTag so the CLI row needs no change.
+func TestFocusTagAndNeutralClaude(t *testing.T) {
+	recentClaude := project.Project{Claude: &project.ClaudeStatus{
 		SessionCount: 3, LastActivity: time.Now().Add(-5 * time.Minute)}}
-	if tag := ClaudeTag(recent); !strings.Contains(tag, "working ") ||
-		!strings.Contains(tag, "claude: 3 sessions") {
-		t.Errorf("recent ClaudeTag = %q, want focus marker + session count", tag)
+	if ft := FocusTag(recentClaude); !strings.Contains(ft, "working ") ||
+		strings.Contains(ft, "vs code") || strings.Contains(ft, "●") {
+		t.Errorf("recent-claude FocusTag = %q, want plain 'working <ago> ago'", ft)
+	}
+	vsc := project.Project{VSCodeOpen: true} // no Claude history at all
+	if ft := FocusTag(vsc); ft != "  working (vs code)" {
+		t.Errorf("vscode-open FocusTag = %q, want '  working (vs code)'", ft)
 	}
 	stale := project.Project{Claude: &project.ClaudeStatus{
 		SessionCount: 3, LastActivity: time.Now().Add(-25 * time.Hour)}}
-	if tag := ClaudeTag(stale); strings.Contains(tag, "working") ||
-		!strings.Contains(tag, "{claude: 3 sessions,") {
-		t.Errorf("stale ClaudeTag = %q, want neutral form, no marker", tag)
+	if ft := FocusTag(stale); ft != "" {
+		t.Errorf("stale, not open: FocusTag = %q, want empty", ft)
 	}
-	if got := Tags(recent); !strings.Contains(got, "working ") {
-		t.Errorf("Tags() must carry the inline focus marker, got %q", got)
+
+	// ClaudeTag is ALWAYS neutral now (no marker, regardless of focus).
+	for _, p := range []project.Project{recentClaude, stale} {
+		if tag := ClaudeTag(p); strings.Contains(tag, "working") ||
+			!strings.Contains(tag, "{claude: 3 sessions,") {
+			t.Errorf("ClaudeTag must be neutral, got %q", tag)
+		}
+	}
+	// Tags carries the marker inline (vscode case: zero Claude).
+	if got := Tags(vsc); !strings.Contains(got, "working (vs code)") {
+		t.Errorf("Tags() must carry the focus marker, got %q", got)
 	}
 }
