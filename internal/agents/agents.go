@@ -137,9 +137,20 @@ func (s *Store) Set(st *State) error {
 func (s *Store) save() error {
 	s.saveMu.Lock()
 	defer s.saveMu.Unlock()
+	// Snapshot a DEEP copy under the read lock: json.Marshal must not
+	// traverse the live map / shared *State pointers, which a
+	// concurrent Set() (or a caller mutating a *State handed out by
+	// Get/All) writes. State has only value fields, so *v is a full
+	// copy. (Confirmed race before this: TestStoreConcurrentSaves
+	// under -race.)
 	s.mu.RLock()
-	f := storeFile{SchemaVersion: storeSchemaVersion, Agents: s.data}
+	agents := make(map[string]*State, len(s.data))
+	for k, v := range s.data {
+		cp := *v
+		agents[k] = &cp
+	}
 	s.mu.RUnlock()
+	f := storeFile{SchemaVersion: storeSchemaVersion, Agents: agents}
 	if s.path == "" {
 		return errors.New("no agents store path")
 	}
