@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // chatArgs must carry the SAME safety floor as claudeArgs — chat can
@@ -360,5 +361,53 @@ func TestMapClaudeEvent(t *testing.T) {
 				tc.check(t, evs)
 			}
 		})
+	}
+}
+
+// capText must never split a multibyte rune at the cap. The old
+// trim-and-re-encode loop was O(n^2); the rewrite walks rune
+// boundaries once and cuts at the last boundary within budget.
+func TestCapTextRuneSafe(t *testing.T) {
+	// Under cap (incl. multibyte): returned verbatim, not flagged.
+	for _, s := range []string{"", "plain ascii", strings.Repeat("€", 100)} {
+		if got, capped := capText(s); capped || got != s {
+			t.Errorf("under-cap (%d bytes): got capped=%v len=%d, want unchanged", len(s), capped, len(got))
+		}
+	}
+
+	// 3-byte rune ('€') straddling the cap: 8000 is not a multiple of
+	// 3, so the rune spanning byte 7998..8000 is dropped whole. Largest
+	// rune-aligned offset <= 8000 is 7998.
+	straddle := strings.Repeat("€", 3000) // 9000 bytes > 8000
+	got, capped := capText(straddle)
+	if !capped {
+		t.Fatal("9000-byte input must be capped")
+	}
+	if len(got) != 7998 {
+		t.Errorf("3-byte straddle: len = %d, want 7998 (rune-aligned, no split)", len(got))
+	}
+	if !utf8.ValidString(got) {
+		t.Error("capped 3-byte string is not valid UTF-8 (rune was split)")
+	}
+	if !strings.HasPrefix(straddle, got) {
+		t.Error("capped result must be a prefix of the input")
+	}
+
+	// 4-byte rune with a boundary landing EXACTLY on the cap (8000 =
+	// 4*2000): that rune ends at the cap and is kept; len == cap.
+	exact := strings.Repeat("𐍈", 3000) // 12000 bytes
+	g2, c2 := capText(exact)
+	if !c2 || len(g2) != toolResultCap {
+		t.Errorf("4-byte exact-boundary: len = %d capped=%v, want %d/true", len(g2), c2, toolResultCap)
+	}
+	if !utf8.ValidString(g2) {
+		t.Error("exact-boundary cap split a rune")
+	}
+
+	// ASCII one byte over the cap: trimmed to exactly the cap.
+	over := strings.Repeat("x", toolResultCap+1)
+	g3, c3 := capText(over)
+	if !c3 || len(g3) != toolResultCap {
+		t.Errorf("ascii+1: len = %d capped=%v, want %d/true", len(g3), c3, toolResultCap)
 	}
 }

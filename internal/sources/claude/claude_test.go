@@ -292,3 +292,64 @@ func TestOneLineTruncates(t *testing.T) {
 		t.Errorf("expected 200 chars + ellipsis, got %d runes", len([]rune(got)))
 	}
 }
+
+// TestAggregateRangesFrom pins the phase-3 multi-range membership in
+// one pass: index alignment, BOTH-ends-inclusive bounds, overlapping
+// ranges double-counting independently, an open-ended (zero Until)
+// range, a disjoint range matching nothing, and a zero-width point
+// range. Only assistant output tokens count; user / no-timestamp /
+// non-jsonl lines are ignored.
+func TestAggregateRangesFrom(t *testing.T) {
+	dir := t.TempDir()
+	s1 := `{"type":"assistant","message":{"role":"assistant","usage":{"output_tokens":10}},"timestamp":"2026-05-16T10:00:00Z"}
+{"type":"assistant","message":{"role":"assistant","usage":{"output_tokens":20}},"timestamp":"2026-05-16T11:00:00Z"}
+{"type":"user","message":{"role":"user","content":"q"},"timestamp":"2026-05-16T12:00:00Z"}`
+	s2 := `{"type":"assistant","message":{"role":"assistant","usage":{"output_tokens":30}},"timestamp":"2026-05-16T12:00:00Z"}
+not json
+{"type":"assistant","message":{"role":"assistant","usage":{"output_tokens":40}},"timestamp":"2026-05-16T13:00:00Z"}
+{"type":"assistant","message":{"role":"assistant","usage":{"output_tokens":999}}}`
+	for n, b := range map[string]string{"s1": s1, "s2": s2} {
+		if err := os.WriteFile(filepath.Join(dir, n+".jsonl"), []byte(b), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "n.txt"), []byte("skip"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	ranges := []TimeRange{
+		{mustTime(t, "2026-05-16T10:00:00Z"), mustTime(t, "2026-05-16T11:00:00Z")}, // 10 + 20 = 30 (both ends inclusive)
+		{mustTime(t, "2026-05-16T11:00:00Z"), mustTime(t, "2026-05-16T12:00:00Z")}, // 20 + 30 = 50 (overlaps prev at 11:00)
+		{mustTime(t, "2026-05-16T13:00:00Z"), time.Time{}},                         // open-ended -> 40
+		{mustTime(t, "2026-05-16T09:00:00Z"), mustTime(t, "2026-05-16T09:30:00Z")}, // disjoint -> 0
+		{mustTime(t, "2026-05-16T12:00:00Z"), mustTime(t, "2026-05-16T12:00:00Z")}, // zero-width point -> 30
+	}
+	got, err := aggregateRangesFrom(dir, ranges)
+	if err != nil {
+		t.Fatalf("aggregateRangesFrom: %v", err)
+	}
+	want := []int64{30, 50, 40, 0, 30}
+	if len(got) != len(want) {
+		t.Fatalf("len = %d, want %d (%v)", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("range %d = %d, want %d (all %v)", i, got[i], want[i], got)
+		}
+	}
+
+	// Empty ranges -> empty result, no scan.
+	if r, err := aggregateRangesFrom(dir, nil); err != nil || len(r) != 0 {
+		t.Errorf("empty ranges: got %v err %v", r, err)
+	}
+	// Missing dir is "no usage", not an error (index-aligned zeros).
+	z, err := aggregateRangesFrom(filepath.Join(dir, "nope"), ranges)
+	if err != nil || len(z) != len(ranges) {
+		t.Fatalf("missing dir: got %v err %v", z, err)
+	}
+	for i, v := range z {
+		if v != 0 {
+			t.Errorf("missing dir range %d = %d, want 0", i, v)
+		}
+	}
+}
