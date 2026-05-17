@@ -12,14 +12,14 @@ import (
 )
 
 // Concurrency policy for agent/chat runs. Two tunable caps, safe
-// defaults — NOT a rigid lock (claude already isolates each run's
+// defaults - NOT a rigid lock (claude already isolates each run's
 // session by its own id; the only genuine same-dir risks are two
 // chats both --resume-ing the same latest session, and overlapping
 // git edits in a deliberate fan-out, which the orchestrator owns):
 //
 //   - Per project (same working dir): default 1. This protects the
-//     common footgun — clicking around the menubar and accidentally
-//     double-spawning a session on one project — and keeps two chats
+//     common footgun - clicking around the menubar and accidentally
+//     double-spawning a session on one project - and keeps two chats
 //     off the same resumed session. A deliberate parallel workflow
 //     (e.g. a project fanning out N concurrent sonnet workers) raises
 //     POLARIS_MAX_AGENTS_PER_PROJECT (0 = unlimited).
@@ -76,17 +76,17 @@ func (e *ErrBusy) Error() string {
 	ago := time.Since(e.Since).Round(time.Second)
 	if e.Global {
 		return fmt.Sprintf(
-			"global agent limit (%d) reached; oldest is %q (pid %d, %s ago) — stop one or raise POLARIS_MAX_AGENTS",
+			"global agent limit (%d) reached; oldest is %q (pid %d, %s ago) - stop one or raise POLARIS_MAX_AGENTS",
 			e.Limit, e.Project, e.PID, ago)
 	}
 	return fmt.Sprintf(
-		"an agent (%s) is already running for %q (pid %d, %s ago) — wait for it or stop it",
+		"an agent (%s) is already running for %q (pid %d, %s ago) - wait for it or stop it",
 		e.Task, e.Project, e.PID, ago)
 }
 
 type holder struct {
 	PID       int       `json:"pid"`
-	Key       string    `json:"key"` // working dir — the dedup identity
+	Key       string    `json:"key"` // working dir - the dedup identity
 	Project   string    `json:"project"`
 	Task      string    `json:"task"`
 	StartedAt time.Time `json:"started_at"`
@@ -125,7 +125,7 @@ func AcquireAt(path, key, label, task string) (func(), error) {
 	var busy *ErrBusy
 	// The whole read-modify-write runs under an exclusive cross-
 	// process file lock, so two processes (or goroutines) acquiring/
-	// releasing concurrently can't lose or resurrect a holder — the
+	// releasing concurrently can't lose or resurrect a holder - the
 	// previous "re-read composes correctly" claim was false without
 	// this serialization.
 	lerr := withFileLock(path, func() {
@@ -202,7 +202,7 @@ func busiest(hs []holder, global bool, limit int) *ErrBusy {
 
 // withFileLock runs fn while holding an exclusive advisory lock on a
 // sibling <path>.lck, making the lock-file read-modify-write atomic
-// across processes (and goroutines — each call opens its own fd, so
+// across processes (and goroutines - each call opens its own fd, so
 // flock serializes them too). Best-effort: if the lock fd can't be
 // opened we still run fn (degrades to the prior unsynchronized
 // behavior rather than wedging agents).
