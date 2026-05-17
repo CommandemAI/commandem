@@ -261,3 +261,38 @@ func TestFocusTagAndNeutralClaude(t *testing.T) {
 		t.Errorf("Tags() must carry the focus marker, got %q", got)
 	}
 }
+
+// Bucket promotes a FOCUSED project (open in VS Code / recent Claude
+// or chat) from quiet to active, but never demotes an actionable
+// (attention) project - actionable wins.
+func TestBucketFocusPromotion(t *testing.T) {
+	recent := &project.ClaudeStatus{LastActivity: time.Now().Add(-3 * time.Minute)}
+
+	tests := []struct {
+		name string
+		p    project.Project
+		want string
+	}{
+		{"periodic-passing + vscode open -> active",
+			project.Project{IsPeriodic: true, CheckOK: boolp(true), VSCodeOpen: true}, "active"},
+		{"periodic-passing + recent chat/claude -> active",
+			project.Project{IsPeriodic: true, CheckOK: boolp(true), Claude: recent}, "active"},
+		{"long-run idle + vscode open -> active",
+			project.Project{VSCodeOpen: true}, "active"},
+		{"periodic-passing, not focused -> still quiet",
+			project.Project{IsPeriodic: true, CheckOK: boolp(true)}, "quiet"},
+		{"failing check + vscode open -> STILL attention (actionable wins)",
+			project.Project{IsPeriodic: true, CheckOK: boolp(false), VSCodeOpen: true}, "attention"},
+		{"finished long-run + recent claude -> STILL attention",
+			project.Project{LastCompletion: "run.log", Claude: recent}, "attention"},
+		{"running long-run (focused or not) -> active",
+			project.Project{RunningPID: intp(9), VSCodeOpen: true}, "active"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Bucket(tc.p); got != tc.want {
+				t.Errorf("Bucket() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
