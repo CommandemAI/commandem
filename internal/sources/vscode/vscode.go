@@ -25,9 +25,27 @@ import (
 	"encoding/json"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
+
+// vscodeRunning reports whether VS Code is actually running. CRUCIAL:
+// storage.json is last-SESSION layout that VS Code persists on quit
+// (for "reopen windows"), so WITHOUT this gate a closed VS Code keeps
+// reporting its last windows as "open" forever - the project shows
+// "working (vs code)" / Active with no editor running.
+//
+// A package var so tests can substitute it. Default is best-effort
+// and FAIL-CLOSED: pgrep exit 0 (>=1 match) == running; anything else
+// (no match, pgrep missing, ctx cancelled) == NOT running, so a
+// stale window list is never reported.
+var vscodeRunning = func(ctx context.Context) bool {
+	// argv0 of the main process is the bundle's MacOS exe path; this
+	// substring is distinctive enough to avoid false positives.
+	return exec.CommandContext(ctx, "pgrep", "-f",
+		"Visual Studio Code.app/Contents/MacOS").Run() == nil
+}
 
 // storagePath is the stable-VS-Code window-state file. "" if the home
 // dir can't be resolved.
@@ -58,6 +76,10 @@ type storageFile struct {
 // asked about (mirroring git/claude.Fetch); absent == not open.
 func Fetch(ctx context.Context, workingDirs []string) map[string]bool {
 	out := make(map[string]bool, len(workingDirs))
+	// storage.json is stale (last session) unless VS Code is up.
+	if !vscodeRunning(ctx) {
+		return out
+	}
 	open := openFolders()
 	if len(open) == 0 {
 		return out
