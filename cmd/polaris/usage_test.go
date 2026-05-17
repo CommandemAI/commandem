@@ -1,8 +1,7 @@
 package main
 
 import (
-	"bufio"
-	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -29,27 +28,29 @@ func TestSplitJSONL(t *testing.T) {
 	}
 }
 
-func TestAppendQuotaSampleRoundTrip(t *testing.T) {
+func TestQuotaSamplesPersistDedupBound(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	appendQuotaSample(quotaSample{ResetsAt: "2026-05-16T19:00:00Z", FlipTS: "2026-05-16T17:30:00Z", OutTokens: 1200})
-	appendQuotaSample(quotaSample{ResetsAt: "2026-05-17T00:00:00Z", FlipTS: "2026-05-16T22:00:00Z", OutTokens: 800})
 
-	f, err := os.Open(quotaSamplesPath())
-	if err != nil {
-		t.Fatalf("cache not created: %v", err)
+	// Round-trip + dedup by window key.
+	m := map[string]quotaSample{
+		"2026-05-16T19:00:00Z": {ResetsAt: "2026-05-16T19:00:00Z", FlipTS: "a", OutTokens: 1200},
+		"2026-05-17T00:00:00Z": {ResetsAt: "2026-05-17T00:00:00Z", FlipTS: "b", OutTokens: 800},
 	}
-	defer f.Close()
-	var got []quotaSample
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		var q quotaSample
-		if err := json.Unmarshal(sc.Bytes(), &q); err != nil {
-			t.Fatalf("line not valid JSON: %v", err)
-		}
-		got = append(got, q)
-	}
-	if len(got) != 2 || got[0].OutTokens != 1200 || got[1].ResetsAt != "2026-05-17T00:00:00Z" {
+	saveQuotaSamples(m)
+	got := loadQuotaSamples()
+	if len(got) != 2 || got["2026-05-16T19:00:00Z"].OutTokens != 1200 {
 		t.Fatalf("round-trip mismatch: %+v", got)
+	}
+
+	// Bounding: write more than the cap, keep the newest by ResetsAt.
+	big := map[string]quotaSample{}
+	for i := 0; i < maxQuotaSamples+20; i++ {
+		k := fmt.Sprintf("2026-01-%02dT00:00:00Z", (i%28)+1) + fmt.Sprintf("#%d", i)
+		big[k] = quotaSample{ResetsAt: k, OutTokens: int64(i)}
+	}
+	saveQuotaSamples(big)
+	if n := len(loadQuotaSamples()); n != maxQuotaSamples {
+		t.Errorf("bounded cache = %d entries, want %d", n, maxQuotaSamples)
 	}
 }
 

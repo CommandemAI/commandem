@@ -58,64 +58,105 @@ func quotaSamplesPath() string {
 	return filepath.Join(stateDir(), "quota_samples.jsonl")
 }
 
-// estimateQuota samples any not-yet-measured overage-flip windows
-// (bounded to the most recent few; cached append-only) and returns
-// the empirical estimate. The sample for a window is polaris-observed
-// output tokens in [Start, FlipTS] across all registered projects —
-// a conservative lower bound on the true ceiling.
+// maxQuotaSamples bounds the cache file (it was append-only and grew
+// forever). Plenty for a stable empirical estimate; newest windows
+// win on overflow.
+const maxQuotaSamples = 50
+
+// estimateQuota measures any not-yet-cached overage-flip windows
+// (bounded to the most recent few) and returns the empirical
+// estimate. Each window's sample is polaris-observed output tokens in
+// [Start, FlipTS] across all registered projects — a conservative
+// lower bound on the true ceiling. The cache is keyed by window, so a
+// window is measured exactly ONCE; an uncached batch is computed in a
+// single transcript pass per project (claude.AggregateRanges), not
+// one full re-parse per window.
 func estimateQuota(configs []registry.ProjectConfig) agents.QuotaEstimate {
 	flips := agents.RateLimitFlips()
-	if len(flips) > 8 { // bound the on-demand work; newest-first
-		flips = flips[:8]
+	if len(flips) > maxQuotaSamples {
+		flips = flips[:maxQuotaSamples]
 	}
-	seen := map[string]int64{}
-	if raw, err := os.ReadFile(quotaSamplesPath()); err == nil {
-		for _, ln := range splitJSONL(raw) {
-			var s quotaSample
-			if json.Unmarshal(ln, &s) == nil && s.ResetsAt != "" {
-				seen[s.ResetsAt] = s.OutTokens
-			}
-		}
-	}
+	cached := loadQuotaSamples() // resets_at -> sample
+
+	var ranges []claude.TimeRange
+	var pending []agents.QuotaWindow
 	for _, w := range flips {
-		key := w.ResetsAt.UTC().Format(time.RFC3339)
-		if _, ok := seen[key]; ok {
+		if _, ok := cached[w.ResetsAt.UTC().Format(time.RFC3339)]; ok {
 			continue
 		}
-		var out int64
+		ranges = append(ranges, claude.TimeRange{Since: w.Start, Until: w.FlipTS})
+		pending = append(pending, w)
+	}
+	if len(ranges) > 0 {
+		sum := make([]int64, len(ranges))
 		for _, c := range configs {
-			_, win, err := claude.AggregateWindowRange(c.WorkingDir, w.Start, w.FlipTS)
-			if err == nil {
-				out += win.OutputTokens
+			if outs, err := claude.AggregateRanges(c.WorkingDir, ranges); err == nil {
+				for i, v := range outs {
+					sum[i] += v
+				}
 			}
 		}
-		seen[key] = out
-		appendQuotaSample(quotaSample{
-			ResetsAt: key, FlipTS: w.FlipTS.UTC().Format(time.RFC3339), OutTokens: out,
-		})
+		for i, w := range pending {
+			cached[w.ResetsAt.UTC().Format(time.RFC3339)] = quotaSample{
+				ResetsAt:  w.ResetsAt.UTC().Format(time.RFC3339),
+				FlipTS:    w.FlipTS.UTC().Format(time.RFC3339),
+				OutTokens: sum[i],
+			}
+		}
+		saveQuotaSamples(cached)
 	}
-	outs := make([]int64, 0, len(seen))
-	for _, v := range seen {
-		outs = append(outs, v)
+
+	outs := make([]int64, 0, len(cached))
+	for _, s := range cached {
+		outs = append(outs, s.OutTokens)
 	}
 	return agents.EstimateFromSamples(outs)
 }
 
-func appendQuotaSample(s quotaSample) {
-	line, err := json.Marshal(s)
+func loadQuotaSamples() map[string]quotaSample {
+	m := map[string]quotaSample{}
+	raw, err := os.ReadFile(quotaSamplesPath())
 	if err != nil {
-		return
+		return m
+	}
+	for _, ln := range splitJSONL(raw) {
+		var s quotaSample
+		if json.Unmarshal(ln, &s) == nil && s.ResetsAt != "" {
+			m[s.ResetsAt] = s // dedup by window; last line wins
+		}
+	}
+	return m
+}
+
+// saveQuotaSamples rewrites the cache atomically, deduped (map) and
+// bounded to the maxQuotaSamples newest windows by ResetsAt. Replaces
+// the old unbounded append-only writer.
+func saveQuotaSamples(m map[string]quotaSample) {
+	all := make([]quotaSample, 0, len(m))
+	for _, s := range m {
+		all = append(all, s)
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].ResetsAt > all[j].ResetsAt })
+	if len(all) > maxQuotaSamples {
+		all = all[:maxQuotaSamples]
 	}
 	if err := os.MkdirAll(stateDir(), 0o755); err != nil {
 		return
 	}
-	f, err := os.OpenFile(quotaSamplesPath(),
-		os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
+	var buf []byte
+	for _, s := range all {
+		line, err := json.Marshal(s)
+		if err != nil {
+			continue
+		}
+		buf = append(buf, line...)
+		buf = append(buf, '\n')
+	}
+	tmp := quotaSamplesPath() + ".tmp"
+	if os.WriteFile(tmp, buf, 0o644) != nil {
 		return
 	}
-	defer f.Close()
-	_, _ = f.Write(append(line, '\n'))
+	_ = os.Rename(tmp, quotaSamplesPath())
 }
 
 func splitJSONL(b []byte) [][]byte {

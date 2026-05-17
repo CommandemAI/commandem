@@ -493,6 +493,79 @@ func AggregateWindowFrom(dir string, since, until time.Time) (all, window Stats,
 	return all, window, nil
 }
 
+// TimeRange is a half-open-ish window [Since, Until]; a zero Until
+// means open-ended (up to now).
+type TimeRange struct{ Since, Until time.Time }
+
+// AggregateRanges sums assistant output tokens per range in ONE pass
+// per transcript (vs. the old one-full-parse-per-range, which was
+// windows*projects re-parses). Result is index-aligned to ranges.
+// Only output tokens are needed by the phase-3 estimator, so this
+// stays deliberately minimal.
+func AggregateRanges(workingDir string, ranges []TimeRange) ([]int64, error) {
+	out := make([]int64, len(ranges))
+	if len(ranges) == 0 {
+		return out, nil
+	}
+	dir, ok := sessionDir(workingDir)
+	if !ok {
+		return out, nil
+	}
+	return aggregateRangesFrom(dir, ranges)
+}
+
+func aggregateRangesFrom(dir string, ranges []TimeRange) ([]int64, error) {
+	out := make([]int64, len(ranges))
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return out, nil
+		}
+		return out, err
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
+			continue
+		}
+		f, ferr := os.Open(filepath.Join(dir, e.Name()))
+		if ferr != nil {
+			continue
+		}
+		sc := bufio.NewScanner(f)
+		sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+		for sc.Scan() {
+			var tl transcriptLine
+			if json.Unmarshal(sc.Bytes(), &tl) != nil || tl.Type != "assistant" ||
+				tl.Timestamp == "" {
+				continue
+			}
+			t, perr := time.Parse(time.RFC3339Nano, tl.Timestamp)
+			if perr != nil {
+				continue
+			}
+			var m struct {
+				Usage struct {
+					Output int64 `json:"output_tokens"`
+				} `json:"usage"`
+			}
+			if json.Unmarshal(tl.Message, &m) != nil {
+				continue
+			}
+			for i, r := range ranges {
+				if !t.Before(r.Since) && (r.Until.IsZero() || !t.After(r.Until)) {
+					out[i] += m.Usage.Output
+				}
+			}
+		}
+		serr := sc.Err()
+		f.Close()
+		if serr != nil {
+			return out, fmt.Errorf("scan %s: %w", e.Name(), serr)
+		}
+	}
+	return out, nil
+}
+
 // flatten reduces a message's content (string, or array of typed
 // blocks) to a single readable line. Tool-use / tool-result / image
 // blocks collapse to a bracketed tag so the view stays scannable.
