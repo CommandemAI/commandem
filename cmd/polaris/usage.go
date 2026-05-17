@@ -24,7 +24,7 @@ type usageRow struct {
 
 // windowReport is consumption within the current rate-limit rolling
 // window, derived from claude's own resets_at. Hard accounting of
-// polaris-observed runs — NOT a quota percentage (no headroom API).
+// polaris-observed runs - NOT a quota percentage (no headroom API).
 type windowReport struct {
 	Type     string       `json:"type"`
 	Status   string       `json:"status"`
@@ -34,7 +34,7 @@ type windowReport struct {
 	Consumed claude.Stats `json:"consumed"`
 	// Empirical estimate (phase 3). Nil until ≥1 overage-flip has
 	// ever been observed. PctUsed is an UPPER bound (vs the median
-	// observed limit-hit) — polaris-observed proxy, not ground truth.
+	// observed limit-hit) - polaris-observed proxy, not ground truth.
 	Estimate *agents.QuotaEstimate `json:"estimate,omitempty"`
 	PctUsed  int                   `json:"pct_used,omitempty"`
 }
@@ -66,7 +66,7 @@ const maxQuotaSamples = 50
 // estimateQuota measures any not-yet-cached overage-flip windows
 // (bounded to the most recent few) and returns the empirical
 // estimate. Each window's sample is polaris-observed output tokens in
-// [Start, FlipTS] across all registered projects — a conservative
+// [Start, FlipTS] across all registered projects - a conservative
 // lower bound on the true ceiling. The cache is keyed by window, so a
 // window is measured exactly ONCE; an uncached batch is computed in a
 // single transcript pass per project (claude.AggregateRanges), not
@@ -176,7 +176,7 @@ func splitJSONL(b []byte) [][]byte {
 	return out
 }
 
-// cmdUsage aggregates Claude usage across EVERY registered project —
+// cmdUsage aggregates Claude usage across EVERY registered project -
 // the closest obtainable thing to "total current usage." (Anthropic
 // exposes no subscription-quota/headroom API; this is consumption, not
 // remaining allowance.) Read-only; reuses claude.Aggregate.
@@ -239,7 +239,7 @@ func cmdUsage(args []string) int {
 		}
 		rep.Projects = append(rep.Projects, usageRow{Name: c.Name, Stats: st})
 	}
-	// Empirical headroom estimate (phase 3) — only when there's a
+	// Empirical headroom estimate (phase 3) - only when there's a
 	// current window AND at least one overage-flip was ever observed.
 	if rep.Window != nil {
 		if est := estimateQuota(configs); est.Samples > 0 {
@@ -257,7 +257,7 @@ func cmdUsage(args []string) int {
 		}
 	}
 
-	// Busiest first (by output tokens — the work the agent produced).
+	// Busiest first (by output tokens - the work the agent produced).
 	sort.Slice(rep.Projects, func(i, j int) bool {
 		return rep.Projects[i].OutputTokens > rep.Projects[j].OutputTokens
 	})
@@ -278,7 +278,7 @@ func cmdUsage(args []string) int {
 		c := w.Consumed
 		hdr := fmt.Sprintf("Current %s window", w.Type)
 		if w.Stale {
-			hdr = fmt.Sprintf("Last %s window (rolled — run a chat to refresh)", w.Type)
+			hdr = fmt.Sprintf("Last %s window (rolled - run a chat to refresh)", w.Type)
 		}
 		fmt.Printf("  %s\n", hdr)
 		if reset, perr := time.Parse(time.RFC3339, w.ResetsAt); perr == nil {
@@ -303,7 +303,7 @@ func cmdUsage(args []string) int {
 		} else {
 			fmt.Println("    est. headroom       unknown (no observed limit-hit yet)")
 		}
-		fmt.Println("    (polaris-observed proxy; claude.ai / other CLI not counted — that page is ground truth)")
+		fmt.Println("    (polaris-observed proxy; claude.ai / other CLI not counted - that page is ground truth)")
 		fmt.Println()
 	}
 	for _, p := range rep.Projects {

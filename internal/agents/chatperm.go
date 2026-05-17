@@ -16,7 +16,7 @@ package agents
 // Safety invariants:
 //   - The hard floor stays --disallowedTools (RiskyToolDenylist),
 //     unchanged. claude evaluates that BEFORE the hook, so a denied
-//     tool never reaches this gate — an Allow here can only un-gate a
+//     tool never reaches this gate - an Allow here can only un-gate a
 //     tool claude already permits, never un-deny a denied one.
 //   - Fail-closed everywhere: timeout, ctx cancel, proxy gone,
 //     malformed input, socket error -> deny.
@@ -40,7 +40,7 @@ import (
 // interactiveApprovalMatcher is the claude hook `matcher` (a regex
 // over tool name): the consequential, state-changing tools only.
 // Read-only tools (Read/Glob/Grep/WebSearch/WebFetch/...) are
-// deliberately NOT gated — prompting on every file read would make the
+// deliberately NOT gated - prompting on every file read would make the
 // feature unusable. This mirrors what "ask me before tools" means in
 // practice.
 const interactiveApprovalMatcher = "Bash|Edit|Write|NotebookEdit|MultiEdit"
@@ -139,7 +139,7 @@ func (g *permGate) serve(ctx context.Context) {
 	for {
 		conn, err := g.ln.Accept()
 		if err != nil {
-			return // listener closed (gate.close) — normal shutdown
+			return // listener closed (gate.close) - normal shutdown
 		}
 		go g.handle(ctx, conn)
 	}
@@ -201,7 +201,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		g.emit(ChatEvent{
 			Event: "message", Role: "system",
 			Ts:   time.Now().UTC().Format(time.RFC3339),
-			Text: fmt.Sprintf("permission prompt for %s timed out — denied", p.ToolName),
+			Text: fmt.Sprintf("permission prompt for %s timed out - denied", p.ToolName),
 		})
 		writeDecision(conn, permDecision{Decision: "deny",
 			Reason: "polaris: approval timed out"})

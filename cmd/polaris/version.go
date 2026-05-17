@@ -19,7 +19,7 @@ import (
 )
 
 // version is injected at build time via -ldflags "-X main.version=...".
-// Empty for a plain `go build`/`go install` (no Makefile) — in that
+// Empty for a plain `go build`/`go install` (no Makefile) - in that
 // case resolveVersion() falls back to the Go module/VCS build info, so
 // the reported version is ALWAYS honest without a hand-maintained
 // constant that goes stale every release (the bug this replaces).
@@ -71,7 +71,7 @@ func resolveVersion() string {
 }
 
 // cmdVersion prints the resolved version (+ build env). With --check
-// it queries GitHub tags and reports whether a newer release exists —
+// it queries GitHub tags and reports whether a newer release exists -
 // it NEVER applies anything (notify, don't auto-update).
 func cmdVersion(args []string) int {
 	fs := flag.NewFlagSet("version", flag.ContinueOnError)
@@ -103,7 +103,7 @@ func cmdVersion(args []string) int {
 	return 0
 }
 
-// cmdUpdate self-updates via `go install ...@latest` — explicit, never
+// cmdUpdate self-updates via `go install ...@latest` - explicit, never
 // automatic. It tracks released tags; for a divergent local checkout,
 // iterate with `go install ./cmd/polaris` from the repo instead (this
 // installs the released module version, by design). Prints the
@@ -120,7 +120,7 @@ func cmdUpdate(args []string) int {
 		return 2
 	}
 	if _, err := exec.LookPath("go"); err != nil {
-		fmt.Fprintln(os.Stderr, "polaris: `go` toolchain not on PATH — cannot self-update.")
+		fmt.Fprintln(os.Stderr, "polaris: `go` toolchain not on PATH - cannot self-update.")
 		return 1
 	}
 	before := resolveVersion()
@@ -172,7 +172,7 @@ func isNewer(latest, cur string) bool {
 		return false
 	}
 	if cp == nil {
-		return true // unknown/dev current — any real tag is newer
+		return true // unknown/dev current - any real tag is newer
 	}
 	for i := 0; i < 3; i++ {
 		if lp[i] != cp[i] {

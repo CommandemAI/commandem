@@ -2,15 +2,15 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-// PolarisWindowView is the full window shell (roadmap 16b) — the
+// PolarisWindowView is the full window shell (roadmap 16b) - the
 // richer sibling of the menubar, not a replacement. GitHub-Desktop
 // layout: a project sidebar (live from the same PolarisModel the
 // stream feeds) and a per-project detail with three tabs: Chat (live
 // `polaris chat`), History (read-only `polaris sessions`), Actions
-// (the existing dispatch verbs). Still a pure renderer — every bit of
+// (the existing dispatch verbs). Still a pure renderer - every bit of
 // logic is a `polaris` subprocess away in the Go core.
 // HiddenProjects is the window-local "hidden from the list" set,
-// persisted in UserDefaults (a view preference, not project state —
+// persisted in UserDefaults (a view preference, not project state -
 // non-destructive, unlike `polaris remove`). Shared by the sidebar
 // filter and the Actions "Manage" toggle via @AppStorage reactivity.
 enum HiddenProjects {
@@ -99,7 +99,7 @@ struct PolarisWindowView: View {
     }
 
     // statusColor mirrors the attention/active/quiet bucketing so the
-    // sidebar is scannable at a glance — orange = needs you, blue =
+    // sidebar is scannable at a glance - orange = needs you, blue =
     // working, dim = quiet.
     private func statusColor(_ p: PolarisProject) -> Color {
         if model.attentionProjects.contains(where: { $0.name == p.name }) { return .orange }
@@ -231,7 +231,7 @@ struct PolarisWindowView: View {
                 ProjectDetailView(project: p, model: model,
                                   chat: chatRegistry.chat(for: p.name))
                     // Rebuild the per-project panes (mode/pick reset
-                    // per project) — but the chat is owned by the
+                    // per project) - but the chat is owned by the
                     // registry, so it is NOT torn down here.
                     .id(p.name)
             } else {
@@ -309,7 +309,7 @@ struct PolarisWindowView: View {
             active: model.activeProjects.contains { $0.name == p.name })
     }
 
-    // rowMenu is the per-project right-click menu — the same verbs the
+    // rowMenu is the per-project right-click menu - the same verbs the
     // detail tabs expose, one click away. Pure dispatch + local view
     // state, no logic in Swift.
     @ViewBuilder
@@ -350,7 +350,7 @@ struct PolarisWindowView: View {
     }
 }
 
-// ProjectRow is one sidebar row — extracted so it has a single
+// ProjectRow is one sidebar row - extracted so it has a single
 // definition and the snapshot harness can render the sidebar
 // accurately (the live NavigationSplitView sidebar renders white in
 // off-screen capture). Pure: caller supplies the computed dot color
@@ -394,7 +394,7 @@ struct ProjectDetailView: View {
 
     // Chat is OWNED BY ChatRegistry (above this view) and injected,
     // so the live session + transcript + any in-flight turn survive
-    // not just tab switches but PROJECT switches — this view is
+    // not just tab switches but PROJECT switches - this view is
     // recreated per project via .id, which previously destroyed the
     // chat and lost anything not yet flushed to the transcript.
     @ObservedObject var chat: PolarisChat
@@ -512,7 +512,7 @@ struct ProjectDetailView: View {
             }
             // Gate the chat-start task until these are seeded, so the
             // reattach key is computed from real values (not transient
-            // "") — otherwise a project round-trip would compute a
+            // "") - otherwise a project round-trip would compute a
             // mismatched key and wrongly RESTART the live chat,
             // reintroducing the message loss this fix removes.
             seeded = true
@@ -520,7 +520,7 @@ struct ProjectDetailView: View {
         .onChange(of: tab) { lastTabRaw = $0.rawValue }
         // NOTE: deliberately NO chat.stop() here. The chat is owned by
         // ChatRegistry and must keep running when this view is torn
-        // down on a project switch — that teardown losing in-flight
+        // down on a project switch - that teardown losing in-flight
         // turns was the bug. It stops only on the explicit Stop button
         // or window close (ChatRegistry.stopAll).
     }
@@ -528,7 +528,7 @@ struct ProjectDetailView: View {
 
 // ChatModePrefs persists the chat permission mode: a per-project
 // choice that survives relaunch, falling back to a user-set global
-// default. View preference, not project state — UserDefaults, like
+// default. View preference, not project state - UserDefaults, like
 // the hidden-projects set.
 enum ChatModePrefs {
     static let all = ["default", "plan", "acceptEdits", "dontAsk", "bypassPermissions"]
@@ -608,14 +608,14 @@ enum ChatEffortPrefs {
 }
 
 // Which conversation the Chat tab drives. Lives in ProjectDetailView
-// (which persists across tab switches) so the selection — and the
-// live session — survive leaving and returning to the Chat tab.
+// (which persists across tab switches) so the selection - and the
+// live session - survive leaving and returning to the Chat tab.
 // .auto = "not chosen yet": resolve to the project's most recently
 // modified session (or fresh if it has none). .fresh / .resume are
 // explicit user choices that override the default.
 enum SessionPick: Equatable { case auto, fresh, resume(String) }
 // (LastSession removed: .auto -> "@latest" resolves the most-recent
-// session server-side by mtime — that already restores "the last
+// session server-side by mtime - that already restores "the last
 // conversation" across app restarts, and keeps chatKey stable so a
 // project round-trip reattaches the live chat.)
 
@@ -636,7 +636,7 @@ struct ChatPaneView: View {
     @State private var draftSaveTask: Task<Void, Never>?
     @State private var pendingImages: [String] = []  // base64 PNG
     @State private var sessions: [PolarisSessions.SessionInfo] = []
-    // Which tool rows are expanded (by message id) — collapsed by
+    // Which tool rows are expanded (by message id) - collapsed by
     // default so big tool output never floods the transcript.
     @State private var expandedTools: Set<UUID> = []
 
@@ -651,7 +651,7 @@ struct ChatPaneView: View {
         case .auto:
             // "@latest": the proxy resolves the project's newest
             // session cheaply (file mtime, no parse) so chat starts
-            // immediately — instead of blocking here on a full
+            // immediately - instead of blocking here on a full
             // session-list scan just to learn the recent id.
             return "@latest"
         }
@@ -671,7 +671,7 @@ struct ChatPaneView: View {
     // chat instead of restarting it: every component is either
     // constant (project), persisted per-project (mode/model/effort),
     // or a stable default (pick=.auto -> "@latest"). No view-local
-    // nonce — that reset on recreation and caused spurious restarts.
+    // nonce - that reset on recreation and caused spurious restarts.
     private var chatKey: String {
         "\(project)|\(effectiveResume ?? "")|\(mode)|\(chatModel)|\(chatEffort)|\(seeded)"
     }
@@ -749,7 +749,7 @@ struct ChatPaneView: View {
                     .padding(.horizontal, 8)
             }
 
-            // Live headroom from claude's own rate_limit_event — hard
+            // Live headroom from claude's own rate_limit_event - hard
             // facts, not an estimate. Muted normally; orange on
             // overage; red if actually rate-limited.
             if let rl = chat.rateLimit {
@@ -787,7 +787,7 @@ struct ChatPaneView: View {
                             if m.historical,
                                idx + 1 < chat.messages.count,
                                !chat.messages[idx + 1].historical {
-                                Label("resumed session — earlier messages above",
+                                Label("resumed session - earlier messages above",
                                       systemImage: "arrow.uturn.backward")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
@@ -815,7 +815,7 @@ struct ChatPaneView: View {
                     // History now arrives as ONE batch (PolarisChat
                     // buffers it until "ready"), so this fires once.
                     // Defer the scroll a tick so the LazyVStack has
-                    // laid out the new rows — otherwise it lands short
+                    // laid out the new rows - otherwise it lands short
                     // and visibly corrects (the "awkward jump").
                     let id = chat.messages.last?.id
                     DispatchQueue.main.async {
@@ -945,7 +945,7 @@ struct ChatPaneView: View {
                        model: chatModel, effort: chatEffort)
         }
         .task(id: project) {
-            // Picker menu only — no longer on the chat-start path, so
+            // Picker menu only - no longer on the chat-start path, so
             // a slow full session scan never delays opening a chat.
             sessions = await PolarisSessions.list(
                 polarisPath: model.polarisPath, project: project)
@@ -1100,7 +1100,7 @@ struct ChatPaneView: View {
                             in: RoundedRectangle(cornerRadius: 10))
                 }
             }
-            // Replayed history reads as context, not the live thread —
+            // Replayed history reads as context, not the live thread -
             // dim it so the boundary is obvious.
             .opacity(historical ? 0.6 : 1)
             if !isUser { Spacer(minLength: 40) }
@@ -1304,7 +1304,7 @@ struct StatsPaneView: View {
                         Divider()
                         statRow("Input tokens", grouped(c.inputTokens))
                         statRow("Output tokens", grouped(c.outputTokens))
-                        Text("Input includes cache create/read — the context actually billed.")
+                        Text("Input includes cache create/read - the context actually billed.")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
 
@@ -1410,7 +1410,7 @@ struct ConfigPaneView: View {
                     ContentUnavailableCompat(
                         title: "Claude config",
                         systemImage: "gearshape",
-                        description: "CLAUDE.md, .claude/settings*, .mcp.json, polaris.toml — read-only.")
+                        description: "CLAUDE.md, .claude/settings*, .mcp.json, polaris.toml - read-only.")
                 }
             }
         }
@@ -1688,7 +1688,7 @@ struct ActionsPaneView: View {
             if hasManifest {
                 Label("In-repo manifest present", systemImage: "checkmark.seal")
                     .foregroundStyle(.green)
-                Text("This project carries its own polaris.toml — polaris can run its checks / longruns / agents, and the manifest travels with the code.")
+                Text("This project carries its own polaris.toml - polaris can run its checks / longruns / agents, and the manifest travels with the code.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Re-register (polaris add)") {
                     model.runCaptured(["add", workingDir], path: model.polarisPath,
@@ -1697,14 +1697,14 @@ struct ActionsPaneView: View {
                     refresh += 1
                 }
             } else {
-                Text("No in-repo polaris.toml — polaris can watch this project (git/gh status) but can't run checks, longruns, or agents on it until it declares itself.")
+                Text("No in-repo polaris.toml - polaris can watch this project (git/gh status) but can't run checks, longruns, or agents on it until it declares itself.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Set up polaris.toml") {
                     PolarisDispatch.setup(polarisPath: model.polarisPath,
                                           workingDir: workingDir)
                     refresh += 1  // file now exists -> flips to the present branch
                 }
-                Text("Writes the template into the repo (doesn't open it) — edit it: pick mode A (periodic) or B (long-running), fill the command, then Re-register.")
+                Text("Writes the template into the repo (doesn't open it) - edit it: pick mode A (periodic) or B (long-running), fill the command, then Re-register.")
                     .font(.caption2).foregroundStyle(.secondary)
             }
             Divider()
@@ -1779,7 +1779,7 @@ struct ActionsPaneView: View {
 // AddProjectView is the "add a project from a code directory" flow,
 // reached from the sidebar's + button. It shells `polaris init <dir>`
 // (scaffold + open the toml to edit) then `polaris add <dir>`
-// (register) — the two-step the SPEC requires, since only the user
+// (register) - the two-step the SPEC requires, since only the user
 // knows mode A vs B and the command. No logic in Swift; it just runs
 // the verbs and lets the stream surface the result.
 struct AddProjectView: View {
@@ -1792,7 +1792,7 @@ struct AddProjectView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Add a project").font(.title2).bold()
-            Text("Pick a code directory. polaris writes a polaris.toml template there (it won't open it) — edit it: choose mode A (periodic) or B (long-running), fill the command, then Register.")
+            Text("Pick a code directory. polaris writes a polaris.toml template there (it won't open it) - edit it: choose mode A (periodic) or B (long-running), fill the command, then Register.")
                 .font(.callout).foregroundStyle(.secondary)
 
             HStack {
@@ -1804,7 +1804,7 @@ struct AddProjectView: View {
             }
 
             if scaffolded {
-                Label("Wrote polaris.toml — open & edit it (mode + command), then Register.",
+                Label("Wrote polaris.toml - open & edit it (mode + command), then Register.",
                       systemImage: "pencil")
                     .font(.callout).foregroundStyle(.secondary)
             }
@@ -1848,7 +1848,7 @@ struct AddProjectView: View {
     }
 }
 
-// CommandPaletteView is the ⌘K quick-switcher — the defining
+// CommandPaletteView is the ⌘K quick-switcher - the defining
 // "command center" interaction. Type to fuzzy-filter projects and
 // verbs; Enter runs the top match, click runs any. macOS-13-friendly
 // (no .onKeyPress): Enter = top result, click = that result, Esc =
@@ -1871,26 +1871,26 @@ struct CommandPaletteView: View {
         for p in model.projects.sorted(by: { $0.name < $1.name }) {
             let n = p.name
             out.append(Item(title: "Go to \(n)") { selection = n })
-            out.append(Item(title: "\(n) — Open in claude") {
+            out.append(Item(title: "\(n) - Open in claude") {
                 PolarisDispatch.open(polarisPath: model.polarisPath, project: n)
                 model.flash("Opening \(n) in claude")
             })
-            out.append(Item(title: "\(n) — Open in VS Code") {
+            out.append(Item(title: "\(n) - Open in VS Code") {
                 PolarisDispatch.openCode(polarisPath: model.polarisPath, project: n)
             })
-            out.append(Item(title: "\(n) — Run") {
+            out.append(Item(title: "\(n) - Run") {
                 PolarisDispatch.runJob(polarisPath: model.polarisPath, project: n)
                 model.flash("Started \(n)")
             })
-            out.append(Item(title: "\(n) — Stop") {
+            out.append(Item(title: "\(n) - Stop") {
                 PolarisDispatch.stopJob(polarisPath: model.polarisPath, project: n)
                 model.flash("Stopping \(n)")
             })
-            out.append(Item(title: "\(n) — Acknowledge") {
+            out.append(Item(title: "\(n) - Acknowledge") {
                 PolarisDispatch.ack(polarisPath: model.polarisPath, project: n)
                 model.flash("Acknowledged \(n)")
             })
-            out.append(Item(title: "\(n) — Snooze 24h") {
+            out.append(Item(title: "\(n) - Snooze 24h") {
                 PolarisDispatch.snooze(polarisPath: model.polarisPath,
                                        project: n, duration: "24h")
                 model.flash("Snoozed \(n) 24h")
@@ -1960,7 +1960,7 @@ struct CommandPaletteView: View {
     }
 }
 
-// UsageView shows `polaris usage` — Claude usage summed across all
+// UsageView shows `polaris usage` - Claude usage summed across all
 // projects + a per-project breakdown. Reached from the toolbar; the
 // honest "total usage" (consumption, not subscription headroom).
 struct UsageView: View {
@@ -2009,7 +2009,7 @@ struct UsageView: View {
                                 Image(systemName: w.overage ? "bolt.fill"
                                       : (w.stale ? "clock.badge.exclamationmark" : "clock"))
                                 Text(w.stale
-                                     ? "Last \(win) window (rolled — run a chat to refresh)"
+                                     ? "Last \(win) window (rolled - run a chat to refresh)"
                                      : "Current \(win) window · resets \(reset)")
                                     .font(.headline)
                                 if w.overage {
@@ -2042,7 +2042,7 @@ struct UsageView: View {
                                 Text("est. headroom: unknown (no observed limit-hit yet)")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
-                            Text("Estimate is a polaris-observed proxy (upper-bound %), not ground truth — claude.ai / other CLI draws the same quota uncounted; that page is authoritative.")
+                            Text("Estimate is a polaris-observed proxy (upper-bound %), not ground truth - claude.ai / other CLI draws the same quota uncounted; that page is authoritative.")
                                 .font(.caption2).foregroundStyle(.secondary)
                             Divider()
                         }
@@ -2055,7 +2055,7 @@ struct UsageView: View {
                             row("Input tokens", g(r.total.inputTokens))
                             row("Output tokens", g(r.total.outputTokens))
                         }
-                        Text("Consumption across all registered projects. Anthropic exposes no subscription-quota/headroom API — this is what's used, not what's left.")
+                        Text("Consumption across all registered projects. Anthropic exposes no subscription-quota/headroom API - this is what's used, not what's left.")
                             .font(.caption2).foregroundStyle(.secondary)
                         Divider()
                         Text("By project (busiest first)").font(.headline)
