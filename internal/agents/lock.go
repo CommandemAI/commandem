@@ -118,82 +118,121 @@ func AcquireAt(path, key, label, task string) (func(), error) {
 	if path == "" {
 		return nil, errors.New("could not determine agent lock path")
 	}
-
-	live := readLiveHolders(path) // dead pids already pruned
-
-	// Per-project cap (default 1; raise for an intentional fan-out).
-	if ppc, unlimited := perProjectCap(); !unlimited {
-		var same []holder
-		for _, h := range live {
-			if h.Key == key {
-				same = append(same, h)
-			}
-		}
-		if len(same) >= ppc {
-			oldest := same[0]
-			for _, h := range same[1:] {
-				if h.StartedAt.Before(oldest.StartedAt) {
-					oldest = h
-				}
-			}
-			return nil, &ErrBusy{
-				Project: oldest.Project, Task: oldest.Task,
-				PID: oldest.PID, Since: oldest.StartedAt,
-			}
-		}
-	}
-
-	// Optional global cap across all projects (opt-in).
-	if cap, has := globalCap(); has && len(live) >= cap {
-		oldest := live[0]
-		for _, h := range live[1:] {
-			if h.StartedAt.Before(oldest.StartedAt) {
-				oldest = h
-			}
-		}
-		return nil, &ErrBusy{
-			Project: oldest.Project, Task: oldest.Task,
-			PID: oldest.PID, Since: oldest.StartedAt,
-			Global: true, Limit: cap,
-		}
-	}
-
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("create lock dir: %w", err)
 	}
-	me := holder{
-		PID: os.Getpid(), Key: key, Project: label,
-		Task: task, StartedAt: time.Now().UTC(),
+
+	var busy *ErrBusy
+	// The whole read-modify-write runs under an exclusive cross-
+	// process file lock, so two processes (or goroutines) acquiring/
+	// releasing concurrently can't lose or resurrect a holder — the
+	// previous "re-read composes correctly" claim was false without
+	// this serialization.
+	lerr := withFileLock(path, func() {
+		live := readLiveHolders(path) // dead/stale pruned
+
+		if ppc, unlimited := perProjectCap(); !unlimited {
+			var same []holder
+			for _, h := range live {
+				if h.Key == key {
+					same = append(same, h)
+				}
+			}
+			if len(same) >= ppc {
+				busy = busiest(same, false, 0)
+				return
+			}
+		}
+		if cap, has := globalCap(); has && len(live) >= cap {
+			busy = busiest(live, true, cap)
+			return
+		}
+		me := holder{
+			PID: os.Getpid(), Key: key, Project: label,
+			Task: task, StartedAt: time.Now().UTC(),
+		}
+		_ = writeHolders(path, append(live, me))
+	})
+	if lerr != nil {
+		return nil, lerr
 	}
-	if err := writeHolders(path, append(live, me)); err != nil {
-		return nil, err
+	if busy != nil {
+		return nil, busy
 	}
+
 	released := false
 	return func() {
 		if released {
 			return
 		}
 		released = true
-		// Re-read, drop only our own entry, write back. Re-reading
-		// (rather than caching) composes correctly with other holders
-		// acquiring/releasing concurrently.
-		var kept []holder
-		for _, h := range readLiveHolders(path) {
-			if !(h.PID == os.Getpid() && h.Key == key) {
-				kept = append(kept, h)
+		// Atomic under the same cross-process lock: re-read, drop only
+		// our own entry, write back.
+		_ = withFileLock(path, func() {
+			var kept []holder
+			for _, h := range readLiveHolders(path) {
+				if !(h.PID == os.Getpid() && h.Key == key) {
+					kept = append(kept, h)
+				}
 			}
-		}
-		if len(kept) == 0 {
-			_ = os.Remove(path)
-			return
-		}
-		_ = writeHolders(path, kept)
+			if len(kept) == 0 {
+				_ = os.Remove(path)
+				return
+			}
+			_ = writeHolders(path, kept)
+		})
 	}, nil
 }
 
-// readLiveHolders returns the lock file's holders with dead pids
-// pruned. A missing/garbage file yields an empty slice (treated as
-// "no holders") so a corrupt lock never permanently wedges agents.
+// busiest returns an *ErrBusy for the oldest holder in hs (the
+// long-pole to wait on / stop), tagged global when the global cap hit.
+func busiest(hs []holder, global bool, limit int) *ErrBusy {
+	oldest := hs[0]
+	for _, h := range hs[1:] {
+		if h.StartedAt.Before(oldest.StartedAt) {
+			oldest = h
+		}
+	}
+	return &ErrBusy{
+		Project: oldest.Project, Task: oldest.Task,
+		PID: oldest.PID, Since: oldest.StartedAt,
+		Global: global, Limit: limit,
+	}
+}
+
+// withFileLock runs fn while holding an exclusive advisory lock on a
+// sibling <path>.lck, making the lock-file read-modify-write atomic
+// across processes (and goroutines — each call opens its own fd, so
+// flock serializes them too). Best-effort: if the lock fd can't be
+// opened we still run fn (degrades to the prior unsynchronized
+// behavior rather than wedging agents).
+func withFileLock(path string, fn func()) error {
+	lf, err := os.OpenFile(path+".lck", os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		fn()
+		return nil
+	}
+	defer lf.Close()
+	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX); err != nil {
+		fn()
+		return nil
+	}
+	defer syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
+	fn()
+	return nil
+}
+
+// maxHolderAge is an absolute staleness backstop: a holder older than
+// this is pruned even if its pid still looks alive. pidAlive treats
+// EPERM (a pid owned by another user) as alive, so after a crash +
+// pid reuse by an unrelated process a project could otherwise be
+// wedged forever. No agent/chat legitimately runs this long.
+const maxHolderAge = 24 * time.Hour
+
+// readLiveHolders returns the lock file's holders with dead pids AND
+// over-age holders pruned. A missing/garbage file yields an empty
+// slice (treated as "no holders") so a corrupt lock never wedges
+// agents.
 func readLiveHolders(path string) []holder {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -205,7 +244,8 @@ func readLiveHolders(path string) []holder {
 	}
 	live := make([]holder, 0, len(lf.Holders))
 	for _, h := range lf.Holders {
-		if h.PID > 0 && pidAlive(h.PID) {
+		if h.PID > 0 && pidAlive(h.PID) &&
+			time.Since(h.StartedAt) < maxHolderAge {
 			live = append(live, h)
 		}
 	}
