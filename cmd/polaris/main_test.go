@@ -187,3 +187,43 @@ func TestIsLoopback(t *testing.T) {
 		}
 	}
 }
+
+// splitFocused promotes quiet projects with recent Claude activity to
+// rows and keeps the rest collapsed; order within each group is the
+// input order (status sorts upstream).
+func TestSplitFocused(t *testing.T) {
+	now := time.Date(2026, 5, 17, 12, 0, 0, 0, time.UTC)
+	cl := func(name string, ago time.Duration) project.Project {
+		return project.Project{Name: name, Claude: &project.ClaudeStatus{
+			SessionCount: 1, LastActivity: now.Add(-ago)}}
+	}
+	quiet := []project.Project{
+		cl("Polaris", 4*time.Minute),    // focused
+		{Name: "a tester"},                // no claude -> rest
+		cl("HearthSim", 12*time.Minute), // focused
+		cl("Scrubber", 3*time.Hour),     // stale -> rest
+	}
+	focused, rest := splitFocused(quiet, now)
+
+	gotF := []string{}
+	for _, p := range focused {
+		gotF = append(gotF, p.Name)
+	}
+	gotR := []string{}
+	for _, p := range rest {
+		gotR = append(gotR, p.Name)
+	}
+	if len(focused) != 2 || gotF[0] != "Polaris" || gotF[1] != "HearthSim" {
+		t.Errorf("focused = %v, want [Polaris HearthSim]", gotF)
+	}
+	if len(rest) != 2 || gotR[0] != "a tester" || gotR[1] != "Scrubber" {
+		t.Errorf("rest = %v, want [a tester Scrubber]", gotR)
+	}
+
+	// Nothing focused -> everything stays collapsed (prior behavior).
+	allStale := []project.Project{{Name: "A"}, {Name: "B"}}
+	f2, r2 := splitFocused(allStale, now)
+	if len(f2) != 0 || len(r2) != 2 {
+		t.Errorf("no-focus split = (%d,%d), want (0,2)", len(f2), len(r2))
+	}
+}

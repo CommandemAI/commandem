@@ -321,6 +321,23 @@ func attentionSet(projects []project.Project, state *State, now time.Time) map[s
 	return set
 }
 
+// splitFocused partitions quiet-bucket projects into those with
+// recent Claude activity (focused -> promoted to a full status row so
+// the "● working" marker shows) and the rest (kept in the compact
+// "Quiet (N): names" line). Pure + now-injected so it is testable
+// without capturing stdout. rules.Focus never changes the bucket;
+// this only changes how a quiet project is displayed.
+func splitFocused(quiet []project.Project, now time.Time) (focused, rest []project.Project) {
+	for _, p := range quiet {
+		if rules.Focus(p, now) {
+			focused = append(focused, p)
+		} else {
+			rest = append(rest, p)
+		}
+	}
+	return focused, rest
+}
+
 // ----- status -------------------------------------------------------
 
 func cmdStatus(args []string) int {
@@ -407,12 +424,26 @@ func cmdStatus(args []string) int {
 	}
 
 	if len(quiet) > 0 {
-		names := make([]string, 0, len(quiet))
-		for _, p := range quiet {
-			names = append(names, p.Name)
+		// A quiet project you're actively working in is promoted to a
+		// full row so its "● working" marker is visible; the rest stay
+		// in the compact names line. Ambient: still the quiet bucket,
+		// just surfaced (rules.Focus never changes the bucket).
+		focused, rest := splitFocused(quiet, time.Now())
+		if len(focused) > 0 {
+			fmt.Println()
+			for _, p := range focused {
+				fmt.Printf("  %-28s  %s%s\n",
+					p.Name, projectStateSummary(p), rules.Tags(p))
+			}
 		}
-		fmt.Println()
-		fmt.Printf("Quiet (%d): %s\n", len(quiet), strings.Join(names, ", "))
+		if len(rest) > 0 {
+			names := make([]string, 0, len(rest))
+			for _, p := range rest {
+				names = append(names, p.Name)
+			}
+			fmt.Println()
+			fmt.Printf("Quiet (%d): %s\n", len(rest), strings.Join(names, ", "))
+		}
 	}
 	if mutedAcked > 0 || mutedSnoozed > 0 {
 		var parts []string
