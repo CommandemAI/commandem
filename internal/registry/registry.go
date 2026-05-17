@@ -24,6 +24,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/polaris/internal/support"
 )
 
 // ProjectConfig is the parsed shape of one TOML in the registry dir.
@@ -74,13 +75,7 @@ type tomlProject struct {
 // Dir returns polaris's project registry directory:
 // $HOME/Library/Application Support/polaris/projects/
 // Returns empty string if UserHomeDir fails (extremely unlikely on macOS).
-func Dir() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, "Library", "Application Support", "polaris", "projects")
-}
+func Dir() string { return support.Path("projects") }
 
 // Load reads all *.toml files from Dir() and returns the parsed
 // configurations sorted by Name. A missing directory returns nil, nil

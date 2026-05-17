@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"github.com/Scarcrux/polaris/internal/support"
 )
 
 // Concurrency policy for agent/chat runs. Two tunable caps, safe
@@ -97,12 +99,7 @@ type lockFile struct {
 }
 
 // LockPath is the canonical agent-lock location.
-func LockPath() string {
-	if home, err := os.UserHomeDir(); err == nil {
-		return filepath.Join(home, "Library", "Application Support", "polaris", "agents.lock")
-	}
-	return ""
-}
+func LockPath() string { return support.Path("agents.lock") }
 
 // Acquire takes the agent lock. key is the project's working dir (the
 // dedup identity: same dir == same git tree + claude session dir).

@@ -27,6 +27,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Scarcrux/polaris/internal/support"
 )
 
 // Phase is the lifecycle of one agent task. The dry-run-first
@@ -76,12 +78,7 @@ type storeFile struct {
 const storeSchemaVersion = 1
 
 // StorePath is the canonical on-disk location.
-func StorePath() string {
-	if home, err := os.UserHomeDir(); err == nil {
-		return filepath.Join(home, "Library", "Application Support", "polaris", "agents.json")
-	}
-	return ""
-}
+func StorePath() string { return support.Path("agents.json") }
 
 // LoadStore reads the agent store from the canonical location.
 func LoadStore() (*Store, error) { return LoadStoreAt(StorePath()) }

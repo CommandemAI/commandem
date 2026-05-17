@@ -18,11 +18,12 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/Scarcrux/polaris/internal/support"
 )
 
 const (
@@ -46,12 +47,7 @@ type Config struct {
 }
 
 // ConfigPath is the on-disk fallback location.
-func ConfigPath() string {
-	if home, err := os.UserHomeDir(); err == nil {
-		return filepath.Join(home, "Library", "Application Support", "polaris", "notion.toml")
-	}
-	return ""
-}
+func ConfigPath() string { return support.Path("notion.toml") }
 
 // LoadConfig resolves config: env (POLARIS_NOTION_TOKEN /
 // POLARIS_NOTION_DB) takes precedence over the notion.toml file so a

@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/Scarcrux/polaris/internal/support"
 )
 
 // CheckStore persists the most recent Report per project, keyed by name.
@@ -28,12 +30,7 @@ type checkStoreFile struct {
 const checkStoreSchemaVersion = 1
 
 // StorePath returns the canonical on-disk location for the check store.
-func StorePath() string {
-	if home, err := os.UserHomeDir(); err == nil {
-		return filepath.Join(home, "Library", "Application Support", "polaris", "check_state.json")
-	}
-	return ""
-}
+func StorePath() string { return support.Path("check_state.json") }
 
 // LoadStore reads the check store from its canonical on-disk location.
 func LoadStore() (*CheckStore, error) {

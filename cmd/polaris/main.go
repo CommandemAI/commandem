@@ -65,6 +65,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/sources/gh"
 	"github.com/Scarcrux/polaris/internal/sources/git"
 	polarisSrc "github.com/Scarcrux/polaris/internal/sources/polaris"
+	"github.com/Scarcrux/polaris/internal/support"
 	notionsink "github.com/Scarcrux/polaris/internal/sync/notion"
 	"github.com/Scarcrux/polaris/internal/tui"
 )
@@ -815,12 +816,7 @@ func isLoopback(addr string) bool {
 
 // ----- state (ack / snooze) -----------------------------------------
 
-func stateDir() string {
-	if home, err := os.UserHomeDir(); err == nil {
-		return filepath.Join(home, "Library", "Application Support", "polaris")
-	}
-	return ""
-}
+func stateDir() string { return support.Dir() }
 
 func statePath() string {
 	return filepath.Join(stateDir(), "state.json")
@@ -1884,8 +1880,11 @@ func cmdRun(args []string) int {
 		return 2
 	}
 
-	home, _ := os.UserHomeDir()
-	logDir := filepath.Join(home, "Library", "Logs")
+	logDir := support.LogDir()
+	if logDir == "" {
+		fmt.Fprintln(os.Stderr, "polaris: cannot determine home dir for run-log")
+		return 1
+	}
 	_ = os.MkdirAll(logDir, 0o755)
 	logPath := filepath.Join(logDir, "polaris-run-"+logSlug(cfg.Name)+".log")
 	lf, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)

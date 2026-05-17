@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/Scarcrux/polaris/internal/support"
 )
 
 // HistoryEntry is one event in the append-only history.jsonl. Mirrors
@@ -32,12 +34,7 @@ type History struct {
 }
 
 // HistoryPath returns the canonical on-disk location.
-func HistoryPath() string {
-	if home, err := os.UserHomeDir(); err == nil {
-		return filepath.Join(home, "Library", "Application Support", "polaris", "history.jsonl")
-	}
-	return ""
-}
+func HistoryPath() string { return support.Path("history.jsonl") }
 
 // OpenHistory returns a History handle at the canonical location.
 func OpenHistory() (*History, error) {
