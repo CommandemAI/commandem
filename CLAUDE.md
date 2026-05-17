@@ -77,49 +77,64 @@ polaris remove <pat>          # un-track a project (registry entry; in-repo toml
 
 ## Project layout (current)
 
+Polaris is **Go** (one binary). `cmd/polaris/*.go` is the verb surface;
+`internal/` is the logic. `printRootHelp` (cmd/polaris/main.go) and the
+verb files are the source of truth for the command set — this doc
+summarizes, it does not enumerate.
+
 ```
 polaris/
-├── go.mod
-├── cmd/polaris/main.go              - subcommand dispatch + bucketing
-│                                      + dispatch verbs + state (ack/snooze)
+├── go.mod                            - deps: x/sync, BurntSushi/toml,
+│                                       charmbracelet/bubbletea+lipgloss
+├── cmd/polaris/                      - verb dispatch (run() switch) +
+│   ├── main.go                         status/open/ack/snooze/log/...
+│   ├── chat.go chathook.go             chat proxy CLI + the hidden
+│   │                                   __chat-permission-hook
+│   ├── usage.go account.go config.go   stats/usage/account/config
+│   └── version.go stats.go
 └── internal/
-    ├── project/project.go           - shared Project + CheckResult +
-    │                                   GitStatus types (merged view)
-    └── sources/
-        ├── beacon/beacon.go         - `beacon status --json` adapter +
-        │                              project-registry lookup
-        └── git/git.go               - per-project git state (branch,
-                                       dirty, ahead/behind) via parallel
-                                       `git status --porcelain=v2`
+    ├── project/        - shared merged Project/Git/Claude types
+    ├── rules/          - attention policy (Bucket/Suggest/Hash/Tags)
+    ├── actions/        - dispatch primitives (open/run/stop/...)
+    ├── agents/         - chat proxy, interactive-approval gate,
+    │                     per-project concurrency lock, rate-limit +
+    │                     quota model, agent State store
+    ├── checks/ longrun/ launchd/ registry/ tui/ sync/notion/
+    └── sources/        - beacon, git, gh, claude, polaris (each
+                          Fetch(ctx) -> per-project state)
 ```
 
-Sources are in `internal/sources/<name>/`. Dispatch primitives extracted into `internal/actions/` (the open/run/stop/ask/approve verb growth fired that trigger). Attention policy (bucket/suggest/hash/tags) extracted into `internal/rules/` — cohesion-motivated (four augmentation sources feed it) slightly ahead of the strict >10-branch trigger. State (ack/snooze) and the agent store stay inline in `cmd/polaris/main.go`.
+State + the agent store stay inline (state.json / agents.json /
+ratelimit.jsonl / quota_samples.jsonl / the `projects/` registry, all
+under `~/Library/Application Support/polaris/`). See "Migration trigger
+status" below — the `internal/store/` extraction is consciously
+deferred, not forgotten.
 
 ## How `polaris status` works
 
-1. `_cmd_status` shells out to `beacon status --json` (the integration seam beacon added in its cae3eb2 commit). Polaris is read-only with respect to beacon.
-2. Each row from beacon is bucketed via `_attention_bucket` into one of:
-   - **attention** — failing checks, finished long-runs awaiting review, errors
-   - **active** — currently running long-running jobs
-   - **quiet** — passing periodic checks, idle long-runs
-3. For each "attention" row, `_suggested_action` returns one short opinionated next-step string. The goal is "what's my next move?", not exhaustive listing.
-4. The `--json` path wraps the raw beacon payload under `{"sources": {"beacon": [...]}}` so future sources can fold in additively without breaking schema:
-   ```json
-   {"sources": {"beacon": [...], "git": [...], "gh": [...]}}
-   ```
+1. `cmdStatus` (cmd/polaris/main.go) fans out across the registered
+   `internal/sources/*` in parallel (`errgroup`), each returning
+   per-project state keyed by working_dir, merged into one view. Beacon
+   is one source among git/gh/claude, not the whole story.
+2. `internal/rules`: `rules.Bucket` sorts each project into
+   **attention** (failing checks / finished long-run awaiting review /
+   error / agent-planned / PR to review), **active** (running
+   long-run), or **quiet**. `rules.Suggest` returns the one
+   opinionated next-step string; `rules.Hash` backs ack
+   auto-invalidation; `rules.Tags` the per-source annotations.
+3. `--json` nests under `{"sources": {"<name>": [...]}}` so sources
+   fold in additively without a schema break.
+4. State (ack/snooze) is applied during bucketing via `isMuted`.
 
-If `beacon` is not on PATH, `polaris status` fails fast with a friendly stderr message — there is no fallback path yet.
+## How `polaris open` (and the other dispatch verbs) work
 
-## How `polaris open` works
-
-`polaris open <pattern>` is polaris's first dispatch verb. It transitions the CLI from observer (`status`) to commander.
-
-1. `_fetch_projects` shells out to `beacon projects --json` to get the project list. No caching yet — a single subprocess inside the dispatch path is within the latency budget. Caching defers to a later phase when multi-source status forces it.
-2. `_match_project(pattern, projects)` resolves the pattern in order: exact name match (case-sensitive) → unique prefix (case-insensitive) → unique substring (case-insensitive). Ambiguity prints candidates and bails; no match prints the known-project list.
-3. Default dispatch target is `--claude`. Other targets selected via `--code` or `--terminal`, mutually exclusive at the argparse level.
-4. The three `_dispatch_open_*` helpers live inline in `cli.py` per the YAGNI rule. The claude dispatch uses `osascript` to drive Terminal.app, which is the reliable cross-shell way to spawn an interactive `claude` session.
-
-Migration trigger for actions: when polaris ships a second non-trivial dispatch verb beyond `open` (e.g., `resume`, `log`, `ack`), extract the inline `_dispatch_*` helpers from `cli.py` into `polaris/actions/` with a small action registry — parallel to how `sources/` will get extracted when the second status source lands.
+`open` was the first dispatch verb; the surface is now broad
+(open/run/stop/ask/approve/chat/...). Project resolution is shared
+(`resolveProjectViaBeacon` / registry lookup): exact name -> unique
+prefix -> unique substring (case-insensitive), ambiguity prints
+candidates and bails. Dispatch primitives live in `internal/actions/`
+(the second-dispatch-verb migration trigger fired and was honored).
+The claude target drives Terminal.app via `osascript`.
 
 ## How `polaris ack` and `polaris snooze` work
 
@@ -269,12 +284,41 @@ If a feature idea pulls polaris toward general PM / task tracking, reject it.
 
 ## Dependencies
 
-Currently zero (Go stdlib only). Add only when stdlib genuinely doesn't cut it. Likely future deps and their triggers:
+Stdlib-first; a dep is added only when stdlib genuinely doesn't fit
+and a documented trigger fired. Current direct deps (NOT zero — that
+old claim was wrong):
 
-- `github.com/spf13/cobra` — only if `flag`'s subcommand ergonomics become a real pain (likely around 6+ subcommands)
-- `golang.org/x/sync/errgroup` — when the second status source lands and parallel fan-out is needed
-- `github.com/charmbracelet/bubbletea` (or `lipgloss`) — only if colored output / TUI becomes a real need
-- `github.com/anthropics/anthropic-sdk-go` — only if/when polaris becomes a Claude Agent orchestrator (interpretation 3 in the platform memory)
+- `golang.org/x/sync` (errgroup) - the multi-source status fan-out.
+  Anticipated trigger, fired as planned.
+- `github.com/BurntSushi/toml` - parsing the in-repo `polaris.toml`
+  project manifest (the SPEC.md project contract). Was not in the
+  original trigger list; justified by the manifest feature.
+- `github.com/charmbracelet/bubbletea` + `lipgloss` - the `polaris ui`
+  TUI. Trigger ("TUI becomes a real need") fired.
+
+Still NOT taken: `spf13/cobra` (see trigger status below),
+`anthropics/anthropic-sdk-go` (the chat proxy shells the `claude` CLI
++ a documented PreToolUse hook instead — Commercial ToS bars
+reverse-engineering its internal protocol, so no SDK).
+
+## Migration trigger status
+
+Triggers this doc set, and where they actually stand (kept honest so
+they're not silently overshot):
+
+- **cobra @ ~6 subcommands** - OVERSHOT (run() hand-dispatches ~30 via
+  stdlib `flag`). Consciously deferred: the flat switch is still
+  readable and the flag-before-positional quirk is documented; revisit
+  if subcommand *structure* (nested/grouped) is needed, not just count.
+- **`internal/store/`** - FIRED (state spans state.json, agents.json,
+  ratelimit.jsonl, quota_samples.jsonl, check_state.json,
+  history.jsonl, the registry). Consciously deferred: each store is
+  small and self-contained; extract when a shared Store interface
+  earns its keep, not before. The duplicated support-dir path is the
+  main debt.
+- **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (several kLOC).
+  Deferred: SwiftPM still builds hermetically + git-friendly; migrate
+  only if the `.app` wrapping in `build.sh` actually breaks.
 
 ## Releases
 
