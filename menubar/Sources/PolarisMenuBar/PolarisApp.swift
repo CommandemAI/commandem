@@ -295,7 +295,7 @@ func claudeFocusMarker(_ iso: String?) -> String? {
     guard let d = polarisRFC3339.date(from: stripped) else { return nil }
     let secs = Date().timeIntervalSince(d)
     guard secs < 1800, secs > -3600 else { return nil }
-    return "● working \(compactAgo(secs)) ago"
+    return "working \(compactAgo(secs)) ago"
 }
 
 func summary(of p: PolarisProject) -> String {
