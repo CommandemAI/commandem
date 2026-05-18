@@ -87,6 +87,9 @@ struct MenuContent: View {
     @AppStorage(ChatModePrefs.defaultKey) private var defaultMode = "default"
     @AppStorage(ChatModelPrefs.defaultKey) private var defaultModel = "default"
     @AppStorage(ChatEffortPrefs.defaultKey) private var defaultEffort = "default"
+    @AppStorage(ChatAppearancePrefs.colorKey) private var bubbleColor = "Blue"
+    @AppStorage(ChatAppearancePrefs.designKey) private var chatFontDesign = "System"
+    @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "Medium"
 
     var body: some View {
         // Status header - Docker's "● Docker Desktop is running": a
@@ -197,6 +200,18 @@ struct MenuContent: View {
             }
             Picker("Default effort", selection: $defaultEffort) {
                 ForEach(ChatEffortPrefs.all, id: \.self) { Text($0).tag($0) }
+            }
+            Divider()
+            // Advanced chat appearance - default stays simple (Blue);
+            // these are here for users who want to change it.
+            Picker("Chat bubble color", selection: $bubbleColor) {
+                ForEach(ChatAppearancePrefs.bubbleColors, id: \.self) { Text($0).tag($0) }
+            }
+            Picker("Chat font", selection: $chatFontDesign) {
+                ForEach(ChatAppearancePrefs.fontDesigns, id: \.self) { Text($0).tag($0) }
+            }
+            Picker("Chat text size", selection: $chatFontSize) {
+                ForEach(ChatAppearancePrefs.fontSizes, id: \.self) { Text($0).tag($0) }
             }
         } label: {
             Label("Settings", systemImage: "gearshape")
