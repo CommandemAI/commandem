@@ -405,3 +405,29 @@ git push origin --tags
 ```
 
 After tagging, `polaris version` on a clean checkout reports the new tag, and `polaris version --check` on older installs reports it as available.
+
+<!-- polaris:managed:start -->
+<!-- Managed by `polaris brief`. Do not edit between these markers;
+     edit the polaris directives file and re-run `polaris brief`. -->
+
+## Polaris
+
+This project is tracked by **polaris**, a cross-project command
+center. Its machine contract is `polaris.toml` at the repo root
+(mode, commands, conventions - see it / SPEC.md). Polaris
+coordinates status and dispatch across projects and propagates
+the standing directives below to every tracked project.
+
+### Standing directives
+
+<!-- Propagated VERBATIM by `polaris brief` into the "Standing
+directives" block of every registered project's CLAUDE.md. Edit this
+file, then re-run `polaris brief` (dry-run) / `polaris brief --apply`.
+Keep directives precise and safe - agents in every project read them. -->
+
+## iCloud hygiene
+
+Exclude only regenerable/churny dirs from iCloud via the
+symlink-to-.nosync trick. Source files then dual-back-up to iCloud +
+GitHub harmlessly.
+<!-- polaris:managed:end -->
