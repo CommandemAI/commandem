@@ -782,7 +782,8 @@ struct ChatPaneView: View {
                                 toolRow(m).id(m.id)
                             } else {
                                 bubble(role: m.role, text: m.text,
-                                       historical: m.historical).id(m.id)
+                                       historical: m.historical,
+                                       timestamp: m.timestamp).id(m.id)
                             }
                             if m.historical,
                                idx + 1 < chat.messages.count,
@@ -797,7 +798,8 @@ struct ChatPaneView: View {
                         }
                         if !chat.streaming.isEmpty {
                             bubble(role: "assistant", text: chat.streaming,
-                                   historical: false).id("streaming")
+                                   historical: false,
+                                   timestamp: nil).id("streaming")
                         }
                         if chat.busy && chat.streaming.isEmpty {
                             HStack(spacing: 6) {
@@ -1077,33 +1079,61 @@ struct ChatPaneView: View {
         .opacity(m.historical ? 0.85 : 1)
     }
 
-    @ViewBuilder
-    private func bubble(role: String, text: String, historical: Bool) -> some View {
+    // Short time for same-day messages, abbreviated date+time for
+    // older (resumed transcripts span days).
+    private func chatTimestamp(_ d: Date) -> String {
+        Calendar.current.isDateInToday(d)
+            ? d.formatted(date: .omitted, time: .shortened)
+            : d.formatted(date: .abbreviated, time: .shortened)
+    }
+
+    // Apple-Messages-style bubbles: the user is a solid accent bubble
+    // hard-right; claude a gray bubble hard-left; alignment + color
+    // (not a label) carries "who said it". A small timestamp sits
+    // under each, aligned to its side. timestamp == nil for the
+    // in-progress streaming bubble (no time until it lands).
+    private func bubble(role: String, text: String, historical: Bool,
+                        timestamp: Date?) -> some View {
         let isUser = role == "user"
         let isSystem = role == "system"
-        HStack {
-            if isUser { Spacer(minLength: 40) }
-            Group {
-                if isSystem {
-                    Text(text)
-                        .textSelection(.enabled)
-                        .font(.caption)
+        return HStack {
+            if isUser { Spacer(minLength: 48) }
+            VStack(alignment: isUser ? .trailing : .leading, spacing: 2) {
+                Group {
+                    if isSystem {
+                        Text(text)
+                            .textSelection(.enabled)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(6)
+                    } else if isUser {
+                        MarkdownText(text: text)
+                            .font(.body)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color.accentColor,
+                                        in: RoundedRectangle(cornerRadius: 16))
+                    } else {
+                        MarkdownText(text: text)
+                            .font(.body)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color.gray.opacity(0.22),
+                                        in: RoundedRectangle(cornerRadius: 16))
+                    }
+                }
+                if let timestamp, !isSystem {
+                    Text(chatTimestamp(timestamp))
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .padding(6)
-                } else {
-                    MarkdownText(text: text)
-                        .font(.body)
-                        .padding(10)
-                        .background(
-                            isUser ? Color.accentColor.opacity(0.18)
-                            : Color.secondary.opacity(0.12),
-                            in: RoundedRectangle(cornerRadius: 10))
+                        .padding(.horizontal, 4)
                 }
             }
             // Replayed history reads as context, not the live thread -
             // dim it so the boundary is obvious.
             .opacity(historical ? 0.6 : 1)
-            if !isUser { Spacer(minLength: 40) }
+            if !isUser { Spacer(minLength: 48) }
         }
     }
 }
