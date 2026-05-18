@@ -21,6 +21,41 @@ func TestRenderBlockContainsContract(t *testing.T) {
 	}
 }
 
+// A leading HTML comment in the directives source is file-editing
+// guidance (the scaffold writes one) and must NOT leak into the
+// propagated block; the real directive content after it must remain.
+func TestRenderBlockStripsLeadingFileComment(t *testing.T) {
+	src := "<!-- editor guidance: edit this file, do not propagate me -->\n\n" +
+		"## iCloud hygiene\n\nExclude churny dirs via .nosync."
+	got := RenderBlock(src)
+	if strings.Contains(got, "editor guidance") || strings.Contains(got, "do not propagate me") {
+		t.Errorf("leading file-meta comment leaked into the block:\n%s", got)
+	}
+	for _, want := range []string{"iCloud hygiene", "Exclude churny dirs via .nosync."} {
+		if !strings.Contains(got, want) {
+			t.Errorf("real directive content lost (missing %q)", want)
+		}
+	}
+
+	// Comment-only source -> no content -> placeholder, not the comment.
+	only := RenderBlock("<!-- just meta, nothing else -->")
+	if strings.Contains(only, "just meta") || !strings.Contains(only, "none yet") {
+		t.Errorf("comment-only should yield the placeholder, got:\n%s", only)
+	}
+
+	// No leading comment -> untouched (a comment LATER stays).
+	mid := RenderBlock("## Real\n\nbody <!-- inline note kept -->")
+	if !strings.Contains(mid, "inline note kept") || !strings.Contains(mid, "## Real") {
+		t.Errorf("non-leading comment must be preserved: %q", mid)
+	}
+
+	// Unterminated `<!--` is NOT stripped (don't swallow the whole file).
+	bad := RenderBlock("<!-- oops never closed\n## Still Here\nkeep this")
+	if !strings.Contains(bad, "Still Here") || !strings.Contains(bad, "keep this") {
+		t.Errorf("unterminated comment must leave content intact: %q", bad)
+	}
+}
+
 func TestMergeCreate(t *testing.T) {
 	blk := RenderBlock("D")
 	got, act := Merge("", blk)

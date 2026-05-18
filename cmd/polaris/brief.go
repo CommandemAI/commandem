@@ -21,10 +21,12 @@ func directivesPath() string { return support.Path("directives.md") }
 // iCloud-hygiene directive (the original motivating ask) so `brief`
 // is immediately useful and the format is self-evident. Returns the
 // directives text to propagate.
-const directivesSeed = `<!-- Propagated VERBATIM by ` + "`polaris brief`" + ` into the "Standing
-directives" block of every registered project's CLAUDE.md. Edit this
-file, then re-run ` + "`polaris brief`" + ` (dry-run) / ` + "`polaris brief --apply`" + `.
-Keep directives precise and safe - agents in every project read them. -->
+const directivesSeed = `<!-- This leading comment is guidance for editing THIS file and is
+NOT propagated: ` + "`polaris brief`" + ` strips a single leading HTML
+comment. Everything BELOW it is rendered VERBATIM into the "Standing
+directives" block of every registered project's CLAUDE.md. Edit, then
+re-run ` + "`polaris brief`" + ` (dry-run) / ` + "`polaris brief --apply`" + `. Keep
+directives precise and safe - agents in every project read them. -->
 
 ## iCloud hygiene
 
