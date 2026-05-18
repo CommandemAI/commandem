@@ -81,17 +81,21 @@ func RenderBlock(directives string) string {
 // what it did. Pure: no IO. Guarantees:
 //   - content OUTSIDE the markers is preserved byte-for-byte;
 //   - if the block is already byte-identical -> ActionInSync, no change;
-//   - malformed markers (only one, or end before start) -> ActionSkip,
-//     existing returned unchanged (never corrupt a hand-edited file).
+//   - ambiguous markers (not exactly one start AND one end, or end
+//     before start) -> ActionSkip, existing returned unchanged: never
+//     corrupt a hand-edited OR self-referential file (prose quoting
+//     the literal marker, e.g. docs about `brief`).
 func Merge(existing, block string) (result string, action Action) {
 	si := strings.Index(existing, StartMarker)
 	ei := strings.Index(existing, EndMarker)
+	sc := strings.Count(existing, StartMarker)
+	ec := strings.Count(existing, EndMarker)
 
 	switch {
 	case strings.TrimSpace(existing) == "":
 		return block + "\n", ActionCreate
 
-	case si < 0 && ei < 0:
+	case sc == 0 && ec == 0:
 		// No managed block yet: append, preserving every existing byte.
 		sep := "\n\n"
 		if strings.HasSuffix(existing, "\n\n") {
@@ -101,9 +105,13 @@ func Merge(existing, block string) (result string, action Action) {
 		}
 		return existing + sep + block + "\n", ActionAppend
 
-	case si < 0 || ei < 0 || ei < si:
-		// Exactly one marker, or end before start: a human edited the
-		// block boundary. Refuse surgery rather than risk corruption.
+	case sc != 1 || ec != 1 || ei < si:
+		// Ambiguous: not exactly one marker pair, or end-before-start.
+		// Covers a hand-edited boundary AND the self-referential case -
+		// prose that QUOTES the literal marker (e.g. docs explaining
+		// `brief`) yields >1 start, and blind first-occurrence surgery
+		// would silently delete every line between the prose mention
+		// and the real block. Refuse and report; the user resolves.
 		return existing, ActionSkip
 
 	default:

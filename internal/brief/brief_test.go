@@ -134,6 +134,14 @@ func TestMergeMalformedMarkersRefused(t *testing.T) {
 		"start only": "a\n" + StartMarker + "\nstuff\n",
 		"end only":   "a\n" + EndMarker + "\n",
 		"reversed":   "a\n" + EndMarker + "\nx\n" + StartMarker + "\n",
+		// F1: prose QUOTES the literal marker (e.g. CLAUDE.md/SPEC
+		// documenting how `brief` works) BEFORE the real block. Blind
+		// first-occurrence surgery would delete everything between the
+		// prose mention and the real block. Must refuse.
+		"prose quotes marker then real block": "Docs: the block is delimited by " +
+			StartMarker + " ... " + EndMarker + ".\n\nuser prose here\n\n" +
+			StartMarker + "\nold block\n" + EndMarker + "\n",
+		"duplicate end": "x\n" + StartMarker + "\nb\n" + EndMarker + "\nmore " + EndMarker + "\n",
 	} {
 		got, act := Merge(doc, blk)
 		if act != ActionSkip || got != doc {
