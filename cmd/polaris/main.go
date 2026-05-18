@@ -579,7 +579,7 @@ func cmdOpen(args []string) int {
 	}
 	pattern := positional[0]
 
-	match, code := resolveProjectViaBeacon(pattern, "projects")
+	match, code := resolveProject(pattern)
 	if match == nil {
 		return code
 	}
@@ -596,7 +596,7 @@ func cmdOpen(args []string) int {
 
 func matchProject(pattern string, projects []project.Project) *project.Project {
 	if len(projects) == 0 {
-		fmt.Fprintln(os.Stderr, "polaris: no projects known to beacon.")
+		fmt.Fprintln(os.Stderr, "polaris: no projects known (empty registry, beacon unavailable).")
 		return nil
 	}
 	for i := range projects {
@@ -898,25 +898,44 @@ func isMuted(p project.Project, s *State, now time.Time) (muted bool, reason str
 	return false, ""
 }
 
-// resolveProjectViaBeacon resolves a project pattern via beacon. Pass
-// "status" when you need attention-state fields for hashing, or
-// "projects" when only name/working_dir is needed.
-func resolveProjectViaBeacon(pattern, beaconSubcmd string) (*project.Project, int) {
-	if !beacon.Available() {
-		fmt.Fprintln(os.Stderr,
-			"polaris: `beacon` is not on PATH. polaris currently looks up projects via beacon.")
-		return nil, 1
-	}
+// resolveProject resolves a project pattern using the SAME source
+// precedence as the status path (fetchSnapshot): the polaris registry
+// first, beacon only as a transitional fallback, erroring only if
+// neither is available. Beacon-source-retirement step 1: dispatch
+// (open/ack/snooze/log) no longer hard-depends on `beacon` being on
+// PATH - it resolves from the polaris registry exactly like `polaris
+// status` already does. matchProject prints its own no-match /
+// ambiguity messages, so this stays thin.
+//
+// polarisSrc.Available() is `registry has >=1 project`, so an EMPTY
+// registry naturally falls through to beacon - same behavior as
+// fetchSnapshot, intentionally (this mirrors, it does not out-think,
+// the status path). The old status/projects split was a beacon
+// fetch micro-opt; polarisSrc.Fetch is one local call, and the
+// beacon fallback uses beacon.Fetch uniformly (that path is being
+// retired anyway).
+func resolveProject(pattern string) (*project.Project, int) {
 	ctx := context.Background()
 	var projects []project.Project
-	var err error
-	if beaconSubcmd == "status" {
-		projects, _, err = beacon.Fetch(ctx)
-	} else {
-		projects, err = beacon.FetchProjects(ctx)
-	}
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+	switch {
+	case polarisSrc.Available():
+		ps, err := polarisSrc.Fetch(ctx)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+			return nil, 1
+		}
+		projects = ps
+	case beacon.Available():
+		ps, _, err := beacon.Fetch(ctx)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+			return nil, 1
+		}
+		projects = ps
+	default:
+		fmt.Fprintln(os.Stderr,
+			"polaris: no project source available - populate polaris's "+
+				"registry (`polaris add` / `polaris migrate`) or install beacon on PATH.")
 		return nil, 1
 	}
 	match := matchProject(pattern, projects)
@@ -952,7 +971,7 @@ func cmdAck(args []string) int {
 	}
 	pattern := positional[0]
 
-	match, code := resolveProjectViaBeacon(pattern, "status")
+	match, code := resolveProject(pattern)
 	if match == nil {
 		return code
 	}
@@ -1028,7 +1047,7 @@ func cmdSnooze(args []string) int {
 	}
 	pattern := positional[0]
 
-	match, code := resolveProjectViaBeacon(pattern, "projects")
+	match, code := resolveProject(pattern)
 	if match == nil {
 		return code
 	}
@@ -1098,7 +1117,7 @@ func cmdLog(args []string) int {
 	}
 	pattern := positional[0]
 
-	match, code := resolveProjectViaBeacon(pattern, "status")
+	match, code := resolveProject(pattern)
 	if match == nil {
 		return code
 	}
