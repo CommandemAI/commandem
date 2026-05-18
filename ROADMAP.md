@@ -163,11 +163,45 @@ items; revisit triggers.
   | Extensibility | No third-party API (today) | Sources are additive Go `Fetch(ctx)`; local, no lock-in |
   | Lock-in | Vendor-controlled, closed | None; bespoke/personal |
 
-  **Revisit trigger:** VS Code ships a documented Agents-window API or
-  extension point, OR it becomes an org standard you actually use. Then
-  re-evaluate a polaris **observer/dispatcher** integration (never a
-  reimplementation, never internal-format reverse-engineering). Until a
-  documented surface exists, this stays here, not in a phase.
+  **Revisit trigger (Agents window UI):** VS Code ships a documented
+  Agents-window API or extension point, OR it becomes an org standard
+  you actually use. Then re-evaluate a polaris **observer/dispatcher**
+  integration (never a reimplementation, never internal-format
+  reverse-engineering). Until a documented surface exists, this stays
+  here, not in a phase.
+
+- **VS Code "custom agents" (`.agent.md`) — the actual standardization
+  route.** Distinct from the Agents-window UI above: custom agents ARE
+  a documented, supported, FILE-based contract — `.agent.md` (Markdown
+  + YAML frontmatter: `name`/`description`/`tools`/`model`/
+  `mcp-servers`/`handoffs`/`hooks`…) committed at `.github/agents/`,
+  `.claude/agents/` ("Claude format"), or `~/.copilot/agents`; appears
+  in the chat agents dropdown; org-level distribution is a documented
+  feature. This is exactly polaris's existing model — a committed
+  per-project contract like `polaris.toml`/SPEC, scaffoldable by
+  `polaris init/add`. In-doctrine: file generation + observation, no
+  API, no reverse-engineering, no editor-embedding, no lock-in. This,
+  not the Agents window, is the org-standardization play.
+
+  **The prize (unverified linchpin):** VS Code reads `.claude/agents`
+  and Anthropic Claude Code (the CLI polaris drives) also uses
+  `.claude/agents/*.md` subagents — so ONE committed file could define
+  an agent usable by both surfaces. But VS Code's frontmatter is a
+  superset (`handoffs`/`target`/`hooks`) of Claude Code's narrower
+  subagent schema; the actual cross-tool compatibility is an UNKNOWN
+  to validate, not assume.
+
+  **Prospective phase (adoption-gated, not scheduled):** polaris
+  scaffolds/standardizes a baseline `.claude/agents/*.md` (and/or
+  `.github/agents/`) set across registered projects — one versioned
+  source of truth, the same way it owns `polaris.toml`. Possibly a
+  focus/observe signal (a project with custom agents defined).
+  **Build trigger:** (a) you or an org actually adopt custom agents,
+  AND (b) the format stabilizes (it currently ships Preview-flagged
+  bits like `chat.useCustomAgentHooks`), AND (c) the `.claude/agents`
+  ↔ Claude-CLI-subagent compatibility is verified. Speculative until
+  all three — greenfield today (no `.agent.md`/`.claude/agents`
+  anywhere yet).
 
 ## Tied to beacon
 
