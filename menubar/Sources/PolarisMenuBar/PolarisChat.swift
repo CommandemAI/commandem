@@ -83,6 +83,8 @@ final class PolarisChat: ObservableObject {
         let text: String
         var timestamp = Date()  // event ts (replay = original) or now
         var historical = false  // replayed from a resumed session
+        var queued = false      // sent while a turn was in flight; the
+                                // proxy is holding it (released 1/turn)
         // role == "tool": a resolved tool call. toolResult is filled
         // in later when the matching tool_result arrives (correlated
         // by toolID). Rendered as one collapsible call/result row.
@@ -196,7 +198,11 @@ final class PolarisChat: ObservableObject {
         let label = images.isEmpty ? trimmed
             : (trimmed.isEmpty ? "🖼 \(images.count) image\(images.count == 1 ? "" : "s")"
                : "\(trimmed)  🖼 \(images.count)")
-        messages.append(ChatMessage(role: "user", text: label))
+        // If a turn is already in flight, the proxy will HOLD this one
+        // (it serializes turns, releasing one per completion). Mark it
+        // queued so the bubble shows it as held, not active.
+        let wasBusy = busy
+        messages.append(ChatMessage(role: "user", text: label, queued: wasBusy))
         busy = true
         var payload: [String: Any] = ["text": trimmed]
         if !images.isEmpty { payload["images"] = images }
@@ -242,6 +248,21 @@ final class PolarisChat: ObservableObject {
         busy = false
         pendingConfirm = nil
         rateLimit = nil
+        // The proxy is gone, so nothing is holding queued turns
+        // anymore; don't leave bubbles stuck looking "queued".
+        for i in messages.indices where messages[i].queued {
+            messages[i].queued = false
+        }
+    }
+
+    // One turn just completed; the proxy releases the next held turn
+    // (it serializes 1/completion). Mirror that locally: the oldest
+    // still-queued message is now the active turn.
+    private func advanceQueue() {
+        if let i = messages.firstIndex(where: { $0.queued }) {
+            messages[i].queued = false
+            busy = true  // its turn is now in flight
+        }
     }
 
     // True only while the proxy process is actually alive. The
@@ -330,11 +351,20 @@ final class PolarisChat: ObservableObject {
             streaming = ""
             busy = false
             pendingConfirm = nil
+            advanceQueue()  // proxy releases the next held turn
         case "error":
             lastError = ev.message ?? "chat error"
             loading = false
             busy = false
             pendingConfirm = nil
+            advanceQueue()  // turn-terminal too: proxy frees the next
+        case "queued":
+            // Authoritative signal from the proxy; the queued bubble
+            // state is driven locally (send-while-busy + advanceQueue,
+            // which mirror the proxy's 1-turn-per-completion release
+            // exactly), so this is intentionally a no-op - reacting
+            // here too would double-count.
+            break
         case "ratelimit":
             guard let st = ev.rateStatus, !st.isEmpty else { break }
             let iso = ISO8601DateFormatter()
