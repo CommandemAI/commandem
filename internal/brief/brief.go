@@ -42,8 +42,21 @@ const (
 // fixed; `directives` is spliced in verbatim (trimmed). It is
 // deliberately project-agnostic - identical across every project so a
 // rename never churns the block.
+//
+// A SINGLE leading HTML comment in the directives source is treated
+// as guidance for editing the directives file itself (the scaffold
+// writes one) and is stripped, NOT propagated - otherwise that
+// file-meta note leaks into every project's CLAUDE.md. Only the
+// first, only if the (trimmed) content starts with it, and only when
+// it is properly closed (an unterminated `<!--` is left as-is rather
+// than silently swallowing the whole file).
 func RenderBlock(directives string) string {
 	d := strings.TrimSpace(directives)
+	if strings.HasPrefix(d, "<!--") {
+		if i := strings.Index(d, "-->"); i >= 0 {
+			d = strings.TrimSpace(d[i+len("-->"):])
+		}
+	}
 	if d == "" {
 		d = "_(none yet - edit the directives file and re-run `polaris brief`.)_"
 	}
