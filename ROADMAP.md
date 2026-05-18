@@ -120,6 +120,55 @@ Items blocked on a user call before they can move forward.
 - **`claude` invocation surface.** When `polaris open <project>` launches claude, does it open a new terminal window with `claude` running in the project dir? Spawn detached? Use the macOS `open` URL handler if one exists? Needs a quick experiment + user preference.
 - **What counts as a "project" beyond beacon's TOMLs?** Right now the implicit definition is "any TOML in `beacon/projects/`". Eventually polaris may want to track git repos that beacon doesn't (e.g. dotfiles, side projects). Solve when needed.
 
+## Watching (external landscape — monitor, don't build yet)
+
+External developments that could change polaris's direction. Not work
+items; revisit triggers.
+
+- **VS Code "Agents window"** (`code --agents` / `Chat: Open Agents
+  Window`). A dedicated agent-first VS Code window: sessions grouped
+  by project across workspaces, chat + diffs + customizations,
+  SSH/tunnel remote agents. Investigated 2026-05 (official docs +
+  on-disk probe). **Findings:** no public API or extension point, no
+  documented session storage, and it explicitly supports only Copilot
+  CLI / Copilot Cloud / Claude agent — third-party agents cannot
+  appear, so it cannot be *customized* by polaris or even by a polaris
+  VS Code extension (not a doctrine call — the capability does not
+  exist). The internal `workspaceStorage/<hash>/chatSessions/*.json`
+  is undocumented + version-stamped (churns); on this machine it's all
+  Copilot, mostly empty/stale, and the Claude-agent sessions are
+  *already* covered by polaris's `claude` source (the Anthropic
+  extension writes `~/.claude/projects`, not VS Code storage). So
+  observing it buys ~nothing today and adopts a reverse-engineering
+  posture the project rejects elsewhere. The one supported, in-doctrine
+  move (a dispatch action launching `code --agents` for a project) was
+  offered and deliberately not taken yet.
+
+  **Why watch it anyway:** with Microsoft/GitHub distribution reach, an
+  opt-in `extensions.supportAgentsWindow` setting, and remote agents,
+  this could become the *org-standard* surface for agent work. If that
+  happens polaris's role shifts — from reimplementing an agent surface
+  toward *observing/dispatching into* the standard one, the same
+  hub-and-spoke posture it already has with the `claude` CLI.
+
+  **How it compares to polaris today:**
+
+  | Dimension | VS Code Agents window | polaris |
+  |---|---|---|
+  | Locus | Inside the editor (Microsoft/GitHub ecosystem) | External local-first coordinator that shells/observes tools |
+  | Scope | Agent sessions for *one* editor's supported agents | Cross-project command center: attention/active/idle triage across git/gh/claude/beacon/vscode + dispatch |
+  | Agent set | Closed: Copilot CLI/Cloud, Claude agent | Drives the `claude` CLI via its documented surface; provider-agnostic in principle |
+  | Non-agent status | None (agent-centric) | CI/checks, long-runs, PRs-to-review, focus — the "what needs me across everything" view |
+  | Remote | SSH / dev tunnels (built-in) | None (local-first by design) |
+  | Extensibility | No third-party API (today) | Sources are additive Go `Fetch(ctx)`; local, no lock-in |
+  | Lock-in | Vendor-controlled, closed | None; bespoke/personal |
+
+  **Revisit trigger:** VS Code ships a documented Agents-window API or
+  extension point, OR it becomes an org standard you actually use. Then
+  re-evaluate a polaris **observer/dispatcher** integration (never a
+  reimplementation, never internal-format reverse-engineering). Until a
+  documented surface exists, this stays here, not in a phase.
+
 ## Tied to beacon
 
 Cross-project work that touches both repos. Absorption (item 11) has landed, so these are now closeout rather than ongoing.
