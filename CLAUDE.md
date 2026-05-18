@@ -420,11 +420,6 @@ the standing directives below to every tracked project.
 
 ### Standing directives
 
-<!-- Propagated VERBATIM by `polaris brief` into the "Standing
-directives" block of every registered project's CLAUDE.md. Edit this
-file, then re-run `polaris brief` (dry-run) / `polaris brief --apply`.
-Keep directives precise and safe - agents in every project read them. -->
-
 ## iCloud hygiene
 
 Exclude only regenerable/churny dirs from iCloud via the
