@@ -81,6 +81,7 @@ final class PolarisChat: ObservableObject {
         let id = UUID()
         let role: String  // "user" | "assistant" | "system" | "tool"
         let text: String
+        var timestamp = Date()  // event ts (replay = original) or now
         var historical = false  // replayed from a resumed session
         // role == "tool": a resolved tool call. toolResult is filled
         // in later when the matching tool_result arrives (correlated
@@ -269,13 +270,16 @@ final class PolarisChat: ObservableObject {
             let text = ev.text ?? ""
             let historical = ev.historical ?? false
             guard !text.isEmpty else { break }
+            // Replayed messages carry their ORIGINAL transcript ts;
+            // live ones the proxy's emit ts. Fall back to now.
+            let ts = parseEventTS(ev.ts)
             if historical {
                 // Buffer — don't mutate @Published per line.
                 historyBuffer.append(
-                    ChatMessage(role: role, text: text, historical: true))
+                    ChatMessage(role: role, text: text, timestamp: ts, historical: true))
             } else {
                 flushHistory()
-                messages.append(ChatMessage(role: role, text: text))
+                messages.append(ChatMessage(role: role, text: text, timestamp: ts))
                 if role == "assistant" { streaming = "" }
             }
         case "tool":
@@ -387,6 +391,24 @@ final class PolarisChat: ObservableObject {
             messages.append(orphan)
         }
     }
+}
+
+// parseEventTS turns a ChatEvent ts (RFC3339, possibly with
+// fractional seconds / numeric offset, as claude writes transcripts)
+// into a Date. Strip fractional seconds first - ISO8601DateFormatter
+// won't take 9-digit nanos reliably. Unparseable / absent -> now (a
+// timestamp is better than none, and live events are ~now anyway).
+private let eventTSFormatter: ISO8601DateFormatter = {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime]
+    return f
+}()
+
+func parseEventTS(_ s: String?) -> Date {
+    guard let s, !s.isEmpty else { return Date() }
+    let stripped = s.replacingOccurrences(
+        of: "\\.[0-9]+", with: "", options: .regularExpression)
+    return eventTSFormatter.date(from: stripped) ?? Date()
 }
 
 // ChatEvent mirrors agents.ChatEvent (Go) with matching JSON tags.
