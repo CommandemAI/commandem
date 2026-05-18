@@ -27,8 +27,9 @@ CLI surface (highlights, not exhaustive — see `polaris --help`):
   `version`/`update`, `daemon`/`check`.
 
 Architecture (`internal/`): `project` (shared type), `rules`
-(Bucket/Focus/Suggest/Hash/Tags), `sources/` (**beacon, git, gh,
-claude, polaris, vscode** — parallel errgroup fan-out), `registry`,
+(Bucket/Focus/Suggest/Hash/Tags), `sources/` (**git, gh, claude,
+polaris, vscode** — parallel errgroup fan-out; the beacon source was
+retired), `registry`,
 `actions`, `agents` (chat proxy + lock + quota), `checks`/`longrun`/
 `launchd`, `tui`, `sync/notion`, `brief`, `claudebin`, `support`.
 State under `~/Library/Application Support/polaris/` via the single
@@ -45,10 +46,11 @@ Self-monitoring: polaris is itself a polaris-tracked project
 (`scripts/polaris_check.sh`); build-clean + tests-pass are its checks.
 
 Polaris was rewritten Python→Go (`cc4e551`) for sub-10ms cold-start.
-Beacon is effectively absorbed (polaris owns its registry + check
-runner + history); the `beacon` source remains a transitional
-fallback (see "beacon-source retirement" below) and the two still
-communicate via JSON.
+Beacon is absorbed: polaris owns its registry + check runner +
+history, and the `beacon` project source is **retired** (deleted —
+see "beacon-source retirement", EXECUTED). What remains of beacon:
+the app itself (sensor), and the `polaris migrate` on-ramp that
+reads beacon's TOML files directly.
 
 ## Up next (small, high-signal)
 
