@@ -60,7 +60,6 @@ import (
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/rules"
-	"github.com/Scarcrux/polaris/internal/sources/beacon"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
 	"github.com/Scarcrux/polaris/internal/sources/gh"
 	"github.com/Scarcrux/polaris/internal/sources/git"
@@ -222,7 +221,6 @@ Run "polaris <command> -h" for command-specific usage.
 // rendering and the stream protocol. Populated by fetchSnapshot.
 type snapshot struct {
 	Projects   []project.Project
-	BeaconRaw  []byte
 	GitData    map[string]project.GitStatus
 	GHData     map[string]project.GHStatus
 	ClaudeData map[string]project.ClaudeStatus
@@ -241,31 +239,24 @@ type snapshot struct {
 // level errors below the primary are swallowed inside each source's
 // Fetch - they never abort the snapshot.
 func fetchSnapshot(ctx context.Context) (*snapshot, error) {
-	var (
-		projects  []project.Project
-		beaconRaw []byte
-	)
-	switch {
-	case polarisSrc.Available():
+	// Beacon-source retirement (steps 2-4): the polaris registry is
+	// the sole project source. Beacon the app / its history / the
+	// `polaris migrate` on-ramp are unaffected - only the
+	// `beacon status --json` project adapter is gone.
+	var projects []project.Project
+	if polarisSrc.Available() {
 		ps, err := polarisSrc.Fetch(ctx)
 		if err != nil {
 			return nil, err
 		}
 		projects = ps
-	case beacon.Available():
-		ps, raw, err := beacon.Fetch(ctx)
-		if err != nil {
-			return nil, err
-		}
-		projects = ps
-		beaconRaw = raw
-	default:
+	} else {
 		return nil, errors.New(
 			"no project source available - populate polaris's registry " +
-				"(`polaris migrate`) or install beacon on PATH")
+				"(`polaris add <path>` or `polaris migrate`)")
 	}
 
-	snap := &snapshot{Projects: projects, BeaconRaw: beaconRaw}
+	snap := &snapshot{Projects: projects}
 	if len(projects) == 0 {
 		return snap, nil
 	}
@@ -365,20 +356,20 @@ func cmdStatus(args []string) int {
 
 	if len(snap.Projects) == 0 {
 		if *jsonOut {
-			out, err := wrapSourcesJSON(snap.BeaconRaw, nil, nil)
+			out, err := wrapSourcesJSON(nil, nil, nil)
 			if err == nil {
 				fmt.Println(string(out))
 			}
 			return 0
 		}
-		fmt.Println("No projects tracked by beacon yet.")
+		fmt.Println("No projects in the polaris registry yet (`polaris add <path>` / `polaris migrate`).")
 		return 0
 	}
 
 	projects := snap.Projects
 
 	if *jsonOut {
-		out, err := wrapSourcesJSON(snap.BeaconRaw, snap.GitData, snap.GHData)
+		out, err := wrapSourcesJSON(projects, snap.GitData, snap.GHData)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 			return 1
@@ -444,17 +435,25 @@ func cmdStatus(args []string) int {
 	return 0
 }
 
-// wrapSourcesJSON produces the polaris status --json envelope. Beacon
-// data is passed through as raw bytes to preserve unknown fields beacon
-// may add. Git and gh data are serialized as map[working_dir]<source>.
+// wrapSourcesJSON produces the polaris status --json envelope.
+//
+// Schema change (beacon-source retirement): the project list now
+// rides under `sources.polaris` as the MERGED project array (the
+// system-of-record view, augmentations folded in), replacing the old
+// raw `sources.beacon` passthrough - that was the *only* place the
+// project list appeared in --json, so it had to be replaced, not
+// just dropped. `git`/`gh` map keys are retained unchanged for any
+// consumer reading them (they're also already merged into each
+// project). A consumer that parsed `sources.beacon` must move to
+// `sources.polaris`.
 func wrapSourcesJSON(
-	beaconRaw []byte,
+	projects []project.Project,
 	gitData map[string]project.GitStatus,
 	ghData map[string]project.GHStatus,
 ) ([]byte, error) {
 	sources := map[string]any{}
-	if beaconRaw != nil {
-		sources["beacon"] = json.RawMessage(beaconRaw)
+	if len(projects) > 0 {
+		sources["polaris"] = projects
 	}
 	if len(gitData) > 0 {
 		sources["git"] = gitData
@@ -898,44 +897,22 @@ func isMuted(p project.Project, s *State, now time.Time) (muted bool, reason str
 	return false, ""
 }
 
-// resolveProject resolves a project pattern using the SAME source
-// precedence as the status path (fetchSnapshot): the polaris registry
-// first, beacon only as a transitional fallback, erroring only if
-// neither is available. Beacon-source-retirement step 1: dispatch
-// (open/ack/snooze/log) no longer hard-depends on `beacon` being on
-// PATH - it resolves from the polaris registry exactly like `polaris
-// status` already does. matchProject prints its own no-match /
-// ambiguity messages, so this stays thin.
-//
-// polarisSrc.Available() is `registry has >=1 project`, so an EMPTY
-// registry naturally falls through to beacon - same behavior as
-// fetchSnapshot, intentionally (this mirrors, it does not out-think,
-// the status path). The old status/projects split was a beacon
-// fetch micro-opt; polarisSrc.Fetch is one local call, and the
-// beacon fallback uses beacon.Fetch uniformly (that path is being
-// retired anyway).
+// resolveProject resolves a project pattern against the polaris
+// registry (the same source `fetchSnapshot` uses). Dispatch
+// (open/ack/snooze/log) shares status's source-of-record; the beacon
+// project source is retired (steps 2-4) so there is no fallback -
+// an empty/unavailable registry is a clear error. matchProject
+// prints its own no-match / ambiguity messages, so this stays thin.
 func resolveProject(pattern string) (*project.Project, int) {
-	ctx := context.Background()
-	var projects []project.Project
-	switch {
-	case polarisSrc.Available():
-		ps, err := polarisSrc.Fetch(ctx)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
-			return nil, 1
-		}
-		projects = ps
-	case beacon.Available():
-		ps, _, err := beacon.Fetch(ctx)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
-			return nil, 1
-		}
-		projects = ps
-	default:
+	if !polarisSrc.Available() {
 		fmt.Fprintln(os.Stderr,
 			"polaris: no project source available - populate polaris's "+
-				"registry (`polaris add` / `polaris migrate`) or install beacon on PATH.")
+				"registry (`polaris add <path>` or `polaris migrate`).")
+		return nil, 1
+	}
+	projects, err := polarisSrc.Fetch(context.Background())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return nil, 1
 	}
 	match := matchProject(pattern, projects)
