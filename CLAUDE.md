@@ -405,3 +405,14 @@ git push origin --tags
 ```
 
 After tagging, `polaris version` on a clean checkout reports the new tag, and `polaris version --check` on older installs reports it as available.
+
+<!-- polaris:managed:start -->
+<!-- Managed by `polaris brief`. Do not edit between these markers;
+     edit the polaris directives file and re-run `polaris brief`. -->
+
+## iCloud hygiene
+
+Exclude only regenerable/churny dirs from iCloud via the
+symlink-to-.nosync trick. Source files then dual-back-up to iCloud +
+GitHub harmlessly.
+<!-- polaris:managed:end -->
