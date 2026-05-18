@@ -55,6 +55,15 @@ const toolResultCap = 8000
 // blocking chat startup on a full session-list scan.
 const ResumeLatest = "@latest"
 
+// queueStallTimeout is the sender's backstop: the longest a queued
+// user turn waits for the in-flight turn to signal completion before
+// it is released anyway (with a surfaced notice). Generous on purpose
+// - a real agentic turn can run many minutes, and this must not
+// interrupt a slow-but-progressing one; it exists only so a missed
+// turn-terminal (e.g. a claude output-schema drift the stdout pump
+// no longer recognizes) can't wedge the queue permanently.
+const queueStallTimeout = 10 * time.Minute
+
 // ChatEvent is one polaris-framed line emitted on the proxy stdout.
 // A small, stable surface mapped from claude's stream-json so the
 // Swift side never parses claude's schema directly.
@@ -580,13 +589,32 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// sender: dispatch exactly one queued turn per available `ready`
 	// token, in order. ctx.Done unblocks a sender stuck waiting on a
 	// turn whose `result` will never come (claude died mid-turn) so
-	// shutdown can't hang.
+	// shutdown can't hang. The stall timer is a coarse backstop: the
+	// whole queue's liveness depends on the stdout pump classifying
+	// claude's per-turn terminator as result/error to replenish
+	// `ready`; if claude's output schema ever drifts so mapClaudeEvent
+	// stops recognizing it, the queue would otherwise wedge FOREVER
+	// while the session stays alive. On timeout we release the next
+	// turn and surface it (not silent). Trade-off accepted: a single
+	// genuinely >queueStallTimeout turn also trips it and briefly
+	// un-serializes - far better than a permanently stuck queue.
 	go func() {
 		for msg := range turns {
+			t := time.NewTimer(queueStallTimeout)
 			select {
 			case <-ready:
+				t.Stop()
 			case <-ctx.Done():
+				t.Stop()
 				return
+			case <-t.C:
+				emit(ChatEvent{
+					Event: "error",
+					Ts:    time.Now().UTC().Format(time.RFC3339),
+					Message: fmt.Sprintf("chat: no turn-completion signal in %s; "+
+						"releasing the queued message (claude output schema may have changed)",
+						queueStallTimeout),
+				})
 			}
 			if _, err := stdin.Write(append(msg, '\n')); err != nil {
 				return
