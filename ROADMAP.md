@@ -43,6 +43,8 @@ Ordered by what gives polaris the biggest jump in usefulness per hour of work.
 
 4. **Tag `v0.1.0` on polaris + push tag** — current code is shippable as a usable v0.1.0. Marks the first stable point for `go install github.com/Scarcrux/polaris/cmd/polaris@v0.1.0`.
 
+5. ~~**`polaris brief` — directive propagation + project polaris-awareness**~~ — **SHIPPED.** A user-owned `~/Library/Application Support/polaris/directives.md` (seeded with the iCloud-hygiene directive) is rendered into a delimited managed block in every registered project's `CLAUDE.md` (`internal/brief` does pure marker surgery; user prose preserved byte-for-byte; malformed markers refused). Dry-run-first; `--apply` writes. This is polaris's *native* answer to "pass directives to every project" — distinct from, and complementary to, the watched VS Code `.agent.md` standardization route below (that's the cross-tool persona contract; this is polaris-owned project briefing).
+
 ## Soon (medium, requires design choice)
 
 These probably want a small design discussion before code.

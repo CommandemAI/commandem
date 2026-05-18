@@ -1,0 +1,104 @@
+// Package brief renders and merges polaris's managed instruction
+// block into a project's CLAUDE.md.
+//
+// Problem it solves: registered projects have no awareness of polaris
+// / polaris.toml, and there's no way to propagate a standing
+// directive (e.g. an iCloud-hygiene rule) to every project. polaris
+// already owns a committed per-project contract (polaris.toml /
+// SPEC); this extends that to the project's *agent instructions*:
+// a single delimited block in CLAUDE.md that polaris owns and
+// regenerates, leaving everything the user wrote untouched.
+//
+// All logic here is pure (content in -> content + action out) so the
+// marker surgery is unit-tested without touching the filesystem; the
+// command layer owns IO and the dry-run/--apply gate.
+package brief
+
+import "strings"
+
+// Markers are HTML comments: invisible in rendered Markdown,
+// unambiguous to find, and stable across regenerations. Everything
+// BETWEEN them is polaris-owned; everything outside is the user's and
+// is never modified.
+const (
+	StartMarker = "<!-- polaris:managed:start -->"
+	EndMarker   = "<!-- polaris:managed:end -->"
+)
+
+// Action is the classification of what a Merge would do (the dry-run
+// vocabulary).
+type Action string
+
+const (
+	ActionCreate Action = "create"  // no CLAUDE.md -> write one with just the block
+	ActionAppend Action = "append"  // CLAUDE.md exists, no block -> append (prose preserved)
+	ActionUpdate Action = "update"  // block exists, content changed -> replace in place
+	ActionInSync Action = "in-sync" // block exists and is byte-identical -> no write
+	ActionSkip   Action = "skip"    // malformed markers -> refuse surgery, user must fix
+)
+
+// RenderBlock builds the full managed block (markers included) from
+// the user's directives text. The polaris-awareness preamble is
+// fixed; `directives` is spliced in verbatim (trimmed). It is
+// deliberately project-agnostic - identical across every project so a
+// rename never churns the block.
+func RenderBlock(directives string) string {
+	d := strings.TrimSpace(directives)
+	if d == "" {
+		d = "_(none yet - edit the directives file and re-run `polaris brief`.)_"
+	}
+	var b strings.Builder
+	b.WriteString(StartMarker)
+	b.WriteString("\n<!-- Managed by `polaris brief`. Do not edit between these markers;\n")
+	b.WriteString("     edit the polaris directives file and re-run `polaris brief`. -->\n\n")
+	b.WriteString("## Polaris\n\n")
+	b.WriteString("This project is tracked by **polaris**, a cross-project command\n")
+	b.WriteString("center. Its machine contract is `polaris.toml` at the repo root\n")
+	b.WriteString("(mode, commands, conventions - see it / SPEC.md). Polaris\n")
+	b.WriteString("coordinates status and dispatch across projects and propagates\n")
+	b.WriteString("the standing directives below to every tracked project.\n\n")
+	b.WriteString("### Standing directives\n\n")
+	b.WriteString(d)
+	b.WriteString("\n")
+	b.WriteString(EndMarker)
+	return b.String()
+}
+
+// Merge splices `block` into `existing` CLAUDE.md content and reports
+// what it did. Pure: no IO. Guarantees:
+//   - content OUTSIDE the markers is preserved byte-for-byte;
+//   - if the block is already byte-identical -> ActionInSync, no change;
+//   - malformed markers (only one, or end before start) -> ActionSkip,
+//     existing returned unchanged (never corrupt a hand-edited file).
+func Merge(existing, block string) (result string, action Action) {
+	si := strings.Index(existing, StartMarker)
+	ei := strings.Index(existing, EndMarker)
+
+	switch {
+	case strings.TrimSpace(existing) == "":
+		return block + "\n", ActionCreate
+
+	case si < 0 && ei < 0:
+		// No managed block yet: append, preserving every existing byte.
+		sep := "\n\n"
+		if strings.HasSuffix(existing, "\n\n") {
+			sep = ""
+		} else if strings.HasSuffix(existing, "\n") {
+			sep = "\n"
+		}
+		return existing + sep + block + "\n", ActionAppend
+
+	case si < 0 || ei < 0 || ei < si:
+		// Exactly one marker, or end before start: a human edited the
+		// block boundary. Refuse surgery rather than risk corruption.
+		return existing, ActionSkip
+
+	default:
+		endAfter := ei + len(EndMarker)
+		newContent := existing[:si] + block + existing[endAfter:]
+		if newContent == existing {
+			return existing, ActionInSync
+		}
+		return newContent, ActionUpdate
+	}
+}

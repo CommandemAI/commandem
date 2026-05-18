@@ -73,6 +73,11 @@ polaris stats <pat>           # your vs agent messages, tokens, git commits/file
 polaris run <pat>             # start the project's run_command (detached)
 polaris stop <pat>            # stop it (by process_pattern)
 polaris remove <pat>          # un-track a project (registry entry; in-repo toml kept)
+polaris brief                 # dry-run: sync polaris-awareness + standing
+                              #   directives into every project's CLAUDE.md
+polaris brief --apply         # write the managed block (idempotent; your
+                              #   prose untouched). Source: ~/Library/
+                              #   Application Support/polaris/directives.md
 ```
 
 ## Project layout (current)

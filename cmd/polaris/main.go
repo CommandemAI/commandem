@@ -124,6 +124,8 @@ func run(args []string) int {
 		return cmdUI(args[1:])
 	case "sync":
 		return cmdSync(args[1:])
+	case "brief":
+		return cmdBrief(args[1:])
 	case "version":
 		return cmdVersion(args[1:])
 	case "update":
@@ -210,6 +212,7 @@ Commands:
   add       Register a project from its in-repo polaris.toml manifest.
   remove    Un-track a project (deletes its registry entry; in-repo toml kept).
   migrate   Copy beacon's project TOMLs into the polaris registry (phase 11).
+  brief     Sync polaris-awareness + standing directives into every project's CLAUDE.md (--apply to write).
 
 Run "polaris <command> -h" for command-specific usage.
 `)
