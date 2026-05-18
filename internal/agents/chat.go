@@ -23,6 +23,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -36,7 +37,9 @@ import (
 // interactive per-tool approval. v3 adds the `ratelimit` event
 // (claude's rate_limit_event surfaced as headroom telemetry). v4
 // adds `tool` input + the `tool_result` event (resolved tool calls).
-const ChatSchemaVersion = 4
+// v5 adds the `queued` event (Pending depth) + proxy-side turn
+// serialization (messages released one per completed turn).
+const ChatSchemaVersion = 5
 
 // toolResultCap bounds a tool_result's text on the proxy side: tool
 // output can be megabytes (a big file read, full test output).
@@ -56,7 +59,7 @@ const ResumeLatest = "@latest"
 // A small, stable surface mapped from claude's stream-json so the
 // Swift side never parses claude's schema directly.
 type ChatEvent struct {
-	Event   string `json:"event"` // hello|delta|message|tool|tool_result|result|error|confirm|ratelimit
+	Event   string `json:"event"` // hello|delta|message|tool|tool_result|result|error|confirm|ratelimit|queued
 	Ts      string `json:"ts"`
 	Text    string `json:"text,omitempty"`    // delta/message/tool_result text
 	Role    string `json:"role,omitempty"`    // message: assistant|user|system
@@ -93,6 +96,9 @@ type ChatEvent struct {
 	// turns on stdout, so without this the window would look empty on
 	// resume even though the model remembers everything.
 	Historical bool `json:"historical,omitempty"`
+	// queued: this user turn was accepted but is held behind an
+	// in-flight turn; Pending is how many turns are ahead of it.
+	Pending int `json:"pending,omitempty"`
 }
 
 // ChatOpts configures one proxy session.
@@ -425,7 +431,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		}
 	}
 	enc := json.NewEncoder(out)
-	emit := func(e ChatEvent) { _ = enc.Encode(e) }
+	// emit is now called from >1 goroutine (the stdout pump AND the
+	// stdin classifier, which emits `queued`). Serialize so two
+	// ChatEvents never interleave on the wire.
+	var emitMu sync.Mutex
+	emit := func(e ChatEvent) { emitMu.Lock(); _ = enc.Encode(e); emitMu.Unlock() }
 
 	// Single-flight: a live chat is a quota draw like any agent run.
 	release, lerr := Acquire(opts.WorkingDir, opts.Project, "chat")
@@ -506,11 +516,31 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// (set in the stdin pump, read after Wait) so it's atomic.
 	var sentUserTurn atomic.Bool
 
-	// stdin pump: polaris user-turn lines -> claude stream-json. A
-	// closed `in` (window quit) ends the session by closing claude's
-	// stdin, which makes claude exit cleanly.
+	// Turn serialization. claude processes one user turn at a time;
+	// previously every polaris user-turn line was written to claude's
+	// stdin the instant it arrived, so messages sent in quick
+	// succession were all shoved at claude at once with no ordering
+	// control. Now the proxy HOLDS queued turns and releases the next
+	// only when the previous one completes.
+	//
+	//   turns  - FIFO of encoded claude user messages awaiting dispatch
+	//   ready  - 1-token semaphore: token present == claude is free for
+	//            the next turn. Seeded once so turn 1 goes immediately;
+	//            the stdout pump replenishes it on each turn-terminal
+	//            event (`result` or `error`).
+	//   pending - turns accepted but not yet completed (UI depth only;
+	//             correctness comes from `ready`, not this counter).
+	turns := make(chan []byte, 64)
+	ready := make(chan struct{}, 1)
+	ready <- struct{}{}
+	var pending atomic.Int32
+
+	// classifier: read `in`; route decision lines to the gate
+	// immediately (they answer an IN-FLIGHT confirm and must never be
+	// queued); enqueue user turns. Closing `turns` on EOF lets the
+	// sender drain then close claude's stdin for a clean exit.
 	go func() {
-		defer stdin.Close()
+		defer close(turns)
 		sc := bufio.NewScanner(in)
 		sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 		for sc.Scan() {
@@ -518,8 +548,6 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			if line == "" {
 				continue
 			}
-			// Decision lines (Allow/Deny answers) are routed to the
-			// permission gate, never forwarded to claude as a turn.
 			var d decisionLine
 			if json.Unmarshal([]byte(line), &d) == nil && d.ConfirmID != "" {
 				if gate != nil {
@@ -536,11 +564,36 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			if err != nil {
 				continue
 			}
+			// >1 means at least one turn is in-flight/ahead, so this
+			// one will wait: tell the UI to show it as queued.
+			if depth := pending.Add(1); depth > 1 {
+				emit(ChatEvent{
+					Event:   "queued",
+					Ts:      time.Now().UTC().Format(time.RFC3339),
+					Pending: int(depth - 1),
+				})
+			}
+			turns <- msg
+		}
+	}()
+
+	// sender: dispatch exactly one queued turn per available `ready`
+	// token, in order. ctx.Done unblocks a sender stuck waiting on a
+	// turn whose `result` will never come (claude died mid-turn) so
+	// shutdown can't hang.
+	go func() {
+		for msg := range turns {
+			select {
+			case <-ready:
+			case <-ctx.Done():
+				return
+			}
 			if _, err := stdin.Write(append(msg, '\n')); err != nil {
 				return
 			}
 			sentUserTurn.Store(true)
 		}
+		_ = stdin.Close() // `in` closed -> EOF to claude -> clean exit
 	}()
 
 	// stdout pump: claude stream-json -> polaris ChatEvents. The
@@ -561,6 +614,20 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			// a value copy, the strings are immutable.
 			if e.Event == "ratelimit" {
 				go recordRateLimitEvent(opts.Project, liveSessionID, e)
+			}
+			// Turn-terminal: a user turn just finished (normally with
+			// `result`, or `error` when claude failed it). Free the
+			// next queued turn and drop the pending depth. Non-blocking
+			// + clamped so a stray/extra terminal event can't
+			// over-credit `ready` (cap 1) or push pending negative.
+			if e.Event == "result" || e.Event == "error" {
+				if pending.Load() > 0 {
+					pending.Add(-1)
+				}
+				select {
+				case ready <- struct{}{}:
+				default:
+				}
 			}
 			emit(e)
 		}
