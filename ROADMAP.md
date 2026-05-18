@@ -4,32 +4,51 @@ Living document. Update as items ship or scope shifts.
 
 ## Current state
 
-**v0.2.0 shipped + significant work on top.** Polaris is a Go single-binary CLI with a Swift menubar shell. Eight subcommands, three status sources, polaris-owned project registry, native attention notifications.
+**~v0.6.x — well past the original roadmap.** Polaris is a Go
+single-binary CLI plus a Swift shell (menubar **and** a full desktop
+window). The numbered phases below 1-16 are essentially all shipped;
+this section is the honest current picture, the SHIPPED annotations
+below are the detail, and `printRootHelp` (cmd/polaris/main.go) is the
+authoritative command list — this doc summarizes, it does not
+enumerate (~30 verbs hand-dispatched via a flat `flag` switch).
 
-CLI surface (`cmd/polaris/main.go`):
-- `polaris status [--json]` — multi-source attention view (beacon + git + gh) via parallel errgroup fan-out. Buckets into **needs attention** / **active** / **quiet**; gh review-requested counts elevate a project to attention even when beacon is quiet. JSON output: `{"sources": {"beacon": [...], "git": {...}, "gh": {...}}}`.
-- `polaris open <pattern> [--claude|--code|--terminal]` — pattern-resolved dispatch into claude/VS Code/Terminal.
-- `polaris ack <pattern> [--clear]` — hash-based ack; auto-invalidates on state change (now includes gh review-request counts in the hash so a new review re-surfaces an acked project).
-- `polaris snooze <pattern> [--for 1h] [--clear]` — time-bounded mute.
-- `polaris log <pattern> [--lines N] [--follow]` — tails the latest log file.
-- `polaris stream [--interval 3s]` — long-lived NDJSON: `hello` + `snapshot` + `attention_enter`/`attention_leave` deltas + `error` events. SIGINT/SIGTERM exit cleanly.
-- `polaris projects` — list polaris's own registry (phase 11a).
-- `polaris migrate` — copy beacon's project TOMLs into polaris's registry (phase 11a).
+CLI surface (highlights, not exhaustive — see `polaris --help`):
+- `status` / `stream` (+ `--listen`) / `ui` — attention-grouped view,
+  buckets **needs attention / active / Idle** (display label; the
+  internal token is still `quiet`). "active" is presence-inclusive
+  (`rules.Focus`: open in VS Code or recent Claude/chat).
+- Dispatch: `open` (claude/VS Code/Terminal), `run`/`stop`,
+  `ack`/`snooze`, `log`.
+- Agents/chat: `ask`→`approve` (dry-run-first headless agent), `chat`
+  (live serialized stream-json proxy), `sessions`/`config`/`stats`.
+- Registry/contract: `init`/`add`/`remove`/`migrate`/`projects`,
+  `brief` (propagate polaris-awareness + standing directives into
+  every project's CLAUDE.md), `sync` (one-way Notion), `account`,
+  `version`/`update`, `daemon`/`check`.
 
-Architecture (`internal/`):
-- `project/project.go` — shared Project type with nested `Git`/`GH` augmentations.
-- `sources/beacon/`, `sources/git/`, `sources/gh/` — parallel sources, each contributes per-project state.
-- `registry/registry.go` — polaris-owned TOML registry under `~/Library/Application Support/polaris/projects/`. Schema mirrors beacon's 1:1 so absorption is a file copy.
+Architecture (`internal/`): `project` (shared type), `rules`
+(Bucket/Focus/Suggest/Hash/Tags), `sources/` (**beacon, git, gh,
+claude, polaris, vscode** — parallel errgroup fan-out), `registry`,
+`actions`, `agents` (chat proxy + lock + quota), `checks`/`longrun`/
+`launchd`, `tui`, `sync/notion`, `brief`, `claudebin`, `support`.
+State under `~/Library/Application Support/polaris/` via the single
+`internal/support` resolver.
 
-Menubar (`menubar/`):
-- SwiftPM package (macOS 13+), builds `Polaris.app` with `LSUIElement=true` (no Dock icon).
-- Consumes `polaris stream` NDJSON; renders attention/active/quiet buckets with a badge count.
-- Per-project sub-menus: Open (claude/VS Code/Terminal), Ack, Snooze 24h — shells back to `polaris <verb>`.
-- Native notifications on `attention_enter` via `osascript display notification`.
+Shell (`menubar/`, SwiftPM, macOS 13+): the menubar (`polaris
+stream` consumer, attention/active/Idle, native notifications,
+per-project dispatch) **and** a desktop window — searchable sidebar,
+per-project tabs (Chat/Log/History/Config/Stats/Actions),
+Messages-style chat with appearance prefs. Pure renderer; every
+action shells a `polaris` verb.
 
-Self-monitoring: `scripts/polaris_check.sh` is invoked by beacon's periodic checks; closes the loop where polaris is itself a polaris-tracked project. Build-clean + tests-pass are the current checks.
+Self-monitoring: polaris is itself a polaris-tracked project
+(`scripts/polaris_check.sh`); build-clean + tests-pass are its checks.
 
-Polaris was rewritten from Python to Go in `cc4e551` for sub-10ms cold-start. Beacon stays Python (transitional; phase 11 plans full absorption). The two communicate via JSON.
+Polaris was rewritten Python→Go (`cc4e551`) for sub-10ms cold-start.
+Beacon is effectively absorbed (polaris owns its registry + check
+runner + history); the `beacon` source remains a transitional
+fallback (see "beacon-source retirement" below) and the two still
+communicate via JSON.
 
 ## Up next (small, high-signal)
 
@@ -43,7 +62,8 @@ Ordered by what gives polaris the biggest jump in usefulness per hour of work.
 
 4. **Tag `v0.1.0` on polaris + push tag** — current code is shippable as a usable v0.1.0. Marks the first stable point for `go install github.com/Scarcrux/polaris/cmd/polaris@v0.1.0`.
 
-5. ~~**`polaris brief` — directive propagation + project polaris-awareness**~~ — **SHIPPED.** A user-owned `~/Library/Application Support/polaris/directives.md` (seeded with the iCloud-hygiene directive) is rendered into a delimited managed block in every registered project's `CLAUDE.md` (`internal/brief` does pure marker surgery; user prose preserved byte-for-byte; malformed markers refused). Dry-run-first; `--apply` writes. This is polaris's *native* answer to "pass directives to every project" — distinct from, and complementary to, the watched VS Code `.agent.md` standardization route below (that's the cross-tool persona contract; this is polaris-owned project briefing).
+(`polaris brief` shipped — recorded under "Current state"; it was
+briefly mis-filed here as item 5 and collided with "Soon" #5.)
 
 ## Soon (medium, requires design choice)
 
