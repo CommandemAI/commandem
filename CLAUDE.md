@@ -2,6 +2,8 @@
 
 Personal command center for coordinating coding work across multiple projects. Receives status from sources (git, gh, beacon, claude sessions), dispatches work back to them (open project in claude, VS Code, terminal). Local-first; Notion / Linear are optional sync targets at most.
 
+Scope evolution (recorded honestly, not implicit): polaris no longer only *observes + dispatches* — `polaris brief` *writes* a delimited polaris-managed block (polaris-awareness + standing directives) into each registered project's `CLAUDE.md`. Deliberate, in-scope extension of the committed per-project contract model (`polaris.toml`/SPEC): idempotent, dry-run-first, user-invoked, your prose preserved byte-for-byte, refused on ambiguous markers. Not PM/non-coding creep — polaris owning more of the *coding* contract it already coordinates.
+
 Sibling project: [beacon](../beacon/) (menubar app + alert system for long-running jobs). Beacon emits status; polaris ingests it.
 
 ## Install
