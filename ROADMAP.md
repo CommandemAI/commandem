@@ -183,25 +183,36 @@ items; revisit triggers.
   API, no reverse-engineering, no editor-embedding, no lock-in. This,
   not the Agents window, is the org-standardization play.
 
-  **The prize (unverified linchpin):** VS Code reads `.claude/agents`
-  and Anthropic Claude Code (the CLI polaris drives) also uses
-  `.claude/agents/*.md` subagents — so ONE committed file could define
-  an agent usable by both surfaces. But VS Code's frontmatter is a
-  superset (`handoffs`/`target`/`hooks`) of Claude Code's narrower
-  subagent schema; the actual cross-tool compatibility is an UNKNOWN
-  to validate, not assume.
+  **The prize — linchpin VALIDATED (2026-05, Claude side empirically):**
+  `claude agents` listed both a shared-core `.claude/agents/*.md` AND
+  one carrying VS Code's superset keys (`handoffs`/`target`/
+  `mcp-servers`/`hooks`/`argument-hint`/`user-invocable`) — Claude Code
+  IGNORES unknown frontmatter keys. So ONE committed file with the
+  shared core (`name`, `description`, `tools`, `model` + Markdown body;
+  only `name`+`description` are required by Claude Code) is consumable
+  by both. Caveats kept honest: VS Code Copilot's tolerance of
+  Claude-only keys (`disallowedTools`/`permissionMode`/…) is doc-level
+  only (can't drive Copilot headlessly) — hence the contract is
+  AUTHOR-TO-SHARED-CORE; and key spellings diverge for non-core fields
+  (Claude `mcpServers` vs VS Code `mcp-servers`), irrelevant to the
+  shared core. Bonus: `claude agents` is a documented non-interactive
+  listing surface (a clean future observe path, no reverse-
+  engineering), and Claude Code documents MANAGED (org-admin)
+  subagents in `.claude/agents/` of the managed settings dir — a
+  vendor-supported org-standardization mechanism.
 
   **Prospective phase (adoption-gated, not scheduled):** polaris
   scaffolds/standardizes a baseline `.claude/agents/*.md` (and/or
   `.github/agents/`) set across registered projects — one versioned
   source of truth, the same way it owns `polaris.toml`. Possibly a
   focus/observe signal (a project with custom agents defined).
-  **Build trigger:** (a) you or an org actually adopt custom agents,
-  AND (b) the format stabilizes (it currently ships Preview-flagged
-  bits like `chat.useCustomAgentHooks`), AND (c) the `.claude/agents`
-  ↔ Claude-CLI-subagent compatibility is verified. Speculative until
-  all three — greenfield today (no `.agent.md`/`.claude/agents`
-  anywhere yet).
+  **Build trigger:** (c) cross-tool compatibility — DONE (validated
+  above; author to shared core). Remaining: (a) you or an org actually
+  adopt custom agents, AND (b) the format stabilizes (it still ships
+  Preview-flagged bits like `chat.useCustomAgentHooks`). Speculative
+  until both — greenfield today (no `.agent.md`/`.claude/agents`
+  anywhere yet); a shared-core sample exists as a starting point
+  (see chat history / offer to land it under an examples dir).
 
 ## Tied to beacon
 
