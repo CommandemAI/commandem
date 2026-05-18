@@ -192,49 +192,56 @@ items; revisit triggers.
   reverse-engineering). Until a documented surface exists, this stays
   here, not in a phase.
 
-- **VS Code "custom agents" (`.agent.md`) — the actual standardization
-  route.** Distinct from the Agents-window UI above: custom agents ARE
-  a documented, supported, FILE-based contract — `.agent.md` (Markdown
-  + YAML frontmatter: `name`/`description`/`tools`/`model`/
-  `mcp-servers`/`handoffs`/`hooks`…) committed at `.github/agents/`,
-  `.claude/agents/` ("Claude format"), or `~/.copilot/agents`; appears
-  in the chat agents dropdown; org-level distribution is a documented
-  feature. This is exactly polaris's existing model — a committed
-  per-project contract like `polaris.toml`/SPEC, scaffoldable by
-  `polaris init/add`. In-doctrine: file generation + observation, no
-  API, no reverse-engineering, no editor-embedding, no lock-in. This,
-  not the Agents window, is the org-standardization play.
+- **The agent-customization FILE family (5 pillars) — the actual
+  standardization route.** Distinct from the Agents-window UI above
+  (a closed dead-end). VS Code's "Agent Customizations" surface, and
+  Claude Code's equivalents, are five documented committed-file
+  contracts: **Agents** (`.agent.md` / `.claude/agents` personas +
+  tools + model), **Instructions** (always-on guidance, workspace/
+  user), **Hooks** (event-triggered automation), **MCP Servers**
+  (`.mcp.json` external tools), **Skills** (reusable knowledge/
+  workflow files). Every pillar is a `.claude/`-or-`.github/`
+  committed file — *exactly* polaris's `polaris.toml`/`brief` model
+  (file generation/observation; no API, no reverse-engineering, no
+  editor-embedding, no lock-in). This, not the Agents window, is the
+  org-standardization play — and polaris already spans most of it:
 
-  **The prize — linchpin VALIDATED (2026-05, Claude side empirically):**
-  `claude agents` listed both a shared-core `.claude/agents/*.md` AND
+  | Pillar | polaris today |
+  |---|---|
+  | Instructions | **Implements it** — `polaris brief` propagates standing directives into every project's `CLAUDE.md` (SHIPPED). |
+  | Hooks | **Authors one** — the PreToolUse interactive-approval gate (`chatperm.go`, the documented hook contract). |
+  | MCP | **Observes** — `polaris config` surfaces `.mcp.json`; SPEC treats it as project-scoped config. Read-only. |
+  | Agents | **Linchpin validated** (below) — one shared-core `.claude/agents/*.md` consumable by Claude Code AND VS Code. |
+  | Skills | **Gap** — untouched; same committed-file shape as the rest. |
+
+  **Agents linchpin — VALIDATED (2026-05, Claude side empirically):**
+  `claude agents` listed both a shared-core `.claude/agents/*.md` and
   one carrying VS Code's superset keys (`handoffs`/`target`/
-  `mcp-servers`/`hooks`/`argument-hint`/`user-invocable`) — Claude Code
-  IGNORES unknown frontmatter keys. So ONE committed file with the
-  shared core (`name`, `description`, `tools`, `model` + Markdown body;
-  only `name`+`description` are required by Claude Code) is consumable
-  by both. Caveats kept honest: VS Code Copilot's tolerance of
-  Claude-only keys (`disallowedTools`/`permissionMode`/…) is doc-level
-  only (can't drive Copilot headlessly) — hence the contract is
-  AUTHOR-TO-SHARED-CORE; and key spellings diverge for non-core fields
-  (Claude `mcpServers` vs VS Code `mcp-servers`), irrelevant to the
-  shared core. Bonus: `claude agents` is a documented non-interactive
-  listing surface (a clean future observe path, no reverse-
-  engineering), and Claude Code documents MANAGED (org-admin)
-  subagents in `.claude/agents/` of the managed settings dir — a
-  vendor-supported org-standardization mechanism.
+  `mcp-servers`/`hooks`/`argument-hint`/`user-invocable`) — Claude
+  Code IGNORES unknown frontmatter, so ONE shared-core file
+  (`name`+`description` required; `tools`/`model` optional + Markdown
+  body) is consumable by both. Caveats kept honest: VS Code's
+  tolerance of Claude-only keys is doc-level only (can't drive Copilot
+  headlessly) → contract is AUTHOR-TO-SHARED-CORE; non-core key
+  spellings diverge (`mcpServers` vs `mcp-servers`). `claude agents`
+  is a documented non-interactive listing surface (clean future
+  observe path); Claude Code documents MANAGED (org-admin) subagents
+  in `.claude/agents/` of the managed-settings dir — a vendor-
+  supported org-standardization mechanism.
 
-  **Prospective phase (adoption-gated, not scheduled):** polaris
-  scaffolds/standardizes a baseline `.claude/agents/*.md` (and/or
-  `.github/agents/`) set across registered projects — one versioned
-  source of truth, the same way it owns `polaris.toml`. Possibly a
-  focus/observe signal (a project with custom agents defined).
-  **Build trigger:** (c) cross-tool compatibility — DONE (validated
-  above; author to shared core). Remaining: (a) you or an org actually
-  adopt custom agents, AND (b) the format stabilizes (it still ships
-  Preview-flagged bits like `chat.useCustomAgentHooks`). Speculative
-  until both — greenfield today (no `.agent.md`/`.claude/agents`
-  anywhere yet); a shared-core sample exists as a starting point
-  (see chat history / offer to land it under an examples dir).
+  **Prospective phase (adoption-gated, NOT scheduled):** polaris
+  becomes the cross-tool standardizer of this file family —
+  `brief`-style propagation/observation of a baseline set, one
+  versioned source of truth like `polaris.toml` (Agents +
+  Instructions in reach; Hooks it already authors; MCP it already
+  reads; Skills last). **Build trigger:** (c) Agents cross-tool
+  compat — DONE (validated above). Remaining: (a) you or an org
+  actually adopt these customizations, AND (b) the formats stabilize
+  (still ships Preview-flagged bits like `chat.useCustomAgentHooks`).
+  Greenfield today (no `.agent.md`/`.claude/agents` in any tracked
+  repo). A shared-core `reviewer` sample was drafted in discussion
+  but is **not committed** — if pursued, land it under an `examples/`
+  dir rather than leaving it ephemeral.
 
 ## Tied to beacon
 
