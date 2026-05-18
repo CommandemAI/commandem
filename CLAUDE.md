@@ -1,6 +1,6 @@
 # Polaris
 
-Personal command center for coordinating coding work across multiple projects. Receives status from sources (git, gh, beacon, claude sessions), dispatches work back to them (open project in claude, VS Code, terminal). Local-first; Notion / Linear are optional sync targets at most.
+Personal command center for coordinating coding work across multiple projects. Receives status from sources (its own registry, git, gh, claude sessions, VS Code), dispatches work back to them (open project in claude, VS Code, terminal). Local-first; Notion / Linear are optional sync targets at most.
 
 Scope evolution (recorded honestly, not implicit): polaris no longer only *observes + dispatches* — `polaris brief` *writes* a delimited polaris-managed block (polaris-awareness + standing directives) into each registered project's `CLAUDE.md`. Deliberate, in-scope extension of the committed per-project contract model (`polaris.toml`/SPEC): idempotent, dry-run-first, user-invoked, your prose preserved byte-for-byte, refused on ambiguous markers. Not PM/non-coding creep — polaris owning more of the *coding* contract it already coordinates.
 
@@ -107,7 +107,7 @@ polaris/
     │                     per-project concurrency lock, rate-limit +
     │                     quota model, agent State store
     ├── checks/ longrun/ launchd/ registry/ tui/ sync/notion/
-    └── sources/        - beacon, git, gh, claude, polaris, vscode
+    └── sources/        - git, gh, claude, polaris, vscode
                           (each Fetch(ctx) -> per-project state;
                           vscode = which projects are open in VS Code,
                           process-gated so a closed editor isn't stale)
@@ -123,8 +123,9 @@ deferred, not forgotten.
 
 1. `cmdStatus` (cmd/polaris/main.go) fans out across the registered
    `internal/sources/*` in parallel (`errgroup`), each returning
-   per-project state keyed by working_dir, merged into one view. Beacon
-   is one source among git/gh/claude, not the whole story.
+   per-project state keyed by working_dir, merged into one view. The
+   polaris registry is the project source of record; git/gh/claude/
+   vscode augment it (the beacon `--json` source was retired).
 2. `internal/rules`: `rules.Bucket` sorts each project into
    **attention** (failing checks / finished long-run awaiting review /
    error / agent-planned / PR to review), **active**, or **idle**
@@ -348,11 +349,26 @@ they're not silently overshot):
   Deferred: SwiftPM still builds hermetically + git-friendly; migrate
   only if the `.app` wrapping in `build.sh` actually breaks.
 
-## Beacon-source retirement (planned, not yet executed)
+## Beacon-source retirement (EXECUTED 2026-05)
+
+**DONE.** `internal/sources/beacon` is deleted. Step 1 (registry-
+first dispatch resolver) shipped in `e5dfba5`; steps 2-4 (drop the
+source + the `fetchSnapshot`/`resolveProject` beacon arms + guards +
+`beacon.Available()`; de-beacon the errors) followed - the polaris
+registry is the sole project source. **`--json` schema change:** the
+project list now rides under `sources.polaris` (the merged array),
+replacing the old raw `sources.beacon` passthrough, which was the
+*only* place projects appeared in `--json` - a consumer that parsed
+`sources.beacon` must move to `sources.polaris`. **Kept (NOT beacon
+as a source):** beacon the app, polaris's own history
+(`internal/checks`), and the `polaris migrate` on-ramp
+(`registry.MigrateFromBeacon` reads beacon's TOML files directly -
+a stable filesystem path, not the retired `--json` adapter). The
+historical plan below is retained as the record of how it went.
 
 `internal/sources/beacon` (the `beacon status/projects --json`
-adapter) is being superseded by polaris's own registry
-(`internal/registry` + `polarisSrc`). This is the deliberate
+adapter) was superseded by polaris's own registry
+(`internal/registry` + `polarisSrc`). This was the deliberate
 direction, not drift: polaris is the command center / system of
 record; beacon is a sensor.
 
