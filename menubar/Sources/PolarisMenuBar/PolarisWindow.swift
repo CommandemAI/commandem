@@ -962,7 +962,7 @@ struct ChatPaneView: View {
                 } label: {
                     Image(systemName: "paperclip")
                 }
-                .help("Attach an image (uses the clipboard image if there is one, else pick a file)")
+                .help("Attach an image — clipboard image if there is one, else pick a file. You can also drag image files onto the chat or paste (⌘V).")
                 TextField("Message \(project)…", text: $draft, axis: .vertical)
                     .textFieldStyle(.roundedBorder)
                     .lineLimit(1...5)
@@ -977,6 +977,18 @@ struct ChatPaneView: View {
                           || chat.pendingConfirm != nil)
             }
             .padding(8)
+        }
+        // Finder drag-drop: drop image files anywhere on the chat
+        // pane -> attached (non-image files ignored). Reliable path.
+        .dropDestination(for: URL.self) { urls, _ in
+            addImages(from: urls) > 0
+        }
+        // ⌘V / Edit>Paste: pull image(s) off the clipboard. Best-
+        // effort - a focused TextField consumes ⌘V for text, so the
+        // paperclip button stays the reliable clipboard route and
+        // drag-drop the reliable drop route.
+        .onPasteCommand(of: [UTType.image, UTType.fileURL]) { _ in
+            _ = addClipboardImages()
         }
         .task(id: chatKey) {
             // Wait until the parent has seeded mode/model/effort/pick;
@@ -1040,25 +1052,56 @@ struct ChatPaneView: View {
 
     // attachImage grabs an image off the clipboard if present, else
     // opens a file picker; encodes it to base64 PNG for the next send.
-    private func attachImage() {
-        if let img = NSPasteboard.general.readObjects(
-            forClasses: [NSImage.self], options: nil)?.first as? NSImage,
-            let b64 = Self.pngBase64(img) {
-            pendingImages.append(b64)
-            return
+    // addImages appends every loadable IMAGE among `urls` (non-image
+    // files are silently skipped - chat attachments are image-only,
+    // see claudeUserMessage). Shared by the file picker and Finder
+    // drag-drop. Returns how many it added.
+    @discardableResult
+    private func addImages(from urls: [URL]) -> Int {
+        var n = 0
+        for url in urls {
+            if let img = NSImage(contentsOf: url),
+               let b64 = Self.pngBase64(img) {
+                pendingImages.append(b64)
+                n += 1
+            }
         }
+        return n
+    }
+
+    // addClipboardImages appends image OBJECTS on the general
+    // pasteboard (a copied screenshot) plus any image FILE urls on it.
+    // Shared by the paperclip button and the ⌘V paste command.
+    @discardableResult
+    private func addClipboardImages() -> Bool {
+        let pb = NSPasteboard.general
+        var added = false
+        if let imgs = pb.readObjects(
+            forClasses: [NSImage.self], options: nil) as? [NSImage] {
+            for img in imgs {
+                if let b64 = Self.pngBase64(img) {
+                    pendingImages.append(b64)
+                    added = true
+                }
+            }
+        }
+        if let urls = pb.readObjects(
+            forClasses: [NSURL.self], options: nil) as? [URL],
+            addImages(from: urls) > 0 {
+            added = true
+        }
+        return added
+    }
+
+    private func attachImage() {
+        if addClipboardImages() { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = [.png, .jpeg, .tiff, .gif, .image]
         if panel.runModal() == .OK {
-            for url in panel.urls {
-                if let img = NSImage(contentsOf: url),
-                   let b64 = Self.pngBase64(img) {
-                    pendingImages.append(b64)
-                }
-            }
+            addImages(from: panel.urls)
         }
     }
 
