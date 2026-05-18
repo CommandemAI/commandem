@@ -549,6 +549,50 @@ enum ChatModePrefs {
     }
 }
 
+// ChatAppearancePrefs: GLOBAL chat look (not per-project). The
+// default is deliberately simple - solid iMessage-style blue sent
+// bubbles - with optional advanced color/font/size knobs surfaced in
+// Settings for users who want them.
+enum ChatAppearancePrefs {
+    static let bubbleColors = ["Blue", "Green", "Indigo", "Purple",
+                               "Pink", "Teal", "Orange", "Gray", "Accent"]
+    static let fontDesigns = ["System", "Rounded", "Monospaced", "Serif"]
+    static let fontSizes = ["Small", "Medium", "Large"]
+
+    static let colorKey = "polaris.chatBubbleColor"
+    static let designKey = "polaris.chatFontDesign"
+    static let sizeKey = "polaris.chatFontSize"
+
+    static func color(_ name: String) -> Color {
+        switch name {
+        case "Green": return .green
+        case "Indigo": return .indigo
+        case "Purple": return .purple
+        case "Pink": return .pink
+        case "Teal": return .teal
+        case "Orange": return .orange
+        case "Gray": return .gray
+        case "Accent": return .accentColor
+        default: return .blue // simple, fixed default (not the app accent)
+        }
+    }
+    static func design(_ name: String) -> Font.Design {
+        switch name {
+        case "Rounded": return .rounded
+        case "Monospaced": return .monospaced
+        case "Serif": return .serif
+        default: return .default
+        }
+    }
+    static func size(_ name: String) -> CGFloat {
+        switch name {
+        case "Small": return 12
+        case "Large": return 17
+        default: return 14 // ~.body
+        }
+    }
+}
+
 // ChatDraftPrefs persists the unsent composer text PER PROJECT.
 // SwiftUI recreates ChatPaneView on every tab switch and recreates
 // ProjectDetailView on every project switch (.id(p.name)), so a
@@ -631,6 +675,12 @@ struct ChatPaneView: View {
     @Binding var chatEffort: String
     @Binding var pick: SessionPick
     let seeded: Bool  // parent finished seeding mode/model/effort/pick
+
+    // Global chat-appearance prefs (Settings). @AppStorage so the
+    // bubbles re-render the instant a pref changes.
+    @AppStorage(ChatAppearancePrefs.colorKey) private var bubbleColorName = "Blue"
+    @AppStorage(ChatAppearancePrefs.designKey) private var fontDesignName = "System"
+    @AppStorage(ChatAppearancePrefs.sizeKey) private var fontSizeName = "Medium"
 
     @State private var draft = ""
     @State private var draftSaveTask: Task<Void, Never>?
@@ -1096,6 +1146,12 @@ struct ChatPaneView: View {
                         timestamp: Date?) -> some View {
         let isUser = role == "user"
         let isSystem = role == "system"
+        // Prefs-driven look: solid blue by default; font design/size
+        // apply to prose (MarkdownText inherits the ambient font; code
+        // blocks stay monospaced by their own design, which is correct).
+        let chatFont = Font.system(size: ChatAppearancePrefs.size(fontSizeName),
+                                   design: ChatAppearancePrefs.design(fontDesignName))
+        let sentColor = ChatAppearancePrefs.color(bubbleColorName)
         return HStack {
             if isUser { Spacer(minLength: 48) }
             VStack(alignment: isUser ? .trailing : .leading, spacing: 2) {
@@ -1108,15 +1164,15 @@ struct ChatPaneView: View {
                             .padding(6)
                     } else if isUser {
                         MarkdownText(text: text)
-                            .font(.body)
+                            .font(chatFont)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
-                            .background(Color.accentColor,
+                            .background(sentColor,
                                         in: RoundedRectangle(cornerRadius: 16))
                     } else {
                         MarkdownText(text: text)
-                            .font(.body)
+                            .font(chatFont)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .background(Color.gray.opacity(0.22),
