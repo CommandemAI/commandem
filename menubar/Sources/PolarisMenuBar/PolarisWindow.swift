@@ -833,7 +833,8 @@ struct ChatPaneView: View {
                             } else {
                                 bubble(role: m.role, text: m.text,
                                        historical: m.historical,
-                                       timestamp: m.timestamp).id(m.id)
+                                       timestamp: m.timestamp,
+                                       queued: m.queued).id(m.id)
                             }
                             if m.historical,
                                idx + 1 < chat.messages.count,
@@ -849,7 +850,7 @@ struct ChatPaneView: View {
                         if !chat.streaming.isEmpty {
                             bubble(role: "assistant", text: chat.streaming,
                                    historical: false,
-                                   timestamp: nil).id("streaming")
+                                   timestamp: nil, queued: false).id("streaming")
                         }
                         if chat.busy && chat.streaming.isEmpty {
                             HStack(spacing: 6) {
@@ -1143,7 +1144,7 @@ struct ChatPaneView: View {
     // under each, aligned to its side. timestamp == nil for the
     // in-progress streaming bubble (no time until it lands).
     private func bubble(role: String, text: String, historical: Bool,
-                        timestamp: Date?) -> some View {
+                        timestamp: Date?, queued: Bool) -> some View {
         let isUser = role == "user"
         let isSystem = role == "system"
         // Prefs-driven look: solid blue by default; font design/size
@@ -1179,16 +1180,22 @@ struct ChatPaneView: View {
                                         in: RoundedRectangle(cornerRadius: 16))
                     }
                 }
-                if let timestamp, !isSystem {
+                if queued {
+                    Label("queued", systemImage: "clock")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 4)
+                } else if let timestamp, !isSystem {
                     Text(chatTimestamp(timestamp))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 4)
                 }
             }
-            // Replayed history reads as context, not the live thread -
-            // dim it so the boundary is obvious.
-            .opacity(historical ? 0.6 : 1)
+            // Dim replayed history (context, not the live thread) and
+            // queued turns (held by the proxy, not sent yet) so both
+            // read as "not the active conversation".
+            .opacity(historical || queued ? 0.55 : 1)
             if !isUser { Spacer(minLength: 48) }
         }
     }
