@@ -2,6 +2,7 @@ package agents
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -146,6 +147,40 @@ func latestWindowFrom(path string) (RateWindow, bool) {
 		Start:    reset.Add(-dur),
 		Stale:    time.Now().After(reset),
 	}, true
+}
+
+// RunnerShouldPause reports whether an unattended runner should hold
+// off starting a NEW task because the user's Claude quota is in
+// overage, and until when. It is built on the EXISTING telemetry the
+// chat path already records (LatestWindow) - a live chat or any prior
+// observation populates it, so this backstop is real today. (Agent
+// runs do not yet contribute their OWN rate-limit telemetry: that
+// needs runClaude to parse stream-json, a high-blast-radius rewrite
+// of the working ask/approve path that also depends on an unconfirmed
+// premise - whether headless `claude -p` emits rate_limit_event.
+// Deliberately deferred pending a user runtime confirmation rather
+// than built blind; the runner is safe without it via this gate plus
+// the independent --budget-runs count cap and per-run
+// --max-budget-usd.)
+//
+// Conservative by construction: pause ONLY on a fresh (non-stale)
+// overage observation whose reset is still in the future. Missing
+// telemetry, stale data, non-overage, or an already-passed reset all
+// mean "do not pause".
+func RunnerShouldPause(now time.Time) (pause bool, until time.Time, reason string) {
+	w, ok := LatestWindow()
+	return runnerPauseDecision(w, ok, now)
+}
+
+// runnerPauseDecision is the pure core of RunnerShouldPause (no I/O),
+// unit-tested directly.
+func runnerPauseDecision(w RateWindow, ok bool, now time.Time) (bool, time.Time, string) {
+	if !ok || w.Stale || !w.Overage || !w.ResetsAt.After(now) {
+		return false, time.Time{}, ""
+	}
+	return true, w.ResetsAt, fmt.Sprintf(
+		"claude quota in overage (%s); resumes %s",
+		w.Type, w.ResetsAt.Format(time.RFC3339))
 }
 
 func splitLines(b []byte) [][]byte {
