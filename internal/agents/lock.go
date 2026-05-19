@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -92,6 +94,14 @@ type holder struct {
 	Project   string    `json:"project"`
 	Task      string    `json:"task"`
 	StartedAt time.Time `json:"started_at"`
+	// ProcStarted is `ps -p PID -o lstart=` at acquire time - an
+	// opaque per-process identity beacon. pidAlive alone is unsafe:
+	// across a reboot, or even within a session, the OS can reassign
+	// a pid to an unrelated process and the holder false-positives
+	// as live. Comparing this string defends against pid reuse.
+	// Empty (legacy holders) is treated as stale, so old locks
+	// self-heal on first read.
+	ProcStarted string `json:"proc_started,omitempty"`
 }
 
 type lockFile struct {
@@ -147,6 +157,7 @@ func AcquireAt(path, key, label, task string) (func(), error) {
 		me := holder{
 			PID: os.Getpid(), Key: key, Project: label,
 			Task: task, StartedAt: time.Now().UTC(),
+			ProcStarted: procLstart(os.Getpid()),
 		}
 		_ = writeHolders(path, append(live, me))
 	})
@@ -247,13 +258,48 @@ func readLiveHolders(path string) []holder {
 		return nil
 	}
 	live := make([]holder, 0, len(lf.Holders))
+	now := time.Now()
 	for _, h := range lf.Holders {
-		if h.PID > 0 && pidAlive(h.PID) &&
-			time.Since(h.StartedAt) < maxHolderAge {
+		if holderStillValid(h, now, pidAlive, procLstart) {
 			live = append(live, h)
 		}
 	}
 	return live
+}
+
+// holderStillValid is the pure-logic core of the staleness check
+// (injectable liveness + lstart -> unit-testable without spawning ps).
+// A holder is live only if its pid is alive, the lock isn't over the
+// absolute age backstop, AND the process's ps lstart still matches
+// what was recorded at acquire time - the pid-reuse defense. Empty
+// ProcStarted (legacy holder format) fails this by construction so
+// old locks self-heal on first read.
+func holderStillValid(h holder, now time.Time, alive func(int) bool, lstart func(int) string) bool {
+	if h.PID <= 0 || !alive(h.PID) {
+		return false
+	}
+	if now.Sub(h.StartedAt) >= maxHolderAge {
+		return false
+	}
+	if h.ProcStarted == "" || lstart(h.PID) != h.ProcStarted {
+		return false
+	}
+	return true
+}
+
+// procLstart returns `ps -p PID -o lstart=` (trimmed) for pid, or ""
+// on any failure. The opaque string is BSD ps's fixed-format start
+// time ("Mon May 19 15:32:25 2026") - locale-stable on the same
+// machine, sufficient for opaque equality compare. We don't parse it.
+func procLstart(pid int) string {
+	if pid <= 0 {
+		return ""
+	}
+	out, err := exec.Command("ps", "-p", strconv.Itoa(pid), "-o", "lstart=").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 func writeHolders(path string, hs []holder) error {
