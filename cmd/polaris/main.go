@@ -344,13 +344,7 @@ func cmdStatus(args []string) int {
 
 	snap, err := fetchSnapshot(ctx)
 	if err != nil {
-		if strings.Contains(err.Error(), "`beacon` is not on PATH") {
-			fmt.Fprintln(os.Stderr,
-				"polaris: `beacon` is not on PATH - status currently depends on it.\n"+
-					"Install with: pipx install --editable ~/Documents/Shared/beacon")
-		} else {
-			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
-		}
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
 
