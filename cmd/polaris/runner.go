@@ -42,15 +42,22 @@ func cmdRunner(args []string) int {
 		fmt.Fprintln(flagSet.Output(),
 			"Usage: polaris runner [--interval D] [--budget-runs N]")
 		fmt.Fprintln(flagSet.Output(),
-			"  Opt-in PLAN-ONLY unattended loop: drains the `polaris enqueue`")
+			"  Opt-in unattended loop draining the `polaris enqueue` queue.")
 		fmt.Fprintln(flagSet.Output(),
-			"  queue into proposed plans. Never executes. `polaris kill` stops it.")
+			"  Plan-only by default; --auto-execute also executes (denylist-")
+		fmt.Fprintln(flagSet.Output(),
+			"  confined). `polaris kill` stops it.")
 		flagSet.PrintDefaults()
 	}
 	interval := flagSet.Duration("interval", 15*time.Second,
 		"poll cadence for new queued runs (floor 5s)")
 	budgetRuns := flagSet.Int("budget-runs", 0,
-		"stop after N plans this session (0 = unlimited; quota gate + lock still apply)")
+		"stop after N runs this session (0 = unlimited; quota gate + lock still apply)")
+	autoExec := flagSet.Bool("auto-execute", false,
+		"AFTER planning, also EXECUTE unattended (acceptEdits). Off by default. "+
+			"RiskyToolDenylist still confines it to locally-reversible diffs - "+
+			"it physically cannot push/reset/rebase/remote/tag; you review the "+
+			"commits and push yourself.")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -74,14 +81,18 @@ func cmdRunner(args []string) int {
 	logf := func(format string, a ...any) {
 		fmt.Fprintf(os.Stderr, "polaris-runner: "+format+"\n", a...)
 	}
-	logf("started (plan-only); interval=%s budget-runs=%d. `polaris kill` stops.",
-		*interval, *budgetRuns)
+	mode := "plan-only"
+	if *autoExec {
+		mode = "AUTO-EXECUTE (denylist-confined to local reversible diffs)"
+	}
+	logf("started (%s); interval=%s budget-runs=%d. `polaris kill` stops.",
+		mode, *interval, *budgetRuns)
 
 	done := 0
 	ticker := time.NewTicker(*interval)
 	defer ticker.Stop()
 	for {
-		if stop := runnerStep(ctx, logf, &done, *budgetRuns); stop {
+		if stop := runnerStep(ctx, logf, &done, *budgetRuns, *autoExec); stop {
 			return 0
 		}
 		select {
@@ -95,7 +106,7 @@ func cmdRunner(args []string) int {
 
 // runnerStep performs at most one unit of work. Returns stop=true when
 // the loop should exit (sentinel, budget reached, or ctx done).
-func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budget int) (stop bool) {
+func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budget int, autoExec bool) (stop bool) {
 	if agents.StopRequested() {
 		logf("stop sentinel present - halting. `polaris kill --clear` to allow restart.")
 		return true
@@ -165,16 +176,51 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 		logf("run %s: plan failed: %v", run.RunID, perr)
 		return false
 	}
-	run.Phase = agents.AwaitingApproval
 	run.Plan = out
+	run.Phase = agents.AwaitingApproval
 	if err := store.PutRun(run); err != nil {
 		logf("run %s: persist plan failed: %v", run.RunID, err)
 		return false
 	}
-	*done++
-	logf("run %s: plan ready -> awaiting-approval (`polaris approve --run %s`)",
-		run.RunID, run.RunID)
 
+	if !autoExec {
+		logf("run %s: plan ready -> awaiting-approval (`polaris approve --run %s`)",
+			run.RunID, run.RunID)
+		return runnerAccount(logf, done, budget)
+	}
+
+	// --auto-execute: continue straight into execution. Commit
+	// awaiting-approval -> executing BEFORE spawning (same crash-safe
+	// discipline). RiskyToolDenylist still applies inside
+	// agents.Execute - this stays confined to locally-reversible
+	// diffs; it physically cannot push/reset/rebase/remote/tag.
+	run.Phase = agents.Executing
+	run.StartedAt = time.Now().UTC()
+	if err := store.PutRun(run); err != nil {
+		logf("run %s: commit executing failed: %v", run.RunID, err)
+		return false
+	}
+	logf("run %s: auto-executing (denylist-confined)", run.RunID)
+	xout, xerr := agents.Execute(ctx, cfg.WorkingDir, run.Task, run.Model, run.Effort)
+	run.EndedAt = time.Now().UTC()
+	if xerr != nil {
+		run.Phase = agents.Failed
+		run.Err = xerr.Error()
+		_ = store.PutRun(run)
+		logf("run %s: execute failed: %v", run.RunID, xerr)
+		return runnerAccount(logf, done, budget)
+	}
+	run.Phase = agents.Done
+	run.Plan = out + "\n\n--- executed ---\n" + xout
+	_ = store.PutRun(run)
+	logf("run %s: auto-executed -> done (review the diff; push is yours)", run.RunID)
+	return runnerAccount(logf, done, budget)
+}
+
+// runnerAccount books one processed run against the session budget
+// and reports whether the loop should now stop.
+func runnerAccount(logf func(string, ...any), done *int, budget int) (stop bool) {
+	*done++
 	if budget > 0 && *done >= budget {
 		logf("budget-runs=%d reached - exiting (queue preserved)", budget)
 		return true
