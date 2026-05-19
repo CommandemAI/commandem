@@ -192,3 +192,34 @@ func TestIsLoopback(t *testing.T) {
 // covered by internal/rules TestBucketFocusPromotion; splitFocused
 // was removed as obsolete (focused projects never reach the quiet
 // slice now).
+
+func TestDequeueQueueLine(t *testing.T) {
+	// First runnable line returned trimmed; that exact line removed,
+	// everything else byte-preserved (comments/blanks kept).
+	in := "# header\n\n  job one  \njob two\n"
+	item, rest, ok := dequeueQueueLine(in)
+	if !ok || item != "job one" {
+		t.Fatalf("item=%q ok=%v want \"job one\" true", item, ok)
+	}
+	if rest != "# header\n\njob two\n" {
+		t.Errorf("rest=%q (comment/blank must survive, only the consumed line gone)", rest)
+	}
+
+	// Second call drains the next entry.
+	item2, rest2, ok2 := dequeueQueueLine(rest)
+	if !ok2 || item2 != "job two" {
+		t.Fatalf("second: item=%q ok=%v", item2, ok2)
+	}
+	// Now only comment+blank remain -> nothing runnable.
+	if _, r, ok := dequeueQueueLine(rest2); ok {
+		t.Errorf("empty-of-runnable should be ok=false, got rest=%q", r)
+	}
+
+	// Empty content and comments-only are both "nothing queued",
+	// content returned unchanged.
+	for _, c := range []string{"", "\n\n", "# only\n#comments\n"} {
+		if _, r, ok := dequeueQueueLine(c); ok || r != c {
+			t.Errorf("non-runnable %q: ok=%v r=%q", c, ok, r)
+		}
+	}
+}
