@@ -2,6 +2,8 @@ package agents
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -149,8 +151,10 @@ func TestClaudeUserMessage(t *testing.T) {
 		t.Errorf("content[0] = %v", first)
 	}
 
-	// With images: image blocks precede the text block.
-	bi, err := claudeUserMessage("look", []string{"QUJD", ""})
+	// With image paths: claude 2.1.50 ignores base64 stdin blocks, so
+	// attachments are appended to the SAME text block as a Read
+	// instruction (no `image` content block at all).
+	bi, err := claudeUserMessage("look", []string{"/tmp/a.png", "/tmp/b.png"})
 	if err != nil {
 		t.Fatalf("claudeUserMessage(images): %v", err)
 	}
@@ -158,31 +162,63 @@ func TestClaudeUserMessage(t *testing.T) {
 	_ = json.Unmarshal(bi, &gi)
 	mi, _ := gi["message"].(map[string]any)
 	ci, _ := mi["content"].([]any)
-	if len(ci) != 2 { // one image (empty one skipped) + text
-		t.Fatalf("content len = %d want 2 (%v)", len(ci), ci)
+	if len(ci) != 1 {
+		t.Fatalf("content len = %d want 1 (%v)", len(ci), ci)
 	}
-	img, _ := ci[0].(map[string]any)
-	if img["type"] != "image" {
-		t.Errorf("content[0] type = %v want image", img["type"])
+	txt, _ := ci[0].(map[string]any)
+	if txt["type"] != "text" {
+		t.Fatalf("content[0] not text: %v", txt)
 	}
-	src, _ := img["source"].(map[string]any)
-	if src["type"] != "base64" || src["media_type"] != "image/png" ||
-		src["data"] != "QUJD" {
-		t.Errorf("image source = %v", src)
+	ts, _ := txt["text"].(string)
+	for _, want := range []string{"look", "/tmp/a.png", "/tmp/b.png", "Read tool"} {
+		if !strings.Contains(ts, want) {
+			t.Errorf("text missing %q: %q", want, ts)
+		}
 	}
-	txt, _ := ci[1].(map[string]any)
-	if txt["type"] != "text" || txt["text"] != "look" {
-		t.Errorf("content[1] = %v", txt)
+	if strings.Contains(string(bi), `"type":"image"`) {
+		t.Errorf("must NOT emit a base64 image block: %s", bi)
 	}
 
-	// Image-only (no text): just the image block, no empty text block.
-	bo, _ := claudeUserMessage("", []string{"QUJD"})
+	// Image-only (no text): the Read instruction becomes the message.
+	bo, _ := claudeUserMessage("", []string{"/tmp/c.png"})
 	var go_ map[string]any
 	_ = json.Unmarshal(bo, &go_)
 	mo, _ := go_["message"].(map[string]any)
 	co, _ := mo["content"].([]any)
 	if len(co) != 1 {
 		t.Fatalf("image-only content len = %d want 1", len(co))
+	}
+	t0, _ := co[0].(map[string]any)
+	if s, _ := t0["text"].(string); !strings.Contains(s, "/tmp/c.png") {
+		t.Errorf("image-only text missing path: %q", s)
+	}
+}
+
+func TestMaterializeImages(t *testing.T) {
+	// "QUJD" is base64("ABC"). Empty + invalid entries are skipped,
+	// not fatal; valid ones land as real readable files.
+	paths, err := materializeImages([]string{"QUJD", "", "!!!not-b64"})
+	if err != nil {
+		t.Fatalf("materializeImages: %v", err)
+	}
+	if len(paths) != 1 {
+		t.Fatalf("paths = %v want exactly 1", paths)
+	}
+	got, err := os.ReadFile(paths[0])
+	if err != nil {
+		t.Fatalf("written image unreadable: %v", err)
+	}
+	if string(got) != "ABC" {
+		t.Errorf("roundtrip = %q want ABC", got)
+	}
+	if filepath.Ext(paths[0]) != ".png" {
+		t.Errorf("path %q should end .png", paths[0])
+	}
+	_ = os.Remove(paths[0])
+
+	// All-empty -> no files, no error.
+	if p, err := materializeImages([]string{"", ""}); err != nil || len(p) != 0 {
+		t.Errorf("empty set: p=%v err=%v", p, err)
 	}
 }
 
