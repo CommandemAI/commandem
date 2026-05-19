@@ -157,6 +157,8 @@ func run(args []string) int {
 		return cmdQueue(args[1:])
 	case "kill":
 		return cmdKill(args[1:])
+	case "runner":
+		return cmdRunner(args[1:])
 	case "sessions":
 		return cmdSessions(args[1:])
 	case "chat":
@@ -210,6 +212,7 @@ Commands:
   enqueue   Queue a cross-project agent task (no run yet). Phase 15b runtime.
   queue     List queued/in-flight/finished agent runs across projects. 15b.
   kill      Hard-stop the agent runtime (--all | <pattern> | --run | --clear). 15b.
+  runner    Opt-in PLAN-ONLY unattended loop draining the queue. 15b runtime.
   sessions  List a project's Claude sessions; --view tails the latest transcript.
   chat      Live bidirectional Claude proxy (NDJSON); backs the desktop window's chat.
   config    List/print a project's Claude config files (CLAUDE.md, settings, mcp).
