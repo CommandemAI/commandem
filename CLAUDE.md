@@ -496,7 +496,27 @@ the standing directives below to every tracked project.
 
 ## iCloud hygiene
 
-Exclude only regenerable/churny dirs from iCloud via the
-symlink-to-.nosync trick. Source files then dual-back-up to iCloud +
-GitHub harmlessly.
+Exclude only regenerable/churny dirs from iCloud via the `.nosync`
+trick. Source files then dual-back-up to iCloud + GitHub harmlessly.
+
+Empirical refinements (post-reboot conflict experience):
+
+- **For non-regenerable load-bearing dirs (notably `.git`): use git's
+  native gitdir pointer file, NOT a symlink.** iCloud reconciliation
+  can evict symlinks across reboots; a plain text file syncs cleanly.
+  Mechanism: `mv .git .git.nosync && printf 'gitdir: .git.nosync\n' >
+  .git`. Git natively follows the pointer (same machinery as
+  worktrees/submodules). Add `.git.nosync/` (and any other in-tree
+  `.nosync` dirs) to `.gitignore` so git doesn't track its own
+  metadata.
+- **For regenerable dirs (e.g. Swift `.build`): the symlink trick is
+  fine, but the build script must self-heal** — before invoking the
+  tool, verify `.build` is a symlink to `.build.nosync` and re-create
+  it if missing/broken. Otherwise the next build materializes the
+  churny dir back into iCloud and the conflict storm returns.
+- **A `* [0-9].*` filename anywhere in the source tree (e.g.
+  `chat 2.go`) is an iCloud conflicted-copy.** The real file is in
+  git; the duplicate is stale. Sweep + remove. Heavy write churn
+  (rapid builds + commits) is what spawns them; the two redirects
+  above are the main prevention.
 <!-- polaris:managed:end -->
