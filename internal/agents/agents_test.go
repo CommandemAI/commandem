@@ -71,6 +71,41 @@ func TestStoreRoundTripAndPhases(t *testing.T) {
 	}
 }
 
+// A v1 agents.json (schema_version 1, no run_id) must load cleanly
+// as v2: RunID defaults to "", the legacy phase round-trips, and a
+// subsequent save stamps the new fields without corrupting the file.
+func TestStoreSchemaV1BackCompat(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+	v1 := `{"schema_version":1,"agents":{"Old":{"project":"Old",` +
+		`"task":"t","plan":"p","phase":"planned","created_at":` +
+		`"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}}}`
+	if err := os.WriteFile(path, []byte(v1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatalf("v1 load: %v", err)
+	}
+	old := s.Get("Old")
+	if old == nil || old.Phase != Planned || old.RunID != "" {
+		t.Fatalf("v1 entry mismatch: %+v", old)
+	}
+	// New runtime fields persist on re-save.
+	old.RunID = "run-123"
+	old.Phase = AwaitingApproval
+	if err := s.Set(old); err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+	reloaded, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	got := reloaded.Get("Old")
+	if got.RunID != "run-123" || got.Phase != AwaitingApproval {
+		t.Errorf("v2 fields not persisted: %+v", got)
+	}
+}
+
 func TestStoreConcurrentSaves(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agents.json")
 	s, err := LoadStoreAt(path)

@@ -42,6 +42,17 @@ const (
 	Planned  Phase = "planned"  // plan produced, awaiting `polaris approve`
 	Executed Phase = "executed" // approved + run with write permission
 	Failed   Phase = "failed"   // plan or execute errored
+
+	// Runtime phases (phase 15b full agent runtime). Added additively;
+	// the synchronous ask/approve path keeps emitting the legacy four
+	// above until later increments migrate it. The status/stream/
+	// menubar surface gains these in their own increments.
+	Queued           Phase = "queued"            // enqueued, runner hasn't picked it up
+	Planning         Phase = "planning"          // runner is producing the plan
+	AwaitingApproval Phase = "awaiting-approval" // plan done, needs `polaris approve`
+	Executing        Phase = "executing"         // approved + running with write perm
+	Done             Phase = "done"              // executed to completion
+	Killed           Phase = "killed"            // SIGTERM'd via `polaris kill`
 )
 
 // State is the durable record for a project's current agent task.
@@ -57,6 +68,10 @@ type State struct {
 	Effort    string    `json:"effort,omitempty"` // claude --effort (approve reuses the plan's)
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// RunID links this per-project "current task" pointer to its full
+	// Run record (phase 15b). Empty for legacy/synchronous entries;
+	// absent in v1 files (additive, defaults to "").
+	RunID string `json:"run_id,omitempty"`
 }
 
 // Store persists one State per project at
@@ -76,7 +91,10 @@ type storeFile struct {
 	Agents        map[string]*State `json:"agents"`
 }
 
-const storeSchemaVersion = 1
+// v2 (phase 15b) adds State.RunID + the `runs` array (see runs.go).
+// Purely additive: load ignores SchemaVersion and unknown fields, so
+// a v1 file loads as v2 and an old binary tolerates a v2 file.
+const storeSchemaVersion = 2
 
 // StorePath is the canonical on-disk location.
 func StorePath() string { return support.Path("agents.json") }
