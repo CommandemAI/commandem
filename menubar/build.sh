@@ -6,6 +6,19 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
+# iCloud-hygiene self-heal: .build must be a symlink to .build.nosync
+# (iCloud excludes .nosync paths, so the churny build dir doesn't
+# thrash sync). iCloud reconciliation can evict symlinks across
+# reboots; if that happens, re-create the redirect BEFORE swift build
+# runs, otherwise it materializes .build/ as a real dir in iCloud
+# space and the conflicted-copy storm returns. Idempotent.
+[ -d .build.nosync ] || mkdir .build.nosync
+if [ ! -L .build ] || [ "$(readlink .build)" != ".build.nosync" ]; then
+  echo "iCloud-hygiene: re-creating .build -> .build.nosync symlink"
+  [ -e .build ] && [ ! -L .build ] && rm -rf .build
+  ln -snf .build.nosync .build
+fi
+
 # Usage: build.sh [debug|release] [install]
 #   install -> also copy to /Applications/Polaris.app (the durable
 #   location: a stable path so the Launch-at-Login registration and
