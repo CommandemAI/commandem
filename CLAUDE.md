@@ -74,7 +74,17 @@ polaris config <pat>          # list/--show a project's Claude config files
 polaris stats <pat>           # your vs agent messages, tokens, git commits/files
 polaris run <pat>             # start the project's run_command (detached)
 polaris stop <pat>            # stop it (by process_pattern)
+polaris next <pat>            # dequeue + start the next queue_file entry
 polaris remove <pat>          # un-track a project (registry entry; in-repo toml kept)
+
+# Agent runtime (phase 15b full runtime). Guardrails before autonomy.
+polaris enqueue <pat> "<task>"  # queue a cross-project agent task (no run)
+polaris queue                   # list queued/in-flight/finished runs
+polaris runner                  # opt-in PLAN-ONLY unattended loop draining
+                                #   the queue (single-flight, quota-gated)
+polaris runner --auto-execute   # also execute (opt-in; denylist-confined)
+polaris approve --all|--run ID  # execute awaiting-approval runner output
+polaris kill [--all|<pat>|--run ID|--clear]  # hard-stop the runtime
 polaris brief                 # dry-run: sync polaris-awareness + standing
                               #   directives into every project's CLAUDE.md
 polaris brief --apply         # write the managed block (idempotent; your
@@ -289,6 +299,41 @@ Omit the scope for cross-cutting commits (`docs: add ROADMAP.md`, `chore: bump v
 
 - polaris: `gofmt` + `go vet`
 - beacon: `ruff --fix` + `ruff-format`
+
+## How the agent runtime works (phase 15b)
+
+Deliberate, user-approved product-shape extension: polaris can run
+agent work unattended across projects, not only dispatch an
+interactive session. The doctrine is **guardrails before autonomy**
+and **no silent execution**:
+
+- `polaris enqueue` writes a durable `AgentRun` (queued); it never
+  spawns claude. `polaris queue` is the aggregated review surface.
+- `polaris runner` is the only thing that executes the queue, and
+  only when *you* start it (never daemon/status-triggered). It is
+  PLAN-ONLY by default (read-only); `--auto-execute` (off by
+  default) is the explicit opt-in to also execute.
+- The non-overridable `agents.RiskyToolDenylist` applies on every
+  run, every mode: an unattended agent may do anything locally
+  reversible (edit/add/rm/commit) but physically cannot
+  push/reset/rebase/filter/remote/tag. You review the diff and push.
+- Single-flight: the existing cross-process quota `flock` serializes
+  runner work against interactive `chat`/`ask`. `RunnerShouldPause`
+  holds the loop off while Claude quota is in overage; `--budget-runs`
+  + per-run `--max-budget-usd` are independent backstops.
+- `polaris kill` is the hard brake: SIGTERMs in-flight workers and
+  drops a cross-process stop sentinel the runner checks every tick
+  (so a wedged loop still halts); `--clear` lifts it.
+- Crash-safe: phase transitions commit *before* claude spawns (the
+  `polaris next` discipline); a crash reconciler marks runs whose
+  worker pid is gone as failed.
+
+State lives in `agents.json` (schema v2: per-project `State`
+unchanged for back-compat + a `runs` array). NOT shipped by design:
+launchd auto-start of the runner (login-persistent unattended
+agents need their own explicit decision); agent-side rate-limit
+telemetry contribution (deferred pending a runtime confirmation that
+headless `claude -p` emits the event — flagged in-code).
 
 ## Scope boundary
 
