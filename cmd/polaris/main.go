@@ -151,6 +151,10 @@ func run(args []string) int {
 		return cmdAsk(args[1:])
 	case "approve":
 		return cmdApprove(args[1:])
+	case "enqueue":
+		return cmdEnqueue(args[1:])
+	case "queue":
+		return cmdQueue(args[1:])
 	case "sessions":
 		return cmdSessions(args[1:])
 	case "chat":
@@ -201,6 +205,8 @@ Commands:
   ask       Run a headless Claude agent on a project. --mode plan (default,
             dry-run) | acceptEdits | dontAsk | bypassPermissions. Phase 15b.
   approve   Execute the plan from a prior 'polaris ask' (write permission).
+  enqueue   Queue a cross-project agent task (no run yet). Phase 15b runtime.
+  queue     List queued/in-flight/finished agent runs across projects. 15b.
   sessions  List a project's Claude sessions; --view tails the latest transcript.
   chat      Live bidirectional Claude proxy (NDJSON); backs the desktop window's chat.
   config    List/print a project's Claude config files (CLAUDE.md, settings, mcp).

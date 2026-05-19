@@ -223,3 +223,16 @@ func TestDequeueQueueLine(t *testing.T) {
 		}
 	}
 }
+
+func TestShorten(t *testing.T) {
+	if got := shorten("hello", 60); got != "hello" {
+		t.Errorf("short string changed: %q", got)
+	}
+	if got := shorten("line one\nline two", 60); got != "line one line two" {
+		t.Errorf("newlines must collapse: %q", got)
+	}
+	long := shorten("abcdefghij", 5)
+	if []rune(long)[len([]rune(long))-1] != '…' || len([]rune(long)) != 5 {
+		t.Errorf("want 5 runes ending in ellipsis, got %q", long)
+	}
+}
