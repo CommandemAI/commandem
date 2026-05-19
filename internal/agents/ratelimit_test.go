@@ -116,3 +116,35 @@ func joinLines(ls []string) string {
 	}
 	return out
 }
+
+func TestRunnerPauseDecision(t *testing.T) {
+	now := time.Date(2026, 5, 19, 12, 0, 0, 0, time.UTC)
+	future := now.Add(2 * time.Hour)
+	past := now.Add(-1 * time.Hour)
+
+	// Fresh overage with a future reset -> pause until reset.
+	w := RateWindow{Type: "five_hour", Overage: true, ResetsAt: future}
+	if p, until, reason := runnerPauseDecision(w, true, now); !p ||
+		!until.Equal(future) || reason == "" {
+		t.Errorf("fresh overage must pause: p=%v until=%v", p, until)
+	}
+	// No telemetry -> never pause.
+	if p, _, _ := runnerPauseDecision(RateWindow{}, false, now); p {
+		t.Error("no telemetry must not pause")
+	}
+	// Stale observation -> do not pause (don't trust expired data).
+	if p, _, _ := runnerPauseDecision(
+		RateWindow{Overage: true, ResetsAt: future, Stale: true}, true, now); p {
+		t.Error("stale window must not pause")
+	}
+	// Not in overage -> do not pause.
+	if p, _, _ := runnerPauseDecision(
+		RateWindow{Overage: false, ResetsAt: future}, true, now); p {
+		t.Error("non-overage must not pause")
+	}
+	// Overage but reset already passed -> do not pause (window rolled).
+	if p, _, _ := runnerPauseDecision(
+		RateWindow{Overage: true, ResetsAt: past}, true, now); p {
+		t.Error("passed-reset overage must not pause")
+	}
+}
