@@ -1057,20 +1057,34 @@ struct ChatPaneView: View {
 
     // handleChatDrop is the Finder/app drop entry point. NSItemProvider
     // loads are async on a background queue, so every @State mutation
-    // (addImages / pendingImages) is hopped to the main actor. Returns
-    // true iff at least one provider is something we can use, so the
-    // OS shows accept (image files) vs reject (other files) correctly.
+    // (addImages / pendingImages) is hopped to the main actor.
+    //
+    // Image-ness is decided SYNCHRONOUSLY (registeredContentTypes /
+    // canLoadObject(NSImage)) before `accepted` is set, so the OS
+    // accept-vs-reject cursor is honest: image files & in-app image
+    // drags accept; folders, PDFs, text, etc. reject (their registered
+    // UTIs - public.folder/com.adobe.pdf/public.plain-text - do not
+    // conform to .image). Conservative edge: a Finder image delivered
+    // ONLY as public.file-url with no concrete type would also reject
+    // (under-accept), which is the honest failure direction - never
+    // accept-then-silently-drop. addImages is a second image-only guard.
+    private func providerIsImage(_ p: NSItemProvider) -> Bool {
+        if p.registeredContentTypes.contains(where: { $0.conforms(to: .image) }) {
+            return true
+        }
+        return p.canLoadObject(ofClass: NSImage.self)
+    }
+
     private func handleChatDrop(_ providers: [NSItemProvider]) -> Bool {
         var accepted = false
-        for p in providers {
+        for p in providers where providerIsImage(p) {
+            accepted = true
             if p.canLoadObject(ofClass: URL.self) {
-                accepted = true
                 _ = p.loadObject(ofClass: URL.self) { url, _ in
                     guard let url, url.isFileURL else { return }
                     DispatchQueue.main.async { _ = addImages(from: [url]) }
                 }
             } else if p.canLoadObject(ofClass: NSImage.self) {
-                accepted = true
                 _ = p.loadObject(ofClass: NSImage.self) { obj, _ in
                     guard let img = obj as? NSImage,
                           let b64 = Self.pngBase64(img) else { return }
