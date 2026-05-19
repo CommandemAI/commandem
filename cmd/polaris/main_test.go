@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/rules"
 )
@@ -234,5 +235,29 @@ func TestShorten(t *testing.T) {
 	long := shorten("abcdefghij", 5)
 	if []rune(long)[len([]rune(long))-1] != '…' || len([]rune(long)) != 5 {
 		t.Errorf("want 5 runes ending in ellipsis, got %q", long)
+	}
+}
+
+func TestOldestQueued(t *testing.T) {
+	base := time.Now().UTC()
+	mk := func(id string, ph agents.Phase, off time.Duration) *agents.AgentRun {
+		return &agents.AgentRun{RunID: id, Phase: ph, EnqueuedAt: base.Add(off)}
+	}
+	runs := []*agents.AgentRun{
+		mk("c", agents.Queued, 3*time.Second),
+		mk("done", agents.Done, -time.Hour),     // ignored: not queued
+		mk("a", agents.Queued, 1*time.Second),   // earliest queued -> picked
+		mk("plan", agents.Planning, -time.Hour), // ignored: in-flight
+		mk("b", agents.Queued, 2*time.Second),
+	}
+	got := oldestQueued(runs)
+	if got == nil || got.RunID != "a" {
+		t.Fatalf("FIFO pick wrong: got %v", got)
+	}
+	if oldestQueued([]*agents.AgentRun{mk("x", agents.Done, 0)}) != nil {
+		t.Error("no queued runs must yield nil")
+	}
+	if oldestQueued(nil) != nil {
+		t.Error("empty must yield nil")
 	}
 }

@@ -1,0 +1,213 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/polaris/internal/registry"
+)
+
+// cmdRunner is the opt-in unattended agent loop - THE phase-15b
+// product-shape change, deliberately minimal and guarded:
+//
+//   - PLAN-ONLY. It runs `agents.Plan` (read-only; RiskyToolDenylist
+//     applies as on every agent run) and stops at awaiting-approval.
+//     It NEVER executes. Moving plan->execute stays an explicit human
+//     `polaris approve` (inc8). Auto-execute is a separate later
+//     increment behind its own off-by-default flag.
+//   - OPT-IN. Only this verb starts it; daemon/status/stream never do.
+//   - SINGLE-FLIGHT. One queued run per tick, serial; the shared
+//     cross-process quota lock (agents.Acquire, inside agents.Plan)
+//     is the real serializer against interactive use.
+//   - QUOTA-AWARE. Before each task it consults RunnerShouldPause
+//     (built on existing telemetry) and holds off while the Claude
+//     quota is in overage.
+//   - STOPPABLE. It clears the stop sentinel on startup (starting is
+//     explicit intent), then checks it every tick AND before each
+//     dequeue, so `polaris kill` halts it even mid-loop.
+//   - CRASH-SAFE. The queued->planning transition is committed
+//     atomically BEFORE claude is spawned (the `polaris next`
+//     discipline): a crash abandons one run in a non-terminal phase
+//     for the reconciler, never double-runs.
+func cmdRunner(args []string) int {
+	flagSet := flag.NewFlagSet("runner", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(),
+			"Usage: polaris runner [--interval D] [--budget-runs N]")
+		fmt.Fprintln(flagSet.Output(),
+			"  Opt-in PLAN-ONLY unattended loop: drains the `polaris enqueue`")
+		fmt.Fprintln(flagSet.Output(),
+			"  queue into proposed plans. Never executes. `polaris kill` stops it.")
+		flagSet.PrintDefaults()
+	}
+	interval := flagSet.Duration("interval", 15*time.Second,
+		"poll cadence for new queued runs (floor 5s)")
+	budgetRuns := flagSet.Int("budget-runs", 0,
+		"stop after N plans this session (0 = unlimited; quota gate + lock still apply)")
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if *interval < 5*time.Second {
+		*interval = 5 * time.Second
+	}
+
+	// Starting the runner is an explicit intent to run: lift any prior
+	// stop sentinel so a fresh start isn't dead on arrival.
+	if err := agents.ClearStop(); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: clear stale stop sentinel: %v\n", err)
+		return 1
+	}
+
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	logf := func(format string, a ...any) {
+		fmt.Fprintf(os.Stderr, "polaris-runner: "+format+"\n", a...)
+	}
+	logf("started (plan-only); interval=%s budget-runs=%d. `polaris kill` stops.",
+		*interval, *budgetRuns)
+
+	done := 0
+	ticker := time.NewTicker(*interval)
+	defer ticker.Stop()
+	for {
+		if stop := runnerStep(ctx, logf, &done, *budgetRuns); stop {
+			return 0
+		}
+		select {
+		case <-ctx.Done():
+			logf("shutdown (signal)")
+			return 0
+		case <-ticker.C:
+		}
+	}
+}
+
+// runnerStep performs at most one unit of work. Returns stop=true when
+// the loop should exit (sentinel, budget reached, or ctx done).
+func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budget int) (stop bool) {
+	if agents.StopRequested() {
+		logf("stop sentinel present - halting. `polaris kill --clear` to allow restart.")
+		return true
+	}
+	if ctx.Err() != nil {
+		return true
+	}
+	now := time.Now().UTC()
+	if pause, until, reason := agents.RunnerShouldPause(now); pause {
+		logf("quota pause: %s - holding until reset", reason)
+		// Sleep until the window resets or ctx/sentinel intervenes;
+		// cap the nap so the sentinel is re-checked promptly.
+		nap := time.Until(until)
+		if nap > 2*time.Minute || nap <= 0 {
+			nap = 2 * time.Minute
+		}
+		select {
+		case <-ctx.Done():
+			return true
+		case <-time.After(nap):
+		}
+		return false
+	}
+
+	store, err := agents.LoadStore()
+	if err != nil {
+		logf("store load failed: %v (retry next tick)", err)
+		return false
+	}
+	if rerr := agents.ReconcileStaleRuns(store); rerr != nil {
+		logf("reconcile warning: %v", rerr)
+	}
+
+	run := oldestQueued(store.ListRuns())
+	if run == nil {
+		return false // nothing queued; wait for the next tick
+	}
+
+	// Resolve the project (exact name recorded at enqueue time).
+	cfg := projectByName(run.Project)
+	if cfg == nil {
+		run.Phase = agents.Failed
+		run.Err = "project no longer in registry"
+		run.EndedAt = time.Now().UTC()
+		_ = store.PutRun(run)
+		logf("run %s: project %q gone - marked failed", run.RunID, run.Project)
+		return false
+	}
+
+	// Commit queued -> planning BEFORE spawning claude (crash-safe:
+	// a crash here leaves it for the reconciler, never double-runs).
+	run.Phase = agents.Planning
+	run.PID = os.Getpid()
+	run.StartedAt = time.Now().UTC()
+	if err := store.PutRun(run); err != nil {
+		logf("run %s: commit planning failed: %v", run.RunID, err)
+		return false
+	}
+	logf("run %s: planning %q for %s", run.RunID, shorten(run.Task, 50), cfg.Name)
+
+	out, perr := agents.Plan(ctx, cfg.WorkingDir, run.Task, run.Model, run.Effort)
+	run.EndedAt = time.Now().UTC()
+	if perr != nil {
+		run.Phase = agents.Failed
+		run.Err = perr.Error()
+		_ = store.PutRun(run)
+		logf("run %s: plan failed: %v", run.RunID, perr)
+		return false
+	}
+	run.Phase = agents.AwaitingApproval
+	run.Plan = out
+	if err := store.PutRun(run); err != nil {
+		logf("run %s: persist plan failed: %v", run.RunID, err)
+		return false
+	}
+	*done++
+	logf("run %s: plan ready -> awaiting-approval (`polaris approve --run %s`)",
+		run.RunID, run.RunID)
+
+	if budget > 0 && *done >= budget {
+		logf("budget-runs=%d reached - exiting (queue preserved)", budget)
+		return true
+	}
+	return false
+}
+
+// oldestQueued returns the earliest-enqueued run still in Queued, or
+// nil. Deterministic FIFO drain order.
+func oldestQueued(runs []*agents.AgentRun) *agents.AgentRun {
+	var pick *agents.AgentRun
+	for _, r := range runs {
+		if r.Phase != agents.Queued {
+			continue
+		}
+		if pick == nil || r.EnqueuedAt.Before(pick.EnqueuedAt) {
+			pick = r
+		}
+	}
+	return pick
+}
+
+// projectByName does a quiet exact-name registry lookup (the runner
+// must not print/exit like resolveConfig's interactive resolver).
+func projectByName(name string) *registry.ProjectConfig {
+	cfgs, err := registry.Load()
+	if err != nil {
+		return nil
+	}
+	for i := range cfgs {
+		if cfgs[i].Name == name {
+			return &cfgs[i]
+		}
+	}
+	return nil
+}
