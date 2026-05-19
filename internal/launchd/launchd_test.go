@@ -51,3 +51,41 @@ func TestRenderPlist_PathsAreDistinctFields(t *testing.T) {
 		t.Error("bin path appears after log path — fields likely swapped")
 	}
 }
+
+func TestRenderPlist_RunnerDistinctFromDaemon(t *testing.T) {
+	d, err := renderPlistAgent(daemonSpec(), "/b/polaris", "/l/d.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := renderPlistAgent(runnerSpec([]string{"--auto-execute"}), "/b/polaris", "/l/r.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := xml.Unmarshal(r, new(struct{})); err != nil {
+		t.Fatalf("runner plist not well-formed: %v", err)
+	}
+	rs := string(r)
+	// Distinct label so install/uninstall never crosses the daemon.
+	if !strings.Contains(rs, "<string>"+RunnerLabel+"</string>") ||
+		strings.Contains(rs, Label) {
+		t.Error("runner plist must carry RunnerLabel, not the daemon Label")
+	}
+	// Always --from-launchd so the installed runner honors the stop
+	// sentinel; plus the user's chosen extra arg.
+	for _, want := range []string{
+		"<string>runner</string>", "<string>--from-launchd</string>",
+		"<string>--auto-execute</string>",
+	} {
+		if !strings.Contains(rs, want) {
+			t.Errorf("runner plist missing %q", want)
+		}
+	}
+	// Runner is RunAtLoad-only: KeepAlive false (a deliberate kill is
+	// not silently undone by a launchd respawn). Daemon stays true.
+	if !strings.Contains(rs, "<key>KeepAlive</key>\n    <false/>") {
+		t.Errorf("runner KeepAlive must be <false/>:\n%s", rs)
+	}
+	if !strings.Contains(string(d), "<key>KeepAlive</key>\n    <true/>") {
+		t.Error("daemon KeepAlive must remain <true/>")
+	}
+}
