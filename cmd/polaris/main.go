@@ -210,7 +210,7 @@ Commands:
             dry-run) | acceptEdits | dontAsk | bypassPermissions. Phase 15b.
   approve   Execute the plan from a prior 'polaris ask' (write permission).
   enqueue   Queue a cross-project agent task (no run yet). Phase 15b runtime.
-  queue     List queued/in-flight/finished agent runs across projects. 15b.
+  queue     List agent runs (--json); --prune drops terminal history. 15b.
   kill      Hard-stop the agent runtime (--all | <pattern> | --run | --clear). 15b.
   runner    Opt-in unattended queue loop (--auto-execute, --install). 15b.
   sessions  List a project's Claude sessions; --view tails the latest transcript.

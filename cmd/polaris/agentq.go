@@ -189,10 +189,12 @@ func cmdEnqueue(args []string) int {
 func cmdQueue(args []string) int {
 	flagSet := flag.NewFlagSet("queue", flag.ContinueOnError)
 	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris queue [--json]")
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris queue [--json] [--prune]")
 		flagSet.PrintDefaults()
 	}
 	jsonOut := flagSet.Bool("json", false, "machine-readable JSON")
+	prune := flagSet.Bool("prune", false,
+		"drop terminal runs (done/failed/killed) - in-flight kept - then list")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -208,6 +210,17 @@ func cmdQueue(args []string) int {
 	// a run wedged in-flight - reconcile before we read or mutate.
 	if rerr := agents.ReconcileStaleRuns(store); rerr != nil {
 		fmt.Fprintf(os.Stderr, "polaris: reconcile warning: %v\n", rerr)
+	}
+	if *prune {
+		// Reconcile ran first, so a crashed in-flight run is already
+		// failed and thus prunable here.
+		n, perr := store.PruneTerminalRuns()
+		if perr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: prune failed: %v\n", perr)
+			return 1
+		}
+		fmt.Printf("polaris: pruned %d terminal run(s) (done/failed/killed).\n", n)
+		// fall through to list what remains
 	}
 	runs := store.ListRuns()
 	sort.Slice(runs, func(i, j int) bool {

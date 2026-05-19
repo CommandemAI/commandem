@@ -109,6 +109,32 @@ func (s *Store) ListRuns() []*AgentRun {
 	return out
 }
 
+// isTerminalPhase is the set `queue --prune` drops: finished work
+// kept only as history. In-flight / actionable phases (queued,
+// planning, awaiting-approval, executing) are never pruned.
+func isTerminalPhase(p Phase) bool {
+	return p == Done || p == Failed || p == Killed
+}
+
+// PruneTerminalRuns deletes every run in a terminal phase
+// (done/failed/killed) and persists. Returns how many were removed.
+// A no-op (0 removed) does not rewrite the store.
+func (s *Store) PruneTerminalRuns() (int, error) {
+	s.mu.Lock()
+	removed := 0
+	for id, r := range s.runs {
+		if isTerminalPhase(r.Phase) {
+			delete(s.runs, id)
+			removed++
+		}
+	}
+	s.mu.Unlock()
+	if removed == 0 {
+		return 0, nil
+	}
+	return removed, s.save()
+}
+
 // RunsByPhase returns the live *AgentRun values currently in phase p
 // (fresh slice; read-only values).
 func (s *Store) RunsByPhase(p Phase) []*AgentRun {

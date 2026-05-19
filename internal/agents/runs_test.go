@@ -123,3 +123,40 @@ func TestReconcileStaleRuns(t *testing.T) {
 		t.Errorf("reconciled run must carry Err + EndedAt: %+v", r)
 	}
 }
+
+func TestPruneTerminalRuns(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+	s, _ := LoadStoreAt(path)
+	now := time.Now().UTC()
+	put := func(id string, ph Phase) {
+		_ = s.PutRun(&AgentRun{RunID: id, Project: "P", Task: "t",
+			Phase: ph, EnqueuedAt: now})
+	}
+	put("q", Queued)               // kept (actionable)
+	put("plan", Planning)          // kept (in-flight)
+	put("await", AwaitingApproval) // kept (needs human)
+	put("exec", Executing)         // kept (in-flight)
+	put("d", Done)                 // pruned
+	put("f", Failed)               // pruned
+	put("k", Killed)               // pruned
+
+	n, err := s.PruneTerminalRuns()
+	if err != nil || n != 3 {
+		t.Fatalf("prune removed %d (err=%v), want 3", n, err)
+	}
+	re, _ := LoadStoreAt(path)
+	for _, keep := range []string{"q", "plan", "await", "exec"} {
+		if re.GetRun(keep) == nil {
+			t.Errorf("%s must survive prune", keep)
+		}
+	}
+	for _, gone := range []string{"d", "f", "k"} {
+		if re.GetRun(gone) != nil {
+			t.Errorf("%s should be pruned", gone)
+		}
+	}
+	// No-op prune doesn't error and removes nothing.
+	if n2, err := re.PruneTerminalRuns(); err != nil || n2 != 0 {
+		t.Errorf("second prune: n=%d err=%v want 0,nil", n2, err)
+	}
+}
