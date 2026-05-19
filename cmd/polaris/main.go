@@ -145,6 +145,8 @@ func run(args []string) int {
 		return cmdRun(args[1:])
 	case "stop":
 		return cmdStop(args[1:])
+	case "next":
+		return cmdNext(args[1:])
 	case "ask":
 		return cmdAsk(args[1:])
 	case "approve":
@@ -195,6 +197,7 @@ Commands:
   check     Run a project's check_command on demand.
   run       Start a project's run_command (detached). Phase 15a.
   stop      Stop a long-running project's process (by process_pattern). Phase 15a.
+  next      Dequeue + start the next queue_file entry (detached). Phase 15a.
   ask       Run a headless Claude agent on a project. --mode plan (default,
             dry-run) | acceptEdits | dontAsk | bypassPermissions. Phase 15b.
   approve   Execute the plan from a prior 'polaris ask' (write permission).
@@ -1886,40 +1889,146 @@ func cmdRun(args []string) int {
 		return 2
 	}
 
+	pid, logPath, err := startDetachedRun(cfg, cfg.RunCommand)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: failed to start %s: %v\n", cfg.Name, err)
+		return 1
+	}
+	fmt.Printf("polaris: started %s (pid %d, detached).\n", cfg.Name, pid)
+	fmt.Printf("polaris: output -> %s\n", logPath)
+	if cfg.ProcessPattern != "" {
+		fmt.Printf("polaris: track with `polaris status`; stop with `polaris stop %s`.\n", rest[0])
+	}
+	return 0
+}
+
+// startDetachedRun launches `command` via /bin/sh -c in the project's
+// working_dir, detached in its own process group so it outlives the
+// polaris CLI, with stdout+stderr appended to the project's polaris
+// run-log. Shared by `polaris run` (run_command) and `polaris next`
+// (the dequeued queue_file line). Returns the pid and log path.
+func startDetachedRun(cfg *registry.ProjectConfig, command string) (int, string, error) {
 	logDir := support.LogDir()
 	if logDir == "" {
-		fmt.Fprintln(os.Stderr, "polaris: cannot determine home dir for run-log")
-		return 1
+		return 0, "", errors.New("cannot determine home dir for run-log")
 	}
 	_ = os.MkdirAll(logDir, 0o755)
 	logPath := filepath.Join(logDir, "polaris-run-"+logSlug(cfg.Name)+".log")
 	lf, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: cannot open run-log: %v\n", err)
-		return 1
+		return 0, "", fmt.Errorf("cannot open run-log: %w", err)
 	}
 	defer lf.Close()
 	fmt.Fprintf(lf, "\n=== polaris run %s @ %s ===\n%s\n",
-		cfg.Name, time.Now().Format(time.RFC3339), cfg.RunCommand)
+		cfg.Name, time.Now().Format(time.RFC3339), command)
 
-	cmd := exec.Command("/bin/sh", "-c", cfg.RunCommand)
+	cmd := exec.Command("/bin/sh", "-c", command)
 	cmd.Dir = cfg.WorkingDir
 	cmd.Stdout = lf
 	cmd.Stderr = lf
 	// Own process group so the job outlives the polaris CLI exiting.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: failed to start %s: %v\n", cfg.Name, err)
-		return 1
+		return 0, "", err
 	}
 	pid := cmd.Process.Pid
 	// Release: we don't wait. Reap nothing - it's its own group leader.
 	_ = cmd.Process.Release()
-	fmt.Printf("polaris: started %s (pid %d, detached).\n", cfg.Name, pid)
-	fmt.Printf("polaris: output -> %s\n", logPath)
-	if cfg.ProcessPattern != "" {
-		fmt.Printf("polaris: track with `polaris status`; stop with `polaris stop %s`.\n", rest[0])
+	return pid, logPath, nil
+}
+
+// dequeueQueueLine takes raw queue_file content and returns the first
+// runnable line (trimmed), the rewritten content with exactly that
+// line removed (every other line byte-preserved), and ok=false when
+// nothing is queued. Blank lines and `#` comments are skipped as
+// entries but preserved in the rewrite. Pure + unit-tested.
+func dequeueQueueLine(content string) (item, rest string, ok bool) {
+	lines := strings.Split(content, "\n")
+	for i, ln := range lines {
+		t := strings.TrimSpace(ln)
+		if t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		remaining := append(append([]string{}, lines[:i]...), lines[i+1:]...)
+		return t, strings.Join(remaining, "\n"), true
 	}
+	return "", content, false
+}
+
+// cmdNext dequeues the next entry from a project's queue_file and
+// starts it detached (same mechanism as `polaris run`). The dequeue
+// is committed (file rewritten atomically) BEFORE the process starts:
+// a crash in between loses one queued item rather than risking a
+// double-run - the safer failure direction. No cross-process lock
+// (single-user CLI); concurrent `polaris next` is last-writer-wins on
+// the rewrite, documented not guarded. Explicit verb; never
+// daemon-triggered.
+func cmdNext(args []string) int {
+	flagSet := flag.NewFlagSet("next", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris next <pattern>")
+		fmt.Fprintln(flagSet.Output(),
+			"  Dequeues the next line from the project's queue_file and")
+		fmt.Fprintln(flagSet.Output(),
+			"  starts it detached (like `polaris run`). Blank/# lines skipped.")
+		flagSet.PrintDefaults()
+	}
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	rest := flagSet.Args()
+	if len(rest) != 1 {
+		fmt.Fprintln(os.Stderr, "polaris: `polaris next` requires a single project pattern.")
+		return 2
+	}
+	cfg, code := resolveConfig(rest[0])
+	if cfg == nil {
+		return code
+	}
+	if strings.TrimSpace(cfg.QueueFile) == "" {
+		fmt.Fprintf(os.Stderr,
+			"polaris: %s has no queue_file in its manifest (%s).\n",
+			cfg.Name, cfg.ConfigPath)
+		return 2
+	}
+	qpath := cfg.QueueFile
+	if !filepath.IsAbs(qpath) {
+		qpath = filepath.Join(cfg.WorkingDir, qpath)
+	}
+	raw, err := os.ReadFile(qpath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			fmt.Printf("polaris: %s queue is empty (no %s).\n", cfg.Name, qpath)
+			return 0
+		}
+		fmt.Fprintf(os.Stderr, "polaris: cannot read queue_file %s: %v\n", qpath, err)
+		return 1
+	}
+	item, remaining, ok := dequeueQueueLine(string(raw))
+	if !ok {
+		fmt.Printf("polaris: %s queue is empty (nothing runnable in %s).\n",
+			cfg.Name, qpath)
+		return 0
+	}
+	// Commit the dequeue before starting (atomic tmp+rename).
+	if err := atomicWrite(qpath, []byte(remaining)); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: failed to update queue_file: %v\n", err)
+		return 1
+	}
+	pid, logPath, err := startDetachedRun(cfg, item)
+	if err != nil {
+		fmt.Fprintf(os.Stderr,
+			"polaris: dequeued %q but failed to start: %v\n"+
+				"polaris: it was removed from the queue; re-add it manually if needed.\n",
+			item, err)
+		return 1
+	}
+	fmt.Printf("polaris: started next for %s: %s (pid %d, detached).\n",
+		cfg.Name, item, pid)
+	fmt.Printf("polaris: output -> %s\n", logPath)
 	return 0
 }
 
