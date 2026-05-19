@@ -44,9 +44,13 @@ func TestAcquireReclaimsAgedLiveLock(t *testing.T) {
 func TestFreshLiveLockNotReclaimed(t *testing.T) {
 	lp := filepath.Join(t.TempDir(), "agents.lock")
 	young := time.Now().UTC().Add(-(maxHolderAge - time.Hour)).Format(time.RFC3339)
+	// Production Acquire writes proc_started; tests must match (the
+	// pid-reuse defense in readLiveHolders treats an empty
+	// proc_started as a stale legacy holder by design).
+	procStarted := procLstart(os.Getpid())
 	raw := fmt.Sprintf(
-		`{"holders":[{"pid":%d,"key":"/work/p","project":"Busy","task":"chat","started_at":%q}]}`,
-		os.Getpid(), young)
+		`{"holders":[{"pid":%d,"key":"/work/p","project":"Busy","task":"chat","started_at":%q,"proc_started":%q}]}`,
+		os.Getpid(), young, procStarted)
 	if err := os.WriteFile(lp, []byte(raw), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -143,5 +147,59 @@ func TestLockSameKeySerializes(t *testing.T) {
 	}
 	if live := readLiveHolders(lp); len(live) != 0 {
 		t.Fatalf("after contention, %d holders leaked: %+v", len(live), live)
+	}
+}
+
+func TestHolderStillValid(t *testing.T) {
+	now := time.Date(2026, 5, 19, 12, 0, 0, 0, time.UTC)
+	freshHolder := func(pid int, ps string) holder {
+		return holder{PID: pid, Key: "/k", Project: "P", Task: "chat",
+			StartedAt: now.Add(-1 * time.Minute), ProcStarted: ps}
+	}
+	always := func(int) bool { return true }
+	never := func(int) bool { return false }
+	const sameLstart = "Mon May 19 11:50:00 2026"
+	matching := func(int) string { return sameLstart }
+	different := func(int) string { return "Mon May 19 11:00:00 2026" }
+
+	// Happy path: alive + lstart matches + fresh.
+	if !holderStillValid(freshHolder(1234, sameLstart), now, always, matching) {
+		t.Error("matching holder must be live")
+	}
+	// Dead pid -> stale.
+	if holderStillValid(freshHolder(1234, sameLstart), now, never, matching) {
+		t.Error("dead pid must be stale")
+	}
+	// pid alive BUT lstart differs (pid-reuse): MUST be stale.
+	// This is the bug the user just hit.
+	if holderStillValid(freshHolder(1234, sameLstart), now, always, different) {
+		t.Error("alive pid with mismatched lstart MUST be stale (pid-reuse)")
+	}
+	// Empty ProcStarted (legacy/pre-fix holder): treated as stale so
+	// old locks self-heal without forcing a migration.
+	if holderStillValid(freshHolder(1234, ""), now, always, matching) {
+		t.Error("empty ProcStarted must be treated as stale (legacy)")
+	}
+	// Over age backstop.
+	h := freshHolder(1234, sameLstart)
+	h.StartedAt = now.Add(-25 * time.Hour)
+	if holderStillValid(h, now, always, matching) {
+		t.Error("over-age holder must be stale")
+	}
+	// Bad pid.
+	if holderStillValid(freshHolder(0, sameLstart), now, always, matching) {
+		t.Error("pid<=0 must be stale")
+	}
+}
+
+func TestProcLstartSelf(t *testing.T) {
+	// Sanity: this process's own lstart is non-empty (proves ps works
+	// on the host running the tests).
+	if s := procLstart(os.Getpid()); s == "" {
+		t.Error("procLstart(self) was empty - ps lstart unavailable?")
+	}
+	// A bogus pid yields empty.
+	if s := procLstart(-1); s != "" {
+		t.Errorf("procLstart(-1) = %q, want empty", s)
 	}
 }
