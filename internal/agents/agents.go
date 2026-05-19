@@ -84,11 +84,13 @@ type Store struct {
 	mu     sync.RWMutex
 	saveMu sync.Mutex
 	data   map[string]*State
+	runs   map[string]*AgentRun // keyed by RunID; see runs.go
 }
 
 type storeFile struct {
 	SchemaVersion int               `json:"schema_version"`
 	Agents        map[string]*State `json:"agents"`
+	Runs          []*AgentRun       `json:"runs,omitempty"`
 }
 
 // v2 (phase 15b) adds State.RunID + the `runs` array (see runs.go).
@@ -105,7 +107,7 @@ func LoadStore() (*Store, error) { return LoadStoreAt(StorePath()) }
 // LoadStoreAt reads from an explicit path (testability). Missing file
 // is not an error — an empty store is returned.
 func LoadStoreAt(path string) (*Store, error) {
-	s := &Store{path: path, data: map[string]*State{}}
+	s := &Store{path: path, data: map[string]*State{}, runs: map[string]*AgentRun{}}
 	if path == "" {
 		return nil, errors.New("could not determine agents store path")
 	}
@@ -122,6 +124,11 @@ func LoadStoreAt(path string) (*Store, error) {
 	}
 	if f.Agents != nil {
 		s.data = f.Agents
+	}
+	for _, r := range f.Runs {
+		if r != nil && r.RunID != "" {
+			s.runs[r.RunID] = r
+		}
 	}
 	return s, nil
 }
@@ -170,8 +177,13 @@ func (s *Store) save() error {
 		cp := *v
 		agents[k] = &cp
 	}
+	runs := make([]*AgentRun, 0, len(s.runs))
+	for _, r := range s.runs {
+		cp := *r
+		runs = append(runs, &cp)
+	}
 	s.mu.RUnlock()
-	f := storeFile{SchemaVersion: storeSchemaVersion, Agents: agents}
+	f := storeFile{SchemaVersion: storeSchemaVersion, Agents: agents, Runs: runs}
 	if s.path == "" {
 		return errors.New("no agents store path")
 	}
