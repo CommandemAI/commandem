@@ -3,6 +3,9 @@ package gh
 import (
 	"context"
 	"testing"
+	"time"
+
+	"github.com/Scarcrux/polaris/internal/project"
 )
 
 // TestFetchAgainstPolarisRepo verifies the gh source against the
@@ -37,5 +40,51 @@ func TestFetchAgainstPolarisRepo(t *testing.T) {
 	} else {
 		t.Logf("polaris repo not in results (gh pr list did not succeed " +
 			"for it this run — acceptable, source degrades gracefully)")
+	}
+}
+
+func TestCacheServeable(t *testing.T) {
+	now := time.Now()
+	base := ghCache{
+		FetchedAt:   now.Add(-30 * time.Second),
+		CurrentUser: "me",
+		CoveredDirs: []string{"/a", "/b", "/c"},
+		Results:     map[string]project.GHStatus{"/a": {OpenPRs: 1}},
+	}
+	// Fresh, same user, requested ⊆ covered -> serve.
+	if !base.serveable([]string{"/a", "/b"}, "me", now) {
+		t.Error("fresh superset-cache should be serveable")
+	}
+	// A requested dir NOT covered -> refuse (absence is ambiguous).
+	if base.serveable([]string{"/a", "/zzz"}, "me", now) {
+		t.Error("must refuse when a requested dir is uncovered")
+	}
+	// Different user -> refuse (PR/review tallies are per-user).
+	if base.serveable([]string{"/a"}, "someone-else", now) {
+		t.Error("must refuse on user mismatch")
+	}
+	// Stale beyond TTL -> refuse.
+	stale := base
+	stale.FetchedAt = now.Add(-10 * time.Minute)
+	if stale.serveable([]string{"/a"}, "me", now) {
+		t.Error("must refuse when older than TTL")
+	}
+}
+
+func TestCacheTTLEnv(t *testing.T) {
+	t.Setenv("POLARIS_GH_CACHE_TTL", "5s")
+	if got := cacheTTL(); got != 5*time.Second {
+		t.Errorf("ttl = %v want 5s", got)
+	}
+	t.Setenv("POLARIS_GH_CACHE_TTL", "garbage")
+	if got := cacheTTL(); got != defaultCacheTTL {
+		t.Errorf("bad duration must fall back to default, got %v", got)
+	}
+	// TTL of 0 disables serving even on a brand-new cache.
+	t.Setenv("POLARIS_GH_CACHE_TTL", "0s")
+	c := ghCache{FetchedAt: time.Now(), CurrentUser: "me",
+		CoveredDirs: []string{"/a"}}
+	if c.serveable([]string{"/a"}, "me", time.Now()) {
+		t.Error("ttl=0 must never serve from cache")
 	}
 }

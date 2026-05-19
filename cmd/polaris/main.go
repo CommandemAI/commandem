@@ -282,13 +282,13 @@ func fetchSnapshot(ctx context.Context) (*snapshot, error) {
 		snap.VSCodeData = vscode.Fetch(gctx, workingDirs)
 		return nil
 	})
-	if gh.Available() {
-		g.Go(func() error {
-			me := gh.CurrentUser(gctx)
-			snap.GHData = gh.Fetch(gctx, workingDirs, me)
-			return nil
-		})
-	}
+	g.Go(func() error {
+		// Snapshot is cache-first and cheap when gh is absent
+		// (fast LookPath, no network), so it joins the fan-out
+		// unconditionally; an empty map merges as "no gh data".
+		snap.GHData = gh.Snapshot(gctx, workingDirs)
+		return nil
+	})
 	_ = g.Wait()
 
 	for i := range snap.Projects {
@@ -954,14 +954,10 @@ func cmdAck(args []string) int {
 	// attention-driving source at ack time. Without this, the first
 	// status that picks up gh data would compute a different hash and
 	// auto-invalidate the ack.
-	if gh.Available() {
-		ctx := context.Background()
-		if me := gh.CurrentUser(ctx); me != "" {
-			ghData := gh.Fetch(ctx, []string{match.WorkingDir}, me)
-			if hs, ok := ghData[match.WorkingDir]; ok {
-				match.GH = &hs
-			}
-		}
+	ctx := context.Background()
+	ghData := gh.Snapshot(ctx, []string{match.WorkingDir})
+	if hs, ok := ghData[match.WorkingDir]; ok {
+		match.GH = &hs
 	}
 
 	state, err := loadState()
