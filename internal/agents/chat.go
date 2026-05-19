@@ -16,12 +16,14 @@ package agents
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -177,32 +179,76 @@ type decisionLine struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
-// claudeUserMessage is the exact stream-json line claude expects on
-// stdin for one user turn. Image blocks (if any) precede the text,
-// matching Anthropic's content-block convention. Pure + unit-tested.
-func claudeUserMessage(text string, images []string) ([]byte, error) {
-	content := make([]any, 0, len(images)+1)
-	for _, b64 := range images {
+// chatImageDir is the per-host temp home for chat attachments. A
+// stable, identifiable subdir (not bare os.TempDir litter); the OS
+// reaps it. Files are not deleted per-turn because the agent reads
+// them asynchronously (often after the turn's first events).
+func chatImageDir() string {
+	return filepath.Join(os.TempDir(), "polaris-chat-images")
+}
+
+// materializeImages decodes base64 PNG attachments to real files and
+// returns their absolute paths. Empirically (claude 2.1.50) the CLI's
+// --input-format stream-json stdin does NOT ingest inline base64
+// `image` content blocks - the model receives text only and asks for
+// a file path. So polaris hands claude what it documents it can read:
+// a local image file (its Read tool views images by path). Re-verify
+// on a claude upgrade (same discipline as the hook contract). A bad
+// single decode is skipped, not fatal to the turn.
+func materializeImages(b64s []string) ([]string, error) {
+	var paths []string
+	var dirOK bool
+	for _, b64 := range b64s {
 		if b64 == "" {
 			continue
 		}
-		content = append(content, map[string]any{
-			"type": "image",
-			"source": map[string]any{
-				"type":       "base64",
-				"media_type": "image/png",
-				"data":       b64,
-			},
-		})
+		data, err := base64.StdEncoding.DecodeString(b64)
+		if err != nil || len(data) == 0 {
+			continue
+		}
+		if !dirOK {
+			if err := os.MkdirAll(chatImageDir(), 0o700); err != nil {
+				return nil, fmt.Errorf("chat image dir: %w", err)
+			}
+			dirOK = true
+		}
+		f, err := os.CreateTemp(chatImageDir(), "img-*.png")
+		if err != nil {
+			return nil, fmt.Errorf("chat image temp: %w", err)
+		}
+		if _, err := f.Write(data); err != nil {
+			f.Close()
+			return nil, fmt.Errorf("chat image write: %w", err)
+		}
+		f.Close()
+		paths = append(paths, f.Name())
 	}
-	if text != "" || len(content) == 0 {
-		content = append(content, map[string]any{"type": "text", "text": text})
+	return paths, nil
+}
+
+// claudeUserMessage is the exact stream-json line claude expects on
+// stdin for one user turn. Attachments are passed as resolved file
+// PATHS (see materializeImages) and appended to the text as an
+// explicit read instruction - NOT as base64 image content blocks,
+// which claude 2.1.50's stream-json stdin silently ignores. Pure +
+// unit-tested.
+func claudeUserMessage(text string, imagePaths []string) ([]byte, error) {
+	if len(imagePaths) > 0 {
+		ref := "[Attached image file(s) - please view them with your " +
+			"Read tool: " + strings.Join(imagePaths, ", ") + "]"
+		if text == "" {
+			text = ref
+		} else {
+			text = text + "\n\n" + ref
+		}
 	}
 	return json.Marshal(map[string]any{
 		"type": "user",
 		"message": map[string]any{
-			"role":    "user",
-			"content": content,
+			"role": "user",
+			"content": []any{
+				map[string]any{"type": "text", "text": text},
+			},
 		},
 	})
 }
@@ -588,7 +634,15 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 				(t.Text == "" && len(t.Images) == 0) {
 				continue
 			}
-			msg, err := claudeUserMessage(t.Text, t.Images)
+			paths, perr := materializeImages(t.Images)
+			if perr != nil {
+				emit(ChatEvent{Event: "error",
+					Ts:      time.Now().UTC().Format(time.RFC3339),
+					Message: "attachment failed: " + perr.Error()})
+				// Fall through with text only - a failed image must
+				// not silently swallow the user's message.
+			}
+			msg, err := claudeUserMessage(t.Text, paths)
 			if err != nil {
 				continue
 			}
