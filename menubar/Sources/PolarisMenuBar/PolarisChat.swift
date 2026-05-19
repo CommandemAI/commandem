@@ -19,6 +19,11 @@ final class PolarisChat: ObservableObject {
     // The in-progress assistant message assembled from token deltas;
     // shown live, then committed to `messages` on the final message.
     @Published var streaming: String = ""
+    // Live extended-thinking reasoning (claude's thinking_delta). Shown
+    // as a distinct dimmed bubble so the user sees the command IS being
+    // processed during the long pre-answer reasoning phase. Cleared the
+    // moment the real answer / a tool call / the turn boundary begins.
+    @Published var thinking: String = ""
     @Published var connected: Bool = false
     // True from spawn until the proxy's `ready` boundary (process
     // launch + connect + any resumed-transcript replay). Drives the
@@ -212,6 +217,7 @@ final class PolarisChat: ObservableObject {
         let wasBusy = busy
         messages.append(ChatMessage(role: "user", text: label, queued: wasBusy))
         busy = true
+        thinking = ""  // fresh turn: no stale reasoning carryover
         var payload: [String: Any] = ["text": trimmed]
         if !images.isEmpty { payload["images"] = images }
         guard var data = try? JSONSerialization.data(withJSONObject: payload) else { return }
@@ -254,6 +260,8 @@ final class PolarisChat: ObservableObject {
         connected = false
         loading = false
         busy = false
+        streaming = ""
+        thinking = ""
         pendingConfirm = nil
         rateLimit = nil
         // The proxy is gone, so nothing is holding queued turns
@@ -290,9 +298,18 @@ final class PolarisChat: ObservableObject {
         case "ready":
             loading = false  // initial load done (deterministic boundary)
             flushHistory()  // one batch, one scroll
+        case "thinking":
+            // Extended-thinking reasoning streaming in. Proves the
+            // command is being processed during the long pre-answer
+            // phase. Kept until the answer / a tool call / turn end.
+            loading = false
+            flushHistory()
+            if let t = ev.text { thinking += t }
         case "delta":
             loading = false  // defensive: live content even if ready missed
             flushHistory()
+            // The answer is starting - reasoning phase is over.
+            thinking = ""
             if let t = ev.text { streaming += t }
         case "message":
             let role = ev.role ?? "assistant"
@@ -309,7 +326,7 @@ final class PolarisChat: ObservableObject {
             } else {
                 flushHistory()
                 messages.append(ChatMessage(role: role, text: text, timestamp: ts))
-                if role == "assistant" { streaming = "" }
+                if role == "assistant" { streaming = ""; thinking = "" }
             }
         case "tool":
             guard let tool = ev.tool, !tool.isEmpty else { break }
@@ -340,6 +357,7 @@ final class PolarisChat: ObservableObject {
             } else {
                 flushHistory()
                 messages.append(m)
+                thinking = ""  // a tool call supersedes the reasoning view
             }
         case "tool_result":
             attachToolResult(
@@ -357,12 +375,15 @@ final class PolarisChat: ObservableObject {
         case "result":
             if let c = ev.costUSD { costUSD = c }
             streaming = ""
+            thinking = ""
             busy = false
             pendingConfirm = nil
             advanceQueue()  // proxy releases the next held turn
         case "error":
             lastError = ev.message ?? "chat error"
             loading = false
+            streaming = ""
+            thinking = ""
             busy = false
             pendingConfirm = nil
             advanceQueue()  // turn-terminal too: proxy frees the next
