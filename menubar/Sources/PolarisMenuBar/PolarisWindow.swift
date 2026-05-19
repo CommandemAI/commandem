@@ -684,7 +684,9 @@ struct ChatPaneView: View {
 
     @State private var draft = ""
     @State private var draftSaveTask: Task<Void, Never>?
-    @State private var pendingImages: [String] = []  // base64 PNG
+    // pendingImages now lives on `chat` (the per-project model that
+    // outlives this view) so an async drop/paste completion can't be
+    // lost on a tab switch. Accessed as chat.pendingImages below.
     @State private var sessions: [PolarisSessions.SessionInfo] = []
     // Which tool rows are expanded (by message id) - collapsed by
     // default so big tool output never floods the transcript.
@@ -944,12 +946,12 @@ struct ChatPaneView: View {
                     .stroke(Color.orange.opacity(0.4)))
                 .padding(.horizontal, 8).padding(.top, 6)
             }
-            if !pendingImages.isEmpty {
+            if !chat.pendingImages.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "photo.on.rectangle")
-                    Text("\(pendingImages.count) image\(pendingImages.count == 1 ? "" : "s") attached")
+                    Text("\(chat.pendingImages.count) image\(chat.pendingImages.count == 1 ? "" : "s") attached")
                         .font(.caption)
-                    Button("Clear") { pendingImages.removeAll() }
+                    Button("Clear") { chat.pendingImages.removeAll() }
                         .font(.caption)
                     Spacer()
                 }
@@ -973,7 +975,7 @@ struct ChatPaneView: View {
                 }
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled((draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                           && pendingImages.isEmpty) || !chat.connected
+                           && chat.pendingImages.isEmpty) || !chat.connected
                           || chat.pendingConfirm != nil)
             }
             .padding(8)
@@ -1045,14 +1047,14 @@ struct ChatPaneView: View {
 
     private func submit() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !pendingImages.isEmpty else { return }
-        chat.send(text, images: pendingImages)
+        guard !text.isEmpty || !chat.pendingImages.isEmpty else { return }
+        chat.send(text, images: chat.pendingImages)
         draft = ""
         // Clear the persisted draft synchronously: a crash/quit right
         // after sending must not resurrect the just-sent text.
         draftSaveTask?.cancel()
         ChatDraftPrefs.setDraft("", for: project)
-        pendingImages.removeAll()
+        chat.pendingImages.removeAll()
     }
 
     // handleChatDrop is the Finder/app drop entry point. NSItemProvider
@@ -1088,7 +1090,7 @@ struct ChatPaneView: View {
                 _ = p.loadObject(ofClass: NSImage.self) { obj, _ in
                     guard let img = obj as? NSImage,
                           let b64 = Self.pngBase64(img) else { return }
-                    DispatchQueue.main.async { pendingImages.append(b64) }
+                    DispatchQueue.main.async { chat.pendingImages.append(b64) }
                 }
             }
         }
@@ -1107,7 +1109,7 @@ struct ChatPaneView: View {
         for url in urls {
             if let img = NSImage(contentsOf: url),
                let b64 = Self.pngBase64(img) {
-                pendingImages.append(b64)
+                chat.pendingImages.append(b64)
                 n += 1
             }
         }
@@ -1125,7 +1127,7 @@ struct ChatPaneView: View {
             forClasses: [NSImage.self], options: nil) as? [NSImage] {
             for img in imgs {
                 if let b64 = Self.pngBase64(img) {
-                    pendingImages.append(b64)
+                    chat.pendingImages.append(b64)
                     added = true
                 }
             }
