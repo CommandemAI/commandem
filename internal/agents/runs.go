@@ -1,0 +1,97 @@
+package agents
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"time"
+)
+
+// AgentRun is the durable per-task record for the phase-15b agent
+// runtime. Distinct from State: State is the single per-project
+// "current task" pointer the status/stream/menubar surface reads;
+// AgentRun is the full, multiplicity-carrying history of every
+// enqueued task across all projects. The two are linked by RunID.
+// (Named AgentRun, not Run, because agents.Run is the existing
+// headless-execution function.)
+//
+// Lifecycle (Phase): queued -> planning -> awaiting-approval ->
+// executing -> done, with failed/killed as terminal off-ramps. Mode
+// is the claude --mode the run was enqueued with (default "plan" =
+// dry-run-first). Unattended records provenance: true when a runner
+// dequeued it, false for a human `polaris ask`. PID is the polaris
+// worker process executing it (the kill switch / crash reconciler
+// target); 0 while queued.
+type AgentRun struct {
+	RunID      string    `json:"run_id"`
+	Project    string    `json:"project"`
+	Task       string    `json:"task"`
+	Mode       string    `json:"mode,omitempty"`
+	Model      string    `json:"model,omitempty"`
+	Effort     string    `json:"effort,omitempty"`
+	Phase      Phase     `json:"phase"`
+	Plan       string    `json:"plan,omitempty"`
+	Err        string    `json:"err,omitempty"`
+	Unattended bool      `json:"unattended,omitempty"`
+	PID        int       `json:"pid,omitempty"`
+	OutTokens  int64     `json:"out_tokens,omitempty"`
+	EnqueuedAt time.Time `json:"enqueued_at"`
+	StartedAt  time.Time `json:"started_at,omitempty"`
+	EndedAt    time.Time `json:"ended_at,omitempty"`
+}
+
+// NewRunID is a sortable, collision-resistant id: unix seconds (so a
+// lexical sort is roughly chronological and the id is debuggable) plus
+// 6 random bytes. Stdlib only; no uuid dependency.
+func NewRunID() string {
+	var b [6]byte
+	_, _ = rand.Read(b[:])
+	return fmt.Sprintf("%d-%s", time.Now().Unix(), hex.EncodeToString(b[:]))
+}
+
+// PutRun upserts r by RunID and persists. Takes ownership of r (the
+// store may hand the same pointer back via GetRun/ListRuns - same
+// read-only-alias caveat as State's Get/All; mutate only via PutRun).
+func (s *Store) PutRun(r *AgentRun) error {
+	s.mu.Lock()
+	if s.runs == nil {
+		s.runs = map[string]*AgentRun{}
+	}
+	s.runs[r.RunID] = r
+	s.mu.Unlock()
+	return s.save()
+}
+
+// GetRun returns the live *AgentRun for id (nil if absent). Read-only
+// alias - mutate only through PutRun (see save's deep copy).
+func (s *Store) GetRun(id string) *AgentRun {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.runs[id]
+}
+
+// ListRuns returns a fresh slice (safe to reorder) of the live
+// *AgentRun values - read-only, same caveat as GetRun.
+func (s *Store) ListRuns() []*AgentRun {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]*AgentRun, 0, len(s.runs))
+	for _, r := range s.runs {
+		out = append(out, r)
+	}
+	return out
+}
+
+// RunsByPhase returns the live *AgentRun values currently in phase p
+// (fresh slice; read-only values).
+func (s *Store) RunsByPhase(p Phase) []*AgentRun {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var out []*AgentRun
+	for _, r := range s.runs {
+		if r.Phase == p {
+			out = append(out, r)
+		}
+	}
+	return out
+}
