@@ -18,26 +18,70 @@ import (
 	"text/template"
 )
 
-// Label is the launchd job identifier. Matches the Bundle ID convention
-// even though polaris isn't a bundled app; launchctl doesn't care.
+// Label is the daemon launchd job identifier. Matches the Bundle ID
+// convention even though polaris isn't a bundled app; launchctl
+// doesn't care.
 const Label = "<old-bundle-prefix>.polaris.daemon"
 
-// PlistPath returns the user-scope LaunchAgent plist location.
-func PlistPath() (string, error) {
+// RunnerLabel is the SEPARATE job id for the phase-15b agent runner.
+// Distinct label + plist + log so installing/uninstalling the runner
+// never touches the daemon agent.
+const RunnerLabel = "<old-bundle-prefix>.polaris.runner"
+
+// agentSpec parameterizes one launchd job. The daemon and the runner
+// differ only in label, the program args after the binary, and
+// KeepAlive: the daemon is a supervised long-lived loop (respawn on
+// exit); the runner is RunAtLoad-only (KeepAlive=false) so a
+// deliberate `polaris kill` is NOT silently undone by a launchd
+// respawn within the session.
+type agentSpec struct {
+	Label     string
+	Args      []string // program args after the binary path
+	LogBase   string   // log filename under ~/Library/Logs
+	KeepAlive bool
+}
+
+func daemonSpec() agentSpec {
+	return agentSpec{Label: Label, Args: []string{"daemon"},
+		LogBase: "polaris-daemon.log", KeepAlive: true}
+}
+
+// runnerSpec is the installed runner job. It passes --from-launchd so
+// the runner HONORS a prior stop sentinel instead of clearing it (a
+// non-interactive start is not the explicit per-invocation intent a
+// manual `polaris runner` is). extra carries the user's chosen
+// --interval/--budget-runs/--auto-execute.
+func runnerSpec(extra []string) agentSpec {
+	return agentSpec{Label: RunnerLabel,
+		Args:    append([]string{"runner", "--from-launchd"}, extra...),
+		LogBase: "polaris-runner.log", KeepAlive: false}
+}
+
+func plistPathFor(label string) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, "Library", "LaunchAgents", Label+".plist"), nil
+	return filepath.Join(home, "Library", "LaunchAgents", label+".plist"), nil
 }
+
+func logPathFor(base string) (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, "Library", "Logs", base), nil
+}
+
+// PlistPath returns the user-scope daemon LaunchAgent plist location.
+func PlistPath() (string, error) { return plistPathFor(Label) }
+
+// RunnerPlistPath returns the runner LaunchAgent plist location.
+func RunnerPlistPath() (string, error) { return plistPathFor(RunnerLabel) }
 
 // LogPath returns where the daemon's stdout/stderr land.
 func LogPath() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(home, "Library", "Logs", "polaris-daemon.log"), nil
+	return logPathFor("polaris-daemon.log")
 }
 
 const plistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
@@ -49,12 +93,12 @@ const plistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
     <key>ProgramArguments</key>
     <array>
         <string>{{.BinPath}}</string>
-        <string>daemon</string>
-    </array>
+{{range .Args}}        <string>{{.}}</string>
+{{end}}    </array>
     <key>RunAtLoad</key>
     <true/>
     <key>KeepAlive</key>
-    <true/>
+    {{if .KeepAlive}}<true/>{{else}}<false/>{{end}}
     <key>StandardOutPath</key>
     <string>{{.LogPath}}</string>
     <key>StandardErrorPath</key>
@@ -68,17 +112,23 @@ const plistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
 </plist>
 `
 
-// renderPlist materializes the plist XML for the given polaris binary path.
-func renderPlist(binPath, logPath string) ([]byte, error) {
+// renderPlistAgent materializes the plist XML for one agent spec.
+func renderPlistAgent(spec agentSpec, binPath, logPath string) ([]byte, error) {
 	tmpl, err := template.New("plist").Parse(plistTemplate)
 	if err != nil {
 		return nil, err
 	}
 	var buf bytes.Buffer
-	err = tmpl.Execute(&buf, struct{ Label, BinPath, LogPath string }{
-		Label:   Label,
-		BinPath: binPath,
-		LogPath: logPath,
+	err = tmpl.Execute(&buf, struct {
+		Label, BinPath, LogPath string
+		Args                    []string
+		KeepAlive               bool
+	}{
+		Label:     spec.Label,
+		BinPath:   binPath,
+		LogPath:   logPath,
+		Args:      spec.Args,
+		KeepAlive: spec.KeepAlive,
 	})
 	if err != nil {
 		return nil, err
@@ -86,19 +136,24 @@ func renderPlist(binPath, logPath string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Install writes the plist to ~/Library/LaunchAgents and bootstraps it
-// via `launchctl bootstrap`. binPath should be the absolute path to
-// the polaris binary (from os.Executable). Idempotent: if a plist is
-// already loaded, it's unloaded first.
-func Install(binPath string) error {
+// renderPlist is the daemon wrapper, signature preserved so the
+// existing daemon test exercises the daemon plist exactly.
+func renderPlist(binPath, logPath string) ([]byte, error) {
+	return renderPlistAgent(daemonSpec(), binPath, logPath)
+}
+
+// installSpec writes a spec's plist to ~/Library/LaunchAgents and
+// (re)loads it. binPath must be absolute (os.Executable). Idempotent:
+// an already-loaded job is unloaded first.
+func installSpec(spec agentSpec, binPath string) error {
 	if !filepath.IsAbs(binPath) {
 		return errors.New("binPath must be absolute (use os.Executable)")
 	}
-	plistPath, err := PlistPath()
+	plistPath, err := plistPathFor(spec.Label)
 	if err != nil {
 		return err
 	}
-	logPath, err := LogPath()
+	logPath, err := logPathFor(spec.LogBase)
 	if err != nil {
 		return err
 	}
@@ -108,7 +163,7 @@ func Install(binPath string) error {
 	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
 		return fmt.Errorf("create log dir: %w", err)
 	}
-	plist, err := renderPlist(binPath, logPath)
+	plist, err := renderPlistAgent(spec, binPath, logPath)
 	if err != nil {
 		return err
 	}
@@ -128,10 +183,21 @@ func Install(binPath string) error {
 	return nil
 }
 
-// Uninstall stops the daemon and removes the plist. Safe to call when
-// nothing is installed (no-op for the unload, ignored ENOENT on remove).
-func Uninstall() error {
-	plistPath, err := PlistPath()
+// Install installs the daemon agent (public API unchanged).
+func Install(binPath string) error { return installSpec(daemonSpec(), binPath) }
+
+// RunnerInstall installs the phase-15b runner agent. extraArgs are
+// the user's runner flags (e.g. --interval, --budget-runs,
+// --auto-execute); the installed job always runs with --from-launchd
+// so it honors the stop sentinel rather than clearing it.
+func RunnerInstall(binPath string, extraArgs []string) error {
+	return installSpec(runnerSpec(extraArgs), binPath)
+}
+
+// uninstallFor unloads + removes a label's plist. Safe when nothing
+// is installed (no-op unload, ignored ENOENT on remove).
+func uninstallFor(label string) error {
+	plistPath, err := plistPathFor(label)
 	if err != nil {
 		return err
 	}
@@ -142,11 +208,25 @@ func Uninstall() error {
 	return nil
 }
 
-// Status reports whether the launchd job is loaded and (if so) its PID.
-// PID is 0 when the job is loaded but not currently running (KeepAlive
-// will respawn it shortly).
-func Status() (loaded bool, pid int, err error) {
-	out, err := exec.Command("launchctl", "list", Label).Output()
+// Uninstall stops the daemon and removes its plist (public API
+// unchanged).
+func Uninstall() error { return uninstallFor(Label) }
+
+// RunnerUninstall stops + removes the runner agent.
+func RunnerUninstall() error { return uninstallFor(RunnerLabel) }
+
+// Status reports whether the daemon job is loaded and (if so) its PID.
+func Status() (loaded bool, pid int, err error) { return statusForLabel(Label) }
+
+// RunnerStatus reports whether the runner agent is loaded and its PID.
+func RunnerStatus() (loaded bool, pid int, err error) {
+	return statusForLabel(RunnerLabel)
+}
+
+// statusForLabel reports whether a launchd job is loaded and (if so)
+// its PID. PID is 0 when loaded but not currently running.
+func statusForLabel(label string) (loaded bool, pid int, err error) {
+	out, err := exec.Command("launchctl", "list", label).Output()
 	if err != nil {
 		// launchctl list <label> returns non-zero when the job isn't
 		// loaded; that's "not loaded," not an error.

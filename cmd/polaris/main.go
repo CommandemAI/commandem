@@ -212,7 +212,7 @@ Commands:
   enqueue   Queue a cross-project agent task (no run yet). Phase 15b runtime.
   queue     List queued/in-flight/finished agent runs across projects. 15b.
   kill      Hard-stop the agent runtime (--all | <pattern> | --run | --clear). 15b.
-  runner    Opt-in PLAN-ONLY unattended loop draining the queue. 15b runtime.
+  runner    Opt-in unattended queue loop (--auto-execute, --install). 15b.
   sessions  List a project's Claude sessions; --view tails the latest transcript.
   chat      Live bidirectional Claude proxy (NDJSON); backs the desktop window's chat.
   config    List/print a project's Claude config files (CLAUDE.md, settings, mcp).
