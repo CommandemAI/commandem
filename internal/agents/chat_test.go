@@ -219,6 +219,17 @@ func TestMapClaudeEvent(t *testing.T) {
 			},
 		},
 		{
+			name:      "thinking delta",
+			raw:       `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"Let me reason"}}}`,
+			wantLen:   1,
+			wantEvent: "thinking",
+			check: func(t *testing.T, e []ChatEvent) {
+				if e[0].Text != "Let me reason" {
+					t.Errorf("thinking text = %q", e[0].Text)
+				}
+			},
+		},
+		{
 			name:      "assistant text message",
 			raw:       `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Done."}]}}`,
 			wantLen:   1,
@@ -343,6 +354,8 @@ func TestMapClaudeEvent(t *testing.T) {
 		{name: "unparseable -> nil", raw: `not json`, wantLen: 0},
 		{name: "unknown type -> nil", raw: `{"type":"ping"}`, wantLen: 0},
 		{name: "empty text delta dropped", raw: `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":""}}}`, wantLen: 0},
+		{name: "empty thinking delta dropped", raw: `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":""}}}`, wantLen: 0},
+		{name: "signature delta ignored", raw: `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"signature_delta","signature":"x"}}}`, wantLen: 0},
 	}
 
 	for _, tc := range cases {

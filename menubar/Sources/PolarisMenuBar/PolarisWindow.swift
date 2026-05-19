@@ -849,12 +849,32 @@ struct ChatPaneView: View {
                                     .padding(.vertical, 4)
                             }
                         }
+                        if !chat.thinking.isEmpty {
+                            // Live reasoning - distinct dimmed/italic
+                            // block so the user plainly sees the command
+                            // IS being processed (not the final answer).
+                            VStack(alignment: .leading, spacing: 4) {
+                                Label("thinking", systemImage: "brain")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                Text(chat.thinking)
+                                    .font(.caption).italic()
+                                    .foregroundStyle(.secondary)
+                                    .textSelection(.enabled)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                            .background(Color.secondary.opacity(0.08))
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .id("thinking")
+                        }
                         if !chat.streaming.isEmpty {
                             bubble(role: "assistant", text: chat.streaming,
                                    historical: false,
                                    timestamp: nil, queued: false).id("streaming")
                         }
-                        if chat.busy && chat.streaming.isEmpty {
+                        if chat.busy && chat.streaming.isEmpty
+                            && chat.thinking.isEmpty {
                             HStack(spacing: 6) {
                                 ProgressView().controlSize(.small)
                                 Text("assistant is thinking…")
@@ -880,8 +900,18 @@ struct ChatPaneView: View {
                 .onChange(of: chat.streaming) { _ in
                     proxy.scrollTo("streaming", anchor: .bottom)
                 }
+                .onChange(of: chat.thinking) { _ in
+                    proxy.scrollTo("thinking", anchor: .bottom)
+                }
                 .onChange(of: chat.busy) { _ in
-                    if chat.busy { proxy.scrollTo("thinking", anchor: .bottom) }
+                    // Defer a tick: the "thinking" row is added in the
+                    // same state mutation, so a synchronous scrollTo
+                    // would target a not-yet-realized LazyVStack row and
+                    // no-op (same lesson as the messages.count scroll).
+                    guard chat.busy else { return }
+                    DispatchQueue.main.async {
+                        proxy.scrollTo("thinking", anchor: .bottom)
+                    }
                 }
                 .onAppear {
                     // Returning to the Chat tab with a loaded

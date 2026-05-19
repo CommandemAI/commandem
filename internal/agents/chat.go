@@ -68,7 +68,7 @@ const queueStallTimeout = 10 * time.Minute
 // A small, stable surface mapped from claude's stream-json so the
 // Swift side never parses claude's schema directly.
 type ChatEvent struct {
-	Event   string `json:"event"` // hello|delta|message|tool|tool_result|result|error|confirm|ratelimit|queued
+	Event   string `json:"event"` // hello|delta|thinking|message|tool|tool_result|result|error|confirm|ratelimit|queued
 	Ts      string `json:"ts"`
 	Text    string `json:"text,omitempty"`    // delta/message/tool_result text
 	Role    string `json:"role,omitempty"`    // message: assistant|user|system
@@ -283,21 +283,40 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 
 	case "stream_event":
 		// Token-level deltas (only with --include-partial-messages).
+		// These are the documented Anthropic Messages streaming shapes
+		// the claude CLI passes through verbatim - the same envelope
+		// the text_delta path already consumed. We forward BOTH
+		// text_delta (the answer) and thinking_delta (extended-thinking
+		// reasoning) so the window shows live progress instead of a
+		// frozen "thinking…" while a reasoning-heavy model works. Same
+		// caveat as the hook contract: this is a documented surface,
+		// not claude internals, but re-verify the delta shapes on a
+		// claude upgrade. Unknown delta types degrade to no-ops.
 		var se struct {
 			Event struct {
 				Type  string `json:"type"`
 				Delta struct {
-					Type string `json:"type"`
-					Text string `json:"text"`
+					Type     string `json:"type"`
+					Text     string `json:"text"`
+					Thinking string `json:"thinking"`
 				} `json:"delta"`
 			} `json:"event"`
 		}
 		if err := json.Unmarshal(raw, &se); err != nil {
 			return nil
 		}
-		if se.Event.Type == "content_block_delta" &&
-			se.Event.Delta.Type == "text_delta" && se.Event.Delta.Text != "" {
-			return []ChatEvent{{Event: "delta", Ts: ts, Text: se.Event.Delta.Text}}
+		if se.Event.Type != "content_block_delta" {
+			return nil
+		}
+		switch se.Event.Delta.Type {
+		case "text_delta":
+			if se.Event.Delta.Text != "" {
+				return []ChatEvent{{Event: "delta", Ts: ts, Text: se.Event.Delta.Text}}
+			}
+		case "thinking_delta":
+			if se.Event.Delta.Thinking != "" {
+				return []ChatEvent{{Event: "thinking", Ts: ts, Text: se.Event.Delta.Thinking}}
+			}
 		}
 		return nil
 
