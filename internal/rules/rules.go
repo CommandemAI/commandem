@@ -133,18 +133,22 @@ func AgentTag(p project.Project) string {
 		return ""
 	}
 	switch p.Agent.Phase {
-	case "running":
+	case "running", "planning", "executing":
 		ago := "?"
 		if !p.Agent.UpdatedAt.IsZero() {
 			ago = CompactSince(time.Since(p.Agent.UpdatedAt))
 		}
-		return fmt.Sprintf("  <agent: running %s>", ago)
-	case "planned":
+		return fmt.Sprintf("  <agent: %s %s>", p.Agent.Phase, ago)
+	case "queued":
+		return "  <agent: queued>"
+	case "planned", "awaiting-approval":
 		return "  <agent: plan awaiting approval>"
-	case "executed":
+	case "executed", "done":
 		return "  <agent: executed>"
 	case "failed":
 		return "  <agent: failed>"
+	case "killed":
+		return "  <agent: killed>"
 	default:
 		return ""
 	}
@@ -190,13 +194,19 @@ func baseBucket(p project.Project) string {
 	if p.GH != nil && p.GH.AwaitingMyReview > 0 {
 		return "attention"
 	}
-	// agent signal: a plan you asked for is waiting on your approve —
-	// among the most actionable states polaris can surface.
-	if p.Agent != nil && p.Agent.Phase == "planned" {
+	// agent signal: a plan you asked for (ask) or the runner produced
+	// is waiting on your approve — among the most actionable states.
+	// A killed run also needs you (review the partial diff).
+	if p.Agent != nil &&
+		(p.Agent.Phase == "planned" || p.Agent.Phase == "awaiting-approval" ||
+			p.Agent.Phase == "killed") {
 		return "attention"
 	}
-	// a running agent is in motion — active, not actionable yet.
-	if p.Agent != nil && p.Agent.Phase == "running" {
+	// queued or in-flight (planning/running/executing) is in motion —
+	// active, not actionable yet.
+	if p.Agent != nil &&
+		(p.Agent.Phase == "running" || p.Agent.Phase == "planning" ||
+			p.Agent.Phase == "executing" || p.Agent.Phase == "queued") {
 		return "active"
 	}
 	if p.IsPeriodic {
@@ -215,8 +225,11 @@ func baseBucket(p project.Project) string {
 }
 
 func Suggest(p project.Project) string {
-	if p.Agent != nil && p.Agent.Phase == "planned" {
+	if p.Agent != nil && (p.Agent.Phase == "planned" || p.Agent.Phase == "awaiting-approval") {
 		return fmt.Sprintf("review the agent plan, then `polaris approve %s`", p.Name)
+	}
+	if p.Agent != nil && p.Agent.Phase == "killed" {
+		return fmt.Sprintf("agent run was killed - review the partial diff in %s", p.Name)
 	}
 	if p.GH != nil && p.GH.AwaitingMyReview > 0 {
 		noun := "PRs"

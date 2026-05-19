@@ -113,6 +113,14 @@ func TestAgentTag(t *testing.T) {
 			"  <agent: executed>"},
 		{"failed", project.Project{Agent: &project.AgentStatus{Phase: "failed"}},
 			"  <agent: failed>"},
+		{"queued", project.Project{Agent: &project.AgentStatus{Phase: "queued"}},
+			"  <agent: queued>"},
+		{"awaiting-approval", project.Project{Agent: &project.AgentStatus{Phase: "awaiting-approval"}},
+			"  <agent: plan awaiting approval>"},
+		{"done", project.Project{Agent: &project.AgentStatus{Phase: "done"}},
+			"  <agent: executed>"},
+		{"killed", project.Project{Agent: &project.AgentStatus{Phase: "killed"}},
+			"  <agent: killed>"},
 		{"unknown phase", project.Project{Agent: &project.AgentStatus{Phase: "weird"}}, ""},
 	}
 	for _, tc := range tests {
@@ -294,5 +302,31 @@ func TestBucketFocusPromotion(t *testing.T) {
 				t.Errorf("Bucket() = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestBucketRuntimePhases(t *testing.T) {
+	mk := func(ph string) project.Project {
+		return project.Project{Name: "P", Agent: &project.AgentStatus{Phase: ph, Task: "t"}}
+	}
+	cases := map[string]string{
+		"awaiting-approval": "attention", // needs the human approve
+		"killed":            "attention", // review the partial diff
+		"queued":            "active",    // in motion, not actionable
+		"planning":          "active",
+		"executing":         "active",
+		"done":              "quiet", // terminal, like executed
+	}
+	for ph, want := range cases {
+		if got := Bucket(mk(ph)); got != want {
+			t.Errorf("Bucket(agent=%s) = %q, want %q", ph, got, want)
+		}
+	}
+	// awaiting-approval suggests the approve action.
+	if s := Suggest(mk("awaiting-approval")); s == "" {
+		t.Error("awaiting-approval must yield a suggested action")
+	}
+	if s := Suggest(mk("killed")); s == "" {
+		t.Error("killed must yield a review suggestion")
 	}
 }

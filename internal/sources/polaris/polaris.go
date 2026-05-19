@@ -11,6 +11,7 @@ package polaris
 
 import (
 	"context"
+	"time"
 
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/checks"
@@ -45,9 +46,67 @@ func Fetch(ctx context.Context) ([]project.Project, error) {
 					UpdatedAt: st.UpdatedAt,
 				}
 			}
+			// Runtime AgentRuns (the runner / enqueue model) override
+			// the legacy State pointer when the project has a more
+			// actionable run - so an awaiting-approval run surfaces
+			// even if a stale `ask` State lingers.
+			if r := mostActionableRun(as.ListRuns(), ps[i].Name); r != nil {
+				ps[i].Agent = &project.AgentStatus{
+					Task:      r.Task,
+					Phase:     string(r.Phase),
+					UpdatedAt: runStamp(r),
+				}
+			}
 		}
 	}
 	return ps, nil
+}
+
+// runPriority ranks an AgentRun phase by how much it wants the user's
+// attention: awaiting-approval/killed (act now) > in-flight > queued >
+// terminal. Higher wins. -1 = ignore (no run).
+func runPriority(p agents.Phase) int {
+	switch p {
+	case agents.AwaitingApproval, agents.Killed:
+		return 4
+	case agents.Planning, agents.Executing:
+		return 3
+	case agents.Queued:
+		return 2
+	case agents.Done, agents.Failed:
+		return 1
+	default:
+		return 0
+	}
+}
+
+// mostActionableRun returns the highest-priority run for project, or
+// nil if it has none. Ties break on the most recent activity.
+func mostActionableRun(runs []*agents.AgentRun, project string) *agents.AgentRun {
+	var best *agents.AgentRun
+	for _, r := range runs {
+		if r.Project != project {
+			continue
+		}
+		if best == nil || runPriority(r.Phase) > runPriority(best.Phase) ||
+			(runPriority(r.Phase) == runPriority(best.Phase) &&
+				runStamp(r).After(runStamp(best))) {
+			best = r
+		}
+	}
+	return best
+}
+
+// runStamp is the run's last-activity time for display/tiebreak.
+func runStamp(r *agents.AgentRun) time.Time {
+	switch {
+	case !r.EndedAt.IsZero():
+		return r.EndedAt
+	case !r.StartedAt.IsZero():
+		return r.StartedAt
+	default:
+		return r.EnqueuedAt
+	}
 }
 
 // assemble merges registry configs with check-store results and
