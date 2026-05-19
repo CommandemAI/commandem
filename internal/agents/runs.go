@@ -7,6 +7,33 @@ import (
 	"time"
 )
 
+// ReconcileStaleRuns marks any run stuck in an in-flight phase
+// (planning/executing) whose worker pid is gone as failed. Called at
+// the start of enqueue/queue/approve/runner so a crashed or killed
+// worker can never leave a run wedged in-flight forever. Persists
+// each transition. Best-effort: a save error stops the sweep and is
+// returned, but a partially-reconciled store is still consistent.
+func ReconcileStaleRuns(s *Store) error {
+	return reconcileStale(s, pidAlive, time.Now().UTC())
+}
+
+// reconcileStale is the pure-logic core (injectable liveness + clock)
+// so the dead-pid sweep is unit-tested without spawning processes.
+func reconcileStale(s *Store, alive func(int) bool, now time.Time) error {
+	for _, r := range s.ListRuns() {
+		inFlight := r.Phase == Planning || r.Phase == Executing
+		if inFlight && r.PID > 0 && !alive(r.PID) {
+			r.Phase = Failed
+			r.Err = fmt.Sprintf("abandoned: worker pid %d gone (crash/kill)", r.PID)
+			r.EndedAt = now
+			if err := s.PutRun(r); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // AgentRun is the durable per-task record for the phase-15b agent
 // runtime. Distinct from State: State is the single per-project
 // "current task" pointer the status/stream/menubar surface reads;
