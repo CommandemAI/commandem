@@ -89,3 +89,37 @@ func TestRunsCoexistWithState(t *testing.T) {
 		t.Error("Run lost after a State save")
 	}
 }
+
+func TestReconcileStaleRuns(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+	s, _ := LoadStoreAt(path)
+	now := time.Now().UTC()
+	mk := func(id string, ph Phase, pid int) {
+		_ = s.PutRun(&AgentRun{RunID: id, Project: "P", Task: "t",
+			Phase: ph, PID: pid, EnqueuedAt: now})
+	}
+	mk("dead-planning", Planning, 4242)   // pid gone -> failed
+	mk("dead-executing", Executing, 4243) // pid gone -> failed
+	mk("live-executing", Executing, 4244) // pid alive -> untouched
+	mk("queued-nopid", Queued, 0)         // not in-flight -> untouched
+	mk("done-stale", Done, 4245)          // terminal -> untouched
+
+	alive := func(pid int) bool { return pid == 4244 } // only 4244 lives
+	if err := reconcileStale(s, alive, now); err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	re, _ := LoadStoreAt(path)
+	want := map[string]Phase{
+		"dead-planning": Failed, "dead-executing": Failed,
+		"live-executing": Executing, "queued-nopid": Queued,
+		"done-stale": Done,
+	}
+	for id, wph := range want {
+		if got := re.GetRun(id).Phase; got != wph {
+			t.Errorf("%s: phase=%s want %s", id, got, wph)
+		}
+	}
+	if r := re.GetRun("dead-planning"); r.Err == "" || r.EndedAt.IsZero() {
+		t.Errorf("reconciled run must carry Err + EndedAt: %+v", r)
+	}
+}

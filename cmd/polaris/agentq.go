@@ -58,6 +58,11 @@ func cmdEnqueue(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
+	// Self-heal: a worker that crashed/was killed mid-run can't leave
+	// a run wedged in-flight - reconcile before we read or mutate.
+	if rerr := agents.ReconcileStaleRuns(store); rerr != nil {
+		fmt.Fprintf(os.Stderr, "polaris: reconcile warning: %v\n", rerr)
+	}
 	r := &agents.AgentRun{
 		RunID:      agents.NewRunID(),
 		Project:    cfg.Name,
@@ -98,6 +103,11 @@ func cmdQueue(args []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
+	}
+	// Self-heal: a worker that crashed/was killed mid-run can't leave
+	// a run wedged in-flight - reconcile before we read or mutate.
+	if rerr := agents.ReconcileStaleRuns(store); rerr != nil {
+		fmt.Fprintf(os.Stderr, "polaris: reconcile warning: %v\n", rerr)
 	}
 	runs := store.ListRuns()
 	sort.Slice(runs, func(i, j int) bool {

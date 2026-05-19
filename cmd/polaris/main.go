@@ -2149,7 +2149,11 @@ func cmdAsk(args []string) int {
 	} else {
 		fmt.Printf("polaris: running agent on %s in --mode %s (autonomous, no approve step)...\n", cfg.Name, *mode)
 	}
-	out, runErr := agents.Run(context.Background(), cfg.WorkingDir, task, *mode, *model, *effort)
+	// Cancellable: Ctrl-C / SIGTERM aborts the in-flight claude
+	// instead of orphaning it (the old context.Background() couldn't).
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	out, runErr := agents.Run(ctx, cfg.WorkingDir, task, *mode, *model, *effort)
 	if runErr != nil {
 		st.Phase = agents.Failed
 		st.Err = runErr.Error()
@@ -2219,7 +2223,9 @@ func cmdApprove(args []string) int {
 	fmt.Printf("polaris: executing approved plan for %s (write permission)...\n", cfg.Name)
 	st.Phase = agents.Running
 	_ = store.Set(st)
-	out, runErr := agents.Execute(context.Background(), cfg.WorkingDir, st.Task, st.Model, st.Effort)
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	out, runErr := agents.Execute(ctx, cfg.WorkingDir, st.Task, st.Model, st.Effort)
 	if runErr != nil {
 		st.Phase = agents.Failed
 		st.Err = runErr.Error()
