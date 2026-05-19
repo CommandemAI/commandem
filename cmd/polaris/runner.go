@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/polaris/internal/launchd"
 	"github.com/Scarcrux/polaris/internal/registry"
 )
 
@@ -58,6 +59,14 @@ func cmdRunner(args []string) int {
 			"RiskyToolDenylist still confines it to locally-reversible diffs - "+
 			"it physically cannot push/reset/rebase/remote/tag; you review the "+
 			"commits and push yourself.")
+	install := flagSet.Bool("install", false,
+		"install a launchd agent that runs the runner at login, then exit")
+	uninstall := flagSet.Bool("uninstall", false,
+		"remove the runner launchd agent, then exit")
+	fromLaunchd := flagSet.Bool("from-launchd", false,
+		"set by the installed launchd job: HONOR a prior `polaris kill` "+
+			"stop sentinel (exit) instead of clearing it - an automatic "+
+			"start is not the explicit intent a manual `polaris runner` is")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -68,9 +77,59 @@ func cmdRunner(args []string) int {
 		*interval = 5 * time.Second
 	}
 
-	// Starting the runner is an explicit intent to run: lift any prior
-	// stop sentinel so a fresh start isn't dead on arrival.
-	if err := agents.ClearStop(); err != nil {
+	if *uninstall {
+		if err := launchd.RunnerUninstall(); err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: runner launchd uninstall failed: %v\n", err)
+			return 1
+		}
+		fmt.Println("polaris: runner launchd agent removed.")
+		return 0
+	}
+	if *install {
+		bin, err := os.Executable()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: cannot resolve own path: %v\n", err)
+			return 1
+		}
+		// Embed the chosen flags so the installed job is
+		// self-describing. --from-launchd is added by runnerSpec.
+		extra := []string{"--interval", interval.String()}
+		if *budgetRuns > 0 {
+			extra = append(extra, "--budget-runs", fmt.Sprintf("%d", *budgetRuns))
+		}
+		if *autoExec {
+			extra = append(extra, "--auto-execute")
+		}
+		if err := launchd.RunnerInstall(bin, extra); err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: runner launchd install failed: %v\n", err)
+			return 1
+		}
+		plist, _ := launchd.RunnerPlistPath()
+		fmt.Printf("polaris: runner launchd agent installed (%s).\n", plist)
+		fmt.Println("polaris: it starts at login (RunAtLoad, KeepAlive=false:")
+		fmt.Println("polaris: a `polaris kill` stays in effect until the next login).")
+		if *autoExec {
+			fmt.Println("polaris: WARNING - installed with --auto-execute: it will")
+			fmt.Println("polaris: execute unattended at login (denylist-confined).")
+		}
+		fmt.Println("polaris: undo with `polaris runner --uninstall`.")
+		return 0
+	}
+
+	// Stop-sentinel handling differs by how we were started:
+	//  - manual `polaris runner`: an explicit intent to run, so lift a
+	//    stale sentinel (the inc7 behavior).
+	//  - launchd (--from-launchd): an AUTOMATIC start - it must NOT
+	//    silently undo a deliberate `polaris kill`. If the sentinel is
+	//    present, exit; the user lifts it with `polaris kill --clear`.
+	if *fromLaunchd {
+		if agents.StopRequested() {
+			fmt.Fprintln(os.Stderr,
+				"polaris-runner: stop sentinel present - launchd start declined. "+
+					"`polaris kill --clear` to re-enable.")
+			return 0
+		}
+	} else if err := agents.ClearStop(); err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: clear stale stop sentinel: %v\n", err)
 		return 1
 	}
