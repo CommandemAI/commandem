@@ -48,9 +48,16 @@ Self-monitoring: polaris is itself a polaris-tracked project
 Polaris was rewritten Python→Go (`cc4e551`) for sub-10ms cold-start.
 Beacon is absorbed: polaris owns its registry + check runner +
 history, and the `beacon` project source is **retired** (deleted —
-see "beacon-source retirement", EXECUTED). What remains of beacon:
-the app itself (sensor), and the `polaris migrate` on-ramp that
-reads beacon's TOML files directly.
+see CLAUDE.md's "Beacon-source retirement (EXECUTED 2026-05)"
+section for the full record and the `--json` schema change). What
+remains of beacon: the app itself (sensor), and the `polaris
+migrate` on-ramp that reads beacon's TOML files directly.
+
+This supersedes phase 11e below: that historical entry (kept as an
+append-only record) still describes the beacon source as a
+registry-empty fallback. It is no longer — fetchSnapshot is
+registry-only. Where a numbered phase and "Current state" disagree,
+"Current state" is authoritative.
 
 ## Up next (small, high-signal)
 
@@ -98,7 +105,7 @@ These probably want a small design discussion before code.
    - ~~**11b.** Check runner.~~ `internal/checks/` runs check_commands on each project's `check_interval_minutes`. `polaris daemon` is the foreground loop (launchd-managed in prod). `polaris check <pattern>` runs on demand. Results persist to `check_state.json` via atomic writes with saveMu serialization.
    - ~~**11c.** History.~~ `internal/checks/history.go` appends transitions (check_failed, check_recovered, first_check) to `history.jsonl`. `polaris history --n N` tails the recent ones.
    - ~~**11d.** Long-running tracking.~~ `internal/longrun/` ports beacon's process_pattern/log_glob/completion_marker/progress_regex logic to Go. Wired into the polaris source so the same Fetch returns both periodic + long-running state.
-   - ~~**11e.** Polaris source primary.~~ `fetchSnapshot` now prefers `polaris.Fetch` over `beacon.Fetch`. Beacon source remains as a fallback only when the polaris registry is empty. Operationally retiring beacon (stopping its launchd daemon, pointing launchd at `polaris daemon`) is a user action, not code.
+   - ~~**11e.** Polaris source primary.~~ `fetchSnapshot` now prefers `polaris.Fetch` over `beacon.Fetch`. Beacon source remains as a fallback only when the polaris registry is empty. Operationally retiring beacon (stopping its launchd daemon, pointing launchd at `polaris daemon`) is a user action, not code. **[SUPERSEDED — see "Current state": the beacon source was later deleted outright; `fetchSnapshot` is registry-only and errors on an empty registry. This line is an append-only historical record, not current behavior.]**
 
    **Absorption shipped.** Beacon is no longer in the polaris read path. The two-language constellation is now optional; archiving beacon is the user's call.
 
