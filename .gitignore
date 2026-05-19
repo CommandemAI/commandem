@@ -20,3 +20,6 @@ dist/
 .claude/projects/
 .claude/scheduled_tasks.lock
 .claude/worktrees/
+
+# iCloud-hygiene: .nosync sidecars must not be tracked
+.git.nosync/
