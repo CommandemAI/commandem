@@ -1837,16 +1837,29 @@ struct ActionsPaneView: View {
             Divider()
             Text("Agent").font(.headline)
             if let a = agent, let phase = a.phase {
-                if phase == "planned", let t = a.task, !t.isEmpty {
-                    Label("Planned: \(t)", systemImage: "checklist")
-                        .font(.callout)
-                    Button("Approve & Execute") { Task { await runApprove() } }
-                        .disabled(agentBusy)
-                    Text("A dry-run plan is waiting. Approve runs it with write permission.")
+                if phase == "planned" || phase == "awaiting-approval" {
+                    if let t = a.task, !t.isEmpty {
+                        Label("Plan ready: \(t)", systemImage: "checklist")
+                            .font(.callout)
+                    }
+                    Button("Approve & Execute") {
+                        Task { await runApprove(runID: a.runID) }
+                    }
+                    .disabled(agentBusy)
+                    Text(a.runID?.isEmpty == false
+                         ? "A runner plan is waiting. Approve executes it (write permission)."
+                         : "A dry-run plan is waiting. Approve runs it with write permission.")
                         .font(.caption2).foregroundStyle(.secondary)
-                } else if phase == "running" {
-                    Label("Agent running…", systemImage: "hourglass")
+                } else if phase == "queued" {
+                    Label("Queued for the runner…", systemImage: "tray.and.arrow.down")
                         .font(.callout).foregroundStyle(.secondary)
+                } else if phase == "running" || phase == "planning" || phase == "executing" {
+                    Label("Agent \(phase)…", systemImage: "hourglass")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if phase == "killed" {
+                    Label("Agent run killed - review the partial diff",
+                          systemImage: "exclamationmark.octagon")
+                        .font(.callout).foregroundStyle(.orange)
                 } else if let t = a.task, !t.isEmpty {
                     Label("Last: \(t) (\(phase))", systemImage: "clock.arrow.circlepath")
                         .font(.caption).foregroundStyle(.secondary)
@@ -1979,10 +1992,15 @@ struct ActionsPaneView: View {
     // runApprove executes the stored plan (write permission). Used by
     // both the inline post-plan button and the snapshot-driven banner
     // when a plan was made elsewhere (CLI / another session).
-    @MainActor private func runApprove() async {
+    @MainActor private func runApprove(runID: String? = nil) async {
         agentBusy = true
-        let r = await PolarisExec.capture(polarisPath: model.polarisPath,
-            ["approve", project])
+        // A runtime AgentRun is approved by id (the legacy
+        // `approve <project>` path only knows the synchronous `ask`
+        // State); a legacy plan still approves by project.
+        let args = (runID?.isEmpty == false)
+            ? ["approve", "--run", runID!]
+            : ["approve", project]
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath, args)
         agentOutput = r.output
         canApproveInline = false
         agentBusy = false

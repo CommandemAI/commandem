@@ -55,6 +55,7 @@ func Fetch(ctx context.Context) ([]project.Project, error) {
 					Task:      r.Task,
 					Phase:     string(r.Phase),
 					UpdatedAt: runStamp(r),
+					RunID:     r.RunID,
 				}
 			}
 		}
