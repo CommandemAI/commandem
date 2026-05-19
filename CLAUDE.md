@@ -329,11 +329,22 @@ and **no silent execution**:
   worker pid is gone as failed.
 
 State lives in `agents.json` (schema v2: per-project `State`
-unchanged for back-compat + a `runs` array). NOT shipped by design:
-launchd auto-start of the runner (login-persistent unattended
-agents need their own explicit decision); agent-side rate-limit
-telemetry contribution (deferred pending a runtime confirmation that
-headless `claude -p` emits the event — flagged in-code).
+unchanged for back-compat + a `runs` array).
+
+`polaris runner --install` registers a login launchd agent
+(separate label/plist/log from the daemon). It is **kill-switch
+safe by construction**: RunAtLoad + `KeepAlive=false` (launchd
+won't respawn a killed runner mid-session), and the installed job
+runs `runner --from-launchd`, which HONORS a `polaris kill` stop
+sentinel (declines + exits) instead of clearing it — only a manual
+`polaris runner` clears it (an automatic start is not the explicit
+per-invocation intent a typed command is). `--auto-execute` at
+install prints an explicit unattended-execution warning.
+
+Still NOT shipped by design: agent-side rate-limit telemetry
+contribution (deferred pending a runtime confirmation that headless
+`claude -p` emits the event — flagged in-code; the quota gate uses
+the chat path's existing telemetry meanwhile).
 
 ## Scope boundary
 
