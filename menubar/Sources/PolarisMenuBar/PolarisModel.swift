@@ -143,7 +143,15 @@ struct ClaudeStatus: Codable, Hashable {
 
 struct AgentStatus: Codable, Hashable {
     let task: String?
-    let phase: String?  // planned | running | executed | failed
+    // legacy: planned|running|executed|failed
+    // 15b runtime: queued|planning|awaiting-approval|executing|done|killed
+    let phase: String?
+    let runID: String?  // set for runtime AgentRuns -> `approve --run`
+
+    enum CodingKeys: String, CodingKey {
+        case task, phase
+        case runID = "run_id"
+    }
 }
 
 struct GHStatus: Codable, Hashable {

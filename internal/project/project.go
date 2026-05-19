@@ -72,6 +72,10 @@ type AgentStatus struct {
 	Task      string    `json:"task"`
 	Phase     string    `json:"phase"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// RunID is set when this status comes from a runtime AgentRun
+	// (phase 15b), enabling `polaris approve --run <id>` from the
+	// menubar. Empty for the legacy synchronous `ask` State path.
+	RunID string `json:"run_id,omitempty"`
 }
 
 // GHStatus is the per-project view contributed by the gh (GitHub) source.
