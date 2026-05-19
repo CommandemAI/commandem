@@ -49,6 +49,14 @@ final class PolarisChat: ObservableObject {
     // session; cleared on stop(). Drives the header banner.
     @Published var rateLimit: RateLimit? = nil
 
+    // Staged image attachments (base64 PNG) for the NEXT send. Lives on
+    // the model, NOT view-local @State: ChatPaneView is recreated on
+    // every tab toggle, and Finder/clipboard image loads complete
+    // async — a completion landing after the view is gone must still
+    // reach the right project's composer. Cleared on send. Owned here
+    // so a staged image also survives a tab/project switch.
+    @Published var pendingImages: [String] = []  // base64 PNG
+
     struct RateLimit: Equatable {
         let status: String     // e.g. "allowed"
         let type: String       // e.g. "five_hour"
