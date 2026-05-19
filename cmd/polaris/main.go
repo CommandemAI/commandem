@@ -2190,20 +2190,31 @@ func cmdAsk(args []string) int {
 func cmdApprove(args []string) int {
 	flagSet := flag.NewFlagSet("approve", flag.ContinueOnError)
 	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris approve <pattern>")
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris approve <pattern> | --run <id> | --all")
 		fmt.Fprintln(flagSet.Output(),
-			"  Executes the plan from a prior `polaris ask` (acceptEdits).")
+			"  Executes a planned task with write permission (acceptEdits).")
+		fmt.Fprintln(flagSet.Output(),
+			"  <pattern>: a prior `polaris ask`. --run/--all: runner-produced")
+		fmt.Fprintln(flagSet.Output(),
+			"  awaiting-approval AgentRuns (the aggregated review surface).")
 		flagSet.PrintDefaults()
 	}
+	allRuns := flagSet.Bool("all", false, "execute every awaiting-approval AgentRun")
+	runID := flagSet.String("run", "", "execute exactly this AgentRun id")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
 	}
+	// AgentRun aggregated-approval path (runner output). The legacy
+	// single-pattern State path below is byte-unchanged.
+	if *allRuns || *runID != "" {
+		return approveRuns(*allRuns, *runID)
+	}
 	rest := flagSet.Args()
 	if len(rest) != 1 {
-		fmt.Fprintln(os.Stderr, "polaris: `polaris approve` requires a single project pattern.")
+		fmt.Fprintln(os.Stderr, "polaris: `polaris approve` requires a single project pattern (or --run/--all).")
 		return 2
 	}
 	cfg, code := resolveConfig(rest[0])
