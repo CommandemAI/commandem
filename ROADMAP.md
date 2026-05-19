@@ -39,8 +39,13 @@ Shell (`menubar/`, SwiftPM, macOS 13+): the menubar (`polaris
 stream` consumer, attention/active/Idle, native notifications,
 per-project dispatch) **and** a desktop window — searchable sidebar,
 per-project tabs (Chat/Log/History/Config/Stats/Actions),
-Messages-style chat with appearance prefs. Pure renderer; every
-action shells a `polaris` verb.
+Messages-style chat with appearance prefs. Chat fidelity has since
+matured: live extended-thinking streamed as a distinct block
+(`4ab3ba3`), image attachments delivered as a file path the agent
+Reads since claude's stream-json stdin ignores base64 (`20e12be`),
+and block-level markdown — headings/lists/quotes/rules, not just
+inline+code (`3417b3a`). Pure renderer; every action shells a
+`polaris` verb.
 
 Self-monitoring: polaris is itself a polaris-tracked project
 (`scripts/polaris_check.sh`); build-clean + tests-pass are its checks.
@@ -65,11 +70,11 @@ Ordered by what gives polaris the biggest jump in usefulness per hour of work.
 
 1. ~~**First dispatchable action: `polaris open <project-pattern>`**~~ — **SHIPPED in d4fa260** (Go). Converts polaris from advisor to commander.
 
-2. **`polaris ack` + `polaris snooze` + tiny state file** — first state persistence. Acked items drop out of attention until their underlying state changes (hash mismatch); snoozed items defer until a timestamp passes. State at `~/Library/Application Support/polaris/state.json`. Earns reactive-CLI behavior without yet needing a daemon.
+2. ~~**`polaris ack` + `polaris snooze` + tiny state file**~~ — **SHIPPED.** First state persistence. Acked items drop out of attention until their underlying state changes (SHA-256 hash mismatch auto-invalidates); snoozed items defer until a timestamp passes. State at `~/Library/Application Support/polaris/state.json` (atomic tmp+rename). Reactive-CLI behavior with no daemon.
 
 3. ~~**`polaris log <project-pattern>`**~~ — **SHIPPED.** Tails the most recent log file. Path resolved by trying `<working_dir>/<last_completion>` first, then a depth-bounded WalkDir fallback.
 
-4. **Tag `v0.1.0` on polaris + push tag** — current code is shippable as a usable v0.1.0. Marks the first stable point for `go install github.com/Scarcrux/polaris/cmd/polaris@v0.1.0`.
+4. ~~**Tag `v0.1.0` on polaris + push tag**~~ — **MOOT (overtaken).** Polaris is at ~v0.6.x; the tag-is-the-version release model shipped (see CLAUDE.md "Releases" — `make install` stamps `git describe`, no version constant). A first stable tag was long since cut and surpassed; this line is kept only as the record of the original milestone.
 
 (`polaris brief` shipped — recorded under "Current state"; it was
 briefly mis-filed here as item 5 and collided with "Soon" #5.)
@@ -80,7 +85,7 @@ These probably want a small design discussion before code.
 
 5. ~~**Second status source — `git status` per project.**~~ — **SHIPPED.** Extracted sources into `internal/sources/beacon/` + `internal/sources/git/`, plus shared types in `internal/project/`. Git source returns map[working_dir]GitStatus from a parallel goroutine pool. Working_dir list still comes from beacon (registry-of-record decision unchanged).
 
-6. **Third status source — `gh pr list` for open PRs per project.** Same lookup-source question as (5); resolves the same way. Implementation: `internal/sources/gh/gh.go` calling `gh pr list --json ...` per repo; concurrent fan-out parallel to the git source.
+6. ~~**Third status source — `gh pr list` for open PRs per project.**~~ — **SHIPPED.** `internal/sources/gh` fetches open PRs / review-requests per repo via the authenticated `gh` CLI, concurrent in the same errgroup fan-out as git/claude/vscode. Phase 8 (below) builds directly on it (`p.GH.AwaitingMyReview` drives attention).
 
 7. ~~**Parallel source fan-out + caching.**~~ — **PARALLEL FAN-OUT SHIPPED** via `golang.org/x/sync/errgroup` in `cmd/polaris/main.go` cmdStatus. Caching (mtime-invalidated for `beacon projects --json`, short-TTL for source results) still pending; defer until phase 6+ shows actual repeat-fetch cost.
 
@@ -130,7 +135,7 @@ These probably want a small design discussion before code.
 
 15. **Launch & control work (net-new — not a finish-what's-there task).** Today polaris *observes* and *dispatches a human/interactive session* into a project; it does not start the project's actual work or run autonomous work. This phase makes polaris able to *act*, not just route. Two independent sub-tracks, gated behind explicit per-invocation intent (no implicit autonomous execution):
 
-    - **15a. Process control.** `polaris run <project>` starts the project's job from a new manifest field (`run_command`); `polaris stop <project>` kills it (by `process_pattern`); `polaris next <project>` dequeues from `queue_file` and starts the next run. Medium lift, fits the current architecture (registry + longrun already model the job; this adds the start/stop verbs). Manifest contract bump to v2 (adds `run_command`). Safety: `run`/`stop` are explicit verbs, never triggered by the daemon or status.
+    - **15a. Process control — run/stop SHIPPED (`ab220fb`); `next` pending.** `polaris run <project>` starts the project's job from the manifest `run_command` (detached, own process group); `polaris stop <project>` kills it by `process_pattern`. Both are explicit verbs, never triggered by the daemon or status — the safety constraint held. **Still pending:** `polaris next <project>` (dequeue from `queue_file` and start the next run) is *not* built; it is the genuine remaining 15a sub-item, low lift on top of the shipped run/stop.
 
     - **15b. Agent orchestration — SHIPPED (dry-run-first slice).** `polaris ask <project> "<task>"` runs a headless `claude` agent in `--mode plan` (read-only); the plan is stored; `polaris approve <project>` executes with write permission. `--mode acceptEdits|dontAsk|bypassPermissions` is the explicit approve-in-advance/full-auto opt-in. No new dep (drives the `claude` CLI), `--max-budget-usd` backstop, agent state in `~/Library/Application Support/polaris/agents.json`. **Status surfacing SHIPPED** (`9655d88`): a `planned` agent task elevates the project to the attention bucket, `suggestedAction` points at `polaris approve`, `agentTag` shows it in status/stream, and the ack hash folds agent phase so a new plan auto-re-surfaces. **Risky-op guard SHIPPED** (`agents.RiskyToolDenylist` via `--disallowedTools` on every run, all modes incl. bypassPermissions): an unattended agent may do anything locally reversible (edit/add/rm/commit → reviewable diff) but physically cannot `git push`/`reset`/`rebase`/`filter-repo`/`filter-branch`/`remote`/`tag` — nothing escapes a reviewable local diff; you review the commits and push yourself. Not user-overridable by design — it's the floor that makes `--mode bypassPermissions` tolerable. **Only remaining 15b item:** quota-contention awareness per [[feedback-claude-subscription-quota-not-dollars]] — genuinely premature until agents run unattended in a loop/daemon (the current synchronous foreground model serializes runs naturally), so deferred, not pending. Original note retained:**  `polaris ask <project> "<task>"` spawns a **headless Claude agent** (via the Claude Agent SDK) in the project's working_dir; the agent works autonomously; polaris tracks it as durable state (running / awaiting-approval / done), surfaces it in `status`/`stream` like any other attention item, and `polaris sessions` already shows its transcript. This is the biggest lift in the whole roadmap: needs durable agent state, an approval surface (agent wants to push/merge → polaris asks you), spend tracking, and the Agent SDK dependency. Strong safety constraints — autonomous changes across N repos, real cost, no silent execution.
 
@@ -143,13 +148,27 @@ These probably want a small design discussion before code.
 
     Sequencing held: 16a (the Go proxy + contract) before 16b (the Swift surface). The window then drove a batch of follow-on verbs/tabs and the app icon (a clean SF Symbol on a gradient, after the hand-drawn attempts didn't meet the bar) — all doctrine-clean (Go owns logic, Swift renders).
 
-## Decisions pending
+## Decisions resolved
 
-Items blocked on a user call before they can move forward.
+These were once blocked on a user call. All three are now decided
+**and shipped** — kept as an append-only record (not deleted) so the
+reasoning is traceable. "Current state" is authoritative if any of
+these still reads as open.
 
-- **Project registry source of truth.** Reuse `beacon projects --json` (tight coupling, simple) vs. polaris-owned `~/.config/polaris/projects/` (decouples polaris from beacon's project list, more flexibility, more surface). Default leaning: reuse beacon until something demands otherwise.
-- **`claude` invocation surface.** When `polaris open <project>` launches claude, does it open a new terminal window with `claude` running in the project dir? Spawn detached? Use the macOS `open` URL handler if one exists? Needs a quick experiment + user preference.
-- **What counts as a "project" beyond beacon's TOMLs?** Right now the implicit definition is "any TOML in `beacon/projects/`". Eventually polaris may want to track git repos that beacon doesn't (e.g. dotfiles, side projects). Solve when needed.
+- ~~**Project registry source of truth.**~~ **RESOLVED — polaris-owned.**
+  The original leaning (reuse `beacon projects --json`) was *reversed*:
+  polaris owns `~/Library/Application Support/polaris/projects/` via
+  `internal/registry`, and the beacon project source was retired
+  outright (see "Current state" + CLAUDE.md "Beacon-source retirement").
+  The decoupling won; the tight-coupling option is dead.
+- ~~**`claude` invocation surface.**~~ **RESOLVED — shipped.** `polaris
+  open <project>` drives Terminal.app via `osascript` in the project's
+  working_dir (`--code`/`--terminal` variants for VS Code / a plain
+  terminal). The experiment was done; this is the dispatch behavior.
+- ~~**What counts as a "project" beyond beacon's TOMLs?**~~ **RESOLVED
+  — moot.** Polaris owns its registry; a project is a TOML in polaris's
+  registry dir, added via `polaris add <path>` / `init` / `migrate` —
+  no longer tied to beacon's directory at all.
 
 ## Watching (external landscape — monitor, don't build yet)
 
@@ -267,6 +286,6 @@ Scope-creep guards that should reject feature ideas pulling polaris off course:
 - No general PM / task tracking (no kanban, no calendar, no email).
 - No bidirectional Notion sync (one-way out only, if at all).
 - No non-coding work coordination.
-- No replacing beacon's role *today* — absorption is planned for phase 11, after polaris has its own substantial features. Until then, beacon stays the alert source and polaris consumes.
+- Beacon's *project-source* role is absorbed (phase 11 shipped; the beacon project source is retired). The remaining boundary: polaris is not beacon the long-running-job *sensor/alerter* — beacon the app stays that, and polaris still ingests beacon's history as one status input (see CLAUDE.md "Scope boundary"). Do not rebuild beacon's sensor inside polaris.
 
 When in doubt, reread `CLAUDE.md` "Scope boundary" section.
