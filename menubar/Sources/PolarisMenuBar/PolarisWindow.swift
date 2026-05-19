@@ -979,9 +979,14 @@ struct ChatPaneView: View {
             .padding(8)
         }
         // Finder drag-drop: drop image files anywhere on the chat
-        // pane -> attached (non-image files ignored). Reliable path.
-        .dropDestination(for: URL.self) { urls, _ in
-            addImages(from: urls) > 0
+        // pane -> attached (non-image files ignored). Uses AppKit
+        // NSItemProvider via .onDrop, NOT .dropDestination(for:
+        // URL.self) - the latter does not reliably receive Finder
+        // file drops (Finder delivers public.file-url / file
+        // promises that the URL Transferable path drops). Item loads
+        // run on a background queue; @State is mutated on main only.
+        .onDrop(of: [.fileURL, .image], isTargeted: nil) { providers in
+            handleChatDrop(providers)
         }
         // ⌘V / Edit>Paste: pull image(s) off the clipboard. Best-
         // effort - a focused TextField consumes ⌘V for text, so the
@@ -1048,6 +1053,32 @@ struct ChatPaneView: View {
         draftSaveTask?.cancel()
         ChatDraftPrefs.setDraft("", for: project)
         pendingImages.removeAll()
+    }
+
+    // handleChatDrop is the Finder/app drop entry point. NSItemProvider
+    // loads are async on a background queue, so every @State mutation
+    // (addImages / pendingImages) is hopped to the main actor. Returns
+    // true iff at least one provider is something we can use, so the
+    // OS shows accept (image files) vs reject (other files) correctly.
+    private func handleChatDrop(_ providers: [NSItemProvider]) -> Bool {
+        var accepted = false
+        for p in providers {
+            if p.canLoadObject(ofClass: URL.self) {
+                accepted = true
+                _ = p.loadObject(ofClass: URL.self) { url, _ in
+                    guard let url, url.isFileURL else { return }
+                    DispatchQueue.main.async { _ = addImages(from: [url]) }
+                }
+            } else if p.canLoadObject(ofClass: NSImage.self) {
+                accepted = true
+                _ = p.loadObject(ofClass: NSImage.self) { obj, _ in
+                    guard let img = obj as? NSImage,
+                          let b64 = Self.pngBase64(img) else { return }
+                    DispatchQueue.main.async { pendingImages.append(b64) }
+                }
+            }
+        }
+        return accepted
     }
 
     // attachImage grabs an image off the clipboard if present, else
