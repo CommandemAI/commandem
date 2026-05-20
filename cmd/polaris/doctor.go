@@ -141,11 +141,20 @@ func cmdDoctor(args []string) int {
 
 	if len(unfixable) > 0 {
 		fmt.Println()
-		fmt.Println("Could not auto-fix (no unambiguous candidate found):")
+		fmt.Println("Could not auto-fix:")
 		for _, i := range unfixable {
-			fmt.Printf("?  %-26s  current: %s\n", i.Name, i.Current)
-			if i.Kind == "no-manifest" {
+			switch i.Kind {
+			case "stale-manifest":
+				fmt.Printf("!  %-26s  in-repo polaris.toml is stale\n", i.Name)
+				fmt.Printf("   registry says:     %s   (correct, exists)\n", i.Current)
+				fmt.Printf("   in-repo manifest:  %s   (does not exist)\n", i.InRepoWD)
+				fmt.Printf("   fix:               edit %s/polaris.toml and update working_dir to match the registry.\n", i.Current)
+			case "no-manifest":
+				fmt.Printf("?  %-26s  current: %s\n", i.Name, i.Current)
 				fmt.Printf("   (path exists but has no polaris.toml; `polaris init` to scaffold one)\n")
+			default:
+				fmt.Printf("?  %-26s  current: %s  (no unambiguous candidate found)\n",
+					i.Name, i.Current)
 			}
 		}
 	}
@@ -189,16 +198,24 @@ func classify(p registry.ProjectConfig) *doctorIssue {
 	}
 
 	// Path exists. Check for drift between the in-repo polaris.toml
-	// and the registry: if the in-repo manifest carries a different
-	// working_dir, the SPEC source of truth has moved.
+	// and the registry. Two flavors:
+	//   - in-repo points elsewhere AND that elsewhere exists:
+	//     the SPEC source of truth has moved; propose pulling the
+	//     registry into line ("drift", auto-fixable).
+	//   - in-repo points elsewhere but that elsewhere is gone:
+	//     the in-repo manifest is itself stale ("stale-manifest").
+	//     NOT auto-fixable -- the manifest lives in the user's repo
+	//     and `doctor` never touches user repos -- but worth
+	//     surfacing so the user knows to edit it themselves.
 	if inRepo := readInRepoWorkingDir(wd); inRepo != "" && inRepo != wd {
-		// Only trust the in-repo value if it points somewhere that
-		// also exists (otherwise we'd swap one stale path for another).
 		if st, err := os.Stat(inRepo); err == nil && st.IsDir() {
 			d := issue("drift", inRepo)
 			d.InRepoWD = inRepo
 			return d
 		}
+		d := issue("stale-manifest", "")
+		d.InRepoWD = inRepo
+		return d
 	}
 
 	return nil

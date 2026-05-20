@@ -152,10 +152,14 @@ func TestClassifyDriftFromInRepoManifest(t *testing.T) {
 	}
 }
 
-func TestClassifyIgnoresDriftToMissingPath(t *testing.T) {
-	// Defense against the doctor swapping one stale path for
-	// another: if the in-repo polaris.toml's working_dir doesn't
-	// exist either, don't propose moving there.
+func TestClassifyStaleInRepoManifest(t *testing.T) {
+	// Registry's working_dir is fine; the in-repo polaris.toml's
+	// working_dir points elsewhere AND that elsewhere is gone.
+	// classify must NOT propose a drift fix (that'd swap a working
+	// path for a broken one) but must surface the issue as
+	// stale-manifest with empty Suggested -- not auto-fixable,
+	// because doctor never writes to user repos, but worth telling
+	// the user about so they edit it themselves.
 	dirA := t.TempDir()
 	bogus := filepath.Join(os.TempDir(), "polaris-doctor-test-bogus-991f")
 	manifest := []byte("name = \"X\"\nworking_dir = \"" + bogus + "\"\n")
@@ -164,8 +168,20 @@ func TestClassifyIgnoresDriftToMissingPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := registry.ProjectConfig{Name: "X", WorkingDir: dirA}
-	if got := classify(p); got != nil {
-		t.Errorf("classify proposed a missing-target drift fix: %+v", got)
+	got := classify(p)
+	if got == nil {
+		t.Fatal("classify returned nil; expected stale-manifest")
+	}
+	if got.Kind != "stale-manifest" {
+		t.Errorf("Kind = %q, want stale-manifest", got.Kind)
+	}
+	if got.Suggested != "" {
+		t.Errorf("Suggested = %q, want empty (manifest fix is not auto-applicable)",
+			got.Suggested)
+	}
+	if got.InRepoWD != bogus {
+		t.Errorf("InRepoWD = %q, want %q (the stale path the manifest points at)",
+			got.InRepoWD, bogus)
 	}
 }
 
