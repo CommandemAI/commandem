@@ -121,6 +121,7 @@ func assemble(ctx context.Context, configs []registry.ProjectConfig, store *chec
 			Name:       cfg.Name,
 			WorkingDir: cfg.WorkingDir,
 			IsPeriodic: cfg.IsPeriodic(),
+			LogGlob:    cfg.LogGlob,
 		}
 		if cfg.IsLongRunning() {
 			if lr, err := longrun.Inspect(ctx, cfg); err == nil && lr != nil {
