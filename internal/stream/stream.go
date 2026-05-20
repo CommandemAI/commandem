@@ -107,20 +107,24 @@ func (e *Encoder) Error(message string) {
 // interface. Security-relevant: the local-first default for the
 // stream `--listen` bind and any future control-surface bind.
 //
-// Behavior is byte-faithful to the prior inline implementation in
-// cmd/polaris; one real bug (empty host -- i.e. a bare ":port" --
-// is classified loopback even though net.Listen treats it as all
-// interfaces) is preserved here and flagged separately so the
-// extraction is a clean move and the fix is its own reviewable
-// commit.
+// Empty host and the explicit all-interface sentinels ("0.0.0.0",
+// "::") return false on purpose: net.Listen treats them as binds to
+// every interface, which is the opposite of loopback. The prior
+// inline impl classified "" as loopback, which let a bare ":port"
+// silently bypass the non-loopback warning. Calls into the warning
+// path are the security-critical use; preserving an incorrect
+// classification there is worse than the small risk of a behavior
+// change for a degenerate input.
 func IsLoopback(addr string) bool {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		host = addr
 	}
 	switch host {
-	case "127.0.0.1", "::1", "localhost", "":
+	case "127.0.0.1", "::1", "localhost":
 		return true
+	case "", "0.0.0.0", "::":
+		return false
 	}
 	if ip := net.ParseIP(host); ip != nil {
 		return ip.IsLoopback()

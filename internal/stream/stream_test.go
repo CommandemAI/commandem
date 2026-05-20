@@ -88,13 +88,13 @@ func (s sentinelErr) Error() string { return string(s) }
 // TestIsLoopback pins the security-relevant boundary between bind
 // addresses we treat as loopback (safe to listen on by default) and
 // addresses we warn on (would expose dispatch to the network).
-// Behavior is byte-faithful to the prior inline impl in cmd/polaris.
-// The "" entry preserves a known false-positive (bare ":port" is
-// 0.0.0.0:port to net.Listen) -- fix lands in its own commit.
+// "" and "0.0.0.0"/"::" -- all-interface binds -- must be NOT
+// loopback so a bare ":port" trips the warning instead of silently
+// binding public.
 func TestIsLoopback(t *testing.T) {
 	loop := []string{
 		"127.0.0.1", "127.0.0.1:7337", "::1", "[::1]:7337",
-		"localhost", "localhost:8080", "", "127.5.5.5",
+		"localhost", "localhost:8080", "127.5.5.5",
 	}
 	for _, a := range loop {
 		if !IsLoopback(a) {
@@ -102,7 +102,8 @@ func TestIsLoopback(t *testing.T) {
 		}
 	}
 	notLoop := []string{
-		"0.0.0.0", "0.0.0.0:7337", "192.168.1.10", "10.0.0.1:9000",
+		"", "0.0.0.0", "0.0.0.0:7337", "::", "[::]:7337",
+		"192.168.1.10", "10.0.0.1:9000",
 		"8.8.8.8", "example.com", "example.com:443",
 	}
 	for _, a := range notLoop {
