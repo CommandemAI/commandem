@@ -3,7 +3,7 @@
 # self-description. Re-run `polaris add .` after editing.
 
 name = "Polaris"
-working_dir = "/Users/scarcrux/Documents/Shared/polaris"
+working_dir = "/Users/scarcrux/Code/<old-repo-name>"
 icon_emoji = "⭐"
 
 # --- Mode A: periodic checks -------------------------------------

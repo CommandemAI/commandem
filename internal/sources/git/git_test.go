@@ -10,7 +10,7 @@ import (
 // branch name is populated and parsing didn't panic; doesn't assert
 // dirty/ahead/behind values because those vary with local state.
 func TestFetchAgainstPolarisRepo(t *testing.T) {
-	const dir = "/Users/scarcrux/Documents/Shared/polaris"
+	const dir = "/Users/scarcrux/Code/<old-repo-name>"
 	results := Fetch(context.Background(), []string{dir, "/tmp/definitely-not-a-repo"})
 	if len(results) != 1 {
 		t.Fatalf("expected exactly 1 git repo detected, got %d", len(results))

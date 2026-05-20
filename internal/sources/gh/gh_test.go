@@ -19,7 +19,7 @@ func TestFetchAgainstPolarisRepo(t *testing.T) {
 		t.Skip("gh CurrentUser returned empty")
 	}
 	t.Logf("authenticated as %s", me)
-	dir := "/Users/scarcrux/Documents/Shared/polaris"
+	dir := "/Users/scarcrux/Code/<old-repo-name>"
 	results := Fetch(context.Background(), []string{dir, "/tmp/definitely-not-a-repo"}, me)
 
 	// Deterministic invariant: a non-repo path is never in results,

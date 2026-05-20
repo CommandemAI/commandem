@@ -27,7 +27,7 @@ Polaris is a Go binary. Single-file install; no interpreter, no venv.
 go install github.com/Scarcrux/polaris/cmd/polaris@latest
 
 # Or for local development
-cd ~/Documents/Shared/polaris
+cd ~/Code/<old-repo-name>
 go install ./cmd/polaris
 # `polaris` is on $PATH if $GOBIN (typically ~/go/bin) is in your PATH.
 ```
