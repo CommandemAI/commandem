@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -239,5 +241,79 @@ func TestOldestQueued(t *testing.T) {
 	}
 	if oldestQueued(nil) != nil {
 		t.Error("empty must yield nil")
+	}
+}
+
+// TestNewestLogByGlob covers `polaris log`'s fallback when
+// last_completion is empty: walk the manifest's log_glob and pick
+// the newest matching file by mtime. The user's Stellar Research
+// failure surfaced because (a) no fallback existed and (b) the
+// glob in their polaris.toml had drifted -- so the new failure mode
+// is "we tried the glob, it matched nothing", not "no logs ever".
+func TestNewestLogByGlob(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "logs")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Write three files; the middle one is the newest by mtime.
+	for _, name := range []string{"a.log", "b.log", "c.log"} {
+		if err := os.WriteFile(filepath.Join(sub, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	newest := filepath.Join(sub, "b.log")
+	future := time.Now().Add(time.Hour)
+	if err := os.Chtimes(newest, future, future); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := newestLogByGlob(dir, "logs/*.log")
+	if !ok || got != newest {
+		t.Errorf("newestLogByGlob = %q,%v want %q,true", got, ok, newest)
+	}
+}
+
+func TestNewestLogByGlob_NoMatch(t *testing.T) {
+	dir := t.TempDir()
+	if _, ok := newestLogByGlob(dir, "results/*.log"); ok {
+		t.Error("glob with no matches should yield ok=false")
+	}
+}
+
+func TestNewestLogByGlob_EmptyInputs(t *testing.T) {
+	if _, ok := newestLogByGlob("", "x"); ok {
+		t.Error("empty workingDir should yield ok=false")
+	}
+	if _, ok := newestLogByGlob("/tmp", ""); ok {
+		t.Error("empty glob should yield ok=false")
+	}
+}
+
+func TestNewestLogByGlob_AbsoluteGlobAlsoWorks(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "abs.log")
+	if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := newestLogByGlob("/ignored", filepath.Join(dir, "*.log"))
+	if !ok || got != path {
+		t.Errorf("absolute glob: got %q,%v want %q,true", got, ok, path)
+	}
+}
+
+func TestNewestLogByGlob_SkipsDirectories(t *testing.T) {
+	// A glob can match directories; the fallback must skip them since
+	// `tail` would fail on a directory.
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "subdir.log"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "real.log")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := newestLogByGlob(dir, "*.log")
+	if !ok || got != file {
+		t.Errorf("got %q,%v want %q,true (directory match must be filtered)", got, ok, file)
 	}
 }
