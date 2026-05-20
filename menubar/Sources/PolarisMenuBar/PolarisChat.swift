@@ -83,6 +83,13 @@ final class PolarisChat: ObservableObject {
     // bottom once instead of chasing every streamed historical line.
     private var historyBuffer: [ChatMessage] = []
 
+    // Optional per-resume phase-timing callback. Set by start() when
+    // POLARIS_CHAT_TIMING=1; nil otherwise. handle() and the stdout
+    // task call it at key boundaries so the user can see where the
+    // chat-startup time is actually going. Captures the chat-start
+    // wallclock in its closure for cumulative-ms reporting.
+    fileprivate var timingLogger: ((String) -> Void)?
+
     // Identity of the conversation this object is driving. The Chat
     // view (recreated on every tab switch) compares this to decide
     // whether to preserve the running session or restart — so the
@@ -125,6 +132,21 @@ final class PolarisChat: ObservableObject {
             notice = "Connecting… (resolving the polaris binary)"
             return
         }
+        // Phase timing for chat-resume perf diagnosis. Enabled by
+        // POLARIS_CHAT_TIMING=1 in the app's environment. Run the
+        // app from a terminal so stderr is visible:
+        //   POLARIS_CHAT_TIMING=1 /Applications/Polaris.app/Contents/MacOS/Polaris
+        // Cheap when disabled (a single env lookup + nil-check per
+        // event).
+        let timing = ProcessInfo.processInfo.environment["POLARIS_CHAT_TIMING"] == "1"
+        let chatStart = Date()
+        let logTiming: (String) -> Void = { phase in
+            let ms = Int(Date().timeIntervalSince(chatStart) * 1000)
+            FileHandle.standardError.write(Data(
+                "polaris-chat-timing(swift): \(String(format: "%6d", ms))ms  \(phase)\n".utf8))
+        }
+        timingLogger = timing ? logTiming : nil
+        timingLogger?("start() called for \(project) resume=\(resume ?? "<none>")")
         messages.removeAll()
         streaming = ""
         lastError = nil
@@ -165,6 +187,7 @@ final class PolarisChat: ObservableObject {
             lastError = "chat spawn failed: \(error.localizedDescription)"
             return
         }
+        timingLogger?("polaris-chat spawned (pid \(p.processIdentifier))")
         process = p
         stdin = inPipe.fileHandleForWriting
         loading = true  // until the proxy's `ready` boundary
@@ -175,9 +198,16 @@ final class PolarisChat: ObservableObject {
         // the UI, but property writes need no actor hop.
         readTask = Task { [weak self] in
             let handle = outPipe.fileHandleForReading
+            var sawFirstByte = false
             do {
                 for try await line in handle.bytes.lines {
                     if Task.isCancelled { break }
+                    if !sawFirstByte {
+                        sawFirstByte = true
+                        await MainActor.run { [weak self] in
+                            self?.timingLogger?("first byte from proxy")
+                        }
+                    }
                     if let data = line.data(using: .utf8) {
                         self?.handle(data)
                     }
@@ -293,11 +323,15 @@ final class PolarisChat: ObservableObject {
         case "hello":
             connected = true
             lastError = nil
+            timingLogger?("received hello")
         case "session":
             if let s = ev.sessionID, !s.isEmpty { sessionID = s }
+            timingLogger?("received session id")
         case "ready":
             loading = false  // initial load done (deterministic boundary)
+            timingLogger?("received ready (\(historyBuffer.count) historical messages buffered)")
             flushHistory()  // one batch, one scroll
+            timingLogger?("flushed history into messages")
         case "thinking":
             // Extended-thinking reasoning streaming in. Proves the
             // command is being processed during the long pre-answer
