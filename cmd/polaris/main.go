@@ -65,6 +65,7 @@ import (
 	"github.com/example-org/private-repo/internal/sources/git"
 	polarisSrc "github.com/example-org/private-repo/internal/sources/polaris"
 	"github.com/example-org/private-repo/internal/sources/vscode"
+	"github.com/example-org/private-repo/internal/store"
 	"github.com/example-org/private-repo/internal/stream"
 	"github.com/example-org/private-repo/internal/support"
 	notionsink "github.com/example-org/private-repo/internal/sync/notion"
@@ -836,25 +837,14 @@ func loadState() (*State, error) {
 
 func saveState(s *State) error {
 	s.SchemaVersion = stateSchemaVersion
-	dir := stateDir()
-	if dir == "" {
+	if stateDir() == "" {
 		return errors.New("could not determine state directory (UserHomeDir failed)")
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("create state dir: %w", err)
 	}
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal state: %w", err)
 	}
-	tmp := statePath() + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write state: %w", err)
-	}
-	if err := os.Rename(tmp, statePath()); err != nil {
-		return fmt.Errorf("rename state: %w", err)
-	}
-	return nil
+	return store.WriteAtomic(statePath(), data, 0o644)
 }
 
 func isMuted(p project.Project, s *State, now time.Time) (muted bool, reason string) {

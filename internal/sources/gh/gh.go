@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/example-org/private-repo/internal/project"
+	"github.com/example-org/private-repo/internal/store"
 	"github.com/example-org/private-repo/internal/support"
 )
 
@@ -105,16 +106,11 @@ func writeCache(c ghCache) {
 	if cacheDisabled() || support.Dir() == "" {
 		return
 	}
-	_ = os.MkdirAll(support.Dir(), 0o755)
 	b, err := json.Marshal(c)
 	if err != nil {
 		return
 	}
-	tmp := cachePath() + ".tmp"
-	if os.WriteFile(tmp, b, 0o644) != nil {
-		return
-	}
-	_ = os.Rename(tmp, cachePath())
+	_ = store.WriteAtomic(cachePath(), b, 0o644)
 }
 
 // Fetch inspects each working_dir; for those that are GitHub-hosted
