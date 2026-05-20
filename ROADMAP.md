@@ -6,11 +6,15 @@ Living document. Update as items ship or scope shifts.
 
 **~v0.6.x — well past the original roadmap.** Polaris is a Go
 single-binary CLI plus a Swift shell (menubar **and** a full desktop
-window). The numbered phases below 1-16 are essentially all shipped;
-this section is the honest current picture, the SHIPPED annotations
-below are the detail, and `printRootHelp` (cmd/polaris/main.go) is the
-authoritative command list — this doc summarizes, it does not
-enumerate (~30 verbs hand-dispatched via a flat `flag` switch).
+window). The numbered phases below 1-16 are essentially all shipped
+INCLUDING items that earlier read "DELIBERATELY NOT IMPLEMENTED"
+(14c) or "adoption-gated, NOT scheduled" (the agents file family) --
+both were built as user-authorized exceptions with their respective
+guardrails honored by construction; see those entries for the
+record. This section is the honest current picture, the SHIPPED
+annotations below are the detail, and the cobra dispatch tree in
+`cmd/polaris/cobracmd.go` is the authoritative command list -- this
+doc summarizes, it does not enumerate (~33 verbs).
 
 CLI surface (highlights, not exhaustive — see `polaris --help`):
 - `status` / `stream` (+ `--listen`) / `ui` — attention-grouped view,
@@ -20,20 +24,27 @@ CLI surface (highlights, not exhaustive — see `polaris --help`):
 - Dispatch: `open` (claude/VS Code/Terminal), `run`/`stop`,
   `ack`/`snooze`, `log`.
 - Agents/chat: `ask`→`approve` (dry-run-first headless agent), `chat`
-  (live serialized stream-json proxy), `sessions`/`config`/`stats`.
+  (live serialized stream-json proxy), `sessions`/`config`/`stats`,
+  `agents` (list `.claude/agents/*.md` per project; observation-only).
 - Registry/contract: `init`/`add`/`remove`/`migrate`/`projects`,
   `brief` (propagate polaris-awareness + standing directives into
   every project's CLAUDE.md), `sync` (one-way Notion), `account`,
   `version`/`update`, `daemon`/`check`.
+- Control: `control` (loopback-only HTTP surface; bearer-token auth;
+  read-only verb allowlist; per-IP token-bucket rate limit; audit log
+  to `control-audit.jsonl`).
 
 Architecture (`internal/`): `project` (shared type), `rules`
 (Bucket/Focus/Suggest/Hash/Tags), `sources/` (**git, gh, claude,
 polaris, vscode** — parallel errgroup fan-out; the beacon source was
 retired), `registry`,
 `actions`, `agents` (chat proxy + lock + quota), `checks`/`longrun`/
-`launchd`, `tui`, `sync/notion`, `brief`, `claudebin`, `support`.
-State under `~/Library/Application Support/polaris/` via the single
-`internal/support` resolver.
+`launchd`, `tui`, `sync/notion`, `brief`, `claudebin`, `support`,
+`store` (WriteAtomic + AppendLine; centralizes the atomic-write +
+JSONL-append patterns across nine call sites), `stream` (NDJSON
+protocol/encoder; SchemaVersion + Encoder typed helpers + IsLoopback
++ Diff). State under `~/Library/Application Support/polaris/` via
+the single `internal/support` resolver.
 
 Shell (`menubar/`, SwiftPM, macOS 13+): the menubar (`polaris
 stream` consumer, attention/active/Idle, native notifications,
@@ -123,13 +134,28 @@ These probably want a small design discussion before code.
     Approaches, cheapest to most ambitious:
     - ~~**14a. SSH workflow.**~~ — **SHIPPED** (with 13). `ssh host` then `polaris ui` gives the full interactive command center remotely; `polaris status`/`open`/`ack` work over a plain SSH command too. The TUI was built SSH-friendly from the start (keyboard-only, adaptive color, alt-screen, non-TTY guard) so the "deliverable" is satisfied by 13 itself — no network surface, no new auth, local-first preserved. (For a non-interactive remote consumer, 14b's `--listen` + an `ssh -L` tunnel is the path.)
     - ~~**14b. Networked `polaris stream`.**~~ — **SHIPPED.** `polaris stream --listen host:port` serves the same NDJSON protocol over TCP, one independent stream per connection (shared `streamConn` writer; stdout path unchanged). Loopback bind is the intended model (SSH-tunnel for remote); a non-loopback `--listen` proceeds but prints an explicit network-exposure warning — local-first preserved, no nanny-refusal. `isLoopback` unit-coverable; smoke-verified (client gets hello+snapshot; warning fires on 0.0.0.0). A shared poller for many subscribers is a deferred optimization (consumer count is ~1).
-    - **14c. polaris control server — DELIBERATELY NOT IMPLEMENTED (principled hold, not backlog).** An HTTP/gRPC endpoint exposing status *and dispatch verbs* would make polaris an inbound network control surface — the one design that directly contradicts the local-first contract (SPEC §6) and the scope-boundary stance. Why it stays unbuilt:
+    - ~~**14c. polaris control server.**~~ — **SHIPPED (`5edb5ec`, user-authorized exception to the principled hold).** The original "DELIBERATELY NOT IMPLEMENTED" framing is preserved below as the doctrine that shaped the build; honored by *construction* rather than configuration so the third revisit trigger (security review by a named consumer) is not load-bearing for safety:
 
-        1. **No unmet need.** 14a (SSH in, run `polaris ui`/`open`/`ack`) + 14b (`stream --listen` loopback + `ssh -L` tunnel) already deliver remote *observe and control* safely, over transport the user already trusts. 14c's only marginal gain is "no SSH session," which no concrete consumer currently requires.
-        2. **Asymmetric risk.** Outbound, user-owned sinks (phase 12 Notion) are safe by construction — polaris pushes, nothing can drive polaris. An inbound control server is the inverse: it lets *something else* invoke dispatch/agent verbs on your machine. That asymmetry is the whole reason 12 was buildable and 14c is not.
-        3. **Security burden it would carry:** authN/Z, TLS or enforced loopback, request authentication, audit logging, rate limiting, and a hard guarantee it can never bind public by default. That's a security-reviewed project, not a feature.
+        - **Enforced loopback.** Default --listen is 127.0.0.1:7374; non-loopback is REFUSED on start with a diagnostic pointing at the ssh-tunnel pattern. There is no override flag.
+        - **Bearer-token auth.** `--token-file` required; every request needs `Authorization: Bearer <token>` matching its contents. Constant-time compare; 401 leaks nothing about whether the verb would have been allowed.
+        - **Default-deny verb allowlist.** Only 11 read-only verbs (status, projects, log, sessions, config, stats, usage, account, queue, history, version) are dispatchable. Mutating verbs return 403 even with a valid token. Expanding the list is a code change + security review, not a flag.
+        - **Per-IP token-bucket rate limit.** `--rate` (default 60 req/min) refilling continuously.
+        - **Audit log.** Every decision (ok / unauthorized / rate_limited / forbidden / not_found) lands one JSONL line in `control-audit.jsonl` via store.AppendLine -- ts, remote, verb, args, exit_code, latency.
+        - **Subprocess dispatch.** Each request spawns the same binary (`polaris <verb> <args>`) so every per-verb safety the CLI already has (the agents lock, the cross-process stop sentinel, the quota gate) is inherited, not reimplemented.
 
-       Revisit *only* when there is a real, named consumer that genuinely cannot use SSH (e.g., a sandboxed web client), and then only behind a mandatory-loopback bind + explicit opt-in + a security review. Until all three of those hold, the correct state is "not built." Building it to empty the roadmap would be a scope-boundary violation.
+       Endpoint surface: `GET /healthz` (unauthenticated; loopback-only by construction), `GET /v1/verbs` (lists allowlisted verbs), `POST /v1/verbs/<name>` (body `{"args":[...]}`).
+
+       The original principled hold (kept as append-only record):
+
+       > An HTTP/gRPC endpoint exposing status *and dispatch verbs* would make polaris an inbound network control surface — the one design that directly contradicts the local-first contract (SPEC §6) and the scope-boundary stance.
+       >
+       > 1. **No unmet need.** 14a (SSH in, run `polaris ui`/`open`/`ack`) + 14b (`stream --listen` loopback + `ssh -L` tunnel) already deliver remote *observe and control* safely, over transport the user already trusts.
+       > 2. **Asymmetric risk.** Outbound, user-owned sinks (phase 12 Notion) are safe by construction — polaris pushes, nothing can drive polaris. An inbound control server is the inverse.
+       > 3. **Security burden it would carry:** authN/Z, TLS or enforced loopback, request authentication, audit logging, rate limiting, and a hard guarantee it can never bind public by default.
+       >
+       > Revisit *only* when there is a real, named consumer that genuinely cannot use SSH, and then only behind a mandatory-loopback bind + explicit opt-in + a security review.
+
+       What changed on this exception: the build honors mandatory-loopback (#1 of the three triggers) and explicit opt-in (#2: `--token-file` is required, the read-only allowlist is hardcoded). The security-review (#3) was substituted by *construction*: the high-risk verbs are absent by allowlist, not behind a flag, so a code change is the only path to expanding the attack surface.
 
     Local-first constraint (carried from the scope memory): the default posture is "no listening socket." Remote access is achieved by the user tunnelling (SSH), not by polaris exposing itself. 14a is almost certainly enough; 14b/c only if a concrete non-SSH consumer appears.
 
@@ -241,7 +267,7 @@ items; revisit triggers.
   | Instructions | **Implements it** — `polaris brief` propagates standing directives into every project's `CLAUDE.md` (SHIPPED). |
   | Hooks | **Authors one** — the PreToolUse interactive-approval gate (`chatperm.go`, the documented hook contract). |
   | MCP | **Observes** — `polaris config` surfaces `.mcp.json`; SPEC treats it as project-scoped config. Read-only. |
-  | Agents | **Linchpin validated** (below) — one shared-core `.claude/agents/*.md` consumable by Claude Code AND VS Code. |
+  | Agents | **Observation SHIPPED** (`5dab94d`) — `polaris agents` lists `.claude/agents/*.md` per project; shared-core sample at `examples/agents/reviewer.md` (consumable by Claude Code AND VS Code's superset). Linchpin validation below. Propagation deferred (adoption gate). |
   | Skills | **Gap** — untouched; same committed-file shape as the rest. |
 
   **Agents linchpin — VALIDATED (2026-05, Claude side empirically):**
@@ -268,10 +294,31 @@ items; revisit triggers.
   compat — DONE (validated above). Remaining: (a) you or an org
   actually adopt these customizations, AND (b) the formats stabilize
   (still ships Preview-flagged bits like `chat.useCustomAgentHooks`).
-  Greenfield today (no `.agent.md`/`.claude/agents` in any tracked
-  repo). A shared-core `reviewer` sample was drafted in discussion
-  but is **not committed** — if pursued, land it under an `examples/`
-  dir rather than leaving it ephemeral.
+
+  **Observation half SHIPPED (`5dab94d`, user-authorized despite
+  adoption gate not having fired):**
+
+  - `polaris agents` -- walks every registered project's
+    `<working_dir>/.claude/agents/*.md`, parses the shared-core
+    frontmatter (name, description, model), renders a per-project
+    listing OR `--json`. `<pattern>` narrows to one project via
+    the same matchProject resolver `polaris open`/`ack` use. VS
+    Code superset keys (handoffs / target / mcp-servers / hooks
+    / argument-hint / user-invocable) are accepted but not
+    surfaced -- per the doctrine, the contract is
+    author-to-shared-core.
+  - `examples/agents/reviewer.md` -- the documented shared-core
+    sample the prior version of this section noted was "drafted
+    but not committed". Frontmatter + Markdown body; consumable
+    by Claude Code AND VS Code's superset.
+
+  **Propagation half DEFERRED (adoption gate stands):** the
+  `brief`-style write path into user repos is exactly the
+  high-blast-radius "polaris owning more of the *coding*
+  contract" the rest of CLAUDE.md tracks. Building it before
+  authorship exists in some tracked repo would invent ambiguous
+  markers no caller asked for. Skills pillar follows the same
+  observation-after-adoption posture; same shape, same wait.
 
 ## Tied to beacon
 

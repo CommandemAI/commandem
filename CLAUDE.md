@@ -125,9 +125,10 @@ polaris/
 
 State + the agent store stay inline (state.json / agents.json /
 ratelimit.jsonl / quota_samples.jsonl / the `projects/` registry, all
-under `~/Library/Application Support/polaris/`). See "Migration trigger
-status" below — the `internal/store/` extraction is consciously
-deferred, not forgotten.
+under `~/Library/Application Support/polaris/`). Each store calls
+`internal/store`'s WriteAtomic / AppendLine (shipped `c2df16a` +
+`bf280bc`); the helpers cover the durability + parent-mkdir +
+audit-trail patterns. See "Migration trigger status" below.
 
 ## How `polaris status` works
 
@@ -176,9 +177,9 @@ Pattern resolution is shared between `ack`, `snooze`, and `open` via `resolvePro
 
 `stateDir()` returns `~/Library/Application Support/polaris/`; cross-platform support (Linux XDG paths, Windows AppData) waits until anyone actually runs polaris off macOS.
 
-Migration trigger: when state grows beyond ack+snooze (history, configuration, multiple registries, claude session tracking), extract into `internal/store/` with a small Store interface.
+Migration trigger: when state grows beyond ack+snooze (history, configuration, multiple registries, claude session tracking), extract into `internal/store/` with a small Store interface. **(Trigger fired and was honored: `internal/store/` shipped as two narrow primitives -- WriteAtomic + AppendLine -- not a Store interface. See "Migration trigger status" for the rationale on rejecting the interface.)**
 
-**Stdlib `flag` quirk worth knowing:** flags must precede positional arguments — `polaris snooze --for 1h foo` works; `polaris snooze foo --for 1h` does not. This is a stdlib limitation cobra solves; the natural moment to migrate is when subcommand count grows past ~5-6.
+**Stdlib `flag` quirk worth knowing:** flags must precede positional arguments — `polaris snooze --for 1h foo` works; `polaris snooze foo --for 1h` does not. This is a stdlib limitation cobra solves; the natural moment to migrate is when subcommand count grows past ~5-6. **(cobra dispatch SHIPPED `abe1392` as a thin wrapper. The quirk REMAINS at the verb level until a per-verb native-flag migration lands.)**
 
 ## How `polaris stream` works
 
@@ -196,7 +197,7 @@ Polling interval: `--interval` flag, default 3s, floor 250ms (faster cadence ove
 
 SIGINT / SIGTERM exit cleanly via `signal.NotifyContext`. The `fetchSnapshot` pipeline is shared with `cmdStatus` so the two surfaces stay in lockstep on what counts as attention.
 
-Migration trigger: when a second always-on consumer needs the stream (menubar + something else, or one of them needs richer events like per-source `change` deltas), extract the protocol/encoder into `internal/stream/` and version-bump `schema_version`. Until then, inline in `cmd/polaris/main.go`. (Status: the menubar made this the second consumer; the extraction is consciously deferred until a consumer needs richer events. See "Migration trigger status".)
+Migration trigger: when a second always-on consumer needs the stream (menubar + something else, or one of them needs richer events like per-source `change` deltas), extract the protocol/encoder into `internal/stream/` and version-bump `schema_version`. **(Trigger fired and was honored: `internal/stream/` shipped `fc1e672` as Encoder + SchemaVersion + IsLoopback + Diff. SchemaVersion stays at 1 because no new event landed -- bump it when one does.)**
 
 ## How the macOS menubar shell works
 
@@ -341,10 +342,14 @@ sentinel (declines + exits) instead of clearing it — only a manual
 per-invocation intent a typed command is). `--auto-execute` at
 install prints an explicit unattended-execution warning.
 
-Still NOT shipped by design: agent-side rate-limit telemetry
-contribution (deferred pending a runtime confirmation that headless
-`claude -p` emits the event — flagged in-code; the quota gate uses
-the chat path's existing telemetry meanwhile).
+Probe result (`25b7da4` introduced `TestProbeRateLimitEvent`, fired
+2026-05-20): headless `claude -p` **does** emit `rate_limit_event`
+with `--output-format stream-json --verbose`. The shape (status /
+resetsAt / rateLimitType / overageStatus / isUsingOverage) is
+identical to what `chat.go` already parses; `recordRateLimitEvent`
+consumes the same wire shape. Agent-side telemetry contribution is
+now BUILDABLE -- the planned `runClaude` stream-json rewrite is
+real work, not a gamble. Not yet built; tracked.
 
 ## Scope boundary
 
@@ -370,37 +375,45 @@ old claim was wrong):
 - `github.com/charmbracelet/bubbletea` + `lipgloss` - the `polaris ui`
   TUI. Trigger ("TUI becomes a real need") fired.
 
-Still NOT taken: `spf13/cobra` (see trigger status below),
-`anthropics/anthropic-sdk-go` (the chat proxy shells the `claude` CLI
-+ a documented PreToolUse hook instead — Commercial ToS bars
-reverse-engineering its internal protocol, so no SDK).
+Direct deps added since: `github.com/spf13/cobra` (verb dispatch,
+shipped `abe1392`). Still NOT taken: `anthropics/anthropic-sdk-go`
+(the chat proxy shells the `claude` CLI + a documented PreToolUse
+hook instead — Commercial ToS bars reverse-engineering its internal
+protocol, so no SDK).
 
 ## Migration trigger status
 
 Triggers this doc set, and where they actually stand (kept honest so
 they're not silently overshot):
 
-- **cobra @ ~6 subcommands** - OVERSHOT (run() hand-dispatches ~30 via
-  stdlib `flag`). Consciously deferred: the flat switch is still
-  readable and the flag-before-positional quirk is documented; revisit
-  if subcommand *structure* (nested/grouped) is needed, not just count.
-- **`internal/store/`** - FIRED (state spans state.json, agents.json,
-  ratelimit.jsonl, quota_samples.jsonl, check_state.json,
-  history.jsonl, the registry). Consciously deferred: each store is
-  small and self-contained; extract when a shared Store interface
-  earns its keep, not before. The duplicated support-dir path (once
-  called the main debt) is now PAID: `internal/support` is the single
-  resolver (`Dir`/`Path`/`LogDir`); every store and the registry call
-  it, and it is the one place the deferred Linux XDG / Windows AppData
-  work lands. The remaining `internal/store/` debt is the Store
-  *interface*, not the path.
-- **`internal/stream/`** - FIRED (the macOS menubar is the second
-  always-on consumer the trigger named, alongside `polaris stream |
-  jq`). Consciously deferred: the protocol is still a stable, tested
-  seam (schema_version + the documented event list) and no consumer
-  yet needs richer per-source `change` deltas. Extract + version-bump
-  `schema_version` when one does; until then the encoder stays inline
-  in `cmd/polaris/main.go`.
+- **cobra @ ~6 subcommands** - **SHIPPED (`abe1392`).** Migrated as a
+  thin wrapper: cobra owns dispatch + auto-generated `-h` per verb +
+  the alphabetized command index, while each verb's existing
+  stdlib-flag parsing inside `cmdXxx` still runs unchanged
+  (DisableFlagParsing forwards raw argv). The flag-before-positional
+  stdlib quirk REMAINS at the verb level until a per-verb native-flag
+  migration lands -- that's a per-verb diff, not a doctrine change.
+  Exit codes flow through via the `*exitErr` sentinel in cobracmd.go;
+  `polaris bogus` still exits 2.
+- **`internal/store/`** - **SHIPPED (`c2df16a` + `bf280bc`).**
+  `WriteAtomic` + `AppendLine` are the entire surface; nine call
+  sites migrated (state.json, agents.json, lock.json,
+  check_state.json, quota_samples, ratelimit.jsonl, history.jsonl,
+  gh cache, registry tomls). Deliberately **not** a Store interface
+  -- each call site owns its own schema, mutex, and read-modify
+  flow; trying to abstract those produced worse coupling than the
+  repetition. brief.atomicWrite (writes into user-tracked dirs with
+  `.polaris-tmp` + cleanup-on-failure semantics) stays inline. The
+  duplicated support-dir path (once called the main debt) is PAID:
+  `internal/support` is the single resolver every store calls, and
+  the Linux XDG / Windows AppData port now has one home.
+- **`internal/stream/`** - **SHIPPED (`fc1e672`).** Encoder +
+  SchemaVersion + IsLoopback + Diff live in the package; the polling
+  glue (fetchSnapshot, ack/snooze state, attention diffing) stays in
+  `cmd/polaris`. Byte-for-byte identical wire output; no consumer
+  change. Follow-up `b3635f2` fixed an empty-host loopback false
+  positive surfaced by the extract. SchemaVersion stays at 1 because
+  no new event landed -- bump it when one does.
 - **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (several kLOC).
   Deferred: SwiftPM still builds hermetically + git-friendly; migrate
   only if the `.app` wrapping in `build.sh` actually breaks.
