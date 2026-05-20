@@ -1,0 +1,84 @@
+// Package store collects the small, repeated state-persistence
+// primitives polaris uses across its files (state.json, agents.json,
+// check_state.json, ratelimit.jsonl, history.jsonl, the gh cache,
+// per-project registry tomls). Until now each call site reimplemented
+// the same two patterns -- atomic write via tmp+rename, append-line
+// for JSONL telemetry -- with slight drift between them. Centralizing
+// here:
+//
+//   - the durability invariant (rename is the only point at which a
+//     half-written file is observable) is preserved in one place,
+//   - the parent-directory mkdir convention is uniform,
+//   - error messages carry the path so callers don't have to wrap
+//     for context,
+//   - the future Linux XDG / Windows AppData port has one home for
+//     the cross-platform path resolver to slot in alongside.
+//
+// Deliberate non-goal: a Store interface or a JSON marshal/unmarshal
+// wrapper. Each call site owns its own schema, mutex, and read/modify
+// flow; trying to abstract those produced a worse coupling than the
+// repetition it replaced. The two primitives below are the lowest
+// useful denominator -- everything richer stays at the call site.
+package store
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+// WriteAtomic writes data to path via a tmp file + rename. The parent
+// directory is created (0o755) if missing. The rename is the only
+// point at which the file's content changes from a reader's view --
+// readers either see the prior content or the new content, never a
+// partially-written intermediate.
+//
+// perm applies to the new file; it does NOT change the permission of
+// an existing file at path (POSIX rename semantics: the existing
+// inode is replaced wholesale).
+func WriteAtomic(path string, data []byte, perm os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("store: mkdir parent of %s: %w", path, err)
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, perm); err != nil {
+		return fmt.Errorf("store: write tmp for %s: %w", path, err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		// Best effort: leave the tmp behind so the cause is visible
+		// from a filesystem listing; the next successful write will
+		// overwrite it.
+		return fmt.Errorf("store: rename to %s: %w", path, err)
+	}
+	return nil
+}
+
+// AppendLine appends b followed by a single '\n' to path. Creates
+// path (and its parent dir) if missing. Used for the JSONL telemetry
+// files -- ratelimit.jsonl, history.jsonl, quota_samples.jsonl --
+// where each line is one observation and the file is read by streaming
+// over it.
+//
+// The append + write are NOT atomic against concurrent appenders
+// (two writers could interleave bytes within a line). polaris's
+// telemetry writers are single-process and the cross-process quota
+// lock serializes the meaningful contenders, so this is fine in
+// practice; if a multi-writer scenario appears, switch to O_APPEND
+// + per-write fcntl locking here, not at the call sites.
+func AppendLine(path string, b []byte, perm os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("store: mkdir parent of %s: %w", path, err)
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, perm)
+	if err != nil {
+		return fmt.Errorf("store: open append %s: %w", path, err)
+	}
+	defer f.Close()
+	if _, err := f.Write(b); err != nil {
+		return fmt.Errorf("store: write %s: %w", path, err)
+	}
+	if _, err := f.Write([]byte{'\n'}); err != nil {
+		return fmt.Errorf("store: newline %s: %w", path, err)
+	}
+	return nil
+}
