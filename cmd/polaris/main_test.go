@@ -165,29 +165,9 @@ func TestCommifyInt64(t *testing.T) {
 	}
 }
 
-// isLoopback gates the `stream --listen` bind — a non-loopback host
-// must NOT be treated as loopback (it would expose dispatch on the
-// network). Security-relevant, so pin the behavior.
-func TestIsLoopback(t *testing.T) {
-	loop := []string{
-		"127.0.0.1", "127.0.0.1:7337", "::1", "[::1]:7337",
-		"localhost", "localhost:8080", "", "127.5.5.5",
-	}
-	for _, a := range loop {
-		if !isLoopback(a) {
-			t.Errorf("isLoopback(%q) = false, want true", a)
-		}
-	}
-	notLoop := []string{
-		"0.0.0.0", "0.0.0.0:7337", "192.168.1.10", "10.0.0.1:9000",
-		"8.8.8.8", "example.com", "example.com:443",
-	}
-	for _, a := range notLoop {
-		if isLoopback(a) {
-			t.Errorf("isLoopback(%q) = true, want false", a)
-		}
-	}
-}
+// IsLoopback moved to internal/stream alongside the rest of the
+// stream protocol. See stream_test.go for the security-relevant
+// pinning of loopback vs. public bind addresses.
 
 // Bucket focus-promotion (focused project -> active, never quiet) is
 // covered by internal/rules TestBucketFocusPromotion; splitFocused
