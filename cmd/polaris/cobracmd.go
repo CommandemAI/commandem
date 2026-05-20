@@ -119,6 +119,7 @@ func subcommands() []*cobra.Command {
 		leaf("daemon", "Foreground check-runner loop (launchd-managed in production).", cmdDaemon),
 		leaf("history", "Tail polaris's check transition log (history.jsonl).", cmdHistory),
 		leaf("control", "HTTP control surface (loopback-only, bearer-token, read-only verbs).", cmdControl),
+		leaf("agents", "List .claude/agents/*.md across registered projects (observation only).", cmdAgents),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}
 }
