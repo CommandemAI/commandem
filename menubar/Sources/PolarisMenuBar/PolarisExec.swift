@@ -1,28 +1,35 @@
 import Foundation
 
-// PolarisExec runs a polaris subcommand to completion and captures its
-// output. For verbs that produce a result the user must see (ask's
-// plan, approve's output, a one-shot log tail) — unlike PolarisDispatch
-// which is fire-and-forget. Still pure transport: it shells the Go CLI
+// PolarisExec runs a subprocess to completion and captures its
+// output. The polaris-specific `capture` is the main caller (ask's
+// plan, approve's output, a one-shot log tail) — unlike
+// PolarisDispatch which is fire-and-forget. The lower-level
+// `captureRaw` lets the Diff and Shell panes drive arbitrary
+// binaries (git, /bin/zsh) without polluting their callers with
+// the Process boilerplate. Still pure transport: it shells out
 // and hands back stdout/exit; no logic in Swift.
 enum PolarisExec {
     struct Result {
         let ok: Bool
         let output: String  // stdout + stderr, trimmed
+        let exitCode: Int32
     }
 
-    // capture runs `polaris <args>` off the main actor and returns
-    // when it exits. Long-running verbs (ask/approve invoke claude) are
-    // fine — the caller shows a busy state and awaits.
-    static func capture(polarisPath: String?, _ args: [String]) async -> Result {
-        guard let polarisPath else {
-            return Result(ok: false, output: "polaris path not resolved yet.")
-        }
-        return await withCheckedContinuation { cont in
+    // captureRaw runs `binary <args>` in cwd off the main actor and
+    // returns when it exits. Generic over the binary so the Diff
+    // pane can call git directly and the Shell pane can call
+    // /bin/zsh -c. Output is stdout + stderr interleaved (one pipe);
+    // separating them would require two readers and complicates the
+    // simple "show me what happened" UX every caller wants.
+    static func captureRaw(binary: String, args: [String], cwd: String?) async -> Result {
+        await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
                 let p = Process()
-                p.executableURL = URL(fileURLWithPath: polarisPath)
+                p.executableURL = URL(fileURLWithPath: binary)
                 p.arguments = args
+                if let cwd, !cwd.isEmpty {
+                    p.currentDirectoryURL = URL(fileURLWithPath: cwd)
+                }
                 let pipe = Pipe()
                 p.standardOutput = pipe
                 p.standardError = pipe
@@ -30,15 +37,32 @@ enum PolarisExec {
                     try p.run()
                 } catch {
                     cont.resume(returning: Result(
-                        ok: false, output: "spawn failed: \(error.localizedDescription)"))
+                        ok: false,
+                        output: "spawn failed: \(error.localizedDescription)",
+                        exitCode: -1))
                     return
                 }
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 p.waitUntilExit()
                 let out = String(data: data, encoding: .utf8)?
                     .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                cont.resume(returning: Result(ok: p.terminationStatus == 0, output: out))
+                cont.resume(returning: Result(
+                    ok: p.terminationStatus == 0,
+                    output: out,
+                    exitCode: p.terminationStatus))
             }
         }
+    }
+
+    // capture is the polaris-flavored wrapper: takes a path the
+    // window resolves once via `which polaris`, refuses cleanly if
+    // it's missing. Most window features call this one.
+    static func capture(polarisPath: String?, _ args: [String]) async -> Result {
+        guard let polarisPath else {
+            return Result(ok: false,
+                          output: "polaris path not resolved yet.",
+                          exitCode: -1)
+        }
+        return await captureRaw(binary: polarisPath, args: args, cwd: nil)
     }
 }

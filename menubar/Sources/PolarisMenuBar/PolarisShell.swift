@@ -1,0 +1,229 @@
+import Foundation
+import SwiftUI
+
+// PolarisShell feeds the desktop window's Shell tab: each command
+// the user types is run as a one-shot `/bin/zsh -i -c "<cmd>"` in
+// the project's working_dir, with stdout + stderr captured and
+// appended to a scrolling buffer. This is NOT a full PTY -- it
+// won't run vim or interactive prompts -- but it covers the 90%
+// case of "run a git/make/test command in this project's dir
+// without leaving the window."
+//
+// Two design calls worth flagging:
+//
+//   - One-shot per command (no persistent shell process). The
+//     simpler model: each `run` is a fresh process. cd into a
+//     subdir between commands does NOT persist; the user gets a
+//     consistent "working dir = project root" surface. A real PTY
+//     would gain cd-persistence + vim-style interactives, at the
+//     cost of significant complexity (forkpty + escape sequence
+//     handling) -- a future build, not v1.
+//
+//   - `zsh -i` for the env. Login + interactive flags pull in
+//     /etc/zshenv + the user's .zshrc, so $PATH and shell aliases
+//     match what `Terminal.app` would do. Without -i the agent
+//     would see a minimal GUI PATH and "command not found" on most
+//     dev tools.
+@MainActor
+final class PolarisShell: ObservableObject {
+    struct Line: Identifiable {
+        enum Kind { case command, stdout, status }
+        let id = UUID()
+        let kind: Kind
+        let text: String
+    }
+
+    @Published var lines: [Line] = []
+    @Published var running: Bool = false
+
+    // History of executed commands, navigable in the input field via
+    // Up/Down arrows. Bounded so a long session doesn't grow without
+    // limit. Persistence across app launches is intentionally NOT
+    // here -- shell history is per-project ephemeral context.
+    @Published var history: [String] = []
+
+    private var current: Process?
+
+    func run(cmd: String, in workingDir: String) {
+        let trimmed = cmd.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !running else { return }
+
+        lines.append(Line(kind: .command, text: "$ " + trimmed))
+        history.append(trimmed)
+        if history.count > 200 { history.removeFirst(history.count - 200) }
+        running = true
+
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        // -i (interactive) sources the user's .zshrc so $PATH /
+        // aliases match Terminal.app behavior. -c runs the literal
+        // command and exits. Together they give "Terminal.app
+        // semantics, one command at a time".
+        p.arguments = ["-i", "-c", trimmed]
+        if !workingDir.isEmpty {
+            p.currentDirectoryURL = URL(fileURLWithPath: workingDir)
+        }
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = pipe
+
+        do {
+            try p.run()
+        } catch {
+            lines.append(Line(kind: .status,
+                              text: "spawn failed: \(error.localizedDescription)"))
+            running = false
+            return
+        }
+        current = p
+
+        Task { [weak self] in
+            // Drain stdout off the main actor; switch back to update
+            // @Published lines so SwiftUI sees the changes.
+            let handle = pipe.fileHandleForReading
+            do {
+                for try await chunk in handle.bytes.lines {
+                    await MainActor.run { [weak self] in
+                        self?.lines.append(Line(kind: .stdout, text: chunk))
+                        self?.boundLines()
+                    }
+                }
+            } catch {
+                await MainActor.run { [weak self] in
+                    self?.lines.append(Line(
+                        kind: .status,
+                        text: "read error: \(error.localizedDescription)"))
+                }
+            }
+            p.waitUntilExit()
+            let code = p.terminationStatus
+            await MainActor.run { [weak self] in
+                if code != 0 {
+                    self?.lines.append(Line(
+                        kind: .status, text: "[exit \(code)]"))
+                }
+                self?.running = false
+                self?.current = nil
+                self?.boundLines()
+            }
+        }
+    }
+
+    func cancel() {
+        current?.terminate()
+        current = nil
+    }
+
+    func clear() {
+        lines.removeAll()
+    }
+
+    private func boundLines() {
+        // A chatty command (`yes`, `npm install`) is unbounded; keep
+        // a generous cap so a single big command doesn't blow memory.
+        if lines.count > 8000 {
+            lines.removeFirst(lines.count - 8000)
+        }
+    }
+}
+
+struct ShellPaneView: View {
+    let project: String
+    let workingDir: String
+    @ObservedObject var model: PolarisModel
+    @StateObject private var shell = PolarisShell()
+
+    @State private var input: String = ""
+    @State private var historyIdx: Int = -1
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "folder")
+                    .foregroundStyle(.secondary)
+                Text(workingDir.isEmpty ? "(no working dir)" : workingDir)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer()
+                if shell.running {
+                    Button("Stop") { shell.cancel() }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.red)
+                }
+                Button("Clear") { shell.clear() }
+                    .buttonStyle(.borderless)
+            }
+            .padding(.horizontal)
+            .padding(.top, 8)
+
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(shell.lines) { line in
+                            Text(line.text.isEmpty ? " " : line.text)
+                                .font(.system(.body, design: .monospaced))
+                                .foregroundStyle(color(for: line.kind))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .textSelection(.enabled)
+                                .id(line.id)
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+                .onChange(of: shell.lines.count) { _ in
+                    // Auto-scroll to the latest line as commands run.
+                    if let last = shell.lines.last?.id {
+                        withAnimation(nil) { proxy.scrollTo(last, anchor: .bottom) }
+                    }
+                }
+            }
+
+            Divider()
+
+            HStack(spacing: 6) {
+                Text("$")
+                    .font(.system(.body, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                TextField("command", text: $input)
+                    .textFieldStyle(.plain)
+                    .font(.system(.body, design: .monospaced))
+                    .disabled(shell.running)
+                    .onSubmit(run)
+                if shell.running {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button("Run", action: run)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .keyboardShortcut(.return, modifiers: [])
+                }
+            }
+            .padding([.horizontal, .bottom], 8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func run() {
+        let cmd = input
+        input = ""
+        historyIdx = -1
+        shell.run(cmd: cmd, in: workingDir)
+    }
+
+    // History navigation via up/down arrows on the input field is
+    // skipped in v1 because SwiftUI's .onKeyPress is macOS 14+ and
+    // the package still targets 13. shell.history is still recorded
+    // (so a future build can rewire it via NSEvent monitoring or by
+    // bumping the macOS target) -- no state shape change needed
+    // when that lands.
+
+    private func color(for kind: PolarisShell.Line.Kind) -> Color {
+        switch kind {
+        case .command: return .blue
+        case .stdout: return .primary
+        case .status: return .orange
+        }
+    }
+}

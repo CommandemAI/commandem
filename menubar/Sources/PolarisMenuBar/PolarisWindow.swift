@@ -29,6 +29,14 @@ struct PolarisWindowView: View {
     // observed (it isn't @Published; views observe their PolarisChat).
     private let chatRegistry = ChatRegistry.shared
     @State private var selection: String?
+    // Secondary pane: when non-nil, the detail area splits horizontally
+    // and renders the secondary project alongside the primary. The
+    // chat registry feeds both panes the same way, so a live chat in
+    // the secondary survives split-toggle (closing the pane and re-
+    // opening it preserves transcript+session). This is the "two
+    // VS Code windows visible at once" replacement -- not unlimited
+    // panes (which would compete for vertical space), just one extra.
+    @State private var secondarySelection: String?
     @State private var showingAdd = false
     @State private var showHidden = false
     @State private var removeTarget: String?
@@ -226,20 +234,54 @@ struct PolarisWindowView: View {
                 Text("Deletes its registry entry. The in-repo polaris.toml is kept, so you can re-add it later. Won't stop any running job.")
             }
         } detail: {
-            if let name = selection,
-               let p = model.projects.first(where: { $0.name == name }) {
-                ProjectDetailView(project: p, model: model,
-                                  chat: chatRegistry.chat(for: p.name))
-                    // Rebuild the per-project panes (mode/pick reset
-                    // per project) - but the chat is owned by the
-                    // registry, so it is NOT torn down here.
-                    .id(p.name)
-            } else {
-                OverviewView(model: model, connection: connectionStatus,
-                             onSelect: { selection = $0 },
-                             onAdd: { showingAdd = true },
-                             onPalette: { showPalette = true },
-                             onUsage: { showUsage = true })
+            HStack(spacing: 0) {
+                // Primary detail. Same shape as before; only the
+                // wrapping HStack is new.
+                if let name = selection,
+                   let p = model.projects.first(where: { $0.name == name }) {
+                    ProjectDetailView(project: p, model: model,
+                                      chat: chatRegistry.chat(for: p.name))
+                        // Rebuild the per-project panes (mode/pick
+                        // reset per project) - but the chat is owned
+                        // by the registry, so it is NOT torn down here.
+                        .id(p.name)
+                } else {
+                    OverviewView(model: model, connection: connectionStatus,
+                                 onSelect: { selection = $0 },
+                                 onAdd: { showingAdd = true },
+                                 onPalette: { showPalette = true },
+                                 onUsage: { showUsage = true })
+                }
+
+                // Secondary pane. Same ProjectDetailView, same chat
+                // registry, just keyed differently. The close button
+                // in the header is the explicit exit (matches the
+                // sidebar's "Close second pane" right-click).
+                if let sName = secondarySelection,
+                   let sp = model.projects.first(where: { $0.name == sName }) {
+                    Divider()
+                    VStack(spacing: 0) {
+                        HStack {
+                            Text("Secondary: \(sName)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button {
+                                secondarySelection = nil
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                            }
+                            .buttonStyle(.borderless)
+                            .help("Close second pane")
+                        }
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(.bar)
+                        ProjectDetailView(project: sp, model: model,
+                                          chat: chatRegistry.chat(for: sp.name))
+                            .id(sp.name + "-secondary")
+                    }
+                    .frame(minWidth: 480)
+                }
             }
         }
         .onAppear {
@@ -344,6 +386,18 @@ struct PolarisWindowView: View {
             setHidden(p.name, !isHidden)
             model.flash(isHidden ? "Unhid \(p.name)" : "Hid \(p.name)")
         }
+        Divider()
+        let isPrimary = selection == p.name
+        let isSecondary = secondarySelection == p.name
+        if !isPrimary && !isSecondary {
+            Button("Open in second pane") {
+                secondarySelection = p.name
+            }
+        } else if isSecondary {
+            Button("Close second pane") {
+                secondarySelection = nil
+            }
+        }
         Button("Remove from polaris…", role: .destructive) {
             removeTarget = p.name
         }
@@ -383,7 +437,8 @@ struct ProjectDetailView: View {
 
     enum Tab: String, CaseIterable {
         case chat = "Chat", log = "Log", activity = "Activity",
-             history = "History", config = "Config", stats = "Stats",
+             history = "History", diff = "Diff", shell = "Shell",
+             config = "Config", stats = "Stats",
              actions = "Actions"
     }
     @State private var tab: Tab = .chat
@@ -492,6 +547,12 @@ struct ProjectDetailView: View {
                     chatPick = .resume(sessionID)
                     tab = .chat
                 }
+            case .diff:
+                DiffPaneView(project: project.name,
+                             workingDir: project.workingDir, model: model)
+            case .shell:
+                ShellPaneView(project: project.name,
+                              workingDir: project.workingDir, model: model)
             case .actions:
                 ActionsPaneView(project: project.name,
                                 workingDir: project.workingDir,
