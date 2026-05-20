@@ -63,13 +63,29 @@ func isGitRepo(dir string) bool {
 	return info.Mode().IsRegular() || info.IsDir()
 }
 
+// gitStatusTimeout caps how long any single `git status` invocation
+// can hold up the fan-out. Sized to comfortably cover a cold-cache
+// local-disk status (~hundreds of ms) while still cutting off the
+// pathological case where the working_dir is on a contended iCloud
+// volume and `git status` either blocks for tens of seconds in xattr
+// reconciliation or fails outright with EDEADLK. A slow repo degrades
+// to "skipped this tick" (logged) instead of pinning the whole
+// status snapshot.
+const gitStatusTimeout = 5 * time.Second
+
 // inspect runs `git status --porcelain=v2 --branch` in dir and parses
 // the headers + change lines into a GitStatus.
 func inspect(ctx context.Context, dir string) (project.GitStatus, error) {
-	cmd := exec.CommandContext(ctx, "git",
+	cctx, cancel := context.WithTimeout(ctx, gitStatusTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(cctx, "git",
 		"-C", dir, "status", "--porcelain=v2", "--branch")
 	out, err := cmd.Output()
 	if err != nil {
+		if cctx.Err() == context.DeadlineExceeded {
+			return project.GitStatus{}, fmt.Errorf(
+				"git status timed out after %s", gitStatusTimeout)
+		}
 		return project.GitStatus{}, fmt.Errorf("git status: %w", err)
 	}
 
