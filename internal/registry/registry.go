@@ -144,6 +144,7 @@ func ToProjects(configs []ProjectConfig) []project.Project {
 			Name:       c.Name,
 			WorkingDir: c.WorkingDir,
 			IsPeriodic: c.IsPeriodic(),
+			LogGlob:    c.LogGlob,
 		})
 	}
 	return out

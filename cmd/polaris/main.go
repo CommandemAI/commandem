@@ -894,9 +894,9 @@ func cmdLog(args []string) int {
 		fmt.Fprintln(flagSet.Output(),
 			"  Tails the most recent log file for the matched project.")
 		fmt.Fprintln(flagSet.Output(),
-			"  Log basename comes from beacon's last_completion; path is")
+			"  Resolution order: project's last_completion -> log_glob")
 		fmt.Fprintln(flagSet.Output(),
-			"  resolved by walking the project's working_dir.")
+			"  (newest match) -> error with what was tried.")
 		flagSet.PrintDefaults()
 	}
 	lines := flagSet.Int("lines", 50, "Number of trailing lines to show.")
@@ -920,18 +920,37 @@ func cmdLog(args []string) int {
 		return code
 	}
 
-	if match.LastCompletion == "" {
-		fmt.Fprintf(os.Stderr,
-			"polaris: no log file recorded for %s yet (beacon's last_completion is empty).\n",
-			match.Name)
-		return 1
+	logPath := ""
+	// Preferred: last_completion (the basename of the most recent
+	// completed run, recorded by the long-running source when its
+	// process tripped completion_marker).
+	if match.LastCompletion != "" {
+		if p, err := findLogFile(match.WorkingDir, match.LastCompletion); err == nil {
+			logPath = p
+		}
 	}
-
-	logPath, err := findLogFile(match.WorkingDir, match.LastCompletion)
-	if err != nil {
+	// Fallback: log_glob from the polaris.toml manifest. Picks the
+	// newest match by mtime so a long-running project can still tail
+	// the freshest log even before its first completed run trips the
+	// completion marker (the user's "no log file" surface used to dead-
+	// end here -- now it serves the obvious thing).
+	if logPath == "" && match.LogGlob != "" {
+		if p, ok := newestLogByGlob(match.WorkingDir, match.LogGlob); ok {
+			logPath = p
+		}
+	}
+	if logPath == "" {
 		fmt.Fprintf(os.Stderr,
-			"polaris: could not locate log file '%s' under %s: %v\n",
-			match.LastCompletion, match.WorkingDir, err)
+			"polaris: no log resolvable for %s.\n", match.Name)
+		fmt.Fprintf(os.Stderr,
+			"  last_completion: %q\n", match.LastCompletion)
+		fmt.Fprintf(os.Stderr,
+			"  log_glob:        %q (relative to %s)\n",
+			match.LogGlob, match.WorkingDir)
+		fmt.Fprintln(os.Stderr,
+			"  Edit the project's polaris.toml to match the actual log layout, ")
+		fmt.Fprintln(os.Stderr,
+			"  or run the project until completion_marker is tripped.")
 		return 1
 	}
 
@@ -954,6 +973,42 @@ func cmdLog(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// newestLogByGlob expands a manifest's log_glob against the project's
+// working_dir and returns the path of the newest matching file by
+// mtime. ok=false if the glob expanded to nothing or the working_dir
+// itself is unreadable. The glob is interpreted relative to
+// working_dir (the polaris.toml convention); absolute globs work too
+// since filepath.Glob handles both.
+func newestLogByGlob(workingDir, glob string) (string, bool) {
+	if glob == "" || workingDir == "" {
+		return "", false
+	}
+	pattern := glob
+	if !filepath.IsAbs(pattern) {
+		pattern = filepath.Join(workingDir, pattern)
+	}
+	matches, err := filepath.Glob(pattern)
+	if err != nil || len(matches) == 0 {
+		return "", false
+	}
+	var newestPath string
+	var newestMod time.Time
+	for _, p := range matches {
+		st, err := os.Stat(p)
+		if err != nil || st.IsDir() {
+			continue
+		}
+		if newestPath == "" || st.ModTime().After(newestMod) {
+			newestPath = p
+			newestMod = st.ModTime()
+		}
+	}
+	if newestPath == "" {
+		return "", false
+	}
+	return newestPath, true
 }
 
 func findLogFile(workingDir, basename string) (string, error) {

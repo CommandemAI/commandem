@@ -24,6 +24,11 @@ type Project struct {
 	ProgressDone   *int          `json:"progress_done"`
 	ProgressTotal  *int          `json:"progress_total"`
 	LastCompletion string        `json:"last_completion"`
+	// LogGlob mirrors the manifest's log_glob (relative to working_dir).
+	// `polaris log` falls back to this when LastCompletion is empty so
+	// long-running projects can still tail their freshest log even
+	// before the first completed run trips completion_marker.
+	LogGlob string `json:"log_glob,omitempty"`
 
 	// --- augmentation source data (nil when unavailable) ---
 	Git    *GitStatus    `json:"git,omitempty"`
