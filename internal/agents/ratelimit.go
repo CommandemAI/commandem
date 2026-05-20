@@ -145,17 +145,13 @@ func latestWindowFrom(path string) (RateWindow, bool) {
 
 // RunnerShouldPause reports whether an unattended runner should hold
 // off starting a NEW task because the user's Claude quota is in
-// overage, and until when. It is built on the EXISTING telemetry the
-// chat path already records (LatestWindow) - a live chat or any prior
-// observation populates it, so this backstop is real today. (Agent
-// runs do not yet contribute their OWN rate-limit telemetry: that
-// needs runClaude to parse stream-json, a high-blast-radius rewrite
-// of the working ask/approve path that also depends on an unconfirmed
-// premise - whether headless `claude -p` emits rate_limit_event.
-// Deliberately deferred pending a user runtime confirmation rather
-// than built blind; the runner is safe without it via this gate plus
-// the independent --budget-runs count cap and per-run
-// --max-budget-usd.)
+// overage, and until when. It is built on telemetry the chat path
+// AND now headless agent runs both record (LatestWindow). The
+// previously-deferred agent-side contribution shipped after
+// TestProbeRateLimitEvent confirmed claude -p emits the event with
+// --output-format stream-json --verbose: runClaude switched to
+// stream-json and hooks each rate_limit_event into
+// recordRateLimitEvent the same way Chat does.
 //
 // Conservative by construction: pause ONLY on a fresh (non-stale)
 // overage observation whose reset is still in the future. Missing
