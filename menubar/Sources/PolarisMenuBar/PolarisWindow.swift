@@ -456,9 +456,11 @@ struct ProjectDetailView: View {
     @State private var chatMode = ""
     @State private var chatModel = ""
     @State private var chatEffort = ""
-    // .auto: open the project's most recent session by default. This
-    // @State resets per project (ProjectDetailView is recreated via
-    // .id on project change), so the default re-applies per project.
+    // Default is .auto (most recent session); a user-picked value
+    // is persisted PER PROJECT via ChatPickPrefs so it survives the
+    // window closing, the project being re-selected (ProjectDetailView
+    // recreated via .id), or app relaunch. .onAppear seeds from prefs;
+    // .onChange writes back.
     @State private var chatPick: SessionPick = .auto
     // False until .onAppear seeds mode/model/effort/pick. The chat
     // start task waits for this so its reattach key isn't computed
@@ -565,11 +567,13 @@ struct ProjectDetailView: View {
                 chatMode = ChatModePrefs.mode(for: project.name)
                 chatModel = ChatModelPrefs.model(for: project.name)
                 chatEffort = ChatEffortPrefs.effort(for: project.name)
-                // pick stays .auto -> "@latest": the proxy resolves
-                // the most-recent session server-side, which IS "the
-                // last conversation" (incl. across app restarts), and
-                // keeps chatKey stable so a project round-trip
-                // reattaches the live chat instead of restarting it.
+                // chatPick: restore the user's last explicit choice
+                // (resume <id> / fresh / auto). Default .auto means
+                // "@latest", which the proxy resolves server-side
+                // (file mtime), so a project round-trip with no
+                // explicit pick still reattaches the live chat
+                // instead of restarting it.
+                chatPick = ChatPickPrefs.pick(for: project.name)
             }
             // Gate the chat-start task until these are seeded, so the
             // reattach key is computed from real values (not transient
@@ -579,6 +583,7 @@ struct ProjectDetailView: View {
             seeded = true
         }
         .onChange(of: tab) { lastTabRaw = $0.rawValue }
+        .onChange(of: chatPick) { ChatPickPrefs.setPick($0, for: project.name) }
         // NOTE: deliberately NO chat.stop() here. The chat is owned by
         // ChatRegistry and must keep running when this view is torn
         // down on a project switch - that teardown losing in-flight
@@ -670,6 +675,43 @@ enum ChatDraftPrefs {
         let k = key(project)
         if s.isEmpty { UserDefaults.standard.removeObject(forKey: k) }
         else { UserDefaults.standard.set(s, forKey: k) }
+    }
+}
+
+// ChatPickPrefs persists which session a project's Chat tab is
+// driving (auto / fresh / resume <id>) PER PROJECT. Without this,
+// closing the window or navigating to another project + back reset
+// chatPick to .auto, so a deliberately-picked older session would
+// silently switch to "@latest" on next open. Serialized as a flat
+// string so it lives in UserDefaults next to the other per-project
+// chat prefs.
+//
+//   ""              -> .auto
+//   "fresh"         -> .fresh
+//   "resume:<id>"   -> .resume(<id>)
+enum ChatPickPrefs {
+    private static func key(_ p: String) -> String { "polaris.chatPick.\(p)" }
+
+    static func pick(for project: String) -> SessionPick {
+        guard let raw = UserDefaults.standard.string(forKey: key(project)),
+              !raw.isEmpty else { return .auto }
+        if raw == "fresh" { return .fresh }
+        if raw.hasPrefix("resume:") {
+            return .resume(String(raw.dropFirst("resume:".count)))
+        }
+        return .auto
+    }
+
+    static func setPick(_ p: SessionPick, for project: String) {
+        let k = key(project)
+        switch p {
+        case .auto:
+            UserDefaults.standard.removeObject(forKey: k)
+        case .fresh:
+            UserDefaults.standard.set("fresh", forKey: k)
+        case .resume(let id):
+            UserDefaults.standard.set("resume:" + id, forKey: k)
+        }
     }
 }
 
