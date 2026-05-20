@@ -486,6 +486,22 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 // a live chat draws the user's Claude quota exactly like any agent, so
 // it must not run concurrently with `ask`/`approve` or another chat.
 func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error {
+	// Optional phase timing for chat-resume perf diagnosis. Enabled
+	// with POLARIS_CHAT_TIMING=1; writes one line per phase boundary
+	// to stderr with cumulative ms since Chat() entry. Cheap when
+	// disabled (a single env lookup at start).
+	timing := os.Getenv("POLARIS_CHAT_TIMING") == "1"
+	chatStart := time.Now()
+	tlog := func(phase string) {
+		if !timing {
+			return
+		}
+		fmt.Fprintf(os.Stderr,
+			"polaris-chat-timing: %6dms  %s\n",
+			time.Since(chatStart).Milliseconds(), phase)
+	}
+	tlog("entered Chat")
+
 	claudeBin := claudebin.Path()
 	if claudeBin == "" {
 		return errors.New(claudebin.NotFoundMsg)
@@ -504,6 +520,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			opts.ResumeID = ""
 		}
 	}
+	tlog("resolved @latest")
 	enc := json.NewEncoder(out)
 	// emit is now called from >1 goroutine (the stdout pump AND the
 	// stdin classifier, which emits `queued`). Serialize so two
@@ -519,6 +536,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		return lerr
 	}
 	defer release()
+	tlog("acquired single-flight lock")
 
 	// Interactive per-tool approval: honored only in "default" mode
 	// (the other modes carry explicit non-interactive intent). If
@@ -559,29 +577,35 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("chat: start claude: %w", err)
 	}
+	tlog("claude spawned")
 
 	emit(ChatEvent{
 		Event: "hello", Ts: time.Now().UTC().Format(time.RFC3339),
 		Schema: ChatSchemaVersion, Mode: opts.Mode,
 		Project: opts.Project, Resumed: opts.ResumeID,
 	})
+	tlog("emitted hello")
 
 	// On resume, replay the prior transcript so the window shows the
 	// conversation it's continuing. claude --resume restores context
 	// internally but emits nothing for past turns; we read them from
 	// the session's own JSONL (the same parser `polaris sessions`
 	// uses) and emit them as historical messages before live events.
+	histCount := 0
 	if opts.ResumeID != "" {
 		for _, e := range replayHistory(opts.WorkingDir, opts.ResumeID) {
 			emit(e)
+			histCount++
 		}
 	}
+	tlog(fmt.Sprintf("replayed %d historical events", histCount))
 	// Boundary between the (possibly bulk) replayed transcript and
 	// live events: lets the renderer apply history as ONE batch and
 	// scroll to the bottom exactly once, instead of chasing every
 	// streamed historical message. Always emitted (even with no
 	// replay) so the client has a deterministic "initial load done".
 	emit(ChatEvent{Event: "ready", Ts: time.Now().UTC().Format(time.RFC3339)})
+	tlog("emitted ready")
 
 	// Tracks whether the user ever sent a turn. A fresh (non-resumed)
 	// session that received none is an abandoned spawn — claude still
