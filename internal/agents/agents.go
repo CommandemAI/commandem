@@ -17,10 +17,13 @@
 package agents
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -328,6 +331,91 @@ func claudeEnv() []string {
 	return claudebin.EnsurePATH(out)
 }
 
+// withStreamJSON splices --output-format stream-json --verbose into
+// argv ahead of the trailing positional task. claudeArgs is documented
+// to put the prompt last; this helper preserves that invariant so
+// claude receives the prompt where it expects it. Switching to
+// stream-json is what lets runClaude contribute rate_limit_event
+// telemetry the same way the chat path does -- TestProbeRateLimitEvent
+// confirmed claude -p emits the event with this argv shape.
+func withStreamJSON(args []string) []string {
+	if len(args) == 0 {
+		return args
+	}
+	task := args[len(args)-1]
+	out := make([]string, 0, len(args)+3)
+	out = append(out, args[:len(args)-1]...)
+	out = append(out,
+		"--output-format", "stream-json",
+		"--verbose", // stream-json emits full events only with --verbose
+	)
+	return append(out, task)
+}
+
+// parseAgentRun reads one headless run's stream-json output, contributes
+// per-line side-effects (rate-limit telemetry via the injected recorder;
+// captures the session id from the system-init event), and extracts the
+// final result text from claude's "result" event. Pure (no I/O beyond
+// the reader + the injected recorder), so it's unit-testable without
+// spawning claude -- TestParseAgentRun pins the contract against a
+// canned transcript captured by the probe.
+//
+// The recorder argument lets tests verify telemetry calls without
+// touching the filesystem; runClaude passes recordRateLimitEvent.
+//
+// resultText is the assistant's final answer (mirrors the prior plain-
+// text runClaude return). errMsg is non-empty iff claude reported an
+// error event (which the caller surfaces as a runClaude error).
+func parseAgentRun(r io.Reader, projectName string,
+	record func(project, session string, ev ChatEvent),
+) (resultText, sessionID, errMsg string) {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	now := time.Now()
+	for sc.Scan() {
+		line := sc.Bytes()
+
+		// Shared dispatch: mapClaudeEvent is the canonical parser the
+		// chat path already uses. Hooking it here means agent runs
+		// contribute rate-limit observations the same way chat does,
+		// so the runner quota gate (RunnerShouldPause) sees agent-side
+		// telemetry too -- that was the unblocked premise the probe
+		// confirmed.
+		for _, ev := range mapClaudeEvent(line, now) {
+			switch ev.Event {
+			case "session":
+				if ev.Session != "" {
+					sessionID = ev.Session
+				}
+			case "ratelimit":
+				if record != nil {
+					record(projectName, sessionID, ev)
+				}
+			case "error":
+				errMsg = ev.Message
+			}
+		}
+
+		// Result text: mapClaudeEvent intentionally drops it (the
+		// chat path streams deltas instead), so extract here. Only
+		// the `result` event carries the assembled final answer.
+		var head struct {
+			Type string `json:"type"`
+		}
+		if err := json.Unmarshal(line, &head); err != nil || head.Type != "result" {
+			continue
+		}
+		var rr struct {
+			Result  string `json:"result"`
+			IsError bool   `json:"is_error"`
+		}
+		if json.Unmarshal(line, &rr) == nil && !rr.IsError {
+			resultText = rr.Result
+		}
+	}
+	return resultText, sessionID, errMsg
+}
+
 func runClaude(ctx context.Context, workingDir, task, mode, model, effort string) (string, error) {
 	claudeBin := claudebin.Path()
 	if claudeBin == "" {
@@ -342,18 +430,37 @@ func runClaude(ctx context.Context, workingDir, task, mode, model, effort string
 		return "", lerr
 	}
 	defer release()
-	args := claudeArgs(task, mode, model, effort)
+
+	args := withStreamJSON(claudeArgs(task, mode, model, effort))
 	cmd := exec.CommandContext(ctx, claudeBin, args...)
 	cmd.Dir = workingDir
 	cmd.Env = claudeEnv()
-	out, err := cmd.Output()
+	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			return "", fmt.Errorf("claude (%s) failed: %s",
-				mode, strings.TrimSpace(string(exitErr.Stderr)))
-		}
-		return "", fmt.Errorf("claude (%s) failed: %w", mode, err)
+		return "", fmt.Errorf("claude (%s) stdout pipe: %w", mode, err)
 	}
-	return strings.TrimSpace(string(out)), nil
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		return "", fmt.Errorf("claude (%s) start: %w", mode, err)
+	}
+
+	resultText, _, errMsg := parseAgentRun(stdout, filepath.Base(workingDir), recordRateLimitEvent)
+
+	waitErr := cmd.Wait()
+	if waitErr != nil {
+		// Surface whatever claude wrote on stderr. mapClaudeEvent's
+		// `error` event message is more specific when claude itself
+		// reports the failure; fall back to stderr for OS-level or
+		// claude-startup failures.
+		if errMsg != "" {
+			return "", fmt.Errorf("claude (%s) failed: %s", mode, errMsg)
+		}
+		return "", fmt.Errorf("claude (%s) failed: %s",
+			mode, strings.TrimSpace(stderr.String()))
+	}
+	if errMsg != "" {
+		return "", fmt.Errorf("claude (%s) failed: %s", mode, errMsg)
+	}
+	return strings.TrimSpace(resultText), nil
 }
