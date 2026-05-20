@@ -242,6 +242,10 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdAgents),
+		leafWithFlags("doctor", "Audit the registry for stale working_dirs; --apply writes the fixes.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("apply", false, "Write the proposed working_dir fixes to the registry.")
+			}, cmdDoctor),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}
 }

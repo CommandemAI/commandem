@@ -1,0 +1,357 @@
+package main
+
+// `polaris doctor` audits the central registry for stale state -- the
+// usual culprit is a project the user renamed or moved on disk
+// (`HearthSim` -> `scarcrux-hearthsim`, iCloud -> ~/Code, etc.) while
+// the registry still points at the old path. It detects two
+// failure modes and proposes a fix per registry entry:
+//
+//   - working_dir missing: search a small set of likely parents for a
+//     replacement directory whose name matches or carries one of the
+//     conventional polaris/user prefixes (scarcrux-, <redacted>-) and
+//     contains a polaris.toml. Auto-fixable iff there is exactly one
+//     unambiguous candidate.
+//
+//   - in-repo polaris.toml's working_dir differs from the registry's:
+//     drift that surfaces when the user edits the in-repo manifest
+//     but does not re-run `polaris add`. Auto-fixable from the
+//     in-repo value (the SPEC source of truth).
+//
+// Default is read-only ("dry-run is the default" -- same posture as
+// `polaris brief` and `polaris sync`). `--apply` writes the
+// registry. Nothing in the user's repos is ever modified -- the only
+// writes are to ~/Library/Application Support/polaris/projects/*.toml.
+
+import (
+	"bytes"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/store"
+)
+
+// likelyParents are the directories `polaris doctor` searches for a
+// missing project. Ordered by likelihood for the conventional polaris
+// user; expanding this list is harmless beyond a small CPU cost.
+func likelyParents() []string {
+	home, _ := os.UserHomeDir()
+	return []string{
+		filepath.Join(home, "Code"),
+		filepath.Join(home, "Documents", "Shared"),
+		filepath.Join(home, "Library", "Mobile Documents",
+			"com~apple~CloudDocs", "Code"),
+	}
+}
+
+// renamePrefixes are the per-user conventional prefixes a moved
+// project may have picked up. polaris uses scarcrux- and <redacted>-
+// in practice; an empty prefix matches the bare basename.
+var renamePrefixes = []string{"", "scarcrux-", "<redacted>-"}
+
+type doctorIssue struct {
+	Name       string
+	ConfigPath string // the on-disk registry toml; the file we'd write to
+	Current    string // registry's working_dir
+	Suggested  string // proposed new working_dir; "" if no candidate found
+	Kind       string // "missing", "drift", "no-manifest"
+	InRepoWD   string // in-repo polaris.toml's working_dir (for drift)
+}
+
+func cmdDoctor(args []string) int {
+	flagSet := flag.NewFlagSet("doctor", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(),
+			"Usage: polaris doctor [--apply]")
+		fmt.Fprintln(flagSet.Output(),
+			"  Audits the registry for stale paths (renamed / moved projects)")
+		fmt.Fprintln(flagSet.Output(),
+			"  and proposes fixes. Default: dry-run. --apply writes the")
+		fmt.Fprintln(flagSet.Output(),
+			"  registry; nothing in your repos is ever modified.")
+		flagSet.PrintDefaults()
+	}
+	apply := flagSet.Bool("apply", false,
+		"Write the proposed working_dir fixes to the registry.")
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+
+	projects, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: load registry: %v\n", err)
+		return 1
+	}
+
+	var (
+		okCount     int
+		issues      []doctorIssue
+		unfixable   []doctorIssue
+		applied     int
+		applyFailed int
+	)
+
+	for _, p := range projects {
+		issue := classify(p)
+		if issue == nil {
+			okCount++
+			continue
+		}
+		if issue.Suggested == "" {
+			unfixable = append(unfixable, *issue)
+		} else {
+			issues = append(issues, *issue)
+		}
+	}
+
+	// Print summary first so the user sees the lay of the land before
+	// the per-project rows scroll past.
+	total := len(projects)
+	fmt.Printf("polaris doctor: %d project(s) checked  --  %d ok, %d fixable, %d unfixable\n\n",
+		total, okCount, len(issues), len(unfixable))
+
+	for _, i := range issues {
+		fmt.Printf("✗  %-26s  [%s]\n", i.Name, i.Kind)
+		fmt.Printf("   current:    %s\n", i.Current)
+		fmt.Printf("   suggested:  %s\n", i.Suggested)
+		if i.Kind == "drift" {
+			fmt.Printf("   reason:     in-repo polaris.toml carries the new working_dir\n")
+		}
+		if !*apply {
+			continue
+		}
+		if err := patchWorkingDir(i.ConfigPath, i.Suggested); err != nil {
+			fmt.Fprintf(os.Stderr, "   apply FAILED: %v\n", err)
+			applyFailed++
+			continue
+		}
+		fmt.Println("   applied.")
+		applied++
+	}
+
+	if len(unfixable) > 0 {
+		fmt.Println()
+		fmt.Println("Could not auto-fix (no unambiguous candidate found):")
+		for _, i := range unfixable {
+			fmt.Printf("?  %-26s  current: %s\n", i.Name, i.Current)
+			if i.Kind == "no-manifest" {
+				fmt.Printf("   (path exists but has no polaris.toml; `polaris init` to scaffold one)\n")
+			}
+		}
+	}
+
+	if !*apply && len(issues) > 0 {
+		fmt.Println()
+		fmt.Println("Re-run with --apply to write the suggested fixes.")
+	}
+	if applyFailed > 0 {
+		return 1
+	}
+	if !*apply && len(issues) > 0 {
+		return 1
+	}
+	if applied > 0 {
+		fmt.Printf("\napplied %d fix(es). Re-run `polaris doctor` to confirm.\n", applied)
+	}
+	return 0
+}
+
+// classify inspects one project and returns a doctorIssue if it has
+// a fixable or unfixable problem, or nil if it's healthy.
+func classify(p registry.ProjectConfig) *doctorIssue {
+	wd := p.WorkingDir
+	issue := func(kind, suggested string) *doctorIssue {
+		return &doctorIssue{Name: p.Name, ConfigPath: p.ConfigPath,
+			Current: wd, Kind: kind, Suggested: suggested}
+	}
+	if wd == "" {
+		return issue("missing", "")
+	}
+
+	st, err := os.Stat(wd)
+	if errors.Is(err, os.ErrNotExist) || (err == nil && !st.IsDir()) {
+		// The conventional case: working_dir is gone. Hunt for a
+		// renamed/moved candidate.
+		return issue("missing", findCandidate(p.Name))
+	}
+	if err != nil {
+		return issue("missing", "")
+	}
+
+	// Path exists. Check for drift between the in-repo polaris.toml
+	// and the registry: if the in-repo manifest carries a different
+	// working_dir, the SPEC source of truth has moved.
+	if inRepo := readInRepoWorkingDir(wd); inRepo != "" && inRepo != wd {
+		// Only trust the in-repo value if it points somewhere that
+		// also exists (otherwise we'd swap one stale path for another).
+		if st, err := os.Stat(inRepo); err == nil && st.IsDir() {
+			d := issue("drift", inRepo)
+			d.InRepoWD = inRepo
+			return d
+		}
+	}
+
+	return nil
+}
+
+// findCandidate searches likelyParents() for a directory whose name
+// matches the project (with the conventional renamePrefixes) AND
+// contains a polaris.toml at its root. Returns the unambiguous
+// match or "" if 0 or >1 candidates fit -- ambiguity is escalated to
+// the user rather than guessed.
+func findCandidate(name string) string {
+	tokens := candidateNames(name, slugFromName(name))
+	var hits []string
+	for _, parent := range likelyParents() {
+		entries, err := os.ReadDir(parent)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() {
+				continue
+			}
+			lower := strings.ToLower(e.Name())
+			for _, want := range tokens {
+				if lower == strings.ToLower(want) {
+					full := filepath.Join(parent, e.Name())
+					if hasPolarisManifest(full) {
+						hits = append(hits, full)
+					}
+					break
+				}
+			}
+		}
+	}
+	// Dedupe (different parents could land the same path via symlink).
+	hits = dedupe(hits)
+	if len(hits) == 1 {
+		return hits[0]
+	}
+	return ""
+}
+
+// candidateNames is the set of directory basenames that might host
+// project `name` (registry slug `slug`). The bare name + slug are
+// always candidates; the prefixed variants cover the renames the
+// user has made in practice (scarcrux-, <redacted>-).
+func candidateNames(name, slug string) []string {
+	base := []string{name, slug}
+	out := make([]string, 0, len(base)*len(renamePrefixes))
+	seen := map[string]bool{}
+	for _, b := range base {
+		for _, p := range renamePrefixes {
+			n := p + b
+			if !seen[strings.ToLower(n)] {
+				seen[strings.ToLower(n)] = true
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
+func hasPolarisManifest(dir string) bool {
+	st, err := os.Stat(filepath.Join(dir, registry.ManifestName))
+	return err == nil && !st.IsDir()
+}
+
+// readInRepoWorkingDir returns the in-repo polaris.toml's working_dir
+// value, or "" if the manifest is missing or unreadable. Used by the
+// drift detector; never errors out (a missing manifest is a normal
+// state, not a problem).
+func readInRepoWorkingDir(dir string) string {
+	data, err := os.ReadFile(filepath.Join(dir, registry.ManifestName))
+	if err != nil {
+		return ""
+	}
+	var m struct {
+		WorkingDir string `toml:"working_dir"`
+	}
+	if err := toml.Unmarshal(data, &m); err != nil {
+		return ""
+	}
+	return m.WorkingDir
+}
+
+// patchWorkingDir rewrites just the `working_dir = "..."` line of a
+// registry toml in place. Atomic via store.WriteAtomic; the rest of
+// the file (including comments, ordering, schema fields polaris
+// doesn't model) is preserved byte-for-byte.
+func patchWorkingDir(path, newWD string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", path, err)
+	}
+	out, changed := replaceWorkingDir(data, newWD)
+	if !changed {
+		return fmt.Errorf("working_dir line not found in %s", path)
+	}
+	return store.WriteAtomic(path, out, 0o644)
+}
+
+// replaceWorkingDir swaps the first `working_dir = "..."` line in
+// data with `working_dir = "<newWD>"`. Pure for unit tests.
+func replaceWorkingDir(data []byte, newWD string) ([]byte, bool) {
+	prefix := []byte("working_dir = \"")
+	idx := bytes.Index(data, prefix)
+	if idx < 0 {
+		return data, false
+	}
+	// Find the closing quote on that line.
+	rest := data[idx+len(prefix):]
+	end := bytes.IndexByte(rest, '"')
+	if end < 0 {
+		return data, false
+	}
+	out := make([]byte, 0, len(data)+len(newWD))
+	out = append(out, data[:idx+len(prefix)]...)
+	out = append(out, []byte(newWD)...)
+	out = append(out, rest[end:]...)
+	return out, true
+}
+
+// slugFromName mirrors the same slugging registry.Register uses so
+// `polaris doctor` writes back to the right file. Keep these two in
+// sync if the slugging rule changes.
+func slugFromName(name string) string {
+	s := strings.ToLower(strings.TrimSpace(name))
+	var out []rune
+	prevHyphen := false
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			out = append(out, r)
+			prevHyphen = false
+		} else if !prevHyphen && len(out) > 0 {
+			out = append(out, '-')
+			prevHyphen = true
+		}
+	}
+	for len(out) > 0 && out[len(out)-1] == '-' {
+		out = out[:len(out)-1]
+	}
+	return string(out)
+}
+
+func dedupe(s []string) []string {
+	seen := map[string]bool{}
+	out := s[:0]
+	for _, v := range s {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
