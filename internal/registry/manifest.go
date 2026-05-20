@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -8,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/Scarcrux/polaris/internal/store"
 )
 
 // ManifestName is the in-repo project manifest filename. A project
@@ -144,20 +147,12 @@ func Register(c ProjectConfig) (string, error) {
 		QueueFile:            c.QueueFile,
 		RunCommand:           c.RunCommand,
 	}
-	tmp := out + ".tmp"
-	f, err := os.Create(tmp)
-	if err != nil {
-		return "", fmt.Errorf("write registry entry: %w", err)
-	}
-	if err := toml.NewEncoder(f).Encode(tp); err != nil {
-		f.Close()
+	var buf bytes.Buffer
+	if err := toml.NewEncoder(&buf).Encode(tp); err != nil {
 		return "", fmt.Errorf("encode registry entry: %w", err)
 	}
-	if err := f.Close(); err != nil {
+	if err := store.WriteAtomic(out, buf.Bytes(), 0o644); err != nil {
 		return "", err
-	}
-	if err := os.Rename(tmp, out); err != nil {
-		return "", fmt.Errorf("install registry entry: %w", err)
 	}
 	return out, nil
 }

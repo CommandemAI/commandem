@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/Scarcrux/polaris/internal/store"
 )
 
 // Rate-limit telemetry persistence. claude's rate_limit_event is the
@@ -57,15 +59,7 @@ func recordRateLimit(path, project, session string, ev ChatEvent) {
 	if err != nil {
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return
-	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return
-	}
-	defer f.Close()
-	_, _ = f.Write(append(line, '\n'))
+	_ = store.AppendLine(path, line, 0o644)
 }
 
 // recordRateLimitEvent persists a `ratelimit` ChatEvent to the

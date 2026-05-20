@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
 )
 
@@ -307,14 +308,7 @@ func writeHolders(path string, hs []holder) error {
 	if err != nil {
 		return fmt.Errorf("marshal lock: %w", err)
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write lock: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		return fmt.Errorf("install lock: %w", err)
-	}
-	return nil
+	return store.WriteAtomic(path, data, 0o644)
 }
 
 // pidAlive reports whether a process with pid is currently running.

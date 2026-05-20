@@ -13,6 +13,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
+	"github.com/Scarcrux/polaris/internal/store"
 )
 
 // usageRow is one project's Claude usage; embedding flattens
@@ -152,9 +153,6 @@ func saveQuotaSamples(m map[string]quotaSample) {
 	if len(all) > maxQuotaSamples {
 		all = all[:maxQuotaSamples]
 	}
-	if err := os.MkdirAll(stateDir(), 0o755); err != nil {
-		return
-	}
 	var buf []byte
 	for _, s := range all {
 		line, err := json.Marshal(s)
@@ -164,11 +162,7 @@ func saveQuotaSamples(m map[string]quotaSample) {
 		buf = append(buf, line...)
 		buf = append(buf, '\n')
 	}
-	tmp := quotaSamplesPath() + ".tmp"
-	if os.WriteFile(tmp, buf, 0o644) != nil {
-		return
-	}
-	_ = os.Rename(tmp, quotaSamplesPath())
+	_ = store.WriteAtomic(quotaSamplesPath(), buf, 0o644)
 }
 
 func splitJSONL(b []byte) [][]byte {

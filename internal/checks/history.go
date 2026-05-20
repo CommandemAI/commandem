@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
 )
 
@@ -64,18 +65,7 @@ func (h *History) Append(e HistoryEntry) error {
 	if err != nil {
 		return fmt.Errorf("marshal history entry: %w", err)
 	}
-	f, err := os.OpenFile(h.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return fmt.Errorf("open history: %w", err)
-	}
-	defer f.Close()
-	if _, err := f.Write(data); err != nil {
-		return err
-	}
-	if _, err := f.Write([]byte("\n")); err != nil {
-		return err
-	}
-	return nil
+	return store.AppendLine(h.path, data, 0o644)
 }
 
 // Tail returns the last n entries from history.jsonl, oldest-first.

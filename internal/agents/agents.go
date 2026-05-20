@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/polaris/internal/claudebin"
+	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
 )
 
@@ -187,21 +188,11 @@ func (s *Store) save() error {
 	if s.path == "" {
 		return errors.New("no agents store path")
 	}
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
-		return fmt.Errorf("create state dir: %w", err)
-	}
 	data, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal agents store: %w", err)
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write agents store: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
-		return fmt.Errorf("install agents store: %w", err)
-	}
-	return nil
+	return store.WriteAtomic(s.path, data, 0o644)
 }
 
 // MaxBudgetUSD is the hard backstop passed to every `claude` run via
