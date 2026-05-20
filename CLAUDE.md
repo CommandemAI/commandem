@@ -179,7 +179,7 @@ Pattern resolution is shared between `ack`, `snooze`, and `open` via `resolvePro
 
 Migration trigger: when state grows beyond ack+snooze (history, configuration, multiple registries, claude session tracking), extract into `internal/store/` with a small Store interface. **(Trigger fired and was honored: `internal/store/` shipped as two narrow primitives -- WriteAtomic + AppendLine -- not a Store interface. See "Migration trigger status" for the rationale on rejecting the interface.)**
 
-**Stdlib `flag` quirk worth knowing:** flags must precede positional arguments — `polaris snooze --for 1h foo` works; `polaris snooze foo --for 1h` does not. This is a stdlib limitation cobra solves; the natural moment to migrate is when subcommand count grows past ~5-6. **(cobra dispatch SHIPPED `abe1392` as a thin wrapper. The quirk REMAINS at the verb level until a per-verb native-flag migration lands.)**
+**Stdlib `flag` quirk worth knowing (historical):** flags used to need to precede positional arguments — `polaris snooze --for 1h foo` worked; `polaris snooze foo --for 1h` did not. This stdlib limitation was fixed by the cobra migration in two stages: dispatch in `abe1392`, then per-verb native flags via `leafWithFlags`. Both orderings work now for every migrated verb. The note is kept as the record of why the doctrine carried this caveat for so long.
 
 ## How `polaris stream` works
 
@@ -386,15 +386,18 @@ protocol, so no SDK).
 Triggers this doc set, and where they actually stand (kept honest so
 they're not silently overshot):
 
-- **cobra @ ~6 subcommands** - **SHIPPED (`abe1392`).** Migrated as a
-  thin wrapper: cobra owns dispatch + auto-generated `-h` per verb +
-  the alphabetized command index, while each verb's existing
-  stdlib-flag parsing inside `cmdXxx` still runs unchanged
-  (DisableFlagParsing forwards raw argv). The flag-before-positional
-  stdlib quirk REMAINS at the verb level until a per-verb native-flag
-  migration lands -- that's a per-verb diff, not a doctrine change.
-  Exit codes flow through via the `*exitErr` sentinel in cobracmd.go;
-  `polaris bogus` still exits 2.
+- **cobra @ ~6 subcommands** - **SHIPPED (`abe1392` + native-flag
+  follow-up).** The thin wrapper landed first (cobra owns dispatch +
+  auto-generated `-h` per verb + the alphabetized index, while each
+  verb's stdlib-flag parsing inside `cmdXxx` ran unchanged via
+  DisableFlagParsing). The per-verb native-flag migration then
+  followed: `leafWithFlags` registers each verb's flags on the
+  cobra/pflag FlagSet, reconstructs `--name=value` argv from the
+  user's set flags, and hands that to cmdXxx's existing stdlib
+  FlagSet -- two parses, but cmdXxx stays unchanged AND the
+  flag-before-positional stdlib quirk is FIXED for every migrated
+  verb (`polaris snooze foo --for 1h` now works). Exit codes flow
+  through via the `*exitErr` sentinel; `polaris bogus` still exits 2.
 - **`internal/store/`** - **SHIPPED (`c2df16a` + `bf280bc`).**
   `WriteAtomic` + `AppendLine` are the entire surface; nine call
   sites migrated (state.json, agents.json, lock.json,
