@@ -794,6 +794,26 @@ struct ChatPaneView: View {
     // Which tool rows are expanded (by message id) - collapsed by
     // default so big tool output never floods the transcript.
     @State private var expandedTools: Set<UUID> = []
+    // showAllHistory clamps the rendered historical buffer to the
+    // last historyVisibleCap by default; user can click the banner
+    // to expand. Resets per project visit -- "show all" is a
+    // deliberate per-conversation action, not a global preference.
+    @State private var showAllHistory = false
+    private let historyVisibleCap = 30
+    // displayedMessages is the slice we actually paint. Live messages
+    // ALWAYS render in full; only the historical PREFIX is clamped.
+    // SwiftUI lays out everything in the ForEach (the LazyVStack's
+    // scrollTo-to-last forces top-to-bottom), so cutting the count
+    // is what wins the perf -- not lazy realization.
+    private var hiddenHistoryCount: Int {
+        if showAllHistory { return 0 }
+        let histCount = chat.messages.prefix(while: { $0.historical }).count
+        return max(0, histCount - historyVisibleCap)
+    }
+    private var displayedMessages: [PolarisChat.ChatMessage] {
+        if hiddenHistoryCount == 0 { return chat.messages }
+        return Array(chat.messages.dropFirst(hiddenHistoryCount))
+    }
 
     private let modes = ChatModePrefs.all
     private let models = ChatModelPrefs.all
@@ -932,7 +952,26 @@ struct ChatPaneView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(chat.messages.enumerated()), id: \.element.id) { idx, m in
+                        // Earlier-history expander: rendering 150
+                        // historical messages on initial load was the
+                        // user's "still laggy for certain projects"
+                        // complaint. Clamp to last N visible by
+                        // default; the rest are one click away. claude
+                        // still has full server-side context.
+                        if hiddenHistoryCount > 0 {
+                            Button {
+                                showAllHistory = true
+                            } label: {
+                                Label("Show \(hiddenHistoryCount) earlier message\(hiddenHistoryCount == 1 ? "" : "s")",
+                                      systemImage: "arrow.up")
+                                    .font(.caption)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 6)
+                            }
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.secondary)
+                        }
+                        ForEach(Array(displayedMessages.enumerated()), id: \.element.id) { idx, m in
                             if m.role == "tool" {
                                 toolRow(m).id(m.id)
                             } else {
@@ -942,8 +981,8 @@ struct ChatPaneView: View {
                                        queued: m.queued).id(m.id)
                             }
                             if m.historical,
-                               idx + 1 < chat.messages.count,
-                               !chat.messages[idx + 1].historical {
+                               idx + 1 < displayedMessages.count,
+                               !displayedMessages[idx + 1].historical {
                                 Label("resumed session - earlier messages above",
                                       systemImage: "arrow.uturn.backward")
                                     .font(.caption2)
