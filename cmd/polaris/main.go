@@ -65,6 +65,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/sources/git"
 	polarisSrc "github.com/Scarcrux/polaris/internal/sources/polaris"
 	"github.com/Scarcrux/polaris/internal/sources/vscode"
+	"github.com/Scarcrux/polaris/internal/stream"
 	"github.com/Scarcrux/polaris/internal/support"
 	notionsink "github.com/Scarcrux/polaris/internal/sync/notion"
 	"github.com/Scarcrux/polaris/internal/tui"
@@ -660,19 +661,11 @@ func printAmbiguous(pattern, kind string, matches []*project.Project) {
 
 // ----- stream -------------------------------------------------------
 
-// streamSchemaVersion is the format version emitted in the hello event.
-// Bump on any breaking change to the event vocabulary or payload shape.
-const streamSchemaVersion = 1
-
 // cmdStream emits a long-lived NDJSON stream over stdout, suitable for
 // always-on consumers (menubar shells, watch loops, jq pipelines).
-// Format:
-//
-//	{"event":"hello","schema_version":1,"ts":"..."}
-//	{"event":"snapshot","projects":[...],"ts":"..."}
-//	{"event":"attention_enter","project":"...","ts":"..."}
-//	{"event":"attention_leave","project":"...","ts":"..."}
-//	{"event":"error","message":"...","ts":"..."}
+// The wire format (schema version, envelope, typed events) lives in
+// internal/stream so a future per-source `change` delta or any other
+// event lands in one place and a SchemaVersion bump is one-line.
 //
 // Polls fetchSnapshot at --interval (default 3s) and diffs the attention
 // set between ticks. SIGINT/SIGTERM exit cleanly with status 0.
@@ -713,7 +706,7 @@ func cmdStream(args []string) int {
 		return 0
 	}
 
-	if !isLoopback(*listen) {
+	if !stream.IsLoopback(*listen) {
 		fmt.Fprintf(os.Stderr,
 			"polaris: warning: --listen %s is not loopback - this exposes the "+
 				"stream to the network. The intended model is a loopback bind + "+
@@ -744,32 +737,22 @@ func cmdStream(args []string) int {
 // streamConn writes the NDJSON protocol (hello, snapshot, then a
 // snapshot + attention deltas every interval) to w until ctx is done
 // or a write fails. A dropped client ends that connection's loop
-// instead of spinning. Shared by the stdout and --listen paths.
+// instead of spinning. Shared by the stdout and --listen paths. The
+// protocol/encoder lives in internal/stream; this function owns only
+// the polaris-internal polling glue (fetchSnapshot, ack/snooze state,
+// attention diffing).
 func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error {
-	enc := json.NewEncoder(w)
-	var werr error
-	emit := func(event string, payload map[string]any) {
-		if werr != nil {
-			return
-		}
-		if payload == nil {
-			payload = map[string]any{}
-		}
-		payload["event"] = event
-		payload["ts"] = time.Now().UTC().Format(time.RFC3339Nano)
-		werr = enc.Encode(payload)
-	}
-
-	emit("hello", map[string]any{"schema_version": streamSchemaVersion})
+	enc := stream.NewEncoder(w)
+	enc.Hello()
 
 	snap, err := fetchSnapshot(ctx)
 	if err != nil {
-		emit("error", map[string]any{"message": err.Error()})
-		return werr
+		enc.Error(err.Error())
+		return enc.Err()
 	}
-	emit("snapshot", map[string]any{"projects": snap.Projects})
-	if werr != nil {
-		return werr
+	enc.Snapshot(snap.Projects)
+	if err := enc.Err(); err != nil {
+		return err
 	}
 
 	state, _ := loadState()
@@ -791,9 +774,9 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 				if ctx.Err() != nil {
 					return nil
 				}
-				emit("error", map[string]any{"message": ferr.Error()})
-				if werr != nil {
-					return werr
+				enc.Error(ferr.Error())
+				if err := enc.Err(); err != nil {
+					return err
 				}
 				continue
 			}
@@ -801,41 +784,21 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 			if state == nil {
 				state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 			}
-			emit("snapshot", map[string]any{"projects": next.Projects})
+			enc.Snapshot(next.Projects)
 			cur := attentionSet(next.Projects, state, time.Now())
-			for name := range cur {
-				if _, was := last[name]; !was {
-					emit("attention_enter", map[string]any{"project": name})
-				}
+			enters, leaves := stream.Diff(last, cur)
+			for _, name := range enters {
+				enc.AttentionEnter(name)
 			}
-			for name := range last {
-				if _, still := cur[name]; !still {
-					emit("attention_leave", map[string]any{"project": name})
-				}
+			for _, name := range leaves {
+				enc.AttentionLeave(name)
 			}
 			last = cur
-			if werr != nil {
-				return werr
+			if err := enc.Err(); err != nil {
+				return err
 			}
 		}
 	}
-}
-
-// isLoopback reports whether host:port binds only the loopback
-// interface (the local-first default for --listen).
-func isLoopback(addr string) bool {
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		host = addr
-	}
-	switch host {
-	case "127.0.0.1", "::1", "localhost", "":
-		return true
-	}
-	if ip := net.ParseIP(host); ip != nil {
-		return ip.IsLoopback()
-	}
-	return false
 }
 
 // ----- state (ack / snooze) -----------------------------------------
