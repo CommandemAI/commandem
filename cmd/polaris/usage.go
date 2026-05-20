@@ -13,6 +13,7 @@ import (
 	"github.com/example-org/private-repo/internal/agents"
 	"github.com/example-org/private-repo/internal/registry"
 	"github.com/example-org/private-repo/internal/sources/claude"
+	"github.com/example-org/private-repo/internal/store"
 )
 
 // usageRow is one project's Claude usage; embedding flattens
@@ -152,9 +153,6 @@ func saveQuotaSamples(m map[string]quotaSample) {
 	if len(all) > maxQuotaSamples {
 		all = all[:maxQuotaSamples]
 	}
-	if err := os.MkdirAll(stateDir(), 0o755); err != nil {
-		return
-	}
 	var buf []byte
 	for _, s := range all {
 		line, err := json.Marshal(s)
@@ -164,11 +162,7 @@ func saveQuotaSamples(m map[string]quotaSample) {
 		buf = append(buf, line...)
 		buf = append(buf, '\n')
 	}
-	tmp := quotaSamplesPath() + ".tmp"
-	if os.WriteFile(tmp, buf, 0o644) != nil {
-		return
-	}
-	_ = os.Rename(tmp, quotaSamplesPath())
+	_ = store.WriteAtomic(quotaSamplesPath(), buf, 0o644)
 }
 
 func splitJSONL(b []byte) [][]byte {
