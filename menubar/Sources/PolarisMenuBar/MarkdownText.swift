@@ -16,7 +16,7 @@ struct MarkdownText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(blocks().enumerated()), id: \.offset) { _, blk in
+            ForEach(Array(Self.cachedBlocks(text).enumerated()), id: \.offset) { _, blk in
                 switch blk {
                 case .prose(let s):
                     Text(inlineMarkdown(s))
@@ -98,13 +98,40 @@ struct MarkdownText: View {
         }
     }
 
-    // blocks parses the message line-wise into typed blocks. Fenced
-    // ``` toggles a verbatim code block (an unterminated fence still
-    // renders as code so a streaming-in-progress block looks right).
-    // Outside code: ATX headings, blockquotes, horizontal rules, and
-    // bullet/ordered list runs are recognized; everything else
-    // coalesces into prose paragraphs with newlines preserved.
-    private func blocks() -> [Block] {
+    // Process-wide block-parse cache. SwiftUI evaluates `body` per
+    // view, per layout pass; for 150 historical messages in a resumed
+    // chat, the block parser would otherwise re-run 150x per scroll /
+    // re-render. Keyed by the raw text (immutable per ChatMessage),
+    // FIFO-bounded so a long-running app session can't grow it
+    // without limit.
+    private static var blockCache: [String: [Block]] = [:]
+    private static var blockCacheOrder: [String] = []
+    private static let blockCacheLock = NSLock()
+    private static let blockCacheLimit = 1000
+
+    private static func cachedBlocks(_ text: String) -> [Block] {
+        blockCacheLock.lock()
+        defer { blockCacheLock.unlock() }
+        if let cached = blockCache[text] { return cached }
+        let result = parseBlocks(from: text)
+        blockCache[text] = result
+        blockCacheOrder.append(text)
+        if blockCache.count > blockCacheLimit {
+            let drop = blockCacheOrder.removeFirst()
+            blockCache.removeValue(forKey: drop)
+        }
+        return result
+    }
+
+    // parseBlocks parses the message line-wise into typed blocks.
+    // Fenced ``` toggles a verbatim code block (an unterminated fence
+    // still renders as code so a streaming-in-progress block looks
+    // right). Outside code: ATX headings, blockquotes, horizontal
+    // rules, and bullet/ordered list runs are recognized; everything
+    // else coalesces into prose paragraphs with newlines preserved.
+    // Static so the cache wrapper can call it without a view
+    // instance.
+    private static func parseBlocks(from text: String) -> [Block] {
         let lines = text.components(separatedBy: "\n")
         var out: [Block] = []
         var prose: [String] = []
@@ -181,7 +208,7 @@ struct MarkdownText: View {
         return out
     }
 
-    private func heading(_ s: String) -> (Int, String)? {
+    private static func heading(_ s: String) -> (Int, String)? {
         var n = 0
         for c in s {
             if c == "#" { n += 1 } else { break }
@@ -192,7 +219,7 @@ struct MarkdownText: View {
         return (n, rest.trimmingCharacters(in: .whitespaces))
     }
 
-    private func listItem(_ raw: String) -> ListItem? {
+    private static func listItem(_ raw: String) -> ListItem? {
         let leading = raw.prefix { $0 == " " }.count
         let indent = min(leading / 2, 4)
         let s = raw.trimmingCharacters(in: .whitespaces)
