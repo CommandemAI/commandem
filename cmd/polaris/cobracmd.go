@@ -246,6 +246,14 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the proposed working_dir fixes to the registry.")
 			}, cmdDoctor),
+		leafWithFlags("search [flags] <query>",
+			"git grep across every registered project, in parallel.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.String("ext", "", "Restrict to files with this extension (e.g. .go, .swift).")
+				fs.String("max", "50", "Maximum matches per project (0 = unlimited).")
+				fs.Bool("i", false, "Case-insensitive match.")
+			}, cmdSearch),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}
 }

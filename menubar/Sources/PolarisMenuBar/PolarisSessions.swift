@@ -11,13 +11,21 @@ enum PolarisSessions {
     // array of past Claude sessions for the project, newest first).
     struct SessionInfo: Decodable, Identifiable, Hashable {
         let id: String
+        let title: String?  // ai-title from claude, OR first user-msg snippet
         let lastActivity: String
         let messages: Int
         let path: String
 
         enum CodingKeys: String, CodingKey {
-            case id, messages, path
+            case id, title, messages, path
             case lastActivity = "last_activity"
+        }
+
+        // displayTitle: human-meaningful label for the picker/list.
+        // Title first; id-prefix last as the always-available fallback.
+        var displayTitle: String {
+            if let t = title, !t.isEmpty { return t }
+            return "Session " + String(id.prefix(8))
         }
     }
 
