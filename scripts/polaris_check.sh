@@ -44,6 +44,12 @@ run_check "go_build" go build ./...
 run_check "go_vet"   go vet ./...
 run_check "go_test"  go test ./...
 run_check "gofmt"    sh -c '[ -z "$(gofmt -l cmd/ internal/)" ] || (echo "needs gofmt:"; gofmt -l cmd/ internal/; exit 1)'
+# The menubar (Swift) ships its own xctest suite; only run it if
+# `swift` is on PATH so a Go-only contributor without Xcode tools
+# isn't held back. ~14s on a clean cache; 90 tests today.
+if command -v swift >/dev/null 2>&1; then
+    run_check "swift_test" sh -c 'cd menubar && swift test 2>&1'
+fi
 
 # Emit as a single JSON array.
 printf '['
