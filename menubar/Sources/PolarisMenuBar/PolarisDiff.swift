@@ -67,14 +67,22 @@ final class PolarisDiff: ObservableObject {
 
         // Untracked files would never show in a diff (git diff only
         // sees tracked content). Surface them so the user has the
-        // full picture of "what's not in HEAD yet".
+        // full picture of "what's not in HEAD yet". On a non-git
+        // workingDir, ls-files fails (exit 128) with a "not a git
+        // repository" message on stderr; check ok before consuming
+        // output or that error text would become a fake untracked
+        // file in the listing.
         let utr = await PolarisExec.captureRaw(
             binary: "/usr/bin/git",
             args: ["ls-files", "--others", "--exclude-standard"],
             cwd: workingDir)
-        untracked = utr.output
-            .split(separator: "\n", omittingEmptySubsequences: true)
-            .map(String.init)
+        if utr.ok {
+            untracked = utr.output
+                .split(separator: "\n", omittingEmptySubsequences: true)
+                .map(String.init)
+        } else {
+            untracked = []
+        }
 
         loading = false
     }

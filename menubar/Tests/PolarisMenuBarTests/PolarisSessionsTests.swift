@@ -1,0 +1,69 @@
+import XCTest
+@testable import PolarisMenuBar
+
+// Tests for PolarisSessions.SessionInfo: JSON decoding + the
+// displayTitle fallback that surfaces a useful label even when
+// claude's own ai-title wasn't recorded.
+final class PolarisSessionsTests: XCTestCase {
+
+    func testDecodeSessionInfoWithAllFields() throws {
+        let json = """
+        {
+          "id":"984e7201-0cdc-4b87-abec-51366108a006",
+          "title":"investigate gh source caching",
+          "last_activity":"2026-05-20T14:24:36Z",
+          "messages":42,
+          "path":"/Users/x/.claude/projects/-foo/984e7201.jsonl"
+        }
+        """.data(using: .utf8)!
+        let s = try JSONDecoder().decode(
+            PolarisSessions.SessionInfo.self, from: json)
+        XCTAssertEqual(s.id, "984e7201-0cdc-4b87-abec-51366108a006")
+        XCTAssertEqual(s.title, "investigate gh source caching")
+        XCTAssertEqual(s.messages, 42)
+        XCTAssertEqual(s.lastActivity, "2026-05-20T14:24:36Z")
+    }
+
+    func testDecodeSessionInfoTitleOmitempty() throws {
+        // Go side emits `title,omitempty` -- absent for short or
+        // never-titled sessions. Must decode to nil, not error.
+        let json = """
+        {"id":"abc","last_activity":"2026-05-21T00:00:00Z","messages":2,"path":"/p"}
+        """.data(using: .utf8)!
+        let s = try JSONDecoder().decode(
+            PolarisSessions.SessionInfo.self, from: json)
+        XCTAssertNil(s.title)
+    }
+
+    func testDisplayTitlePrefersTitle() {
+        let s = make(id: "abcdef1234567890", title: "Custom Title")
+        XCTAssertEqual(s.displayTitle, "Custom Title")
+    }
+
+    func testDisplayTitleFallsBackToIdPrefix() {
+        let s = make(id: "abcdef1234567890", title: nil)
+        XCTAssertEqual(s.displayTitle, "Session abcdef12",
+                       "Empty/missing title must fall back to id's 8-char prefix")
+    }
+
+    func testDisplayTitleEmptyStringFallsBack() {
+        // An ai-title field that's the empty string (rare but
+        // possible) must NOT win the displayTitle race.
+        let s = make(id: "abcdef1234567890", title: "")
+        XCTAssertEqual(s.displayTitle, "Session abcdef12")
+    }
+
+    private func make(id: String, title: String?) -> PolarisSessions.SessionInfo {
+        var fields: [String] = [
+            "\"id\":\"\(id)\"",
+            "\"last_activity\":\"2026-05-21T00:00:00Z\"",
+            "\"messages\":0",
+            "\"path\":\"/p\""
+        ]
+        if let title { fields.append("\"title\":\"\(title)\"") }
+        let json = "{" + fields.joined(separator: ",") + "}"
+        return try! JSONDecoder().decode(
+            PolarisSessions.SessionInfo.self,
+            from: json.data(using: .utf8)!)
+    }
+}
