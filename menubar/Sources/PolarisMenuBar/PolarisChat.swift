@@ -179,7 +179,17 @@ final class PolarisChat: ObservableObject {
         let outPipe = Pipe()
         p.standardInput = inPipe
         p.standardOutput = outPipe
-        p.standardError = Pipe()  // discard; errors arrive as ChatEvent
+        // Diagnostic stderr passthrough: when timing is enabled,
+        // forward the Go proxy's stderr to the app's stderr so the
+        // user sees polaris-chat-timing lines from the Go side
+        // (POLARIS_CHAT_TIMING=1 in the proxy writes there). Without
+        // this the proxy's stderr lands in a discarded Pipe and the
+        // Swift-only half of the timing is all the user sees.
+        if timing {
+            p.standardError = FileHandle.standardError
+        } else {
+            p.standardError = Pipe()  // discard; errors arrive as ChatEvent
+        }
 
         do {
             try p.run()
@@ -192,32 +202,44 @@ final class PolarisChat: ObservableObject {
         stdin = inPipe.fileHandleForWriting
         loading = true  // until the proxy's `ready` boundary
 
-        // Task created from a @MainActor method inherits the main
-        // actor (same idiom as PolarisStream); the `for try await`
-        // over the pipe still suspends per line, so I/O never blocks
-        // the UI, but property writes need no actor hop.
-        readTask = Task { [weak self] in
+        // Reader runs on a DETACHED task so the byte->line accumulator
+        // is off the main actor. The prior `for try await line in
+        // handle.bytes.lines` ran on main (captured from this
+        // @MainActor method), and AsyncBytes iterates a byte at a
+        // time -- for a resumed chat with 81 historical events
+        // totaling multi-MB of JSON, that round-tripped main per
+        // byte, producing the 15-second hello-to-ready gap the
+        // timing probe surfaced. Read in pipe-buffer-sized chunks,
+        // split on '\n' off-main, hop to main per LINE (where the
+        // @Published state writes have to happen anyway).
+        readTask = Task.detached { [weak self] in
             let handle = outPipe.fileHandleForReading
+            var buffer = Data()
             var sawFirstByte = false
-            do {
-                for try await line in handle.bytes.lines {
-                    if Task.isCancelled { break }
-                    if !sawFirstByte {
-                        sawFirstByte = true
-                        await MainActor.run { [weak self] in
-                            self?.timingLogger?("first byte from proxy")
-                        }
-                    }
-                    if let data = line.data(using: .utf8) {
-                        self?.handle(data)
+            while !Task.isCancelled {
+                let chunk = handle.availableData
+                if chunk.isEmpty { break }  // EOF: claude exited
+                if !sawFirstByte {
+                    sawFirstByte = true
+                    await MainActor.run { [weak self] in
+                        self?.timingLogger?("first byte from proxy")
                     }
                 }
-            } catch {
-                self?.lastError = "chat read: \(error.localizedDescription)"
+                buffer.append(chunk)
+                while let nl = buffer.firstIndex(of: 0x0A) {
+                    let line = Data(buffer[buffer.startIndex..<nl])
+                    buffer.removeSubrange(buffer.startIndex...nl)
+                    if line.isEmpty { continue }
+                    await MainActor.run { [weak self] in
+                        self?.handle(line)
+                    }
+                }
             }
-            self?.connected = false
-            self?.busy = false
-            self?.loading = false
+            await MainActor.run { [weak self] in
+                self?.connected = false
+                self?.busy = false
+                self?.loading = false
+            }
         }
         // Resilience against an older `polaris` binary that doesn't
         // emit `ready` (the app shells a separately-installed CLI):
