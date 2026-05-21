@@ -136,20 +136,34 @@ final class PolarisStream {
         }
         defer { watchdog.cancel() }
 
-        do {
-            for try await line in outPipe.fileHandleForReading.bytes.lines {
-                if Task.isCancelled { break }
-                // ANY line proves the child is alive (liveness), even a
-                // forward-compat unknown line or an `error` event. Decode
-                // correctness is surfaced separately via model.lastError.
-                lastLineAt = Date()
-                if let data = line.data(using: .utf8) {
-                    handle(line: data)
+        // Reader on a DETACHED task: byte->line accumulator off main
+        // actor (same fix as PolarisChat / PolarisLog). The watchdog
+        // above mutates model.lastError on its own main hop; the
+        // per-line state writes here go through MainActor.run.
+        let readTask = Task.detached { [weak self] in
+            let h = outPipe.fileHandleForReading
+            var buffer = Data()
+            while !Task.isCancelled {
+                let chunk = h.availableData
+                if chunk.isEmpty { break }  // EOF
+                buffer.append(chunk)
+                while let nl = buffer.firstIndex(of: 0x0A) {
+                    let lineData = Data(buffer[buffer.startIndex..<nl])
+                    buffer.removeSubrange(buffer.startIndex...nl)
+                    if lineData.isEmpty { continue }
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        // ANY line proves the child is alive (liveness),
+                        // even a forward-compat unknown line or an
+                        // `error` event. Decode correctness is surfaced
+                        // separately via model.lastError.
+                        self.lastLineAt = Date()
+                        self.handle(line: lineData)
+                    }
                 }
             }
-        } catch {
-            model.lastError = "stream read: \(error.localizedDescription)"
         }
+        await readTask.value
 
         process.terminate()
         process.waitUntilExit()
