@@ -74,13 +74,13 @@ struct MarkdownText: View {
         }
     }
 
-    private struct ListItem {
+    struct ListItem {
         let marker: String
         let body: String
         let indent: Int
     }
 
-    private enum Block {
+    enum Block {
         case prose(String)
         case heading(Int, String)
         case list([ListItem])
@@ -109,7 +109,7 @@ struct MarkdownText: View {
     private static let blockCacheLock = NSLock()
     private static let blockCacheLimit = 1000
 
-    private static func cachedBlocks(_ text: String) -> [Block] {
+    static func cachedBlocks(_ text: String) -> [Block] {
         blockCacheLock.lock()
         defer { blockCacheLock.unlock() }
         if let cached = blockCache[text] { return cached }
@@ -131,7 +131,7 @@ struct MarkdownText: View {
     // else coalesces into prose paragraphs with newlines preserved.
     // Static so the cache wrapper can call it without a view
     // instance.
-    private static func parseBlocks(from text: String) -> [Block] {
+    static func parseBlocks(from text: String) -> [Block] {
         let lines = text.components(separatedBy: "\n")
         var out: [Block] = []
         var prose: [String] = []

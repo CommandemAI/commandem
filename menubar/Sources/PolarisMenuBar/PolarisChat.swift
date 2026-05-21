@@ -339,7 +339,11 @@ final class PolarisChat: ObservableObject {
     // (revived) instead of reattaching to a dead pane.
     var isRunning: Bool { process?.isRunning == true }
 
-    private func handle(_ data: Data) {
+    // handle is internal (not private) so @testable can reach it
+    // for the chat-state-machine unit tests. The pipe reader is the
+    // only production caller; flipping visibility doesn't change
+    // anyone else's behavior.
+    func handle(_ data: Data) {
         guard let ev = try? JSONDecoder().decode(ChatEvent.self, from: data) else { return }
         switch ev.event {
         case "hello":
