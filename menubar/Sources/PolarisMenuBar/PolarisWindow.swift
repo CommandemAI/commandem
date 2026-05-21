@@ -1865,8 +1865,12 @@ struct ConfigPaneView: View {
                         // registry picks up any changed name / glob /
                         // process_pattern / etc. without the user
                         // dropping to the CLI.
-                        TextEditor(text: $editing)
-                            .font(.system(.callout, design: .monospaced))
+                        // CodeEditor (NSTextView wrapper) instead of
+                        // SwiftUI's TextEditor: the latter has smart
+                        // quotes / dashes / autocorrect ON by default
+                        // and no SwiftUI knob to disable them, which
+                        // silently turns `"` into `"` and breaks TOML.
+                        CodeEditor(text: $editing)
                             .padding(4)
                     } else {
                         ScrollView {
@@ -2383,8 +2387,8 @@ struct AddProjectView: View {
                         .lineLimit(1).truncationMode(.middle)
                     Spacer()
                 }
-                TextEditor(text: $manifestText)
-                    .font(.system(.callout, design: .monospaced))
+                // CodeEditor: TOML-safe (no smart-quote substitution).
+                CodeEditor(text: $manifestText)
                     .frame(minHeight: 240)
                     .overlay(RoundedRectangle(cornerRadius: 6)
                         .stroke(Color.secondary.opacity(0.3)))
