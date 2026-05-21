@@ -99,6 +99,11 @@ struct DiffPaneView: View {
     let workingDir: String
     @ObservedObject var model: PolarisModel
     @StateObject private var diff = PolarisDiff()
+    // Filesystem watcher: any change under the project's working_dir
+    // (debounced 400ms to coalesce atomic-save flurries) triggers an
+    // auto-refresh so the Diff tab tracks edits live -- the "is this
+    // ready to commit?" surface only works if it reflects reality.
+    @State private var watcher: FSEventsWatcher?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -178,6 +183,24 @@ struct DiffPaneView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task(id: project) { await diff.refresh(workingDir: workingDir) }
+        .onAppear {
+            // Stop any prior watcher (project switch) then start a new
+            // one for the current working_dir. Refresh on every
+            // debounced change. .git/ is hidden in macOS by default
+            // and FSEvents flags include kFSEventStreamCreateFlagIgnoreSelf,
+            // but a heavy `git gc` could still trigger events -- the
+            // refresh is itself cheap (`git diff` is fast).
+            watcher?.stop()
+            let w = FSEventsWatcher(paths: [workingDir]) {
+                Task { await diff.refresh(workingDir: workingDir) }
+            }
+            w.start()
+            watcher = w
+        }
+        .onDisappear {
+            watcher?.stop()
+            watcher = nil
+        }
     }
 }
 

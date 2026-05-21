@@ -186,11 +186,12 @@ struct ShellPaneView: View {
                 Text("$")
                     .font(.system(.body, design: .monospaced))
                     .foregroundStyle(.secondary)
-                TextField("command", text: $input)
-                    .textFieldStyle(.plain)
+                ShellInputField(text: $input,
+                                disabled: shell.running,
+                                onSubmit: run,
+                                onUp: historyBack,
+                                onDown: historyForward)
                     .font(.system(.body, design: .monospaced))
-                    .disabled(shell.running)
-                    .onSubmit(run)
                 if shell.running {
                     ProgressView().controlSize(.small)
                 } else {
@@ -212,18 +213,113 @@ struct ShellPaneView: View {
         shell.run(cmd: cmd, in: workingDir)
     }
 
-    // History navigation via up/down arrows on the input field is
-    // skipped in v1 because SwiftUI's .onKeyPress is macOS 14+ and
-    // the package still targets 13. shell.history is still recorded
-    // (so a future build can rewire it via NSEvent monitoring or by
-    // bumping the macOS target) -- no state shape change needed
-    // when that lands.
+    // History navigation via Up/Down on the input field. SwiftUI's
+    // .onKeyPress(.upArrow) is macOS 14+ and the package still targets
+    // 13, so the input is an NSViewRepresentable wrapping an NSTextField
+    // subclass that overrides keyDown -- works back to macOS 10.13.
+
+    private func historyBack() {
+        guard !shell.history.isEmpty else { return }
+        if historyIdx == -1 {
+            historyIdx = shell.history.count - 1
+        } else if historyIdx > 0 {
+            historyIdx -= 1
+        }
+        input = shell.history[historyIdx]
+    }
+
+    private func historyForward() {
+        guard historyIdx >= 0 else { return }
+        if historyIdx < shell.history.count - 1 {
+            historyIdx += 1
+            input = shell.history[historyIdx]
+        } else {
+            historyIdx = -1
+            input = ""
+        }
+    }
 
     private func color(for kind: PolarisShell.Line.Kind) -> Color {
         switch kind {
         case .command: return .blue
         case .stdout: return .primary
         case .status: return .orange
+        }
+    }
+}
+
+// ShellInputField wraps an NSTextField subclass so the shell pane can
+// intercept Up/Down for history navigation on macOS 13 (SwiftUI's
+// .onKeyPress is macOS 14+). Keeps Enter routed to onSubmit so the
+// existing run-on-Enter UX is preserved.
+private struct ShellInputField: NSViewRepresentable {
+    @Binding var text: String
+    var disabled: Bool
+    var onSubmit: () -> Void
+    var onUp: () -> Void
+    var onDown: () -> Void
+
+    func makeNSView(context: Context) -> NSTextField {
+        let tf = ArrowHookField()
+        tf.isBordered = false
+        tf.drawsBackground = false
+        tf.bezelStyle = .roundedBezel
+        tf.focusRingType = .none
+        tf.placeholderString = "command"
+        tf.delegate = context.coordinator
+        tf.onUp = onUp
+        tf.onDown = onDown
+        tf.onSubmit = onSubmit
+        return tf
+    }
+
+    func updateNSView(_ tf: NSTextField, context: Context) {
+        // External text changes (history restoration, run() clear) push
+        // into the field; avoid spurious re-issue when the user is the
+        // one typing.
+        if tf.stringValue != text { tf.stringValue = text }
+        tf.isEnabled = !disabled
+        if let hooked = tf as? ArrowHookField {
+            hooked.onUp = onUp
+            hooked.onDown = onDown
+            hooked.onSubmit = onSubmit
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: ShellInputField
+        init(_ p: ShellInputField) { parent = p }
+        func controlTextDidChange(_ obj: Notification) {
+            if let tf = obj.object as? NSTextField {
+                parent.text = tf.stringValue
+            }
+        }
+    }
+}
+
+// ArrowHookField is an NSTextField that routes Up/Down keyDown events
+// to closures instead of letting them bubble. Other keys pass through
+// to default field editing.
+private final class ArrowHookField: NSTextField {
+    var onUp: (() -> Void)?
+    var onDown: (() -> Void)?
+    var onSubmit: (() -> Void)?
+
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 126:  // Up arrow
+            onUp?()
+            return
+        case 125:  // Down arrow
+            onDown?()
+            return
+        case 36, 76:  // Return, numpad Enter
+            onSubmit?()
+            return
+        default:
+            super.keyDown(with: event)
         }
     }
 }

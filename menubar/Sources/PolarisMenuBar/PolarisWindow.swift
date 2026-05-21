@@ -301,12 +301,28 @@ struct PolarisWindowView: View {
                         ?? model.projects.first?.name
                 }
             }
+            // Seed the dock badge from current attention count;
+            // onChange below catches subsequent deltas.
+            NSApp.dockTile.badgeLabel =
+                model.attentionProjects.count > 0
+                ? "\(model.attentionProjects.count)" : nil
         }
         .onChange(of: selection) { sel in
             if let sel { lastProject = sel }
         }
+        .onChange(of: model.attentionProjects.count) { n in
+            // Dock badge mirrors the menubar's attention count, so
+            // the user can see at-a-glance "I have N projects
+            // needing me" from anywhere on screen. Only meaningful
+            // while the window is open (dock icon is present);
+            // onDisappear clears it.
+            NSApp.dockTile.badgeLabel = n > 0 ? "\(n)" : nil
+        }
         .onDisappear {
             NSApp.setActivationPolicy(.accessory)
+            // Hide the badge along with the dock icon (no point
+            // labeling an icon the user can't see).
+            NSApp.dockTile.badgeLabel = nil
             // Window closed: stop every live chat so no orphan
             // `polaris chat` / claude processes outlive the window.
             chatRegistry.stopAll()
@@ -474,6 +490,24 @@ struct ProjectDetailView: View {
                 atPath: "\(project.workingDir)/polaris.toml")
     }
 
+    // tabLabel composes a tab's segmented-picker label, optionally
+    // appending a "•" suffix as a glance-from-anywhere "this tab has
+    // ongoing activity" signal. v1: just the chat dot (chat is
+    // already observed at this level). Diff/Log badges would need
+    // lifting their per-tab @StateObject state up to here -- left
+    // for a future tightening.
+    private func tabLabel(_ t: Tab) -> String {
+        switch t {
+        case .chat:
+            if chat.busy || !chat.streaming.isEmpty || !chat.thinking.isEmpty {
+                return t.rawValue + " •"
+            }
+            return t.rawValue
+        default:
+            return t.rawValue
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -513,7 +547,9 @@ struct ProjectDetailView: View {
             }
 
             Picker("", selection: $tab) {
-                ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                ForEach(Tab.allCases, id: \.self) { t in
+                    Text(tabLabel(t)).tag(t)
+                }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -883,7 +919,12 @@ struct ChatPaneView: View {
                                 Button {
                                     pick = .resume(s.id)
                                 } label: {
-                                    Text("\(s.lastActivity.prefix(16))  ·  \(s.messages) msgs")
+                                    // displayTitle is the ai-title or
+                                    // first-user-message snippet from
+                                    // claude (falls back to id prefix).
+                                    // Adds the time + msg count below
+                                    // as the disambiguator.
+                                    Text("\(s.displayTitle)  ·  \(s.lastActivity.prefix(16))  ·  \(s.messages) msgs")
                                 }
                             }
                         }
@@ -1799,12 +1840,36 @@ struct HistoryPaneView: View {
     @State private var loading = true
     @State private var turnsLoading = false
     @State private var reload = 0
+    @State private var search = ""
+
+    // filteredSessions: case-insensitive substring match against the
+    // displayTitle (ai-title or inferred-first-user-msg) AND the
+    // session id, so the user can search by either. Empty search
+    // shows everything.
+    private var filteredSessions: [PolarisSessions.SessionInfo] {
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        if q.isEmpty { return sessions }
+        return sessions.filter { s in
+            s.displayTitle.lowercased().contains(q) ||
+            s.id.lowercased().contains(q)
+        }
+    }
 
     var body: some View {
         HSplitView {
             VStack(alignment: .leading) {
                 HStack {
-                    Spacer()
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                    TextField("Search sessions", text: $search)
+                        .textFieldStyle(.plain)
+                    if !search.isEmpty {
+                        Button {
+                            search = ""
+                        } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.secondary)
+                    }
                     Button("Refresh") { reload += 1 }
                 }
                 .padding(.horizontal, 6).padding(.top, 6)
@@ -1813,17 +1878,25 @@ struct HistoryPaneView: View {
                 } else if sessions.isEmpty {
                     Text("No Claude sessions for \(project).")
                         .font(.caption).foregroundStyle(.secondary).padding()
+                } else if filteredSessions.isEmpty {
+                    Text("No sessions match \"\(search)\".")
+                        .font(.caption).foregroundStyle(.secondary).padding()
                 }
-                List(sessions, selection: $selected) { s in
+                List(filteredSessions, selection: $selected) { s in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(s.lastActivity).font(.callout)
-                        Text("\(s.messages) messages").font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text(s.displayTitle).font(.callout)
+                            .lineLimit(1).truncationMode(.tail)
+                        HStack(spacing: 6) {
+                            Text(s.lastActivity.prefix(16))
+                            Text("·")
+                            Text("\(s.messages) msgs")
+                        }
+                        .font(.caption).foregroundStyle(.secondary)
                     }
                     .tag(s)
                 }
             }
-            .frame(minWidth: 220)
+            .frame(minWidth: 240)
 
             VStack(alignment: .leading) {
                 if let s = selected {
