@@ -30,8 +30,11 @@ CLI surface (highlights, not exhaustive — see `polaris --help`):
   `brief` (propagate polaris-awareness + standing directives into
   every project's CLAUDE.md), `sync` (one-way Notion), `account`,
   `version`/`update`, `daemon`/`check`, `doctor` (audit + auto-fix
-  stale `working_dir` and in-repo `polaris.toml` drift after
-  renames/moves; dry-run by default).
+  stale `working_dir`, in-repo `polaris.toml` drift, AND log_glob
+  that matches zero files; dry-run by default).
+- Cross-project ops: `search` (parallel `git grep` across every
+  registered project's working_dir; `--ext` / `--max` / `-i`
+  / `--json`).
 - Control: `control` (loopback-only HTTP surface; bearer-token auth;
   read-only verb allowlist; per-IP token-bucket rate limit; audit log
   to `control-audit.jsonl`).
@@ -73,8 +76,29 @@ pipe-buffer-sized chunks (`2d73c1d`, `8296c2e`) — the prior
 main-actor `for try await line in handle.bytes.lines` was
 death-by-a-thousand-hops; the chat-resume win alone was
 **18.6s → 0.48s (39×)** measured on a 50MB session under the
-POLARIS_CHAT_TIMING=1 probe. Pure renderer; every action shells
-a `polaris` verb.
+POLARIS_CHAT_TIMING=1 probe.
+
+UI polish (`894d5f1`, `5e83f25`): dock badge mirrors the menubar
+attention count (visible from anywhere on screen); Chat tab gets
+a "•" suffix while claude is generating; Diff tab auto-refreshes
+on FSEvents (saving a file in VS Code updates the diff ~400 ms
+later); session picker / History pane gain titles (Claude's
+own ai-title with a first-user-message snippet fallback) plus a
+substring search; Shell tab supports ↑/↓ command history via
+an NSEvent-based input field that works on macOS 13; attention
+notifications now resolve their reason from snapshot state
+("finished (<log>)" / "agent plan ready for review" / "has N
+PRs awaiting your review" / "check failing") instead of the
+generic "needs attention". Config tab makes polaris.toml
+EDITABLE in-window — Save (⌘S) writes the file then re-runs
+`polaris add` so the registry picks up the change without the
+user dropping to an editor. The Add Project wizard scaffolds +
+edits + registers entirely in-sheet (no editor handoff). An
+Agents toolbar button opens a cross-project AgentRuns view:
+queue grouped by phase (Awaiting / Live / Queued / Recent),
+bulk Approve-all / Kill-all / Clear-sentinel, per-row
+Approve / Kill, polling every 3 s. Pure renderer; every action
+shells a `polaris` verb.
 
 Self-monitoring: polaris is itself a polaris-tracked project
 (`scripts/polaris_check.sh`); build-clean + tests-pass are its checks.
