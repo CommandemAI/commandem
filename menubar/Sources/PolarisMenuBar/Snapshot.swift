@@ -151,7 +151,8 @@ enum Snapshot {
         // than the harness halting after one PNG. Revisit if the
         // SwiftUI / SDK behavior changes.
         shot("03-detail", into: dir, size: CGSize(width: 860, height: 720)) {
-            ProjectDetailView(project: attn, model: m, chat: PolarisChat())
+            ProjectDetailView(project: attn, model: m, chat: PolarisChat(),
+                              state: ProjectViewState(project: attn.name))
         }
         shot("04-command-palette", into: dir, size: CGSize(width: 560, height: 460)) {
             CommandPaletteView(model: m, selection: .constant(nil))

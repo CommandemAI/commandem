@@ -588,6 +588,20 @@ final class ChatRegistry: ObservableObject {
     private init() {}
 
     private var chats: [String: PolarisChat] = [:]
+    private var viewStates: [String: ProjectViewState] = [:]
+
+    // Per-project view state (tab/mode/model/effort/picked-session)
+    // is co-located here because it has the same lifecycle as the
+    // chat object: registry-owned, persists across project switches
+    // so the ProjectDetailView/ChatPaneView no longer need `.id(p.name)`
+    // to scope it. See ProjectViewState's header for the freeze story
+    // that motivated lifting it out of @State.
+    func viewState(for project: String) -> ProjectViewState {
+        if let s = viewStates[project] { return s }
+        let s = ProjectViewState(project: project)
+        viewStates[project] = s
+        return s
+    }
 
     func chat(for project: String) -> PolarisChat {
         if let c = chats[project] { return c }
