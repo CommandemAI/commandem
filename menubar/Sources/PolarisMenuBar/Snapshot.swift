@@ -29,10 +29,21 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
         }
         let me = ProcessInfo.processInfo.processIdentifier
         let myBundle = Bundle.main.bundleIdentifier ?? ""
-        guard !myBundle.isEmpty else { return }
-        let others = NSWorkspace.shared.runningApplications.filter {
-            $0.bundleIdentifier == myBundle &&
-                $0.processIdentifier != me
+        let myExeURL = Bundle.main.executableURL?.resolvingSymlinksInPath()
+        // Dedupe on two complementary signals:
+        //   - bundle id (the standard case: signed/wrapped .app)
+        //   - executable URL (catches debug-binary copies launched
+        //     directly out of .build/, which have no bundle id and
+        //     would otherwise silently coexist with the production
+        //     /Applications/Polaris.app -- the user's earlier
+        //     '4 instances' was exactly that scenario)
+        let others = NSWorkspace.shared.runningApplications.filter { app in
+            guard app.processIdentifier != me else { return false }
+            if !myBundle.isEmpty,
+               app.bundleIdentifier == myBundle { return true }
+            if let theirExe = app.executableURL?.resolvingSymlinksInPath(),
+               theirExe == myExeURL { return true }
+            return false
         }
         if let existing = others.first {
             // Bring the older instance to front (its menubar icon
