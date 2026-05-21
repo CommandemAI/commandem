@@ -565,6 +565,34 @@ func cmdStream(args []string) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
+	// Parent-PID watchdog. The menubar / desktop window spawn this
+	// subprocess and expect to terminate it on exit; in practice the
+	// GUI gets killed abruptly (crash, kill -9, OS sleep) often
+	// enough that orphan `polaris stream` instances accumulate. Poll
+	// every 2 s for the original parent's exit (getppid() != ppid0
+	// means we were reparented to launchd or init); when that
+	// happens, cancel and exit. Cheap: one syscall per tick.
+	ppid0 := os.Getppid()
+	if ppid0 > 1 {
+		go func() {
+			ticker := time.NewTicker(2 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					if os.Getppid() != ppid0 {
+						fmt.Fprintln(os.Stderr,
+							"polaris stream: parent process exited; self-terminating.")
+						cancel()
+						return
+					}
+				}
+			}
+		}()
+	}
+
 	if *listen == "" {
 		_ = streamConn(ctx, os.Stdout, *interval)
 		return 0
@@ -1962,6 +1990,46 @@ func cmdStop(args []string) int {
 	return 0
 }
 
+// checkHealthy gates agent-spawning verbs (ask / approve / enqueue)
+// on the project's most recent check_command result. Refusing to
+// dispatch a claude run against a project whose build is already
+// broken closes the most common autonomous-agent footgun: editing
+// against a baseline the user themselves can't compile. Bypass with
+// --force when the user has read the failure and still wants to
+// proceed (e.g. asking the agent to fix the very thing that's
+// failing). No-op for projects without a check_command.
+func checkHealthy(name string, force bool) error {
+	if force {
+		return nil
+	}
+	store, err := checks.LoadStore()
+	if err != nil {
+		// Missing/unreadable store is not a failure -- treat as "no
+		// signal" rather than blocking the verb. The user can still
+		// see the dock badge / menubar attention bucket; we just
+		// don't add a second nag here.
+		return nil
+	}
+	rep := store.Get(name)
+	if rep == nil || rep.AllOK() {
+		return nil
+	}
+	var failing []string
+	for _, r := range rep.Results {
+		if !r.OK {
+			failing = append(failing, r.Name)
+		}
+	}
+	detail := strings.Join(failing, ", ")
+	if detail == "" {
+		detail = "(unknown check)"
+	}
+	return fmt.Errorf("polaris: %s has failing checks: %s.\n"+
+		"  See `polaris status` / `polaris check %s` for details, or "+
+		"pass --force to dispatch anyway (e.g. asking the agent to "+
+		"fix exactly this).", name, detail, name)
+}
+
 // ----- ask / approve (phase 15b: agent orchestration, dry-run-first) -
 
 // cmdAsk runs a headless Claude agent against a project. Default
@@ -1987,6 +2055,8 @@ func cmdAsk(args []string) int {
 		"claude model (sonnet|opus|haiku or a full id; empty = claude default)")
 	effort := flagSet.String("effort", "",
 		"claude effort level (low|medium|high; empty = default)")
+	force := flagSet.Bool("force", false,
+		"dispatch even if the project's checks are failing (read the failure first)")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -2006,6 +2076,10 @@ func cmdAsk(args []string) int {
 	cfg, code := resolveConfig(rest[0])
 	if cfg == nil {
 		return code
+	}
+	if err := checkHealthy(cfg.Name, *force); err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1
 	}
 	task := strings.Join(rest[1:], " ")
 
@@ -2072,6 +2146,8 @@ func cmdApprove(args []string) int {
 	}
 	allRuns := flagSet.Bool("all", false, "execute every awaiting-approval AgentRun")
 	runID := flagSet.String("run", "", "execute exactly this AgentRun id")
+	force := flagSet.Bool("force", false,
+		"execute even if the project's checks are failing")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -2091,6 +2167,10 @@ func cmdApprove(args []string) int {
 	cfg, code := resolveConfig(rest[0])
 	if cfg == nil {
 		return code
+	}
+	if err := checkHealthy(cfg.Name, *force); err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1
 	}
 	store, err := agents.LoadStore()
 	if err != nil {

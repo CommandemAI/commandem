@@ -131,6 +131,8 @@ func cmdEnqueue(args []string) int {
 		"claude --mode the runner will use (plan|acceptEdits|dontAsk|bypassPermissions|default)")
 	model := flagSet.String("model", "", "claude model (empty = default)")
 	effort := flagSet.String("effort", "", "claude effort (low|medium|high; empty = default)")
+	force := flagSet.Bool("force", false,
+		"enqueue even if the project's checks are failing")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -150,6 +152,10 @@ func cmdEnqueue(args []string) int {
 	cfg, code := resolveConfig(rest[0])
 	if cfg == nil {
 		return code
+	}
+	if err := checkHealthy(cfg.Name, *force); err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1
 	}
 	task := strings.Join(rest[1:], " ")
 
