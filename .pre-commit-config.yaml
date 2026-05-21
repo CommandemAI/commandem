@@ -17,3 +17,13 @@ repos:
         language: system
         pass_filenames: false
         types: [go]
+      # Swift xctest suite (menubar/desktop window). Runs only when
+      # Swift sources changed AND `swift` is on PATH so a Go-only
+      # contributor without Xcode isn't held back. Failure blocks
+      # the commit; missing `swift` is silent.
+      - id: swift-test-menubar
+        name: swift test (menubar)
+        entry: bash -c 'if command -v swift >/dev/null 2>&1; then cd menubar && swift test; else echo "(swift not on PATH; skipping menubar test)"; fi'
+        language: system
+        pass_filenames: false
+        files: ^menubar/.*\.swift$
