@@ -92,11 +92,18 @@ polaris brief --apply         # write the managed block (idempotent; your
                               #   Application Support/polaris/directives.md
 
 # Registry hygiene + observation
-polaris doctor                # audit registry for stale working_dirs and
-                              #   in-repo polaris.toml drift; dry-run.
+polaris doctor                # audit registry for stale working_dirs,
+                              #   in-repo polaris.toml drift, AND stale
+                              #   log_glob (matches zero files); dry-run.
 polaris doctor --apply        # write the proposed working_dir fixes.
 polaris agents [<pat>]        # list .claude/agents/*.md per project
                               #   (observation only; --json available).
+polaris search [flags] <query>
+                              # git grep in parallel across every
+                              #   registered project's working_dir.
+                              #   Flags: --ext .go, --max N, -i, --json.
+                              #   Non-git projects skipped (count
+                              #   surfaced). Respects .gitignore.
 polaris control --token-file F [--listen 127.0.0.1:7374] [--rate 60]
                               # HTTP control surface: loopback-only,
                               #   bearer-token auth, read-only verb
