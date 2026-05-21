@@ -1034,10 +1034,12 @@ struct ChatPaneView: View {
                     .padding(.horizontal, 8)
             }
 
-            // Live headroom from claude's own rate_limit_event - hard
-            // facts, not an estimate. Muted normally; orange on
-            // overage; red if actually rate-limited.
-            if let rl = chat.rateLimit {
+            // Live headroom from claude's own rate_limit_event.
+            // Only shown when actionable (overage or rate-limited).
+            // The normal "allowed, no overage" state is silent — no
+            // point showing "5-hour limit" when everything is fine.
+            if let rl = chat.rateLimit,
+               rl.status.lowercased() != "allowed" || rl.overage {
                 let limited = rl.status.lowercased() != "allowed"
                 let window = rl.type == "five_hour" ? "5-hour limit"
                     : (rl.type.isEmpty ? "usage limit" : rl.type)
@@ -1048,13 +1050,12 @@ struct ChatPaneView: View {
                 } ?? ""
                 HStack(spacing: 6) {
                     Image(systemName: limited ? "exclamationmark.triangle.fill"
-                          : (rl.overage ? "bolt.fill" : "clock"))
+                          : "bolt.fill")
                     Text(limited ? "rate limited\(resetStr)"
-                         : (rl.overage ? "on overage · \(window)\(resetStr)"
-                            : "\(window)\(resetStr)"))
+                         : "on overage · \(window)\(resetStr)")
                 }
                 .font(.caption)
-                .foregroundStyle(limited ? .red : (rl.overage ? .orange : .secondary))
+                .foregroundStyle(limited ? .red : .orange)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 8)
             }
