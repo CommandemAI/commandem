@@ -1091,16 +1091,9 @@ struct ChatPaneView: View {
                                    historical: false,
                                    timestamp: nil, queued: false).id("streaming")
                         }
-                        if chat.busy && chat.streaming.isEmpty
-                            && chat.thinking.isEmpty {
-                            HStack(spacing: 6) {
-                                ProgressView().controlSize(.small)
-                                Text("assistant is thinking…")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            .padding(.horizontal, 4)
-                            .id("thinking")
-                        }
+                        // The in-list "thinking" indicator was moved
+                        // out to the composer area (see below the
+                        // ScrollView), where it's always visible.
                     }
                     .padding(12)
                 }
@@ -1205,6 +1198,25 @@ struct ChatPaneView: View {
                 }
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 8).padding(.top, 6)
+            }
+            // Always-visible 'claude is replying' indicator. The
+            // version that lived at the bottom of the LazyVStack was
+            // OFTEN OFF-SCREEN after a send (the auto-scroll to the
+            // just-sent user bubble parks the viewport above it), so
+            // the user perceived dead air. Anchoring it to the
+            // composer instead means it's visible the instant
+            // chat.busy flips, regardless of scroll position.
+            if chat.busy && chat.streaming.isEmpty
+                && chat.thinking.isEmpty {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("claude is replying…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 8)
+                .padding(.top, 6)
             }
             HStack(spacing: 8) {
                 Button {
