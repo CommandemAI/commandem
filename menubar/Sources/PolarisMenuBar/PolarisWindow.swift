@@ -43,6 +43,7 @@ struct PolarisWindowView: View {
     @State private var search = ""
     @State private var showPalette = false
     @State private var showUsage = false
+    @State private var showAgents = false
     @State private var filter: SidebarFilter = .all
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
     @AppStorage("polaris.lastProject") private var lastProject = ""
@@ -201,6 +202,12 @@ struct PolarisWindowView: View {
                         Label("Usage", systemImage: "chart.bar")
                     }
                     .help("Claude usage across all projects")
+                    Button {
+                        showAgents = true
+                    } label: {
+                        Label("Agents", systemImage: "brain")
+                    }
+                    .help("Cross-project agent runs: queue, approve, kill")
                     if !hidden.isEmpty {
                         Toggle(isOn: $showHidden) {
                             Label("Show hidden (\(hidden.count))",
@@ -217,6 +224,9 @@ struct PolarisWindowView: View {
             }
             .sheet(isPresented: $showUsage) {
                 UsageView(model: model)
+            }
+            .sheet(isPresented: $showAgents) {
+                AgentsView(model: model)
             }
             .alert("Remove \(removeTarget ?? "") from polaris?",
                    isPresented: Binding(get: { removeTarget != nil },
@@ -577,7 +587,8 @@ struct ProjectDetailView: View {
             case .activity:
                 ActivityPaneView(project: project.name, model: model)
             case .config:
-                ConfigPaneView(project: project.name, model: model)
+                ConfigPaneView(project: project.name,
+                               workingDir: project.workingDir, model: model)
             case .stats:
                 StatsPaneView(project: project.name, model: model)
             case .history:
@@ -1743,14 +1754,30 @@ struct StatsPaneView: View {
 
 struct ConfigPaneView: View {
     let project: String
+    let workingDir: String
     @ObservedObject var model: PolarisModel
 
     @State private var entries: [PolarisConfig.Entry] = []
     @State private var selected: PolarisConfig.Entry?
-    @State private var contents = ""
+    @State private var contents = ""           // last-loaded file content
+    @State private var editing = ""            // editable buffer (polaris.toml only)
     @State private var loadingList = true
     @State private var loadingFile = false
+    @State private var saving = false
+    @State private var saveError: String?
     @State private var reload = 0
+
+    // Only polaris.toml is editable in v1; CLAUDE.md / settings /
+    // mcp / etc. stay read-only. polaris.toml is the per-project
+    // SPEC contract polaris itself owns -- the obvious thing to make
+    // editable in-window so the user never has to drop to a text
+    // editor to tune `log_glob` / mode / etc. and re-run `polaris add`.
+    private var isEditable: Bool {
+        selected?.name == "polaris.toml"
+    }
+    private var isDirty: Bool {
+        isEditable && editing != contents
+    }
 
     var body: some View {
         HSplitView {
@@ -1782,9 +1809,23 @@ struct ConfigPaneView: View {
                     HStack {
                         Text(s.path).font(.caption.monospaced())
                             .foregroundStyle(.secondary).textSelection(.enabled)
+                            .lineLimit(1).truncationMode(.middle)
                         Spacer()
+                        if isEditable && s.exists {
+                            if saving {
+                                ProgressView().controlSize(.small)
+                            }
+                            Button("Save") { Task { await save() } }
+                                .keyboardShortcut("s", modifiers: .command)
+                                .disabled(!isDirty || saving)
+                                .help("Save polaris.toml, then `polaris add` to re-sync the registry.")
+                        }
                     }
                     .padding(8)
+                    if let err = saveError {
+                        Text(err).font(.caption).foregroundStyle(.red)
+                            .padding(.horizontal, 8)
+                    }
                     Divider()
                     if loadingFile {
                         ProgressView().padding(); Spacer()
@@ -1793,6 +1834,16 @@ struct ConfigPaneView: View {
                             title: "Not present",
                             systemImage: "doc.badge.ellipsis",
                             description: "\(s.name) doesn't exist in this project.")
+                    } else if isEditable {
+                        // Editable in-window: TextEditor on the
+                        // mutable `editing` buffer. Save writes the
+                        // file then re-runs `polaris add` so the
+                        // registry picks up any changed name / glob /
+                        // process_pattern / etc. without the user
+                        // dropping to the CLI.
+                        TextEditor(text: $editing)
+                            .font(.system(.callout, design: .monospaced))
+                            .padding(4)
                     } else {
                         ScrollView {
                             Text(contents.isEmpty ? "(empty)" : contents)
@@ -1806,7 +1857,7 @@ struct ConfigPaneView: View {
                     ContentUnavailableCompat(
                         title: "Claude config",
                         systemImage: "gearshape",
-                        description: "CLAUDE.md, .claude/settings*, .mcp.json, polaris.toml - read-only.")
+                        description: "CLAUDE.md, .claude/settings*, .mcp.json, polaris.toml — polaris.toml is editable in-window.")
                 }
             }
         }
@@ -1817,15 +1868,47 @@ struct ConfigPaneView: View {
             loadingList = false
         }
         .onChange(of: selected) { sel in
-            guard let sel, sel.exists else { contents = ""; return }
+            saveError = nil
+            guard let sel, sel.exists else {
+                contents = ""; editing = ""; return
+            }
             loadingFile = true
             Task {
                 let c = await PolarisConfig.show(
                     polarisPath: model.polarisPath, project: project, name: sel.name)
                 contents = c
+                editing = c  // seed the editable buffer
                 loadingFile = false
             }
         }
+
+    }
+
+    private func save() async {
+        guard let s = selected, isEditable else { return }
+        saving = true
+        saveError = nil
+        defer { saving = false }
+        do {
+            try editing.write(toFile: s.path, atomically: true, encoding: .utf8)
+        } catch {
+            saveError = "write failed: \(error.localizedDescription)"
+            return
+        }
+        // Re-sync the central registry from the just-written manifest.
+        // The registry's snapshot is what `polaris status` / the
+        // window sidebar / dispatch verbs read; without this re-run
+        // the user would see stale registry state after editing.
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath,
+                                          ["add", workingDir])
+        if !r.ok {
+            saveError = "polaris add failed: \(r.output)"
+            return
+        }
+        // The just-saved content is now the on-disk truth; align
+        // contents so isDirty goes false (Save button greys out).
+        contents = editing
+        model.flash("Saved polaris.toml for \(project)")
     }
 }
 
@@ -2222,63 +2305,95 @@ struct ActionsPaneView: View {
     }
 }
 
-// AddProjectView is the "add a project from a code directory" flow,
-// reached from the sidebar's + button. It shells `polaris init <dir>`
-// (scaffold + open the toml to edit) then `polaris add <dir>`
-// (register) - the two-step the SPEC requires, since only the user
-// knows mode A vs B and the command. No logic in Swift; it just runs
-// the verbs and lets the stream surface the result.
+// AddProjectView is the wizard for the "add a project from a code
+// directory" flow, reached from the sidebar's + button. Three steps,
+// all in-window:
+//   1. Pick directory (NSOpenPanel).
+//   2. Scaffold polaris.toml via `polaris init` (if absent), then
+//      LOAD the file into an editable TextEditor inside the sheet
+//      so the user can tune name / icon / mode (A periodic vs B
+//      long-running) / commands without dropping to a text editor.
+//   3. Register via `polaris add` -- writes the buffer back, runs
+//      add, dismisses on success.
+// If a polaris.toml already exists at the chosen directory, the
+// wizard skips scaffold and jumps to step 2 with its current
+// content so the user can finish registering an existing manifest.
 struct AddProjectView: View {
     @ObservedObject var model: PolarisModel
     @Environment(\.dismiss) private var dismiss
 
     @State private var dir = ""
-    @State private var scaffolded = false
+    @State private var manifestText = ""
+    @State private var loaded = false      // true once manifest text is in buffer
+    @State private var working = false     // a subprocess (init/add) is in flight
+    @State private var lastError: String?
+
+    private var manifestPath: String {
+        dir.isEmpty ? "" : (dir as NSString).appendingPathComponent("polaris.toml")
+    }
+
+    private var manifestExists: Bool {
+        !manifestPath.isEmpty &&
+            FileManager.default.fileExists(atPath: manifestPath)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Add a project").font(.title2).bold()
-            Text("Pick a code directory. polaris writes a polaris.toml template there (it won't open it) - edit it: choose mode A (periodic) or B (long-running), fill the command, then Register.")
+            Text("Pick a code directory, edit the scaffolded polaris.toml in place, then Register. No drop-to-editor required.")
                 .font(.callout).foregroundStyle(.secondary)
 
             HStack {
                 TextField("Project directory", text: $dir)
                     .textFieldStyle(.roundedBorder)
-                    .disabled(scaffolded)
+                    .disabled(loaded || working)
                 Button("Choose…") { chooseDir() }
-                    .disabled(scaffolded)
+                    .disabled(loaded || working)
             }
 
-            if scaffolded {
-                Label("Wrote polaris.toml - open & edit it (mode + command), then Register.",
-                      systemImage: "pencil")
-                    .font(.callout).foregroundStyle(.secondary)
+            if loaded {
+                HStack(spacing: 6) {
+                    Image(systemName: "doc.text").foregroundStyle(.secondary)
+                    Text(manifestPath).font(.caption.monospaced())
+                        .foregroundStyle(.secondary).textSelection(.enabled)
+                        .lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                }
+                TextEditor(text: $manifestText)
+                    .font(.system(.callout, design: .monospaced))
+                    .frame(minHeight: 240)
+                    .overlay(RoundedRectangle(cornerRadius: 6)
+                        .stroke(Color.secondary.opacity(0.3)))
+            }
+
+            if let err = lastError {
+                Text(err).font(.caption).foregroundStyle(.red)
             }
 
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
-                if scaffolded {
+                    .disabled(working)
+                if loaded {
                     Button("Register") {
-                        model.runCaptured(["add", dir], path: model.polarisPath,
-                                          success: "Registered project",
-                                          failure: "Register failed")
-                        dismiss()
+                        Task { await register() }
                     }
                     .keyboardShortcut(.defaultAction)
+                    .disabled(working ||
+                        manifestText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } else {
-                    Button("Scaffold") {
-                        PolarisDispatch.setup(polarisPath: model.polarisPath,
-                                              workingDir: dir)
-                        scaffolded = true
+                    Button(manifestExists ? "Edit & Register" : "Scaffold & Edit") {
+                        Task { await loadOrScaffold() }
                     }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(dir.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(working ||
+                        dir.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
+                if working { ProgressView().controlSize(.small) }
             }
         }
         .padding(20)
-        .frame(width: 540)
+        .frame(width: 620)
     }
 
     private func chooseDir() {
@@ -2291,6 +2406,55 @@ struct AddProjectView: View {
         if panel.runModal() == .OK, let url = panel.url {
             dir = url.path
         }
+    }
+
+    // loadOrScaffold runs `polaris init` if the manifest is absent
+    // (idempotent: polaris init errors if it already exists, which
+    // we treat as "already there, proceed to load"). Then reads the
+    // file into manifestText so the user can edit it inline.
+    private func loadOrScaffold() async {
+        lastError = nil
+        working = true
+        defer { working = false }
+        if !manifestExists {
+            let r = await PolarisExec.capture(polarisPath: model.polarisPath,
+                                              ["init", dir])
+            if !r.ok {
+                lastError = "scaffold failed: \(r.output)"
+                return
+            }
+        }
+        do {
+            manifestText = try String(contentsOfFile: manifestPath, encoding: .utf8)
+        } catch {
+            lastError = "read failed: \(error.localizedDescription)"
+            return
+        }
+        loaded = true
+    }
+
+    private func register() async {
+        lastError = nil
+        working = true
+        defer { working = false }
+        // 1. Write the in-buffer edits to disk.
+        do {
+            try manifestText.write(toFile: manifestPath,
+                                   atomically: true, encoding: .utf8)
+        } catch {
+            lastError = "write failed: \(error.localizedDescription)"
+            return
+        }
+        // 2. Register the project (re-syncs the central registry from
+        // the just-written manifest).
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath,
+                                          ["add", dir])
+        if !r.ok {
+            lastError = "polaris add failed: \(r.output)"
+            return
+        }
+        model.flash("Registered project at \(dir)")
+        dismiss()
     }
 }
 
@@ -2403,6 +2567,228 @@ struct CommandPaletteView: View {
         }
         .frame(width: 520)
         .onAppear { focused = true }
+    }
+}
+
+// AgentsView is the cross-project agent runtime surface (#3 of the
+// "main goal" punch-list): one place to see every queued / in-flight
+// / awaiting-approval / terminal AgentRun across all projects and
+// act on them without dropping to `polaris queue` / `polaris approve
+// --all` / `polaris kill --all` in the terminal. The Go CLI owns
+// state; this is a pure renderer + action dispatcher.
+//
+// Polls `polaris queue --json` every 3s while the sheet is open
+// (cheap; reads agents.json), so completed runs appear and approved
+// ones transition without manual refresh.
+struct AgentsView: View {
+    @ObservedObject var model: PolarisModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var runs: [PolarisAgentRuns.Run] = []
+    @State private var loading = true
+    @State private var working = false   // a bulk action (approve --all / kill) is in flight
+    @State private var lastError: String?
+
+    private var awaiting: [PolarisAgentRuns.Run] {
+        runs.filter { $0.isAwaitingApproval }
+    }
+    private var live: [PolarisAgentRuns.Run] {
+        runs.filter { $0.isInFlight }
+    }
+    private var queued: [PolarisAgentRuns.Run] {
+        runs.filter { $0.phase == "queued" }
+    }
+    private var terminal: [PolarisAgentRuns.Run] {
+        runs.filter { $0.isTerminal }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "brain").font(.title2)
+                Text("Agent runs").font(.title2).bold()
+                Spacer()
+                if loading || working {
+                    ProgressView().controlSize(.small)
+                }
+                Button {
+                    Task { await refresh() }
+                } label: { Image(systemName: "arrow.clockwise") }
+                .buttonStyle(.borderless).help("Refresh")
+                .keyboardShortcut("r", modifiers: .command)
+                Button("Close") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+
+            // Summary row: counts per phase so the user has a one-line read.
+            HStack(spacing: 14) {
+                summaryChip("Awaiting", awaiting.count, .orange)
+                summaryChip("Live", live.count, .blue)
+                summaryChip("Queued", queued.count, .secondary)
+                summaryChip("Terminal", terminal.count, .secondary)
+            }
+            .font(.caption)
+
+            // Bulk action bar.
+            HStack {
+                Button {
+                    Task { await runVerb(["approve", "--all"], "Approving all awaiting-approval runs") }
+                } label: {
+                    Label("Approve all awaiting", systemImage: "checkmark.circle")
+                }
+                .disabled(awaiting.isEmpty || working)
+                Button(role: .destructive) {
+                    Task { await runVerb(["kill", "--all"], "Killing all runs + dropping stop sentinel") }
+                } label: {
+                    Label("Kill all", systemImage: "stop.fill")
+                }
+                .disabled(working)
+                Button {
+                    Task { await runVerb(["kill", "--clear"], "Cleared stop sentinel") }
+                } label: {
+                    Label("Clear sentinel", systemImage: "arrow.uturn.left")
+                }
+                .disabled(working)
+                .help("Lifts a prior kill sentinel so the runner can drain again.")
+                Spacer()
+            }
+
+            if let err = lastError {
+                Text(err).font(.caption).foregroundStyle(.red)
+            }
+
+            // Live runs feed.
+            if runs.isEmpty && !loading {
+                ContentUnavailableCompat(
+                    title: "No agent runs",
+                    systemImage: "tray",
+                    description: "Enqueue work with `polaris enqueue <project> \"<task>\"` to populate this view.")
+                    .frame(maxHeight: .infinity)
+            } else {
+                List {
+                    section("Awaiting your approval", awaiting)
+                    section("In flight", live)
+                    section("Queued", queued)
+                    section("Recent (terminal)", terminal)
+                }
+                .frame(minHeight: 320)
+            }
+        }
+        .padding(18)
+        .frame(width: 760, height: 560)
+        .task {
+            await refresh()
+            // Poll every 3s; cheap (reads agents.json), cancels when
+            // the .task is torn down on sheet dismiss.
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                if Task.isCancelled { break }
+                await refresh()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func summaryChip(_ title: String, _ n: Int, _ color: Color) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text("\(title): \(n)")
+        }
+    }
+
+    @ViewBuilder
+    private func section(_ title: String,
+                         _ items: [PolarisAgentRuns.Run]) -> some View {
+        if !items.isEmpty {
+            Section(title) {
+                ForEach(items) { r in
+                    runRow(r)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func runRow(_ r: PolarisAgentRuns.Run) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(r.project).font(.callout).bold()
+                Text("·").foregroundStyle(.secondary)
+                Text(r.phase).font(.caption.monospaced())
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(phaseColor(r.phase).opacity(0.18),
+                                in: Capsule())
+                    .foregroundStyle(phaseColor(r.phase))
+                if let m = r.mode, !m.isEmpty {
+                    Text("mode=\(m)").font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                if r.unattended == true {
+                    Image(systemName: "bolt").font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .help("Started by the runner (unattended).")
+                }
+                Spacer()
+                if r.isAwaitingApproval {
+                    Button("Approve") {
+                        Task { await runVerb(["approve", "--run", r.runID],
+                            "Approved \(r.project) (\(r.runID.prefix(8)))") }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(working)
+                }
+                if r.isInFlight {
+                    Button("Kill") {
+                        Task { await runVerb(["kill", "--run", r.runID],
+                            "Killed \(r.project) (\(r.runID.prefix(8)))") }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(working)
+                    .foregroundStyle(.red)
+                }
+            }
+            Text(r.task).font(.callout).lineLimit(2).truncationMode(.tail)
+                .foregroundStyle(.secondary)
+            if let err = r.err, !err.isEmpty {
+                Text(err).font(.caption).foregroundStyle(.red)
+                    .lineLimit(2).truncationMode(.tail)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func phaseColor(_ phase: String) -> Color {
+        switch phase {
+        case "queued": return .secondary
+        case "planning", "executing", "running": return .blue
+        case "awaiting-approval", "planned": return .orange
+        case "done": return .green
+        case "failed", "killed": return .red
+        default: return .secondary
+        }
+    }
+
+    private func refresh() async {
+        loading = true
+        runs = await PolarisAgentRuns.list(polarisPath: model.polarisPath)
+        loading = false
+    }
+
+    // runVerb shells a polaris verb (approve / kill ...) and toasts
+    // the outcome. Refreshes the list immediately so the UI reflects
+    // the new state without waiting for the next poll tick.
+    private func runVerb(_ args: [String], _ successMsg: String) async {
+        working = true
+        lastError = nil
+        defer { working = false }
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath, args)
+        if !r.ok {
+            lastError = "polaris \(args.joined(separator: " ")) failed: \(r.output)"
+            return
+        }
+        model.flash(successMsg)
+        await refresh()
     }
 }
 
