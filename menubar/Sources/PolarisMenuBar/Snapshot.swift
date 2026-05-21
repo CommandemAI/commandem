@@ -13,6 +13,38 @@ import SwiftUI
 //
 // (menubar/snapshots.sh wraps build + run + reveal.)
 final class SnapshotDelegate: NSObject, NSApplicationDelegate {
+
+    // Single-instance lock. macOS does NOT enforce one-Polaris.app
+    // per user automatically (the bundle identifier dedup only
+    // applies to Launch Services double-clicks; binary-launched
+    // copies, `open -n`, and debug-built copies coexist freely,
+    // which is exactly what the user was hitting). We do it
+    // ourselves: at applicationWillFinishLaunching, scan
+    // NSWorkspace's running apps for another with our bundle id;
+    // if found, activate it and bail. Inert under POLARIS_SNAPSHOT
+    // (the snapshot harness runs the binary directly + exits).
+    func applicationWillFinishLaunching(_ note: Notification) {
+        if ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] != nil {
+            return
+        }
+        let me = ProcessInfo.processInfo.processIdentifier
+        let myBundle = Bundle.main.bundleIdentifier ?? ""
+        guard !myBundle.isEmpty else { return }
+        let others = NSWorkspace.shared.runningApplications.filter {
+            $0.bundleIdentifier == myBundle &&
+                $0.processIdentifier != me
+        }
+        if let existing = others.first {
+            // Bring the older instance to front (its menubar icon
+            // is already there) and exit. NSApp.terminate doesn't
+            // work this early in launch; use exit(0) directly.
+            existing.activate(options: [.activateIgnoringOtherApps])
+            FileHandle.standardError.write(Data(
+                "polaris: another instance already running (pid \(existing.processIdentifier)); bringing it forward and exiting.\n".utf8))
+            exit(0)
+        }
+    }
+
     func applicationDidFinishLaunching(_ note: Notification) {
         guard let out = ProcessInfo.processInfo
             .environment["POLARIS_SNAPSHOT"], !out.isEmpty else { return }

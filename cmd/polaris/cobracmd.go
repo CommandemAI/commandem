@@ -166,17 +166,20 @@ func subcommands() []*cobra.Command {
 				fs.String("mode", "plan", "claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default)")
 				fs.String("model", "", "claude model (empty = default)")
 				fs.String("effort", "", "claude effort (low|medium|high; empty = default)")
+				fs.Bool("force", false, "dispatch even if the project's checks are failing")
 			}, cmdAsk),
 		leafWithFlags("approve", "Execute the plan a prior `ask` stored, or runner-awaiting runs.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("all", false, "execute every awaiting-approval AgentRun")
 				fs.String("run", "", "execute exactly this AgentRun id")
+				fs.Bool("force", false, "execute even if the project's checks are failing")
 			}, cmdApprove),
 		leafWithFlags("enqueue [flags] <pattern> <task...>", "Queue a cross-project agent task (state-only; no run).",
 			func(fs *pflag.FlagSet) {
 				fs.String("mode", "plan", "claude --mode the runner will use")
 				fs.String("model", "", "claude model (empty = default)")
 				fs.String("effort", "", "claude effort (low|medium|high; empty = default)")
+				fs.Bool("force", false, "enqueue even if the project's checks are failing")
 			}, cmdEnqueue),
 		leafWithFlags("queue", "List queued/in-flight/finished runner runs.",
 			func(fs *pflag.FlagSet) {
