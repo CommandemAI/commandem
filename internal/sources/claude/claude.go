@@ -273,6 +273,7 @@ type transcriptLine struct {
 
 func summarize(path string) Session {
 	var s Session
+	var firstUserSnippet string
 	f, err := os.Open(path)
 	if err != nil {
 		return s
@@ -292,6 +293,16 @@ func summarize(path string) Session {
 			}
 		case "user", "assistant":
 			s.Messages++
+			// Capture the first user message as a fallback title
+			// source. Claude doesn't always emit ai-title (short
+			// sessions, older transcripts); without this, the
+			// History pane and Chat picker show only the session
+			// id prefix, which is unsearchable.
+			if firstUserSnippet == "" && tl.Type == "user" {
+				if snip := firstUserMessageSnippet(tl.Message); snip != "" {
+					firstUserSnippet = snip
+				}
+			}
 		}
 		if tl.Timestamp != "" {
 			if t, err := time.Parse(time.RFC3339Nano, tl.Timestamp); err == nil {
@@ -301,7 +312,60 @@ func summarize(path string) Session {
 			}
 		}
 	}
+	// AI-title wins (it's purposefully composed by claude); fall back
+	// to the user-snippet only when ai-title is absent.
+	if s.Title == "" && firstUserSnippet != "" {
+		s.Title = firstUserSnippet
+	}
 	return s
+}
+
+// firstUserMessageSnippet pulls a short rendering of a user-message
+// JSON blob. claude's transcript stores message.content as either a
+// plain string OR an array of typed blocks ({type:"text", text:"..."}
+// etc.). Both shapes happen in real transcripts; handle both. Returns
+// a single-line snippet capped at ~80 runes so the picker stays
+// scannable. Empty for tool-result-only or attachment-only messages.
+func firstUserMessageSnippet(raw json.RawMessage) string {
+	var env struct {
+		Content json.RawMessage `json:"content"`
+	}
+	if json.Unmarshal(raw, &env) != nil {
+		return ""
+	}
+	// String content (the common case for plain user turns).
+	var asString string
+	if json.Unmarshal(env.Content, &asString) == nil {
+		return shortenSnippet(asString)
+	}
+	// Array of typed blocks; concatenate the text blocks.
+	var blocks []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(env.Content, &blocks) != nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, blk := range blocks {
+		if blk.Type == "text" && blk.Text != "" {
+			if b.Len() > 0 {
+				b.WriteByte(' ')
+			}
+			b.WriteString(blk.Text)
+		}
+	}
+	return shortenSnippet(b.String())
+}
+
+func shortenSnippet(s string) string {
+	s = strings.ReplaceAll(strings.TrimSpace(s), "\n", " ")
+	const cap = 80
+	if len([]rune(s)) <= cap {
+		return s
+	}
+	r := []rune(s)
+	return string(r[:cap-1]) + "…"
 }
 
 // Turn is one rendered conversation turn for `polaris sessions --view`.

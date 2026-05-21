@@ -149,6 +149,12 @@ func cmdDoctor(args []string) int {
 				fmt.Printf("   registry says:     %s   (correct, exists)\n", i.Current)
 				fmt.Printf("   in-repo manifest:  %s   (does not exist)\n", i.InRepoWD)
 				fmt.Printf("   fix:               edit %s/polaris.toml and update working_dir to match the registry.\n", i.Current)
+			case "stale-glob":
+				fmt.Printf("!  %-26s  log_glob matches zero files\n", i.Name)
+				fmt.Printf("   log_glob:    %q\n", i.InRepoWD)
+				fmt.Printf("   working_dir: %s\n", i.Current)
+				fmt.Printf("   effect:      `polaris log %q` and the Log tab can't auto-locate a log.\n", i.Name)
+				fmt.Printf("   fix:         edit %s/polaris.toml to a glob that matches your actual log filenames, then `polaris add %s`.\n", i.Current, i.Current)
 			case "no-manifest":
 				fmt.Printf("?  %-26s  current: %s\n", i.Name, i.Current)
 				fmt.Printf("   (path exists but has no polaris.toml; `polaris init` to scaffold one)\n")
@@ -216,6 +222,25 @@ func classify(p registry.ProjectConfig) *doctorIssue {
 		d := issue("stale-manifest", "")
 		d.InRepoWD = inRepo
 		return d
+	}
+
+	// log_glob freshness check (catches the user's earlier
+	// "polaris log on Stellar Research dead-ended on a stale
+	// glob" case during the same audit, not at the next
+	// `polaris log` call). Only meaningful for long-running
+	// projects that declare log_glob; periodic projects don't
+	// have one and that's fine.
+	if p.LogGlob != "" {
+		pattern := p.LogGlob
+		if !filepath.IsAbs(pattern) {
+			pattern = filepath.Join(wd, pattern)
+		}
+		matches, _ := filepath.Glob(pattern)
+		if len(matches) == 0 {
+			d := issue("stale-glob", "")
+			d.InRepoWD = p.LogGlob // re-use the field for the offending glob
+			return d
+		}
 	}
 
 	return nil

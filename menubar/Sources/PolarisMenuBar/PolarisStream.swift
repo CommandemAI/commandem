@@ -217,7 +217,49 @@ final class PolarisStream {
         rearmTasks[project] = nil
         guard !notifiedEpisode.contains(project) else { return }
         notifiedEpisode.insert(project)
-        notifyAttention(project: project)
+        // Resolve the WHY from the current snapshot so the
+        // notification is actionable ("Stellar Research finished")
+        // instead of generic ("needs attention"). The reason
+        // categorization mirrors rules.Bucket but runs Swift-side
+        // because the stream protocol carries the attention event
+        // without the reason text.
+        let reason = attentionReason(for: project)
+        notifyAttention(project: project, reason: reason)
+    }
+
+    // attentionReason maps the project's current snapshot state to a
+    // short imperative verb the notification can use. Closest match
+    // wins; "needs attention" is the catch-all.
+    private func attentionReason(for project: String) -> String {
+        guard let p = model.projects.first(where: { $0.name == project }) else {
+            return "needs attention"
+        }
+        if let n = p.gh?.awaitingMyReview, n > 0 {
+            return n == 1 ? "has a PR awaiting your review"
+                          : "has \(n) PRs awaiting your review"
+        }
+        if let phase = p.agent?.phase {
+            switch phase {
+            case "planned": return "agent plan ready for review"
+            case "awaiting_approval": return "agent awaiting approval"
+            case "failed": return "agent run failed"
+            default: break
+            }
+        }
+        // Long-run completed: process exited AND a last_completion is
+        // recorded. This is the case the user's #9 was after --
+        // distinct from "still running" or "check failing".
+        if p.runningPID == nil,
+           let lc = p.lastCompletion, !lc.isEmpty {
+            return "finished (\(lc))"
+        }
+        if let ok = p.checkOK, !ok {
+            return "check failing"
+        }
+        if let err = p.error, !err.isEmpty {
+            return "error: \(err)"
+        }
+        return "needs attention"
     }
 
     // A project left attention. Re-arm its notification only after a
@@ -281,12 +323,15 @@ private struct ProjectPayload: Decodable {
 /// bucket. Uses `osascript display notification` (the simplest path that
 /// works for an unsigned SwiftPM-built .app — UNUserNotificationCenter
 /// requires entitlements that we'd add when we ship a real signed app).
-private func notifyAttention(project: String) {
-    // Escape backslash + double-quote for safe AppleScript embedding.
-    let escaped = project
+/// reason is a contextual phrase the caller derives from snapshot state
+/// ("finished", "check failing", "needs attention"); it goes verbatim
+/// after the project name in the body text.
+private func notifyAttention(project: String, reason: String) {
+    let body = project + " " + reason
+    let escaped = body
         .replacingOccurrences(of: "\\", with: "\\\\")
         .replacingOccurrences(of: "\"", with: "\\\"")
-    let script = "display notification \"\(escaped) needs attention\" with title \"polaris\""
+    let script = "display notification \"\(escaped)\" with title \"polaris\""
 
     let task = Process()
     task.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
