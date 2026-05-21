@@ -29,7 +29,9 @@ CLI surface (highlights, not exhaustive — see `polaris --help`):
 - Registry/contract: `init`/`add`/`remove`/`migrate`/`projects`,
   `brief` (propagate polaris-awareness + standing directives into
   every project's CLAUDE.md), `sync` (one-way Notion), `account`,
-  `version`/`update`, `daemon`/`check`.
+  `version`/`update`, `daemon`/`check`, `doctor` (audit + auto-fix
+  stale `working_dir` and in-repo `polaris.toml` drift after
+  renames/moves; dry-run by default).
 - Control: `control` (loopback-only HTTP surface; bearer-token auth;
   read-only verb allowlist; per-IP token-bucket rate limit; audit log
   to `control-audit.jsonl`).
@@ -48,15 +50,31 @@ the single `internal/support` resolver.
 
 Shell (`menubar/`, SwiftPM, macOS 13+): the menubar (`polaris
 stream` consumer, attention/active/Idle, native notifications,
-per-project dispatch) **and** a desktop window — searchable sidebar,
-per-project tabs (Chat/Log/History/Config/Stats/Actions),
-Messages-style chat with appearance prefs. Chat fidelity has since
-matured: live extended-thinking streamed as a distinct block
-(`4ab3ba3`), image attachments delivered as a file path the agent
-Reads since claude's stream-json stdin ignores base64 (`20e12be`),
-and block-level markdown — headings/lists/quotes/rules, not just
-inline+code (`3417b3a`). Pure renderer; every action shells a
-`polaris` verb.
+per-project dispatch) **and** a desktop window — searchable
+sidebar, per-project tabs
+(Chat/Log/Activity/History/Diff/Shell/Config/Stats/Actions),
+Messages-style chat with appearance prefs, and a SECONDARY
+detail pane (right-click any sidebar project → "Open in second
+pane") so two projects' tabs render side-by-side for the
+"replaces N VS Code windows" surface. Diff tab runs `git diff`
+(worktree/staged/both) with conventional coloring + untracked
+listing; Shell tab runs one-shot `zsh -i -c <cmd>` in the
+project's working_dir with live stdout streaming. Chat fidelity
+has since matured: live extended-thinking streamed as a distinct
+block (`4ab3ba3`), image attachments delivered as a file path
+the agent Reads since claude's stream-json stdin ignores base64
+(`20e12be`), block-level markdown — headings/lists/quotes/rules,
+not just inline+code (`3417b3a`), MarkdownText block-parse cache
+(`a956832`), and historical-clamp + expander (`f4ab0a9`) so
+resuming a long conversation paints the freshest 30 first.
+All three subprocess readers (Chat/Log/Stream) run their
+byte→line accumulator in DETACHED tasks reading
+pipe-buffer-sized chunks (`2d73c1d`, `8296c2e`) — the prior
+main-actor `for try await line in handle.bytes.lines` was
+death-by-a-thousand-hops; the chat-resume win alone was
+**18.6s → 0.48s (39×)** measured on a 50MB session under the
+POLARIS_CHAT_TIMING=1 probe. Pure renderer; every action shells
+a `polaris` verb.
 
 Self-monitoring: polaris is itself a polaris-tracked project
 (`scripts/polaris_check.sh`); build-clean + tests-pass are its checks.
@@ -83,7 +101,7 @@ Ordered by what gives polaris the biggest jump in usefulness per hour of work.
 
 2. ~~**`polaris ack` + `polaris snooze` + tiny state file**~~ — **SHIPPED.** First state persistence. Acked items drop out of attention until their underlying state changes (SHA-256 hash mismatch auto-invalidates); snoozed items defer until a timestamp passes. State at `~/Library/Application Support/polaris/state.json` (atomic tmp+rename). Reactive-CLI behavior with no daemon.
 
-3. ~~**`polaris log <project-pattern>`**~~ — **SHIPPED.** Tails the most recent log file. Path resolved by trying `<working_dir>/<last_completion>` first, then a depth-bounded WalkDir fallback.
+3. ~~**`polaris log <project-pattern>`**~~ — **SHIPPED.** Tails the most recent log file. Path resolved by trying `<working_dir>/<last_completion>` first, then the manifest's `log_glob` (newest match by mtime, `88632fd`) so long-running projects can be tailed before their first completed run trips `completion_marker`, then a depth-bounded WalkDir fallback. When all three miss, the error names what was tried (no stale "beacon" wording) so the user can fix the manifest's glob.
 
 4. ~~**Tag `v0.1.0` on polaris + push tag**~~ — **MOOT (overtaken).** Polaris is at ~v0.6.x; the tag-is-the-version release model shipped (see CLAUDE.md "Releases" — `make install` stamps `git describe`, no version constant). A first stable tag was long since cut and surpassed; this line is kept only as the record of the original milestone.
 
@@ -165,7 +183,7 @@ These probably want a small design discussion before code.
 
     - **15b. Agent orchestration — SHIPPED (dry-run-first slice).** `polaris ask <project> "<task>"` runs a headless `claude` agent in `--mode plan` (read-only); the plan is stored; `polaris approve <project>` executes with write permission. `--mode acceptEdits|dontAsk|bypassPermissions` is the explicit approve-in-advance/full-auto opt-in. No new dep (drives the `claude` CLI), `--max-budget-usd` backstop, agent state in `~/Library/Application Support/polaris/agents.json`. **Status surfacing SHIPPED** (`9655d88`): a `planned` agent task elevates the project to the attention bucket, `suggestedAction` points at `polaris approve`, `agentTag` shows it in status/stream, and the ack hash folds agent phase so a new plan auto-re-surfaces. **Risky-op guard SHIPPED** (`agents.RiskyToolDenylist` via `--disallowedTools` on every run, all modes incl. bypassPermissions): an unattended agent may do anything locally reversible (edit/add/rm/commit → reviewable diff) but physically cannot `git push`/`reset`/`rebase`/`filter-repo`/`filter-branch`/`remote`/`tag` — nothing escapes a reviewable local diff; you review the commits and push yourself. Not user-overridable by design — it's the floor that makes `--mode bypassPermissions` tolerable. **Only remaining 15b item:** quota-contention awareness per [[feedback-claude-subscription-quota-not-dollars]] — genuinely premature until agents run unattended in a loop/daemon (the current synchronous foreground model serializes runs naturally), so deferred, not pending. Original note retained:**  `polaris ask <project> "<task>"` spawns a **headless Claude agent** (via the Claude Agent SDK) in the project's working_dir; the agent works autonomously; polaris tracks it as durable state (running / awaiting-approval / done), surfaces it in `status`/`stream` like any other attention item, and `polaris sessions` already shows its transcript. This is the biggest lift in the whole roadmap: needs durable agent state, an approval surface (agent wants to push/merge → polaris asks you), spend tracking, and the Agent SDK dependency. Strong safety constraints — autonomous changes across N repos, real cost, no silent execution.
 
-      **FULL 15b AGENT RUNTIME — SHIPPED (user-approved product-shape change, 2026-05).** Built as 11 small atomic increments (`e1b369c`..`e0784d3`), guardrails before autonomy: schema v2 + `AgentRun` records (inc1-2); `polaris enqueue`/`queue` cross-project task queue, state-only (inc3); runner quota gate `RunnerShouldPause` on the *existing* chat telemetry (inc4); cancellable `ask`/`approve` + crash reconciler (inc5); `polaris kill` + cross-process stop sentinel — the brake lands before the loop (inc6); `polaris runner` opt-in PLAN-ONLY single-flight loop (inc7); `runner --auto-execute` opt-in, off by default, RiskyToolDenylist-confined (inc7b); aggregated `approve --all`/`--run` (inc8); rules/source surfacing of the new phases (inc9); menubar renders + approves runtime runs (inc9b). NO Agent SDK dep (drives `claude` CLI as before); RiskyToolDenylist floor unchanged. Honest deviations, owned in commits: (a) inc4 did NOT do the planned high-blast-radius `runClaude` stream-json rewrite — it gambled an unverified premise (does headless `claude -p` emit `rate_limit_event`?) and risked the working path; the quota gate uses existing telemetry instead, and **agent-side telemetry contribution remains deferred pending a user runtime confirmation** (flagged in-code). (b) The deferred quota-contention item is now *addressed* (the gate + `--budget-runs` + per-run `--max-budget-usd`), not merely deferred. (c) **`polaris runner --install` launchd auto-start — SHIPPED (`54c92aa`) as its own user-approved decision** (the deliberate gate was honored: it was deferred, surfaced explicitly, decided, then built). `internal/launchd` was generalized (agentSpec) without regressing the daemon (byte-compatible public API + plist; daemon test green). Kill-switch-safe by construction: the runner agent is RunAtLoad + `KeepAlive=false` (no mid-session respawn of a killed runner) and runs `runner --from-launchd`, which honors a `polaris kill` stop sentinel (declines+exits) instead of clearing it — only a manual `polaris runner` clears it. `--auto-execute` install warns explicitly. (d) Whole-loop-driving-real-`claude` is verified by unit-tested pure cores + build/vet/test green; the live end-to-end (real claude, real GUI) is an explicitly owed user retest, not claimed done.
+      **FULL 15b AGENT RUNTIME — SHIPPED (user-approved product-shape change, 2026-05).** Built as 11 small atomic increments (`e1b369c`..`e0784d3`), guardrails before autonomy: schema v2 + `AgentRun` records (inc1-2); `polaris enqueue`/`queue` cross-project task queue, state-only (inc3); runner quota gate `RunnerShouldPause` on the *existing* chat telemetry (inc4); cancellable `ask`/`approve` + crash reconciler (inc5); `polaris kill` + cross-process stop sentinel — the brake lands before the loop (inc6); `polaris runner` opt-in PLAN-ONLY single-flight loop (inc7); `runner --auto-execute` opt-in, off by default, RiskyToolDenylist-confined (inc7b); aggregated `approve --all`/`--run` (inc8); rules/source surfacing of the new phases (inc9); menubar renders + approves runtime runs (inc9b). NO Agent SDK dep (drives `claude` CLI as before); RiskyToolDenylist floor unchanged. Honest deviations, owned in commits: (a) inc4 did NOT do the planned high-blast-radius `runClaude` stream-json rewrite — it gambled an unverified premise (does headless `claude -p` emit `rate_limit_event`?) and risked the working path; the quota gate then used the chat path's existing telemetry. The premise was later confirmed empirically (TestProbeRateLimitEvent, `25b7da4` ran 2026-05-20: YES, headless `claude -p` emits the event with `--output-format stream-json --verbose`), and the agent-side telemetry contribution **SHIPPED** (`f55c780`): runClaude now switched to stream-json and feeds each `rate_limit_event` into `recordRateLimitEvent`, so RunnerShouldPause sees agent activity AND chat activity, not just chat. (b) The deferred quota-contention item is now *addressed* (the gate + `--budget-runs` + per-run `--max-budget-usd`), not merely deferred. (c) **`polaris runner --install` launchd auto-start — SHIPPED (`54c92aa`) as its own user-approved decision** (the deliberate gate was honored: it was deferred, surfaced explicitly, decided, then built). `internal/launchd` was generalized (agentSpec) without regressing the daemon (byte-compatible public API + plist; daemon test green). Kill-switch-safe by construction: the runner agent is RunAtLoad + `KeepAlive=false` (no mid-session respawn of a killed runner) and runs `runner --from-launchd`, which honors a `polaris kill` stop sentinel (declines+exits) instead of clearing it — only a manual `polaris runner` clears it. `--auto-execute` install warns explicitly. (d) Whole-loop-driving-real-`claude` is verified by unit-tested pure cores + build/vet/test green; the live end-to-end (real claude, real GUI) is an explicitly owed user retest, not claimed done.
 
     Sequencing: 15a first (small, no new deps, immediately useful for the long-running projects). 15b is a deliberate, separately-scoped commitment — it changes polaris from "command center" to "agent runtime," which is a different product. Do not start 15b without an explicit decision; it is *scoped here*, not *queued*.
 
