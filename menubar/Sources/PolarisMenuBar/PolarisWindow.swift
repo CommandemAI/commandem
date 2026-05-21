@@ -13,6 +13,17 @@ import UniformTypeIdentifiers
 // persisted in UserDefaults (a view preference, not project state -
 // non-destructive, unlike `polaris remove`). Shared by the sidebar
 // filter and the Actions "Manage" toggle via @AppStorage reactivity.
+// isSnapshotting reports whether the app is running under
+// POLARIS_SNAPSHOT (Snapshot.swift's render-then-exit harness).
+// Used to gate side-effecting onAppear/onDisappear/onChange
+// modifiers in views the snapshot tool exercises, so a snapshot
+// render doesn't fight the harness (NSApp activation policy
+// flips, dock badge mutations, ChatRegistry process spawns).
+var isSnapshotting: Bool {
+    ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"]
+        .map { !$0.isEmpty } ?? false
+}
+
 enum HiddenProjects {
     static func parse(_ raw: String) -> Set<String> {
         Set(raw.split(separator: "\n").map(String.init))
@@ -297,9 +308,13 @@ struct PolarisWindowView: View {
         .onAppear {
             // A visible window earns a Dock icon; the menubar stays
             // regardless. Reverted on disappear so the app returns to
-            // its menubar-only (LSUIElement) baseline.
-            NSApp.setActivationPolicy(.regular)
-            NSApp.activate(ignoringOtherApps: true)
+            // its menubar-only (LSUIElement) baseline. Inert under
+            // the snapshot harness, which renders off-screen and
+            // doesn't want the app grabbing focus mid-render.
+            if !isSnapshotting {
+                NSApp.setActivationPolicy(.regular)
+                NSApp.activate(ignoringOtherApps: true)
+            }
             if selection == nil {
                 // Restore the last project if it still exists, else
                 // fall back to the attention-first default.
@@ -312,10 +327,14 @@ struct PolarisWindowView: View {
                 }
             }
             // Seed the dock badge from current attention count;
-            // onChange below catches subsequent deltas.
-            NSApp.dockTile.badgeLabel =
-                model.attentionProjects.count > 0
-                ? "\(model.attentionProjects.count)" : nil
+            // onChange below catches subsequent deltas. Inert
+            // under the snapshot harness (no Dock presence to label,
+            // and touching NSApp.dockTile mid-snapshot aborts).
+            if !isSnapshotting {
+                NSApp.dockTile.badgeLabel =
+                    model.attentionProjects.count > 0
+                    ? "\(model.attentionProjects.count)" : nil
+            }
         }
         .onChange(of: selection) { sel in
             if let sel { lastProject = sel }
@@ -326,13 +345,18 @@ struct PolarisWindowView: View {
             // needing me" from anywhere on screen. Only meaningful
             // while the window is open (dock icon is present);
             // onDisappear clears it.
-            NSApp.dockTile.badgeLabel = n > 0 ? "\(n)" : nil
+            if !isSnapshotting {
+                NSApp.dockTile.badgeLabel = n > 0 ? "\(n)" : nil
+            }
         }
         .onDisappear {
-            NSApp.setActivationPolicy(.accessory)
-            // Hide the badge along with the dock icon (no point
-            // labeling an icon the user can't see).
-            NSApp.dockTile.badgeLabel = nil
+            // Snapshot path renders + tears down rapidly; skip the
+            // dock/activation reset since the snapshot didn't set
+            // them either.
+            if !isSnapshotting {
+                NSApp.setActivationPolicy(.accessory)
+                NSApp.dockTile.badgeLabel = nil
+            }
             // Window closed: stop every live chat so no orphan
             // `polaris chat` / claude processes outlive the window.
             chatRegistry.stopAll()
