@@ -261,11 +261,12 @@ struct PolarisWindowView: View {
                 if let name = selection,
                    let p = model.projects.first(where: { $0.name == name }) {
                     ProjectDetailView(project: p, model: model,
-                                      chat: chatRegistry.chat(for: p.name))
-                        // Rebuild the per-project panes (mode/pick
-                        // reset per project) - but the chat is owned
-                        // by the registry, so it is NOT torn down here.
-                        .id(p.name)
+                                      chat: chatRegistry.chat(for: p.name),
+                                      state: chatRegistry.viewState(for: p.name))
+                        // No .id(p.name) — chat + per-project view state
+                        // are registry-owned, so this view re-binds on a
+                        // project switch instead of being torn down. The
+                        // expensive ChatPaneView/LazyVStack stays mounted.
                 } else {
                     OverviewView(model: model, connection: connectionStatus,
                                  onSelect: { selection = $0 },
@@ -298,8 +299,8 @@ struct PolarisWindowView: View {
                         .padding(.horizontal, 8).padding(.vertical, 4)
                         .background(.bar)
                         ProjectDetailView(project: sp, model: model,
-                                          chat: chatRegistry.chat(for: sp.name))
-                            .id(sp.name + "-secondary")
+                                          chat: chatRegistry.chat(for: sp.name),
+                                          state: chatRegistry.viewState(for: sp.name))
                     }
                     .frame(minWidth: 480)
                 }
@@ -491,31 +492,18 @@ struct ProjectDetailView: View {
              config = "Config", stats = "Stats",
              actions = "Actions"
     }
-    @State private var tab: Tab = .chat
-    // Last tab persists across launches/project switches.
-    @AppStorage("polaris.lastTab") private var lastTabRaw = "Chat"
     // Bumped after Set up so the callout re-checks for the manifest.
     @State private var manifestRefresh = 0
 
     // Chat is OWNED BY ChatRegistry (above this view) and injected,
     // so the live session + transcript + any in-flight turn survive
-    // not just tab switches but PROJECT switches - this view is
-    // recreated per project via .id, which previously destroyed the
-    // chat and lost anything not yet flushed to the transcript.
+    // not just tab switches but PROJECT switches.
     @ObservedObject var chat: PolarisChat
-    @State private var chatMode = ""
-    @State private var chatModel = ""
-    @State private var chatEffort = ""
-    // Default is .auto (most recent session); a user-picked value
-    // is persisted PER PROJECT via ChatPickPrefs so it survives the
-    // window closing, the project being re-selected (ProjectDetailView
-    // recreated via .id), or app relaunch. .onAppear seeds from prefs;
-    // .onChange writes back.
-    @State private var chatPick: SessionPick = .auto
-    // False until .onAppear seeds mode/model/effort/pick. The chat
-    // start task waits for this so its reattach key isn't computed
-    // from transient defaults (see the gate in ChatPaneView).
-    @State private var seeded = false
+    // Per-project view state (tab/mode/model/effort/pick) ALSO owned
+    // by ChatRegistry. Lifting it out of @State is what lets us drop
+    // `.id(p.name)` on the call site — see ProjectViewState's header
+    // for the freeze story under rapid project switching.
+    @ObservedObject var state: ProjectViewState
 
     private var hasManifest: Bool {
         _ = manifestRefresh
@@ -570,7 +558,7 @@ struct ProjectDetailView: View {
                                               workingDir: project.workingDir)
                         model.flash("Scaffolded polaris.toml for \(project.name)")
                         manifestRefresh += 1
-                        tab = .actions
+                        state.tab = .actions
                     }
                     .buttonStyle(.borderedProminent)
                 }
@@ -580,7 +568,7 @@ struct ProjectDetailView: View {
                 .padding(.horizontal).padding(.bottom, 8)
             }
 
-            Picker("", selection: $tab) {
+            Picker("", selection: $state.tab) {
                 ForEach(Tab.allCases, id: \.self) { t in
                     Text(tabLabel(t)).tag(t)
                 }
@@ -591,7 +579,7 @@ struct ProjectDetailView: View {
             .background {
                 // ⌘1..⌘4 switch tabs (invisible accelerator buttons).
                 ForEach(Array(Tab.allCases.enumerated()), id: \.offset) { i, t in
-                    Button("") { tab = t }
+                    Button("") { state.tab = t }
                         .keyboardShortcut(
                             KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
                         .hidden()
@@ -600,66 +588,59 @@ struct ProjectDetailView: View {
 
             Divider().padding(.top, 8)
 
-            switch tab {
+            // Inner panes EXCEPT chat carry .id(project.name) so their
+            // own per-project @State (PolarisLog reader, Activity feed,
+            // Config editor, etc.) still resets on a project switch as
+            // it used to under .id on this view. ChatPaneView deliberately
+            // does NOT carry .id — it persists across project switches,
+            // re-binding to the registry's chat/state for the new project
+            // instead of being torn down. That's the freeze fix.
+            switch state.tab {
             case .chat:
                 ChatPaneView(project: project.name, model: model,
-                             chat: chat, mode: $chatMode,
-                             chatModel: $chatModel, chatEffort: $chatEffort,
-                             pick: $chatPick, seeded: seeded)
+                             chat: chat, mode: $state.chatMode,
+                             chatModel: $state.chatModel,
+                             chatEffort: $state.chatEffort,
+                             pick: $state.chatPick)
             case .log:
                 LogPaneView(project: project.name, model: model)
+                    .id(project.name)
             case .activity:
                 ActivityPaneView(project: project.name, model: model)
+                    .id(project.name)
             case .config:
                 ConfigPaneView(project: project.name,
                                workingDir: project.workingDir, model: model)
+                    .id(project.name)
             case .stats:
                 StatsPaneView(project: project.name, model: model)
+                    .id(project.name)
             case .history:
                 HistoryPaneView(project: project.name, model: model) { sessionID in
-                    chatPick = .resume(sessionID)
-                    tab = .chat
+                    state.chatPick = .resume(sessionID)
+                    state.tab = .chat
                 }
+                .id(project.name)
             case .diff:
                 DiffPaneView(project: project.name,
                              workingDir: project.workingDir, model: model)
+                    .id(project.name)
             case .shell:
                 ShellPaneView(project: project.name,
                               workingDir: project.workingDir, model: model)
+                    .id(project.name)
             case .actions:
                 ActionsPaneView(project: project.name,
                                 workingDir: project.workingDir,
                                 agent: project.agent, model: model)
+                    .id(project.name)
             }
         }
-        .onAppear {
-            if let t = Tab(rawValue: lastTabRaw) { tab = t }
-            if chatMode.isEmpty {
-                chatMode = ChatModePrefs.mode(for: project.name)
-                chatModel = ChatModelPrefs.model(for: project.name)
-                chatEffort = ChatEffortPrefs.effort(for: project.name)
-                // chatPick: restore the user's last explicit choice
-                // (resume <id> / fresh / auto). Default .auto means
-                // "@latest", which the proxy resolves server-side
-                // (file mtime), so a project round-trip with no
-                // explicit pick still reattaches the live chat
-                // instead of restarting it.
-                chatPick = ChatPickPrefs.pick(for: project.name)
-            }
-            // Gate the chat-start task until these are seeded, so the
-            // reattach key is computed from real values (not transient
-            // "") - otherwise a project round-trip would compute a
-            // mismatched key and wrongly RESTART the live chat,
-            // reintroducing the message loss this fix removes.
-            seeded = true
-        }
-        .onChange(of: tab) { lastTabRaw = $0.rawValue }
-        .onChange(of: chatPick) { ChatPickPrefs.setPick($0, for: project.name) }
-        // NOTE: deliberately NO chat.stop() here. The chat is owned by
-        // ChatRegistry and must keep running when this view is torn
-        // down on a project switch - that teardown losing in-flight
-        // turns was the bug. It stops only on the explicit Stop button
-        // or window close (ChatRegistry.stopAll).
+        // No chat.stop() here. The chat is owned by ChatRegistry. As
+        // of the freeze fix this view also persists across project
+        // switches (no more `.id(p.name)`), so even SwiftUI-level
+        // teardowns don't happen on switch — chat.stop() only fires on
+        // the explicit Stop button or window close (ChatRegistry.stopAll).
     }
 }
 
@@ -837,6 +818,50 @@ enum SessionPick: Equatable { case auto, fresh, resume(String) }
 // conversation" across app restarts, and keeps chatKey stable so a
 // project round-trip reattaches the live chat.)
 
+// Per-project view state (tab choice, chat mode/model/effort, picked
+// session). Owned by ChatRegistry — survives ProjectDetailView being
+// re-bound to a different project, so the expensive ChatPaneView no
+// longer needs `.id(p.name)` to scope its state. The previous .id-
+// driven teardown rebuilt the LazyVStack + 30-markdown-bubble subtree
+// (and its sibling pane, when split) on EVERY project switch; during
+// rapid switching + an active streaming turn that flooded the main-
+// thread layout queue and presented as a frozen window.
+//
+// didSet observers persist each change back to UserDefaults. Swift
+// guarantees didSet does NOT fire during init's initial assignment, so
+// the registry-init reads in init() don't write-back-loop.
+@MainActor
+final class ProjectViewState: ObservableObject {
+    let project: String
+    @Published var tab: ProjectDetailView.Tab {
+        didSet { UserDefaults.standard.set(tab.rawValue, forKey: "polaris.lastTab") }
+    }
+    @Published var chatMode: String {
+        didSet { ChatModePrefs.setMode(chatMode, for: project) }
+    }
+    @Published var chatModel: String {
+        didSet { ChatModelPrefs.setModel(chatModel, for: project) }
+    }
+    @Published var chatEffort: String {
+        didSet { ChatEffortPrefs.setEffort(chatEffort, for: project) }
+    }
+    @Published var chatPick: SessionPick {
+        didSet { ChatPickPrefs.setPick(chatPick, for: project) }
+    }
+
+    init(project: String) {
+        self.project = project
+        // Global "last tab opened" seeds a first visit. Per-project tab
+        // memory after that lives here.
+        let last = UserDefaults.standard.string(forKey: "polaris.lastTab")
+        self.tab = ProjectDetailView.Tab(rawValue: last ?? "") ?? .chat
+        self.chatMode = ChatModePrefs.mode(for: project)
+        self.chatModel = ChatModelPrefs.model(for: project)
+        self.chatEffort = ChatEffortPrefs.effort(for: project)
+        self.chatPick = ChatPickPrefs.pick(for: project)
+    }
+}
+
 struct ChatPaneView: View {
     let project: String
     @ObservedObject var model: PolarisModel
@@ -848,7 +873,6 @@ struct ChatPaneView: View {
     @Binding var chatModel: String
     @Binding var chatEffort: String
     @Binding var pick: SessionPick
-    let seeded: Bool  // parent finished seeding mode/model/effort/pick
 
     // Global chat-appearance prefs (Settings). @AppStorage so the
     // bubbles re-render the instant a pref changes.
@@ -858,6 +882,14 @@ struct ChatPaneView: View {
 
     @State private var draft = ""
     @State private var draftSaveTask: Task<Void, Never>?
+    // Tracks the project this view's @State was loaded for. With the
+    // freeze fix, ChatPaneView persists across project switches (no
+    // more `.id(p.name)`) instead of being torn down. So per-project
+    // @State (draft text, showAllHistory toggle, expanded tool rows)
+    // has to be migrated by hand when `project` changes. This anchor
+    // is the OLD project — captured here so we can flush its unsent
+    // draft synchronously before swapping in the new project's state.
+    @State private var loadedProject: String = ""
     // pendingImages now lives on `chat` (the per-project model that
     // outlives this view) so an async drop/paste completion can't be
     // lost on a tab switch. Accessed as chat.pendingImages below.
@@ -912,14 +944,16 @@ struct ChatPaneView: View {
     }
 
     // Identity of the conversation this pane drives. Must be
-    // REPRODUCIBLE across ProjectDetailView recreation (project
-    // switch) so the start task reattaches to the registry's live
-    // chat instead of restarting it: every component is either
-    // constant (project), persisted per-project (mode/model/effort),
-    // or a stable default (pick=.auto -> "@latest"). No view-local
-    // nonce - that reset on recreation and caused spurious restarts.
+    // REPRODUCIBLE across re-binds so the start task reattaches to
+    // the registry's live chat instead of restarting it: every
+    // component is either constant (project), persisted per-project
+    // (mode/model/effort), or a stable default (pick=.auto ->
+    // "@latest"). Used to be hashed with a `seeded` bool to suppress
+    // the pre-seeding transient default; now mode/model/effort/pick
+    // arrive pre-seeded from ProjectViewState (registry-init reads
+    // from prefs), so the gate is gone.
     private var chatKey: String {
-        "\(project)|\(effectiveResume ?? "")|\(mode)|\(chatModel)|\(chatEffort)|\(seeded)"
+        "\(project)|\(effectiveResume ?? "")|\(mode)|\(chatModel)|\(chatEffort)"
     }
 
     var body: some View {
@@ -1206,18 +1240,28 @@ struct ChatPaneView: View {
             // the user perceived dead air. Anchoring it to the
             // composer instead means it's visible the instant
             // chat.busy flips, regardless of scroll position.
-            if chat.busy && chat.streaming.isEmpty
-                && chat.thinking.isEmpty {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
-                    Text("claude is replying…")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
-                .padding(.horizontal, 8)
-                .padding(.top, 6)
+            //
+            // Render UNCONDITIONALLY and toggle opacity instead of
+            // gating with `if`. The `if` form added/removed a child of
+            // the outer VStack on every busy flip, which forced the
+            // ScrollView (and, with the secondary pane open, the
+            // sibling ProjectDetailView) to re-measure on every turn
+            // boundary. Under rapid project-switching + a streaming
+            // turn the main-thread layout queue could fall behind
+            // unboundedly and the window appeared frozen. Keeping the
+            // tree shape constant is the standard SwiftUI fix.
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("claude is replying…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
             }
+            .padding(.horizontal, 8)
+            .padding(.top, 6)
+            .opacity(chat.busy && chat.streaming.isEmpty
+                     && chat.thinking.isEmpty ? 1 : 0)
+            .allowsHitTesting(false)
             HStack(spacing: 8) {
                 Button {
                     attachImage()
@@ -1258,16 +1302,14 @@ struct ChatPaneView: View {
             _ = addClipboardImages()
         }
         .task(id: chatKey) {
-            // Wait until the parent has seeded mode/model/effort/pick;
-            // starting now would compute a key from transient defaults
-            // and then wrongly restart the live chat once seeded.
-            if !seeded { return }
             // Reattach, don't restart: the chat is owned by
             // ChatRegistry and survives tab AND project switches. If
             // it's already the same conversation running, leave it
             // (that teardown is what dropped messages). Restart only
             // on a real change (mode / model / effort / picked
-            // session / New).
+            // session / New). mode/model/effort/pick now arrive
+            // pre-seeded from ProjectViewState's init, so there's no
+            // transient-default phase to gate against.
             if chat.controlKey == chatKey && chat.everStarted
                 && chat.isRunning { return }
             chat.stop()
@@ -1282,15 +1324,42 @@ struct ChatPaneView: View {
             sessions = await PolarisSessions.list(
                 polarisPath: model.polarisPath, project: project)
         }
-        .onChange(of: mode) { ChatModePrefs.setMode($0, for: project) }
-        .onChange(of: chatModel) { ChatModelPrefs.setModel($0, for: project) }
-        .onChange(of: chatEffort) { ChatEffortPrefs.setEffort($0, for: project) }
-        // Restore the per-project draft when this view (re)appears
-        // (tab/project switch both recreate it). Persist DEBOUNCED
+        // Persistence of mode/chatModel/chatEffort/chatPick to
+        // UserDefaults now lives in ProjectViewState's didSet
+        // observers (set there because it co-locates per-project view
+        // state with its persistence). The .onChange writes that used
+        // to live here are gone — double-writing the same value to
+        // UserDefaults is harmless but redundant.
+        // Restore the per-project draft when this view (re)appears OR
+        // when the project changes (this view used to be recreated per
+        // project via .id; now it persists across switches, so we have
+        // to migrate the per-project @State by hand). Persist DEBOUNCED
         // (~400ms) instead of per-keystroke so typing doesn't hammer
-        // UserDefaults on the chat actor; flush immediately on
-        // disappear so a navigation teardown still can't lose it.
-        .onAppear { draft = ChatDraftPrefs.draft(for: project) }
+        // UserDefaults on the chat actor; flush immediately on a
+        // project swap (and on disappear) so a switch can't lose it.
+        .onAppear {
+            if loadedProject != project {
+                draft = ChatDraftPrefs.draft(for: project)
+                loadedProject = project
+            }
+        }
+        .onChange(of: project) { newProject in
+            // Flush the OLD project's debounced draft synchronously
+            // before swapping, then load the new project's draft and
+            // reset the transient per-conversation UI state. Tool-row
+            // expansion is keyed by message UUID, which won't collide
+            // across projects, so leaving expandedTools intact is safe
+            // — but clear it anyway to match the pre-freeze behavior
+            // (each project visit starts with collapsed tools).
+            draftSaveTask?.cancel()
+            if !loadedProject.isEmpty {
+                ChatDraftPrefs.setDraft(draft, for: loadedProject)
+            }
+            draft = ChatDraftPrefs.draft(for: newProject)
+            showAllHistory = false
+            expandedTools.removeAll()
+            loadedProject = newProject
+        }
         .onChange(of: draft) { v in
             draftSaveTask?.cancel()
             draftSaveTask = Task { [project] in
