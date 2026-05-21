@@ -45,17 +45,28 @@ final class PolarisLog: ObservableObject {
         process = p
         running = true
 
-        readTask = Task { [weak self] in
+        // Reader runs on a DETACHED task so the byte->line accumulator
+        // is off the main actor. Same fix as PolarisChat: the prior
+        // `for try await line in handle.bytes.lines` ran on main
+        // (captured from this @MainActor method), and AsyncBytes
+        // iterates a byte at a time -- death-by-a-thousand-hops on
+        // any chatty log. Read pipe-buffer-sized chunks, split on
+        // '\n' off-main, hop to main per LINE.
+        readTask = Task.detached { [weak self] in
             let h = outPipe.fileHandleForReading
-            do {
-                for try await line in h.bytes.lines {
-                    if Task.isCancelled { break }
-                    self?.append(line)
+            var buffer = Data()
+            while !Task.isCancelled {
+                let chunk = h.availableData
+                if chunk.isEmpty { break }  // EOF
+                buffer.append(chunk)
+                while let nl = buffer.firstIndex(of: 0x0A) {
+                    let lineData = buffer[buffer.startIndex..<nl]
+                    let s = String(data: Data(lineData), encoding: .utf8) ?? ""
+                    buffer.removeSubrange(buffer.startIndex...nl)
+                    await MainActor.run { [weak self] in self?.append(s) }
                 }
-            } catch {
-                self?.lastError = "log read: \(error.localizedDescription)"
             }
-            self?.running = false
+            await MainActor.run { [weak self] in self?.running = false }
         }
     }
 
