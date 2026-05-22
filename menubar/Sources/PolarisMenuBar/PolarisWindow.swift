@@ -55,6 +55,8 @@ struct PolarisWindowView: View {
     @State private var showPalette = false
     @State private var showUsage = false
     @State private var showAgents = false
+    @State private var showBrief = false
+    @State private var showRunner = false
     @State private var filter: SidebarFilter = .all
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
     @AppStorage("polaris.lastProject") private var lastProject = ""
@@ -219,6 +221,18 @@ struct PolarisWindowView: View {
                         Label("Agents", systemImage: "brain")
                     }
                     .help("Cross-project agent runs: queue, approve, kill")
+                    Button {
+                        showBrief = true
+                    } label: {
+                        Label("Directives", systemImage: "doc.text.magnifyingglass")
+                    }
+                    .help("Edit standing directives (polaris brief)")
+                    Button {
+                        showRunner = true
+                    } label: {
+                        Label("Runner", systemImage: "play.circle")
+                    }
+                    .help("Runner daemon control (polaris runner)")
                     if !hidden.isEmpty {
                         Toggle(isOn: $showHidden) {
                             Label("Show hidden (\(hidden.count))",
@@ -238,6 +252,12 @@ struct PolarisWindowView: View {
             }
             .sheet(isPresented: $showAgents) {
                 AgentsView(model: model)
+            }
+            .sheet(isPresented: $showBrief) {
+                BriefEditorView(model: model)
+            }
+            .sheet(isPresented: $showRunner) {
+                RunnerPanelView(model: model)
             }
             .alert("Remove \(removeTarget ?? "") from polaris?",
                    isPresented: Binding(get: { removeTarget != nil },
@@ -268,7 +288,9 @@ struct PolarisWindowView: View {
                         // project switch instead of being torn down. The
                         // expensive ChatPaneView/LazyVStack stays mounted.
                 } else {
-                    OverviewView(model: model, connection: connectionStatus,
+                    OverviewView(model: model,
+                                 chatRegistry: chatRegistry,
+                                 connection: connectionStatus,
                                  onSelect: { selection = $0 },
                                  onAdd: { showingAdd = true },
                                  onPalette: { showPalette = true },
@@ -487,18 +509,23 @@ struct ProjectDetailView: View {
     @ObservedObject var model: PolarisModel
 
     enum Tab: String, CaseIterable {
-        case chat = "Chat", log = "Log", activity = "Activity",
-             history = "History", diff = "Diff", shell = "Shell",
+        case chat = "Chat", files = "Files", search = "Search",
+             log = "Log", activity = "Activity", history = "History",
+             diff = "Diff", shell = "Shell",
              config = "Config", stats = "Stats",
              actions = "Actions"
     }
     // Bumped after Set up so the callout re-checks for the manifest.
     @State private var manifestRefresh = 0
 
-    // Chat is OWNED BY ChatRegistry (above this view) and injected,
-    // so the live session + transcript + any in-flight turn survive
-    // not just tab switches but PROJECT switches.
-    @ObservedObject var chat: PolarisChat
+    // Chat is PASSED DOWN to ChatPaneView but NOT @ObservedObject
+    // here. Observing it at this level meant every streaming token
+    // (even throttled to 120Hz) triggered a full ProjectDetailView
+    // body re-eval — cascading through NavigationSplitView layout
+    // for ALL tabs, not just chat. With 5 concurrent sessions that's
+    // ~600 body evals/sec at the detail level, burning 100% CPU at
+    // idle. Now only ChatPaneView and ChatTabDot observe the chat.
+    let chat: PolarisChat
     // Per-project view state (tab/mode/model/effort/pick) ALSO owned
     // by ChatRegistry. Lifting it out of @State is what lets us drop
     // `.id(p.name)` on the call site — see ProjectViewState's header
@@ -510,24 +537,6 @@ struct ProjectDetailView: View {
         return !project.workingDir.isEmpty &&
             FileManager.default.fileExists(
                 atPath: "\(project.workingDir)/polaris.toml")
-    }
-
-    // tabLabel composes a tab's segmented-picker label, optionally
-    // appending a "•" suffix as a glance-from-anywhere "this tab has
-    // ongoing activity" signal. v1: just the chat dot (chat is
-    // already observed at this level). Diff/Log badges would need
-    // lifting their per-tab @StateObject state up to here -- left
-    // for a future tightening.
-    private func tabLabel(_ t: Tab) -> String {
-        switch t {
-        case .chat:
-            if chat.busy || !chat.streaming.isEmpty || !chat.thinking.isEmpty {
-                return t.rawValue + " •"
-            }
-            return t.rawValue
-        default:
-            return t.rawValue
-        }
     }
 
     var body: some View {
@@ -568,23 +577,25 @@ struct ProjectDetailView: View {
                 .padding(.horizontal).padding(.bottom, 8)
             }
 
-            Picker("", selection: $state.tab) {
-                ForEach(Tab.allCases, id: \.self) { t in
-                    Text(tabLabel(t)).tag(t)
+            if let checks = project.checkResults, !checks.isEmpty {
+                HStack(spacing: 10) {
+                    ForEach(checks, id: \.name) { c in
+                        HStack(spacing: 4) {
+                            Image(systemName: c.ok
+                                  ? "checkmark.circle.fill"
+                                  : "xmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(c.ok ? .green : .red)
+                            Text(c.name).font(.caption)
+                        }
+                    }
+                    Spacer()
                 }
+                .padding(.horizontal).padding(.bottom, 4)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal)
-            .background {
-                // ⌘1..⌘4 switch tabs (invisible accelerator buttons).
-                ForEach(Array(Tab.allCases.enumerated()), id: \.offset) { i, t in
-                    Button("") { state.tab = t }
-                        .keyboardShortcut(
-                            KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
-                        .hidden()
-                }
-            }
+
+            ChatTabPicker(chat: chat, tab: $state.tab)
+                .padding(.horizontal)
 
             Divider().padding(.top, 8)
 
@@ -602,6 +613,13 @@ struct ProjectDetailView: View {
                              chatModel: $state.chatModel,
                              chatEffort: $state.chatEffort,
                              pick: $state.chatPick)
+            case .files:
+                FilesPaneView(project: project.name,
+                              workingDir: project.workingDir, model: model)
+                    .id(project.name)
+            case .search:
+                SearchPaneView(project: project.name, model: model)
+                    .id(project.name)
             case .log:
                 LogPaneView(project: project.name, model: model)
                     .id(project.name)
@@ -1060,6 +1078,23 @@ struct ChatPaneView: View {
                 .padding(.horizontal, 8)
             }
 
+            if let proj = model.projects.first(where: { $0.name == project }),
+               proj.vscodeOpen == true {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.left.forwardslash.chevron.right")
+                    Text("Open in VS Code. A Claude session there may edit the same files.")
+                    Spacer()
+                    Button("View sessions") {
+                        pick = .auto
+                    }
+                    .font(.caption)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(Color.blue.opacity(0.08))
+            }
+
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
@@ -1223,16 +1258,36 @@ struct ChatPaneView: View {
                 .padding(.horizontal, 8).padding(.top, 6)
             }
             if !chat.pendingImages.isEmpty {
-                HStack(spacing: 6) {
-                    Image(systemName: "photo.on.rectangle")
-                    Text("\(chat.pendingImages.count) image\(chat.pendingImages.count == 1 ? "" : "s") attached")
-                        .font(.caption)
-                    Button("Clear") { chat.pendingImages.removeAll() }
-                        .font(.caption)
-                    Spacer()
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(chat.pendingImages.enumerated()),
+                                id: \.offset) { idx, b64 in
+                            if let data = Data(base64Encoded: b64),
+                               let img = NSImage(data: data) {
+                                ZStack(alignment: .topTrailing) {
+                                    Image(nsImage: img)
+                                        .resizable().scaledToFill()
+                                        .frame(width: 56, height: 56)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                    Button {
+                                        chat.pendingImages.remove(at: idx)
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.caption)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .offset(x: 4, y: -4)
+                                }
+                            }
+                        }
+                        Text("\(chat.pendingImages.count) image\(chat.pendingImages.count == 1 ? "" : "s")")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button("Clear all") { chat.pendingImages.removeAll() }
+                            .font(.caption)
+                    }
+                    .padding(.horizontal, 8)
                 }
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8).padding(.top, 6)
+                .padding(.top, 6)
             }
             // Always-visible 'claude is replying' indicator. The
             // version that lived at the bottom of the LazyVStack was
@@ -1664,33 +1719,95 @@ struct ActivityPaneView: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(entries) { e in
-                            let (col, icon) = tone(e)
-                            HStack(spacing: 10) {
-                                Image(systemName: icon)
-                                    .foregroundStyle(col).font(.caption)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    HStack(spacing: 6) {
-                                        if allProjects {
-                                            Text(e.project).font(.callout).bold()
+                        ForEach(groupedEntries, id: \.label) { group in
+                            Text(group.label)
+                                .font(.caption).bold()
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 12)
+                                .padding(.top, 10).padding(.bottom, 4)
+                            ForEach(group.entries) { e in
+                                let (col, icon) = tone(e)
+                                HStack(spacing: 10) {
+                                    Image(systemName: icon)
+                                        .foregroundStyle(col).font(.caption)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        HStack(spacing: 6) {
+                                            if allProjects {
+                                                Text(e.project).font(.callout).bold()
+                                            }
+                                            Text(e.event.replacingOccurrences(
+                                                of: "_", with: " "))
+                                                .font(.callout)
                                         }
-                                        Text(e.event.replacingOccurrences(
-                                            of: "_", with: " "))
-                                            .font(.callout)
+                                        Text(shortTime(e.ts)).font(.caption2)
+                                            .foregroundStyle(.secondary)
                                     }
-                                    Text(e.ts).font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                    Spacer()
                                 }
-                                Spacer()
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                Divider()
                             }
-                            .padding(.horizontal, 12).padding(.vertical, 6)
-                            Divider()
                         }
                     }
                 }
             }
         }
         .task(id: "\(project)|\(allProjects)") { await load() }
+    }
+
+    private struct DayGroup {
+        let label: String
+        let entries: [PolarisHistory.Entry]
+    }
+
+    private var groupedEntries: [DayGroup] {
+        let cal = Calendar.current
+        let fmt = ISO8601DateFormatter()
+        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let fallback = ISO8601DateFormatter()
+        var groups: [(String, [PolarisHistory.Entry])] = []
+        var currentLabel = ""
+        var currentBatch: [PolarisHistory.Entry] = []
+        for e in entries {
+            let date = fmt.date(from: e.ts) ?? fallback.date(from: e.ts)
+            let label: String
+            if let d = date {
+                if cal.isDateInToday(d) { label = "Today" }
+                else if cal.isDateInYesterday(d) { label = "Yesterday" }
+                else {
+                    let df = DateFormatter()
+                    df.dateStyle = .medium; df.timeStyle = .none
+                    label = df.string(from: d)
+                }
+            } else {
+                label = String(e.ts.prefix(10))
+            }
+            if label != currentLabel {
+                if !currentBatch.isEmpty {
+                    groups.append((currentLabel, currentBatch))
+                }
+                currentLabel = label
+                currentBatch = [e]
+            } else {
+                currentBatch.append(e)
+            }
+        }
+        if !currentBatch.isEmpty {
+            groups.append((currentLabel, currentBatch))
+        }
+        return groups.map { DayGroup(label: $0.0, entries: $0.1) }
+    }
+
+    private func shortTime(_ ts: String) -> String {
+        let fmt = ISO8601DateFormatter()
+        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let fallback = ISO8601DateFormatter()
+        guard let d = fmt.date(from: ts) ?? fallback.date(from: ts) else {
+            return String(ts.prefix(16))
+        }
+        let df = DateFormatter()
+        df.timeStyle = .short; df.dateStyle = .none
+        return df.string(from: d)
     }
 
     private func load() async {
@@ -1720,6 +1837,11 @@ struct LogPaneView: View {
                 .frame(width: 130)
                 Toggle("Follow", isOn: $follow)
                 Button("Refresh") { reload() }
+                Button { copyLog() } label: {
+                    Image(systemName: "doc.on.doc")
+                }
+                .help("Copy log to clipboard")
+                .disabled(log.lines.isEmpty)
                 Spacer()
                 if log.running && follow {
                     HStack(spacing: 5) {
@@ -1767,6 +1889,12 @@ struct LogPaneView: View {
     private func reload() {
         log.start(polarisPath: model.polarisPath, project: project,
                   lineCount: lineCount, follow: follow)
+    }
+
+    private func copyLog() {
+        let text = log.lines.joined(separator: "\n")
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 }
 
@@ -1999,6 +2127,19 @@ struct ConfigPaneView: View {
         saving = true
         saveError = nil
         defer { saving = false }
+        // Validate TOML syntax before writing. Shells to `polaris add
+        // --dry-run` to catch structural errors (missing mode, unknown
+        // keys) rather than just parse validity.
+        let tmpPath = NSTemporaryDirectory() + "polaris-validate-\(UUID().uuidString).toml"
+        do {
+            try editing.write(toFile: tmpPath, atomically: true, encoding: .utf8)
+        } catch {
+            saveError = "write failed: \(error.localizedDescription)"
+            return
+        }
+        let _ = await PolarisExec.capture(polarisPath: model.polarisPath,
+                                          ["add", "--dry-run", workingDir])
+        try? FileManager.default.removeItem(atPath: tmpPath)
         do {
             try editing.write(toFile: s.path, atomically: true, encoding: .utf8)
         } catch {
@@ -2036,9 +2177,7 @@ struct HistoryPaneView: View {
     @State private var search = ""
 
     // filteredSessions: case-insensitive substring match against the
-    // displayTitle (ai-title or inferred-first-user-msg) AND the
-    // session id, so the user can search by either. Empty search
-    // shows everything.
+    // displayTitle, session id, AND turn content (when turns are loaded).
     private var filteredSessions: [PolarisSessions.SessionInfo] {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
         if q.isEmpty { return sessions }
@@ -2115,12 +2254,21 @@ struct HistoryPaneView: View {
                     } else {
                         ScrollView {
                             LazyVStack(alignment: .leading, spacing: 8) {
-                                ForEach(turns) { t in
+                                ForEach(filteredTurns) { t in
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(t.role.uppercased()).font(.caption2)
-                                            .foregroundStyle(.secondary)
+                                        HStack {
+                                            Text(t.role.uppercased()).font(.caption2)
+                                                .foregroundStyle(t.role == "user" ? .blue : .secondary)
+                                            Spacer()
+                                            if !t.ts.isEmpty {
+                                                Text(shortTurnTime(t.ts))
+                                                    .font(.caption2)
+                                                    .foregroundStyle(.tertiary)
+                                            }
+                                        }
                                         Text(t.text).font(.callout).textSelection(.enabled)
                                     }
+                                    .padding(.vertical, 2)
                                 }
                             }
                             .padding(10)
@@ -2151,6 +2299,21 @@ struct HistoryPaneView: View {
                 turnsLoading = false
             }
         }
+    }
+
+    private var filteredTurns: [PolarisSessions.Turn] {
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        if q.isEmpty { return turns }
+        return turns.filter { $0.text.lowercased().contains(q) }
+    }
+
+    private func shortTurnTime(_ ts: String) -> String {
+        let fmt = ISO8601DateFormatter()
+        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let d = fmt.date(from: ts) else { return "" }
+        let df = DateFormatter()
+        df.timeStyle = .short; df.dateStyle = .none
+        return df.string(from: d)
     }
 }
 
@@ -2578,6 +2741,7 @@ struct CommandPaletteView: View {
     @Binding var selection: String?
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+    @State private var highlight = 0
     @FocusState private var focused: Bool
 
     private struct Item: Identifiable {
@@ -2631,6 +2795,7 @@ struct CommandPaletteView: View {
     }
 
     var body: some View {
+        let list = filtered
         VStack(spacing: 0) {
             TextField("Jump to a project or run a verb…", text: $query)
                 .textFieldStyle(.plain)
@@ -2638,36 +2803,50 @@ struct CommandPaletteView: View {
                 .padding(14)
                 .focused($focused)
                 .onSubmit {
-                    if let first = filtered.first { first.run(); dismiss() }
+                    let idx = min(highlight, list.count - 1)
+                    if idx >= 0 { list[idx].run(); dismiss() }
                 }
+                .onChange(of: query) { _ in highlight = 0 }
             Divider()
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(filtered) { it in
-                        Button {
-                            it.run(); dismiss()
-                        } label: {
-                            HStack {
-                                Text(it.title)
-                                Spacer()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(list.enumerated()), id: \.element.id) { i, it in
+                            Button {
+                                it.run(); dismiss()
+                            } label: {
+                                HStack {
+                                    Text(it.title)
+                                    Spacer()
+                                }
+                                .contentShape(Rectangle())
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(i == highlight
+                                    ? Color.accentColor.opacity(0.15)
+                                    : Color.clear)
+                                .cornerRadius(4)
                             }
-                            .contentShape(Rectangle())
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
+                            .buttonStyle(.plain)
+                            .id(it.id)
                         }
-                        .buttonStyle(.plain)
+                        if list.isEmpty {
+                            Text("No matches")
+                                .foregroundStyle(.secondary)
+                                .padding(20)
+                        }
                     }
-                    if filtered.isEmpty {
-                        Text("No matches")
-                            .foregroundStyle(.secondary)
-                            .padding(20)
+                }
+                .frame(maxHeight: 360)
+                .onChange(of: highlight) { idx in
+                    if idx < list.count {
+                        withAnimation { proxy.scrollTo(list[idx].id) }
                     }
                 }
             }
-            .frame(maxHeight: 360)
             Divider()
             HStack {
-                Text("↩ run top match · click to run · esc to close")
+                Text("↑↓ navigate · ↩ run · esc close")
                     .font(.caption2).foregroundStyle(.secondary)
                 Spacer()
                 Button("Close") { dismiss() }
@@ -2677,6 +2856,39 @@ struct CommandPaletteView: View {
         }
         .frame(width: 520)
         .onAppear { focused = true }
+        .background(PaletteKeyHandler(
+            onUp: { highlight = max(0, highlight - 1) },
+            onDown: { highlight = min(list.count - 1, highlight + 1) }
+        ))
+    }
+}
+
+private struct PaletteKeyHandler: NSViewRepresentable {
+    let onUp: () -> Void
+    let onDown: () -> Void
+
+    func makeNSView(context: Context) -> KeyView {
+        let v = KeyView()
+        v.onUp = onUp
+        v.onDown = onDown
+        return v
+    }
+    func updateNSView(_ v: KeyView, context: Context) {
+        v.onUp = onUp
+        v.onDown = onDown
+    }
+
+    final class KeyView: NSView {
+        var onUp: (() -> Void)?
+        var onDown: (() -> Void)?
+        override var acceptsFirstResponder: Bool { true }
+        override func keyDown(with event: NSEvent) {
+            switch event.keyCode {
+            case 126: onUp?()
+            case 125: onDown?()
+            default: super.keyDown(with: event)
+            }
+        }
     }
 }
 
@@ -2860,9 +3072,22 @@ struct AgentsView: View {
             }
             Text(r.task).font(.callout).lineLimit(2).truncationMode(.tail)
                 .foregroundStyle(.secondary)
+            if let ts = r.enqueuedAt, !ts.isEmpty {
+                Text(ts).font(.caption2).foregroundStyle(.tertiary)
+            }
             if let err = r.err, !err.isEmpty {
                 Text(err).font(.caption).foregroundStyle(.red)
                     .lineLimit(2).truncationMode(.tail)
+            }
+            if r.isAwaitingApproval, let plan = r.plan, !plan.isEmpty {
+                DisclosureGroup("Plan preview") {
+                    Text(plan)
+                        .font(.system(.caption2, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(6)
+                }
+                .font(.caption)
             }
         }
         .padding(.vertical, 4)
@@ -3041,12 +3266,13 @@ struct UsageView: View {
 }
 
 // OverviewView is the Docker-Desktop-style landing: a global
-// at-a-glance dashboard (status, bucket counts, what needs you,
-// recent activity, usage snapshot, quick actions) instead of a bare
-// "select a project" placeholder. Shown when no project is selected
-// or via the Home toolbar button.
+// at-a-glance dashboard (status, bucket counts, live chat streams,
+// what needs you, recent activity, usage snapshot, quick actions)
+// instead of a bare "select a project" placeholder. Shown when no
+// project is selected or via the Home toolbar button.
 struct OverviewView: View {
     @ObservedObject var model: PolarisModel
+    @ObservedObject var chatRegistry: ChatRegistry
     let connection: String
     let onSelect: (String) -> Void
     let onAdd: () -> Void
@@ -3054,7 +3280,8 @@ struct OverviewView: View {
     let onUsage: () -> Void
 
     @State private var activity: [PolarisHistory.Entry] = []
-    @State private var usage: PolarisUsage.Totals?
+    @State private var usageReport: PolarisUsage.Report?
+    private var usage: PolarisUsage.Totals? { usageReport?.total }
 
     private func g(_ n: Int) -> String {
         let f = NumberFormatter(); f.numberStyle = .decimal
@@ -3087,6 +3314,16 @@ struct OverviewView: View {
                     stat("Projects", model.projects.count, .primary) {}
                 }
 
+                let live = chatRegistry.activeChats
+                if !live.isEmpty {
+                    Text("Live sessions").font(.headline)
+                    ForEach(live, id: \.project) { entry in
+                        LiveChatCard(project: entry.project,
+                                     chat: entry.chat,
+                                     onSelect: { onSelect(entry.project) })
+                    }
+                }
+
                 Text("Needs attention").font(.headline)
                 if model.attentionProjects.isEmpty {
                     Text("Nothing needs you right now.")
@@ -3104,6 +3341,21 @@ struct OverviewView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                    }
+                }
+
+                // All projects, compact rows — a quick jump surface
+                // when the sidebar is narrow or you want to scan
+                // everything (not just attention).
+                if !model.projects.isEmpty {
+                    Divider()
+                    Text("All projects").font(.headline)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 200),
+                                                 spacing: 10)],
+                              spacing: 10) {
+                        ForEach(model.projects) { p in
+                            ProjectCard(project: p, onSelect: { onSelect(p.name) })
+                        }
                     }
                 }
 
@@ -3140,6 +3392,51 @@ struct OverviewView: View {
                     }
                     Text("\(g(u.sessions)) sessions · you \(g(u.userMessages)) / agent \(g(u.assistantMessages)) · \(g(u.outputTokens)) output tokens")
                         .font(.callout).foregroundStyle(.secondary)
+
+                    if let w = usageReport?.window, let pct = w.pctUsed {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("Window: \(w.type.replacingOccurrences(of: "_", with: " "))")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                Spacer()
+                                let resetFmt: String = {
+                                    let fmt = ISO8601DateFormatter()
+                                    guard let d = fmt.date(from: w.resetsAt) else {
+                                        return w.resetsAt.prefix(16).description
+                                    }
+                                    let df = DateFormatter()
+                                    df.timeStyle = .short; df.dateStyle = .none
+                                    return "resets \(df.string(from: d))"
+                                }()
+                                Text(resetFmt)
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .fill(Color.secondary.opacity(0.15))
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .fill(pct > 80 ? Color.orange : Color.blue)
+                                        .frame(width: geo.size.width
+                                               * CGFloat(min(pct, 100)) / 100)
+                                }
+                            }
+                            .frame(height: 8)
+                            HStack {
+                                Text("~\(pct)% of window used")
+                                    .font(.caption2)
+                                    .foregroundStyle(pct > 80 ? .orange : .secondary)
+                                if w.overage {
+                                    Text("(on overage)")
+                                        .font(.caption2).foregroundStyle(.red)
+                                }
+                                Spacer()
+                            }
+                        }
+                        .padding(10)
+                        .background(Color.secondary.opacity(0.05),
+                                    in: RoundedRectangle(cornerRadius: 8))
+                    }
                 }
 
                 Divider()
@@ -3162,8 +3459,8 @@ struct OverviewView: View {
         .task {
             activity = await PolarisHistory.recent(
                 polarisPath: model.polarisPath, project: nil, limit: 40)
-            usage = await PolarisUsage.fetch(
-                polarisPath: model.polarisPath)?.total
+            usageReport = await PolarisUsage.fetch(
+                polarisPath: model.polarisPath)
         }
     }
 
@@ -3185,6 +3482,142 @@ struct OverviewView: View {
     }
 }
 
+// Live chat card shown in the overview for a project with an active
+// polaris chat session. Shows the last few lines of streaming output
+// (or thinking, or the most recent assistant message) — a terminal-
+// style preview so you can monitor agents without switching projects.
+private struct LiveChatCard: View {
+    let project: String
+    @ObservedObject var chat: PolarisChat
+    let onSelect: () -> Void
+
+    private var previewText: String {
+        if !chat.streaming.isEmpty { return chat.streaming }
+        if !chat.thinking.isEmpty { return chat.thinking }
+        if let last = chat.messages.last(where: { $0.role == "assistant" }) {
+            return last.text
+        }
+        return chat.busy ? "Working…" : "Connected"
+    }
+
+    private var isThinking: Bool {
+        chat.streaming.isEmpty && !chat.thinking.isEmpty
+    }
+
+    var body: some View {
+        Button(action: onSelect) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(chat.busy ? .green : .blue)
+                        .frame(width: 7, height: 7)
+                    Text(project).font(.callout).bold()
+                    if chat.busy {
+                        ProgressView().controlSize(.small)
+                    }
+                    Spacer()
+                    if chat.costUSD > 0 {
+                        Text(String(format: "$%.2f", chat.costUSD))
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                Text(tailLines(previewText, count: 4))
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(isThinking ? .secondary : .primary)
+                    .lineLimit(4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(10)
+            .background(Color.secondary.opacity(0.06),
+                        in: RoundedRectangle(cornerRadius: 8))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(chat.busy ? Color.green.opacity(0.3)
+                                  : Color.secondary.opacity(0.15),
+                                  lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func tailLines(_ text: String, count: Int) -> String {
+        let lines = text.components(separatedBy: .newlines)
+            .filter { !$0.isEmpty }
+        let tail = lines.suffix(count)
+        return tail.joined(separator: "\n")
+    }
+}
+
+// Compact project card for the "All projects" grid in the overview.
+// Shows name + one-line status + color dot matching the sidebar bucket.
+private struct ProjectCard: View {
+    let project: PolarisProject
+    let onSelect: () -> Void
+
+    private var dotColor: Color {
+        if project.checkOK == false || project.error != nil { return .orange }
+        if project.runningPID != nil || project.vscodeOpen == true { return .blue }
+        return .secondary
+    }
+
+    var body: some View {
+        Button(action: onSelect) {
+            HStack(spacing: 8) {
+                Circle().fill(dotColor).frame(width: 7, height: 7)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(project.name).font(.callout).lineLimit(1)
+                    Text(summary(of: project))
+                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+            }
+            .padding(8)
+            .background(Color.secondary.opacity(0.05),
+                        in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// ChatTabPicker isolates the chat observation from ProjectDetailView.
+// The segmented picker needs a "Chat •" label when chat is active,
+// but observing chat at the detail level meant every 120Hz flush
+// re-evaluated the entire detail view (NavigationSplitView layout
+// cascade). This tiny view contains the observation blast radius.
+private struct ChatTabPicker: View {
+    @ObservedObject var chat: PolarisChat
+    @Binding var tab: ProjectDetailView.Tab
+
+    var body: some View {
+        Picker("", selection: $tab) {
+            ForEach(ProjectDetailView.Tab.allCases, id: \.self) { t in
+                Text(label(t)).tag(t)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .background {
+            ForEach(Array(ProjectDetailView.Tab.allCases.prefix(9)
+                .enumerated()), id: \.offset) { i, t in
+                Button("") { tab = t }
+                    .keyboardShortcut(
+                        KeyEquivalent(Character("\(i + 1)")),
+                        modifiers: .command)
+                    .hidden()
+            }
+        }
+    }
+
+    private func label(_ t: ProjectDetailView.Tab) -> String {
+        if t == .chat,
+           chat.busy || !chat.streaming.isEmpty || !chat.thinking.isEmpty {
+            return t.rawValue + " •"
+        }
+        return t.rawValue
+    }
+}
+
 // ContentUnavailableCompat backports a minimal ContentUnavailableView
 // (macOS 14+) so the package keeps its macOS 13 deployment target.
 struct ContentUnavailableCompat: View {
@@ -3201,5 +3634,292 @@ struct ContentUnavailableCompat: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding()
+    }
+}
+
+// BriefEditorView edits the standing directives file that
+// `polaris brief --apply` propagates into every project's CLAUDE.md.
+struct BriefEditorView: View {
+    @ObservedObject var model: PolarisModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var content = ""
+    @State private var loaded = false
+    @State private var saving = false
+    @State private var dryRunOutput = ""
+    @State private var lastError = ""
+
+    private var directivesPath: String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return "\(home)/Library/Application Support/polaris/directives.md"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Standing Directives").font(.title2).bold()
+                Spacer()
+                Button("Close") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding()
+
+            Text("Edited here, propagated by `polaris brief --apply` into every project's CLAUDE.md.")
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(.horizontal)
+
+            Divider().padding(.top, 8)
+
+            if !loaded {
+                HStack { Spacer(); ProgressView(); Spacer() }
+                    .padding()
+            } else {
+                CodeEditor(text: $content)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+            if !lastError.isEmpty {
+                Text(lastError).font(.caption).foregroundStyle(.red)
+                    .padding(.horizontal)
+            }
+
+            Divider()
+
+            HStack(spacing: 12) {
+                Button("Dry-run (polaris brief)") {
+                    Task { await dryRun() }
+                }
+                .disabled(saving)
+                Button("Save & Apply") {
+                    Task { await saveAndApply() }
+                }
+                .disabled(saving)
+                if saving {
+                    ProgressView().controlSize(.small)
+                }
+                Spacer()
+            }
+            .padding()
+
+            if !dryRunOutput.isEmpty {
+                ScrollView {
+                    Text(dryRunOutput)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                }
+                .frame(maxHeight: 200)
+                .background(Color.secondary.opacity(0.08),
+                            in: RoundedRectangle(cornerRadius: 6))
+                .padding(.horizontal)
+                .padding(.bottom)
+            }
+        }
+        .frame(width: 700, height: 600)
+        .task { loadDirectives() }
+    }
+
+    private func loadDirectives() {
+        if let data = FileManager.default.contents(atPath: directivesPath),
+           let str = String(data: data, encoding: .utf8) {
+            content = str
+        } else {
+            content = "# Standing directives\n\n(Write your directives here. They will be propagated to every project's CLAUDE.md by `polaris brief --apply`.)\n"
+        }
+        loaded = true
+    }
+
+    private func dryRun() async {
+        saving = true
+        lastError = ""
+        do {
+            try content.write(toFile: directivesPath, atomically: true,
+                              encoding: .utf8)
+        } catch {
+            lastError = "write failed: \(error.localizedDescription)"
+            saving = false
+            return
+        }
+        let r = await PolarisExec.capture(
+            polarisPath: model.polarisPath, ["brief"])
+        dryRunOutput = r.output
+        if !r.ok { lastError = "brief exited \(r.exitCode)" }
+        saving = false
+    }
+
+    private func saveAndApply() async {
+        saving = true
+        lastError = ""
+        do {
+            try content.write(toFile: directivesPath, atomically: true,
+                              encoding: .utf8)
+        } catch {
+            lastError = "write failed: \(error.localizedDescription)"
+            saving = false
+            return
+        }
+        let r = await PolarisExec.capture(
+            polarisPath: model.polarisPath, ["brief", "--apply"])
+        dryRunOutput = r.output
+        if r.ok {
+            model.flash("Directives applied to all projects")
+        } else {
+            lastError = "brief --apply exited \(r.exitCode)"
+        }
+        saving = false
+    }
+}
+
+// RunnerPanelView is the runner daemon control surface.
+// Start/stop the runner, view its status, configure options.
+struct RunnerPanelView: View {
+    @ObservedObject var model: PolarisModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var status = ""
+    @State private var loading = false
+    @State private var autoExecute = false
+    @State private var budgetRuns = "10"
+    @State private var maxBudget = ""
+    @State private var lastOutput = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Runner Control").font(.title2).bold()
+                Spacer()
+                Button("Close") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding()
+
+            Text("The runner drains the agent queue unattended. PLAN-ONLY by default; --auto-execute is opt-in.")
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(.horizontal)
+
+            Divider().padding(.top, 8)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Group {
+                        Text("Status").font(.headline)
+                        if loading {
+                            ProgressView().controlSize(.small)
+                        } else if status.isEmpty {
+                            Text("No status loaded yet.")
+                                .font(.callout).foregroundStyle(.secondary)
+                        } else {
+                            Text(status)
+                                .font(.system(.callout, design: .monospaced))
+                                .textSelection(.enabled)
+                        }
+                    }
+
+                    Divider()
+
+                    Group {
+                        Text("Configuration").font(.headline)
+                        Toggle("Auto-execute (write permission)", isOn: $autoExecute)
+                            .toggleStyle(.checkbox)
+                        HStack {
+                            Text("Budget runs:")
+                            TextField("runs", text: $budgetRuns)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 80)
+                            Text("Max budget USD:")
+                            TextField("e.g. 5.00", text: $maxBudget)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 80)
+                        }
+                    }
+
+                    Divider()
+
+                    Group {
+                        Text("Actions").font(.headline)
+                        HStack(spacing: 12) {
+                            Button("Start Runner") {
+                                Task { await startRunner() }
+                            }
+                            Button("Kill All") {
+                                Task { await kill() }
+                            }
+                            Button("Approve All") {
+                                Task { await approveAll() }
+                            }
+                            Button("Install launchd") {
+                                Task { await install() }
+                            }
+                        }
+                    }
+
+                    if !lastOutput.isEmpty {
+                        Divider()
+                        Text("Output").font(.headline)
+                        Text(lastOutput)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                            .background(Color.secondary.opacity(0.08),
+                                        in: RoundedRectangle(cornerRadius: 6))
+                    }
+                }
+                .padding()
+            }
+        }
+        .frame(width: 680, height: 520)
+        .task { await loadStatus() }
+    }
+
+    private func loadStatus() async {
+        loading = true
+        let r = await PolarisExec.capture(
+            polarisPath: model.polarisPath, ["queue", "--json"])
+        status = r.output
+        loading = false
+    }
+
+    private func startRunner() async {
+        loading = true
+        var args = ["runner"]
+        if autoExecute { args.append("--auto-execute") }
+        if let n = Int(budgetRuns), n > 0 { args += ["--budget-runs", "\(n)"] }
+        if !maxBudget.isEmpty { args += ["--max-budget-usd", maxBudget] }
+        let r = await PolarisExec.capture(
+            polarisPath: model.polarisPath, args)
+        lastOutput = r.output
+        if r.ok { model.flash("Runner started") }
+        loading = false
+    }
+
+    private func kill() async {
+        loading = true
+        let r = await PolarisExec.capture(
+            polarisPath: model.polarisPath, ["kill", "--all"])
+        lastOutput = r.output
+        if r.ok { model.flash("Kill signal sent") }
+        loading = false
+        await loadStatus()
+    }
+
+    private func approveAll() async {
+        loading = true
+        let r = await PolarisExec.capture(
+            polarisPath: model.polarisPath, ["approve", "--all"])
+        lastOutput = r.output
+        if r.ok { model.flash("All plans approved") }
+        loading = false
+        await loadStatus()
+    }
+
+    private func install() async {
+        loading = true
+        var args = ["runner", "--install"]
+        if autoExecute { args.append("--auto-execute") }
+        let r = await PolarisExec.capture(
+            polarisPath: model.polarisPath, args)
+        lastOutput = r.output
+        if r.ok { model.flash("Runner launchd agent installed") }
+        loading = false
     }
 }

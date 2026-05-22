@@ -138,7 +138,8 @@ enum Snapshot {
 
         trace("01-overview")
         shot("01-overview", into: dir, size: CGSize(width: 720, height: 760)) {
-            OverviewView(model: m, connection: "connected · updated 11:00:00",
+            OverviewView(model: m, chatRegistry: ChatRegistry.shared,
+                         connection: "connected · updated 11:00:00",
                          onSelect: { _ in }, onAdd: {}, onPalette: {}, onUsage: {})
         }
         // The composed PolarisWindowView (NavigationSplitView with

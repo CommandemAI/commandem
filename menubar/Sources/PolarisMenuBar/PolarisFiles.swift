@@ -1,0 +1,615 @@
+import AppKit
+import SwiftUI
+
+// PolarisFiles is the backing model for the Files tab: a git-aware
+// file tree rooted at a project's working_dir. Uses `git ls-files`
+// (tracked) + `git ls-files --others --exclude-standard` (untracked
+// but not ignored) to build the tree, and `git status --porcelain`
+// for per-file modification indicators. Non-git projects fall back
+// to a raw filesystem walk with standard exclusions.
+@MainActor
+final class PolarisFiles: ObservableObject {
+    @Published var root: FileNode?
+    @Published var loading = false
+    @Published var lastError: String?
+
+    func load(workingDir: String) async {
+        loading = true
+        lastError = nil
+        defer { loading = false }
+
+        let isGit = FileManager.default.fileExists(
+            atPath: "\(workingDir)/.git") ||
+            FileManager.default.fileExists(
+                atPath: "\(workingDir)/.git.nosync")
+
+        do {
+            let (files, statusMap) = isGit
+                ? try await gitFiles(workingDir)
+                : (try fsFiles(workingDir), [:])
+            root = buildTree(name: (workingDir as NSString).lastPathComponent,
+                             files: files, status: statusMap)
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    private func gitFiles(_ wd: String) async throws -> ([String], [String: String]) {
+        async let tracked = run("git", args: ["ls-files"], in: wd)
+        async let untracked = run("git", args: [
+            "ls-files", "--others", "--exclude-standard"], in: wd)
+        async let porcelain = run("git", args: [
+            "status", "--porcelain", "--untracked-files=normal"], in: wd)
+
+        let t = try await tracked.split(separator: "\n").map(String.init)
+        let u = try await untracked.split(separator: "\n").map(String.init)
+        let all = Array(Set(t + u)).sorted()
+
+        var status: [String: String] = [:]
+        for line in try await porcelain.split(separator: "\n") {
+            let s = String(line)
+            guard s.count > 3 else { continue }
+            let flag = String(s.prefix(2)).trimmingCharacters(in: .whitespaces)
+            let path = String(s.dropFirst(3))
+            status[path] = flag
+        }
+        return (all, status)
+    }
+
+    private func fsFiles(_ wd: String) throws -> [String] {
+        let skip: Set<String> = [
+            ".git", ".git.nosync", ".build", ".build.nosync",
+            "node_modules", "__pycache__", ".venv", "venv",
+            ".DS_Store", "Thumbs.db",
+        ]
+        var result: [String] = []
+        let base = URL(fileURLWithPath: wd)
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(
+            at: base,
+            includingPropertiesForKeys: [.isDirectoryKey, .isHiddenKey],
+            options: [.skipsPackageDescendants]) else {
+            return result
+        }
+        for case let url as URL in enumerator {
+            let name = url.lastPathComponent
+            if skip.contains(name) {
+                enumerator.skipDescendants()
+                continue
+            }
+            let isDir = (try? url.resourceValues(
+                forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+            if !isDir {
+                let rel = url.path.replacingOccurrences(
+                    of: base.path + "/", with: "")
+                result.append(rel)
+            }
+        }
+        return result.sorted()
+    }
+
+    private func run(_ cmd: String, args: [String],
+                     in wd: String) async throws -> String {
+        try await withCheckedThrowingContinuation { cont in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+                p.arguments = [cmd] + args
+                p.currentDirectoryURL = URL(fileURLWithPath: wd)
+                let pipe = Pipe()
+                p.standardOutput = pipe
+                p.standardError = Pipe()
+                do {
+                    try p.run()
+                    p.waitUntilExit()
+                    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                    cont.resume(returning: String(data: data, encoding: .utf8) ?? "")
+                } catch {
+                    cont.resume(throwing: error)
+                }
+            }
+        }
+    }
+}
+
+struct FileNode: Identifiable {
+    let id = UUID()
+    let name: String
+    let isDirectory: Bool
+    let relativePath: String
+    var children: [FileNode]?
+    var gitStatus: String?
+
+    var icon: String {
+        if isDirectory { return "folder.fill" }
+        let ext = (name as NSString).pathExtension.lowercased()
+        switch ext {
+        case "swift": return "swift"
+        case "go": return "chevron.left.forwardslash.chevron.right"
+        case "py": return "chevron.left.forwardslash.chevron.right"
+        case "js", "ts", "jsx", "tsx": return "j.square"
+        case "json", "toml", "yaml", "yml": return "gearshape"
+        case "md", "txt", "rst": return "doc.text"
+        case "png", "jpg", "jpeg", "gif", "svg", "webp": return "photo"
+        case "sh", "bash", "zsh": return "terminal"
+        case "html", "css": return "globe"
+        case "lock": return "lock"
+        default: return "doc"
+        }
+    }
+
+    var iconColor: Color {
+        if isDirectory { return .accentColor }
+        let ext = (name as NSString).pathExtension.lowercased()
+        switch ext {
+        case "swift": return .orange
+        case "go": return .cyan
+        case "py": return .yellow
+        case "js", "jsx": return .yellow
+        case "ts", "tsx": return .blue
+        case "md", "txt": return .secondary
+        case "json", "toml", "yaml", "yml": return .purple
+        default: return .secondary
+        }
+    }
+
+    var statusColor: Color? {
+        guard let s = gitStatus else { return nil }
+        if s.contains("M") { return .orange }
+        if s.contains("A") || s.contains("?") { return .green }
+        if s.contains("D") { return .red }
+        if s.contains("R") { return .blue }
+        return nil
+    }
+}
+
+func buildTree(name: String, files: [String],
+               status: [String: String]) -> FileNode {
+    var root = FileNode(name: name, isDirectory: true,
+                        relativePath: "", children: [])
+
+    for path in files {
+        let parts = path.split(separator: "/").map(String.init)
+        insertPath(into: &root, parts: parts, fullPath: path,
+                   status: status[path])
+    }
+
+    sortTree(&root)
+    return root
+}
+
+func insertPath(into node: inout FileNode, parts: [String],
+                fullPath: String, status: String?) {
+    guard !parts.isEmpty else { return }
+    let name = parts[0]
+    let isLeaf = parts.count == 1
+
+    if node.children == nil { node.children = [] }
+
+    if isLeaf {
+        let leaf = FileNode(name: name, isDirectory: false,
+                            relativePath: fullPath, children: nil,
+                            gitStatus: status)
+        node.children!.append(leaf)
+    } else {
+        let dirPath = parts[0..<1].joined(separator: "/")
+        if let idx = node.children!.firstIndex(where: {
+            $0.name == name && $0.isDirectory
+        }) {
+            insertPath(into: &node.children![idx],
+                       parts: Array(parts.dropFirst()),
+                       fullPath: fullPath, status: status)
+        } else {
+            var dir = FileNode(name: name, isDirectory: true,
+                               relativePath: dirPath, children: [])
+            insertPath(into: &dir, parts: Array(parts.dropFirst()),
+                       fullPath: fullPath, status: status)
+            node.children!.append(dir)
+        }
+    }
+}
+
+func sortTree(_ node: inout FileNode) {
+    guard node.children != nil else { return }
+    for i in node.children!.indices {
+        sortTree(&node.children![i])
+    }
+    node.children!.sort { a, b in
+        if a.isDirectory != b.isDirectory { return a.isDirectory }
+        return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+    }
+}
+
+// FilesPaneView is the project Files tab: a git-aware file tree
+// with modification indicators, click-to-open, and search filtering.
+struct FilesPaneView: View {
+    let project: String
+    let workingDir: String
+    @ObservedObject var model: PolarisModel
+    @StateObject private var files = PolarisFiles()
+    @State private var searchText = ""
+    @State private var expandedDirs: Set<String> = []
+    @State private var watcher: FSEventsWatcher?
+    @State private var previewNode: FileNode?
+    @State private var previewContent: String?
+    @State private var previewLoading = false
+
+    var body: some View {
+        HSplitView {
+            treePanel
+                .frame(minWidth: 200, idealWidth: 280)
+            if previewNode != nil {
+                previewPanel
+                    .frame(minWidth: 260, idealWidth: 440)
+            }
+        }
+        .task {
+            await files.load(workingDir: workingDir)
+            watcher = FSEventsWatcher(paths: [workingDir], debounce: 1.0) {
+                Task { @MainActor in
+                    await files.load(workingDir: workingDir)
+                }
+            }
+        }
+        .onDisappear { watcher = nil }
+    }
+
+    private var treePanel: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField("Filter files…", text: $searchText)
+                    .textFieldStyle(.plain)
+                if !searchText.isEmpty {
+                    Button { searchText = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.borderless)
+                }
+                Spacer()
+                if files.loading {
+                    ProgressView().controlSize(.small)
+                }
+                Button {
+                    Task { await files.load(workingDir: workingDir) }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                .help("Refresh")
+                .keyboardShortcut("r", modifiers: .command)
+
+                Menu {
+                    Button("Open in VS Code") {
+                        PolarisDispatch.openCode(
+                            polarisPath: model.polarisPath,
+                            project: project)
+                    }
+                    Button("Open in Finder") {
+                        NSWorkspace.shared.open(
+                            URL(fileURLWithPath: workingDir))
+                    }
+                    Button("Open in Terminal") {
+                        PolarisDispatch.openTerminal(
+                            polarisPath: model.polarisPath,
+                            project: project)
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+
+            Divider()
+
+            if let err = files.lastError {
+                Text(err).font(.caption).foregroundStyle(.red)
+                    .padding(8)
+            }
+
+            if let root = files.root {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if searchText.isEmpty {
+                            treeRows(root.children ?? [], depth: 0)
+                        } else {
+                            filteredRows(root)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            } else if !files.loading {
+                ContentUnavailableCompat(
+                    title: "No files",
+                    systemImage: "folder",
+                    description: "Press refresh or open the project.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var previewPanel: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let node = previewNode {
+                HStack(spacing: 6) {
+                    Image(systemName: node.icon)
+                        .font(.caption)
+                        .foregroundStyle(node.iconColor)
+                    Text(node.relativePath)
+                        .font(.callout)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
+                    Button {
+                        openInVSCode(node)
+                    } label: {
+                        Image(systemName: "arrow.up.right.square")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Open in VS Code")
+                    Button {
+                        previewNode = nil
+                        previewContent = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Close preview")
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+
+                Divider()
+
+                if previewLoading {
+                    Spacer()
+                    HStack { Spacer(); ProgressView(); Spacer() }
+                    Spacer()
+                } else if let content = previewContent {
+                    if isImageFile(node.name) {
+                        imagePreview(node)
+                    } else {
+                        ScrollView([.horizontal, .vertical]) {
+                            Text(content)
+                                .font(.system(.caption, design: .monospaced))
+                                .textSelection(.enabled)
+                                .padding(8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                } else {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        Text("Unable to read file")
+                            .font(.callout).foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    Spacer()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func imagePreview(_ node: FileNode) -> some View {
+        let path = "\(workingDir)/\(node.relativePath)"
+        if let img = NSImage(contentsOfFile: path) {
+            ScrollView([.horizontal, .vertical]) {
+                Image(nsImage: img)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: 600, maxHeight: 600)
+                    .padding(8)
+            }
+        } else {
+            Text("Cannot render image")
+                .font(.callout).foregroundStyle(.secondary)
+                .padding(8)
+        }
+    }
+
+    private func isImageFile(_ name: String) -> Bool {
+        let ext = (name as NSString).pathExtension.lowercased()
+        return ["png", "jpg", "jpeg", "gif", "svg", "webp", "tiff", "bmp",
+                "ico", "heic"].contains(ext)
+    }
+
+    private func isBinaryFile(_ name: String) -> Bool {
+        let ext = (name as NSString).pathExtension.lowercased()
+        return ["png", "jpg", "jpeg", "gif", "webp", "tiff", "bmp", "ico",
+                "heic", "pdf", "zip", "gz", "tar", "dmg", "exe", "dylib",
+                "so", "a", "o", "class", "jar", "woff", "woff2", "ttf",
+                "otf", "mp3", "mp4", "mov", "avi", "wav"].contains(ext)
+    }
+
+    private func loadPreview(_ node: FileNode) {
+        previewNode = node
+        previewLoading = true
+        previewContent = nil
+
+        if isImageFile(node.name) {
+            previewLoading = false
+            previewContent = "(image)"
+            return
+        }
+
+        if isBinaryFile(node.name) {
+            previewLoading = false
+            previewContent = nil
+            return
+        }
+
+        let path = "\(workingDir)/\(node.relativePath)"
+        Task.detached(priority: .userInitiated) {
+            let maxBytes = 256 * 1024
+            guard let fh = FileHandle(forReadingAtPath: path) else {
+                await MainActor.run {
+                    previewLoading = false
+                    previewContent = nil
+                }
+                return
+            }
+            defer { try? fh.close() }
+            let data = fh.readData(ofLength: maxBytes)
+            let text = String(data: data, encoding: .utf8)
+            await MainActor.run {
+                previewContent = text
+                previewLoading = false
+            }
+        }
+    }
+
+    private func treeRows(_ nodes: [FileNode], depth: Int) -> AnyView {
+        AnyView(ForEach(nodes) { node in
+            if node.isDirectory {
+                dirRow(node, depth: depth)
+                if expandedDirs.contains(node.id.uuidString) {
+                    treeRows(node.children ?? [], depth: depth + 1)
+                }
+            } else {
+                fileRow(node, depth: depth)
+            }
+        })
+    }
+
+    private func dirRow(_ node: FileNode, depth: Int) -> some View {
+        let expanded = expandedDirs.contains(node.id.uuidString)
+        return Button {
+            withAnimation(.easeInOut(duration: 0.15)) {
+                if expanded {
+                    expandedDirs.remove(node.id.uuidString)
+                } else {
+                    expandedDirs.insert(node.id.uuidString)
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 12)
+                Image(systemName: expanded ? "folder.fill" : "folder")
+                    .font(.caption)
+                    .foregroundStyle(Color.accentColor)
+                Text(node.name)
+                    .font(.callout)
+                    .lineLimit(1)
+                if let children = node.children {
+                    Text("\(children.count)")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer()
+            }
+            .padding(.leading, CGFloat(depth) * 16 + 8)
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func fileRow(_ node: FileNode, depth: Int) -> some View {
+        Button {
+            openFile(node)
+        } label: {
+            HStack(spacing: 4) {
+                Color.clear.frame(width: 12)
+                Image(systemName: node.icon)
+                    .font(.caption)
+                    .foregroundStyle(node.iconColor)
+                Text(node.name)
+                    .font(.callout)
+                    .lineLimit(1)
+                if let sc = node.statusColor {
+                    Circle().fill(sc).frame(width: 6, height: 6)
+                }
+                Spacer()
+            }
+            .padding(.leading, CGFloat(depth) * 16 + 8)
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("Open in VS Code") {
+                openInVSCode(node)
+            }
+            Button("Reveal in Finder") {
+                revealInFinder(node)
+            }
+            Button("Copy Path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(
+                    "\(workingDir)/\(node.relativePath)", forType: .string)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func filteredRows(_ root: FileNode) -> some View {
+        let matches = flatFiles(root).filter {
+            $0.name.localizedCaseInsensitiveContains(searchText) ||
+            $0.relativePath.localizedCaseInsensitiveContains(searchText)
+        }
+        if matches.isEmpty {
+            Text("No matches for \"\(searchText)\"")
+                .font(.callout).foregroundStyle(.secondary)
+                .padding(12)
+        } else {
+            ForEach(matches) { node in
+                Button { openFile(node) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: node.icon)
+                            .font(.caption)
+                            .foregroundStyle(node.iconColor)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(node.name).font(.callout).lineLimit(1)
+                            Text(node.relativePath)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        if let sc = node.statusColor {
+                            Circle().fill(sc).frame(width: 6, height: 6)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func flatFiles(_ node: FileNode) -> [FileNode] {
+        var result: [FileNode] = []
+        if !node.isDirectory { result.append(node) }
+        for child in node.children ?? [] {
+            result.append(contentsOf: flatFiles(child))
+        }
+        return result
+    }
+
+    private func openFile(_ node: FileNode) {
+        loadPreview(node)
+    }
+
+    private func openInVSCode(_ node: FileNode) {
+        let path = "\(workingDir)/\(node.relativePath)"
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        p.arguments = ["code", "--goto", path]
+        try? p.run()
+    }
+
+    private func revealInFinder(_ node: FileNode) {
+        let path = "\(workingDir)/\(node.relativePath)"
+        NSWorkspace.shared.activateFileViewerSelecting(
+            [URL(fileURLWithPath: path)])
+    }
+}

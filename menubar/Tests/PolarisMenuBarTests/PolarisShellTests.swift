@@ -9,7 +9,7 @@ import XCTest
 final class PolarisShellTests: XCTestCase {
 
     func testClearEmptiesLines() {
-        let s = PolarisShell()
+        let s = PolarisShell(project: "test")
         // Manually populate (lines is @Published; assignable in tests).
         s.lines = [
             PolarisShell.Line(kind: .command, text: "echo hi"),
@@ -30,7 +30,7 @@ final class PolarisShellTests: XCTestCase {
     }
 
     func testRunCommandAddsCommandLineAndStatus() async throws {
-        let s = PolarisShell()
+        let s = PolarisShell(project: "test")
         let tmp = NSTemporaryDirectory()
         s.run(cmd: "true", in: tmp)
         // run() spawns a Process via DispatchQueue.global; poll for
@@ -50,7 +50,7 @@ final class PolarisShellTests: XCTestCase {
         // The complementary contract: a failing command emits an
         // "[exit N]" status line. `false` always exits 1 -- universal
         // tiny binary.
-        let s = PolarisShell()
+        let s = PolarisShell(project: "test")
         s.run(cmd: "false", in: NSTemporaryDirectory())
         try await waitFor(timeout: 8.0) { !s.running }
         XCTAssertTrue(s.lines.contains(where: { $0.kind == .status }),
@@ -58,7 +58,7 @@ final class PolarisShellTests: XCTestCase {
     }
 
     func testRunRecordsHistory() async throws {
-        let s = PolarisShell()
+        let s = PolarisShell(project: "test")
         s.run(cmd: "true", in: NSTemporaryDirectory())
         try await waitFor(timeout: 8.0) { !s.running }
         XCTAssertEqual(s.history.last, "true",

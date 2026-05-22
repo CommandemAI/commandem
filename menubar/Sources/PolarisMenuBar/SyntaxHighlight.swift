@@ -1,0 +1,202 @@
+import SwiftUI
+
+// SyntaxHighlight provides regex-based syntax coloring for code blocks.
+// Deliberately minimal: a small set of token categories (keyword, string,
+// comment, number, type) with hard-coded dark-palette colors, one static
+// pattern dict per language. Falls back to plain text for unknown/nil
+// languages. Process-wide FIFO cache (500 entries) keyed by (code, lang).
+
+enum SyntaxHighlight {
+
+    // MARK: - Public API
+
+    static func highlight(code: String, language: String?) -> AttributedString {
+        let key = CacheKey(code: code, lang: language ?? "")
+        cacheLock.lock()
+        if let hit = cache[key] { cacheLock.unlock(); return hit }
+        cacheLock.unlock()
+
+        let result = run(code: code, language: language)
+
+        cacheLock.lock()
+        cache[key] = result
+        cacheOrder.append(key)
+        if cache.count > cacheLimit {
+            let drop = cacheOrder.removeFirst()
+            cache.removeValue(forKey: drop)
+        }
+        cacheLock.unlock()
+        return result
+    }
+
+    // MARK: - Token categories + colors (dark palette)
+
+    private enum Token {
+        case keyword, string, comment, number, type
+    }
+
+    private static let colors: [Token: Color] = [
+        .keyword: Color(red: 0.78, green: 0.56, blue: 0.93),  // purple
+        .string:  Color(red: 0.56, green: 0.83, blue: 0.49),   // green
+        .comment: Color.secondary,
+        .number:  Color(red: 0.85, green: 0.65, blue: 0.33),   // orange
+        .type:    Color(red: 0.40, green: 0.78, blue: 0.78),    // teal
+    ]
+
+    // MARK: - Language patterns
+
+    private struct Rule {
+        let token: Token
+        let regex: NSRegularExpression
+    }
+
+    private static let languages: [String: [Rule]] = {
+        var m = [String: [Rule]]()
+
+        func rules(_ pairs: [(Token, String)]) -> [Rule] {
+            pairs.compactMap { tok, pat in
+                guard let r = try? NSRegularExpression(pattern: pat, options: []) else { return nil }
+                return Rule(token: tok, regex: r)
+            }
+        }
+
+        let goKW = "\\b(func|var|const|type|struct|interface|map|chan|go|defer|return|if|else|for|range|switch|case|default|break|continue|select|package|import|nil|true|false|err|make|len|append|cap|new|panic|recover)\\b"
+        let goTypes = "\\b(string|int|int8|int16|int32|int64|uint|uint8|uint16|uint32|uint64|float32|float64|bool|byte|rune|error|any|context\\.Context)\\b"
+        m["go"] = rules([
+            (.comment, "//[^\n]*"), (.comment, "/\\*[\\s\\S]*?\\*/"),
+            (.string, "\"(?:[^\"\\\\]|\\\\.)*\""), (.string, "`[^`]*`"),
+            (.keyword, goKW), (.type, goTypes),
+            (.number, "\\b\\d[\\d_.]*\\b"),
+        ])
+
+        let swiftKW = "\\b(func|var|let|struct|class|enum|protocol|import|return|if|else|guard|for|while|switch|case|default|break|continue|nil|true|false|self|Self|init|deinit|throws|throw|try|catch|async|await|some|any|where|in|is|as|private|public|internal|static|override|final|weak|lazy|mutating|typealias|extension|subscript|defer|do|repeat)\\b"
+        let swiftTypes = "\\b(String|Int|Double|Float|Bool|Array|Dictionary|Set|Optional|Void|Error|Result|Task|URL|Data|Date|UUID)\\b"
+        m["swift"] = rules([
+            (.comment, "//[^\n]*"), (.comment, "/\\*[\\s\\S]*?\\*/"),
+            (.string, "\"(?:[^\"\\\\]|\\\\.)*\""),
+            (.keyword, swiftKW), (.type, swiftTypes),
+            (.number, "\\b\\d[\\d_.]*\\b"),
+        ])
+
+        let pyKW = "\\b(def|class|return|if|elif|else|for|while|break|continue|import|from|as|with|try|except|finally|raise|pass|yield|lambda|and|or|not|in|is|None|True|False|self|async|await|global|nonlocal)\\b"
+        let pyTypes = "\\b(str|int|float|bool|list|dict|set|tuple|bytes|type|object|Exception)\\b"
+        m["python"] = rules([
+            (.comment, "#[^\n]*"),
+            (.string, "\"\"\"[\\s\\S]*?\"\"\""), (.string, "'''[\\s\\S]*?'''"),
+            (.string, "\"(?:[^\"\\\\]|\\\\.)*\""), (.string, "'(?:[^'\\\\]|\\\\.)*'"),
+            (.keyword, pyKW), (.type, pyTypes),
+            (.number, "\\b\\d[\\d_.]*\\b"),
+        ])
+        m["py"] = m["python"]!
+
+        let jsKW = "\\b(function|const|let|var|return|if|else|for|while|do|switch|case|default|break|continue|new|this|class|extends|import|export|from|async|await|try|catch|finally|throw|typeof|instanceof|in|of|null|undefined|true|false|yield|delete|void|super)\\b"
+        let jsTypes = "\\b(Array|Object|String|Number|Boolean|Promise|Map|Set|RegExp|Error|Date|JSON|Math|console|window|document|Buffer|Response|Request)\\b"
+        let jsRules = rules([
+            (.comment, "//[^\n]*"), (.comment, "/\\*[\\s\\S]*?\\*/"),
+            (.string, "`(?:[^`\\\\]|\\\\.)*`"),
+            (.string, "\"(?:[^\"\\\\]|\\\\.)*\""), (.string, "'(?:[^'\\\\]|\\\\.)*'"),
+            (.keyword, jsKW), (.type, jsTypes),
+            (.number, "\\b\\d[\\d_.]*\\b"),
+        ])
+        for lang in ["javascript", "js", "typescript", "ts", "jsx", "tsx"] {
+            m[lang] = jsRules
+        }
+
+        let bashKW = "\\b(if|then|else|elif|fi|for|while|do|done|case|esac|function|return|exit|export|local|readonly|declare|set|unset|shift|trap|source|eval|exec|true|false|in)\\b"
+        let bashRules = rules([
+            (.comment, "#[^\n]*"),
+            (.string, "\"(?:[^\"\\\\]|\\\\.)*\""), (.string, "'[^']*'"),
+            (.keyword, bashKW),
+            (.number, "\\b\\d+\\b"),
+        ])
+        for lang in ["bash", "sh", "shell", "zsh"] {
+            m[lang] = bashRules
+        }
+
+        m["json"] = rules([
+            (.string, "\"(?:[^\"\\\\]|\\\\.)*\""),
+            (.keyword, "\\b(true|false|null)\\b"),
+            (.number, "-?\\b\\d[\\d.eE+-]*\\b"),
+        ])
+
+        m["sql"] = rules([
+            (.comment, "--[^\n]*"), (.comment, "/\\*[\\s\\S]*?\\*/"),
+            (.string, "'(?:[^'\\\\]|\\\\.)*'"),
+            (.keyword, "(?i)\\b(SELECT|FROM|WHERE|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|TABLE|INDEX|JOIN|LEFT|RIGHT|INNER|OUTER|ON|AND|OR|NOT|IN|IS|NULL|AS|ORDER|BY|GROUP|HAVING|LIMIT|OFFSET|UNION|SET|INTO|VALUES|BEGIN|COMMIT|ROLLBACK|DISTINCT|COUNT|SUM|AVG|MIN|MAX|EXISTS|BETWEEN|LIKE|CASE|WHEN|THEN|ELSE|END)\\b"),
+            (.number, "\\b\\d+\\b"),
+        ])
+
+        m["toml"] = rules([
+            (.comment, "#[^\n]*"),
+            (.string, "\"\"\"[\\s\\S]*?\"\"\""), (.string, "\"(?:[^\"\\\\]|\\\\.)*\""),
+            (.keyword, "\\b(true|false)\\b"),
+            (.number, "\\b\\d[\\d_.:-]*\\b"),
+            (.type, "\\[[^\\]]+\\]"),
+        ])
+
+        m["yaml"] = rules([
+            (.comment, "#[^\n]*"),
+            (.string, "\"(?:[^\"\\\\]|\\\\.)*\""), (.string, "'[^']*'"),
+            (.keyword, "\\b(true|false|null|yes|no)\\b"),
+            (.number, "\\b\\d[\\d.]*\\b"),
+            (.type, "^[\\w.-]+(?=:)"),
+        ])
+        m["yml"] = m["yaml"]!
+
+        return m
+    }()
+
+    // MARK: - Highlighter core
+
+    private static func run(code: String, language: String?) -> AttributedString {
+        guard let lang = language, let langRules = languages[lang] else {
+            return AttributedString(code)
+        }
+        let nsCode = code as NSString
+        let fullRange = NSRange(location: 0, length: nsCode.length)
+
+        // Collect all matches; earlier rules win (a range claimed by a
+        // comment won't be re-colored by a keyword match inside it).
+        var colored = [NSRange: Token]()
+        func isClaimed(_ r: NSRange) -> Bool {
+            colored.keys.contains { existing in
+                let eEnd = existing.location + existing.length
+                let rEnd = r.location + r.length
+                return existing.location < rEnd && r.location < eEnd
+            }
+        }
+        for rule in langRules {
+            let matches = rule.regex.matches(in: code, options: [], range: fullRange)
+            for m in matches {
+                let r = m.range
+                guard r.length > 0, !isClaimed(r) else { continue }
+                colored[r] = rule.token
+            }
+        }
+
+        // Build AttributedString with colored runs.
+        var attr = AttributedString(code)
+        for (nsRange, token) in colored {
+            guard let range = Range(nsRange, in: code) else { continue }
+            let lo = AttributedString.Index(range.lowerBound, within: attr)
+            let hi = AttributedString.Index(range.upperBound, within: attr)
+            guard let lo, let hi else { continue }
+            if let c = colors[token] {
+                attr[lo..<hi].foregroundColor = c
+            }
+        }
+        return attr
+    }
+
+    // MARK: - Cache
+
+    private struct CacheKey: Hashable {
+        let code: String
+        let lang: String
+    }
+
+    private static var cache = [CacheKey: AttributedString]()
+    private static var cacheOrder = [CacheKey]()
+    private static let cacheLock = NSLock()
+    private static let cacheLimit = 500
+}
