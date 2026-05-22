@@ -267,6 +267,7 @@ struct FilesPaneView: View {
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel("Clear filter")
                 }
                 Spacer()
                 if files.loading {
@@ -279,6 +280,7 @@ struct FilesPaneView: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Refresh")
+                .accessibilityLabel("Refresh file tree")
                 .keyboardShortcut("r", modifiers: .command)
 
                 Menu {
@@ -301,6 +303,7 @@ struct FilesPaneView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
+                .accessibilityLabel("More actions")
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
 
@@ -351,6 +354,7 @@ struct FilesPaneView: View {
                     }
                     .buttonStyle(.borderless)
                     .help("Open in VS Code")
+                    .accessibilityLabel("Open in VS Code")
                     Button {
                         previewNode = nil
                         previewContent = nil
@@ -359,6 +363,7 @@ struct FilesPaneView: View {
                     }
                     .buttonStyle(.borderless)
                     .help("Close preview")
+                    .accessibilityLabel("Close preview")
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
 
@@ -366,7 +371,7 @@ struct FilesPaneView: View {
 
                 if previewLoading {
                     Spacer()
-                    HStack { Spacer(); ProgressView(); Spacer() }
+                    HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }
                     Spacer()
                 } else if let content = previewContent {
                     if isImageFile(node.name) {
@@ -521,8 +526,18 @@ struct FilesPaneView: View {
         .buttonStyle(.plain)
     }
 
+    private func gitStatusDescription(_ node: FileNode) -> String? {
+        guard let s = node.gitStatus else { return nil }
+        if s.contains("M") { return "modified" }
+        if s.contains("A") || s.contains("?") { return "untracked" }
+        if s.contains("D") { return "deleted" }
+        if s.contains("R") { return "renamed" }
+        return nil
+    }
+
     private func fileRow(_ node: FileNode, depth: Int) -> some View {
-        Button {
+        let statusDesc = gitStatusDescription(node)
+        return Button {
             openFile(node)
         } label: {
             HStack(spacing: 4) {
@@ -530,11 +545,13 @@ struct FilesPaneView: View {
                 Image(systemName: node.icon)
                     .font(.caption)
                     .foregroundStyle(node.iconColor)
+                    .accessibilityHidden(true)
                 Text(node.name)
                     .font(.callout)
                     .lineLimit(1)
                 if let sc = node.statusColor {
                     Circle().fill(sc).frame(width: 6, height: 6)
+                        .accessibilityHidden(true)
                 }
                 Spacer()
             }
@@ -543,6 +560,7 @@ struct FilesPaneView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(statusDesc != nil ? "\(node.name), \(statusDesc!)" : node.name)
         .contextMenu {
             Button("Open in VS Code") {
                 openInVSCode(node)
@@ -570,11 +588,13 @@ struct FilesPaneView: View {
                 .padding(12)
         } else {
             ForEach(matches) { node in
+                let filteredStatusDesc = gitStatusDescription(node)
                 Button { openFile(node) } label: {
                     HStack(spacing: 6) {
                         Image(systemName: node.icon)
                             .font(.caption)
                             .foregroundStyle(node.iconColor)
+                            .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(node.name).font(.callout).lineLimit(1)
                             Text(node.relativePath)
@@ -584,6 +604,7 @@ struct FilesPaneView: View {
                         }
                         if let sc = node.statusColor {
                             Circle().fill(sc).frame(width: 6, height: 6)
+                                .accessibilityHidden(true)
                         }
                         Spacer()
                     }
@@ -591,6 +612,8 @@ struct FilesPaneView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(filteredStatusDesc != nil
+                    ? "\(node.name), \(filteredStatusDesc!)" : node.name)
             }
         }
     }

@@ -44,6 +44,9 @@ containing tracked source. Outside iCloud: do nothing.
 func loadOrScaffoldDirectives() (string, bool, error) {
 	p := directivesPath()
 	if p == "" {
+		if _, herr := os.UserHomeDir(); herr != nil {
+			return "", false, fmt.Errorf("could not resolve the polaris support dir: %w", herr)
+		}
 		return "", false, errors.New("could not resolve the polaris support dir")
 	}
 	if b, err := os.ReadFile(p); err == nil {

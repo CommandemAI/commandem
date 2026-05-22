@@ -61,7 +61,7 @@ func askProxy(sock string, payload []byte) (decision, reason string) {
 	conn.SetDeadline(time.Now().Add(9 * time.Minute))
 
 	if _, err := conn.Write(append(trimNL(payload), '\n')); err != nil {
-		return "deny", "polaris: could not relay permission request"
+		return "deny", fmt.Sprintf("polaris: could not relay permission request: %v", err)
 	}
 	line, err := bufio.NewReader(conn).ReadBytes('\n')
 	if err != nil && len(line) == 0 {

@@ -38,7 +38,7 @@ func (s *Scheduler) Run(ctx context.Context, lister func() ([]registry.ProjectCo
 	}
 	if s.LogFn == nil {
 		s.LogFn = func(format string, args ...any) {
-			fmt.Fprintf(os.Stderr, "polaris-daemon: "+format+"\n", args...)
+			fmt.Fprintf(os.Stderr, "polaris: "+format+"\n", args...)
 		}
 	}
 

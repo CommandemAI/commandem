@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/Scarcrux/polaris/internal/registry"
 )
@@ -162,13 +163,34 @@ func readTail(path string, limit int64) (string, error) {
 	return string(data), nil
 }
 
+var (
+	compiledRegexCache   = make(map[string]*regexp.Regexp)
+	compiledRegexCacheMu sync.Mutex
+)
+
+// cachedCompile returns a compiled regexp for pattern, caching it for
+// future calls. Returns nil on invalid patterns.
+func cachedCompile(pattern string) *regexp.Regexp {
+	compiledRegexCacheMu.Lock()
+	defer compiledRegexCacheMu.Unlock()
+	if re, ok := compiledRegexCache[pattern]; ok {
+		return re
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil
+	}
+	compiledRegexCache[pattern] = re
+	return re
+}
+
 // lastProgress finds the last match of progressRegex in content and
 // returns the first captured group as an integer. The regex is
 // expected to have a single capture group around the progress number
 // (e.g., `window (\d+) done`).
 func lastProgress(content, progressRegex string) (int, bool) {
-	re, err := regexp.Compile(progressRegex)
-	if err != nil {
+	re := cachedCompile(progressRegex)
+	if re == nil {
 		return 0, false
 	}
 	matches := re.FindAllStringSubmatch(content, -1)

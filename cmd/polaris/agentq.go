@@ -91,7 +91,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 		r.Err = "project no longer in registry"
 		r.EndedAt = time.Now().UTC()
 		_ = store.PutRun(r)
-		return errors.New(r.Err)
+		return fmt.Errorf("execute failed: %s", r.Err)
 	}
 	r.Phase = agents.Executing
 	r.PID = os.Getpid()

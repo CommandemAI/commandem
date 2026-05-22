@@ -30,6 +30,7 @@ struct PolarisApp: App {
                         let s = PolarisStream(model: model)
                         s.start()
                         stream = s
+                        PolarisStream.active = s
                         // Honor the initial opt-in; re-point the
                         // login item if the bundle moved (e.g. into
                         // /Applications). Never re-enables a user
@@ -104,6 +105,7 @@ struct MenuContent: View {
             Circle()
                 .fill(model.streamConnected ? Color.green : Color.orange)
                 .frame(width: 8, height: 8)
+                .accessibilityHidden(true)
         }
         if !model.streamConnected, let err = model.lastError {
             Text(err)
