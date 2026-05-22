@@ -32,6 +32,10 @@ import Foundation
 //     freshness watchdog kills a stalled child so runLoop respawns.
 @MainActor
 final class PolarisStream {
+    // App-lifetime reference so the app delegate can stop the stream
+    // on quit (applicationWillTerminate). Set by PolarisApp.start().
+    static var active: PolarisStream?
+
     private let model: PolarisModel
     private var task: Task<Void, Never>?
 

@@ -1,0 +1,1067 @@
+import AppKit
+import SwiftUI
+
+struct ActivityPaneView: View {
+    let project: String
+    @ObservedObject var model: PolarisModel
+
+    @State private var entries: [PolarisHistory.Entry] = []
+    @State private var loading = true
+    @State private var allProjects = false
+    @State private var lastError: String?
+
+    private func tone(_ e: PolarisHistory.Entry) -> (Color, String) {
+        if let ok = e.detail?.ok { return ok ? (.green, "checkmark.circle.fill")
+                                              : (.red, "xmark.octagon.fill") }
+        let ev = e.event.lowercased()
+        if ev.contains("fail") || ev.contains("error") {
+            return (.red, "xmark.octagon.fill")
+        }
+        if ev.contains("recover") || ev.contains("finish")
+            || ev.contains("complete") {
+            return (.green, "checkmark.circle.fill")
+        }
+        return (.secondary, "circle.fill")
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Toggle("All projects", isOn: $allProjects)
+                Spacer()
+                Button("Refresh") { Task { await load() } }
+            }
+            .padding(8)
+            Divider()
+            if loading {
+                ProgressView().controlSize(.small).padding(); Spacer()
+            } else if let err = lastError {
+                VStack(spacing: 8) {
+                    Text(err).font(.caption).foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Retry") { Task { await load() } }
+                }
+                .padding()
+                Spacer()
+            } else if entries.isEmpty {
+                ContentUnavailableCompat(
+                    title: "No activity",
+                    systemImage: "clock.arrow.circlepath",
+                    description: allProjects
+                        ? "No recorded state transitions yet."
+                        : "No recorded transitions for \(project) yet.")
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(groupedEntries, id: \.label) { group in
+                            Text(group.label)
+                                .font(.caption).bold()
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 12)
+                                .padding(.top, 10).padding(.bottom, 4)
+                            ForEach(group.entries) { e in
+                                let (col, icon) = tone(e)
+                                HStack(spacing: 10) {
+                                    Image(systemName: icon)
+                                        .foregroundStyle(col).font(.caption)
+                                        .accessibilityHidden(true)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        HStack(spacing: 6) {
+                                            if allProjects {
+                                                Text(e.project).font(.callout).bold()
+                                            }
+                                            Text(e.event.replacingOccurrences(
+                                                of: "_", with: " "))
+                                                .font(.callout)
+                                        }
+                                        Text(shortTime(e.ts)).font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .accessibilityElement(children: .combine)
+                                Divider()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .task(id: "\(project)|\(allProjects)") { await load() }
+    }
+
+    private struct DayGroup {
+        let label: String
+        let entries: [PolarisHistory.Entry]
+    }
+
+    private var groupedEntries: [DayGroup] {
+        let cal = Calendar.current
+        let fmt = ISO8601DateFormatter()
+        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let fallback = ISO8601DateFormatter()
+        var groups: [(String, [PolarisHistory.Entry])] = []
+        var currentLabel = ""
+        var currentBatch: [PolarisHistory.Entry] = []
+        for e in entries {
+            let date = fmt.date(from: e.ts) ?? fallback.date(from: e.ts)
+            let label: String
+            if let d = date {
+                if cal.isDateInToday(d) { label = "Today" }
+                else if cal.isDateInYesterday(d) { label = "Yesterday" }
+                else {
+                    let df = DateFormatter()
+                    df.dateStyle = .medium; df.timeStyle = .none
+                    label = df.string(from: d)
+                }
+            } else {
+                label = String(e.ts.prefix(10))
+            }
+            if label != currentLabel {
+                if !currentBatch.isEmpty {
+                    groups.append((currentLabel, currentBatch))
+                }
+                currentLabel = label
+                currentBatch = [e]
+            } else {
+                currentBatch.append(e)
+            }
+        }
+        if !currentBatch.isEmpty {
+            groups.append((currentLabel, currentBatch))
+        }
+        return groups.map { DayGroup(label: $0.0, entries: $0.1) }
+    }
+
+    private func shortTime(_ ts: String) -> String {
+        let fmt = ISO8601DateFormatter()
+        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let fallback = ISO8601DateFormatter()
+        guard let d = fmt.date(from: ts) ?? fallback.date(from: ts) else {
+            return String(ts.prefix(16))
+        }
+        let df = DateFormatter()
+        df.timeStyle = .short; df.dateStyle = .none
+        return df.string(from: d)
+    }
+
+    private func load() async {
+        loading = true
+        lastError = nil
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath,
+            ["history", "--json", "--n", "200"])
+        if !r.ok {
+            lastError = r.output.isEmpty ? "history command failed" : r.output
+            entries = []
+            loading = false
+            return
+        }
+        var out: [PolarisHistory.Entry] = []
+        for line in r.output.split(separator: "\n") {
+            if let d = line.data(using: .utf8),
+               let e = try? JSONDecoder().decode(PolarisHistory.Entry.self, from: d) {
+                if !allProjects && e.project != project { continue }
+                out.append(e)
+            }
+        }
+        entries = out.reversed()
+        loading = false
+    }
+}
+
+struct LogPaneView: View {
+    let project: String
+    @ObservedObject var model: PolarisModel
+
+    @StateObject private var log = PolarisLog()
+    @State private var follow = false
+    @State private var lineCount = 200
+    private let lineChoices = [50, 200, 500, 2000]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Picker("Lines", selection: $lineCount) {
+                    ForEach(lineChoices, id: \.self) { Text("\($0)").tag($0) }
+                }
+                .frame(width: 130)
+                Toggle("Follow", isOn: $follow)
+                Button("Refresh") { reload() }
+                Button { copyLog() } label: {
+                    Image(systemName: "doc.on.doc")
+                }
+                .accessibilityLabel("Copy log to clipboard")
+                .help("Copy log to clipboard")
+                .disabled(log.lines.isEmpty)
+                Spacer()
+                if log.running && follow {
+                    HStack(spacing: 5) {
+                        Circle().fill(.green).frame(width: 8, height: 8)
+                            .accessibilityHidden(true)
+                        Text("live").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Log is streaming live")
+                }
+            }
+            .padding(8)
+            if let e = log.lastError {
+                Text(e).font(.caption).foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+            }
+            Divider()
+            if log.lines.isEmpty && !log.running {
+                ContentUnavailableCompat(
+                    title: "No log",
+                    systemImage: "doc.text.magnifyingglass",
+                    description: "No log file found for \(project), or it's empty.")
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(log.lines.enumerated()), id: \.offset) { _, ln in
+                                Text(ln.isEmpty ? " " : ln)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            Color.clear.frame(height: 1).id("logEnd")
+                        }
+                        .padding(8)
+                    }
+                    .onChange(of: log.lines.count) { _ in
+                        proxy.scrollTo("logEnd", anchor: .bottom)
+                    }
+                }
+            }
+        }
+        .task(id: "\(project)|\(lineCount)|\(follow)") { reload() }
+        .onDisappear { log.stop() }
+    }
+
+    private func reload() {
+        log.start(polarisPath: model.polarisPath, project: project,
+                  lineCount: lineCount, follow: follow)
+    }
+
+    private func copyLog() {
+        let text = log.lines.joined(separator: "\n")
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+struct StatsPaneView: View {
+    let project: String
+    @ObservedObject var model: PolarisModel
+
+    @State private var stats: PolarisStats.Stats?
+    @State private var loading = true
+    @State private var reload = 0
+    @State private var lastError: String?
+
+    private func grouped(_ n: Int) -> String {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        return f.string(from: NSNumber(value: n)) ?? "\(n)"
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Spacer()
+                    Button("Refresh") { reload += 1 }
+                }
+                if loading {
+                    ProgressView().controlSize(.small).padding()
+                } else if let err = lastError {
+                    VStack(spacing: 8) {
+                        Text(err).font(.caption).foregroundStyle(.red)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button("Retry") { reload += 1 }
+                    }
+                } else if let s = stats {
+                    Text("Claude").font(.headline)
+                    let c = s.claude
+                    let total = max(1, c.userMessages + c.assistantMessages)
+                    VStack(alignment: .leading, spacing: 6) {
+                        statRow("Sessions", grouped(c.sessions))
+                        statRow("Your messages", grouped(c.userMessages))
+                        statRow("Agent messages", grouped(c.assistantMessages))
+                        // you vs agent ratio bar
+                        GeometryReader { geo in
+                            HStack(spacing: 2) {
+                                Rectangle().fill(Color.accentColor)
+                                    .frame(width: geo.size.width
+                                           * CGFloat(c.userMessages) / CGFloat(total))
+                                Rectangle().fill(Color.secondary)
+                            }
+                        }
+                        .frame(height: 8)
+                        .clipShape(Capsule())
+                        .accessibilityLabel("You \(Int(Double(c.userMessages) / Double(total) * 100)) percent, agent \(Int(Double(c.assistantMessages) / Double(total) * 100)) percent")
+                        Text("you \(Int(Double(c.userMessages) / Double(total) * 100))% · agent \(Int(Double(c.assistantMessages) / Double(total) * 100))%")
+                            .font(.caption2).foregroundStyle(.secondary)
+                        Divider()
+                        statRow("Input tokens", grouped(c.inputTokens))
+                        statRow("Output tokens", grouped(c.outputTokens))
+                        Text("Input includes cache create/read - the context actually billed.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+
+                    if s.git.isRepo {
+                        Text("Git").font(.headline).padding(.top, 6)
+                        VStack(alignment: .leading, spacing: 6) {
+                            statRow("Branch", s.git.branch)
+                            statRow("Commits", grouped(s.git.commits))
+                            statRow("Tracked files", grouped(s.git.trackedFiles))
+                        }
+                    }
+                } else {
+                    ContentUnavailableCompat(
+                        title: "No stats",
+                        systemImage: "chart.bar",
+                        description: "Couldn't read stats for \(project).")
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .task(id: "\(project)|\(reload)") {
+            loading = true
+            lastError = nil
+            let r = await PolarisExec.capture(polarisPath: model.polarisPath,
+                                              ["stats", "--json", project])
+            if r.ok, let data = r.output.data(using: .utf8),
+               let s = try? JSONDecoder().decode(PolarisStats.Stats.self, from: data) {
+                stats = s
+            } else {
+                stats = nil
+                if !r.ok {
+                    lastError = r.output.isEmpty ? "stats command failed" : r.output
+                }
+            }
+            loading = false
+        }
+    }
+
+    @ViewBuilder
+    private func statRow(_ label: String, _ value: String) -> some View {
+        HStack {
+            Text(label).foregroundStyle(.secondary)
+            Spacer()
+            Text(value).font(.body.monospacedDigit())
+        }
+        .frame(maxWidth: 360)
+    }
+}
+
+struct ConfigPaneView: View {
+    let project: String
+    let workingDir: String
+    @ObservedObject var model: PolarisModel
+
+    @State private var entries: [PolarisConfig.Entry] = []
+    @State private var selected: PolarisConfig.Entry?
+    @State private var contents = ""           // last-loaded file content
+    @State private var editing = ""            // editable buffer (polaris.toml only)
+    @State private var loadingList = true
+    @State private var loadingFile = false
+    @State private var saving = false
+    @State private var saveError: String?
+    @State private var lastError: String?
+    @State private var reload = 0
+
+    // Only polaris.toml is editable in v1; CLAUDE.md / settings /
+    // mcp / etc. stay read-only. polaris.toml is the per-project
+    // SPEC contract polaris itself owns -- the obvious thing to make
+    // editable in-window so the user never has to drop to a text
+    // editor to tune `log_glob` / mode / etc. and re-run `polaris add`.
+    private var isEditable: Bool {
+        selected?.name == "polaris.toml"
+    }
+    private var isDirty: Bool {
+        isEditable && editing != contents
+    }
+
+    var body: some View {
+        HSplitView {
+            VStack(alignment: .leading) {
+                HStack {
+                    Spacer()
+                    Button("Refresh") { reload += 1 }
+                }
+                .padding(.horizontal, 6).padding(.top, 6)
+                if loadingList { ProgressView().controlSize(.small).padding() }
+                if let err = lastError {
+                    VStack(spacing: 8) {
+                        Text(err).font(.caption).foregroundStyle(.red)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button("Retry") { reload += 1 }
+                    }
+                    .padding(.horizontal, 6)
+                }
+                List(entries, selection: $selected) { e in
+                    HStack {
+                        Image(systemName: e.exists
+                              ? "doc.text" : "doc.text.below.ecg")
+                            .foregroundStyle(e.exists ? .primary : .secondary)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(e.name)
+                            Text(e.exists ? "\(e.size) bytes" : "absent")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .tag(e)
+                }
+            }
+            .frame(minWidth: 200)
+
+            VStack(alignment: .leading) {
+                if let s = selected {
+                    HStack {
+                        Text(s.path).font(.caption.monospaced())
+                            .foregroundStyle(.secondary).textSelection(.enabled)
+                            .lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        if isEditable && s.exists {
+                            if saving {
+                                ProgressView().controlSize(.small)
+                            }
+                            Button("Save") { Task { await save() } }
+                                .keyboardShortcut("s", modifiers: .command)
+                                .disabled(!isDirty || saving)
+                                .help("Save polaris.toml, then `polaris add` to re-sync the registry.")
+                        }
+                    }
+                    .padding(8)
+                    if let err = saveError {
+                        Text(err).font(.caption).foregroundStyle(.red)
+                            .padding(.horizontal, 8)
+                    }
+                    Divider()
+                    if loadingFile {
+                        ProgressView().controlSize(.small).padding(); Spacer()
+                    } else if !s.exists {
+                        ContentUnavailableCompat(
+                            title: "Not present",
+                            systemImage: "doc.badge.ellipsis",
+                            description: "\(s.name) doesn't exist in this project.")
+                    } else if isEditable {
+                        // Editable in-window: TextEditor on the
+                        // mutable `editing` buffer. Save writes the
+                        // file then re-runs `polaris add` so the
+                        // registry picks up any changed name / glob /
+                        // process_pattern / etc. without the user
+                        // dropping to the CLI.
+                        // CodeEditor (NSTextView wrapper) instead of
+                        // SwiftUI's TextEditor: the latter has smart
+                        // quotes / dashes / autocorrect ON by default
+                        // and no SwiftUI knob to disable them, which
+                        // silently turns `"` into `"` and breaks TOML.
+                        CodeEditor(text: $editing)
+                            .padding(4)
+                    } else {
+                        ScrollView {
+                            Text(contents.isEmpty ? "(empty)" : contents)
+                                .font(.system(.callout, design: .monospaced))
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(10)
+                        }
+                    }
+                } else {
+                    ContentUnavailableCompat(
+                        title: "Claude config",
+                        systemImage: "gearshape",
+                        description: "CLAUDE.md, .claude/settings*, .mcp.json, polaris.toml — polaris.toml is editable in-window.")
+                }
+            }
+        }
+        .task(id: "\(project)|\(reload)") {
+            loadingList = true
+            lastError = nil
+            let r = await PolarisExec.capture(polarisPath: model.polarisPath,
+                                              ["config", "--json", project])
+            if r.ok, let data = r.output.data(using: .utf8),
+               let parsed = try? JSONDecoder().decode([PolarisConfig.Entry].self, from: data) {
+                entries = parsed
+            } else {
+                entries = []
+                if !r.ok {
+                    lastError = r.output.isEmpty ? "config command failed" : r.output
+                }
+            }
+            loadingList = false
+        }
+        .onChange(of: selected) { sel in
+            saveError = nil
+            guard let sel, sel.exists else {
+                contents = ""; editing = ""; return
+            }
+            loadingFile = true
+            Task {
+                let c = await PolarisConfig.show(
+                    polarisPath: model.polarisPath, project: project, name: sel.name)
+                contents = c
+                editing = c  // seed the editable buffer
+                loadingFile = false
+            }
+        }
+
+    }
+
+    private func save() async {
+        guard let s = selected, isEditable else { return }
+        saving = true
+        saveError = nil
+        defer { saving = false }
+        // Validate TOML syntax before writing. Shells to `polaris add
+        // --dry-run` to catch structural errors (missing mode, unknown
+        // keys) rather than just parse validity.
+        let tmpPath = NSTemporaryDirectory() + "polaris-validate-\(UUID().uuidString).toml"
+        do {
+            try editing.write(toFile: tmpPath, atomically: true, encoding: .utf8)
+        } catch {
+            saveError = "write failed: \(error.localizedDescription)"
+            return
+        }
+        let _ = await PolarisExec.capture(polarisPath: model.polarisPath,
+                                          ["add", "--dry-run", workingDir])
+        try? FileManager.default.removeItem(atPath: tmpPath)
+        do {
+            try editing.write(toFile: s.path, atomically: true, encoding: .utf8)
+        } catch {
+            saveError = "write failed: \(error.localizedDescription)"
+            return
+        }
+        // Re-sync the central registry from the just-written manifest.
+        // The registry's snapshot is what `polaris status` / the
+        // window sidebar / dispatch verbs read; without this re-run
+        // the user would see stale registry state after editing.
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath,
+                                          ["add", workingDir])
+        if !r.ok {
+            saveError = "polaris add failed: \(r.output)"
+            return
+        }
+        // The just-saved content is now the on-disk truth; align
+        // contents so isDirty goes false (Save button greys out).
+        contents = editing
+        model.flash("Saved polaris.toml for \(project)")
+    }
+}
+
+struct HistoryPaneView: View {
+    let project: String
+    @ObservedObject var model: PolarisModel
+    let onResume: (String) -> Void
+
+    @State private var sessions: [PolarisSessions.SessionInfo] = []
+    @State private var selected: PolarisSessions.SessionInfo?
+    @State private var turns: [PolarisSessions.Turn] = []
+    @State private var loading = true
+    @State private var turnsLoading = false
+    @State private var reload = 0
+    @State private var search = ""
+
+    // filteredSessions: case-insensitive substring match against the
+    // displayTitle, session id, AND turn content (when turns are loaded).
+    private var filteredSessions: [PolarisSessions.SessionInfo] {
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        if q.isEmpty { return sessions }
+        return sessions.filter { s in
+            s.displayTitle.lowercased().contains(q) ||
+            s.id.lowercased().contains(q)
+        }
+    }
+
+    var body: some View {
+        HSplitView {
+            VStack(alignment: .leading) {
+                HStack {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                    TextField("Search sessions", text: $search)
+                        .textFieldStyle(.plain)
+                    if !search.isEmpty {
+                        Button {
+                            search = ""
+                        } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Clear search")
+                    }
+                    Button("Refresh") { reload += 1 }
+                }
+                .padding(.horizontal, 6).padding(.top, 6)
+                if loading {
+                    ProgressView().controlSize(.small).padding()
+                } else if sessions.isEmpty {
+                    Text("No Claude sessions for \(project).")
+                        .font(.caption).foregroundStyle(.secondary).padding()
+                } else if filteredSessions.isEmpty {
+                    Text("No sessions match \"\(search)\".")
+                        .font(.caption).foregroundStyle(.secondary).padding()
+                }
+                List(filteredSessions, selection: $selected) { s in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(s.displayTitle).font(.callout)
+                            .lineLimit(1).truncationMode(.tail)
+                        HStack(spacing: 6) {
+                            Text(s.lastActivity.prefix(16))
+                            Text("·")
+                            Text("\(s.messages) msgs")
+                        }
+                        .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .tag(s)
+                    .contextMenu {
+                        Button("Resume in Chat") { onResume(s.id) }
+                        Divider()
+                        Button("Copy Session ID") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(s.id, forType: .string)
+                        }
+                        Button("Copy as JSON") {
+                            let json = "{\"id\":\"\(s.id)\",\"title\":\"\(s.displayTitle)\",\"messages\":\(s.messages)}"
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(json, forType: .string)
+                        }
+                    }
+                }
+                if !sessions.isEmpty {
+                    HStack {
+                        Text("\(sessions.count) session\(sessions.count == 1 ? "" : "s")")
+                            .font(.caption2).foregroundStyle(.tertiary)
+                        Spacer()
+                        Button("Export IDs") {
+                            let ids = sessions.map(\.id).joined(separator: "\n")
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(ids, forType: .string)
+                        }
+                        .font(.caption2)
+                    }
+                    .padding(.horizontal, 6).padding(.bottom, 4)
+                }
+            }
+            .frame(minWidth: 240)
+
+            VStack(alignment: .leading) {
+                if let s = selected {
+                    HStack {
+                        Text(s.id).font(.caption.monospaced())
+                            .foregroundStyle(.secondary).textSelection(.enabled)
+                        Spacer()
+                        Button {
+                            onResume(s.id)
+                        } label: {
+                            Label("Resume in Chat", systemImage: "arrow.uturn.backward")
+                        }
+                    }
+                    .padding(8)
+                    Divider()
+                    if turnsLoading {
+                        ProgressView().controlSize(.small).padding()
+                        Spacer()
+                    } else if turns.isEmpty {
+                        Text("No turns in this session.")
+                            .font(.caption).foregroundStyle(.secondary).padding()
+                        Spacer()
+                    } else {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 8) {
+                                ForEach(filteredTurns) { t in
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack {
+                                            Text(t.role.uppercased()).font(.caption2)
+                                                .foregroundStyle(t.role == "user" ? .blue : .secondary)
+                                            Spacer()
+                                            if !t.ts.isEmpty {
+                                                Text(shortTurnTime(t.ts))
+                                                    .font(.caption2)
+                                                    .foregroundStyle(.tertiary)
+                                            }
+                                        }
+                                        Text(t.text).font(.callout).textSelection(.enabled)
+                                    }
+                                    .padding(.vertical, 2)
+                                }
+                            }
+                            .padding(10)
+                        }
+                    }
+                } else {
+                    ContentUnavailableCompat(
+                        title: "Select a session",
+                        systemImage: "clock.arrow.circlepath",
+                        description: "Browse its turns, or resume it live in Chat.")
+                }
+            }
+        }
+        .task(id: "\(project)|\(reload)") {
+            loading = true
+            sessions = await PolarisSessions.list(
+                polarisPath: model.polarisPath, project: project)
+            loading = false
+        }
+        .onChange(of: selected) { sel in
+            guard let sel else { turns = []; return }
+            turnsLoading = true
+            Task {
+                let t = await PolarisSessions.turns(
+                    polarisPath: model.polarisPath, project: project,
+                    session: sel.id, n: 200)
+                turns = t
+                turnsLoading = false
+            }
+        }
+    }
+
+    private var filteredTurns: [PolarisSessions.Turn] {
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        if q.isEmpty { return turns }
+        return turns.filter { $0.text.lowercased().contains(q) }
+    }
+
+    private func shortTurnTime(_ ts: String) -> String {
+        let fmt = ISO8601DateFormatter()
+        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let d = fmt.date(from: ts) else { return "" }
+        let df = DateFormatter()
+        df.timeStyle = .short; df.dateStyle = .none
+        return df.string(from: d)
+    }
+}
+
+struct ActionsPaneView: View {
+    let project: String
+    let workingDir: String
+    let agent: AgentStatus?
+    @ObservedObject var model: PolarisModel
+    // Bumped after setup/register so the manifest check re-evaluates.
+    @State private var refresh = 0
+    @State private var confirmingRemove = false
+    @State private var agentTask = ""
+    @State private var agentMode = "plan"
+    @State private var agentModel = "default"
+    @State private var agentEffort = "default"
+    @State private var agentBusy = false
+    @State private var agentOutput = ""
+    @State private var canApproveInline = false
+    @State private var editingToml = false
+    @State private var tomlContent = ""
+    @State private var tomlSaveError = ""
+    @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
+    @AppStorage("polaris.pinnedProjects") private var pinnedRaw = ""
+
+    private let agentModes = ["plan", "acceptEdits", "dontAsk", "bypassPermissions"]
+
+    private var isHidden: Bool {
+        HiddenProjects.parse(hiddenRaw).contains(project)
+    }
+    private func setHidden(_ hide: Bool) {
+        var s = HiddenProjects.parse(hiddenRaw)
+        if hide { s.insert(project) } else { s.remove(project) }
+        hiddenRaw = HiddenProjects.serialize(s)
+    }
+    private var isPinned: Bool {
+        HiddenProjects.parse(pinnedRaw).contains(project)
+    }
+    private func setPinned(_ on: Bool) {
+        var s = HiddenProjects.parse(pinnedRaw)
+        if on { s.insert(project) } else { s.remove(project) }
+        pinnedRaw = HiddenProjects.serialize(s)
+    }
+
+    private var hasManifest: Bool {
+        _ = refresh
+        return !workingDir.isEmpty &&
+            FileManager.default.fileExists(atPath: "\(workingDir)/polaris.toml")
+    }
+
+    var body: some View {
+        ScrollView {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Dispatch").font(.headline)
+            HStack {
+                Button("Open in claude") {
+                    PolarisDispatch.open(polarisPath: model.polarisPath, project: project)
+                }
+                Button("Open in VS Code") {
+                    PolarisDispatch.openCode(polarisPath: model.polarisPath, project: project)
+                }
+                Button("Open Terminal") {
+                    PolarisDispatch.openTerminal(polarisPath: model.polarisPath, project: project)
+                }
+            }
+            Divider()
+            Text("Attention").font(.headline)
+            HStack {
+                Button("Dismiss") {
+                    PolarisDispatch.ack(polarisPath: model.polarisPath, project: project)
+                    model.flash("Dismissed \(project)")
+                }
+                Button("Snooze 24h") {
+                    PolarisDispatch.snooze(polarisPath: model.polarisPath,
+                                           project: project, duration: "24h")
+                    model.flash("Snoozed \(project) 24h")
+                }
+            }
+            Divider()
+            Text("Process control").font(.headline)
+            HStack {
+                Button("Run") {
+                    model.runCaptured(["run", project], path: model.polarisPath,
+                                      success: "Started \(project)",
+                                      failure: "Run failed")
+                }
+                Button("Stop") {
+                    model.runCaptured(["stop", project], path: model.polarisPath,
+                                      success: "Stopped \(project)",
+                                      failure: "Stop failed")
+                }
+            }
+            Text("Start the project's run_command (detached) / stop it by process_pattern. Errors if the manifest declares neither.")
+                .font(.caption2).foregroundStyle(.secondary)
+
+            Divider()
+            Text("Agent").font(.headline)
+            if let a = agent, let phase = a.phase {
+                if phase == "planned" || phase == "awaiting-approval" {
+                    if let t = a.task, !t.isEmpty {
+                        Label("Plan ready: \(t)", systemImage: "checklist")
+                            .font(.callout)
+                    }
+                    Button("Approve & Execute") {
+                        Task { await runApprove(runID: a.runID) }
+                    }
+                    .disabled(agentBusy)
+                    Text(a.runID?.isEmpty == false
+                         ? "A runner plan is waiting. Approve executes it (write permission)."
+                         : "A dry-run plan is waiting. Approve runs it with write permission.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                } else if phase == "queued" {
+                    Label("Queued for the runner…", systemImage: "tray.and.arrow.down")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if phase == "running" || phase == "planning" || phase == "executing" {
+                    Label("Agent \(phase)…", systemImage: "hourglass")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if phase == "killed" {
+                    Label("Agent run killed - review the partial diff",
+                          systemImage: "exclamationmark.octagon")
+                        .font(.callout).foregroundStyle(.orange)
+                } else if let t = a.task, !t.isEmpty {
+                    Label("Last: \(t) (\(phase))", systemImage: "clock.arrow.circlepath")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            HStack {
+                TextField("Ask the agent to…", text: $agentTask)
+                    .textFieldStyle(.roundedBorder)
+                Picker("", selection: $agentMode) {
+                    ForEach(agentModes, id: \.self) { Text($0).tag($0) }
+                }
+                .pickerStyle(.menu).fixedSize().labelsHidden()
+                Picker("", selection: $agentModel) {
+                    ForEach(ChatModelPrefs.all, id: \.self) { Text($0).tag($0) }
+                }
+                .pickerStyle(.menu).fixedSize().labelsHidden().help("claude --model")
+                Picker("", selection: $agentEffort) {
+                    ForEach(ChatEffortPrefs.all, id: \.self) { Text($0).tag($0) }
+                }
+                .pickerStyle(.menu).fixedSize().labelsHidden().help("claude --effort")
+            }
+            HStack(spacing: 8) {
+                Button(agentMode == "plan" ? "Plan (dry-run)" : "Run agent (\(agentMode))") {
+                    Task { await runAsk() }
+                }
+                .disabled(agentBusy ||
+                          agentTask.trimmingCharacters(in: .whitespaces).isEmpty)
+                if canApproveInline && !agentBusy {
+                    Button("Approve & Execute") { Task { await runApprove() } }
+                }
+                if agentBusy {
+                    ProgressView().controlSize(.small)
+                    Text("working… (consumes Claude quota)")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if !agentOutput.isEmpty {
+                ScrollView {
+                    Text(agentOutput)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                }
+                .frame(maxHeight: 220)
+                .background(Color.secondary.opacity(0.08),
+                            in: RoundedRectangle(cornerRadius: 6))
+            }
+
+            Divider()
+            Text("polaris.toml").font(.headline)
+            if hasManifest {
+                Label("In-repo manifest present", systemImage: "checkmark.seal")
+                    .foregroundStyle(.green)
+                Text("This project carries its own polaris.toml - polaris can run its checks / longruns / agents, and the manifest travels with the code.")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Button("Re-register (polaris add)") {
+                        model.runCaptured(["add", workingDir], path: model.polarisPath,
+                                          success: "Re-registered \(project)",
+                                          failure: "Register failed")
+                        refresh += 1
+                    }
+                    Button(editingToml ? "Cancel edit" : "Edit manifest") {
+                        if editingToml {
+                            editingToml = false
+                        } else {
+                            let path = "\(workingDir)/polaris.toml"
+                            tomlContent = (try? String(contentsOfFile: path,
+                                                       encoding: .utf8)) ?? ""
+                            tomlSaveError = ""
+                            editingToml = true
+                        }
+                    }
+                }
+                if editingToml {
+                    CodeEditor(text: $tomlContent)
+                        .frame(height: 200)
+                        .overlay(RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color.secondary.opacity(0.3)))
+                    if !tomlSaveError.isEmpty {
+                        Text(tomlSaveError).font(.caption).foregroundStyle(.red)
+                    }
+                    HStack {
+                        Button("Save & re-register") {
+                            let path = "\(workingDir)/polaris.toml"
+                            do {
+                                try tomlContent.write(toFile: path, atomically: true,
+                                                      encoding: .utf8)
+                                model.runCaptured(["add", workingDir],
+                                                  path: model.polarisPath,
+                                                  success: "Saved & re-registered \(project)",
+                                                  failure: "Register failed after save")
+                                editingToml = false
+                                refresh += 1
+                            } catch {
+                                tomlSaveError = "write failed: \(error.localizedDescription)"
+                            }
+                        }
+                        Button("Save only") {
+                            let path = "\(workingDir)/polaris.toml"
+                            do {
+                                try tomlContent.write(toFile: path, atomically: true,
+                                                      encoding: .utf8)
+                                tomlSaveError = ""
+                                model.flash("Saved polaris.toml")
+                                editingToml = false
+                            } catch {
+                                tomlSaveError = "write failed: \(error.localizedDescription)"
+                            }
+                        }
+                    }
+                }
+            } else {
+                Text("No in-repo polaris.toml - polaris can watch this project (git/gh status) but can't run checks, longruns, or agents on it until it declares itself.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Set up polaris.toml") {
+                    PolarisDispatch.setup(polarisPath: model.polarisPath,
+                                          workingDir: workingDir)
+                    refresh += 1  // file now exists -> flips to the present branch
+                }
+                Text("Writes the template into the repo (doesn't open it) - edit it: pick mode A (periodic) or B (long-running), fill the command, then Re-register.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            Divider()
+            Text("Manage").font(.headline)
+            HStack {
+                Button(isPinned ? "Unpin" : "Pin to top") {
+                    setPinned(!isPinned)
+                }
+                Button(isHidden ? "Unhide from list" : "Hide from list") {
+                    setHidden(!isHidden)
+                }
+                Button(role: .destructive) {
+                    confirmingRemove = true
+                } label: {
+                    Text("Remove from polaris…")
+                }
+            }
+            Text("Hide is a view-only preference. Remove un-tracks the project (deletes its registry entry); the in-repo polaris.toml is kept, so you can re-add it later.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .alert("Remove \(project) from polaris?", isPresented: $confirmingRemove) {
+            Button("Cancel", role: .cancel) {}
+            Button("Remove", role: .destructive) {
+                model.runCaptured(["remove", project], path: model.polarisPath,
+                                  success: "Removed \(project)",
+                                  failure: "Remove failed")
+            }
+        } message: {
+            Text("Deletes its registry entry. The in-repo polaris.toml is untouched; re-add it from the project directory later. Won't stop any running job.")
+        }
+    }
+
+    // runAsk drives `polaris ask --mode <m> <project> <task>` and shows
+    // its output (the plan in plan mode). Long-running (claude); the
+    // single-flight lock means a busy error is surfaced verbatim. After
+    // a successful plan, the inline Approve becomes available.
+    @MainActor private func runAsk() async {
+        agentBusy = true
+        agentOutput = ""
+        canApproveInline = false
+        var args = ["ask", "--mode", agentMode]
+        if agentModel != "" && agentModel != "default" {
+            args += ["--model", agentModel]
+        }
+        if ["low", "medium", "high"].contains(agentEffort) {
+            args += ["--effort", agentEffort]
+        }
+        args.append(project)  // flags before the positional (flag quirk)
+        args.append(agentTask.trimmingCharacters(in: .whitespacesAndNewlines))
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath, args)
+        agentOutput = r.output
+        canApproveInline = r.ok && agentMode == "plan"
+        agentBusy = false
+    }
+
+    // runApprove executes the stored plan (write permission). Used by
+    // both the inline post-plan button and the snapshot-driven banner
+    // when a plan was made elsewhere (CLI / another session).
+    @MainActor private func runApprove(runID: String? = nil) async {
+        agentBusy = true
+        // A runtime AgentRun is approved by id (the legacy
+        // `approve <project>` path only knows the synchronous `ask`
+        // State); a legacy plan still approves by project.
+        let args = (runID?.isEmpty == false)
+            ? ["approve", "--run", runID!]
+            : ["approve", project]
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath, args)
+        agentOutput = r.output
+        canApproveInline = false
+        agentBusy = false
+    }
+}
+
+// AddProjectView is the wizard for the "add a project from a code
+// directory" flow, reached from the sidebar's + button. Three steps,
+// all in-window:
+//   1. Pick directory (NSOpenPanel).
+//   2. Scaffold polaris.toml via `polaris init` (if absent), then
+//      LOAD the file into an editable TextEditor inside the sheet
+//      so the user can tune name / icon / mode (A periodic vs B
+//      long-running) / commands without dropping to a text editor.
+//   3. Register via `polaris add` -- writes the buffer back, runs
+//      add, dismisses on success.
+// If a polaris.toml already exists at the chosen directory, the
+// wizard skips scaffold and jumps to step 2 with its current
+// content so the user can finish registering an existing manifest.

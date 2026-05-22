@@ -138,7 +138,7 @@ func cmdRunner(args []string) int {
 	defer cancel()
 
 	logf := func(format string, a ...any) {
-		fmt.Fprintf(os.Stderr, "polaris-runner: "+format+"\n", a...)
+		fmt.Fprintf(os.Stderr, "polaris: "+format+"\n", a...)
 	}
 	mode := "plan-only"
 	if *autoExec {

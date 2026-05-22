@@ -142,3 +142,193 @@ func setOf(keys ...string) map[string]struct{} {
 	}
 	return m
 }
+
+// --- additional coverage below ---
+
+// TestDiffIdenticalSets verifies that identical prev/next produce no
+// enter or leave events.
+func TestDiffIdenticalSets(t *testing.T) {
+	s := setOf("a", "b", "c")
+	enter, leave := Diff(s, s)
+	if enter != nil || leave != nil {
+		t.Errorf("identical sets: enter=%v leave=%v, want nil nil", enter, leave)
+	}
+}
+
+// TestDiffNilMaps verifies that nil inputs (as opposed to empty maps)
+// do not panic and produce the correct result.
+func TestDiffNilMaps(t *testing.T) {
+	// nil -> non-empty: everything enters.
+	enter, leave := Diff(nil, setOf("x", "y"))
+	sort.Strings(enter)
+	if !reflect.DeepEqual(enter, []string{"x", "y"}) {
+		t.Errorf("nil prev: enter = %v, want [x y]", enter)
+	}
+	if leave != nil {
+		t.Errorf("nil prev: leave = %v, want nil", leave)
+	}
+
+	// non-empty -> nil: everything leaves.
+	enter2, leave2 := Diff(setOf("a"), nil)
+	if enter2 != nil {
+		t.Errorf("nil next: enter = %v, want nil", enter2)
+	}
+	if !reflect.DeepEqual(leave2, []string{"a"}) {
+		t.Errorf("nil next: leave = %v, want [a]", leave2)
+	}
+
+	// nil -> nil: no change.
+	e, l := Diff(nil, nil)
+	if e != nil || l != nil {
+		t.Errorf("nil both: (%v, %v), want (nil, nil)", e, l)
+	}
+}
+
+// TestDiffDisjointSets verifies the edge case where prev and next
+// share no elements.
+func TestDiffDisjointSets(t *testing.T) {
+	enter, leave := Diff(setOf("a", "b"), setOf("c", "d"))
+	sort.Strings(enter)
+	sort.Strings(leave)
+	if !reflect.DeepEqual(enter, []string{"c", "d"}) {
+		t.Errorf("enter = %v, want [c d]", enter)
+	}
+	if !reflect.DeepEqual(leave, []string{"a", "b"}) {
+		t.Errorf("leave = %v, want [a b]", leave)
+	}
+}
+
+// TestEncoderSnapshotShape verifies the wire format of a snapshot event.
+func TestEncoderSnapshotShape(t *testing.T) {
+	var buf bytes.Buffer
+	e := NewEncoder(&buf)
+	e.Snapshot([]string{"p1", "p2"})
+
+	var got map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
+		t.Fatalf("not valid JSON: %v", err)
+	}
+	if got["event"] != "snapshot" {
+		t.Errorf("event = %v, want snapshot", got["event"])
+	}
+	projects, ok := got["projects"].([]any)
+	if !ok {
+		t.Fatalf("projects not an array: %T", got["projects"])
+	}
+	if len(projects) != 2 {
+		t.Errorf("projects len = %d, want 2", len(projects))
+	}
+}
+
+// TestEncoderAttentionEnterShape pins the attention_enter wire shape.
+func TestEncoderAttentionEnterShape(t *testing.T) {
+	var buf bytes.Buffer
+	NewEncoder(&buf).AttentionEnter("polaris")
+
+	var got map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
+		t.Fatalf("not valid JSON: %v", err)
+	}
+	if got["event"] != "attention_enter" {
+		t.Errorf("event = %v", got["event"])
+	}
+	if got["project"] != "polaris" {
+		t.Errorf("project = %v, want polaris", got["project"])
+	}
+	if _, ok := got["ts"].(string); !ok {
+		t.Error("ts missing")
+	}
+}
+
+// TestEncoderAttentionLeaveShape pins the attention_leave wire shape.
+func TestEncoderAttentionLeaveShape(t *testing.T) {
+	var buf bytes.Buffer
+	NewEncoder(&buf).AttentionLeave("beacon")
+
+	var got map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
+		t.Fatalf("not valid JSON: %v", err)
+	}
+	if got["event"] != "attention_leave" {
+		t.Errorf("event = %v", got["event"])
+	}
+	if got["project"] != "beacon" {
+		t.Errorf("project = %v, want beacon", got["project"])
+	}
+}
+
+// TestEncoderErrorShape pins the error event wire shape.
+func TestEncoderErrorShape(t *testing.T) {
+	var buf bytes.Buffer
+	NewEncoder(&buf).Error("source timeout")
+
+	var got map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
+		t.Fatalf("not valid JSON: %v", err)
+	}
+	if got["event"] != "error" {
+		t.Errorf("event = %v", got["event"])
+	}
+	if got["message"] != "source timeout" {
+		t.Errorf("message = %v", got["message"])
+	}
+}
+
+// TestEncoderEmitNilPayload verifies that Emit with a nil payload map
+// produces valid JSON with at least event and ts.
+func TestEncoderEmitNilPayload(t *testing.T) {
+	var buf bytes.Buffer
+	e := NewEncoder(&buf)
+	e.Emit("custom", nil)
+
+	var got map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
+		t.Fatalf("nil payload not valid JSON: %v", err)
+	}
+	if got["event"] != "custom" {
+		t.Errorf("event = %v, want custom", got["event"])
+	}
+	if _, ok := got["ts"].(string); !ok {
+		t.Error("ts missing on nil-payload emit")
+	}
+}
+
+// TestEncoderErrNilBeforeFailure verifies that Err() is nil on a
+// fresh encoder that hasn't encountered an error.
+func TestEncoderErrNilBeforeFailure(t *testing.T) {
+	var buf bytes.Buffer
+	e := NewEncoder(&buf)
+	if e.Err() != nil {
+		t.Errorf("Err() = %v on fresh encoder, want nil", e.Err())
+	}
+	e.Hello()
+	if e.Err() != nil {
+		t.Errorf("Err() = %v after successful Hello, want nil", e.Err())
+	}
+}
+
+// TestIsLoopbackBarePort verifies that ":port" (empty host) is NOT
+// classified as loopback -- it binds all interfaces.
+func TestIsLoopbackBarePort(t *testing.T) {
+	if IsLoopback(":7337") {
+		t.Error("IsLoopback(:7337) = true, want false (bare port binds all interfaces)")
+	}
+}
+
+// TestIsLoopbackIPv6Brackets verifies bracket-wrapped IPv6 with port.
+func TestIsLoopbackIPv6Brackets(t *testing.T) {
+	if !IsLoopback("[::1]:9000") {
+		t.Error("IsLoopback([::1]:9000) = false, want true")
+	}
+	if IsLoopback("[::]:9000") {
+		t.Error("IsLoopback([::]:9000) = true, want false")
+	}
+}
+
+// TestSchemaVersionIsPositive is a guard: the constant must stay a
+// positive integer so consumers can rely on it for version checks.
+func TestSchemaVersionIsPositive(t *testing.T) {
+	if SchemaVersion < 1 {
+		t.Errorf("SchemaVersion = %d, must be >= 1", SchemaVersion)
+	}
+}

@@ -218,6 +218,7 @@ struct DiffPaneView: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Refresh")
+                .accessibilityLabel("Refresh diff")
                 .keyboardShortcut("r", modifiers: .command)
             }
             .padding(.horizontal)
@@ -240,6 +241,7 @@ struct DiffPaneView: View {
                     Image(systemName: "checkmark.circle")
                         .font(.title)
                         .foregroundStyle(.green)
+                        .accessibilityHidden(true)
                     Text("Clean")
                         .font(.headline)
                     Text("No changes vs HEAD in this mode.")
@@ -248,6 +250,8 @@ struct DiffPaneView: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 120)
                 .padding()
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Working tree is clean. No changes vs HEAD in this mode.")
             } else if diff.displayMode == .split {
                 SplitDiffView(raw: diff.output, untracked: diff.untracked)
             } else {
@@ -383,12 +387,24 @@ private struct DiffStagingBar: View {
                     in: RoundedRectangle(cornerRadius: 6))
     }
 
+    private func statusDescription(_ s: String) -> String {
+        switch s {
+        case "M": return "modified"
+        case "A": return "added"
+        case "D": return "deleted"
+        case "R": return "renamed"
+        case "?": return "untracked"
+        default: return s
+        }
+    }
+
     private func fileRow(_ f: PolarisDiff.DiffFile, isStaged: Bool) -> some View {
         HStack(spacing: 6) {
             Text(f.status)
                 .font(.system(.caption2, design: .monospaced))
                 .foregroundStyle(statusColor(f.status))
                 .frame(width: 14)
+                .accessibilityLabel(statusDescription(f.status))
             Text(f.path)
                 .font(.system(.caption, design: .monospaced))
                 .lineLimit(1)
@@ -399,13 +415,16 @@ private struct DiffStagingBar: View {
                     Task { await diff.unstageFile(f.path, workingDir: workingDir) }
                 }
                 .font(.caption2)
+                .accessibilityHint("Remove \(f.path) from staging area")
             } else {
                 Button("Stage") {
                     Task { await diff.stageFile(f.path, workingDir: workingDir) }
                 }
                 .font(.caption2)
+                .accessibilityHint("Add \(f.path) to staging area")
             }
         }
+        .accessibilityElement(children: .combine)
     }
 
     private func statusColor(_ s: String) -> Color {

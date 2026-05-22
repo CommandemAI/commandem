@@ -108,6 +108,8 @@ polaris control --token-file F [--listen 127.0.0.1:7374] [--rate 60]
                               # HTTP control surface: loopback-only,
                               #   bearer-token auth, read-only verb
                               #   allowlist, per-IP rate limit, audit log.
+polaris ui                    # interactive terminal TUI (SSH-friendly);
+                              #   live status + dispatch. bubbletea-based.
 ```
 
 Diagnostic env var: **POLARIS_CHAT_TIMING=1** turns on per-phase
@@ -237,50 +239,42 @@ Layout:
 
 ```
 menubar/
-├── Package.swift                          - SwiftPM manifest (macOS 13+)
-├── Sources/PolarisMenuBar/PolarisApp.swift - @main App + MenuBarExtra
-├── Resources/Info.plist                    - LSUIElement=true (no Dock icon)
-└── build.sh                                - swift build + .app wrap
+├── Package.swift                               - SwiftPM manifest (macOS 13+)
+├── build.sh                                     - swift build + .app wrap
+├── Resources/Info.plist                         - LSUIElement=true (no Dock icon)
+├── Sources/PolarisMenuBar/
+│   ├── PolarisApp.swift                          - @main App + MenuBarExtra
+│   ├── PolarisWindow.swift                       - main window + sidebar + detail nav
+│   ├── PolarisChatPane.swift                     - chat prefs, session state, ChatPaneView
+│   ├── PolarisPanes.swift                        - Activity/Log/Stats/Config/History/Actions
+│   ├── PolarisDialogs.swift                      - Add/Palette/Agents/Usage/Overview/Brief/Runner
+│   ├── PolarisModel.swift                        - ObservableObject backing the stream
+│   ├── PolarisStream.swift                       - NDJSON stream consumer (reconnect + watchdog)
+│   ├── PolarisChat.swift                         - bidirectional Claude chat proxy
+│   ├── PolarisFiles.swift / PolarisSearch.swift  - file tree + code search
+│   ├── PolarisDiff.swift                         - git diff + staging
+│   ├── PolarisShell.swift / PolarisLog.swift     - shell + log pane models
+│   ├── SyntaxHighlight.swift                     - regex-based syntax coloring
+│   ├── MarkdownText.swift / CodeEditor.swift     - markdown + raw-text views
+│   └── Snapshot.swift                            - UI-audit harness (13 views)
+└── Tests/PolarisMenuBarTests/                   - 106 tests (model + prefs)
 ```
 
 Build: `./menubar/build.sh release` → produces `menubar/.build/Polaris.app` (run with `open menubar/.build/Polaris.app`). For daily use, `./menubar/build.sh release install` also copies it to `/Applications/Polaris.app` — the durable location, so the Launch-at-Login registration and Dock icon survive rebuilds (the `.build/` dir is wiped each build). `LoginItem` self-heals: if the bundle moves, it re-points the SMAppService registration on next launch.
 
 The shell is deliberately a separate target from the Go binary: distinct toolchains, distinct languages, the only contact surface is the `polaris stream` subprocess (one direction) and `polaris <verb>` subprocess calls (the other direction). This means a Swift refresh, an alternative shell (Raycast plugin, web view), or a complete swap doesn't affect the Go core at all.
 
-Migration trigger: when more than ~500 lines of Swift live here, or when SwiftPM's app-bundle wrapping runs out, switch to a real Xcode project. Until then, SwiftPM keeps the build hermetic and git-friendly.
+Migration trigger: **OVERSHOT** (~10 kLOC, 30 files). SwiftPM still
+builds hermetically + git-friendly. Migrate to Xcode only if the
+`.app` wrapping in `build.sh` actually breaks.
 
-## Planned shape (not yet code)
+## Planned shape (SUPERSEDED -- retained as historical record)
 
-When new capabilities land, the expected layout. Don't pre-create dirs.
-
-```
-polaris/
-├── go.mod
-├── cmd/polaris/main.go    - subcommand dispatch (status + open today; resume, log, ack, etc. later)
-└── internal/
-    ├── store/             - local state under ~/Library/Application Support/polaris/
-    ├── project/           - ProjectConfig if polaris ever maintains its own registry
-    │                        (today, the registry is whatever beacon knows about)
-    ├── sources/           - status sources, each with a Fetch(ctx) ([]Project, error)
-    │   ├── beacon/        - extract current inline logic in cmd/polaris/main.go into here
-    │   ├── git/           - dirty/clean, ahead/behind via `git status`
-    │   └── gh/            - open PRs via `gh pr list`
-    └── actions/           - dispatch actions polaris can invoke
-        ├── claude/        - launch claude session in project working_dir
-        ├── vscode/        - open in VS Code
-        └── terminal/      - open new terminal at project root
-```
-
-Migration trigger: when a second status source (git or gh) is added, extract the beacon-source code from `cmd/polaris/main.go` into `internal/sources/beacon/` and introduce a small source registry. Until then, inline.
-
-## Adding a status source (when the time comes)
-
-The current single-source code in `cmdStatus` shows the contract: each source returns a slice of `Project` (or a source-specific equivalent) keyed by `working_dir`. When adding a second source:
-
-1. Create `internal/sources/<name>/<name>.go` exporting `Fetch(ctx context.Context) ([]Project, error)`.
-2. Move the beacon-specific `os/exec` + `json.Unmarshal` logic from `cmd/polaris/main.go` into `internal/sources/beacon/beacon.go`.
-3. Have `cmdStatus` fan out across registered sources via `errgroup` (parallel; sub-second target enforced here) and merge results by `working_dir`.
-4. Output schema stays `{"sources": {"<name>": [...]}}` (already future-proof).
+The layout below was the original plan. All of it shipped; the actual
+layout (documented in "Project layout" above) supersedes it. Beacon
+as a source was retired (see "Beacon-source retirement"). The multi-
+source fan-out, `internal/store/`, `internal/actions/`, and the
+registry all landed as planned or better.
 
 ## Tuning suggested actions
 
@@ -447,9 +441,12 @@ they're not silently overshot):
   change. Follow-up `b3635f2` fixed an empty-host loopback false
   positive surfaced by the extract. SchemaVersion stays at 1 because
   no new event landed -- bump it when one does.
-- **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (several kLOC).
-  Deferred: SwiftPM still builds hermetically + git-friendly; migrate
-  only if the `.app` wrapping in `build.sh` actually breaks.
+- **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (~10 kLOC across
+  ~30 files). The monolith (PolarisWindow.swift at 4,235 LOC) was
+  extracted into four files (Window/ChatPane/Panes/Dialogs, none
+  over 1,600 LOC). Deferred to Xcode: SwiftPM still builds
+  hermetically + git-friendly; migrate only if the `.app` wrapping
+  in `build.sh` actually breaks.
 
 ## Beacon-source retirement (EXECUTED 2026-05)
 

@@ -44,7 +44,7 @@ func LoadStore() (*CheckStore, error) {
 func LoadStoreAt(path string) (*CheckStore, error) {
 	s := &CheckStore{path: path, data: map[string]*Report{}}
 	if s.path == "" {
-		return nil, errors.New("could not determine check store path (UserHomeDir failed)")
+		return nil, errors.New("could not determine check store path")
 	}
 	raw, err := os.ReadFile(s.path)
 	if err != nil {
