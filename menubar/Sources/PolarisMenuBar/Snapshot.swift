@@ -164,9 +164,34 @@ enum Snapshot {
         shot("06-usage", into: dir, size: CGSize(width: 800, height: 720)) {
             UsageView(model: m)
         }
-        // The sidebar can't be audited in 02-window (NavigationSplitView
-        // off-screen renders it white), so render its rows standalone
-        // via the extracted ProjectRow.
+        trace("08-search")
+        shot("08-search", into: dir, size: CGSize(width: 860, height: 500)) {
+            SearchPaneView(project: attn.name, workingDir: attn.workingDir,
+                           model: m)
+        }
+        trace("09-files")
+        shot("09-files", into: dir, size: CGSize(width: 860, height: 600)) {
+            FilesPaneView(project: attn.name, workingDir: attn.workingDir,
+                          model: m)
+        }
+        trace("10-diff")
+        shot("10-diff", into: dir, size: CGSize(width: 860, height: 600)) {
+            DiffPaneView(project: attn.name, workingDir: attn.workingDir,
+                         model: m)
+        }
+        trace("11-brief-editor")
+        shot("11-brief-editor", into: dir, size: CGSize(width: 640, height: 520)) {
+            BriefEditorView(model: m)
+        }
+        trace("12-runner-panel")
+        shot("12-runner-panel", into: dir, size: CGSize(width: 640, height: 520)) {
+            RunnerPanelView(model: m)
+        }
+        trace("13-agents")
+        shot("13-agents", into: dir, size: CGSize(width: 800, height: 680)) {
+            AgentsView(model: m)
+        }
+
         shot("07-sidebar", into: dir, size: CGSize(width: 264, height: 700)) {
             List {
                 bucket("Needs attention", m.attentionProjects, .orange)

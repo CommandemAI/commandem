@@ -372,12 +372,21 @@ struct FilesPaneView: View {
                     if isImageFile(node.name) {
                         imagePreview(node)
                     } else {
+                        let lang = languageForFile(node.name)
                         ScrollView([.horizontal, .vertical]) {
-                            Text(content)
-                                .font(.system(.caption, design: .monospaced))
-                                .textSelection(.enabled)
-                                .padding(8)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if let lang {
+                                Text(SyntaxHighlight.highlight(code: content, language: lang))
+                                    .font(.system(.caption, design: .monospaced))
+                                    .textSelection(.enabled)
+                                    .padding(8)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            } else {
+                                Text(content)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .textSelection(.enabled)
+                                    .padding(8)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
                         }
                     }
                 } else {
@@ -611,5 +620,22 @@ struct FilesPaneView: View {
         let path = "\(workingDir)/\(node.relativePath)"
         NSWorkspace.shared.activateFileViewerSelecting(
             [URL(fileURLWithPath: path)])
+    }
+
+    private func languageForFile(_ name: String) -> String? {
+        let ext = (name as NSString).pathExtension.lowercased()
+        switch ext {
+        case "swift": return "swift"
+        case "go": return "go"
+        case "py": return "python"
+        case "js", "jsx": return "js"
+        case "ts", "tsx": return "ts"
+        case "sh", "bash", "zsh": return "bash"
+        case "json": return "json"
+        case "toml": return "toml"
+        case "yaml", "yml": return "yaml"
+        case "sql": return "sql"
+        default: return nil
+        }
     }
 }
