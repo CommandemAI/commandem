@@ -92,6 +92,73 @@ final class PolarisDiff: ObservableObject {
         loading = false
     }
 
+    @Published var changedFiles: [DiffFile] = []
+
+    struct DiffFile: Identifiable, Hashable {
+        let id: String
+        let path: String
+        let staged: Bool
+        let status: String
+    }
+
+    func loadFileList(workingDir: String) async {
+        let r = await PolarisExec.captureRaw(
+            binary: "/usr/bin/git",
+            args: ["status", "--porcelain", "--untracked-files=normal"],
+            cwd: workingDir)
+        guard r.ok else { changedFiles = []; return }
+        var files: [DiffFile] = []
+        for line in r.output.split(separator: "\n") {
+            let s = String(line)
+            guard s.count > 3 else { continue }
+            let index = s[s.startIndex]
+            let work = s[s.index(s.startIndex, offsetBy: 1)]
+            let path = String(s.dropFirst(3))
+            if index != " " && index != "?" {
+                files.append(DiffFile(id: "s:\(path)", path: path,
+                                      staged: true, status: String(index)))
+            }
+            if work != " " || index == "?" {
+                files.append(DiffFile(id: "u:\(path)", path: path,
+                                      staged: false,
+                                      status: index == "?" ? "?" : String(work)))
+            }
+        }
+        changedFiles = files
+    }
+
+    func stageFile(_ path: String, workingDir: String) async {
+        let _ = await PolarisExec.captureRaw(
+            binary: "/usr/bin/git",
+            args: ["add", "--", path], cwd: workingDir)
+        await refresh(workingDir: workingDir)
+        await loadFileList(workingDir: workingDir)
+    }
+
+    func unstageFile(_ path: String, workingDir: String) async {
+        let _ = await PolarisExec.captureRaw(
+            binary: "/usr/bin/git",
+            args: ["restore", "--staged", "--", path], cwd: workingDir)
+        await refresh(workingDir: workingDir)
+        await loadFileList(workingDir: workingDir)
+    }
+
+    func stageAll(workingDir: String) async {
+        let _ = await PolarisExec.captureRaw(
+            binary: "/usr/bin/git",
+            args: ["add", "-A"], cwd: workingDir)
+        await refresh(workingDir: workingDir)
+        await loadFileList(workingDir: workingDir)
+    }
+
+    func unstageAll(workingDir: String) async {
+        let _ = await PolarisExec.captureRaw(
+            binary: "/usr/bin/git",
+            args: ["reset", "HEAD"], cwd: workingDir)
+        await refresh(workingDir: workingDir)
+        await loadFileList(workingDir: workingDir)
+    }
+
     private func runDiff(workingDir: String, staged: Bool) async -> String {
         var args = ["diff", "--no-color"]
         if staged { args.append("--staged") }
@@ -156,6 +223,11 @@ struct DiffPaneView: View {
             .padding(.horizontal)
             .padding(.top, 8)
 
+            if !diff.changedFiles.isEmpty {
+                DiffStagingBar(diff: diff, workingDir: workingDir)
+                    .padding(.horizontal)
+            }
+
             if let err = diff.lastError {
                 Text(err)
                     .font(.caption)
@@ -196,7 +268,10 @@ struct DiffPaneView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .task(id: project) { await diff.refresh(workingDir: workingDir) }
+        .task(id: project) {
+            await diff.refresh(workingDir: workingDir)
+            await diff.loadFileList(workingDir: workingDir)
+        }
         .onAppear {
             // Stop any prior watcher (project switch) then start a new
             // one for the current working_dir. Refresh on every
@@ -235,6 +310,111 @@ private struct UntrackedFilesView: View {
                     .foregroundStyle(.green)
                     .textSelection(.enabled)
             }
+        }
+    }
+}
+
+// MARK: - Staging controls
+
+private struct DiffStagingBar: View {
+    @ObservedObject var diff: PolarisDiff
+    let workingDir: String
+    @State private var expanded = false
+
+    private var stagedFiles: [PolarisDiff.DiffFile] {
+        diff.changedFiles.filter(\.staged)
+    }
+    private var unstagedFiles: [PolarisDiff.DiffFile] {
+        diff.changedFiles.filter { !$0.staged }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        expanded.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                            .font(.caption2)
+                        Text("Files (\(diff.changedFiles.count))")
+                            .font(.caption).bold()
+                        if !stagedFiles.isEmpty {
+                            Text("\(stagedFiles.count) staged")
+                                .font(.caption2)
+                                .foregroundStyle(.green)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                Button("Stage all") {
+                    Task { await diff.stageAll(workingDir: workingDir) }
+                }
+                .font(.caption)
+                .disabled(unstagedFiles.isEmpty)
+                Button("Unstage all") {
+                    Task { await diff.unstageAll(workingDir: workingDir) }
+                }
+                .font(.caption)
+                .disabled(stagedFiles.isEmpty)
+            }
+
+            if expanded {
+                if !stagedFiles.isEmpty {
+                    Text("Staged").font(.caption2).foregroundStyle(.green)
+                    ForEach(stagedFiles) { f in
+                        fileRow(f, isStaged: true)
+                    }
+                }
+                if !unstagedFiles.isEmpty {
+                    Text("Unstaged").font(.caption2).foregroundStyle(.orange)
+                        .padding(.top, stagedFiles.isEmpty ? 0 : 4)
+                    ForEach(unstagedFiles) { f in
+                        fileRow(f, isStaged: false)
+                    }
+                }
+            }
+        }
+        .padding(8)
+        .background(Color.secondary.opacity(0.06),
+                    in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private func fileRow(_ f: PolarisDiff.DiffFile, isStaged: Bool) -> some View {
+        HStack(spacing: 6) {
+            Text(f.status)
+                .font(.system(.caption2, design: .monospaced))
+                .foregroundStyle(statusColor(f.status))
+                .frame(width: 14)
+            Text(f.path)
+                .font(.system(.caption, design: .monospaced))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer()
+            if isStaged {
+                Button("Unstage") {
+                    Task { await diff.unstageFile(f.path, workingDir: workingDir) }
+                }
+                .font(.caption2)
+            } else {
+                Button("Stage") {
+                    Task { await diff.stageFile(f.path, workingDir: workingDir) }
+                }
+                .font(.caption2)
+            }
+        }
+    }
+
+    private func statusColor(_ s: String) -> Color {
+        switch s {
+        case "M": return .orange
+        case "A", "?": return .green
+        case "D": return .red
+        case "R": return .blue
+        default: return .secondary
         }
     }
 }
