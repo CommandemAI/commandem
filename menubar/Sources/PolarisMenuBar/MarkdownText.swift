@@ -134,7 +134,7 @@ struct MarkdownText: View {
         var body: some View {
             VStack(alignment: .leading, spacing: 0) {
                 // Top bar: language label + copy button.
-                if language != nil || true {
+                if language != nil {
                     HStack {
                         if let lang = language {
                             Text(lang)

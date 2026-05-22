@@ -249,6 +249,11 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the proposed working_dir fixes to the registry.")
 			}, cmdDoctor),
+		leafWithFlags("health [pattern]", "Audit engineering hygiene across registered projects.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Machine-readable JSON output.")
+				fs.Bool("apply", false, "Auto-fix what's fixable (e.g. install pre-commit hooks).")
+			}, cmdHealth),
 		leafWithFlags("search [flags] <query>",
 			"git grep across every registered project, in parallel.",
 			func(fs *pflag.FlagSet) {
