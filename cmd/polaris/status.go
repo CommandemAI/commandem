@@ -403,7 +403,7 @@ func cmdStream(args []string) int {
 				case <-ticker.C:
 					if os.Getppid() != ppid0 {
 						fmt.Fprintln(os.Stderr,
-							"polaris stream: parent process exited; self-terminating.")
+							"polaris: parent process exited; self-terminating.")
 						cancel()
 						return
 					}
