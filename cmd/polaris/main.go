@@ -48,6 +48,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -729,7 +730,10 @@ func loadState() (*State, error) {
 func saveState(s *State) error {
 	s.SchemaVersion = stateSchemaVersion
 	if stateDir() == "" {
-		return errors.New("could not determine state directory (UserHomeDir failed)")
+		if _, herr := os.UserHomeDir(); herr != nil {
+			return fmt.Errorf("could not determine state directory: %w", herr)
+		}
+		return errors.New("could not determine state directory")
 	}
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
@@ -1039,11 +1043,43 @@ func newestLogByGlob(workingDir, glob string) (string, bool) {
 	return newestPath, true
 }
 
+// logCacheEntry holds a cached findLogFile result with a timestamp so
+// stale entries can be evicted after logCacheTTL.
+type logCacheEntry struct {
+	path string
+	at   time.Time
+}
+
+const logCacheTTL = 30 * time.Second
+
+var (
+	logPathCache   = make(map[string]logCacheEntry)
+	logPathCacheMu sync.Mutex
+)
+
 func findLogFile(workingDir, basename string) (string, error) {
 	direct := filepath.Join(workingDir, basename)
 	if _, err := os.Stat(direct); err == nil {
 		return direct, nil
 	}
+
+	cacheKey := workingDir + "\x00" + basename
+
+	logPathCacheMu.Lock()
+	if ent, ok := logPathCache[cacheKey]; ok {
+		if time.Since(ent.at) < logCacheTTL {
+			// Verify the cached path still exists.
+			if _, err := os.Stat(ent.path); err == nil {
+				logPathCacheMu.Unlock()
+				return ent.path, nil
+			}
+			delete(logPathCache, cacheKey)
+		} else {
+			delete(logPathCache, cacheKey)
+		}
+	}
+	logPathCacheMu.Unlock()
+
 	var matches []string
 	walkErr := filepath.WalkDir(workingDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -1069,6 +1105,9 @@ func findLogFile(workingDir, basename string) (string, error) {
 		return "", errors.New("file not found")
 	}
 	if len(matches) == 1 {
+		logPathCacheMu.Lock()
+		logPathCache[cacheKey] = logCacheEntry{path: matches[0], at: time.Now()}
+		logPathCacheMu.Unlock()
 		return matches[0], nil
 	}
 	var best string
@@ -1086,6 +1125,9 @@ func findLogFile(workingDir, basename string) (string, error) {
 	if best == "" {
 		return "", errors.New("multiple matches found but none readable")
 	}
+	logPathCacheMu.Lock()
+	logPathCache[cacheKey] = logCacheEntry{path: best, at: time.Now()}
+	logPathCacheMu.Unlock()
 	return best, nil
 }
 
@@ -1817,6 +1859,9 @@ func cmdRun(args []string) int {
 func startDetachedRun(cfg *registry.ProjectConfig, command string) (int, string, error) {
 	logDir := support.LogDir()
 	if logDir == "" {
+		if _, herr := os.UserHomeDir(); herr != nil {
+			return 0, "", fmt.Errorf("cannot determine home dir for run-log: %w", herr)
+		}
 		return 0, "", errors.New("cannot determine home dir for run-log")
 	}
 	_ = os.MkdirAll(logDir, 0o755)

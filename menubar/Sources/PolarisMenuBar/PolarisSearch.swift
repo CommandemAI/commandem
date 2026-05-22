@@ -229,6 +229,7 @@ struct SearchPaneView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.borderless)
+                        .accessibilityLabel("Clear search")
                     }
                     if searcher.loading {
                         ProgressView().controlSize(.small)
@@ -270,11 +271,14 @@ struct SearchPaneView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "exclamationmark.triangle")
                         .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
                     Text(err)
                         .font(.caption)
                         .foregroundStyle(.red)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 6)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Search error: \(err)")
             }
 
             // Results

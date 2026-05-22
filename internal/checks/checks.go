@@ -54,17 +54,25 @@ func (r *Report) AllOK() bool {
 	return true
 }
 
+// DefaultCheckTimeout is the per-check execution timeout applied when
+// the project config does not specify a custom check_timeout.
+const DefaultCheckTimeout = 5 * time.Minute
+
 // Run executes the project's check_command via `/bin/sh -c` (so users
 // can use shell features in their command). Working dir is the
 // project's working_dir. Exit code is preserved; the error return is
 // reserved for environmental failures (couldn't fork, etc.), not
-// check-failed states — those surface via Result.OK and ExitCode.
+// check-failed states -- those surface via Result.OK and ExitCode.
+// A per-check timeout (DefaultCheckTimeout) prevents a hanging
+// check_command from blocking the scheduler slot indefinitely.
 func Run(ctx context.Context, cfg registry.ProjectConfig) (*Report, error) {
 	if cfg.CheckCommand == "" {
 		return nil, errors.New("project has no check_command (not a periodic project)")
 	}
+	checkCtx, cancel := context.WithTimeout(ctx, DefaultCheckTimeout)
+	defer cancel()
 	started := time.Now()
-	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", cfg.CheckCommand)
+	cmd := exec.CommandContext(checkCtx, "/bin/sh", "-c", cfg.CheckCommand)
 	cmd.Dir = cfg.WorkingDir
 
 	out, runErr := cmd.Output()

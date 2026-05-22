@@ -369,7 +369,20 @@ final class PolarisChat: ObservableObject {
     // only production caller; flipping visibility doesn't change
     // anyone else's behavior.
     func handle(_ data: Data) {
-        guard let ev = try? JSONDecoder().decode(ChatEvent.self, from: data) else { return }
+        let ev: ChatEvent
+        do {
+            ev = try JSONDecoder().decode(ChatEvent.self, from: data)
+        } catch {
+            // If it's valid JSON but fails typed decoding, that's schema
+            // drift between the Go proxy and this decoder -- surface it
+            // (mirroring PolarisStream's snapshot decode-failure path).
+            // Non-JSON lines are genuinely unknown transport noise: skip
+            // silently for forward-compat.
+            if (try? JSONSerialization.jsonObject(with: data)) != nil {
+                lastError = "chat event decode failed: \(error)"
+            }
+            return
+        }
         switch ev.event {
         case "hello":
             connected = true
