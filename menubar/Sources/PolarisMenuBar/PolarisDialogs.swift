@@ -196,12 +196,7 @@ struct CommandPaletteView: View {
     private var filtered: [Item] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return Array(items.prefix(50)) }
-        // every query token must appear (cheap fuzzy-ish AND match)
-        let toks = q.split(separator: " ").map(String.init)
-        return items.filter { it in
-            let t = it.title.lowercased()
-            return toks.allSatisfy { t.contains($0) }
-        }
+        return items.filter { paletteMatch(title: $0.title, query: q) }
     }
 
     var body: some View {
@@ -512,14 +507,7 @@ struct AgentsView: View {
     }
 
     private func phaseColor(_ phase: String) -> Color {
-        switch phase {
-        case "queued": return .secondary
-        case "planning", "executing", "running": return .blue
-        case "awaiting-approval", "planned": return .orange
-        case "done": return .green
-        case "failed", "killed": return .red
-        default: return .secondary
-        }
+        agentPhaseColor(phase)
     }
 
     // Pipeline stages for the flow visualization.
@@ -750,6 +738,7 @@ struct OverviewView: View {
     let onAdd: () -> Void
     let onPalette: () -> Void
     let onUsage: () -> Void
+    let onHealth: () -> Void
 
     @State private var activity: [PolarisHistory.Entry] = []
     @State private var usageReport: PolarisUsage.Report?
@@ -930,6 +919,9 @@ struct OverviewView: View {
                     Button { onUsage() } label: {
                         Label("Usage", systemImage: "chart.bar")
                     }
+                    Button { onHealth() } label: {
+                        Label("Health", systemImage: "stethoscope")
+                    }
                     Spacer()
                 }
             }
@@ -1039,17 +1031,9 @@ private struct ProjectCard: View {
     let project: PolarisProject
     let onSelect: () -> Void
 
-    private var dotColor: Color {
-        if project.checkOK == false || project.error != nil { return .orange }
-        if project.runningPID != nil || project.vscodeOpen == true { return .blue }
-        return .secondary
-    }
+    private var dotColor: Color { projectDotColor(project) }
 
-    private var statusLabel: String {
-        if dotColor == .orange { return "needs attention" }
-        if dotColor == .blue { return "active" }
-        return "idle"
-    }
+    private var statusLabel: String { projectStatusLabel(project) }
 
     var body: some View {
         Button(action: onSelect) {
@@ -1420,6 +1404,228 @@ struct RunnerPanelView: View {
     }
 }
 
+// HealthView shows `polaris health --json` -- the cross-project
+// engineering hygiene audit. Reached from the toolbar stethoscope
+// icon; surfaces pre-commit hooks, test files, linter config,
+// trunk-based dev, git cleanliness, CLAUDE.md brief, and gitignore
+// coverage per project.
+struct HealthView: View {
+    @ObservedObject var model: PolarisModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var report: PolarisHealth.Report?
+    @State private var loading = true
+    @State private var lastError: String?
+    @State private var expanded: Set<String> = []
+    @State private var lastUpdated: Date?
+
+    private var totalChecks: Int {
+        (report?.projects ?? []).reduce(0) { $0 + $1.total }
+    }
+    private var totalPassed: Int {
+        (report?.projects ?? []).reduce(0) { $0 + $1.passed }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Image(systemName: "stethoscope").font(.title2)
+                Text("Health").font(.title2).bold()
+                Spacer()
+                if loading {
+                    ProgressView().controlSize(.small)
+                }
+                if let d = lastUpdated {
+                    Text("Updated \(formatTime(d))")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                Button {
+                    Task { await refresh() }
+                } label: { Image(systemName: "arrow.clockwise") }
+                .buttonStyle(.borderless).help("Refresh health audit")
+                .accessibilityLabel("Refresh health audit")
+                .keyboardShortcut("r", modifiers: .command)
+                Button("Close") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding()
+
+            if let r = report, !r.projects.isEmpty {
+                HStack(spacing: 14) {
+                    Text("\(r.projects.count) project(s)")
+                    Text("\(totalChecks) checks")
+                    Text("\(totalPassed) passed")
+                        .foregroundStyle(totalPassed == totalChecks ? .green : .orange)
+                }
+                .font(.caption)
+                .padding(.horizontal)
+                .padding(.bottom, 8)
+            }
+
+            Divider()
+
+            if let err = lastError {
+                VStack(spacing: 8) {
+                    Text(err).font(.caption).foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Retry") { Task { await refresh() } }
+                }
+                .padding()
+                Spacer()
+            } else if loading && report == nil {
+                ProgressView().controlSize(.small)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let r = report {
+                if r.projects.isEmpty {
+                    ContentUnavailableCompat(
+                        title: "No projects",
+                        systemImage: "stethoscope",
+                        description: "No registered projects to audit.")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(r.projects) { p in
+                                projectSection(p)
+                            }
+                        }
+                    }
+                }
+            } else {
+                ContentUnavailableCompat(
+                    title: "No health data",
+                    systemImage: "stethoscope",
+                    description: "Could not load health audit.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(width: 720, height: 540)
+        .task { await refresh() }
+    }
+
+    @ViewBuilder
+    private func projectSection(_ p: PolarisHealth.ProjectHealth) -> some View {
+        let isExpanded = expanded.contains(p.name)
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    if isExpanded { expanded.remove(p.name) }
+                    else { expanded.insert(p.name) }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: isExpanded
+                          ? "chevron.down" : "chevron.right")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 10)
+                        .accessibilityHidden(true)
+                    Text(p.name).font(.callout).bold()
+                    Spacer()
+                    Text("\(p.passed)/\(p.total)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(p.passed == p.total ? .green : .orange)
+                }
+                .contentShape(Rectangle())
+                .padding(.horizontal, 14).padding(.vertical, 8)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(p.name): \(p.passed) of \(p.total) checks passed")
+
+            if isExpanded {
+                ForEach(p.checks) { c in
+                    checkRow(c)
+                }
+            }
+
+            Divider()
+        }
+    }
+
+    @ViewBuilder
+    private func checkRow(_ c: PolarisHealth.Check) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Image(systemName: checkIcon(c.status))
+                    .font(.caption)
+                    .foregroundStyle(checkColor(c.status))
+                    .accessibilityHidden(true)
+                Text(checkLabel(c.name))
+                    .font(.callout)
+                Spacer()
+                Text(c.message)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            if c.status == "fail", let hint = c.fixHint, !hint.isEmpty {
+                Text(hint)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 22)
+            }
+        }
+        .padding(.horizontal, 14).padding(.leading, 18).padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(checkLabel(c.name)): \(c.status), \(c.message)")
+    }
+
+    private func checkIcon(_ status: String) -> String {
+        switch status {
+        case "pass": return "checkmark.circle.fill"
+        case "fail": return "xmark.circle.fill"
+        case "skip": return "minus.circle"
+        default:     return "questionmark.circle"
+        }
+    }
+
+    private func checkColor(_ status: String) -> Color {
+        switch status {
+        case "pass": return .green
+        case "fail": return .red
+        case "skip": return .secondary
+        default:     return .secondary
+        }
+    }
+
+    private func checkLabel(_ name: String) -> String {
+        let labels: [String: String] = [
+            "pre_commit_hooks":  "Pre-commit hooks",
+            "test_files":        "Test files",
+            "linter_configured": "Linter configured",
+            "trunk_based":       "Trunk-based",
+            "git_clean":         "Git",
+            "claudemd_brief":    "CLAUDE.md brief",
+            "gitignore":         "Gitignore",
+            "working_dir":       "Working directory",
+        ]
+        return labels[name] ?? name
+    }
+
+    private func formatTime(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.timeStyle = .short; f.dateStyle = .none
+        return f.string(from: date)
+    }
+
+    private func refresh() async {
+        loading = true
+        lastError = nil
+        let r = await PolarisHealth.fetch(polarisPath: model.polarisPath)
+        if let r {
+            report = r
+            lastUpdated = Date()
+            // Auto-expand projects with failures.
+            for p in r.projects where p.passed < p.total {
+                expanded.insert(p.name)
+            }
+        } else {
+            lastError = "polaris health --json failed or returned no output."
+        }
+        loading = false
+    }
+}
+
 // GlobalActivityView shows `polaris history --json --n 100` across all
 // projects, grouped by day. Reached from the toolbar clock icon; the
 // cross-project activity timeline that ActivityPaneView (per-project)
@@ -1499,28 +1705,8 @@ struct GlobalActivityView: View {
         .task { await load() }
     }
 
-    // Event color-coding: check_failed=red, recovered/finished=green/orange,
-    // agent phases=blue, fallback=secondary.
     private func eventTone(_ e: PolarisHistory.Entry) -> (Color, String) {
-        if let ok = e.detail?.ok {
-            return ok ? (.green, "checkmark.circle.fill")
-                      : (.red, "xmark.octagon.fill")
-        }
-        let ev = e.event.lowercased()
-        if ev.contains("check_failed") || ev.contains("fail") || ev.contains("error") {
-            return (.red, "xmark.octagon.fill")
-        }
-        if ev.contains("recover") {
-            return (.green, "checkmark.circle.fill")
-        }
-        if ev.contains("finish") || ev.contains("complete") {
-            return (.orange, "flag.fill")
-        }
-        if ev.contains("planning") || ev.contains("executing")
-            || ev.contains("agent") || ev.contains("enqueue") {
-            return (.blue, "brain")
-        }
-        return (.secondary, "circle.fill")
+        activityEventTone(event: e.event, detailOK: e.detail?.ok)
     }
 
     private struct DayGroup {
@@ -1586,4 +1772,68 @@ struct GlobalActivityView: View {
             limit: 100)
         loading = false
     }
+}
+
+// MARK: - Extracted logic (testable without SwiftUI)
+
+/// Palette AND-match: every whitespace-delimited token in `query`
+/// (already lowercased) must appear somewhere in `title` (case-
+/// insensitive). Returns true when `query` is empty.
+func paletteMatch(title: String, query: String) -> Bool {
+    guard !query.isEmpty else { return true }
+    let toks = query.split(separator: " ").map(String.init)
+    let t = title.lowercased()
+    return toks.allSatisfy { t.contains($0) }
+}
+
+/// Map an agent-run phase string to its display color.
+func agentPhaseColor(_ phase: String) -> Color {
+    switch phase {
+    case "queued": return .secondary
+    case "planning", "executing", "running": return .blue
+    case "awaiting-approval", "planned": return .orange
+    case "done": return .green
+    case "failed", "killed": return .red
+    default: return .secondary
+    }
+}
+
+/// Determine the status-dot color for a project card.
+func projectDotColor(_ p: PolarisProject) -> Color {
+    if p.checkOK == false || p.error != nil { return .orange }
+    if p.runningPID != nil || p.vscodeOpen == true { return .blue }
+    return .secondary
+}
+
+/// Human-readable status label derived from the dot color.
+func projectStatusLabel(_ p: PolarisProject) -> String {
+    let c = projectDotColor(p)
+    if c == .orange { return "needs attention" }
+    if c == .blue { return "active" }
+    return "idle"
+}
+
+/// Event color-coding for the activity timeline: check_failed=red,
+/// recovered/finished=green/orange, agent phases=blue, fallback=secondary.
+func activityEventTone(event: String,
+                       detailOK: Bool?) -> (Color, String) {
+    if let ok = detailOK {
+        return ok ? (.green, "checkmark.circle.fill")
+                  : (.red, "xmark.octagon.fill")
+    }
+    let ev = event.lowercased()
+    if ev.contains("check_failed") || ev.contains("fail") || ev.contains("error") {
+        return (.red, "xmark.octagon.fill")
+    }
+    if ev.contains("recover") {
+        return (.green, "checkmark.circle.fill")
+    }
+    if ev.contains("finish") || ev.contains("complete") {
+        return (.orange, "flag.fill")
+    }
+    if ev.contains("planning") || ev.contains("executing")
+        || ev.contains("agent") || ev.contains("enqueue") {
+        return (.blue, "brain")
+    }
+    return (.secondary, "circle.fill")
 }
