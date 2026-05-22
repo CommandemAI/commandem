@@ -78,6 +78,17 @@ final class PolarisChat: ObservableObject {
     // later onto a DIFFERENT session started for the same project,
     // dumping stale history and clearing the new session's loading.
     private var fallbackTask: Task<Void, Never>?
+
+    // 120Hz render throttle for streaming/thinking deltas. Incoming
+    // tokens accumulate in private buffers; a scheduled flush copies
+    // them to the @Published vars at most every ~8.3ms. Without this,
+    // each token delta directly mutated @Published (triggering a
+    // SwiftUI body eval + markdown re-parse + scrollTo per token),
+    // which under fast streaming could queue layout work faster than
+    // the main thread drained it.
+    private var streamingBuf = ""
+    private var thinkingBuf = ""
+    private var renderScheduled = false
     // Replayed transcript is buffered and applied as ONE batch on
     // "ready" (or first live content), so the view scrolls to the
     // bottom once instead of chasing every streamed historical line.
@@ -269,7 +280,7 @@ final class PolarisChat: ObservableObject {
         let wasBusy = busy
         messages.append(ChatMessage(role: "user", text: label, queued: wasBusy))
         busy = true
-        thinking = ""  // fresh turn: no stale reasoning carryover
+        thinkingBuf = ""; flushRender()
         var payload: [String: Any] = ["text": trimmed]
         if !images.isEmpty { payload["images"] = images }
         guard var data = try? JSONSerialization.data(withJSONObject: payload) else { return }
@@ -298,8 +309,21 @@ final class PolarisChat: ObservableObject {
         try? stdin.write(contentsOf: data)
     }
 
-    // stop ends the session by closing claude's stdin (clean exit)
-    // and cancelling the reader. Idempotent.
+    private func scheduleRender() {
+        guard !renderScheduled else { return }
+        renderScheduled = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 8_333_333) // ~120Hz
+            self?.flushRender()
+        }
+    }
+
+    private func flushRender() {
+        renderScheduled = false
+        if streamingBuf != streaming { streaming = streamingBuf }
+        if thinkingBuf != thinking { thinking = thinkingBuf }
+    }
+
     func stop() {
         readTask?.cancel()
         readTask = nil
@@ -312,8 +336,9 @@ final class PolarisChat: ObservableObject {
         connected = false
         loading = false
         busy = false
-        streaming = ""
-        thinking = ""
+        streamingBuf = ""
+        thinkingBuf = ""
+        flushRender()
         pendingConfirm = nil
         rateLimit = nil
         // The proxy is gone, so nothing is holding queued turns
@@ -359,18 +384,14 @@ final class PolarisChat: ObservableObject {
             flushHistory()  // one batch, one scroll
             timingLogger?("flushed history into messages")
         case "thinking":
-            // Extended-thinking reasoning streaming in. Proves the
-            // command is being processed during the long pre-answer
-            // phase. Kept until the answer / a tool call / turn end.
             loading = false
             flushHistory()
-            if let t = ev.text { thinking += t }
+            if let t = ev.text { thinkingBuf += t; scheduleRender() }
         case "delta":
-            loading = false  // defensive: live content even if ready missed
+            loading = false
             flushHistory()
-            // The answer is starting - reasoning phase is over.
-            thinking = ""
-            if let t = ev.text { streaming += t }
+            thinkingBuf = ""
+            if let t = ev.text { streamingBuf += t; scheduleRender() }
         case "message":
             let role = ev.role ?? "assistant"
             let text = ev.text ?? ""
@@ -386,7 +407,9 @@ final class PolarisChat: ObservableObject {
             } else {
                 flushHistory()
                 messages.append(ChatMessage(role: role, text: text, timestamp: ts))
-                if role == "assistant" { streaming = ""; thinking = "" }
+                if role == "assistant" {
+                    streamingBuf = ""; thinkingBuf = ""; flushRender()
+                }
             }
         case "tool":
             guard let tool = ev.tool, !tool.isEmpty else { break }
@@ -417,7 +440,7 @@ final class PolarisChat: ObservableObject {
             } else {
                 flushHistory()
                 messages.append(m)
-                thinking = ""  // a tool call supersedes the reasoning view
+                thinkingBuf = ""; flushRender()
             }
         case "tool_result":
             attachToolResult(
@@ -434,16 +457,14 @@ final class PolarisChat: ObservableObject {
             }
         case "result":
             if let c = ev.costUSD { costUSD = c }
-            streaming = ""
-            thinking = ""
+            streamingBuf = ""; thinkingBuf = ""; flushRender()
             busy = false
             pendingConfirm = nil
-            advanceQueue()  // proxy releases the next held turn
+            advanceQueue()
         case "error":
             lastError = ev.message ?? "chat error"
             loading = false
-            streaming = ""
-            thinking = ""
+            streamingBuf = ""; thinkingBuf = ""; flushRender()
             busy = false
             pendingConfirm = nil
             advanceQueue()  // turn-terminal too: proxy frees the next
@@ -623,6 +644,21 @@ final class ChatRegistry: ObservableObject {
         let c = PolarisChat()
         chats[project] = c
         return c
+    }
+
+    // Non-creating lookup: returns the chat if it exists and is running,
+    // nil otherwise. Used by the overview to show live streams without
+    // lazily creating chats for projects the user hasn't visited.
+    func activeChat(for project: String) -> PolarisChat? {
+        guard let c = chats[project], c.isRunning else { return nil }
+        return c
+    }
+
+    // All running chats, keyed by project name. The overview iterates
+    // this to show live stream cards without creating new chats.
+    var activeChats: [(project: String, chat: PolarisChat)] {
+        chats.compactMap { (k, v) in v.isRunning ? (project: k, chat: v) : nil }
+            .sorted { $0.project < $1.project }
     }
 
     // Window/app teardown: stop every live chat so no orphan `polaris

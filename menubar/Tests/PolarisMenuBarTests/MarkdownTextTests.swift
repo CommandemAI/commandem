@@ -33,10 +33,26 @@ final class MarkdownTextTests: XCTestCase {
         ```
         """)
         XCTAssertEqual(blocks.count, 1)
-        guard case .code(let s) = blocks[0] else {
+        guard case .code(let s, _) = blocks[0] else {
             return XCTFail("expected code; got \(blocks[0])")
         }
         XCTAssertEqual(s, "func foo() {}")
+    }
+
+    func testParseFencedCodeBlockWithLanguage() {
+        let blocks = MarkdownText.parseBlocks(from: "```go\nfunc main() {}\n```")
+        XCTAssertEqual(blocks.count, 1)
+        guard case .code(let s, let lang) = blocks[0] else {
+            return XCTFail("expected code; got \(blocks[0])")
+        }
+        XCTAssertEqual(s, "func main() {}")
+        XCTAssertEqual(lang, "go")
+    }
+
+    func testParseFencedCodeBlockNoLanguage() {
+        let blocks = MarkdownText.parseBlocks(from: "```\nplain\n```")
+        guard case .code(_, let lang) = blocks[0] else { return XCTFail() }
+        XCTAssertNil(lang)
     }
 
     func testParseUnterminatedFenceStillRendersAsCode() {
@@ -45,7 +61,7 @@ final class MarkdownTextTests: XCTestCase {
         // streaming looks right.
         let blocks = MarkdownText.parseBlocks(from: "```\nfoo")
         XCTAssertEqual(blocks.count, 1)
-        guard case .code(let s) = blocks[0] else {
+        guard case .code(let s, _) = blocks[0] else {
             return XCTFail("unterminated fence must still be code")
         }
         XCTAssertEqual(s, "foo")

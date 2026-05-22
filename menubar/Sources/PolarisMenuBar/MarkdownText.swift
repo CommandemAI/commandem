@@ -2,15 +2,15 @@ import SwiftUI
 
 // MarkdownText renders an assistant/user chat message with enough
 // markdown to read like Claude's own chat instead of flat punctuation:
-// fenced ``` code blocks (monospaced, scrollable), ATX headings,
+// fenced ``` code blocks (syntax-highlighted, scrollable), ATX headings,
 // bullet/numbered lists with hanging indent, blockquotes, horizontal
-// rules, and inline markdown (bold, italic, `code`, links) for prose.
-// Deliberately dependency-free: SwiftUI's Text can't render
-// block-level markdown structurally, so blocks are parsed here
-// line-wise and styled with native views, and prose runs through
-// inline AttributedString parsing with whitespace preserved. No
-// markdown-engine dependency (stdlib-first doctrine intact). Known
-// limit: GFM tables are left as monospaced prose, not gridded.
+// rules, GFM tables (pipe-delimited, alignment-aware), and inline
+// markdown (bold, italic, `code`, links) for prose. Deliberately
+// dependency-free: SwiftUI's Text can't render block-level markdown
+// structurally, so blocks are parsed here line-wise and styled with
+// native views, and prose runs through inline AttributedString parsing
+// with whitespace preserved. No markdown-engine dependency (stdlib-first
+// doctrine intact).
 struct MarkdownText: View {
     let text: String
 
@@ -60,17 +60,118 @@ struct MarkdownText: View {
                 case .rule:
                     Divider()
 
-                case .code(let s):
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        Text(s)
-                            .font(.system(.callout, design: .monospaced))
-                            .textSelection(.enabled)
-                            .padding(8)
-                    }
-                    .background(Color.black.opacity(0.20),
-                                in: RoundedRectangle(cornerRadius: 6))
+                case .code(let s, let lang):
+                    CodeBlockView(code: s, language: lang)
+
+                case .table(let tbl):
+                    TableBlockView(table: tbl, inlineMarkdown: inlineMarkdown)
                 }
             }
+        }
+    }
+
+    /// Renders a GFM table as a Grid (macOS 13+) with header styling,
+    /// column alignment, and subtle row separators.
+    struct TableBlockView: View {
+        let table: ParsedTable
+        let inlineMarkdown: (String) -> AttributedString
+
+        var body: some View {
+            ScrollView(.horizontal, showsIndicators: false) {
+                Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+                    // Header row.
+                    GridRow {
+                        ForEach(Array(table.headers.enumerated()), id: \.offset) { col, hdr in
+                            Text(inlineMarkdown(hdr))
+                                .font(.callout.bold())
+                                .textSelection(.enabled)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .frame(maxWidth: .infinity,
+                                       alignment: swiftAlignment(table.alignments[safe: col] ?? .leading))
+                        }
+                    }
+                    Divider()
+                    // Data rows.
+                    ForEach(Array(table.rows.enumerated()), id: \.offset) { rowIdx, row in
+                        GridRow {
+                            ForEach(Array(row.enumerated()), id: \.offset) { col, cell in
+                                Text(inlineMarkdown(cell))
+                                    .font(.callout)
+                                    .textSelection(.enabled)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .frame(maxWidth: .infinity,
+                                           alignment: swiftAlignment(table.alignments[safe: col] ?? .leading))
+                            }
+                        }
+                        if rowIdx < table.rows.count - 1 {
+                            Divider().opacity(0.4)
+                        }
+                    }
+                }
+            }
+            .background(Color.primary.opacity(0.04),
+                        in: RoundedRectangle(cornerRadius: 6))
+        }
+
+        private func swiftAlignment(_ a: TableAlignment) -> Alignment {
+            switch a {
+            case .leading:  return .leading
+            case .center:   return .center
+            case .trailing: return .trailing
+            }
+        }
+    }
+
+    /// A code block with a language label, copy button, and syntax
+    /// highlighting. Replaces the old inline ScrollView.
+    struct CodeBlockView: View {
+        let code: String
+        let language: String?
+        @State private var copied = false
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 0) {
+                // Top bar: language label + copy button.
+                if language != nil || true {
+                    HStack {
+                        if let lang = language {
+                            Text(lang)
+                                .font(.system(.caption2, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(code, forType: .string)
+                            copied = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                copied = false
+                            }
+                        } label: {
+                            Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                                .font(.caption2)
+                                .foregroundStyle(copied ? .green : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Copy code")
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.top, 6)
+                    .padding(.bottom, 2)
+                }
+                // Code body.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    Text(SyntaxHighlight.highlight(code: code, language: language))
+                        .font(.system(.callout, design: .monospaced))
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 8)
+                }
+            }
+            .background(Color.black.opacity(0.20),
+                        in: RoundedRectangle(cornerRadius: 6))
         }
     }
 
@@ -80,13 +181,27 @@ struct MarkdownText: View {
         let indent: Int
     }
 
+    /// Column alignment parsed from the GFM separator row (`---`,
+    /// `:---`, `---:`, `:---:`).
+    enum TableAlignment {
+        case leading, center, trailing
+    }
+
+    /// A parsed GFM table: header row, column alignments, and data rows.
+    struct ParsedTable {
+        let headers: [String]
+        let alignments: [TableAlignment]
+        let rows: [[String]]
+    }
+
     enum Block {
         case prose(String)
         case heading(Int, String)
         case list([ListItem])
         case quote(String)
         case rule
-        case code(String)
+        case code(String, String?)  // (content, language hint)
+        case table(ParsedTable)
     }
 
     private func headingSize(_ level: Int) -> CGFloat {
@@ -127,16 +242,17 @@ struct MarkdownText: View {
     // Fenced ``` toggles a verbatim code block (an unterminated fence
     // still renders as code so a streaming-in-progress block looks
     // right). Outside code: ATX headings, blockquotes, horizontal
-    // rules, and bullet/ordered list runs are recognized; everything
-    // else coalesces into prose paragraphs with newlines preserved.
-    // Static so the cache wrapper can call it without a view
-    // instance.
+    // rules, GFM tables, and bullet/ordered list runs are recognized;
+    // everything else coalesces into prose paragraphs with newlines
+    // preserved. Static so the cache wrapper can call it without a
+    // view instance.
     static func parseBlocks(from text: String) -> [Block] {
         let lines = text.components(separatedBy: "\n")
         var out: [Block] = []
         var prose: [String] = []
         var list: [ListItem] = []
         var code: [String] = []
+        var codeLang: String? = nil
         var inCode = false
 
         func flushProse() {
@@ -150,21 +266,40 @@ struct MarkdownText: View {
             if !list.isEmpty { out.append(.list(list)); list = [] }
         }
 
-        for line in lines {
+        var i = 0
+        while i < lines.count {
+            let line = lines[i]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
 
             if trimmed.hasPrefix("```") {
                 if inCode {
-                    out.append(.code(code.joined(separator: "\n")))
+                    out.append(.code(code.joined(separator: "\n"), codeLang))
                     code = []
+                    codeLang = nil
                     inCode = false
                 } else {
                     flushProse(); flushList()
+                    let tag = trimmed.dropFirst(3)
+                        .trimmingCharacters(in: .whitespaces)
+                        .lowercased()
+                    codeLang = tag.isEmpty ? nil : tag
                     inCode = true
                 }
+                i += 1
                 continue
             }
-            if inCode { code.append(line); continue }
+            if inCode { code.append(line); i += 1; continue }
+
+            // GFM table: pipe-delimited header + separator row.
+            // Look ahead before any other block recognizer can claim
+            // the line (a header row also looks like prose with pipes).
+            if trimmed.hasPrefix("|"),
+               let (tbl, consumed) = tryParseTable(lines: lines, at: i) {
+                flushProse(); flushList()
+                out.append(.table(tbl))
+                i += consumed
+                continue
+            }
 
             // Horizontal rule: a line of only ---, ***, or ___ (3+).
             if trimmed.count >= 3,
@@ -173,12 +308,14 @@ struct MarkdownText: View {
                trimmed.allSatisfy({ $0 == "_" }) {
                 flushProse(); flushList()
                 out.append(.rule)
+                i += 1
                 continue
             }
             // ATX heading: 1-6 leading # then a space.
             if let h = heading(trimmed) {
                 flushProse(); flushList()
                 out.append(.heading(h.0, h.1))
+                i += 1
                 continue
             }
             // Blockquote line.
@@ -186,24 +323,28 @@ struct MarkdownText: View {
                 flushProse(); flushList()
                 out.append(.quote(String(trimmed.dropFirst())
                     .trimmingCharacters(in: .whitespaces)))
+                i += 1
                 continue
             }
             // List item (bullet or ordered), indent from leading spaces.
             if let it = listItem(line) {
                 flushProse()
                 list.append(it)
+                i += 1
                 continue
             }
             // Blank line ends a list run; otherwise it's prose.
             if trimmed.isEmpty {
                 flushList()
                 if !prose.isEmpty { prose.append("") }
+                i += 1
                 continue
             }
             flushList()
             prose.append(line)
+            i += 1
         }
-        if inCode { out.append(.code(code.joined(separator: "\n"))) }
+        if inCode { out.append(.code(code.joined(separator: "\n"), codeLang)) }
         flushProse(); flushList()
         return out
     }
@@ -254,5 +395,83 @@ struct MarkdownText: View {
             return a
         }
         return AttributedString(s)
+    }
+
+    // MARK: - GFM table helpers
+
+    /// Split a pipe-delimited row into trimmed cells, stripping the
+    /// leading/trailing `|`. Returns nil if the line doesn't look like
+    /// a table row (no pipes, or empty after stripping).
+    static func parseTableRow(_ line: String) -> [String]? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("|") else { return nil }
+        // Strip leading and trailing pipe, then split on `|`.
+        var inner = trimmed
+        if inner.hasPrefix("|") { inner = String(inner.dropFirst()) }
+        if inner.hasSuffix("|") { inner = String(inner.dropLast()) }
+        let cells = inner.components(separatedBy: "|")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        guard !cells.isEmpty else { return nil }
+        return cells
+    }
+
+    /// Check if a row is a GFM separator (e.g. `| --- | :---: | ---: |`).
+    /// Returns column alignments if valid, nil otherwise.
+    static func parseTableSeparator(_ line: String) -> [TableAlignment]? {
+        guard let cells = parseTableRow(line) else { return nil }
+        var aligns = [TableAlignment]()
+        for cell in cells {
+            let s = cell.trimmingCharacters(in: .whitespaces)
+            // Must be at least 3 dashes (with optional colons).
+            let stripped = s.replacingOccurrences(of: ":", with: "")
+                            .replacingOccurrences(of: "-", with: "")
+            guard stripped.isEmpty else { return nil }
+            let dashes = s.filter { $0 == "-" }.count
+            guard dashes >= 1 else { return nil }
+            let left = s.hasPrefix(":")
+            let right = s.hasSuffix(":")
+            switch (left, right) {
+            case (true, true):   aligns.append(.center)
+            case (false, true):  aligns.append(.trailing)
+            default:             aligns.append(.leading)
+            }
+        }
+        return aligns.isEmpty ? nil : aligns
+    }
+
+    /// Try to parse a GFM table starting at `index` in `lines`.
+    /// Returns (ParsedTable, linesConsumed) or nil if the lines at
+    /// this position don't form a valid table.
+    static func tryParseTable(lines: [String], at index: Int) -> (ParsedTable, Int)? {
+        guard index + 1 < lines.count else { return nil }
+        // Row 0: header.
+        guard let headers = parseTableRow(lines[index]) else { return nil }
+        guard headers.count >= 1 else { return nil }
+        // Row 1: separator with alignment markers.
+        guard let aligns = parseTableSeparator(lines[index + 1]) else { return nil }
+        guard aligns.count == headers.count else { return nil }
+        // Data rows: keep consuming pipe-delimited lines.
+        var rows = [[String]]()
+        var consumed = 2
+        var i = index + 2
+        while i < lines.count {
+            guard let cells = parseTableRow(lines[i]) else { break }
+            // Pad or truncate to header column count.
+            var padded = cells
+            while padded.count < headers.count { padded.append("") }
+            if padded.count > headers.count { padded = Array(padded.prefix(headers.count)) }
+            rows.append(padded)
+            consumed += 1
+            i += 1
+        }
+        let tbl = ParsedTable(headers: headers, alignments: aligns, rows: rows)
+        return (tbl, consumed)
+    }
+}
+
+// Safe subscript for bounds-checked array access in table rendering.
+private extension Array {
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
     }
 }
