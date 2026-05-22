@@ -90,6 +90,7 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		ProgressTotal:        tp.ProgressTotal,
 		QueueFile:            tp.QueueFile,
 		RunCommand:           tp.RunCommand,
+		HealthURL:            tp.HealthURL,
 		ConfigPath:           mp,
 	}
 	if err := Validate(cfg); err != nil {
@@ -146,6 +147,7 @@ func Register(c ProjectConfig) (string, error) {
 		ProgressTotal:        c.ProgressTotal,
 		QueueFile:            c.QueueFile,
 		RunCommand:           c.RunCommand,
+		HealthURL:            c.HealthURL,
 	}
 	var buf bytes.Buffer
 	if err := toml.NewEncoder(&buf).Encode(tp); err != nil {

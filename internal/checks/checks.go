@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/polaris/internal/match"
 	"github.com/Scarcrux/polaris/internal/registry"
 )
 
@@ -126,57 +127,21 @@ func Run(ctx context.Context, cfg registry.ProjectConfig) (*Report, error) {
 	return report, nil
 }
 
-// MatchConfig resolves a pattern against the registry, mirroring
-// matchProject in main.go: exact (case-sensitive) → unique prefix
-// (case-insensitive) → unique substring (case-insensitive). Returns
+// MatchConfig resolves a pattern against the registry using
+// match.Match: exact (case-sensitive) -> unique prefix
+// (case-insensitive) -> unique substring (case-insensitive). Returns
 // nil + a human-readable error on no-match / ambiguity.
 func MatchConfig(pattern string, configs []registry.ProjectConfig) (*registry.ProjectConfig, error) {
 	if len(configs) == 0 {
 		return nil, errors.New("no projects in polaris registry")
 	}
-
-	for i := range configs {
-		if configs[i].Name == pattern {
-			return &configs[i], nil
-		}
+	names := make([]string, len(configs))
+	for i, c := range configs {
+		names[i] = c.Name
 	}
-
-	lower := strings.ToLower(pattern)
-
-	var prefix []*registry.ProjectConfig
-	for i := range configs {
-		if strings.HasPrefix(strings.ToLower(configs[i].Name), lower) {
-			prefix = append(prefix, &configs[i])
-		}
+	idx, err := match.Match(pattern, names)
+	if err != nil {
+		return nil, err
 	}
-	if len(prefix) == 1 {
-		return prefix[0], nil
-	}
-	if len(prefix) > 1 {
-		return nil, ambiguousErr(pattern, "prefix", prefix)
-	}
-
-	var substr []*registry.ProjectConfig
-	for i := range configs {
-		if strings.Contains(strings.ToLower(configs[i].Name), lower) {
-			substr = append(substr, &configs[i])
-		}
-	}
-	if len(substr) == 1 {
-		return substr[0], nil
-	}
-	if len(substr) > 1 {
-		return nil, ambiguousErr(pattern, "substring", substr)
-	}
-
-	return nil, errors.New("no project matches '" + pattern + "'")
-}
-
-func ambiguousErr(pattern, kind string, matches []*registry.ProjectConfig) error {
-	names := make([]string, len(matches))
-	for i, m := range matches {
-		names[i] = m.Name
-	}
-	return errors.New("pattern '" + pattern + "' matches multiple by " + kind + ": " +
-		strings.Join(names, ", "))
+	return &configs[idx], nil
 }

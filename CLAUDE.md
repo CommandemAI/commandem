@@ -102,6 +102,12 @@ polaris health [<pat>]        # audit engineering hygiene (pre-commit,
 polaris health --apply        # auto-fix fixable checks (e.g. install
                               #   pre-commit hooks). --json for machine
                               #   output. Tracked in health.json.
+polaris monitor [<pat>]       # HTTP health checks on projects with
+                              #   health_url in polaris.toml. --json,
+                              #   --watch (continuous), --interval 30s,
+                              #   --history <pat>. Down services (3+
+                              #   consecutive) enter attention bucket.
+                              #   State tracked in monitor.json.
 polaris agents [<pat>]        # list .claude/agents/*.md per project
                               #   (observation only; --json available).
 polaris search [flags] <query>
@@ -581,4 +587,22 @@ Empirical refinements (post-reboot conflict experience):
   git; the duplicate is stale. Sweep + remove. Heavy write churn
   (rapid builds + commits) is what spawns them; the two redirects
   above are the main prevention.
+
+## Container runtime: OrbStack
+
+All projects that use Docker or containers should migrate to
+[OrbStack](https://orbstack.dev/) if they haven't already. OrbStack
+replaces Docker Desktop on macOS with dramatically lower resource
+usage, faster startup, and native Rosetta x86 emulation on Apple
+Silicon. Migration checklist:
+
+- Install OrbStack (`brew install orbstack` or download from site).
+- Uninstall Docker Desktop (OrbStack is a drop-in replacement;
+  existing images/volumes migrate automatically on first launch).
+- Verify `docker` and `docker compose` commands work unchanged
+  (OrbStack provides compatible CLI shims).
+- Update any CI/local scripts that reference Docker Desktop paths
+  or the Docker Desktop VM directly.
+- If the project uses Dockerfiles or compose files, no changes
+  needed -- OrbStack runs them as-is.
 <!-- polaris:managed:end -->

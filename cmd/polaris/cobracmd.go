@@ -262,6 +262,14 @@ func subcommands() []*cobra.Command {
 				fs.String("max", "50", "Maximum matches per project (0 = unlimited).")
 				fs.Bool("i", false, "Case-insensitive match.")
 			}, cmdSearch),
+		leafWithFlags("monitor [pattern]",
+			"HTTP health checks against projects with health_url configured.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Machine-readable JSON output.")
+				fs.Bool("watch", false, "Continuous monitoring (Ctrl-C to stop).")
+				fs.String("interval", "60s", "Polling interval for --watch.")
+				fs.Bool("history", false, "Show recent check history for the matched project.")
+			}, cmdMonitor),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}
 }

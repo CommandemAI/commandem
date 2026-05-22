@@ -633,135 +633,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	ready <- struct{}{}
 	var pending atomic.Int32
 
-	// classifier: read `in`; route decision lines to the gate
-	// immediately (they answer an IN-FLIGHT confirm and must never be
-	// queued); enqueue user turns. Closing `turns` on EOF lets the
-	// sender drain then close claude's stdin for a clean exit.
-	go func() {
-		defer close(turns)
-		sc := bufio.NewScanner(in)
-		sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-		for sc.Scan() {
-			line := strings.TrimSpace(sc.Text())
-			if line == "" {
-				continue
-			}
-			var d decisionLine
-			if json.Unmarshal([]byte(line), &d) == nil && d.ConfirmID != "" {
-				if gate != nil {
-					gate.resolve(d.ConfirmID, d.Decision, d.Reason)
-				}
-				continue
-			}
-			var t userTurn
-			if json.Unmarshal([]byte(line), &t) != nil ||
-				(t.Text == "" && len(t.Images) == 0) {
-				continue
-			}
-			paths, perr := materializeImages(t.Images)
-			if perr != nil {
-				emit(ChatEvent{Event: "error",
-					Ts:      time.Now().UTC().Format(time.RFC3339),
-					Message: "attachment failed: " + perr.Error()})
-				// Fall through with text only - a failed image must
-				// not silently swallow the user's message.
-			}
-			msg, err := claudeUserMessage(t.Text, paths)
-			if err != nil {
-				continue
-			}
-			// >1 means at least one turn is in-flight/ahead, so this
-			// one will wait: tell the UI to show it as queued.
-			if depth := pending.Add(1); depth > 1 {
-				emit(ChatEvent{
-					Event:   "queued",
-					Ts:      time.Now().UTC().Format(time.RFC3339),
-					Pending: int(depth - 1),
-				})
-			}
-			turns <- msg
-		}
-	}()
+	go classifyInput(in, gate, emit, &pending, turns)
 
-	// sender: dispatch exactly one queued turn per available `ready`
-	// token, in order. ctx.Done unblocks a sender stuck waiting on a
-	// turn whose `result` will never come (claude died mid-turn) so
-	// shutdown can't hang. The stall timer is a coarse backstop: the
-	// whole queue's liveness depends on the stdout pump classifying
-	// claude's per-turn terminator as result/error to replenish
-	// `ready`; if claude's output schema ever drifts so mapClaudeEvent
-	// stops recognizing it, the queue would otherwise wedge FOREVER
-	// while the session stays alive. On timeout we release the next
-	// turn and surface it (not silent). Trade-off accepted: a single
-	// genuinely >queueStallTimeout turn also trips it and briefly
-	// un-serializes - far better than a permanently stuck queue.
-	go func() {
-		for msg := range turns {
-			t := time.NewTimer(queueStallTimeout)
-			select {
-			case <-ready:
-				t.Stop()
-			case <-ctx.Done():
-				t.Stop()
-				return
-			case <-t.C:
-				emit(ChatEvent{
-					Event: "error",
-					Ts:    time.Now().UTC().Format(time.RFC3339),
-					Message: fmt.Sprintf("chat: no turn-completion signal in %s; "+
-						"releasing the queued message (claude output schema may have changed)",
-						queueStallTimeout),
-				})
-			}
-			if _, err := stdin.Write(append(msg, '\n')); err != nil {
-				return
-			}
-			sentUserTurn.Store(true)
-		}
-		_ = stdin.Close() // EOF to claude -> clean exit; error means pipe already closed
-	}()
+	go sendTurns(ctx, stdin, turns, ready, emit, &sentUserTurn)
 
-	// stdout pump: claude stream-json -> polaris ChatEvents. The
-	// session id from the system/init line is captured so an empty,
-	// never-used session can be pruned on exit.
-	var liveSessionID string
-	sc := bufio.NewScanner(stdout)
-	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
-	for sc.Scan() {
-		for _, e := range mapClaudeEvent(sc.Bytes(), time.Now()) {
-			if e.Event == "session" && e.Session != "" {
-				liveSessionID = e.Session
-			}
-			// Persist headroom telemetry for the future empirical
-			// model — off the stream goroutine so a slow/stalled disk
-			// can't freeze emitting subsequent events. rate_limit
-			// events are infrequent so an unbounded `go` is fine; e is
-			// a value copy, the strings are immutable.
-			if e.Event == "ratelimit" {
-				go recordRateLimitEvent(opts.Project, liveSessionID, e)
-			}
-			// Turn-terminal: a user turn just finished (normally with
-			// `result`, or `error` when claude failed it). Free the
-			// next queued turn and drop the pending depth. Non-blocking
-			// + clamped so a stray/extra terminal event can't
-			// over-credit `ready` (cap 1) or push pending negative.
-			if e.Event == "result" || e.Event == "error" {
-				if pending.Load() > 0 {
-					pending.Add(-1)
-				}
-				select {
-				case ready <- struct{}{}:
-				default:
-				}
-			}
-			emit(e)
-		}
-	}
-	// A scan error (e.g. a line over the 8MB buffer, or a read
-	// failure) ends the loop just like clean EOF — without this the
-	// stream would silently appear to "end" mid-conversation with no
-	// error surfaced.
-	scanErr := sc.Err()
+	liveSessionID, scanErr := pumpOutput(stdout, opts.Project, emit, &pending, ready)
 
 	werr := cmd.Wait()
 
@@ -793,6 +669,131 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		}
 	}
 	return nil
+}
+
+// classifyInput reads polaris user-turn lines from in, routes decision
+// lines (Allow/Deny answers) to the gate immediately, and enqueues
+// user turns on the turns channel. Closing turns on EOF lets the
+// sender drain then close claude's stdin for a clean exit.
+func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte) {
+	defer close(turns)
+	sc := bufio.NewScanner(in)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			continue
+		}
+		var d decisionLine
+		if json.Unmarshal([]byte(line), &d) == nil && d.ConfirmID != "" {
+			if gate != nil {
+				gate.resolve(d.ConfirmID, d.Decision, d.Reason)
+			}
+			continue
+		}
+		var t userTurn
+		if json.Unmarshal([]byte(line), &t) != nil ||
+			(t.Text == "" && len(t.Images) == 0) {
+			continue
+		}
+		paths, perr := materializeImages(t.Images)
+		if perr != nil {
+			emit(ChatEvent{Event: "error",
+				Ts:      time.Now().UTC().Format(time.RFC3339),
+				Message: "attachment failed: " + perr.Error()})
+			// Fall through with text only - a failed image must
+			// not silently swallow the user's message.
+		}
+		msg, err := claudeUserMessage(t.Text, paths)
+		if err != nil {
+			continue
+		}
+		// >1 means at least one turn is in-flight/ahead, so this
+		// one will wait: tell the UI to show it as queued.
+		if depth := pending.Add(1); depth > 1 {
+			emit(ChatEvent{
+				Event:   "queued",
+				Ts:      time.Now().UTC().Format(time.RFC3339),
+				Pending: int(depth - 1),
+			})
+		}
+		turns <- msg
+	}
+}
+
+// sendTurns dispatches exactly one queued turn per available ready
+// token, in order. ctx.Done unblocks a sender stuck waiting on a turn
+// whose result will never come (claude died mid-turn) so shutdown
+// cannot hang. The stall timer is a coarse backstop: if claude's
+// output schema drifts so mapClaudeEvent stops recognizing the
+// per-turn terminator, the queue would otherwise wedge permanently.
+// On timeout we release the next turn and surface it (not silent).
+func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, ready <-chan struct{}, emit func(ChatEvent), sentUserTurn *atomic.Bool) {
+	for msg := range turns {
+		t := time.NewTimer(queueStallTimeout)
+		select {
+		case <-ready:
+			t.Stop()
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-t.C:
+			emit(ChatEvent{
+				Event: "error",
+				Ts:    time.Now().UTC().Format(time.RFC3339),
+				Message: fmt.Sprintf("chat: no turn-completion signal in %s; "+
+					"releasing the queued message (claude output schema may have changed)",
+					queueStallTimeout),
+			})
+		}
+		if _, err := stdin.Write(append(msg, '\n')); err != nil {
+			return
+		}
+		sentUserTurn.Store(true)
+	}
+	_ = stdin.Close() // EOF to claude -> clean exit; error means pipe already closed
+}
+
+// pumpOutput reads claude's stream-json stdout and emits polaris
+// ChatEvents. It captures the session id from the system/init line
+// (for post-exit pruning), persists ratelimit telemetry, and signals
+// turn-terminal events on ready so the sender can release the next
+// queued turn. Returns the live session id and any scanner error.
+func pumpOutput(stdout io.Reader, project string, emit func(ChatEvent), pending *atomic.Int32, ready chan<- struct{}) (string, error) {
+	var liveSessionID string
+	sc := bufio.NewScanner(stdout)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	for sc.Scan() {
+		for _, e := range mapClaudeEvent(sc.Bytes(), time.Now()) {
+			if e.Event == "session" && e.Session != "" {
+				liveSessionID = e.Session
+			}
+			// Persist headroom telemetry for the future empirical
+			// model. Off the caller goroutine so a slow/stalled disk
+			// cannot freeze emitting subsequent events. rate_limit
+			// events are infrequent so an unbounded go is fine; e is
+			// a value copy, the strings are immutable.
+			if e.Event == "ratelimit" {
+				go recordRateLimitEvent(project, liveSessionID, e)
+			}
+			// Turn-terminal: a user turn just finished (normally with
+			// result, or error when claude failed it). Free the next
+			// queued turn and drop the pending depth. Non-blocking +
+			// clamped so a stray/extra terminal event cannot
+			// over-credit ready (cap 1) or push pending negative.
+			if e.Event == "result" || e.Event == "error" {
+				if pending.Load() > 0 {
+					pending.Add(-1)
+				}
+				select {
+				case ready <- struct{}{}:
+				default:
+				}
+			}
+			emit(e)
+		}
+	}
+	return liveSessionID, sc.Err()
 }
 
 // replayReturnTurns caps how many prior turns the window shows on

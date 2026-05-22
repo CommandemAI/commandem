@@ -21,6 +21,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/launchd"
+	"github.com/Scarcrux/polaris/internal/match"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/rules"
@@ -91,55 +92,29 @@ func matchProject(pattern string, projects []project.Project) *project.Project {
 		fmt.Fprintln(os.Stderr, "polaris: no projects known (empty registry, beacon unavailable).")
 		return nil
 	}
-	for i := range projects {
-		if projects[i].Name == pattern {
-			return &projects[i]
+	names := make([]string, len(projects))
+	for i, p := range projects {
+		names[i] = p.Name
+	}
+	idx, err := match.Match(pattern, names)
+	if err != nil {
+		var ae *match.AmbiguousError
+		if errors.As(err, &ae) {
+			fmt.Fprintf(os.Stderr,
+				"polaris: pattern '%s' matches multiple projects by %s:\n",
+				ae.Pattern, ae.Kind)
+			for _, c := range ae.Candidates {
+				fmt.Fprintf(os.Stderr, "  %s\n", c)
+			}
+			fmt.Fprintln(os.Stderr, "polaris: be more specific.")
+		} else {
+			sort.Strings(names)
+			fmt.Fprintf(os.Stderr, "polaris: no project matches '%s'.\n", pattern)
+			fmt.Fprintf(os.Stderr, "polaris: known projects: %s\n", strings.Join(names, ", "))
 		}
-	}
-	patternLower := strings.ToLower(pattern)
-	var prefix []*project.Project
-	for i := range projects {
-		if strings.HasPrefix(strings.ToLower(projects[i].Name), patternLower) {
-			prefix = append(prefix, &projects[i])
-		}
-	}
-	if len(prefix) == 1 {
-		return prefix[0]
-	}
-	if len(prefix) > 1 {
-		printAmbiguous(pattern, "prefix", prefix)
 		return nil
 	}
-	var substr []*project.Project
-	for i := range projects {
-		if strings.Contains(strings.ToLower(projects[i].Name), patternLower) {
-			substr = append(substr, &projects[i])
-		}
-	}
-	if len(substr) == 1 {
-		return substr[0]
-	}
-	if len(substr) > 1 {
-		printAmbiguous(pattern, "substring", substr)
-		return nil
-	}
-	names := make([]string, 0, len(projects))
-	for _, p := range projects {
-		names = append(names, p.Name)
-	}
-	sort.Strings(names)
-	fmt.Fprintf(os.Stderr, "polaris: no project matches '%s'.\n", pattern)
-	fmt.Fprintf(os.Stderr, "polaris: known projects: %s\n", strings.Join(names, ", "))
-	return nil
-}
-
-func printAmbiguous(pattern, kind string, matches []*project.Project) {
-	fmt.Fprintf(os.Stderr,
-		"polaris: pattern '%s' matches multiple projects by %s:\n", pattern, kind)
-	for _, p := range matches {
-		fmt.Fprintf(os.Stderr, "  %s\n", p.Name)
-	}
-	fmt.Fprintln(os.Stderr, "polaris: be more specific.")
+	return &projects[idx]
 }
 
 // resolveProject resolves a project pattern against the polaris
@@ -945,40 +920,50 @@ func cmdSessions(args []string) int {
 			fmt.Fprintf(os.Stderr, "polaris: reading transcript: %v\n", err)
 			return 1
 		}
-		if *jsonOut {
-			enc := json.NewEncoder(os.Stdout)
-			for _, t := range tr {
-				_ = enc.Encode(t)
-			}
-			return 0
-		}
-		title := latest.Title
-		if title == "" {
-			title = "(untitled)"
-		}
-		fmt.Printf("%s - session %s - %q (%d turns shown)\n\n",
-			cfg.Name, shortID(latest.ID), title, len(tr))
-		for _, t := range tr {
-			who := t.Role
-			if who == "assistant" {
-				who = "claude"
-			}
-			fmt.Printf("[%s] %s\n", who, t.Text)
-		}
+		printSessionTranscript(cfg.Name, latest, tr, *jsonOut)
 		return 0
 	}
 
-	if *jsonOut {
+	printSessionsList(cfg.Name, pattern, sessions, *n, *jsonOut)
+	return 0
+}
+
+// printSessionTranscript renders a single session's transcript turns.
+func printSessionTranscript(projectName string, s claude.Session, tr []claude.Turn, jsonOut bool) {
+	if jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		for _, t := range tr {
+			_ = enc.Encode(t)
+		}
+		return
+	}
+	title := s.Title
+	if title == "" {
+		title = "(untitled)"
+	}
+	fmt.Printf("%s - session %s - %q (%d turns shown)\n\n",
+		projectName, shortID(s.ID), title, len(tr))
+	for _, t := range tr {
+		who := t.Role
+		if who == "assistant" {
+			who = "claude"
+		}
+		fmt.Printf("[%s] %s\n", who, t.Text)
+	}
+}
+
+// printSessionsList renders the session listing (table or JSON).
+func printSessionsList(projectName, pattern string, sessions []claude.Session, n int, jsonOut bool) {
+	if jsonOut {
 		enc := json.NewEncoder(os.Stdout)
 		_ = enc.Encode(sessions)
-		return 0
+		return
 	}
-
 	limit := len(sessions)
-	if *n > 0 && *n < limit {
-		limit = *n
+	if n > 0 && n < limit {
+		limit = n
 	}
-	fmt.Printf("Claude sessions for %s (%d total):\n\n", cfg.Name, len(sessions))
+	fmt.Printf("Claude sessions for %s (%d total):\n\n", projectName, len(sessions))
 	for _, s := range sessions[:limit] {
 		ago := "?"
 		if !s.LastActivity.IsZero() {
@@ -995,7 +980,6 @@ func cmdSessions(args []string) int {
 		fmt.Printf("\n  ... %d older (raise --n to see more)\n", len(sessions)-limit)
 	}
 	fmt.Printf("\nView the latest: polaris sessions %s --view\n", pattern)
-	return 0
 }
 
 // shortID trims a session UUID to its first segment for compact display.

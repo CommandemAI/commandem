@@ -128,6 +128,24 @@ func ClaudeTag(p project.Project) string {
 	return fmt.Sprintf("  {claude: %d %s, %s ago}", p.Claude.SessionCount, noun, ago)
 }
 
+func MonitorTag(p project.Project) string {
+	if p.Monitor == nil {
+		return ""
+	}
+	switch p.Monitor.Status {
+	case "up":
+		return fmt.Sprintf("  [up %dms]", p.Monitor.Latency)
+	case "down":
+		if p.Monitor.ConsecutiveDown > 1 {
+			return fmt.Sprintf("  [DOWN %dx]", p.Monitor.ConsecutiveDown)
+		}
+		return "  [DOWN]"
+	case "unknown":
+		return "  [monitor: unchecked]"
+	}
+	return ""
+}
+
 func AgentTag(p project.Project) string {
 	if p.Agent == nil || p.Agent.Phase == "" {
 		return ""
@@ -188,6 +206,12 @@ func baseBucket(p project.Project) string {
 	if p.Error != "" {
 		return "attention"
 	}
+	// monitor signal: a service that has been down for 3+ consecutive
+	// checks is immediately actionable. Fewer than 3 avoids alerting
+	// on transient blips.
+	if p.Monitor != nil && p.Monitor.Status == "down" && p.Monitor.ConsecutiveDown >= 3 {
+		return "attention"
+	}
 	// gh signal: reviews requested of the user are immediately actionable.
 	// Checked before periodic/long-run state so a quiet beacon project
 	// with a pending review still surfaces.
@@ -225,6 +249,9 @@ func baseBucket(p project.Project) string {
 }
 
 func Suggest(p project.Project) string {
+	if p.Monitor != nil && p.Monitor.Status == "down" && p.Monitor.ConsecutiveDown >= 3 {
+		return fmt.Sprintf("service is down (check deployment) - `polaris monitor --history %s`", p.Name)
+	}
 	if p.Agent != nil && (p.Agent.Phase == "planned" || p.Agent.Phase == "awaiting-approval") {
 		return fmt.Sprintf("review the agent plan, then `polaris approve %s`", p.Name)
 	}
@@ -291,6 +318,11 @@ func Hash(p project.Project) string {
 	if p.Agent != nil {
 		fmt.Fprintf(h, "agent=%s:%s\n", p.Agent.Phase, p.Agent.Task)
 	}
+	// monitor status folded in so an ack auto-invalidates when the
+	// service goes down (or recovers), re-surfacing it for review.
+	if p.Monitor != nil {
+		fmt.Fprintf(h, "monitor=%s:%d\n", p.Monitor.Status, p.Monitor.ConsecutiveDown)
+	}
 	return hex.EncodeToString(h.Sum(nil))
 }
 
@@ -298,5 +330,5 @@ func Hash(p project.Project) string {
 func Tags(p project.Project) string {
 	// FocusTag leads: "working ..." is the at-a-glance "you're on
 	// this" cue and should precede the source detail tags.
-	return FocusTag(p) + GitTag(p) + GhTag(p) + ClaudeTag(p) + AgentTag(p)
+	return FocusTag(p) + MonitorTag(p) + GitTag(p) + GhTag(p) + ClaudeTag(p) + AgentTag(p)
 }

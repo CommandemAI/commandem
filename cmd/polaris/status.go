@@ -16,7 +16,9 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/polaris/internal/monitor"
 	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/rules"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
 	"github.com/Scarcrux/polaris/internal/sources/gh"
@@ -115,7 +117,70 @@ func fetchSnapshot(ctx context.Context) (*snapshot, error) {
 			snap.Projects[i].VSCodeOpen = true
 		}
 	}
+
+	// Merge monitor state from the persisted monitor.json. The
+	// health_url comes from the registry config, the current status
+	// from the monitor state file. This is a cheap read (no HTTP);
+	// actual checks happen via `polaris monitor`.
+	mergeMonitorState(snap.Projects)
+
 	return snap, nil
+}
+
+// mergeMonitorState reads the persisted monitor.json and the registry
+// configs, then populates project.MonitorInfo on each project that has
+// a health_url and existing monitor state.
+func mergeMonitorState(projects []project.Project) {
+	configs, err := registry.Load()
+	if err != nil {
+		return
+	}
+	// Build a name -> health_url map.
+	healthURLs := make(map[string]string, len(configs))
+	for _, c := range configs {
+		if c.HealthURL != "" {
+			healthURLs[c.Name] = c.HealthURL
+		}
+	}
+	if len(healthURLs) == 0 {
+		return
+	}
+
+	ms := monitor.LoadState()
+	for i := range projects {
+		url, ok := healthURLs[projects[i].Name]
+		if !ok {
+			continue
+		}
+		ps, has := ms.Projects[projects[i].Name]
+		if !has {
+			// health_url configured but no check run yet.
+			projects[i].Monitor = &project.MonitorInfo{
+				URL:    url,
+				Status: "unknown",
+			}
+			continue
+		}
+		mi := &project.MonitorInfo{
+			URL:             url,
+			Status:          string(ps.CurrentStatus),
+			Latency:         latencyFromHistory(ps),
+			ConsecutiveDown: ps.ConsecutiveDown,
+		}
+		if !ps.LastChecked.IsZero() {
+			mi.LastChecked = ps.LastChecked.Format(time.RFC3339)
+		}
+		projects[i].Monitor = mi
+	}
+}
+
+// latencyFromHistory returns the most recent latency from the project's
+// history, or 0 if no history is available.
+func latencyFromHistory(ps monitor.ProjectState) int64 {
+	if len(ps.History) == 0 {
+		return 0
+	}
+	return ps.History[len(ps.History)-1].Latency
 }
 
 // attentionSet returns the names of projects currently in the attention

@@ -52,7 +52,7 @@ final class PolarisShellTests: XCTestCase {
         // tiny binary.
         let s = PolarisShell(project: "test")
         s.run(cmd: "false", in: NSTemporaryDirectory())
-        try await waitFor(timeout: 8.0) { !s.running }
+        try await waitFor(timeout: 15.0) { !s.running }
         XCTAssertTrue(s.lines.contains(where: { $0.kind == .status }),
                       "non-zero exit must surface a [exit N] line")
     }

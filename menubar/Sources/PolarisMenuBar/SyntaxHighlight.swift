@@ -1,3 +1,4 @@
+import Darwin
 import SwiftUI
 
 // SyntaxHighlight provides regex-based syntax coloring for code blocks.
@@ -14,20 +15,20 @@ enum SyntaxHighlight {
         let isDark = NSApp.effectiveAppearance.bestMatch(
             from: [.darkAqua, .aqua]) == .darkAqua
         let key = CacheKey(code: code, lang: language ?? "", dark: isDark)
-        cacheLock.lock()
-        if let hit = cache[key] { cacheLock.unlock(); return hit }
-        cacheLock.unlock()
+        os_unfair_lock_lock(&cacheLock)
+        if let hit = cache[key] { os_unfair_lock_unlock(&cacheLock); return hit }
+        os_unfair_lock_unlock(&cacheLock)
 
         let result = run(code: code, language: language)
 
-        cacheLock.lock()
+        os_unfair_lock_lock(&cacheLock)
         cache[key] = result
         cacheOrder.append(key)
         if cache.count > cacheLimit {
             let drop = cacheOrder.removeFirst()
             cache.removeValue(forKey: drop)
         }
-        cacheLock.unlock()
+        os_unfair_lock_unlock(&cacheLock)
         return result
     }
 
@@ -214,6 +215,6 @@ enum SyntaxHighlight {
 
     private static var cache = [CacheKey: AttributedString]()
     private static var cacheOrder = [CacheKey]()
-    private static let cacheLock = NSLock()
+    private static var cacheLock = os_unfair_lock()
     private static let cacheLimit = 500
 }
