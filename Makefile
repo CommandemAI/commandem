@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal test vet
+.PHONY: build install universal test vet fmt lint coverage
 
 # Fast native single-arch build for local iteration.
 build:
@@ -39,3 +39,14 @@ test:
 	go test ./...
 vet:
 	go vet ./...
+fmt:
+	gofmt -w ./cmd ./internal
+lint: fmt vet
+	@UNFORMATTED=$$(gofmt -l ./cmd ./internal); \
+	if [ -n "$$UNFORMATTED" ]; then \
+		echo "polaris: unformatted files:"; echo "$$UNFORMATTED"; exit 1; \
+	fi
+coverage:
+	go test -coverprofile=/tmp/polaris-coverage.out ./...
+	go tool cover -html=/tmp/polaris-coverage.out -o /tmp/polaris-coverage.html
+	@echo "polaris: coverage report at /tmp/polaris-coverage.html"

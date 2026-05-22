@@ -563,7 +563,7 @@ func cmdProjects(args []string) int {
 		return 0
 	}
 
-	fmt.Printf("polaris registry: %s\n", registry.Dir())
+	fmt.Printf("polaris: registry %s\n", registry.Dir())
 	fmt.Printf("%-28s  %-10s  %s\n", "name", "mode", "working_dir")
 	fmt.Println(strings.Repeat("-", 90))
 	for _, c := range configs {
