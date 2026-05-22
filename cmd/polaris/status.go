@@ -1,0 +1,513 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"golang.org/x/sync/errgroup"
+
+	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/polaris/internal/rules"
+	"github.com/Scarcrux/polaris/internal/sources/claude"
+	"github.com/Scarcrux/polaris/internal/sources/gh"
+	"github.com/Scarcrux/polaris/internal/sources/git"
+	polarisSrc "github.com/Scarcrux/polaris/internal/sources/polaris"
+	"github.com/Scarcrux/polaris/internal/sources/vscode"
+	"github.com/Scarcrux/polaris/internal/stream"
+)
+
+// snapshot is the merged cross-source view that drives both status
+// rendering and the stream protocol. Populated by fetchSnapshot.
+type snapshot struct {
+	Projects   []project.Project
+	GitData    map[string]project.GitStatus
+	GHData     map[string]project.GHStatus
+	ClaudeData map[string]project.ClaudeStatus
+	VSCodeData map[string]bool
+}
+
+// fetchSnapshot is the shared pipeline behind cmdStatus and cmdStream.
+// Source priority after phase 11e: polaris's own registry +
+// check_state + longrun inspection wins when populated; the beacon
+// source remains only as a transitional fallback when the polaris
+// registry is empty (fresh install before `polaris migrate`). Once
+// beacon is fully archived, that fallback can be removed.
+//
+// Augmentation sources (git, gh) fan out via errgroup against the
+// project list from whichever primary source supplied it. Source-
+// level errors below the primary are swallowed inside each source's
+// Fetch - they never abort the snapshot.
+func fetchSnapshot(ctx context.Context) (*snapshot, error) {
+	// Beacon-source retirement (steps 2-4): the polaris registry is
+	// the sole project source. Beacon the app / its history / the
+	// `polaris migrate` on-ramp are unaffected - only the
+	// `beacon status --json` project adapter is gone.
+	var projects []project.Project
+	if polarisSrc.Available() {
+		ps, err := polarisSrc.Fetch(ctx)
+		if err != nil {
+			return nil, err
+		}
+		projects = ps
+	} else {
+		return nil, errors.New(
+			"no project source available - populate polaris's registry " +
+				"(`polaris add <path>` or `polaris migrate`)")
+	}
+
+	snap := &snapshot{Projects: projects}
+	if len(projects) == 0 {
+		return snap, nil
+	}
+
+	workingDirs := make([]string, 0, len(projects))
+	for _, p := range projects {
+		workingDirs = append(workingDirs, p.WorkingDir)
+	}
+
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		snap.GitData = git.Fetch(gctx, workingDirs)
+		return nil
+	})
+	g.Go(func() error {
+		snap.ClaudeData = claude.Fetch(gctx, workingDirs)
+		return nil
+	})
+	g.Go(func() error {
+		snap.VSCodeData = vscode.Fetch(gctx, workingDirs)
+		return nil
+	})
+	g.Go(func() error {
+		// Snapshot is cache-first and cheap when gh is absent
+		// (fast LookPath, no network), so it joins the fan-out
+		// unconditionally; an empty map merges as "no gh data".
+		snap.GHData = gh.Snapshot(gctx, workingDirs)
+		return nil
+	})
+	_ = g.Wait()
+
+	for i := range snap.Projects {
+		wd := snap.Projects[i].WorkingDir
+		if gs, ok := snap.GitData[wd]; ok {
+			gs := gs
+			snap.Projects[i].Git = &gs
+		}
+		if hs, ok := snap.GHData[wd]; ok {
+			hs := hs
+			snap.Projects[i].GH = &hs
+		}
+		if cs, ok := snap.ClaudeData[wd]; ok {
+			cs := cs
+			snap.Projects[i].Claude = &cs
+		}
+		if snap.VSCodeData[wd] {
+			snap.Projects[i].VSCodeOpen = true
+		}
+	}
+	return snap, nil
+}
+
+// attentionSet returns the names of projects currently in the attention
+// bucket, applying ack/snooze suppression. Used by stream's delta logic.
+func attentionSet(projects []project.Project, state *State, now time.Time) map[string]struct{} {
+	set := make(map[string]struct{}, len(projects))
+	for _, p := range projects {
+		if muted, _ := isMuted(p, state, now); muted {
+			continue
+		}
+		if rules.Bucket(p) == "attention" {
+			set[p.Name] = struct{}{}
+		}
+	}
+	return set
+}
+
+// ----- status -------------------------------------------------------
+
+func cmdStatus(args []string) int {
+	flagSet := flag.NewFlagSet("status", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris status [--json]")
+		flagSet.PrintDefaults()
+	}
+	jsonOut := flagSet.Bool("json", false, "Emit machine-readable JSON instead of a human summary.")
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+
+	ctx := context.Background()
+
+	snap, err := fetchSnapshot(ctx)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+
+	if len(snap.Projects) == 0 {
+		if *jsonOut {
+			out, err := wrapSourcesJSON(nil, nil, nil)
+			if err == nil {
+				fmt.Println(string(out))
+			}
+			return 0
+		}
+		fmt.Println("No projects in the polaris registry yet (`polaris add <path>` / `polaris migrate`).")
+		return 0
+	}
+
+	projects := snap.Projects
+
+	if *jsonOut {
+		out, err := wrapSourcesJSON(projects, snap.GitData, snap.GHData)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+			return 1
+		}
+		fmt.Println(string(out))
+		return 0
+	}
+
+	state, err := loadState()
+	if err != nil {
+		// Non-fatal: status still works without state, just no muting.
+		fmt.Fprintf(os.Stderr, "polaris: warning: %v\n", err)
+		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+	}
+
+	attention, active, quiet, mutedAcked, mutedSnoozed := bucket(projects, state, time.Now())
+
+	fmt.Printf("Needs attention (%d):\n", len(attention))
+	if len(attention) > 0 {
+		for _, p := range attention {
+			fmt.Printf("  %-28s  %s%s\n",
+				p.Name, projectStateSummary(p), rules.Tags(p))
+			fmt.Printf("  %-28s  → %s\n", "", rules.Suggest(p))
+		}
+	} else {
+		fmt.Println("  (none)")
+	}
+
+	fmt.Println()
+	fmt.Printf("Active (%d):\n", len(active))
+	if len(active) > 0 {
+		for _, p := range active {
+			fmt.Printf("  %-28s  %s%s\n",
+				p.Name, projectStateSummary(p), rules.Tags(p))
+		}
+	} else {
+		fmt.Println("  (none)")
+	}
+
+	if len(quiet) > 0 {
+		// Focused projects are now promoted to the active bucket
+		// (rules.Bucket), so the quiet bucket is genuinely "nothing
+		// going on" - a compact names line is right; per-row tags here
+		// would be noise.
+		names := make([]string, 0, len(quiet))
+		for _, p := range quiet {
+			names = append(names, p.Name)
+		}
+		fmt.Println()
+		fmt.Printf("Idle (%d): %s\n", len(quiet), strings.Join(names, ", "))
+	}
+	if mutedAcked > 0 || mutedSnoozed > 0 {
+		var parts []string
+		if mutedAcked > 0 {
+			parts = append(parts, fmt.Sprintf("%d acked", mutedAcked))
+		}
+		if mutedSnoozed > 0 {
+			parts = append(parts, fmt.Sprintf("%d snoozed", mutedSnoozed))
+		}
+		fmt.Println()
+		fmt.Printf("Muted: %s\n", strings.Join(parts, ", "))
+	}
+	return 0
+}
+
+// wrapSourcesJSON produces the polaris status --json envelope.
+//
+// Schema change (beacon-source retirement): the project list now
+// rides under `sources.polaris` as the MERGED project array (the
+// system-of-record view, augmentations folded in), replacing the old
+// raw `sources.beacon` passthrough - that was the *only* place the
+// project list appeared in --json, so it had to be replaced, not
+// just dropped. `git`/`gh` map keys are retained unchanged for any
+// consumer reading them (they're also already merged into each
+// project). A consumer that parsed `sources.beacon` must move to
+// `sources.polaris`.
+func wrapSourcesJSON(
+	projects []project.Project,
+	gitData map[string]project.GitStatus,
+	ghData map[string]project.GHStatus,
+) ([]byte, error) {
+	sources := map[string]any{}
+	if len(projects) > 0 {
+		sources["polaris"] = projects
+	}
+	if len(gitData) > 0 {
+		sources["git"] = gitData
+	}
+	if len(ghData) > 0 {
+		sources["gh"] = ghData
+	}
+	return json.MarshalIndent(map[string]any{"sources": sources}, "", "  ")
+}
+
+// gitTag returns a compact " [main +2 -1 dirty]" suffix if the
+// project has noteworthy git state, otherwise an empty string.
+// ghTag returns a compact " [PR: 1 mine, 2 review]" suffix when the
+// project has noteworthy GitHub state, otherwise empty. ReviewRequested
+// is highlighted first because it's the strongest "act now" signal.
+// claudeTag returns a compact " {claude: 3 sessions, 5m ago}" suffix
+// when the project has Claude session history, otherwise empty. The
+// recency hint is the strongest signal ("did I leave a session
+// mid-task here?"), so it leads.
+// agentTag surfaces a phase-15b agent task. A "planned" task is the
+// loud one - it's waiting on the user's `polaris approve` - so it
+// leads; executed/failed are quieter post-states.
+// compactSince renders a duration as a short human string: 45s, 12m,
+// 3h, 2d. Coarse on purpose - status is a glance, not a stopwatch.
+func bucket(projects []project.Project, state *State, now time.Time) (
+	attention, active, quiet []project.Project, mutedAcked, mutedSnoozed int,
+) {
+	for _, p := range projects {
+		if muted, reason := isMuted(p, state, now); muted {
+			switch reason {
+			case "acked":
+				mutedAcked++
+			case "snoozed":
+				mutedSnoozed++
+			}
+			continue
+		}
+		switch rules.Bucket(p) {
+		case "attention":
+			attention = append(attention, p)
+		case "active":
+			active = append(active, p)
+		default:
+			quiet = append(quiet, p)
+		}
+	}
+	return
+}
+
+func projectStateSummary(p project.Project) string {
+	if p.IsPeriodic {
+		if p.CheckOK == nil {
+			return "(no check yet)"
+		}
+		if *p.CheckOK {
+			return fmt.Sprintf("OK (%d checks)", len(p.CheckResults))
+		}
+		var failNames []string
+		for _, c := range p.CheckResults {
+			if !c.OK {
+				failNames = append(failNames, c.Name)
+			}
+		}
+		return fmt.Sprintf("FAILING %d/%d: %s",
+			len(failNames), len(p.CheckResults), strings.Join(failNames, ", "))
+	}
+	if p.Error != "" {
+		return fmt.Sprintf("ERROR: %s", p.Error)
+	}
+	if p.RunningPID != nil {
+		tag := fmt.Sprintf("running pid=%d", *p.RunningPID)
+		if p.ProgressTotal != nil && *p.ProgressTotal > 0 && p.ProgressDone != nil {
+			tag += fmt.Sprintf("  %d/%d", *p.ProgressDone, *p.ProgressTotal)
+		}
+		if p.RunningElapsed != "" {
+			tag += fmt.Sprintf("  elapsed=%s", p.RunningElapsed)
+		}
+		return tag
+	}
+	if p.LastCompletion != "" {
+		return fmt.Sprintf("finished: %s", p.LastCompletion)
+	}
+	return "idle"
+}
+
+// ----- stream -------------------------------------------------------
+
+// cmdStream emits a long-lived NDJSON stream over stdout, suitable for
+// always-on consumers (menubar shells, watch loops, jq pipelines).
+// The wire format (schema version, envelope, typed events) lives in
+// internal/stream so a future per-source `change` delta or any other
+// event lands in one place and a SchemaVersion bump is one-line.
+//
+// Polls fetchSnapshot at --interval (default 3s) and diffs the attention
+// set between ticks. SIGINT/SIGTERM exit cleanly with status 0.
+func cmdStream(args []string) int {
+	flagSet := flag.NewFlagSet("stream", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(),
+			"Usage: polaris stream [--interval 3s] [--listen 127.0.0.1:7373]")
+		fmt.Fprintln(flagSet.Output(),
+			"  Default: NDJSON to stdout. --listen serves the same stream")
+		fmt.Fprintln(flagSet.Output(),
+			"  over TCP (one independent stream per connection) for a")
+		fmt.Fprintln(flagSet.Output(),
+			"  remote consumer via SSH tunnel. Loopback bind; non-loopback")
+		fmt.Fprintln(flagSet.Output(),
+			"  warns. SIGINT/SIGTERM exit cleanly.")
+		flagSet.PrintDefaults()
+	}
+	interval := flagSet.Duration("interval", 3*time.Second, "Polling interval.")
+	listen := flagSet.String("listen", "", "host:port to serve over TCP (e.g. 127.0.0.1:7373). Empty = stdout.")
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if *interval < 250*time.Millisecond {
+		fmt.Fprintln(os.Stderr,
+			"polaris: --interval below 250ms is too aggressive for the source fan-out; clamping to 250ms.")
+		*interval = 250 * time.Millisecond
+	}
+
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	// Parent-PID watchdog. The menubar / desktop window spawn this
+	// subprocess and expect to terminate it on exit; in practice the
+	// GUI gets killed abruptly (crash, kill -9, OS sleep) often
+	// enough that orphan `polaris stream` instances accumulate. Poll
+	// every 2 s for the original parent's exit (getppid() != ppid0
+	// means we were reparented to launchd or init); when that
+	// happens, cancel and exit. Cheap: one syscall per tick.
+	ppid0 := os.Getppid()
+	if ppid0 > 1 {
+		go func() {
+			ticker := time.NewTicker(2 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					if os.Getppid() != ppid0 {
+						fmt.Fprintln(os.Stderr,
+							"polaris stream: parent process exited; self-terminating.")
+						cancel()
+						return
+					}
+				}
+			}
+		}()
+	}
+
+	if *listen == "" {
+		_ = streamConn(ctx, os.Stdout, *interval)
+		return 0
+	}
+
+	if !stream.IsLoopback(*listen) {
+		fmt.Fprintf(os.Stderr,
+			"polaris: warning: --listen %s is not loopback - this exposes the "+
+				"stream to the network. The intended model is a loopback bind + "+
+				"your own SSH tunnel, not polaris listening publicly.\n", *listen)
+	}
+	ln, err := net.Listen("tcp", *listen)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: cannot listen on %s: %v\n", *listen, err)
+		return 1
+	}
+	fmt.Fprintf(os.Stderr, "polaris: streaming on %s (Ctrl-C to stop)\n", ln.Addr())
+	go func() { <-ctx.Done(); _ = ln.Close() }()
+	for {
+		conn, aerr := ln.Accept()
+		if aerr != nil {
+			if ctx.Err() != nil {
+				return 0
+			}
+			continue
+		}
+		go func(c net.Conn) {
+			defer c.Close()
+			_ = streamConn(ctx, c, *interval)
+		}(conn)
+	}
+}
+
+// streamConn writes the NDJSON protocol (hello, snapshot, then a
+// snapshot + attention deltas every interval) to w until ctx is done
+// or a write fails. A dropped client ends that connection's loop
+// instead of spinning. Shared by the stdout and --listen paths. The
+// protocol/encoder lives in internal/stream; this function owns only
+// the polaris-internal polling glue (fetchSnapshot, ack/snooze state,
+// attention diffing).
+func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error {
+	enc := stream.NewEncoder(w)
+	enc.Hello()
+
+	snap, err := fetchSnapshot(ctx)
+	if err != nil {
+		enc.Error(err.Error())
+		return enc.Err()
+	}
+	enc.Snapshot(snap.Projects)
+	if err := enc.Err(); err != nil {
+		return err
+	}
+
+	state, _ := loadState()
+	if state == nil {
+		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+	}
+	last := attentionSet(snap.Projects, state, time.Now())
+
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			next, ferr := fetchSnapshot(ctx)
+			if ferr != nil {
+				if ctx.Err() != nil {
+					return nil
+				}
+				enc.Error(ferr.Error())
+				if err := enc.Err(); err != nil {
+					return err
+				}
+				continue
+			}
+			state, _ = loadState()
+			if state == nil {
+				state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+			}
+			enc.Snapshot(next.Projects)
+			cur := attentionSet(next.Projects, state, time.Now())
+			enters, leaves := stream.Diff(last, cur)
+			for _, name := range enters {
+				enc.AttentionEnter(name)
+			}
+			for _, name := range leaves {
+				enc.AttentionLeave(name)
+			}
+			last = cur
+			if err := enc.Err(); err != nil {
+				return err
+			}
+		}
+	}
+}

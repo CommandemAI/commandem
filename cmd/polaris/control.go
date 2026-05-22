@@ -126,30 +126,30 @@ func cmdControl(args []string) int {
 
 	if !stream.IsLoopback(*listen) {
 		fmt.Fprintf(os.Stderr,
-			"polaris control: refusing to bind %s -- only loopback addresses are accepted.\n"+
+			"polaris: refusing to bind %s (only loopback addresses accepted).\n"+
 				"  For remote access, run `polaris control` locally and ssh-tunnel to it.\n",
 			*listen)
 		return 2
 	}
 	if *tokenFile == "" {
 		fmt.Fprintln(os.Stderr,
-			"polaris control: --token-file is required (path to a file whose contents are the bearer token).")
+			"polaris: --token-file is required (path to a file whose contents are the bearer token).")
 		return 2
 	}
 	token, err := readControlToken(*tokenFile)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "polaris control: %v\n", err)
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 2
 	}
 	if *rate <= 0 {
 		fmt.Fprintln(os.Stderr,
-			"polaris control: --rate must be > 0.")
+			"polaris: --rate must be > 0.")
 		return 2
 	}
 
 	binPath, err := os.Executable()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "polaris control: locate self: %v\n", err)
+		fmt.Fprintf(os.Stderr, "polaris: locate self: %v\n", err)
 		return 1
 	}
 
@@ -174,15 +174,15 @@ func cmdControl(args []string) int {
 		<-ctx.Done()
 		shutdownCtx, c2 := context.WithTimeout(context.Background(), 3*time.Second)
 		defer c2()
-		_ = httpSrv.Shutdown(shutdownCtx)
+		_ = httpSrv.Shutdown(shutdownCtx) // best-effort graceful; process exits anyway
 	}()
 
 	fmt.Fprintf(os.Stderr,
-		"polaris control: listening on %s (loopback; bearer-token auth; "+
+		"polaris: listening on %s (loopback; bearer-token auth; "+
 			"read-only verbs; audit -> %s)\n",
 		*listen, srv.cfg.AuditPath)
 	if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		fmt.Fprintf(os.Stderr, "polaris control: server error: %v\n", err)
+		fmt.Fprintf(os.Stderr, "polaris: server error: %v\n", err)
 		return 1
 	}
 	return 0
@@ -348,7 +348,7 @@ func (s *controlServer) handleVerbsList(w http.ResponseWriter, _ *http.Request, 
 			"by this surface; use the CLI locally or via SSH.",
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(resp)
+	_ = json.NewEncoder(w).Encode(resp) // write failure means dropped client; nothing to recover
 	s.audit(controlAuditEntry{
 		TS: time.Now().UTC().Format(time.RFC3339Nano), Remote: ip,
 		Path: "/v1/verbs", Method: http.MethodGet,
@@ -410,7 +410,7 @@ func (s *controlServer) handleVerbExec(w http.ResponseWriter, r *http.Request, i
 			exitCode = ee.ExitCode()
 		} else {
 			exitCode = -1
-			fmt.Fprintf(&stderr, "polaris control: run %s: %v\n", verb, runErr)
+			fmt.Fprintf(&stderr, "polaris: run %s: %v\n", verb, runErr)
 		}
 	}
 
@@ -419,7 +419,7 @@ func (s *controlServer) handleVerbExec(w http.ResponseWriter, r *http.Request, i
 		Stdout: stdout.String(), Stderr: stderr.String(),
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(resp)
+	_ = json.NewEncoder(w).Encode(resp) // write failure means dropped client; nothing to recover
 
 	s.audit(controlAuditEntry{
 		TS: start.UTC().Format(time.RFC3339Nano), Remote: ip,
@@ -449,7 +449,7 @@ func (s *controlServer) audit(e controlAuditEntry) {
 	if err != nil {
 		return
 	}
-	_ = store.AppendLine(s.cfg.AuditPath, data, 0o644)
+	_ = store.AppendLine(s.cfg.AuditPath, data, 0o644) // best-effort audit; don't fail requests on log I/O
 }
 
 func remoteIP(r *http.Request) string {

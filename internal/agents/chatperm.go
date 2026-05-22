@@ -266,7 +266,7 @@ func shellQuote(s string) string {
 // Bounded so a huge input can't bloat the event.
 func previewToolInput(tool string, raw json.RawMessage) string {
 	var m map[string]any
-	_ = json.Unmarshal(raw, &m)
+	_ = json.Unmarshal(raw, &m) // best-effort parse; nil map yields empty preview
 	pick := func(keys ...string) string {
 		for _, k := range keys {
 			if v, ok := m[k].(string); ok && v != "" {

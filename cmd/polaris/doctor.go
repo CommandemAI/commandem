@@ -117,7 +117,7 @@ func cmdDoctor(args []string) int {
 	// Print summary first so the user sees the lay of the land before
 	// the per-project rows scroll past.
 	total := len(projects)
-	fmt.Printf("polaris doctor: %d project(s) checked  --  %d ok, %d fixable, %d unfixable\n\n",
+	fmt.Printf("polaris: %d project(s) checked  --  %d ok, %d fixable, %d unfixable\n\n",
 		total, okCount, len(issues), len(unfixable))
 
 	for _, i := range issues {

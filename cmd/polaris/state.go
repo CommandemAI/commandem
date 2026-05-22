@@ -1,0 +1,96 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/polaris/internal/rules"
+	"github.com/Scarcrux/polaris/internal/store"
+	"github.com/Scarcrux/polaris/internal/support"
+)
+
+// State is persisted in ~/Library/Application Support/polaris/state.json.
+// Acked entries suppress a project from the attention bucket as long
+// as its attention-relevant state is unchanged (hash match). Snoozed
+// entries suppress until a timestamp passes.
+type State struct {
+	SchemaVersion int                    `json:"schema_version"`
+	Acked         map[string]AckEntry    `json:"acked"`
+	Snoozed       map[string]SnoozeEntry `json:"snoozed"`
+}
+
+type AckEntry struct {
+	TS   time.Time `json:"ts"`
+	Hash string    `json:"hash"`
+}
+
+type SnoozeEntry struct {
+	Until time.Time `json:"until"`
+}
+
+const stateSchemaVersion = 1
+
+// ----- state (ack / snooze) -----------------------------------------
+
+func stateDir() string { return support.Dir() }
+
+func statePath() string {
+	return filepath.Join(stateDir(), "state.json")
+}
+
+func loadState() (*State, error) {
+	s := &State{
+		SchemaVersion: stateSchemaVersion,
+		Acked:         map[string]AckEntry{},
+		Snoozed:       map[string]SnoozeEntry{},
+	}
+	data, err := os.ReadFile(statePath())
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return s, nil
+		}
+		return nil, fmt.Errorf("read state: %w", err)
+	}
+	if err := json.Unmarshal(data, s); err != nil {
+		return nil, fmt.Errorf("parse state: %w", err)
+	}
+	if s.Acked == nil {
+		s.Acked = map[string]AckEntry{}
+	}
+	if s.Snoozed == nil {
+		s.Snoozed = map[string]SnoozeEntry{}
+	}
+	return s, nil
+}
+
+func saveState(s *State) error {
+	s.SchemaVersion = stateSchemaVersion
+	if stateDir() == "" {
+		if _, herr := os.UserHomeDir(); herr != nil {
+			return fmt.Errorf("could not determine state directory: %w", herr)
+		}
+		return errors.New("could not determine state directory")
+	}
+	data, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal state: %w", err)
+	}
+	return store.WriteAtomic(statePath(), data, 0o644)
+}
+
+func isMuted(p project.Project, s *State, now time.Time) (muted bool, reason string) {
+	if snz, ok := s.Snoozed[p.Name]; ok && now.Before(snz.Until) {
+		return true, "snoozed"
+	}
+	if ack, ok := s.Acked[p.Name]; ok {
+		if rules.Hash(p) == ack.Hash {
+			return true, "acked"
+		}
+	}
+	return false, ""
+}

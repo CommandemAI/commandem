@@ -1,6 +1,65 @@
 import AppKit
 import SwiftUI
 
+// Date-grouping and time-formatting helpers extracted from
+// ActivityPaneView so they are testable (@testable import). The view
+// calls these; the logic is identical.
+
+struct DayGroup {
+    let label: String
+    let entries: [PolarisHistory.Entry]
+}
+
+func groupEntriesByDay(_ entries: [PolarisHistory.Entry]) -> [DayGroup] {
+    let cal = Calendar.current
+    let fmt = ISO8601DateFormatter()
+    fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let fallback = ISO8601DateFormatter()
+    var groups: [(String, [PolarisHistory.Entry])] = []
+    var currentLabel = ""
+    var currentBatch: [PolarisHistory.Entry] = []
+    for e in entries {
+        let date = fmt.date(from: e.ts) ?? fallback.date(from: e.ts)
+        let label: String
+        if let d = date {
+            if cal.isDateInToday(d) { label = "Today" }
+            else if cal.isDateInYesterday(d) { label = "Yesterday" }
+            else {
+                let df = DateFormatter()
+                df.dateStyle = .medium; df.timeStyle = .none
+                label = df.string(from: d)
+            }
+        } else {
+            label = String(e.ts.prefix(10))
+        }
+        if label != currentLabel {
+            if !currentBatch.isEmpty {
+                groups.append((currentLabel, currentBatch))
+            }
+            currentLabel = label
+            currentBatch = [e]
+        } else {
+            currentBatch.append(e)
+        }
+    }
+    if !currentBatch.isEmpty {
+        groups.append((currentLabel, currentBatch))
+    }
+    return groups.map { DayGroup(label: $0.0, entries: $0.1) }
+}
+
+func formatShortTime(_ ts: String) -> String {
+    let fmt = ISO8601DateFormatter()
+    fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let fallback = ISO8601DateFormatter()
+    guard let d = fmt.date(from: ts) ?? fallback.date(from: ts) else {
+        return String(ts.prefix(16))
+    }
+    let df = DateFormatter()
+    df.timeStyle = .short; df.dateStyle = .none
+    return df.string(from: d)
+}
+
 struct ActivityPaneView: View {
     let project: String
     @ObservedObject var model: PolarisModel
@@ -91,59 +150,12 @@ struct ActivityPaneView: View {
         .task(id: "\(project)|\(allProjects)") { await load() }
     }
 
-    private struct DayGroup {
-        let label: String
-        let entries: [PolarisHistory.Entry]
-    }
-
     private var groupedEntries: [DayGroup] {
-        let cal = Calendar.current
-        let fmt = ISO8601DateFormatter()
-        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let fallback = ISO8601DateFormatter()
-        var groups: [(String, [PolarisHistory.Entry])] = []
-        var currentLabel = ""
-        var currentBatch: [PolarisHistory.Entry] = []
-        for e in entries {
-            let date = fmt.date(from: e.ts) ?? fallback.date(from: e.ts)
-            let label: String
-            if let d = date {
-                if cal.isDateInToday(d) { label = "Today" }
-                else if cal.isDateInYesterday(d) { label = "Yesterday" }
-                else {
-                    let df = DateFormatter()
-                    df.dateStyle = .medium; df.timeStyle = .none
-                    label = df.string(from: d)
-                }
-            } else {
-                label = String(e.ts.prefix(10))
-            }
-            if label != currentLabel {
-                if !currentBatch.isEmpty {
-                    groups.append((currentLabel, currentBatch))
-                }
-                currentLabel = label
-                currentBatch = [e]
-            } else {
-                currentBatch.append(e)
-            }
-        }
-        if !currentBatch.isEmpty {
-            groups.append((currentLabel, currentBatch))
-        }
-        return groups.map { DayGroup(label: $0.0, entries: $0.1) }
+        groupEntriesByDay(entries)
     }
 
     private func shortTime(_ ts: String) -> String {
-        let fmt = ISO8601DateFormatter()
-        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let fallback = ISO8601DateFormatter()
-        guard let d = fmt.date(from: ts) ?? fallback.date(from: ts) else {
-            return String(ts.prefix(16))
-        }
-        let df = DateFormatter()
-        df.timeStyle = .short; df.dateStyle = .none
-        return df.string(from: d)
+        formatShortTime(ts)
     }
 
     private func load() async {

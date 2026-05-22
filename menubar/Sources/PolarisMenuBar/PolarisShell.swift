@@ -168,21 +168,25 @@ struct ShellPaneView: View {
             HStack(spacing: 8) {
                 Image(systemName: "folder")
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 Text(workingDir.isEmpty ? "(no working dir)" : workingDir)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .accessibilityLabel("Working directory: \(workingDir.isEmpty ? "none" : workingDir)")
                 Spacer()
                 if shell.running {
                     Button("Stop") { shell.cancel() }
                         .buttonStyle(.borderless)
                         .foregroundStyle(.red)
+                        .accessibilityLabel("Stop running command")
                 }
                 Button { copyOutput() } label: {
                     Image(systemName: "doc.on.doc")
                 }
                 .buttonStyle(.borderless)
+                .accessibilityLabel("Copy output to clipboard")
                 .help("Copy output to clipboard")
                 .disabled(shell.lines.isEmpty)
                 Menu {
@@ -207,6 +211,7 @@ struct ShellPaneView: View {
                                 .foregroundStyle(color(for: line.kind))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .textSelection(.enabled)
+                                .accessibilityLabel(lineAccessibilityLabel(line))
                                 .id(line.id)
                         }
                     }
@@ -226,14 +231,17 @@ struct ShellPaneView: View {
                 Text("$")
                     .font(.system(.body, design: .monospaced))
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 ShellInputField(text: $input,
                                 disabled: shell.running,
                                 onSubmit: run,
                                 onUp: historyBack,
                                 onDown: historyForward)
                     .font(.system(.body, design: .monospaced))
+                    .accessibilityLabel("Shell command input")
                 if shell.running {
                     ProgressView().controlSize(.small)
+                        .accessibilityLabel("Command running")
                 } else {
                     Button("Run", action: run)
                         .buttonStyle(.borderedProminent)
@@ -283,6 +291,14 @@ struct ShellPaneView: View {
         let text = shell.lines.map(\.text).joined(separator: "\n")
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    private func lineAccessibilityLabel(_ line: PolarisShell.Line) -> String {
+        switch line.kind {
+        case .command: return "Command: \(line.text)"
+        case .stdout: return "Output: \(line.text)"
+        case .status: return "Status: \(line.text)"
+        }
     }
 
     private func color(for kind: PolarisShell.Line.Kind) -> Color {

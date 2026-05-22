@@ -179,13 +179,13 @@ func do(cl *http.Client, req *http.Request) (map[string]any, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	raw, _ := io.ReadAll(resp.Body)
+	raw, _ := io.ReadAll(resp.Body) // partial read still useful for error reporting
 	if resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("notion %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
 	}
 	var out map[string]any
 	if len(raw) > 0 {
-		_ = json.Unmarshal(raw, &out)
+		_ = json.Unmarshal(raw, &out) // partial decode OK; caller checks status code first
 	}
 	return out, nil
 }

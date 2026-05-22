@@ -174,7 +174,7 @@ func installSpec(spec agentSpec, binPath string) error {
 	// then load. Using the legacy load/unload form for broad macOS
 	// compatibility; bootstrap/bootout works on newer launchd too but
 	// requires uid-based domain notation.
-	_ = exec.Command("launchctl", "unload", plistPath).Run()
+	_ = exec.Command("launchctl", "unload", plistPath).Run() // idempotent unload; may not be loaded yet
 	out, err := exec.Command("launchctl", "load", plistPath).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("launchctl load: %w (%s)",
@@ -201,7 +201,7 @@ func uninstallFor(label string) error {
 	if err != nil {
 		return err
 	}
-	_ = exec.Command("launchctl", "unload", plistPath).Run()
+	_ = exec.Command("launchctl", "unload", plistPath).Run() // idempotent; may not be loaded
 	if err := os.Remove(plistPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("remove plist: %w", err)
 	}

@@ -90,7 +90,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 		r.Phase = agents.Failed
 		r.Err = "project no longer in registry"
 		r.EndedAt = time.Now().UTC()
-		_ = store.PutRun(r)
+		_ = store.PutRun(r) // best-effort; already returning failure
 		return fmt.Errorf("execute failed: %s", r.Err)
 	}
 	r.Phase = agents.Executing
@@ -104,7 +104,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 	if xerr != nil {
 		r.Phase = agents.Failed
 		r.Err = xerr.Error()
-		_ = store.PutRun(r)
+		_ = store.PutRun(r) // best-effort; execute error returned below
 		return xerr
 	}
 	r.Phase = agents.Done

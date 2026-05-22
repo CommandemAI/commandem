@@ -383,10 +383,12 @@ struct ChatPaneView: View {
                 Text(err).font(.caption).foregroundStyle(.red)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 8)
+                    .accessibilityLabel("Chat error: \(err)")
             } else if let n = chat.notice {
                 Text(n).font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 8)
+                    .accessibilityLabel("Notice: \(n)")
             }
 
             // Live headroom from claude's own rate_limit_event.
@@ -422,6 +424,7 @@ struct ChatPaneView: View {
                proj.vscodeOpen == true {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.left.forwardslash.chevron.right")
+                        .accessibilityHidden(true)
                     Text("Open in VS Code. A Claude session there may edit the same files.")
                     Spacer()
                     Button("View sessions") {
@@ -433,6 +436,8 @@ struct ChatPaneView: View {
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 8).padding(.vertical, 4)
                 .background(Color.blue.opacity(0.08))
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Project is open in VS Code. A Claude session there may edit the same files.")
             }
 
             ScrollViewReader { proxy in
@@ -475,6 +480,7 @@ struct ChatPaneView: View {
                                     .foregroundStyle(.secondary)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 4)
+                                    .accessibilityLabel("Resumed session. Earlier messages are above.")
                             }
                         }
                         if !chat.thinking.isEmpty {
@@ -494,6 +500,8 @@ struct ChatPaneView: View {
                             .padding(10)
                             .background(Color.secondary.opacity(0.08))
                             .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .accessibilityElement(children: .combine)
+                            .accessibilityLabel("Claude is thinking")
                             .id("thinking")
                         }
                         if !chat.streaming.isEmpty {
@@ -557,6 +565,9 @@ struct ChatPaneView: View {
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                         }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel(effectiveResume == nil
+                                            ? "Starting Claude" : "Loading conversation")
                     }
                 }
             }
@@ -661,6 +672,10 @@ struct ChatPaneView: View {
             .padding(.top, 6)
             .opacity(chat.busy && chat.streaming.isEmpty
                      && chat.thinking.isEmpty ? 1 : 0)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Claude is replying")
+            .accessibilityHidden(!(chat.busy && chat.streaming.isEmpty
+                                   && chat.thinking.isEmpty))
             .allowsHitTesting(false)
             HStack(spacing: 8) {
                 Button {

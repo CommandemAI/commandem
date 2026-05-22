@@ -189,7 +189,7 @@ func parseSemver(s string) []int {
 	}
 	out := make([]int, 3)
 	for i := 0; i < 3; i++ {
-		out[i], _ = strconv.Atoi(m[i+1])
+		out[i], _ = strconv.Atoi(m[i+1]) // regex guarantees digits; Atoi won't fail
 	}
 	return out
 }
