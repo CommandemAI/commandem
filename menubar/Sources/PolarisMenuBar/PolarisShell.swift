@@ -37,12 +37,29 @@ final class PolarisShell: ObservableObject {
     @Published var running: Bool = false
 
     // History of executed commands, navigable in the input field via
-    // Up/Down arrows. Bounded so a long session doesn't grow without
-    // limit. Persistence across app launches is intentionally NOT
-    // here -- shell history is per-project ephemeral context.
+    // Up/Down arrows. Persisted per-project in UserDefaults so recall
+    // survives app relaunches. Capped at 500 entries.
     @Published var history: [String] = []
 
     private var current: Process?
+    private let historyKey: String
+    private static let historyCapacity = 500
+
+    init(project: String) {
+        historyKey = "polaris.shellHistory.\(project)"
+        let saved = UserDefaults.standard.stringArray(forKey: historyKey) ?? []
+        history = Array(saved.suffix(Self.historyCapacity))
+    }
+
+    private func saveHistory() {
+        let capped = Array(history.suffix(Self.historyCapacity))
+        UserDefaults.standard.set(capped, forKey: historyKey)
+    }
+
+    func clearHistory() {
+        history.removeAll()
+        UserDefaults.standard.removeObject(forKey: historyKey)
+    }
 
     func run(cmd: String, in workingDir: String) {
         let trimmed = cmd.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -50,7 +67,10 @@ final class PolarisShell: ObservableObject {
 
         lines.append(Line(kind: .command, text: "$ " + trimmed))
         history.append(trimmed)
-        if history.count > 200 { history.removeFirst(history.count - 200) }
+        if history.count > Self.historyCapacity {
+            history.removeFirst(history.count - Self.historyCapacity)
+        }
+        saveHistory()
         running = true
 
         let p = Process()
@@ -131,10 +151,17 @@ struct ShellPaneView: View {
     let project: String
     let workingDir: String
     @ObservedObject var model: PolarisModel
-    @StateObject private var shell = PolarisShell()
+    @StateObject private var shell: PolarisShell
 
     @State private var input: String = ""
     @State private var historyIdx: Int = -1
+
+    init(project: String, workingDir: String, model: PolarisModel) {
+        self.project = project
+        self.workingDir = workingDir
+        self.model = model
+        _shell = StateObject(wrappedValue: PolarisShell(project: project))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -152,8 +179,21 @@ struct ShellPaneView: View {
                         .buttonStyle(.borderless)
                         .foregroundStyle(.red)
                 }
-                Button("Clear") { shell.clear() }
-                    .buttonStyle(.borderless)
+                Button { copyOutput() } label: {
+                    Image(systemName: "doc.on.doc")
+                }
+                .buttonStyle(.borderless)
+                .help("Copy output to clipboard")
+                .disabled(shell.lines.isEmpty)
+                Menu {
+                    Button("Clear Output") { shell.clear() }
+                    Button("Clear History") { shell.clearHistory(); historyIdx = -1 }
+                } label: {
+                    Text("Clear")
+                }
+                .buttonStyle(.borderless)
+                .menuStyle(.borderlessButton)
+                .fixedSize()
             }
             .padding(.horizontal)
             .padding(.top, 8)
@@ -237,6 +277,12 @@ struct ShellPaneView: View {
             historyIdx = -1
             input = ""
         }
+    }
+
+    private func copyOutput() {
+        let text = shell.lines.map(\.text).joined(separator: "\n")
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     private func color(for kind: PolarisShell.Line.Kind) -> Color {

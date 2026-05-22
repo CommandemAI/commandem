@@ -19,10 +19,15 @@ final class PolarisDiff: ObservableObject {
         case worktree = "Worktree", staged = "Staged", both = "Both"
     }
 
+    enum DisplayMode: String, CaseIterable {
+        case unified = "Unified", split = "Split"
+    }
+
     @Published var output: String = ""
     @Published var untracked: [String] = []
     @Published var loading: Bool = false
     @Published var lastError: String?
+    @Published var displayMode: DisplayMode = .unified
     @Published var mode: Mode = .worktree {
         didSet {
             // Mode change is a refresh trigger; the view also calls
@@ -125,6 +130,15 @@ struct DiffPaneView: View {
                 .labelsHidden()
                 .frame(maxWidth: 280)
 
+                Picker("", selection: $diff.displayMode) {
+                    ForEach(PolarisDiff.DisplayMode.allCases, id: \.self) {
+                        Text($0.rawValue).tag($0)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 160)
+
                 Spacer()
 
                 if diff.loading {
@@ -149,21 +163,23 @@ struct DiffPaneView: View {
                     .padding(.horizontal)
             }
 
-            ScrollView {
-                if diff.output.isEmpty && diff.untracked.isEmpty {
-                    VStack(spacing: 6) {
-                        Image(systemName: "checkmark.circle")
-                            .font(.title)
-                            .foregroundStyle(.green)
-                        Text("Clean")
-                            .font(.headline)
-                        Text("No changes vs HEAD in this mode.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 120)
-                    .padding()
-                } else {
+            if diff.output.isEmpty && diff.untracked.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle")
+                        .font(.title)
+                        .foregroundStyle(.green)
+                    Text("Clean")
+                        .font(.headline)
+                    Text("No changes vs HEAD in this mode.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 120)
+                .padding()
+            } else if diff.displayMode == .split {
+                SplitDiffView(raw: diff.output, untracked: diff.untracked)
+            } else {
+                ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         if !diff.output.isEmpty {
                             DiffText(raw: diff.output)
@@ -171,19 +187,9 @@ struct DiffPaneView: View {
                         }
                         if !diff.untracked.isEmpty {
                             Divider().padding(.vertical, 6)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Untracked (\(diff.untracked.count))")
-                                    .font(.caption).bold()
-                                    .foregroundStyle(.secondary)
-                                ForEach(diff.untracked, id: \.self) { f in
-                                    Text(f)
-                                        .font(.system(.body, design: .monospaced))
-                                        .foregroundStyle(.green)
-                                        .textSelection(.enabled)
-                                }
-                            }
-                            .padding(.horizontal)
-                            .padding(.bottom, 8)
+                            UntrackedFilesView(files: diff.untracked)
+                                .padding(.horizontal)
+                                .padding(.bottom, 8)
                         }
                     }
                 }
@@ -212,6 +218,29 @@ struct DiffPaneView: View {
     }
 }
 
+// MARK: - Shared helpers
+
+/// Small reusable block for the untracked-files listing, used by both
+/// unified and split views.
+private struct UntrackedFilesView: View {
+    let files: [String]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Untracked (\(files.count))")
+                .font(.caption).bold()
+                .foregroundStyle(.secondary)
+            ForEach(files, id: \.self) { f in
+                Text(f)
+                    .font(.system(.body, design: .monospaced))
+                    .foregroundStyle(.green)
+                    .textSelection(.enabled)
+            }
+        }
+    }
+}
+
+// MARK: - Unified diff view
+
 // DiffText renders a unified diff line-by-line with the conventional
 // red/green/gray coloring. SwiftUI's Text doesn't easily wrap colored
 // runs across newlines, so each line is its own Text in a VStack --
@@ -226,26 +255,284 @@ private struct DiffText: View {
                 let s = String(line)
                 Text(s.isEmpty ? " " : s)
                     .font(.system(.body, design: .monospaced))
-                    .foregroundStyle(color(for: s))
+                    .foregroundStyle(diffLineColor(for: s))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
             }
         }
     }
+}
 
-    private func color(for line: String) -> Color {
-        // Header markers (---, +++, ====, diff --git, @@) read as
-        // structure, not addition/deletion. Match them before the
-        // single-char prefix so they don't get colored green/red.
-        if line.hasPrefix("diff --git") || line.hasPrefix("@@") ||
-           line.hasPrefix("====") || line.hasPrefix("index ") {
-            return .blue
+// MARK: - Split diff parser
+
+/// A single row in the side-by-side view. Both sides are always present
+/// (one may be a blank placeholder to keep the panels aligned).
+struct SplitDiffRow: Identifiable {
+    let id: Int
+    let left: SplitDiffCell
+    let right: SplitDiffCell
+}
+
+struct SplitDiffCell {
+    enum Kind { case context, added, removed, header, blank }
+    let lineNumber: Int?   // nil for blanks / headers
+    let text: String
+    let kind: Kind
+}
+
+/// Parse raw unified diff output into paired left/right rows suitable
+/// for the side-by-side view. Context lines appear on both sides;
+/// removals go left-only with a blank placeholder on the right;
+/// additions go right-only with a blank placeholder on the left.
+/// Hunk headers (`@@`) span both sides as section dividers.
+/// File headers (`diff --git`, `---`, `+++`, `index`, `====`) are
+/// also shown as spanning headers.
+private func parseSplitDiff(_ raw: String) -> [SplitDiffRow] {
+    let lines = raw.split(separator: "\n", omittingEmptySubsequences: false)
+    var rows: [SplitDiffRow] = []
+    var leftNum = 0
+    var rightNum = 0
+
+    // Accumulate contiguous removal/addition blocks so we can pair
+    // them side-by-side (a changed line = one removal + one addition
+    // on the same row) instead of showing all removals then all
+    // additions with blank placeholders.
+    var pendingRemoved: [String] = []
+    var pendingAdded: [String] = []
+
+    func flushPending() {
+        let maxCount = max(pendingRemoved.count, pendingAdded.count)
+        for i in 0..<maxCount {
+            let left: SplitDiffCell
+            let right: SplitDiffCell
+            if i < pendingRemoved.count {
+                leftNum += 1
+                left = SplitDiffCell(lineNumber: leftNum, text: pendingRemoved[i], kind: .removed)
+            } else {
+                left = SplitDiffCell(lineNumber: nil, text: "", kind: .blank)
+            }
+            if i < pendingAdded.count {
+                rightNum += 1
+                right = SplitDiffCell(lineNumber: rightNum, text: pendingAdded[i], kind: .added)
+            } else {
+                right = SplitDiffCell(lineNumber: nil, text: "", kind: .blank)
+            }
+            rows.append(SplitDiffRow(id: rows.count, left: left, right: right))
         }
-        if line.hasPrefix("---") || line.hasPrefix("+++") {
-            return .secondary
-        }
-        if line.hasPrefix("+") { return .green }
-        if line.hasPrefix("-") { return .red }
-        return .primary
+        pendingRemoved.removeAll()
+        pendingAdded.removeAll()
     }
+
+    for line in lines {
+        let s = String(line)
+
+        // Hunk header: extract starting line numbers for each side.
+        if s.hasPrefix("@@") {
+            flushPending()
+            // Parse "@@ -L,N +L,N @@" to reset line counters.
+            let nums = parseHunkHeader(s)
+            leftNum = nums.leftStart - 1
+            rightNum = nums.rightStart - 1
+            let header = SplitDiffCell(lineNumber: nil, text: s, kind: .header)
+            rows.append(SplitDiffRow(id: rows.count, left: header, right: header))
+            continue
+        }
+
+        // File-level headers span both sides.
+        if s.hasPrefix("diff --git") || s.hasPrefix("index ") ||
+           s.hasPrefix("---") || s.hasPrefix("+++") || s.hasPrefix("====") {
+            flushPending()
+            let header = SplitDiffCell(lineNumber: nil, text: s, kind: .header)
+            rows.append(SplitDiffRow(id: rows.count, left: header, right: header))
+            continue
+        }
+
+        if s.hasPrefix("-") {
+            pendingRemoved.append(String(s.dropFirst()))
+            continue
+        }
+        if s.hasPrefix("+") {
+            pendingAdded.append(String(s.dropFirst()))
+            continue
+        }
+
+        // Context line (leading space) or any other line: flush any
+        // pending changes, then emit the context on both sides.
+        flushPending()
+        let content = s.hasPrefix(" ") ? String(s.dropFirst()) : s
+        leftNum += 1
+        rightNum += 1
+        let cell = SplitDiffCell(lineNumber: leftNum, text: content, kind: .context)
+        let cellR = SplitDiffCell(lineNumber: rightNum, text: content, kind: .context)
+        rows.append(SplitDiffRow(id: rows.count, left: cell, right: cellR))
+    }
+    flushPending()
+    return rows
+}
+
+/// Extract left/right starting line numbers from a hunk header.
+/// Input format: "@@ -L,N +L,N @@ optional context"
+/// Falls back to 1 if parsing fails.
+private func parseHunkHeader(_ header: String) -> (leftStart: Int, rightStart: Int) {
+    // Strip the leading "@@ " and trailing " @@..." to isolate "-L,N +L,N".
+    let stripped = header.drop(while: { $0 == "@" || $0 == " " })
+    let parts = stripped.split(separator: " ", maxSplits: 3)
+    var leftStart = 1
+    var rightStart = 1
+    for part in parts {
+        if part.hasPrefix("-") {
+            let nums = part.dropFirst().split(separator: ",")
+            if let n = nums.first { leftStart = Int(n) ?? 1 }
+        } else if part.hasPrefix("+") {
+            let nums = part.dropFirst().split(separator: ",")
+            if let n = nums.first { rightStart = Int(n) ?? 1 }
+        }
+    }
+    return (leftStart, rightStart)
+}
+
+// MARK: - Split diff view
+
+/// Side-by-side diff rendered as two panels in an HStack. Uses a
+/// shared NSScrollView under the hood to get synchronized scrolling
+/// (both panels scroll together). Each panel shows line numbers in
+/// a narrow gutter and the diff content with the conventional
+/// red/green/gray background coloring.
+private struct SplitDiffView: View {
+    let raw: String
+    let untracked: [String]
+
+    var body: some View {
+        let rows = parseSplitDiff(raw)
+        if rows.isEmpty && untracked.isEmpty {
+            VStack(spacing: 6) {
+                Image(systemName: "checkmark.circle")
+                    .font(.title)
+                    .foregroundStyle(.green)
+                Text("Clean")
+                    .font(.headline)
+                Text("No changes vs HEAD in this mode.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 120)
+            .padding()
+        } else {
+            ScrollView([.horizontal, .vertical]) {
+                VStack(alignment: .leading, spacing: 0) {
+                    if !rows.isEmpty {
+                        splitDiffContent(rows: rows)
+                    }
+                    if !untracked.isEmpty {
+                        Divider().padding(.vertical, 6)
+                        UntrackedFilesView(files: untracked)
+                            .padding(.horizontal)
+                            .padding(.bottom, 8)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func splitDiffContent(rows: [SplitDiffRow]) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            // Left panel (old / removed)
+            splitPanel(rows: rows, side: .left)
+
+            Divider()
+
+            // Right panel (new / added)
+            splitPanel(rows: rows, side: .right)
+        }
+    }
+
+    private enum Side { case left, right }
+
+    private func splitPanel(rows: [SplitDiffRow], side: Side) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Column header
+            Text(side == .left ? "Old" : "New")
+                .font(.caption).bold()
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.secondary.opacity(0.08))
+
+            ForEach(rows) { row in
+                let cell = side == .left ? row.left : row.right
+                splitRow(cell: cell, isHeader: cell.kind == .header && row.left.text == row.right.text)
+            }
+        }
+        .frame(minWidth: 300)
+    }
+
+    private func splitRow(cell: SplitDiffCell, isHeader: Bool) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            // Line number gutter
+            if let num = cell.lineNumber {
+                Text("\(num)")
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, alignment: .trailing)
+                    .padding(.trailing, 4)
+            } else {
+                Text(" ")
+                    .font(.system(.caption, design: .monospaced))
+                    .frame(width: 44, alignment: .trailing)
+                    .padding(.trailing, 4)
+            }
+
+            // Content
+            Text(cell.text.isEmpty ? " " : cell.text)
+                .font(.system(.body, design: .monospaced))
+                .foregroundStyle(splitCellForeground(cell.kind))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 0.5)
+        .background(splitCellBackground(cell.kind))
+    }
+
+    private func splitCellBackground(_ kind: SplitDiffCell.Kind) -> Color {
+        switch kind {
+        case .removed: return Color.red.opacity(0.15)
+        case .added:   return Color.green.opacity(0.15)
+        case .header:  return Color.blue.opacity(0.08)
+        case .context:  return .clear
+        case .blank:   return Color.secondary.opacity(0.04)
+        }
+    }
+
+    private func splitCellForeground(_ kind: SplitDiffCell.Kind) -> Color {
+        switch kind {
+        case .removed: return .red
+        case .added:   return .green
+        case .header:  return .blue
+        case .context:  return .primary
+        case .blank:   return .clear
+        }
+    }
+}
+
+// MARK: - Shared coloring
+
+/// Unified diff line coloring, shared between DiffText and any other
+/// consumer that needs the standard +/-/header palette.
+private func diffLineColor(for line: String) -> Color {
+    // Header markers (---, +++, ====, diff --git, @@) read as
+    // structure, not addition/deletion. Match them before the
+    // single-char prefix so they don't get colored green/red.
+    if line.hasPrefix("diff --git") || line.hasPrefix("@@") ||
+       line.hasPrefix("====") || line.hasPrefix("index ") {
+        return .blue
+    }
+    if line.hasPrefix("---") || line.hasPrefix("+++") {
+        return .secondary
+    }
+    if line.hasPrefix("+") { return .green }
+    if line.hasPrefix("-") { return .red }
+    return .primary
 }
