@@ -57,6 +57,7 @@ struct PolarisWindowView: View {
     @State private var showAgents = false
     @State private var showBrief = false
     @State private var showRunner = false
+    @State private var showActivity = false
     @State private var filter: SidebarFilter = .all
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
     @AppStorage("polaris.lastProject") private var lastProject = ""
@@ -233,6 +234,12 @@ struct PolarisWindowView: View {
                         Label("Runner", systemImage: "play.circle")
                     }
                     .help("Runner daemon control (polaris runner)")
+                    Button {
+                        showActivity = true
+                    } label: {
+                        Label("Activity", systemImage: "clock.arrow.circlepath")
+                    }
+                    .help("Cross-project activity timeline")
                     if !hidden.isEmpty {
                         Toggle(isOn: $showHidden) {
                             Label("Show hidden (\(hidden.count))",
@@ -258,6 +265,9 @@ struct PolarisWindowView: View {
             }
             .sheet(isPresented: $showRunner) {
                 RunnerPanelView(model: model)
+            }
+            .sheet(isPresented: $showActivity) {
+                GlobalActivityView(model: model)
             }
             .alert("Remove \(removeTarget ?? "") from polaris?",
                    isPresented: Binding(get: { removeTarget != nil },
@@ -618,7 +628,8 @@ struct ProjectDetailView: View {
                               workingDir: project.workingDir, model: model)
                     .id(project.name)
             case .search:
-                SearchPaneView(project: project.name, model: model)
+                SearchPaneView(project: project.name,
+                              workingDir: project.workingDir, model: model)
                     .id(project.name)
             case .log:
                 LogPaneView(project: project.name, model: model)
@@ -2226,6 +2237,33 @@ struct HistoryPaneView: View {
                         .font(.caption).foregroundStyle(.secondary)
                     }
                     .tag(s)
+                    .contextMenu {
+                        Button("Resume in Chat") { onResume(s.id) }
+                        Divider()
+                        Button("Copy Session ID") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(s.id, forType: .string)
+                        }
+                        Button("Copy as JSON") {
+                            let json = "{\"id\":\"\(s.id)\",\"title\":\"\(s.displayTitle)\",\"messages\":\(s.messages)}"
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(json, forType: .string)
+                        }
+                    }
+                }
+                if !sessions.isEmpty {
+                    HStack {
+                        Text("\(sessions.count) session\(sessions.count == 1 ? "" : "s")")
+                            .font(.caption2).foregroundStyle(.tertiary)
+                        Spacer()
+                        Button("Export IDs") {
+                            let ids = sessions.map(\.id).joined(separator: "\n")
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(ids, forType: .string)
+                        }
+                        .font(.caption2)
+                    }
+                    .padding(.horizontal, 6).padding(.bottom, 4)
                 }
             }
             .frame(minWidth: 240)
@@ -2332,6 +2370,9 @@ struct ActionsPaneView: View {
     @State private var agentBusy = false
     @State private var agentOutput = ""
     @State private var canApproveInline = false
+    @State private var editingToml = false
+    @State private var tomlContent = ""
+    @State private var tomlSaveError = ""
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
     @AppStorage("polaris.pinnedProjects") private var pinnedRaw = ""
 
@@ -2487,11 +2528,62 @@ struct ActionsPaneView: View {
                     .foregroundStyle(.green)
                 Text("This project carries its own polaris.toml - polaris can run its checks / longruns / agents, and the manifest travels with the code.")
                     .font(.caption).foregroundStyle(.secondary)
-                Button("Re-register (polaris add)") {
-                    model.runCaptured(["add", workingDir], path: model.polarisPath,
-                                      success: "Re-registered \(project)",
-                                      failure: "Register failed")
-                    refresh += 1
+                HStack {
+                    Button("Re-register (polaris add)") {
+                        model.runCaptured(["add", workingDir], path: model.polarisPath,
+                                          success: "Re-registered \(project)",
+                                          failure: "Register failed")
+                        refresh += 1
+                    }
+                    Button(editingToml ? "Cancel edit" : "Edit manifest") {
+                        if editingToml {
+                            editingToml = false
+                        } else {
+                            let path = "\(workingDir)/polaris.toml"
+                            tomlContent = (try? String(contentsOfFile: path,
+                                                       encoding: .utf8)) ?? ""
+                            tomlSaveError = ""
+                            editingToml = true
+                        }
+                    }
+                }
+                if editingToml {
+                    CodeEditor(text: $tomlContent)
+                        .frame(height: 200)
+                        .overlay(RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color.secondary.opacity(0.3)))
+                    if !tomlSaveError.isEmpty {
+                        Text(tomlSaveError).font(.caption).foregroundStyle(.red)
+                    }
+                    HStack {
+                        Button("Save & re-register") {
+                            let path = "\(workingDir)/polaris.toml"
+                            do {
+                                try tomlContent.write(toFile: path, atomically: true,
+                                                      encoding: .utf8)
+                                model.runCaptured(["add", workingDir],
+                                                  path: model.polarisPath,
+                                                  success: "Saved & re-registered \(project)",
+                                                  failure: "Register failed after save")
+                                editingToml = false
+                                refresh += 1
+                            } catch {
+                                tomlSaveError = "write failed: \(error.localizedDescription)"
+                            }
+                        }
+                        Button("Save only") {
+                            let path = "\(workingDir)/polaris.toml"
+                            do {
+                                try tomlContent.write(toFile: path, atomically: true,
+                                                      encoding: .utf8)
+                                tomlSaveError = ""
+                                model.flash("Saved polaris.toml")
+                                editingToml = false
+                            } catch {
+                                tomlSaveError = "write failed: \(error.localizedDescription)"
+                            }
+                        }
+                    }
                 }
             } else {
                 Text("No in-repo polaris.toml - polaris can watch this project (git/gh status) but can't run checks, longruns, or agents on it until it declares itself.")
@@ -2950,6 +3042,9 @@ struct AgentsView: View {
             }
             .font(.caption)
 
+            // Pipeline visualization: at-a-glance flow from queued to done.
+            pipelineView
+
             // Bulk action bar.
             HStack {
                 Button {
@@ -3102,6 +3197,56 @@ struct AgentsView: View {
         case "failed", "killed": return .red
         default: return .secondary
         }
+    }
+
+    // Pipeline stages for the flow visualization.
+    private var pipelineStages: [(label: String, count: Int, color: Color)] {
+        let planning = runs.filter { $0.phase == "planning" }
+        let awaitingApproval = runs.filter {
+            $0.phase == "awaiting-approval" || $0.phase == "planned"
+        }
+        let executing = runs.filter {
+            $0.phase == "executing" || $0.phase == "running"
+        }
+        let done = runs.filter {
+            $0.phase == "done" || $0.phase == "failed" || $0.phase == "killed"
+        }
+        return [
+            ("Queued", queued.count, phaseColor("queued")),
+            ("Planning", planning.count, phaseColor("planning")),
+            ("Awaiting", awaitingApproval.count, phaseColor("awaiting-approval")),
+            ("Executing", executing.count, phaseColor("executing")),
+            ("Done", done.count, phaseColor("done")),
+        ]
+    }
+
+    @ViewBuilder
+    private var pipelineView: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(pipelineStages.enumerated()), id: \.offset) { idx, stage in
+                if idx > 0 {
+                    Image(systemName: "arrow.right")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 4)
+                }
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(stage.color)
+                        .frame(width: 7, height: 7)
+                    Text(stage.label)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Text("(\(stage.count))")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(stage.count > 0 ? stage.color : .secondary)
+                }
+                .padding(.horizontal, 6).padding(.vertical, 4)
+                .background(stage.count > 0 ? stage.color.opacity(0.08) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 4))
+            }
+        }
+        .padding(.vertical, 2)
     }
 
     private func refresh() async {
@@ -3920,6 +4065,171 @@ struct RunnerPanelView: View {
             polarisPath: model.polarisPath, args)
         lastOutput = r.output
         if r.ok { model.flash("Runner launchd agent installed") }
+        loading = false
+    }
+}
+
+// GlobalActivityView shows `polaris history --json --n 100` across all
+// projects, grouped by day. Reached from the toolbar clock icon; the
+// cross-project activity timeline that ActivityPaneView (per-project)
+// doesn't cover.
+struct GlobalActivityView: View {
+    @ObservedObject var model: PolarisModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var entries: [PolarisHistory.Entry] = []
+    @State private var loading = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Image(systemName: "clock.arrow.circlepath").font(.title2)
+                Text("Activity timeline").font(.title2).bold()
+                Spacer()
+                if loading {
+                    ProgressView().controlSize(.small)
+                }
+                Button {
+                    Task { await load() }
+                } label: { Image(systemName: "arrow.clockwise") }
+                .buttonStyle(.borderless).help("Refresh")
+                .keyboardShortcut("r", modifiers: .command)
+                Button("Close") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding()
+
+            Divider()
+
+            if !loading && entries.isEmpty {
+                ContentUnavailableCompat(
+                    title: "No activity",
+                    systemImage: "clock.arrow.circlepath",
+                    description: "No recorded state transitions across any project yet.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(groupedEntries, id: \.label) { group in
+                            Text(group.label)
+                                .font(.caption).bold()
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 12)
+                                .padding(.top, 10).padding(.bottom, 4)
+                            ForEach(group.entries) { e in
+                                let (col, icon) = eventTone(e)
+                                HStack(spacing: 10) {
+                                    Image(systemName: icon)
+                                        .foregroundStyle(col).font(.caption)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        HStack(spacing: 6) {
+                                            Text(e.project).font(.callout).bold()
+                                            Text(e.event.replacingOccurrences(
+                                                of: "_", with: " "))
+                                                .font(.callout)
+                                        }
+                                        Text(shortTime(e.ts)).font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                Divider()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .frame(width: 680, height: 520)
+        .task { await load() }
+    }
+
+    // Event color-coding: check_failed=red, recovered/finished=green/orange,
+    // agent phases=blue, fallback=secondary.
+    private func eventTone(_ e: PolarisHistory.Entry) -> (Color, String) {
+        if let ok = e.detail?.ok {
+            return ok ? (.green, "checkmark.circle.fill")
+                      : (.red, "xmark.octagon.fill")
+        }
+        let ev = e.event.lowercased()
+        if ev.contains("check_failed") || ev.contains("fail") || ev.contains("error") {
+            return (.red, "xmark.octagon.fill")
+        }
+        if ev.contains("recover") {
+            return (.green, "checkmark.circle.fill")
+        }
+        if ev.contains("finish") || ev.contains("complete") {
+            return (.orange, "flag.fill")
+        }
+        if ev.contains("planning") || ev.contains("executing")
+            || ev.contains("agent") || ev.contains("enqueue") {
+            return (.blue, "brain")
+        }
+        return (.secondary, "circle.fill")
+    }
+
+    private struct DayGroup {
+        let label: String
+        let entries: [PolarisHistory.Entry]
+    }
+
+    private var groupedEntries: [DayGroup] {
+        let cal = Calendar.current
+        let fmt = ISO8601DateFormatter()
+        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let fallback = ISO8601DateFormatter()
+        var groups: [(String, [PolarisHistory.Entry])] = []
+        var currentLabel = ""
+        var currentBatch: [PolarisHistory.Entry] = []
+        for e in entries {
+            let date = fmt.date(from: e.ts) ?? fallback.date(from: e.ts)
+            let label: String
+            if let d = date {
+                if cal.isDateInToday(d) { label = "Today" }
+                else if cal.isDateInYesterday(d) { label = "Yesterday" }
+                else {
+                    let df = DateFormatter()
+                    df.dateStyle = .medium; df.timeStyle = .none
+                    label = df.string(from: d)
+                }
+            } else {
+                label = String(e.ts.prefix(10))
+            }
+            if label != currentLabel {
+                if !currentBatch.isEmpty {
+                    groups.append((currentLabel, currentBatch))
+                }
+                currentLabel = label
+                currentBatch = [e]
+            } else {
+                currentBatch.append(e)
+            }
+        }
+        if !currentBatch.isEmpty {
+            groups.append((currentLabel, currentBatch))
+        }
+        return groups.map { DayGroup(label: $0.0, entries: $0.1) }
+    }
+
+    private func shortTime(_ ts: String) -> String {
+        let fmt = ISO8601DateFormatter()
+        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let fallback = ISO8601DateFormatter()
+        guard let d = fmt.date(from: ts) ?? fallback.date(from: ts) else {
+            return String(ts.prefix(16))
+        }
+        let df = DateFormatter()
+        df.timeStyle = .short; df.dateStyle = .none
+        return df.string(from: d)
+    }
+
+    private func load() async {
+        loading = true
+        entries = await PolarisHistory.recent(
+            polarisPath: model.polarisPath,
+            project: nil,
+            limit: 100)
         loading = false
     }
 }

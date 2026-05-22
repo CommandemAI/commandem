@@ -73,22 +73,28 @@ final class PolarisStream {
         rearmTasks.removeAll()
     }
 
+    private var reconnectDelay: UInt64 = 2_000_000_000  // start at 2s
+
     private func runLoop() async {
         while !Task.isCancelled {
-            await runOnce()
-            // Backoff before respawn so a misconfigured polaris doesn't
-            // spin a tight crash loop.
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            let connected = await runOnce()
+            if connected {
+                reconnectDelay = 2_000_000_000
+            } else {
+                reconnectDelay = min(reconnectDelay * 2, 30_000_000_000)
+            }
+            try? await Task.sleep(nanoseconds: reconnectDelay)
         }
     }
 
-    private func runOnce() async {
+    @discardableResult
+    private func runOnce() async -> Bool {
         guard let polaris = findPolaris() else {
             model.lastError =
                 "polaris binary not found in ~/go/bin, /usr/local/bin, or /opt/homebrew/bin."
             model.streamConnected = false
             try? await Task.sleep(nanoseconds: 5_000_000_000)
-            return
+            return false
         }
         model.polarisPath = polaris.path
 
@@ -105,7 +111,7 @@ final class PolarisStream {
         } catch {
             model.lastError = "spawn failed: \(error.localizedDescription)"
             model.streamConnected = false
-            return
+            return false
         }
         model.streamConnected = true
         model.lastError = nil
@@ -168,6 +174,7 @@ final class PolarisStream {
         process.terminate()
         process.waitUntilExit()
         model.streamConnected = false
+        return true
     }
 
     private func handle(line data: Data) {

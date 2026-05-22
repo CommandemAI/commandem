@@ -11,7 +11,9 @@ enum SyntaxHighlight {
     // MARK: - Public API
 
     static func highlight(code: String, language: String?) -> AttributedString {
-        let key = CacheKey(code: code, lang: language ?? "")
+        let isDark = NSApp.effectiveAppearance.bestMatch(
+            from: [.darkAqua, .aqua]) == .darkAqua
+        let key = CacheKey(code: code, lang: language ?? "", dark: isDark)
         cacheLock.lock()
         if let hit = cache[key] { cacheLock.unlock(); return hit }
         cacheLock.unlock()
@@ -35,13 +37,27 @@ enum SyntaxHighlight {
         case keyword, string, comment, number, type
     }
 
-    private static let colors: [Token: Color] = [
+    private static let darkColors: [Token: Color] = [
         .keyword: Color(red: 0.78, green: 0.56, blue: 0.93),  // purple
         .string:  Color(red: 0.56, green: 0.83, blue: 0.49),   // green
         .comment: Color.secondary,
         .number:  Color(red: 0.85, green: 0.65, blue: 0.33),   // orange
         .type:    Color(red: 0.40, green: 0.78, blue: 0.78),    // teal
     ]
+
+    private static let lightColors: [Token: Color] = [
+        .keyword: Color(red: 0.55, green: 0.20, blue: 0.75),  // deep purple
+        .string:  Color(red: 0.15, green: 0.55, blue: 0.15),   // forest green
+        .comment: Color.secondary,
+        .number:  Color(red: 0.70, green: 0.40, blue: 0.10),   // brown-orange
+        .type:    Color(red: 0.10, green: 0.52, blue: 0.52),    // dark teal
+    ]
+
+    private static var colors: [Token: Color] {
+        let isDark = NSApp.effectiveAppearance.bestMatch(
+            from: [.darkAqua, .aqua]) == .darkAqua
+        return isDark ? darkColors : lightColors
+    }
 
     // MARK: - Language patterns
 
@@ -193,6 +209,7 @@ enum SyntaxHighlight {
     private struct CacheKey: Hashable {
         let code: String
         let lang: String
+        let dark: Bool
     }
 
     private static var cache = [CacheKey: AttributedString]()

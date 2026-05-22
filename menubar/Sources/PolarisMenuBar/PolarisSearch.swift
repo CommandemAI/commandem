@@ -116,6 +116,77 @@ final class PolarisSearch: ObservableObject {
         }
     }
 
+    func searchLocal(project: String, workingDir: String, query: String,
+                     ext: String, caseInsensitive: Bool) async {
+        let trimmed = query.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+
+        loading = true
+        lastError = nil
+        defer { loading = false }
+
+        var args = ["grep", "-n", "--no-color"]
+        if caseInsensitive { args.append("-i") }
+        if !ext.isEmpty {
+            args += ["--", trimmed, "--", "*\(ext)"]
+        } else {
+            args.append(trimmed)
+        }
+
+        let output = await runGitGrep(args: args, in: workingDir)
+        guard let output else {
+            results = []
+            totalMatches = 0
+            return
+        }
+
+        var matches: [SearchResult] = []
+        for line in output.split(separator: "\n") {
+            let s = String(line)
+            guard let colonIdx = s.firstIndex(of: ":"),
+                  let lineEnd = s[s.index(after: colonIdx)...].firstIndex(of: ":") else {
+                continue
+            }
+            let file = String(s[s.startIndex..<colonIdx])
+            let lineNum = Int(s[s.index(after: colonIdx)..<lineEnd]) ?? 0
+            let text = String(s[s.index(after: lineEnd)...])
+            matches.append(SearchResult(
+                project: project, workingDir: workingDir,
+                file: file, line: lineNum, text: text))
+        }
+
+        if matches.isEmpty {
+            results = []
+            totalMatches = 0
+        } else {
+            results = [ProjectGroup(project: project, workingDir: workingDir,
+                                    matches: matches, truncated: false)]
+            totalMatches = matches.count
+        }
+    }
+
+    private func runGitGrep(args: [String], in wd: String) async -> String? {
+        await withCheckedContinuation { cont in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+                p.arguments = ["git"] + args
+                p.currentDirectoryURL = URL(fileURLWithPath: wd)
+                let pipe = Pipe()
+                p.standardOutput = pipe
+                p.standardError = Pipe()
+                do {
+                    try p.run()
+                    p.waitUntilExit()
+                    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                    cont.resume(returning: String(data: data, encoding: .utf8))
+                } catch {
+                    cont.resume(returning: nil)
+                }
+            }
+        }
+    }
+
     func clear() {
         results = []
         totalMatches = 0
@@ -128,12 +199,14 @@ final class PolarisSearch: ObservableObject {
 // search still works - it just returns results from all registered
 // projects; the view groups by project so single-project use is clear).
 struct SearchPaneView: View {
-    let project: String   // empty = cross-project, non-empty = single project context
+    let project: String
+    let workingDir: String
     @ObservedObject var model: PolarisModel
     @StateObject private var searcher = PolarisSearch()
     @State private var query = ""
     @State private var ext = ""
     @State private var caseInsensitive = false
+    @State private var projectOnly = true
 
     private let extOptions = [
         "", ".swift", ".go", ".py", ".js", ".ts", ".json", ".toml", ".md",
@@ -146,7 +219,8 @@ struct SearchPaneView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
-                    TextField("Search across projects…", text: $query)
+                    TextField(projectOnly ? "Search in \(project)…" : "Search across projects…",
+                              text: $query)
                         .textFieldStyle(.plain)
                         .onSubmit { runSearch() }
                     if !query.isEmpty {
@@ -172,6 +246,11 @@ struct SearchPaneView: View {
 
                     Toggle("Case insensitive", isOn: $caseInsensitive)
                         .toggleStyle(.checkbox)
+
+                    if !project.isEmpty {
+                        Toggle("This project only", isOn: $projectOnly)
+                            .toggleStyle(.checkbox)
+                    }
 
                     Spacer()
 
@@ -365,9 +444,16 @@ struct SearchPaneView: View {
 
     private func runSearch() {
         Task {
-            await searcher.search(polarisPath: model.polarisPath,
-                                  query: query, ext: ext,
-                                  caseInsensitive: caseInsensitive)
+            if projectOnly && !project.isEmpty {
+                await searcher.searchLocal(
+                    project: project, workingDir: workingDir,
+                    query: query, ext: ext,
+                    caseInsensitive: caseInsensitive)
+            } else {
+                await searcher.search(polarisPath: model.polarisPath,
+                                      query: query, ext: ext,
+                                      caseInsensitive: caseInsensitive)
+            }
         }
     }
 
