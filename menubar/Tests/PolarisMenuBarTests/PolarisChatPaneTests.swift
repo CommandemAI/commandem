@@ -1,0 +1,240 @@
+import XCTest
+@testable import PolarisMenuBar
+
+// Tests for the data/state/prefs logic that lives alongside ChatPaneView
+// in PolarisChatPane.swift: ChatDraftPrefs, ChatModePrefs, ChatModelPrefs,
+// ChatEffortPrefs, ChatPickPrefs serialization, and SessionPick equality.
+//
+// WindowPrefsTests already covers some of these; this file fills the gaps
+// (ChatModelPrefs, ChatEffortPrefs defaults + invalid, SessionPick
+// equality semantics) and adds parseEventTS coverage (the timestamp
+// parser shared between PolarisChat and the bubble renderer).
+final class PolarisChatPaneTests: XCTestCase {
+
+    // MARK: - ChatDraftPrefs round-trip
+
+    func testChatDraftPrefsSetGetClear() {
+        let p = projName()
+        defer { ChatDraftPrefs.setDraft("", for: p) }
+
+        // Initially empty.
+        XCTAssertEqual(ChatDraftPrefs.draft(for: p), "")
+
+        // Set and read back.
+        ChatDraftPrefs.setDraft("unsent message", for: p)
+        XCTAssertEqual(ChatDraftPrefs.draft(for: p), "unsent message")
+
+        // Clear (set empty) and confirm.
+        ChatDraftPrefs.setDraft("", for: p)
+        XCTAssertEqual(ChatDraftPrefs.draft(for: p), "")
+    }
+
+    func testChatDraftPrefsPerProjectIsolation() {
+        let a = projName()
+        let b = projName()
+        defer {
+            ChatDraftPrefs.setDraft("", for: a)
+            ChatDraftPrefs.setDraft("", for: b)
+        }
+        ChatDraftPrefs.setDraft("alpha", for: a)
+        ChatDraftPrefs.setDraft("beta", for: b)
+        XCTAssertEqual(ChatDraftPrefs.draft(for: a), "alpha")
+        XCTAssertEqual(ChatDraftPrefs.draft(for: b), "beta")
+    }
+
+    // MARK: - ChatModePrefs
+
+    func testChatModePrefsRejectsInvalidStoredValue() {
+        let p = projName()
+        defer { UserDefaults.standard.removeObject(forKey: "polaris.chatMode.\(p)") }
+        UserDefaults.standard.set("nonexistent_mode", forKey: "polaris.chatMode.\(p)")
+        XCTAssertEqual(ChatModePrefs.mode(for: p), "default",
+                       "invalid stored mode must fall back to default")
+    }
+
+    func testChatModePrefsAllModesRoundTrip() {
+        let p = projName()
+        defer { UserDefaults.standard.removeObject(forKey: "polaris.chatMode.\(p)") }
+        for m in ChatModePrefs.all {
+            ChatModePrefs.setMode(m, for: p)
+            XCTAssertEqual(ChatModePrefs.mode(for: p), m,
+                           "mode \(m) must survive a round-trip")
+        }
+    }
+
+    // MARK: - ChatModelPrefs
+
+    func testChatModelPrefsDefaultsToDefault() {
+        let p = projName()
+        XCTAssertEqual(ChatModelPrefs.model(for: p), "default",
+                       "unset project must resolve to the global default")
+    }
+
+    func testChatModelPrefsRoundTripsValidModel() {
+        let p = projName()
+        defer { UserDefaults.standard.removeObject(forKey: "polaris.chatModel.\(p)") }
+        ChatModelPrefs.setModel("opus", for: p)
+        XCTAssertEqual(ChatModelPrefs.model(for: p), "opus")
+    }
+
+    func testChatModelPrefsRejectsInvalidStoredValue() {
+        let p = projName()
+        defer { UserDefaults.standard.removeObject(forKey: "polaris.chatModel.\(p)") }
+        UserDefaults.standard.set("gpt-99", forKey: "polaris.chatModel.\(p)")
+        XCTAssertEqual(ChatModelPrefs.model(for: p), "default",
+                       "invalid stored model must fall back to default")
+    }
+
+    func testChatModelPrefsAllModelsRoundTrip() {
+        let p = projName()
+        defer { UserDefaults.standard.removeObject(forKey: "polaris.chatModel.\(p)") }
+        for m in ChatModelPrefs.all {
+            ChatModelPrefs.setModel(m, for: p)
+            XCTAssertEqual(ChatModelPrefs.model(for: p), m)
+        }
+    }
+
+    // MARK: - ChatEffortPrefs
+
+    func testChatEffortPrefsDefaultsToDefault() {
+        let p = projName()
+        XCTAssertEqual(ChatEffortPrefs.effort(for: p), "default",
+                       "unset project must resolve to the global default")
+    }
+
+    func testChatEffortPrefsRoundTripsValidEffort() {
+        let p = projName()
+        defer { UserDefaults.standard.removeObject(forKey: "polaris.chatEffort.\(p)") }
+        ChatEffortPrefs.setEffort("high", for: p)
+        XCTAssertEqual(ChatEffortPrefs.effort(for: p), "high")
+    }
+
+    func testChatEffortPrefsRejectsInvalidStoredValue() {
+        let p = projName()
+        defer { UserDefaults.standard.removeObject(forKey: "polaris.chatEffort.\(p)") }
+        UserDefaults.standard.set("turbo", forKey: "polaris.chatEffort.\(p)")
+        XCTAssertEqual(ChatEffortPrefs.effort(for: p), "default",
+                       "invalid stored effort must fall back to default")
+    }
+
+    func testChatEffortPrefsAllEffortsRoundTrip() {
+        let p = projName()
+        defer { UserDefaults.standard.removeObject(forKey: "polaris.chatEffort.\(p)") }
+        for e in ChatEffortPrefs.all {
+            ChatEffortPrefs.setEffort(e, for: p)
+            XCTAssertEqual(ChatEffortPrefs.effort(for: p), e)
+        }
+    }
+
+    // MARK: - SessionPick equality
+
+    func testSessionPickAutoEquality() {
+        XCTAssertEqual(SessionPick.auto, SessionPick.auto)
+    }
+
+    func testSessionPickFreshEquality() {
+        XCTAssertEqual(SessionPick.fresh, SessionPick.fresh)
+    }
+
+    func testSessionPickResumeEquality() {
+        let id = "984e7201-0cdc-4b87-abec-51366108a006"
+        XCTAssertEqual(SessionPick.resume(id), SessionPick.resume(id))
+    }
+
+    func testSessionPickResumeDifferentIDsNotEqual() {
+        XCTAssertNotEqual(SessionPick.resume("aaa"), SessionPick.resume("bbb"))
+    }
+
+    func testSessionPickDifferentCasesNotEqual() {
+        XCTAssertNotEqual(SessionPick.auto, SessionPick.fresh)
+    }
+
+    // MARK: - ChatPickPrefs serialization round-trip
+
+    func testChatPickPrefsAutoSerializesAsAbsent() {
+        let p = projName()
+        defer { UserDefaults.standard.removeObject(forKey: "polaris.chatPick.\(p)") }
+        ChatPickPrefs.setPick(.auto, for: p)
+        XCTAssertNil(UserDefaults.standard.string(forKey: "polaris.chatPick.\(p)"),
+                     ".auto must remove the key (so global-default changes pick up)")
+        XCTAssertEqual(ChatPickPrefs.pick(for: p), .auto)
+    }
+
+    func testChatPickPrefsFreshSerializesAsFresh() {
+        let p = projName()
+        defer { UserDefaults.standard.removeObject(forKey: "polaris.chatPick.\(p)") }
+        ChatPickPrefs.setPick(.fresh, for: p)
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "polaris.chatPick.\(p)"), "fresh")
+        XCTAssertEqual(ChatPickPrefs.pick(for: p), .fresh)
+    }
+
+    func testChatPickPrefsResumeSerializesWithPrefix() {
+        let p = projName()
+        let sid = "abc-123"
+        defer { UserDefaults.standard.removeObject(forKey: "polaris.chatPick.\(p)") }
+        ChatPickPrefs.setPick(.resume(sid), for: p)
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "polaris.chatPick.\(p)"),
+                       "resume:abc-123")
+        XCTAssertEqual(ChatPickPrefs.pick(for: p), .resume(sid))
+    }
+
+    func testChatPickPrefsGarbageDecodesAsAuto() {
+        let p = projName()
+        defer { UserDefaults.standard.removeObject(forKey: "polaris.chatPick.\(p)") }
+        UserDefaults.standard.set("unknown_value", forKey: "polaris.chatPick.\(p)")
+        XCTAssertEqual(ChatPickPrefs.pick(for: p), .auto,
+                       "unrecognized serialized value must fall back to .auto")
+    }
+
+    // MARK: - parseEventTS (shared timestamp parser)
+
+    func testParseEventTSValidRFC3339() {
+        let d = parseEventTS("2026-05-21T12:00:00Z")
+        let cal = Calendar(identifier: .gregorian)
+        let comps = cal.dateComponents(in: TimeZone(identifier: "UTC")!, from: d)
+        XCTAssertEqual(comps.year, 2026)
+        XCTAssertEqual(comps.month, 5)
+        XCTAssertEqual(comps.day, 21)
+        XCTAssertEqual(comps.hour, 12)
+    }
+
+    func testParseEventTSStripsFractionalSeconds() {
+        // Claude transcripts emit 9-digit nanos; ISO8601DateFormatter
+        // chokes on them. parseEventTS strips the fractional part.
+        let d = parseEventTS("2026-05-21T12:34:56.123456789Z")
+        let cal = Calendar(identifier: .gregorian)
+        let comps = cal.dateComponents(in: TimeZone(identifier: "UTC")!, from: d)
+        XCTAssertEqual(comps.minute, 34)
+        XCTAssertEqual(comps.second, 56)
+    }
+
+    func testParseEventTSNilReturnsCurrent() {
+        let before = Date()
+        let d = parseEventTS(nil)
+        let after = Date()
+        XCTAssertTrue(d >= before && d <= after,
+                      "nil ts must fall back to approximately now")
+    }
+
+    func testParseEventTSEmptyReturnsCurrent() {
+        let before = Date()
+        let d = parseEventTS("")
+        let after = Date()
+        XCTAssertTrue(d >= before && d <= after,
+                      "empty ts must fall back to approximately now")
+    }
+
+    func testParseEventTSWithNumericOffset() {
+        // Some timestamps use +00:00 instead of Z.
+        let d = parseEventTS("2026-05-21T12:00:00+00:00")
+        let cal = Calendar(identifier: .gregorian)
+        let comps = cal.dateComponents(in: TimeZone(identifier: "UTC")!, from: d)
+        XCTAssertEqual(comps.hour, 12)
+    }
+
+    // MARK: - helper
+
+    private func projName() -> String {
+        "CTPTest-\(UUID().uuidString.prefix(8))"
+    }
+}

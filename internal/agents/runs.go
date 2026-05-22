@@ -72,7 +72,7 @@ type AgentRun struct {
 // 6 random bytes. Stdlib only; no uuid dependency.
 func NewRunID() string {
 	var b [6]byte
-	_, _ = rand.Read(b[:])
+	_, _ = rand.Read(b[:]) // crypto/rand.Read never errors on supported platforms
 	return fmt.Sprintf("%d-%s", time.Now().Unix(), hex.EncodeToString(b[:]))
 }
 

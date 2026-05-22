@@ -162,7 +162,7 @@ func saveQuotaSamples(m map[string]quotaSample) {
 		buf = append(buf, line...)
 		buf = append(buf, '\n')
 	}
-	_ = store.WriteAtomic(quotaSamplesPath(), buf, 0o644)
+	_ = store.WriteAtomic(quotaSamplesPath(), buf, 0o644) // best-effort prune; stale samples are harmless
 }
 
 func splitJSONL(b []byte) [][]byte {

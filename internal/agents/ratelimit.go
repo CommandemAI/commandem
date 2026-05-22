@@ -59,7 +59,7 @@ func recordRateLimit(path, project, session string, ev ChatEvent) {
 	if err != nil {
 		return
 	}
-	_ = store.AppendLine(path, line, 0o644)
+	_ = store.AppendLine(path, line, 0o644) // best-effort telemetry; don't fail the session on log I/O
 }
 
 // recordRateLimitEvent persists a `ratelimit` ChatEvent to the

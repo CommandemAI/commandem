@@ -174,7 +174,7 @@ func atomicWrite(path string, data []byte) error {
 		return err
 	}
 	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
+		_ = os.Remove(tmp) // cleanup; rename failed so tmp is orphaned
 		return err
 	}
 	return nil

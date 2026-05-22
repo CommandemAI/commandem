@@ -110,7 +110,7 @@ func writeCache(c ghCache) {
 	if err != nil {
 		return
 	}
-	_ = store.WriteAtomic(cachePath(), b, 0o644)
+	_ = store.WriteAtomic(cachePath(), b, 0o644) // best-effort cache; stale data just means a slower next fetch
 }
 
 // Fetch inspects each working_dir; for those that are GitHub-hosted

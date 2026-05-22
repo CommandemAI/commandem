@@ -113,7 +113,7 @@ func cmdSearch(args []string) int {
 			return nil
 		})
 	}
-	_ = g.Wait()
+	_ = g.Wait() // individual goroutines never return non-nil
 
 	sort.Slice(results, func(i, j int) bool { return results[i].Project < results[j].Project })
 	sort.Strings(skipped)
@@ -199,7 +199,7 @@ func gitGrep(ctx context.Context, workingDir, query, ext string,
 			continue
 		}
 		var lineNo int
-		_, _ = fmt.Sscanf(parts[1], "%d", &lineNo)
+		_, _ = fmt.Sscanf(parts[1], "%d", &lineNo) // lineNo stays 0 on parse failure
 		matches = append(matches, searchMatch{
 			File: parts[0], Line: lineNo, Text: parts[2],
 		})

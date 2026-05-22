@@ -210,7 +210,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 		run.Phase = agents.Failed
 		run.Err = "project no longer in registry"
 		run.EndedAt = time.Now().UTC()
-		_ = store.PutRun(run)
+		_ = store.PutRun(run) // best-effort; already returning failure
 		logf("run %s: project %q gone - marked failed", run.RunID, run.Project)
 		return false
 	}
@@ -231,7 +231,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 	if perr != nil {
 		run.Phase = agents.Failed
 		run.Err = perr.Error()
-		_ = store.PutRun(run)
+		_ = store.PutRun(run) // best-effort; plan error already logged below
 		logf("run %s: plan failed: %v", run.RunID, perr)
 		return false
 	}
@@ -265,13 +265,13 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 	if xerr != nil {
 		run.Phase = agents.Failed
 		run.Err = xerr.Error()
-		_ = store.PutRun(run)
+		_ = store.PutRun(run) // best-effort; execute error already logged below
 		logf("run %s: execute failed: %v", run.RunID, xerr)
 		return runnerAccount(logf, done, budget)
 	}
 	run.Phase = agents.Done
 	run.Plan = out + "\n\n--- executed ---\n" + xout
-	_ = store.PutRun(run)
+	_ = store.PutRun(run) // best-effort; run completed successfully either way
 	logf("run %s: auto-executed -> done (review the diff; push is yours)", run.RunID)
 	return runnerAccount(logf, done, budget)
 }

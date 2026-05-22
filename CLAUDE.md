@@ -4,7 +4,7 @@ Personal command center for coordinating coding work across multiple projects. R
 
 Scope evolution (recorded honestly, not implicit): polaris no longer only *observes + dispatches* — `polaris brief` *writes* a delimited polaris-managed block (polaris-awareness + standing directives) into each registered project's `CLAUDE.md`. Deliberate, in-scope extension of the committed per-project contract model (`polaris.toml`/SPEC): idempotent, dry-run-first, user-invoked, your prose preserved byte-for-byte, refused on ambiguous markers. Not PM/non-coding creep — polaris owning more of the *coding* contract it already coordinates.
 
-Sibling project: [beacon](../beacon/) (menubar app + alert system for long-running jobs). Beacon emits status; polaris ingests it.
+Sibling project: [beacon](../beacon/) (menubar app + alert system for long-running jobs). Beacon stays a sensor; polaris ingests its history (not its status stream, which was retired 2026-05).
 
 ## Install
 
@@ -134,13 +134,18 @@ summarizes, it does not enumerate.
 ```
 polaris/
 ├── go.mod                            - deps: x/sync, BurntSushi/toml,
-│                                       charmbracelet/bubbletea+lipgloss
-├── cmd/polaris/                      - verb dispatch (run() switch) +
-│   ├── main.go                         status/open/ack/snooze/log/...
-│   ├── chat.go chathook.go             chat proxy CLI + the hidden
-│   │                                   __chat-permission-hook
-│   ├── usage.go account.go config.go   stats/usage/account/config
-│   └── version.go stats.go
+│                                       charmbracelet/bubbletea+lipgloss,
+│                                       spf13/cobra
+├── cmd/polaris/                      - verb dispatch via cobra +
+│   ├── main.go                         core (main, execute, state)
+│   ├── status.go                       status pipeline + stream
+│   ├── verbs.go                        dispatch/observation verbs
+│   ├── chat.go chathook.go             chat proxy + permission hook
+│   ├── cobracmd.go                     cobra wiring + leafWithFlags
+│   ├── control.go doctor.go            control surface + registry audit
+│   ├── runner.go agentq.go agents.go   agent runtime verbs
+│   ├── brief.go search.go              brief sync + cross-project search
+│   └── usage.go account.go config.go stats.go version.go
 └── internal/
     ├── project/        - shared merged Project/Git/Claude types
     ├── rules/          - attention policy (Bucket/Focus/Suggest/Hash/Tags)
@@ -148,11 +153,14 @@ polaris/
     ├── agents/         - chat proxy, interactive-approval gate,
     │                     per-project concurrency lock, rate-limit +
     │                     quota model, agent State store
+    ├── brief/          - CLAUDE.md managed-block writer
     ├── checks/ longrun/ launchd/ registry/ tui/ sync/notion/
+    ├── claudebin/      - claude binary location + version detection
+    ├── store/          - WriteAtomic + AppendLine durability primitives
+    ├── stream/         - NDJSON encoder + schema + diff
+    ├── support/        - support-dir path resolution
     └── sources/        - git, gh, claude, polaris, vscode
-                          (each Fetch(ctx) -> per-project state;
-                          vscode = which projects are open in VS Code,
-                          process-gated so a closed editor isn't stale)
+                          (each Fetch(ctx) -> per-project state)
 ```
 
 State + the agent store stay inline (state.json / agents.json /
@@ -242,9 +250,9 @@ menubar/
 ├── Package.swift                               - SwiftPM manifest (macOS 13+)
 ├── build.sh                                     - swift build + .app wrap
 ├── Resources/Info.plist                         - LSUIElement=true (no Dock icon)
-├── Sources/PolarisMenuBar/
+├── Sources/PolarisMenuBar/                      - 29 files, ~10 kLOC
 │   ├── PolarisApp.swift                          - @main App + MenuBarExtra
-│   ├── PolarisWindow.swift                       - main window + sidebar + detail nav
+│   ├── PolarisWindow.swift                       - main window + sidebar + detail nav (695 LOC)
 │   ├── PolarisChatPane.swift                     - chat prefs, session state, ChatPaneView
 │   ├── PolarisPanes.swift                        - Activity/Log/Stats/Config/History/Actions
 │   ├── PolarisDialogs.swift                      - Add/Palette/Agents/Usage/Overview/Brief/Runner
@@ -254,10 +262,15 @@ menubar/
 │   ├── PolarisFiles.swift / PolarisSearch.swift  - file tree + code search
 │   ├── PolarisDiff.swift                         - git diff + staging
 │   ├── PolarisShell.swift / PolarisLog.swift     - shell + log pane models
-│   ├── SyntaxHighlight.swift                     - regex-based syntax coloring
-│   ├── MarkdownText.swift / CodeEditor.swift     - markdown + raw-text views
-│   └── Snapshot.swift                            - UI-audit harness (13 views)
-└── Tests/PolarisMenuBarTests/                   - 106 tests (model + prefs)
+│   ├── PolarisConfig.swift / PolarisHistory.swift - config + history models
+│   ├── PolarisSessions.swift / PolarisStats.swift - session list + stats models
+│   ├── PolarisAgentRuns.swift / PolarisUsage.swift - agent runs + usage models
+│   ├── PolarisExec.swift / PolarisDispatch.swift  - subprocess + fire-and-forget dispatch
+│   ├── SyntaxHighlight.swift / MarkdownText.swift - syntax coloring + markdown rendering
+│   ├── CodeEditor.swift / UsageWebView.swift      - raw-text editor + web view
+│   ├── FSEventsWatcher.swift / LoginItem.swift    - fs watcher + launch-at-login
+│   └── Snapshot.swift                             - UI-audit harness (13 views)
+└── Tests/PolarisMenuBarTests/                    - 112 tests, 18 test files
 ```
 
 Build: `./menubar/build.sh release` → produces `menubar/.build/Polaris.app` (run with `open menubar/.build/Polaris.app`). For daily use, `./menubar/build.sh release install` also copies it to `/Applications/Polaris.app` — the durable location, so the Launch-at-Login registration and Dock icon survive rebuilds (the `.build/` dir is wiped each build). `LoginItem` self-heals: if the bundle moves, it re-points the SMAppService registration on next launch.
