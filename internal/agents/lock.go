@@ -160,7 +160,7 @@ func AcquireAt(path, key, label, task string) (func(), error) {
 			Task: task, StartedAt: time.Now().UTC(),
 			ProcStarted: procLstart(os.Getpid()),
 		}
-		_ = writeHolders(path, append(live, me))
+		_ = writeHolders(path, append(live, me)) // best-effort; flock held so partial write won't corrupt
 	})
 	if lerr != nil {
 		return nil, lerr
@@ -177,7 +177,7 @@ func AcquireAt(path, key, label, task string) (func(), error) {
 		released = true
 		// Atomic under the same cross-process lock: re-read, drop only
 		// our own entry, write back.
-		_ = withFileLock(path, func() {
+		_ = withFileLock(path, func() { // best-effort release; process exiting cleans up anyway
 			var kept []holder
 			for _, h := range readLiveHolders(path) {
 				if !(h.PID == os.Getpid() && h.Key == key) {
@@ -185,10 +185,10 @@ func AcquireAt(path, key, label, task string) (func(), error) {
 				}
 			}
 			if len(kept) == 0 {
-				_ = os.Remove(path)
+				_ = os.Remove(path) // last holder gone; clean up lock file
 				return
 			}
-			_ = writeHolders(path, kept)
+			_ = writeHolders(path, kept) // best-effort; stale entry self-heals on next Acquire
 		})
 	}, nil
 }

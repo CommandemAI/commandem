@@ -403,7 +403,7 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 				Content   json.RawMessage `json:"content"`
 				IsError   bool            `json:"is_error"`
 			}
-			_ = json.Unmarshal(m.Message.Content, &blocks)
+			_ = json.Unmarshal(m.Message.Content, &blocks) // malformed content degrades gracefully to empty blocks
 			for _, c := range blocks {
 				switch c.Type {
 				case "text":
@@ -439,7 +439,7 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 			IsError      bool    `json:"is_error"`
 			Result       string  `json:"result"`
 		}
-		_ = json.Unmarshal(raw, &r)
+		_ = json.Unmarshal(raw, &r) // partial decode; zero values are safe defaults
 		if r.IsError {
 			msg := r.Result
 			if msg == "" {
@@ -526,7 +526,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// stdin classifier, which emits `queued`). Serialize so two
 	// ChatEvents never interleave on the wire.
 	var emitMu sync.Mutex
-	emit := func(e ChatEvent) { emitMu.Lock(); _ = enc.Encode(e); emitMu.Unlock() }
+	emit := func(e ChatEvent) { emitMu.Lock(); _ = enc.Encode(e); emitMu.Unlock() } // write failure means consumer gone; session ends naturally
 
 	// Single-flight: a live chat is a quota draw like any agent run.
 	release, lerr := Acquire(opts.WorkingDir, opts.Project, "chat")
@@ -718,7 +718,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			}
 			sentUserTurn.Store(true)
 		}
-		_ = stdin.Close() // `in` closed -> EOF to claude -> clean exit
+		_ = stdin.Close() // EOF to claude -> clean exit; error means pipe already closed
 	}()
 
 	// stdout pump: claude stream-json -> polaris ChatEvents. The
