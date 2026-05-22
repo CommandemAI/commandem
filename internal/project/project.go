@@ -36,11 +36,29 @@ type Project struct {
 	Claude *ClaudeStatus `json:"claude,omitempty"`
 	Agent  *AgentStatus  `json:"agent,omitempty"`
 
+	// Monitor holds uptime monitoring state when the project has a
+	// health_url configured. Populated by merging persisted monitor
+	// state in fetchSnapshot; nil when monitoring is not configured.
+	Monitor *MonitorInfo `json:"monitor,omitempty"`
+
 	// VSCodeOpen: this project's working_dir is currently open as a
 	// VS Code window (internal/sources/vscode). One input to
 	// rules.Focus. omitempty keeps the snapshot/JSON unchanged when
 	// false - additive and backward-compatible.
 	VSCodeOpen bool `json:"vscode_open,omitempty"`
+}
+
+// MonitorInfo is the per-project uptime monitoring state surfaced in
+// the status view. Populated from the persisted monitor.json state
+// when the project declares a health_url. ConsecutiveDown is the
+// count of consecutive failures; attention rules can key on it to
+// promote a persistently-down service to the attention bucket.
+type MonitorInfo struct {
+	URL             string `json:"url"`
+	Status          string `json:"status"` // "up", "down", "unknown"
+	Latency         int64  `json:"latency_ms,omitempty"`
+	LastChecked     string `json:"last_checked,omitempty"`
+	ConsecutiveDown int    `json:"consecutive_down,omitempty"`
 }
 
 type CheckResult struct {

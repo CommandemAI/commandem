@@ -58,6 +58,7 @@ struct PolarisWindowView: View {
     @State private var showBrief = false
     @State private var showRunner = false
     @State private var showActivity = false
+    @State private var showHealth = false
     @State private var filter: SidebarFilter = .all
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
     @AppStorage("polaris.lastProject") private var lastProject = ""
@@ -241,6 +242,12 @@ struct PolarisWindowView: View {
                         Label("Activity", systemImage: "clock.arrow.circlepath")
                     }
                     .help("Cross-project activity timeline")
+                    Button {
+                        showHealth = true
+                    } label: {
+                        Label("Health", systemImage: "stethoscope")
+                    }
+                    .help("Engineering hygiene audit across all projects")
                     if !hidden.isEmpty {
                         Toggle(isOn: $showHidden) {
                             Label("Show hidden (\(hidden.count))",
@@ -269,6 +276,9 @@ struct PolarisWindowView: View {
             }
             .sheet(isPresented: $showActivity) {
                 GlobalActivityView(model: model)
+            }
+            .sheet(isPresented: $showHealth) {
+                HealthView(model: model)
             }
             .alert("Remove \(removeTarget ?? "") from polaris?",
                    isPresented: Binding(get: { removeTarget != nil },
@@ -305,7 +315,8 @@ struct PolarisWindowView: View {
                                  onSelect: { selection = $0 },
                                  onAdd: { showingAdd = true },
                                  onPalette: { showPalette = true },
-                                 onUsage: { showUsage = true })
+                                 onUsage: { showUsage = true },
+                                 onHealth: { showHealth = true })
                 }
 
                 // Secondary pane. Same ProjectDetailView, same chat

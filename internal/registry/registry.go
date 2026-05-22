@@ -43,6 +43,7 @@ type ProjectConfig struct {
 	ProgressTotal        int
 	QueueFile            string
 	RunCommand           string
+	HealthURL            string
 	ConfigPath           string
 }
 
@@ -70,6 +71,7 @@ type tomlProject struct {
 	ProgressTotal        int    `toml:"progress_total"`
 	QueueFile            string `toml:"queue_file"`
 	RunCommand           string `toml:"run_command"`
+	HealthURL            string `toml:"health_url"`
 }
 
 // Dir returns polaris's project registry directory:
@@ -126,6 +128,7 @@ func LoadFrom(dir string) ([]ProjectConfig, error) {
 			ProgressTotal:        tp.ProgressTotal,
 			QueueFile:            tp.QueueFile,
 			RunCommand:           tp.RunCommand,
+			HealthURL:            tp.HealthURL,
 			ConfigPath:           path,
 		})
 	}
