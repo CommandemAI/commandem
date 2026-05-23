@@ -100,6 +100,11 @@ enum PolarisDispatch {
         process.arguments = args
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
+        // Reap the process asynchronously to avoid zombie accumulation.
+        // A no-op terminationHandler is sufficient: Foundation calls it
+        // on a background queue when the process exits, which collects
+        // the exit status and releases the pid entry.
+        process.terminationHandler = { _ in }
         do {
             try process.run()
             // Fire and forget - stream events will reflect any state

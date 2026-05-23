@@ -962,7 +962,7 @@ func applyFixGitignore(workingDir string, c *healthResult) bool {
 		b.WriteString("\n")
 	}
 
-	if err := os.WriteFile(gitignorePath, []byte(b.String()), 0o644); err != nil {
+	if err := store.WriteAtomic(gitignorePath, []byte(b.String()), 0o644); err != nil {
 		fmt.Fprintf(os.Stderr,
 			"polaris: write .gitignore in %s: %v\n", workingDir, err)
 		return false

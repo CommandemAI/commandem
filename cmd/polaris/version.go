@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -82,6 +83,9 @@ func cmdVersion(args []string) int {
 	}
 	check := fs.Bool("check", false, "Check GitHub for a newer release (notify only).")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
 		return 2
 	}
 	cur := resolveVersion()
@@ -96,7 +100,7 @@ func cmdVersion(args []string) int {
 		return 1
 	}
 	if isNewer(latest, cur) {
-		fmt.Printf("update available: %s → %s  (run `polaris update`)\n", baseSemver(cur), latest)
+		fmt.Printf("update available: %s -> %s  (run `polaris update`)\n", baseSemver(cur), latest)
 		return 0
 	}
 	fmt.Println("up to date.")
@@ -117,6 +121,9 @@ func cmdUpdate(args []string) int {
 	}
 	restart := fs.Bool("restart-daemon", false, "Also `launchctl kickstart -k` the polaris daemon.")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
 		return 2
 	}
 	if _, err := exec.LookPath("go"); err != nil {

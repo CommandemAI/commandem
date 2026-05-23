@@ -18,7 +18,6 @@ package main
 // and the contract is author-to-shared-core.
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -102,7 +101,7 @@ func cmdAgents(args []string) int {
 	}
 
 	if *asJSON {
-		return writeJSON(out)
+		return emitJSON(out)
 	}
 	return writeAgentsTable(out)
 }
@@ -239,17 +238,4 @@ func oneLine(s string) string {
 		s = s[:77] + "..."
 	}
 	return s
-}
-
-// writeJSON renders v to stdout as one JSON document. Stays local
-// to the agents verb so it doesn't compete with the more specialized
-// JSON encoders other verbs already have.
-func writeJSON(v any) int {
-	enc := json.NewEncoder(os.Stdout)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(v); err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: encode json: %v\n", err)
-		return 1
-	}
-	return 0
 }

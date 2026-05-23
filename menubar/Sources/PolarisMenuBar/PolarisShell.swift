@@ -97,9 +97,12 @@ final class PolarisShell: ObservableObject {
         }
         current = p
 
-        Task { [weak self] in
-            // Drain stdout off the main actor; switch back to update
-            // @Published lines so SwiftUI sees the changes.
+        Task.detached { [weak self] in
+            // Drain stdout OFF the main actor (detached); hop back to
+            // main only for @Published mutations. The prior `Task {}`
+            // inherited MainActor isolation, so the per-byte
+            // AsyncBytes iteration ran on main and starved the UI
+            // during heavy output.
             let handle = pipe.fileHandleForReading
             do {
                 for try await chunk in handle.bytes.lines {
