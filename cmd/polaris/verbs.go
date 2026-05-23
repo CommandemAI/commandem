@@ -173,15 +173,25 @@ func cmdAck(args []string) int {
 		return code
 	}
 
-	// Enrich with gh state before hashing so the ack hash reflects every
-	// attention-driving source at ack time. Without this, the first
-	// status that picks up gh data would compute a different hash and
-	// auto-invalidate the ack.
+	// Enrich with gh, agent, and monitor state before hashing so the
+	// ack hash reflects every attention-driving source at ack time.
+	// Without this, the first status that picks up the missing data
+	// would compute a different hash and auto-invalidate the ack.
 	ctx := context.Background()
 	ghData := gh.Snapshot(ctx, []string{match.WorkingDir})
 	if hs, ok := ghData[match.WorkingDir]; ok {
 		match.GH = &hs
 	}
+	if as, aerr := agents.LoadStore(); aerr == nil {
+		if st := as.Get(match.Name); st != nil {
+			match.Agent = &project.AgentStatus{
+				Task:      st.Task,
+				Phase:     string(st.Phase),
+				UpdatedAt: st.UpdatedAt,
+			}
+		}
+	}
+	mergeMonitorStateForProject(match)
 
 	state, err := loadState()
 	if err != nil {

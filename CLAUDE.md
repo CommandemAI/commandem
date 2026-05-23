@@ -143,23 +143,26 @@ first-byte / flush). Cheap when off (one env lookup at start).
 ## Project layout (current)
 
 Polaris is **Go** (one binary). `cmd/polaris/*.go` is the verb surface;
-`internal/` is the logic. `printRootHelp` (cmd/polaris/main.go) and the
-verb files are the source of truth for the command set — this doc
-summarizes, it does not enumerate.
+`internal/` is the logic. The cobra command tree (cmd/polaris/cobracmd.go)
+and the verb files are the source of truth for the command set -- this
+doc summarizes, it does not enumerate.
 
 ```
 polaris/
 ├── go.mod                            - deps: x/sync, BurntSushi/toml,
 │                                       charmbracelet/bubbletea+lipgloss,
-│                                       spf13/cobra
+│                                       spf13/cobra+pflag
 ├── cmd/polaris/                      - verb dispatch via cobra +
-│   ├── main.go                         core (main, execute, state)
+│   ├── main.go                         core (main, execute)
 │   ├── status.go                       status pipeline + stream
+│   ├── state.go                        ack/snooze state persistence
 │   ├── verbs.go                        dispatch/observation verbs
 │   ├── chat.go chathook.go             chat proxy + permission hook
 │   ├── cobracmd.go                     cobra wiring + leafWithFlags
 │   ├── control.go doctor.go            control surface + registry audit
+│   ├── health.go monitor.go            health audit + HTTP monitoring
 │   ├── runner.go agentq.go agents.go   agent runtime verbs
+│   ├── agentkill.go                    kill/stop agent runtime
 │   ├── brief.go search.go              brief sync + cross-project search
 │   └── usage.go account.go config.go stats.go version.go
 └── internal/
@@ -170,7 +173,7 @@ polaris/
     │                     per-project concurrency lock, rate-limit +
     │                     quota model, agent State store
     ├── brief/          - CLAUDE.md managed-block writer
-    ├── checks/ longrun/ launchd/ registry/ tui/ sync/notion/
+    ├── checks/ longrun/ launchd/ match/ monitor/ registry/ tui/ sync/notion/
     ├── claudebin/      - claude binary location + version detection
     ├── store/          - WriteAtomic + AppendLine durability primitives
     ├── stream/         - NDJSON encoder + schema + diff
@@ -188,7 +191,7 @@ audit-trail patterns. See "Migration trigger status" below.
 
 ## How `polaris status` works
 
-1. `cmdStatus` (cmd/polaris/main.go) fans out across the registered
+1. `cmdStatus` (cmd/polaris/status.go) fans out across the registered
    `internal/sources/*` in parallel (`errgroup`), each returning
    per-project state keyed by working_dir, merged into one view. The
    polaris registry is the project source of record; git/gh/claude/
@@ -215,7 +218,7 @@ audit-trail patterns. See "Migration trigger status" below.
 
 `open` was the first dispatch verb; the surface is now broad
 (open/run/stop/ask/approve/chat/...). Project resolution is shared
-(`resolveProjectViaBeacon` / registry lookup): exact name -> unique
+(`resolveProject` / registry lookup): exact name -> unique
 prefix -> unique substring (case-insensitive), ambiguity prints
 candidates and bails. Dispatch primitives live in `internal/actions/`
 (the second-dispatch-verb migration trigger fired and was honored).
@@ -229,7 +232,7 @@ First state persistence. Both commands write to `~/Library/Application Support/p
 2. **`polaris snooze <pattern> [--for <duration>]`** stores an `until` timestamp (default 24h, Go syntax: `1h`, `30m`, `24h`). While `time.Now()` is before `until`, the project is suppressed.
 3. **`polaris status`** loads state at the start of bucketing, applies suppression via `isMuted`, and shows a `Muted: N acked, M snoozed` footer when anything is suppressed.
 
-Pattern resolution is shared between `ack`, `snooze`, and `open` via `resolveProjectViaBeacon` — inline in `cmd/polaris/main.go` per YAGNI until the action surface grows further.
+Pattern resolution is shared between `ack`, `snooze`, and `open` via `resolveProject` (in `cmd/polaris/verbs.go`).
 
 `stateDir()` returns `~/Library/Application Support/polaris/`; cross-platform support (Linux XDG paths, Windows AppData) waits until anyone actually runs polaris off macOS.
 
@@ -251,7 +254,7 @@ Protocol (one JSON object per line, `\n`-delimited):
 
 Polling interval: `--interval` flag, default 3s, floor 250ms (faster cadence overwhelms the source fan-out and gives no real responsiveness gain). State (ack/snooze) is re-read on every tick so changes from `polaris ack` in another shell take effect immediately.
 
-SIGINT / SIGTERM exit cleanly via `signal.NotifyContext`. The `fetchSnapshot` pipeline is shared with `cmdStatus` so the two surfaces stay in lockstep on what counts as attention.
+SIGINT / SIGTERM exit cleanly via `signal.NotifyContext`. The `fetchSnapshot` pipeline (in `cmd/polaris/status.go`) is shared with `cmdStatus` so the two surfaces stay in lockstep on what counts as attention.
 
 Migration trigger: when a second always-on consumer needs the stream (menubar + something else, or one of them needs richer events like per-source `change` deltas), extract the protocol/encoder into `internal/stream/` and version-bump `schema_version`. **(Trigger fired and was honored: `internal/stream/` shipped `fc1e672` as Encoder + SchemaVersion + IsLoopback + Diff. SchemaVersion stays at 1 because no new event landed -- bump it when one does.)**
 
@@ -266,9 +269,9 @@ menubar/
 ├── Package.swift                               - SwiftPM manifest (macOS 13+)
 ├── build.sh                                     - swift build + .app wrap
 ├── Resources/Info.plist                         - LSUIElement=true (no Dock icon)
-├── Sources/PolarisMenuBar/                      - 29 files, ~10 kLOC
+├── Sources/PolarisMenuBar/                      - 31 files, ~11 kLOC
 │   ├── PolarisApp.swift                          - @main App + MenuBarExtra
-│   ├── PolarisWindow.swift                       - main window + sidebar + detail nav (695 LOC)
+│   ├── PolarisWindow.swift                       - main window + sidebar + detail nav (717 LOC)
 │   ├── PolarisChatPane.swift                     - chat prefs, session state, ChatPaneView
 │   ├── PolarisPanes.swift                        - Activity/Log/Stats/Config/History/Actions
 │   ├── PolarisDialogs.swift                      - Add/Palette/Agents/Usage/Overview/Brief/Runner
@@ -284,6 +287,8 @@ menubar/
 │   ├── PolarisExec.swift / PolarisDispatch.swift  - subprocess + fire-and-forget dispatch
 │   ├── SyntaxHighlight.swift / MarkdownText.swift - syntax coloring + markdown rendering
 │   ├── CodeEditor.swift / UsageWebView.swift      - raw-text editor + web view
+│   ├── PolarisHealth.swift / PolarisMonitor.swift - health + monitor pane models
+│   ├── PolarisStreamTestShim.swift                - test-support stream shim
 │   ├── FSEventsWatcher.swift / LoginItem.swift    - fs watcher + launch-at-login
 │   └── Snapshot.swift                             - UI-audit harness (13 views)
 └── Tests/PolarisMenuBarTests/                    - 183 tests, 22 test files
@@ -293,7 +298,7 @@ Build: `./menubar/build.sh release` → produces `menubar/.build/Polaris.app` (r
 
 The shell is deliberately a separate target from the Go binary: distinct toolchains, distinct languages, the only contact surface is the `polaris stream` subprocess (one direction) and `polaris <verb>` subprocess calls (the other direction). This means a Swift refresh, an alternative shell (Raycast plugin, web view), or a complete swap doesn't affect the Go core at all.
 
-Migration trigger: **OVERSHOT** (~10 kLOC, 30 files). SwiftPM still
+Migration trigger: **OVERSHOT** (~11 kLOC, 31 files). SwiftPM still
 builds hermetically + git-friendly. Migrate to Xcode only if the
 `.app` wrapping in `build.sh` actually breaks.
 
@@ -429,7 +434,9 @@ old claim was wrong):
   TUI. Trigger ("TUI becomes a real need") fired.
 
 Direct deps added since: `github.com/spf13/cobra` (verb dispatch,
-shipped `abe1392`). Still NOT taken: `anthropics/anthropic-sdk-go`
+shipped `abe1392`) and `github.com/spf13/pflag` (cobra's flag
+library, listed as a direct dep because `leafWithFlags` uses it
+for per-verb native flags). Still NOT taken: `anthropics/anthropic-sdk-go`
 (the chat proxy shells the `claude` CLI + a documented PreToolUse
 hook instead — Commercial ToS bars reverse-engineering its internal
 protocol, so no SDK).
@@ -452,10 +459,11 @@ they're not silently overshot):
   verb (`polaris snooze foo --for 1h` now works). Exit codes flow
   through via the `*exitErr` sentinel; `polaris bogus` still exits 2.
 - **`internal/store/`** - **SHIPPED (`c2df16a` + `bf280bc`).**
-  `WriteAtomic` + `AppendLine` are the entire surface; nine call
+  `WriteAtomic` + `AppendLine` are the entire surface; thirteen call
   sites migrated (state.json, agents.json, lock.json,
   check_state.json, quota_samples, ratelimit.jsonl, history.jsonl,
-  gh cache, registry tomls). Deliberately **not** a Store interface
+  gh cache, registry tomls, health.json, monitor.json, control
+  audit log, doctor registry fixups). Deliberately **not** a Store interface
   -- each call site owns its own schema, mutex, and read-modify
   flow; trying to abstract those produced worse coupling than the
   repetition. brief.atomicWrite (writes into user-tracked dirs with
@@ -470,10 +478,10 @@ they're not silently overshot):
   change. Follow-up `b3635f2` fixed an empty-host loopback false
   positive surfaced by the extract. SchemaVersion stays at 1 because
   no new event landed -- bump it when one does.
-- **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (~10 kLOC across
-  ~30 files). The monolith (PolarisWindow.swift at 4,235 LOC) was
-  extracted into four files (Window/ChatPane/Panes/Dialogs, none
-  over 1,600 LOC). Deferred to Xcode: SwiftPM still builds
+- **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (~11 kLOC across
+  ~31 files). The monolith (PolarisWindow.swift at 4,235 LOC) was
+  extracted into four files (Window/ChatPane/Panes/Dialogs;
+  PolarisDialogs.swift is the largest at ~2,000 LOC). Deferred to Xcode: SwiftPM still builds
   hermetically + git-friendly; migrate only if the `.app` wrapping
   in `build.sh` actually breaks.
 
@@ -506,40 +514,36 @@ long-running-job sensor, and polaris still ingests beacon's *history*
 as one status input (see "Scope boundary"). Only the registry/project
 adapter goes away.
 
-Current coupling (traced, so the plan is honest):
+Coupling at the time (traced, so the plan was honest):
 
-- **Status** (`fetchSnapshot` in `cmd/polaris/main.go`): a
-  `switch { case polarisSrc.Available(): … case beacon.Available(): …
-  default: error }`. The registry is already preferred; beacon is the
-  fallback. Low coupling.
+- **Status** (`fetchSnapshot` in `cmd/polaris/status.go`): was a
+  `switch { case polarisSrc.Available(): ... case beacon.Available():
+  ... default: error }`. The registry was already preferred; beacon
+  was the fallback. Low coupling.
 - **Dispatch** (`resolveProjectViaBeacon`, used by
-  open/ack/snooze/log/…): still beacon-ONLY, and hard-errors if
-  `beacon` is off PATH. This is the real blocker - dispatch has no
-  registry-based resolver yet.
+  open/ack/snooze/log/...): was beacon-ONLY, and hard-errored if
+  `beacon` was off PATH. This was the real blocker (dispatch had no
+  registry-based resolver yet).
 
-Ordered plan:
+Ordered plan (all steps executed):
 
-1. Give dispatch a registry-first resolver (mirror the status
+1. Gave dispatch a registry-first resolver (mirror the status
    switch): registry/`polarisSrc` lookup, beacon only as fallback.
-   This is the load-bearing step; it removes the dispatch hard
-   dependency. (Likely the moment to unify resolution into one
-   `resolveProject` shared by status + dispatch.)
-2. With dispatch off beacon, beacon source is status-fallback-only.
-   Emit a one-time deprecation notice when that fallback fires,
-   pointing at `polaris migrate`.
-3. Remove `internal/sources/beacon`, the `case beacon.Available()`
-   arm, and the `beacon.Available()` guards; update the `default`
+   This was the load-bearing step; it removed the dispatch hard
+   dependency. (Unified resolution into one `resolveProject` shared
+   by status + dispatch.)
+2. With dispatch off beacon, beacon source was status-fallback-only.
+3. Removed `internal/sources/beacon`, the `case beacon.Available()`
+   arm, and the `beacon.Available()` guards; updated the `default`
    "no project source" error to drop the beacon mention.
-4. Drop the now-stale `reference_beacon_cli_seam` risk: once the
-   adapter is gone, a beacon `--json` schema change can no longer
+4. Dropped the now-stale `reference_beacon_cli_seam` risk: with the
+   adapter gone, a beacon `--json` schema change can no longer
    break polaris.
 
-Execution trigger: step 1 can be done any time (it's a pure
-improvement - dispatch works without beacon). Steps 3-4 fire when the
-registry is the de facto system of record - concretely, when the
-status beacon-fallback arm is observed dead in normal use. Until
-then this stays a written plan, deliberately not executed (the
-fallback still serves un-migrated setups).
+Execution trigger: step 1 was done first (a pure improvement).
+Steps 3-4 fired when the registry became the de facto system of
+record (the status beacon-fallback arm was observed dead in normal
+use). All steps completed 2026-05.
 
 ## Releases
 

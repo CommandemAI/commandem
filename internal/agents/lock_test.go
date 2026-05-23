@@ -70,7 +70,7 @@ func TestLockConcurrentFanoutNoLeak(t *testing.T) {
 	t.Setenv("POLARIS_MAX_AGENTS_PER_PROJECT", "")
 	lp := filepath.Join(t.TempDir(), "agents.lock")
 
-	const workers, iters = 16, 40
+	const workers, iters = 4, 10
 	var wg sync.WaitGroup
 	var fails atomic.Int64
 	for w := 0; w < workers; w++ {

@@ -468,35 +468,15 @@ struct SearchPaneView: View {
         p.arguments = ["code", "--goto", path]
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
+        p.terminationHandler = { _ in }  // reap to avoid zombie
         try? p.run()
     }
 
     private func fileIcon(_ path: String) -> String {
-        let ext = (path as NSString).pathExtension.lowercased()
-        switch ext {
-        case "swift": return "swift"
-        case "go": return "chevron.left.forwardslash.chevron.right"
-        case "py": return "chevron.left.forwardslash.chevron.right"
-        case "js", "ts", "jsx", "tsx": return "j.square"
-        case "json", "toml", "yaml", "yml": return "gearshape"
-        case "md", "txt", "rst": return "doc.text"
-        case "sh", "bash", "zsh": return "terminal"
-        case "html", "css": return "globe"
-        default: return "doc"
-        }
+        fileIconForExtension(path)
     }
 
     private func fileColor(_ path: String) -> Color {
-        let ext = (path as NSString).pathExtension.lowercased()
-        switch ext {
-        case "swift": return .orange
-        case "go": return .cyan
-        case "py": return .yellow
-        case "js", "jsx": return .yellow
-        case "ts", "tsx": return .blue
-        case "json", "toml", "yaml", "yml": return .purple
-        case "md", "txt": return .secondary
-        default: return .secondary
-        }
+        fileColorForExtension(path)
     }
 }

@@ -31,7 +31,7 @@ type CheckResult struct {
 	URL        string        `json:"url"`
 	Status     Status        `json:"status"`
 	StatusCode int           `json:"status_code,omitempty"`
-	Latency    time.Duration `json:"latency_ms"`
+	Latency    time.Duration `json:"latency_ns"`
 	Error      string        `json:"error,omitempty"`
 	CheckedAt  time.Time     `json:"checked_at"`
 }
@@ -46,6 +46,18 @@ type ProjectMonitor struct {
 // checkTimeout is the per-request deadline for health checks.
 const checkTimeout = 10 * time.Second
 
+// sharedClient is reused across health checks within a process.
+// Follow at most one redirect; after that, stop. This avoids
+// redirect loops while still tolerating a single HTTP->HTTPS hop.
+var sharedClient = &http.Client{
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 2 {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	},
+}
+
 // Check performs an HTTP GET to url with a 10-second timeout and
 // returns the result. A 2xx response is "up"; anything else
 // (non-2xx, network error, timeout) is "down".
@@ -59,22 +71,6 @@ func Check(ctx context.Context, project, url string) CheckResult {
 	reqCtx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 
-	client := &http.Client{
-		// Follow at most one redirect; after that, stop. This avoids
-		// redirect loops while still tolerating a single HTTP->HTTPS hop.
-		// When CheckRedirect fires, via contains all prior requests
-		// (excluding the pending redirect). len(via) >= 2 means two
-		// requests already made (original + first redirect), so the
-		// second redirect is refused.
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 2 {
-				return http.ErrUseLastResponse
-			}
-			return nil
-		},
-		// No cookie jar.
-	}
-
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, url, nil)
 	if err != nil {
 		r.Status = StatusDown
@@ -84,7 +80,7 @@ func Check(ctx context.Context, project, url string) CheckResult {
 	req.Header.Set("User-Agent", "polaris-monitor/1.0")
 
 	start := time.Now()
-	resp, err := client.Do(req)
+	resp, err := sharedClient.Do(req)
 	r.Latency = time.Since(start)
 
 	if err != nil {

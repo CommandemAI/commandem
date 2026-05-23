@@ -121,20 +121,20 @@ func fetchSnapshot(ctx context.Context) (*snapshot, error) {
 	// Merge monitor state from the persisted monitor.json. The
 	// health_url comes from the registry config, the current status
 	// from the monitor state file. This is a cheap read (no HTTP);
-	// actual checks happen via `polaris monitor`.
-	mergeMonitorState(snap.Projects)
+	// actual checks happen via `polaris monitor`. Load configs once
+	// here to avoid a second registry.Load() inside mergeMonitorState
+	// (polarisSrc.Fetch already loaded it once for the project list).
+	if configs, cerr := registry.Load(); cerr == nil {
+		mergeMonitorState(snap.Projects, configs)
+	}
 
 	return snap, nil
 }
 
-// mergeMonitorState reads the persisted monitor.json and the registry
-// configs, then populates project.MonitorInfo on each project that has
-// a health_url and existing monitor state.
-func mergeMonitorState(projects []project.Project) {
-	configs, err := registry.Load()
-	if err != nil {
-		return
-	}
+// mergeMonitorState populates project.MonitorInfo on each project that
+// has a health_url and existing monitor state. Configs are passed in by
+// the caller to avoid a redundant registry.Load().
+func mergeMonitorState(projects []project.Project, configs []registry.ProjectConfig) {
 	// Build a name -> health_url map.
 	healthURLs := make(map[string]string, len(configs))
 	for _, c := range configs {
@@ -172,6 +172,45 @@ func mergeMonitorState(projects []project.Project) {
 		}
 		projects[i].Monitor = mi
 	}
+}
+
+// mergeMonitorStateForProject populates Monitor on a single project.
+// Used by cmdAck to enrich before hashing without loading the full
+// project list.
+func mergeMonitorStateForProject(p *project.Project) {
+	configs, err := registry.Load()
+	if err != nil {
+		return
+	}
+	var healthURL string
+	for _, c := range configs {
+		if c.Name == p.Name && c.HealthURL != "" {
+			healthURL = c.HealthURL
+			break
+		}
+	}
+	if healthURL == "" {
+		return
+	}
+	ms := monitor.LoadState()
+	ps, has := ms.Projects[p.Name]
+	if !has {
+		p.Monitor = &project.MonitorInfo{
+			URL:    healthURL,
+			Status: "unknown",
+		}
+		return
+	}
+	mi := &project.MonitorInfo{
+		URL:             healthURL,
+		Status:          string(ps.CurrentStatus),
+		Latency:         latencyFromHistory(ps),
+		ConsecutiveDown: ps.ConsecutiveDown,
+	}
+	if !ps.LastChecked.IsZero() {
+		mi.LastChecked = ps.LastChecked.Format(time.RFC3339)
+	}
+	p.Monitor = mi
 }
 
 // latencyFromHistory returns the most recent latency from the project's
@@ -260,7 +299,7 @@ func cmdStatus(args []string) int {
 		for _, p := range attention {
 			fmt.Printf("  %-28s  %s%s\n",
 				p.Name, projectStateSummary(p), rules.Tags(p))
-			fmt.Printf("  %-28s  → %s\n", "", rules.Suggest(p))
+			fmt.Printf("  %-28s  -> %s\n", "", rules.Suggest(p))
 		}
 	} else {
 		fmt.Println("  (none)")
