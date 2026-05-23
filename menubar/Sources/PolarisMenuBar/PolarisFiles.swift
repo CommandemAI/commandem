@@ -231,8 +231,9 @@ struct FilesPaneView: View {
                     await files.load(workingDir: workingDir)
                 }
             }
+            watcher?.start()
         }
-        .onDisappear { watcher = nil }
+        .onDisappear { watcher?.stop(); watcher = nil }
     }
 
     private var treePanel: some View {

@@ -94,25 +94,40 @@ func TestReconcileStaleRuns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agents.json")
 	s, _ := LoadStoreAt(path)
 	now := time.Now().UTC()
-	mk := func(id string, ph Phase, pid int) {
+	const fakeLstart = "Fri May 23 10:00:00 2026"
+	mk := func(id string, ph Phase, pid int, ps string) {
 		_ = s.PutRun(&AgentRun{RunID: id, Project: "P", Task: "t",
-			Phase: ph, PID: pid, EnqueuedAt: now})
+			Phase: ph, PID: pid, ProcStarted: ps, EnqueuedAt: now})
 	}
-	mk("dead-planning", Planning, 4242)   // pid gone -> failed
-	mk("dead-executing", Executing, 4243) // pid gone -> failed
-	mk("live-executing", Executing, 4244) // pid alive -> untouched
-	mk("queued-nopid", Queued, 0)         // not in-flight -> untouched
-	mk("done-stale", Done, 4245)          // terminal -> untouched
+	mk("dead-planning", Planning, 4242, fakeLstart)   // pid gone -> failed
+	mk("dead-executing", Executing, 4243, fakeLstart) // pid gone -> failed
+	mk("live-executing", Executing, 4244, fakeLstart) // pid alive + lstart matches -> untouched
+	mk("reused-pid", Executing, 4245, fakeLstart)     // pid alive but lstart mismatch -> failed (reuse)
+	mk("legacy-noproc", Executing, 4246, "")          // pid alive but empty ProcStarted -> failed (legacy)
+	mk("queued-nopid", Queued, 0, "")                 // not in-flight -> untouched
+	mk("done-stale", Done, 4247, fakeLstart)          // terminal -> untouched
 
-	alive := func(pid int) bool { return pid == 4244 } // only 4244 lives
-	if err := reconcileStale(s, alive, now); err != nil {
+	alive := func(pid int) bool {
+		return pid == 4244 || pid == 4245 || pid == 4246
+	}
+	lstart := func(pid int) string {
+		if pid == 4245 {
+			return "different start time" // pid reuse: lstart mismatch
+		}
+		return fakeLstart // 4244 + 4246 match
+	}
+	if err := reconcileStale(s, alive, lstart, now); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
 	re, _ := LoadStoreAt(path)
 	want := map[string]Phase{
-		"dead-planning": Failed, "dead-executing": Failed,
-		"live-executing": Executing, "queued-nopid": Queued,
-		"done-stale": Done,
+		"dead-planning":  Failed,    // pid gone
+		"dead-executing": Failed,    // pid gone
+		"live-executing": Executing, // pid alive + lstart matches
+		"reused-pid":     Failed,    // pid alive but lstart mismatch
+		"legacy-noproc":  Failed,    // pid alive but empty ProcStarted
+		"queued-nopid":   Queued,    // not in-flight
+		"done-stale":     Done,      // terminal phase
 	}
 	for id, wph := range want {
 		if got := re.GetRun(id).Phase; got != wph {
@@ -121,6 +136,9 @@ func TestReconcileStaleRuns(t *testing.T) {
 	}
 	if r := re.GetRun("dead-planning"); r.Err == "" || r.EndedAt.IsZero() {
 		t.Errorf("reconciled run must carry Err + EndedAt: %+v", r)
+	}
+	if r := re.GetRun("reused-pid"); !strings.Contains(r.Err, "reuse") {
+		t.Errorf("reused-pid Err should mention reuse: %q", r.Err)
 	}
 }
 

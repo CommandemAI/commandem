@@ -219,6 +219,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 	// a crash here leaves it for the reconciler, never double-runs).
 	run.Phase = agents.Planning
 	run.PID = os.Getpid()
+	run.ProcStarted = agents.ProcLstart(os.Getpid())
 	run.StartedAt = time.Now().UTC()
 	if err := store.PutRun(run); err != nil {
 		logf("run %s: commit planning failed: %v", run.RunID, err)

@@ -47,7 +47,7 @@ func TestFreshLiveLockNotReclaimed(t *testing.T) {
 	// Production Acquire writes proc_started; tests must match (the
 	// pid-reuse defense in readLiveHolders treats an empty
 	// proc_started as a stale legacy holder by design).
-	procStarted := procLstart(os.Getpid())
+	procStarted := ProcLstart(os.Getpid())
 	raw := fmt.Sprintf(
 		`{"holders":[{"pid":%d,"key":"/work/p","project":"Busy","task":"chat","started_at":%q,"proc_started":%q}]}`,
 		os.Getpid(), young, procStarted)
@@ -195,11 +195,11 @@ func TestHolderStillValid(t *testing.T) {
 func TestProcLstartSelf(t *testing.T) {
 	// Sanity: this process's own lstart is non-empty (proves ps works
 	// on the host running the tests).
-	if s := procLstart(os.Getpid()); s == "" {
-		t.Error("procLstart(self) was empty - ps lstart unavailable?")
+	if s := ProcLstart(os.Getpid()); s == "" {
+		t.Error("ProcLstart(self) was empty - ps lstart unavailable?")
 	}
 	// A bogus pid yields empty.
-	if s := procLstart(-1); s != "" {
-		t.Errorf("procLstart(-1) = %q, want empty", s)
+	if s := ProcLstart(-1); s != "" {
+		t.Errorf("ProcLstart(-1) = %q, want empty", s)
 	}
 }

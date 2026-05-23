@@ -42,6 +42,7 @@ final class PolarisShell: ObservableObject {
     @Published var history: [String] = []
 
     private var current: Process?
+    private var readTask: Task<Void, Never>?
     private let historyKey: String
     private static let historyCapacity = 500
 
@@ -97,7 +98,7 @@ final class PolarisShell: ObservableObject {
         }
         current = p
 
-        Task.detached { [weak self] in
+        readTask = Task.detached { [weak self] in
             // Drain stdout OFF the main actor (detached); hop back to
             // main only for @Published mutations. The prior `Task {}`
             // inherited MainActor isolation, so the per-byte
@@ -133,6 +134,8 @@ final class PolarisShell: ObservableObject {
     }
 
     func cancel() {
+        readTask?.cancel()
+        readTask = nil
         current?.terminate()
         current = nil
     }

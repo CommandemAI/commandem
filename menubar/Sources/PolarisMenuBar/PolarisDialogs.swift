@@ -39,6 +39,16 @@ private func dialogsParseISO(_ ts: String) -> Date? {
     dialogsISOFmt.date(from: ts) ?? dialogsISOPlain.date(from: ts)
 }
 
+private let dialogsDecimalFmt: NumberFormatter = {
+    let f = NumberFormatter(); f.numberStyle = .decimal
+    return f
+}()
+
+/// Format an integer with grouped decimal separators (e.g. 1,234).
+private func dialogsGrouped(_ n: Int) -> String {
+    dialogsDecimalFmt.string(from: NSNumber(value: n)) ?? "\(n)"
+}
+
 struct AddProjectView: View {
     @ObservedObject var model: PolarisModel
     @Environment(\.dismiss) private var dismiss
@@ -635,11 +645,6 @@ struct UsageView: View {
     @State private var loading = true
     @State private var seg = 0  // 0 = local (polaris), 1 = claude.ai live
 
-    private func g(_ n: Int) -> String {
-        let f = NumberFormatter(); f.numberStyle = .decimal
-        return f.string(from: NSNumber(value: n)) ?? "\(n)"
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -683,10 +688,10 @@ struct UsageView: View {
                             }
                             .foregroundStyle(w.overage ? .orange : .primary)
                             VStack(alignment: .leading, spacing: 5) {
-                                row("Your messages", g(w.consumed.userMessages))
-                                row("Agent messages", g(w.consumed.assistantMessages))
-                                row("Input tokens", g(w.consumed.inputTokens))
-                                row("Output tokens", g(w.consumed.outputTokens))
+                                row("Your messages", dialogsGrouped(w.consumed.userMessages))
+                                row("Agent messages", dialogsGrouped(w.consumed.assistantMessages))
+                                row("Input tokens", dialogsGrouped(w.consumed.inputTokens))
+                                row("Output tokens", dialogsGrouped(w.consumed.outputTokens))
                             }
                             if let e = w.estimate, let p = w.pctUsed {
                                 let tone: Color = w.overage || p >= 100 ? .red
@@ -695,7 +700,7 @@ struct UsageView: View {
                                     Image(systemName: "gauge.medium")
                                     Text("est. headroom ≈ ≥\(p)% used")
                                         .bold()
-                                    Text("· median limit-hit ~\(g(e.medianOut)) out-tok over \(e.samples) window\(e.samples == 1 ? "" : "s") (range \(g(e.minOut))–\(g(e.maxOut)))")
+                                    Text("· median limit-hit ~\(dialogsGrouped(e.medianOut)) out-tok over \(e.samples) window\(e.samples == 1 ? "" : "s") (range \(dialogsGrouped(e.minOut))–\(dialogsGrouped(e.maxOut)))")
                                         .foregroundStyle(.secondary)
                                 }
                                 .font(.caption)
@@ -711,11 +716,11 @@ struct UsageView: View {
                         Text("Total · \(r.projects.count) projects")
                             .font(.headline)
                         VStack(alignment: .leading, spacing: 5) {
-                            row("Sessions", g(r.total.sessions))
-                            row("Your messages", g(r.total.userMessages))
-                            row("Agent messages", g(r.total.assistantMessages))
-                            row("Input tokens", g(r.total.inputTokens))
-                            row("Output tokens", g(r.total.outputTokens))
+                            row("Sessions", dialogsGrouped(r.total.sessions))
+                            row("Your messages", dialogsGrouped(r.total.userMessages))
+                            row("Agent messages", dialogsGrouped(r.total.assistantMessages))
+                            row("Input tokens", dialogsGrouped(r.total.inputTokens))
+                            row("Output tokens", dialogsGrouped(r.total.outputTokens))
                         }
                         Text("Consumption across all registered projects. Anthropic exposes no subscription-quota/headroom API - this is what's used, not what's left.")
                             .font(.caption2).foregroundStyle(.secondary)
@@ -726,7 +731,7 @@ struct UsageView: View {
                                 HStack {
                                     Text(p.name)
                                     Spacer()
-                                    Text("\(g(p.sessions)) sess · you \(g(p.userMessages)) / agent \(g(p.assistantMessages)) · \(g(p.outputTokens)) out")
+                                    Text("\(dialogsGrouped(p.sessions)) sess · you \(dialogsGrouped(p.userMessages)) / agent \(dialogsGrouped(p.assistantMessages)) · \(dialogsGrouped(p.outputTokens)) out")
                                         .font(.caption.monospacedDigit())
                                         .foregroundStyle(.secondary)
                                 }
@@ -779,11 +784,6 @@ struct OverviewView: View {
     @State private var activity: [PolarisHistory.Entry] = []
     @State private var usageReport: PolarisUsage.Report?
     private var usage: PolarisUsage.Totals? { usageReport?.total }
-
-    private func g(_ n: Int) -> String {
-        let f = NumberFormatter(); f.numberStyle = .decimal
-        return f.string(from: NSNumber(value: n)) ?? "\(n)"
-    }
 
     var body: some View {
         ScrollView {
@@ -894,7 +894,7 @@ struct OverviewView: View {
                         Spacer()
                         Button("Details") { onUsage() }
                     }
-                    Text("\(g(u.sessions)) sessions · you \(g(u.userMessages)) / agent \(g(u.assistantMessages)) · \(g(u.outputTokens)) output tokens")
+                    Text("\(dialogsGrouped(u.sessions)) sessions · you \(dialogsGrouped(u.userMessages)) / agent \(dialogsGrouped(u.assistantMessages)) · \(dialogsGrouped(u.outputTokens)) output tokens")
                         .font(.callout).foregroundStyle(.secondary)
 
                     if let w = usageReport?.window, let pct = w.pctUsed {

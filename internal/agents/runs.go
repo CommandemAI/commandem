@@ -14,17 +14,31 @@ import (
 // each transition. Best-effort: a save error stops the sweep and is
 // returned, but a partially-reconciled store is still consistent.
 func ReconcileStaleRuns(s *Store) error {
-	return reconcileStale(s, pidAlive, time.Now().UTC())
+	return reconcileStale(s, pidAlive, ProcLstart, time.Now().UTC())
 }
 
-// reconcileStale is the pure-logic core (injectable liveness + clock)
-// so the dead-pid sweep is unit-tested without spawning processes.
-func reconcileStale(s *Store, alive func(int) bool, now time.Time) error {
+// reconcileStale is the pure-logic core (injectable liveness + clock
+// + lstart) so the dead-pid sweep is unit-tested without spawning
+// processes. The lstart func defends against pid reuse: a pid can be
+// alive but belong to an unrelated process that recycled the number.
+func reconcileStale(s *Store, alive func(int) bool, lstart func(int) string, now time.Time) error {
 	for _, r := range s.ListRuns() {
 		inFlight := r.Phase == Planning || r.Phase == Executing
-		if inFlight && r.PID > 0 && !alive(r.PID) {
+		if !inFlight || r.PID <= 0 {
+			continue
+		}
+		stale := !alive(r.PID)
+		if !stale {
+			// pid alive: check start time to defend against reuse.
+			// Empty ProcStarted (legacy run) is treated as stale so
+			// old runs self-heal, matching the lock.go pattern.
+			if r.ProcStarted == "" || lstart(r.PID) != r.ProcStarted {
+				stale = true
+			}
+		}
+		if stale {
 			r.Phase = Failed
-			r.Err = fmt.Sprintf("abandoned: worker pid %d gone (crash/kill)", r.PID)
+			r.Err = fmt.Sprintf("abandoned: worker pid %d gone (crash/kill/reuse)", r.PID)
 			r.EndedAt = now
 			if err := s.PutRun(r); err != nil {
 				return err
@@ -50,21 +64,27 @@ func reconcileStale(s *Store, alive func(int) bool, now time.Time) error {
 // worker process executing it (the kill switch / crash reconciler
 // target); 0 while queued.
 type AgentRun struct {
-	RunID      string    `json:"run_id"`
-	Project    string    `json:"project"`
-	Task       string    `json:"task"`
-	Mode       string    `json:"mode,omitempty"`
-	Model      string    `json:"model,omitempty"`
-	Effort     string    `json:"effort,omitempty"`
-	Phase      Phase     `json:"phase"`
-	Plan       string    `json:"plan,omitempty"`
-	Err        string    `json:"err,omitempty"`
-	Unattended bool      `json:"unattended,omitempty"`
-	PID        int       `json:"pid,omitempty"`
-	OutTokens  int64     `json:"out_tokens,omitempty"`
-	EnqueuedAt time.Time `json:"enqueued_at"`
-	StartedAt  time.Time `json:"started_at,omitempty"`
-	EndedAt    time.Time `json:"ended_at,omitempty"`
+	RunID      string `json:"run_id"`
+	Project    string `json:"project"`
+	Task       string `json:"task"`
+	Mode       string `json:"mode,omitempty"`
+	Model      string `json:"model,omitempty"`
+	Effort     string `json:"effort,omitempty"`
+	Phase      Phase  `json:"phase"`
+	Plan       string `json:"plan,omitempty"`
+	Err        string `json:"err,omitempty"`
+	Unattended bool   `json:"unattended,omitempty"`
+	PID        int    `json:"pid,omitempty"`
+	// ProcStarted is `ps -p PID -o lstart=` at the time PID was set,
+	// defending against pid reuse across crashes/reboots. Matches the
+	// holder.ProcStarted pattern in lock.go. Empty for legacy runs
+	// (omitempty); reconcileStale treats empty as stale so old runs
+	// self-heal on first read.
+	ProcStarted string    `json:"proc_started,omitempty"`
+	OutTokens   int64     `json:"out_tokens,omitempty"`
+	EnqueuedAt  time.Time `json:"enqueued_at"`
+	StartedAt   time.Time `json:"started_at,omitempty"`
+	EndedAt     time.Time `json:"ended_at,omitempty"`
 }
 
 // NewRunID is a sortable, collision-resistant id: unix seconds (so a

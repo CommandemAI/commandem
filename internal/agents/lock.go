@@ -158,7 +158,7 @@ func AcquireAt(path, key, label, task string) (func(), error) {
 		me := holder{
 			PID: os.Getpid(), Key: key, Project: label,
 			Task: task, StartedAt: time.Now().UTC(),
-			ProcStarted: procLstart(os.Getpid()),
+			ProcStarted: ProcLstart(os.Getpid()),
 		}
 		_ = writeHolders(path, append(live, me)) // best-effort; flock held so partial write won't corrupt
 	})
@@ -261,7 +261,7 @@ func readLiveHolders(path string) []holder {
 	live := make([]holder, 0, len(lf.Holders))
 	now := time.Now()
 	for _, h := range lf.Holders {
-		if holderStillValid(h, now, pidAlive, procLstart) {
+		if holderStillValid(h, now, pidAlive, ProcLstart) {
 			live = append(live, h)
 		}
 	}
@@ -288,11 +288,13 @@ func holderStillValid(h holder, now time.Time, alive func(int) bool, lstart func
 	return true
 }
 
-// procLstart returns `ps -p PID -o lstart=` (trimmed) for pid, or ""
+// ProcLstart returns `ps -p PID -o lstart=` (trimmed) for pid, or ""
 // on any failure. The opaque string is BSD ps's fixed-format start
 // time ("Mon May 19 15:32:25 2026") - locale-stable on the same
 // machine, sufficient for opaque equality compare. We don't parse it.
-func procLstart(pid int) string {
+// Exported so cmd/polaris can populate AgentRun.ProcStarted at the
+// sites that set PID (runner.go, agentq.go).
+func ProcLstart(pid int) string {
 	if pid <= 0 {
 		return ""
 	}

@@ -65,7 +65,7 @@ func New(fetch FetchFunc, dispatch DispatchFunc, interval time.Duration) Model {
 		interval = 3 * time.Second
 	}
 	return Model{fetch: fetch, dispatch: dispatch, interval: interval,
-		status: "loading…"}
+		status: "loading..."}
 }
 
 func (m Model) Init() tea.Cmd {
@@ -133,7 +133,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.sel = max(0, len(m.rows)-1)
 			return m, nil
 		case "r":
-			m.status = "refreshing…"
+			m.status = "refreshing..."
 			return m, m.fetchCmd()
 		case "o", "a", "s":
 			return m, m.act(msg.String())

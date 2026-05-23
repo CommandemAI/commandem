@@ -2,6 +2,14 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+// Short-time formatter for the rate-limit banner. Hoisted to file-level
+// to avoid allocating a new DateFormatter every view body evaluation.
+private let chatShortTimeFmt: DateFormatter = {
+    let f = DateFormatter()
+    f.timeStyle = .short; f.dateStyle = .none
+    return f
+}()
+
 enum ChatModePrefs {
     static let all = ["default", "plan", "acceptEdits", "dontAsk", "bypassPermissions"]
     static let defaultKey = "polaris.defaultChatMode"
@@ -401,9 +409,7 @@ struct ChatPaneView: View {
                 let window = rl.type == "five_hour" ? "5-hour limit"
                     : (rl.type.isEmpty ? "usage limit" : rl.type)
                 let resetStr: String = rl.resetsAt.map {
-                    let f = DateFormatter()
-                    f.timeStyle = .short; f.dateStyle = .none
-                    return " · resets \(f.string(from: $0))"
+                    " · resets \(chatShortTimeFmt.string(from: $0))"
                 } ?? ""
                 HStack(spacing: 6) {
                     Image(systemName: limited ? "exclamationmark.triangle.fill"

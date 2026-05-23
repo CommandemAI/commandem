@@ -334,7 +334,7 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 		// the text_delta path already consumed. We forward BOTH
 		// text_delta (the answer) and thinking_delta (extended-thinking
 		// reasoning) so the window shows live progress instead of a
-		// frozen "thinking…" while a reasoning-heavy model works. Same
+		// frozen "thinking..." while a reasoning-heavy model works. Same
 		// caveat as the hook contract: this is a documented surface,
 		// not claude internals, but re-verify the delta shapes on a
 		// claude upgrade. Unknown delta types degrade to no-ops.
@@ -419,7 +419,7 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 				case "tool_result":
 					txt, truncated := capText(flattenToolResult(c.Content))
 					if truncated {
-						txt += "\n… (truncated; full output via polaris sessions --view)"
+						txt += "\n... (truncated; full output via polaris sessions --view)"
 					}
 					out = append(out, ChatEvent{
 						Event: "tool_result", Ts: ts,

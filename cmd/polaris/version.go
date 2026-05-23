@@ -132,7 +132,7 @@ func cmdUpdate(args []string) int {
 	}
 	before := resolveVersion()
 	const mod = "github.com/Scarcrux/polaris/cmd/polaris@latest"
-	fmt.Printf("polaris: go install %s …\n", mod)
+	fmt.Printf("polaris: go install %s ...\n", mod)
 	cmd := exec.Command("go", "install", mod)
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	if err := cmd.Run(); err != nil {
