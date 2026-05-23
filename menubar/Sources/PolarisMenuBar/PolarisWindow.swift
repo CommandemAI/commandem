@@ -59,6 +59,7 @@ struct PolarisWindowView: View {
     @State private var showRunner = false
     @State private var showActivity = false
     @State private var showHealth = false
+    @State private var showMonitor = false
     @State private var filter: SidebarFilter = .all
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
     @AppStorage("polaris.lastProject") private var lastProject = ""
@@ -248,6 +249,12 @@ struct PolarisWindowView: View {
                         Label("Health", systemImage: "stethoscope")
                     }
                     .help("Engineering hygiene audit across all projects")
+                    Button {
+                        showMonitor = true
+                    } label: {
+                        Label("Monitor", systemImage: "antenna.radiowaves.left.and.right")
+                    }
+                    .help("HTTP health checks for monitored endpoints")
                     if !hidden.isEmpty {
                         Toggle(isOn: $showHidden) {
                             Label("Show hidden (\(hidden.count))",
@@ -279,6 +286,9 @@ struct PolarisWindowView: View {
             }
             .sheet(isPresented: $showHealth) {
                 HealthView(model: model)
+            }
+            .sheet(isPresented: $showMonitor) {
+                MonitorView(model: model)
             }
             .alert("Remove \(removeTarget ?? "") from polaris?",
                    isPresented: Binding(get: { removeTarget != nil },
@@ -316,7 +326,8 @@ struct PolarisWindowView: View {
                                  onAdd: { showingAdd = true },
                                  onPalette: { showPalette = true },
                                  onUsage: { showUsage = true },
-                                 onHealth: { showHealth = true })
+                                 onHealth: { showHealth = true },
+                                 onMonitor: { showMonitor = true })
                 }
 
                 // Secondary pane. Same ProjectDetailView, same chat
