@@ -241,11 +241,13 @@ enum Snapshot {
             .background(Color(nsColor: .windowBackgroundColor))
         let host = NSHostingView(rootView: AnyView(root))
         host.frame = CGRect(origin: .zero, size: size)
-        let win = NSWindow(contentRect: host.frame,
+        let offscreen = CGRect(x: -10000, y: -10000,
+                               width: size.width, height: size.height)
+        let win = NSWindow(contentRect: offscreen,
                             styleMask: [.borderless], backing: .buffered,
                             defer: false)
         win.contentView = host
-        win.orderFrontRegardless()
+        win.setIsVisible(true)
         // Let SwiftUI lay out and async work (.task/.onAppear) finish.
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
         host.layoutSubtreeIfNeeded()
