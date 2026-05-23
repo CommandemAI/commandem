@@ -337,6 +337,12 @@ func checkLinterConfigured(workingDir string) healthResult {
 	if len(deduped) == 0 {
 		r.Status = "fail"
 		r.Message = "no linter configuration found"
+		// Fixable for Python and JS/TS projects (Go has go vet built-in).
+		lang := detectProjectLang(workingDir)
+		if lang == "python" || lang == "js" {
+			r.Fixable = true
+			r.FixHint = "run `polaris health --apply`"
+		}
 	} else {
 		r.Status = "pass"
 		r.Message = strings.Join(deduped, ", ")
@@ -478,7 +484,8 @@ func checkCLAUDEMDBrief(workingDir string) healthResult {
 	default:
 		r.Status = "fail"
 		r.Message = fmt.Sprintf("brief out of date (would %s)", action)
-		r.FixHint = "run `polaris brief --apply`"
+		r.Fixable = true
+		r.FixHint = "run `polaris health --apply`"
 	}
 	return r
 }
@@ -519,6 +526,8 @@ func checkGitignore(workingDir string) healthResult {
 	if len(missing) > 0 {
 		r.Status = "fail"
 		r.Message = fmt.Sprintf("missing pattern(s): %s", strings.Join(missing, ", "))
+		r.Fixable = true
+		r.FixHint = "run `polaris health --apply`"
 	} else {
 		r.Status = "pass"
 		r.Message = "adequate coverage"
@@ -831,34 +840,216 @@ func checkLabel(c healthResult) string {
 	return fmt.Sprintf("%s: %s", label, c.Message)
 }
 
+// detectProjectLang returns "go", "python", "js", or "" based on
+// marker files in workingDir.
+func detectProjectLang(workingDir string) string {
+	markers := map[string]string{
+		"go.mod":         "go",
+		"pyproject.toml": "python",
+		"setup.py":       "python",
+		"package.json":   "js",
+	}
+	for file, lang := range markers {
+		if _, err := os.Stat(filepath.Join(workingDir, file)); err == nil {
+			return lang
+		}
+	}
+	return ""
+}
+
 // applyFix attempts to auto-fix a failing check. Returns true if the
 // fix was applied successfully.
 func applyFix(workingDir string, c *healthResult) bool {
 	switch c.Name {
 	case "pre_commit_hooks":
-		// Run `pre-commit install` in the project's working dir.
-		precommitBin, err := exec.LookPath("pre-commit")
-		if err != nil {
-			fmt.Fprintf(os.Stderr,
-				"polaris: cannot fix pre-commit hooks for %s: "+
-					"`pre-commit` not on PATH\n", workingDir)
+		return applyFixPreCommit(workingDir, c)
+	case "gitignore":
+		return applyFixGitignore(workingDir, c)
+	case "claudemd_brief":
+		return applyFixBrief(workingDir, c)
+	case "linter_configured":
+		return applyFixLinter(workingDir, c)
+	}
+	return false
+}
+
+func applyFixPreCommit(workingDir string, c *healthResult) bool {
+	precommitBin, err := exec.LookPath("pre-commit")
+	if err != nil {
+		fmt.Fprintf(os.Stderr,
+			"polaris: cannot fix pre-commit hooks for %s: "+
+				"`pre-commit` not on PATH\n", workingDir)
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, precommitBin, "install")
+	cmd.Dir = workingDir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		fmt.Fprintf(os.Stderr,
+			"polaris: `pre-commit install` in %s failed: %v\n%s\n",
+			workingDir, err, out)
+		return false
+	}
+	c.Status = "pass"
+	c.Message = "installed (applied)"
+	fmt.Printf("    (applied) pre-commit install in %s\n", workingDir)
+	return true
+}
+
+func applyFixGitignore(workingDir string, c *healthResult) bool {
+	// Parse the missing patterns from the message.
+	const prefix = "missing pattern(s): "
+	if !strings.HasPrefix(c.Message, prefix) {
+		// Unexpected message format (e.g. "no .gitignore").
+		// For "no .gitignore" we create the file with relevant patterns.
+		if c.Message != "no .gitignore" {
 			return false
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, precommitBin, "install")
-		cmd.Dir = workingDir
-		out, err := cmd.CombinedOutput()
-		if err != nil {
+	}
+
+	var missing []string
+	if strings.HasPrefix(c.Message, prefix) {
+		raw := c.Message[len(prefix):]
+		for _, p := range strings.Split(raw, ", ") {
+			p = strings.TrimSpace(p)
+			if p != "" {
+				missing = append(missing, p)
+			}
+		}
+	}
+
+	gitignorePath := filepath.Join(workingDir, ".gitignore")
+	existing, err := os.ReadFile(gitignorePath)
+	if err != nil && !os.IsNotExist(err) {
+		fmt.Fprintf(os.Stderr,
+			"polaris: cannot read .gitignore in %s: %v\n", workingDir, err)
+		return false
+	}
+
+	var b strings.Builder
+	if len(existing) > 0 {
+		b.Write(existing)
+		// Ensure a blank line separator before our additions.
+		content := string(existing)
+		if !strings.HasSuffix(content, "\n\n") {
+			if !strings.HasSuffix(content, "\n") {
+				b.WriteString("\n")
+			}
+			b.WriteString("\n")
+		}
+	}
+
+	if len(missing) == 0 {
+		// "no .gitignore" case -- re-derive the relevant patterns.
+		wantPatterns := []string{
+			".build/", "node_modules/", "__pycache__/", "*.pyc", ".env",
+		}
+		for _, pat := range wantPatterns {
+			if patternRelevant(workingDir, pat) {
+				missing = append(missing, pat)
+			}
+		}
+		if len(missing) == 0 {
+			// Nothing relevant to add.
+			return false
+		}
+	}
+
+	for _, pat := range missing {
+		b.WriteString(pat)
+		b.WriteString("\n")
+	}
+
+	if err := os.WriteFile(gitignorePath, []byte(b.String()), 0o644); err != nil {
+		fmt.Fprintf(os.Stderr,
+			"polaris: write .gitignore in %s: %v\n", workingDir, err)
+		return false
+	}
+
+	c.Status = "pass"
+	c.Message = "appended missing pattern(s) (applied)"
+	fmt.Printf("    (applied) gitignore: appended %s in %s\n",
+		strings.Join(missing, ", "), workingDir)
+	return true
+}
+
+func applyFixBrief(workingDir string, c *healthResult) bool {
+	directives, _, loadErr := loadOrScaffoldDirectives()
+	if loadErr != nil {
+		fmt.Fprintf(os.Stderr,
+			"polaris: cannot load directives for brief fix: %v\n", loadErr)
+		return false
+	}
+
+	claudemd := filepath.Join(workingDir, "CLAUDE.md")
+	existing := ""
+	if b, err := os.ReadFile(claudemd); err == nil {
+		existing = string(b)
+	} else if !os.IsNotExist(err) {
+		fmt.Fprintf(os.Stderr,
+			"polaris: cannot read CLAUDE.md in %s: %v\n", workingDir, err)
+		return false
+	}
+
+	block := brief.RenderBlock(directives)
+	next, action := brief.Merge(existing, block)
+
+	if action == brief.ActionInSync || action == brief.ActionSkip {
+		return false
+	}
+
+	if err := atomicWrite(claudemd, []byte(next)); err != nil {
+		fmt.Fprintf(os.Stderr,
+			"polaris: write CLAUDE.md in %s: %v\n", workingDir, err)
+		return false
+	}
+
+	c.Status = "pass"
+	c.Message = "brief synced (applied)"
+	fmt.Printf("    (applied) CLAUDE.md brief %s in %s\n", action, workingDir)
+	return true
+}
+
+func applyFixLinter(workingDir string, c *healthResult) bool {
+	lang := detectProjectLang(workingDir)
+	switch lang {
+	case "python":
+		target := filepath.Join(workingDir, "ruff.toml")
+		if _, err := os.Stat(target); err == nil {
+			// Already exists (shouldn't reach here, but guard).
+			return false
+		}
+		content := "[lint]\nselect = [\"E\", \"F\", \"W\"]\n"
+		if err := os.WriteFile(target, []byte(content), 0o644); err != nil {
 			fmt.Fprintf(os.Stderr,
-				"polaris: `pre-commit install` in %s failed: %v\n%s\n",
-				workingDir, err, out)
+				"polaris: write ruff.toml in %s: %v\n", workingDir, err)
 			return false
 		}
 		c.Status = "pass"
-		c.Message = "installed (applied)"
-		fmt.Printf("    (applied) pre-commit install in %s\n", workingDir)
+		c.Message = "ruff (applied)"
+		fmt.Printf("    (applied) created ruff.toml in %s\n", workingDir)
 		return true
+
+	case "js":
+		target := filepath.Join(workingDir, ".eslintrc.json")
+		if _, err := os.Stat(target); err == nil {
+			return false
+		}
+		content := "{\"extends\": [\"eslint:recommended\"]}\n"
+		if err := os.WriteFile(target, []byte(content), 0o644); err != nil {
+			fmt.Fprintf(os.Stderr,
+				"polaris: write .eslintrc.json in %s: %v\n", workingDir, err)
+			return false
+		}
+		c.Status = "pass"
+		c.Message = "eslint (applied)"
+		fmt.Printf("    (applied) created .eslintrc.json in %s\n", workingDir)
+		return true
+
+	default:
+		// Go: go vet is built-in, nothing to scaffold.
+		return false
 	}
-	return false
 }
