@@ -143,7 +143,7 @@ enum Snapshot {
             OverviewView(model: m, chatRegistry: ChatRegistry.shared,
                          connection: "connected · updated 11:00:00",
                          onSelect: { _ in }, onAdd: {}, onPalette: {}, onUsage: {},
-                         onHealth: {})
+                         onHealth: {}, onMonitor: {})
         }
         // The composed PolarisWindowView (NavigationSplitView with
         // a sidebar + per-project detail) aborts under the
@@ -193,6 +193,11 @@ enum Snapshot {
         trace("13-agents")
         shot("13-agents", into: dir, size: CGSize(width: 800, height: 680)) {
             AgentsView(model: m)
+        }
+
+        trace("14-monitor")
+        shot("14-monitor", into: dir, size: CGSize(width: 720, height: 480)) {
+            MonitorView(model: m)
         }
 
         shot("07-sidebar", into: dir, size: CGSize(width: 264, height: 700)) {

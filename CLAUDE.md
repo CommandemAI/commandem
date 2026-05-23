@@ -99,9 +99,13 @@ polaris doctor --apply        # write the proposed working_dir fixes.
 polaris health [<pat>]        # audit engineering hygiene (pre-commit,
                               #   tests, linting, trunk-based, gitignore,
                               #   CLAUDE.md brief currency); dry-run.
-polaris health --apply        # auto-fix fixable checks (e.g. install
-                              #   pre-commit hooks). --json for machine
-                              #   output. Tracked in health.json.
+polaris health --apply        # auto-fix fixable checks: install
+                              #   pre-commit hooks, append missing
+                              #   .gitignore patterns, sync CLAUDE.md
+                              #   brief, scaffold linter configs
+                              #   (ruff.toml / .eslintrc.json).
+                              #   --json for machine output.
+                              #   Tracked in health.json.
 polaris monitor [<pat>]       # HTTP health checks on projects with
                               #   health_url in polaris.toml. --json,
                               #   --watch (continuous), --interval 30s,
@@ -282,7 +286,7 @@ menubar/
 │   ├── CodeEditor.swift / UsageWebView.swift      - raw-text editor + web view
 │   ├── FSEventsWatcher.swift / LoginItem.swift    - fs watcher + launch-at-login
 │   └── Snapshot.swift                             - UI-audit harness (13 views)
-└── Tests/PolarisMenuBarTests/                    - 152 tests, 20 test files
+└── Tests/PolarisMenuBarTests/                    - 183 tests, 22 test files
 ```
 
 Build: `./menubar/build.sh release` → produces `menubar/.build/Polaris.app` (run with `open menubar/.build/Polaris.app`). For daily use, `./menubar/build.sh release install` also copies it to `/Applications/Polaris.app` — the durable location, so the Launch-at-Login registration and Dock icon survive rebuilds (the `.build/` dir is wiped each build). `LoginItem` self-heals: if the bundle moves, it re-points the SMAppService registration on next launch.

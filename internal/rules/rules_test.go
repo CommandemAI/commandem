@@ -305,6 +305,169 @@ func TestBucketFocusPromotion(t *testing.T) {
 	}
 }
 
+func TestMonitorBucket(t *testing.T) {
+	tests := []struct {
+		name string
+		p    project.Project
+		want string
+	}{
+		{"down 3x -> attention",
+			project.Project{Monitor: &project.MonitorInfo{
+				Status: "down", ConsecutiveDown: 3}}, "attention"},
+		{"down 5x -> attention",
+			project.Project{Monitor: &project.MonitorInfo{
+				Status: "down", ConsecutiveDown: 5}}, "attention"},
+		{"down 2x -> not attention (transient)",
+			project.Project{Monitor: &project.MonitorInfo{
+				Status: "down", ConsecutiveDown: 2}}, "quiet"},
+		{"down 1x -> not attention",
+			project.Project{Monitor: &project.MonitorInfo{
+				Status: "down", ConsecutiveDown: 1}}, "quiet"},
+		{"down 0x -> not attention",
+			project.Project{Monitor: &project.MonitorInfo{
+				Status: "down", ConsecutiveDown: 0}}, "quiet"},
+		{"up -> quiet",
+			project.Project{Monitor: &project.MonitorInfo{
+				Status: "up", Latency: 42}}, "quiet"},
+		{"unknown -> quiet",
+			project.Project{Monitor: &project.MonitorInfo{
+				Status: "unknown"}}, "quiet"},
+		{"nil monitor -> quiet",
+			project.Project{}, "quiet"},
+		{"down 3x on periodic passing -> attention (monitor wins)",
+			project.Project{IsPeriodic: true, CheckOK: boolp(true),
+				Monitor: &project.MonitorInfo{
+					Status: "down", ConsecutiveDown: 3}}, "attention"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Bucket(tc.p); got != tc.want {
+				t.Errorf("Bucket() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMonitorSuggest(t *testing.T) {
+	down3 := project.Project{
+		Name: "api-server",
+		Monitor: &project.MonitorInfo{
+			Status: "down", ConsecutiveDown: 3,
+		},
+	}
+	got := Suggest(down3)
+	if !strings.Contains(got, "service is down") {
+		t.Errorf("Suggest(down 3x) = %q, want 'service is down ...'", got)
+	}
+	if !strings.Contains(got, "polaris monitor --history api-server") {
+		t.Errorf("Suggest(down 3x) = %q, should mention history command", got)
+	}
+
+	// A project that's up should not suggest the monitor action.
+	up := project.Project{
+		Name:    "api-server",
+		Monitor: &project.MonitorInfo{Status: "up", Latency: 50},
+	}
+	if s := Suggest(up); strings.Contains(s, "service is down") {
+		t.Errorf("Suggest(up) = %q, should not mention down", s)
+	}
+
+	// Down but < 3 consecutive should also not suggest.
+	down2 := project.Project{
+		Name:    "api-server",
+		Monitor: &project.MonitorInfo{Status: "down", ConsecutiveDown: 2},
+	}
+	if s := Suggest(down2); strings.Contains(s, "service is down") {
+		t.Errorf("Suggest(down 2x) = %q, should not trigger at <3", s)
+	}
+}
+
+func TestMonitorTag(t *testing.T) {
+	tests := []struct {
+		name string
+		p    project.Project
+		want string
+	}{
+		{"nil monitor", project.Project{}, ""},
+		{"up with latency",
+			project.Project{Monitor: &project.MonitorInfo{
+				Status: "up", Latency: 203}}, "  [up 203ms]"},
+		{"up zero latency",
+			project.Project{Monitor: &project.MonitorInfo{
+				Status: "up", Latency: 0}}, "  [up 0ms]"},
+		{"down 1x (no count suffix)",
+			project.Project{Monitor: &project.MonitorInfo{
+				Status: "down", ConsecutiveDown: 1}}, "  [DOWN]"},
+		{"down 3x (shows count)",
+			project.Project{Monitor: &project.MonitorInfo{
+				Status: "down", ConsecutiveDown: 3}}, "  [DOWN 3x]"},
+		{"down 10x",
+			project.Project{Monitor: &project.MonitorInfo{
+				Status: "down", ConsecutiveDown: 10}}, "  [DOWN 10x]"},
+		{"unknown",
+			project.Project{Monitor: &project.MonitorInfo{
+				Status: "unknown"}}, "  [monitor: unchecked]"},
+		{"unrecognized status",
+			project.Project{Monitor: &project.MonitorInfo{
+				Status: "weird"}}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := MonitorTag(tc.p); got != tc.want {
+				t.Errorf("MonitorTag() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMonitorTagInTags(t *testing.T) {
+	// MonitorTag should appear in the concatenated Tags output.
+	p := project.Project{Monitor: &project.MonitorInfo{
+		Status: "down", ConsecutiveDown: 5}}
+	tags := Tags(p)
+	if !strings.Contains(tags, "[DOWN 5x]") {
+		t.Errorf("Tags() = %q, should contain monitor tag", tags)
+	}
+}
+
+func TestAttentionHash_MonitorSensitive(t *testing.T) {
+	base := project.Project{
+		IsPeriodic:   true,
+		CheckResults: []project.CheckResult{{Name: "build", OK: true}},
+	}
+	h0 := Hash(base)
+
+	// Adding monitor state should change the hash.
+	withMonitor := base
+	withMonitor.Monitor = &project.MonitorInfo{Status: "up", Latency: 42}
+	hUp := Hash(withMonitor)
+	if hUp == h0 {
+		t.Error("hash unchanged when monitor appeared (ack would not re-surface)")
+	}
+
+	// Changing monitor status should change the hash.
+	down := base
+	down.Monitor = &project.MonitorInfo{Status: "down", ConsecutiveDown: 3}
+	hDown := Hash(down)
+	if hDown == hUp {
+		t.Error("hash unchanged across up->down monitor transition")
+	}
+
+	// Changing consecutive down count should change the hash.
+	down5 := base
+	down5.Monitor = &project.MonitorInfo{Status: "down", ConsecutiveDown: 5}
+	if Hash(down5) == hDown {
+		t.Error("hash unchanged when consecutive_down changed (3->5)")
+	}
+
+	// Same monitor state should produce the same hash.
+	same := base
+	same.Monitor = &project.MonitorInfo{Status: "down", ConsecutiveDown: 3}
+	if Hash(same) != hDown {
+		t.Error("hash not stable for identical monitor state")
+	}
+}
+
 func TestBucketRuntimePhases(t *testing.T) {
 	mk := func(ph string) project.Project {
 		return project.Project{Name: "P", Agent: &project.AgentStatus{Phase: ph, Task: "t"}}
