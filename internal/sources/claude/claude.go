@@ -365,7 +365,7 @@ func shortenSnippet(s string) string {
 		return s
 	}
 	r := []rune(s)
-	return string(r[:cap-1]) + "…"
+	return string(r[:cap-1]) + "..."
 }
 
 // Turn is one rendered conversation turn for `polaris sessions --view`.
@@ -668,8 +668,9 @@ func flatten(content any) string {
 func oneLine(s string) string {
 	s = strings.ReplaceAll(s, "\n", " ")
 	s = strings.TrimSpace(s)
-	if len(s) > 200 {
-		s = s[:200] + "…"
+	r := []rune(s)
+	if len(r) > 200 {
+		s = string(r[:200]) + "..."
 	}
 	return s
 }

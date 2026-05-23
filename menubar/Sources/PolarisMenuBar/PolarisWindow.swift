@@ -2,6 +2,15 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+// HH:mm:ss formatter for the connection-status line. Hoisted to
+// file-level to avoid allocating a new DateFormatter every sidebar
+// body evaluation (~every 3s stream tick).
+private let connectionTimeFmt: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "HH:mm:ss"
+    return f
+}()
+
 // PolarisWindowView is the full window shell (roadmap 16b) - the
 // richer sibling of the menubar, not a replacement. GitHub-Desktop
 // layout: a project sidebar (live from the same PolarisModel the
@@ -116,9 +125,7 @@ struct PolarisWindowView: View {
     private var connectionStatus: String {
         if !model.streamConnected { return "reconnecting…" }
         if let t = model.lastUpdated {
-            let f = DateFormatter()
-            f.dateFormat = "HH:mm:ss"
-            return "connected · updated \(f.string(from: t))"
+            return "connected · updated \(connectionTimeFmt.string(from: t))"
         }
         return "connected"
     }

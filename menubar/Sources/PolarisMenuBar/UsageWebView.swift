@@ -83,7 +83,9 @@ struct ClaudeUsagePane: View {
                     || $0.displayName.contains("anthropic")
             }
             store.removeData(ofTypes: types, for: targets) {
-                reloadToken += 1
+                DispatchQueue.main.async {
+                    reloadToken += 1
+                }
             }
         }
     }

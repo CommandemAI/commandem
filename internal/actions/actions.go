@@ -81,10 +81,12 @@ func OpenCode(workingDir, name string) int {
 				`'Shell Command: Install "code" command in PATH'.`)
 		return 1
 	}
-	if err := exec.Command("code", workingDir).Start(); err != nil {
+	cmd := exec.Command("code", workingDir)
+	if err := cmd.Start(); err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: failed to open VS Code: %v\n", err)
 		return 1
 	}
+	_ = cmd.Process.Release() // detach; we don't wait for VS Code
 	fmt.Printf("polaris: opened VS Code in %s (%s).\n", name, workingDir)
 	return 0
 }

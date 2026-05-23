@@ -490,11 +490,10 @@ final class PolarisChat: ObservableObject {
             break
         case "ratelimit":
             guard let st = ev.rateStatus, !st.isEmpty else { break }
-            let iso = ISO8601DateFormatter()
             rateLimit = RateLimit(
                 status: st,
                 type: ev.rateType ?? "",
-                resetsAt: ev.resetsAt.flatMap { iso.date(from: $0) },
+                resetsAt: ev.resetsAt.flatMap { eventTSFormatter.date(from: $0) },
                 overage: ev.overage ?? false)
         default:
             break

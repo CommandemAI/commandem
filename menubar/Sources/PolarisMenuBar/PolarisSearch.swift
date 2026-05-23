@@ -177,8 +177,8 @@ final class PolarisSearch: ObservableObject {
                 p.standardError = Pipe()
                 do {
                     try p.run()
-                    p.waitUntilExit()
                     let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                    p.waitUntilExit()
                     cont.resume(returning: String(data: data, encoding: .utf8))
                 } catch {
                     cont.resume(returning: nil)
