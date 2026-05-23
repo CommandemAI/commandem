@@ -39,16 +39,11 @@ type snapshot struct {
 }
 
 // fetchSnapshot is the shared pipeline behind cmdStatus and cmdStream.
-// Source priority after phase 11e: polaris's own registry +
-// check_state + longrun inspection wins when populated; the beacon
-// source remains only as a transitional fallback when the polaris
-// registry is empty (fresh install before `polaris migrate`). Once
-// beacon is fully archived, that fallback can be removed.
-//
-// Augmentation sources (git, gh) fan out via errgroup against the
-// project list from whichever primary source supplied it. Source-
-// level errors below the primary are swallowed inside each source's
-// Fetch - they never abort the snapshot.
+// The polaris registry is the sole project source (the beacon source
+// adapter was retired 2026-05). Augmentation sources (git, gh) fan
+// out via errgroup against the project list. Source-level errors
+// below the primary are swallowed inside each source's Fetch - they
+// never abort the snapshot.
 func fetchSnapshot(ctx context.Context) (*snapshot, error) {
 	// Beacon-source retirement (steps 2-4): the polaris registry is
 	// the sole project source. Beacon the app / its history / the

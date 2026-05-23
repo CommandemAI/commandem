@@ -60,6 +60,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -334,7 +335,7 @@ func (s *controlServer) handleVerbsList(w http.ResponseWriter, _ *http.Request, 
 		verbs = append(verbs, v)
 	}
 	// Stable order so the listing is reproducible.
-	sortStrings(verbs)
+	sort.Strings(verbs)
 	resp := map[string]any{
 		"verbs": verbs,
 		"note": "Read-only verbs only. Mutating verbs are not exposed " +
@@ -451,15 +452,4 @@ func remoteIP(r *http.Request) string {
 		return r.RemoteAddr
 	}
 	return host
-}
-
-// sortStrings is a tiny shim to avoid importing sort just for this
-// one call. The verb count (~10) is small enough that an insertion
-// sort is clearer than the cycle through sort.Strings.
-func sortStrings(s []string) {
-	for i := 1; i < len(s); i++ {
-		for j := i; j > 0 && s[j-1] > s[j]; j-- {
-			s[j-1], s[j] = s[j], s[j-1]
-		}
-	}
 }

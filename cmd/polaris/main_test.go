@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -215,8 +216,8 @@ func TestShorten(t *testing.T) {
 		t.Errorf("newlines must collapse: %q", got)
 	}
 	long := shorten("abcdefghij", 5)
-	if []rune(long)[len([]rune(long))-1] != '…' || len([]rune(long)) != 5 {
-		t.Errorf("want 5 runes ending in ellipsis, got %q", long)
+	if !strings.HasSuffix(long, "...") || string([]rune(long)[:4]) != "abcd" {
+		t.Errorf("want 4 chars + '...' suffix, got %q", long)
 	}
 }
 

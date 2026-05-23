@@ -89,7 +89,7 @@ func cmdOpen(args []string) int {
 
 func matchProject(pattern string, projects []project.Project) *project.Project {
 	if len(projects) == 0 {
-		fmt.Fprintln(os.Stderr, "polaris: no projects known (empty registry, beacon unavailable).")
+		fmt.Fprintln(os.Stderr, "polaris: no projects known (empty registry).")
 		return nil
 	}
 	names := make([]string, len(projects))

@@ -44,9 +44,12 @@ enum PolarisDispatch {
         p.arguments = ["init", workingDir]
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
+        // Reap asynchronously (same pattern as the other dispatch methods)
+        // to avoid blocking the calling thread (SwiftUI button action on
+        // MainActor).
+        p.terminationHandler = { _ in }
         do {
             try p.run()
-            p.waitUntilExit()
         } catch {
             NSLog("polaris menubar: setup init failed: \(error.localizedDescription)")
         }

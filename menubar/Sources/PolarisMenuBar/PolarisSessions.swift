@@ -39,8 +39,10 @@ enum PolarisSessions {
     }
 
     static func list(polarisPath: String?, project: String) async -> [SessionInfo] {
-        guard let out = run(polarisPath, ["sessions", "--json", project]),
-              let data = out.data(using: .utf8),
+        let r = await PolarisExec.capture(polarisPath: polarisPath,
+                                          ["sessions", "--json", project])
+        guard r.ok,
+              let data = r.output.data(using: .utf8),
               let sessions = try? JSONDecoder().decode([SessionInfo].self, from: data)
         else { return [] }
         return sessions
@@ -48,41 +50,19 @@ enum PolarisSessions {
 
     static func turns(polarisPath: String?, project: String,
                       session: String, n: Int) async -> [Turn] {
-        // Flags before the positional (stdlib `flag` quirk). --session
-        // targets the selected session, not just the most recent.
+        // --session targets the selected session, not just the most recent.
         var args = ["sessions", "--view", "--json", "--n", String(n)]
         if !session.isEmpty { args += ["--session", session] }
         args.append(project)
-        guard let out = run(polarisPath, args) else { return [] }
+        let r = await PolarisExec.capture(polarisPath: polarisPath, args)
+        guard r.ok else { return [] }
         var turns: [Turn] = []
-        for line in out.split(separator: "\n") {
+        for line in r.output.split(separator: "\n") {
             if let data = line.data(using: .utf8),
                let t = try? JSONDecoder().decode(Turn.self, from: data) {
                 turns.append(t)
             }
         }
         return turns
-    }
-
-    // run executes a polaris subcommand and returns trimmed stdout, or
-    // nil on spawn/exit failure. Synchronous but called from a Task.
-    private static func run(_ path: String?, _ args: [String]) -> String? {
-        guard let path else { return nil }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: path)
-        p.arguments = args
-        let outPipe = Pipe()
-        p.standardOutput = outPipe
-        p.standardError = FileHandle.nullDevice
-        do {
-            try p.run()
-        } catch {
-            return nil
-        }
-        let data = outPipe.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        guard p.terminationStatus == 0 else { return nil }
-        return String(data: data, encoding: .utf8)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

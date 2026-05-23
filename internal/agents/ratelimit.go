@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/Scarcrux/polaris/internal/store"
+	"github.com/Scarcrux/polaris/internal/support"
 )
 
 // Rate-limit telemetry persistence. claude's rate_limit_event is the
@@ -20,12 +20,7 @@ import (
 
 // rateLimitLogPath is the append-only telemetry log location.
 func rateLimitLogPath() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, "Library", "Application Support",
-		"polaris", "ratelimit.jsonl")
+	return support.Path("ratelimit.jsonl")
 }
 
 // rateLimitRecord is one persisted observation. Flat + stable so the

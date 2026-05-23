@@ -287,8 +287,9 @@ func previewToolInput(tool string, raw json.RawMessage) string {
 	}
 	s = strings.TrimSpace(strings.ReplaceAll(s, "\n", " "))
 	const max = 200
-	if len(s) > max {
-		s = s[:max] + "…"
+	rs := []rune(s)
+	if len(rs) > max {
+		s = string(rs[:max]) + "..."
 	}
 	return s
 }
