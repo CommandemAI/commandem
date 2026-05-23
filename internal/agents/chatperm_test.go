@@ -207,8 +207,8 @@ func TestPreviewToolInput(t *testing.T) {
 		}
 	}
 	long := `{"command":"` + strings.Repeat("x", 500) + `"}`
-	if got := previewToolInput("Bash", json.RawMessage(long)); len([]rune(got)) != 201 {
-		t.Errorf("expected 200 chars + ellipsis, got %d runes", len([]rune(got)))
+	if got := previewToolInput("Bash", json.RawMessage(long)); len([]rune(got)) != 203 {
+		t.Errorf("expected 200 chars + '...', got %d runes", len([]rune(got)))
 	}
 }
 

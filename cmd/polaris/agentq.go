@@ -276,5 +276,5 @@ func shorten(s string, n int) string {
 	if len(rs) <= n {
 		return s
 	}
-	return string(rs[:n-1]) + "…"
+	return string(rs[:n-1]) + "..."
 }

@@ -1,6 +1,44 @@
 import AppKit
 import SwiftUI
 
+// Shared formatters for PolarisDialogs views. Hoisted to file-level
+// to avoid allocating new instances inside view bodies / computed
+// properties that re-evaluate on every SwiftUI tick.
+
+private let dialogsISOFmt: ISO8601DateFormatter = {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return f
+}()
+
+private let dialogsISOPlain: ISO8601DateFormatter = {
+    ISO8601DateFormatter()
+}()
+
+private let dialogsShortTimeFmt: DateFormatter = {
+    let f = DateFormatter()
+    f.timeStyle = .short; f.dateStyle = .none
+    return f
+}()
+
+private let dialogsMediumDateFmt: DateFormatter = {
+    let f = DateFormatter()
+    f.dateStyle = .medium; f.timeStyle = .none
+    return f
+}()
+
+private let dialogsResetTimeFmt: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "EEE h:mm a"
+    return f
+}()
+
+/// Parse an ISO8601 timestamp (with or without fractional seconds)
+/// using the file-level formatters.
+private func dialogsParseISO(_ ts: String) -> Date? {
+    dialogsISOFmt.date(from: ts) ?? dialogsISOPlain.date(from: ts)
+}
+
 struct AddProjectView: View {
     @ObservedObject var model: PolarisModel
     @Environment(\.dismiss) private var dismiss
@@ -626,11 +664,8 @@ struct UsageView: View {
                         if let w = r.window {
                             let win = w.type == "five_hour" ? "5-hour" : w.type
                             let reset: String = {
-                                let iso = ISO8601DateFormatter()
-                                guard let d = iso.date(from: w.resetsAt) else { return "" }
-                                let f = DateFormatter()
-                                f.dateFormat = "EEE h:mm a"
-                                return f.string(from: d)
+                                guard let d = dialogsISOPlain.date(from: w.resetsAt) else { return "" }
+                                return dialogsResetTimeFmt.string(from: d)
                             }()
                             HStack(spacing: 6) {
                                 Image(systemName: w.overage ? "bolt.fill"
@@ -869,13 +904,10 @@ struct OverviewView: View {
                                     .font(.caption).foregroundStyle(.secondary)
                                 Spacer()
                                 let resetFmt: String = {
-                                    let fmt = ISO8601DateFormatter()
-                                    guard let d = fmt.date(from: w.resetsAt) else {
+                                    guard let d = dialogsISOPlain.date(from: w.resetsAt) else {
                                         return w.resetsAt.prefix(16).description
                                     }
-                                    let df = DateFormatter()
-                                    df.timeStyle = .short; df.dateStyle = .none
-                                    return "resets \(df.string(from: d))"
+                                    return "resets \(dialogsShortTimeFmt.string(from: d))"
                                 }()
                                 Text(resetFmt)
                                     .font(.caption2).foregroundStyle(.secondary)
@@ -1607,9 +1639,7 @@ struct HealthView: View {
     }
 
     private func formatTime(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.timeStyle = .short; f.dateStyle = .none
-        return f.string(from: date)
+        dialogsShortTimeFmt.string(from: date)
     }
 
     private func refresh() async {
@@ -1720,22 +1750,17 @@ struct GlobalActivityView: View {
 
     private var groupedEntries: [DayGroup] {
         let cal = Calendar.current
-        let fmt = ISO8601DateFormatter()
-        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let fallback = ISO8601DateFormatter()
         var groups: [(String, [PolarisHistory.Entry])] = []
         var currentLabel = ""
         var currentBatch: [PolarisHistory.Entry] = []
         for e in entries {
-            let date = fmt.date(from: e.ts) ?? fallback.date(from: e.ts)
+            let date = dialogsParseISO(e.ts)
             let label: String
             if let d = date {
                 if cal.isDateInToday(d) { label = "Today" }
                 else if cal.isDateInYesterday(d) { label = "Yesterday" }
                 else {
-                    let df = DateFormatter()
-                    df.dateStyle = .medium; df.timeStyle = .none
-                    label = df.string(from: d)
+                    label = dialogsMediumDateFmt.string(from: d)
                 }
             } else {
                 label = String(e.ts.prefix(10))
@@ -1757,15 +1782,10 @@ struct GlobalActivityView: View {
     }
 
     private func shortTime(_ ts: String) -> String {
-        let fmt = ISO8601DateFormatter()
-        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let fallback = ISO8601DateFormatter()
-        guard let d = fmt.date(from: ts) ?? fallback.date(from: ts) else {
+        guard let d = dialogsParseISO(ts) else {
             return String(ts.prefix(16))
         }
-        let df = DateFormatter()
-        df.timeStyle = .short; df.dateStyle = .none
-        return df.string(from: d)
+        return dialogsShortTimeFmt.string(from: d)
     }
 
     private func load() async {
@@ -1933,9 +1953,7 @@ struct MonitorView: View {
     }
 
     private func formatMonitorTime(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.timeStyle = .short; f.dateStyle = .none
-        return f.string(from: date)
+        dialogsShortTimeFmt.string(from: date)
     }
 
     private func refresh() async {

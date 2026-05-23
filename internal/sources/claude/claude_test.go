@@ -288,8 +288,8 @@ func TestOneLineTruncates(t *testing.T) {
 		long[i] = 'x'
 	}
 	got := oneLine(string(long))
-	if len([]rune(got)) != 201 { // 200 chars + ellipsis rune
-		t.Errorf("expected 200 chars + ellipsis, got %d runes", len([]rune(got)))
+	if len([]rune(got)) != 203 { // 200 chars + "..."
+		t.Errorf("expected 200 chars + '...', got %d runes", len([]rune(got)))
 	}
 }
 
