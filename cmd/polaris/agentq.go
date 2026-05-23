@@ -95,6 +95,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 	}
 	r.Phase = agents.Executing
 	r.PID = os.Getpid()
+	r.ProcStarted = agents.ProcLstart(os.Getpid())
 	r.StartedAt = time.Now().UTC()
 	if err := store.PutRun(r); err != nil {
 		return err

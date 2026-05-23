@@ -11,11 +11,11 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"html/template"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"text/template"
 )
 
 // Label is the daemon launchd job identifier. Matches the Bundle ID

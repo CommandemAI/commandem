@@ -309,7 +309,7 @@ func cmdUsage(args []string) int {
 			if e.Samples == 1 {
 				wsfx = ""
 			}
-			fmt.Printf("    est. headroom       ≈ ≥%d%% used  (median limit-hit ~%s out-tok over %d window%s; range %s–%s)\n",
+			fmt.Printf("    est. headroom       ≈ ≥%d%% used  (median limit-hit ~%s out-tok over %d window%s; range %s-%s)\n",
 				w.PctUsed, commifyInt64(e.MedianOut), e.Samples,
 				wsfx, commifyInt64(e.MinOut), commifyInt64(e.MaxOut))
 		} else {
