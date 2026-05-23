@@ -40,17 +40,10 @@ enum PolarisMonitor {
 }
 
 /// Format an RFC3339 timestamp as a short local time string.
-/// Returns the prefix of the input if parsing fails.
+/// Delegates to the shared formatShortTime (PolarisPanes.swift) which
+/// uses pre-allocated static formatters.
 func monitorShortTime(_ ts: String) -> String {
-    let fmt = ISO8601DateFormatter()
-    fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    let fallback = ISO8601DateFormatter()
-    guard let d = fmt.date(from: ts) ?? fallback.date(from: ts) else {
-        return String(ts.prefix(16))
-    }
-    let df = DateFormatter()
-    df.timeStyle = .short; df.dateStyle = .none
-    return df.string(from: d)
+    formatShortTime(ts)
 }
 
 /// Map a monitor status string to its display color.

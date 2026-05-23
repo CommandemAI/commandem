@@ -74,11 +74,11 @@ func AppendLine(path string, b []byte, perm os.FileMode) error {
 		return fmt.Errorf("store: open append %s: %w", path, err)
 	}
 	defer f.Close()
-	if _, err := f.Write(b); err != nil {
+	line := make([]byte, len(b)+1)
+	copy(line, b)
+	line[len(b)] = '\n'
+	if _, err := f.Write(line); err != nil {
 		return fmt.Errorf("store: write %s: %w", path, err)
-	}
-	if _, err := f.Write([]byte{'\n'}); err != nil {
-		return fmt.Errorf("store: newline %s: %w", path, err)
 	}
 	return nil
 }

@@ -387,7 +387,7 @@ func slugFromName(name string) string {
 
 func dedupe(s []string) []string {
 	seen := map[string]bool{}
-	out := s[:0]
+	out := make([]string, 0, len(s))
 	for _, v := range s {
 		if !seen[v] {
 			seen[v] = true

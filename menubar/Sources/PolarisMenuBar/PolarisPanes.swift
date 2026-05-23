@@ -4,6 +4,40 @@ import SwiftUI
 // Date-grouping and time-formatting helpers extracted from
 // ActivityPaneView so they are testable (@testable import). The view
 // calls these; the logic is identical.
+//
+// Shared ISO8601 + DateFormatter instances: these are expensive to
+// create (~100us each on Apple Silicon), so allocating them per-call
+// inside view bodies or per-row helpers caused measurable overhead.
+// Static lets are safe: formatters are value-in/value-out with no
+// mutable state between calls, and SwiftUI body evaluation is
+// main-thread-serial.
+
+private let isoFmtFrac: ISO8601DateFormatter = {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return f
+}()
+
+private let isoFmtPlain: ISO8601DateFormatter = {
+    ISO8601DateFormatter()
+}()
+
+private let shortTimeFmt: DateFormatter = {
+    let f = DateFormatter()
+    f.timeStyle = .short; f.dateStyle = .none
+    return f
+}()
+
+private let mediumDateFmt: DateFormatter = {
+    let f = DateFormatter()
+    f.dateStyle = .medium; f.timeStyle = .none
+    return f
+}()
+
+/// Parse an RFC3339 timestamp (with or without fractional seconds).
+func parseISO8601(_ ts: String) -> Date? {
+    isoFmtFrac.date(from: ts) ?? isoFmtPlain.date(from: ts)
+}
 
 struct DayGroup {
     let label: String
@@ -12,23 +46,16 @@ struct DayGroup {
 
 func groupEntriesByDay(_ entries: [PolarisHistory.Entry]) -> [DayGroup] {
     let cal = Calendar.current
-    let fmt = ISO8601DateFormatter()
-    fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    let fallback = ISO8601DateFormatter()
     var groups: [(String, [PolarisHistory.Entry])] = []
     var currentLabel = ""
     var currentBatch: [PolarisHistory.Entry] = []
     for e in entries {
-        let date = fmt.date(from: e.ts) ?? fallback.date(from: e.ts)
+        let date = parseISO8601(e.ts)
         let label: String
         if let d = date {
             if cal.isDateInToday(d) { label = "Today" }
             else if cal.isDateInYesterday(d) { label = "Yesterday" }
-            else {
-                let df = DateFormatter()
-                df.dateStyle = .medium; df.timeStyle = .none
-                label = df.string(from: d)
-            }
+            else { label = mediumDateFmt.string(from: d) }
         } else {
             label = String(e.ts.prefix(10))
         }
@@ -49,15 +76,10 @@ func groupEntriesByDay(_ entries: [PolarisHistory.Entry]) -> [DayGroup] {
 }
 
 func formatShortTime(_ ts: String) -> String {
-    let fmt = ISO8601DateFormatter()
-    fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    let fallback = ISO8601DateFormatter()
-    guard let d = fmt.date(from: ts) ?? fallback.date(from: ts) else {
+    guard let d = parseISO8601(ts) else {
         return String(ts.prefix(16))
     }
-    let df = DateFormatter()
-    df.timeStyle = .short; df.dateStyle = .none
-    return df.string(from: d)
+    return shortTimeFmt.string(from: d)
 }
 
 struct ActivityPaneView: View {
@@ -740,12 +762,8 @@ struct HistoryPaneView: View {
     }
 
     private func shortTurnTime(_ ts: String) -> String {
-        let fmt = ISO8601DateFormatter()
-        fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        guard let d = fmt.date(from: ts) else { return "" }
-        let df = DateFormatter()
-        df.timeStyle = .short; df.dateStyle = .none
-        return df.string(from: d)
+        guard let d = parseISO8601(ts) else { return "" }
+        return shortTimeFmt.string(from: d)
     }
 }
 

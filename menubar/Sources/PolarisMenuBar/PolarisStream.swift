@@ -238,39 +238,8 @@ final class PolarisStream {
         notifyAttention(project: project, reason: reason)
     }
 
-    // attentionReason maps the project's current snapshot state to a
-    // short imperative verb the notification can use. Closest match
-    // wins; "needs attention" is the catch-all.
     private func attentionReason(for project: String) -> String {
-        guard let p = model.projects.first(where: { $0.name == project }) else {
-            return "needs attention"
-        }
-        if let n = p.gh?.awaitingMyReview, n > 0 {
-            return n == 1 ? "has a PR awaiting your review"
-                          : "has \(n) PRs awaiting your review"
-        }
-        if let phase = p.agent?.phase {
-            switch phase {
-            case "planned": return "agent plan ready for review"
-            case "awaiting_approval": return "agent awaiting approval"
-            case "failed": return "agent run failed"
-            default: break
-            }
-        }
-        // Long-run completed: process exited AND a last_completion is
-        // recorded. This is the case the user's #9 was after --
-        // distinct from "still running" or "check failing".
-        if p.runningPID == nil,
-           let lc = p.lastCompletion, !lc.isEmpty {
-            return "finished (\(lc))"
-        }
-        if let ok = p.checkOK, !ok {
-            return "check failing"
-        }
-        if let err = p.error, !err.isEmpty {
-            return "error: \(err)"
-        }
-        return "needs attention"
+        attentionReasonFromSnapshot(projects: model.projects, project: project)
     }
 
     // A project left attention. Re-arm its notification only after a
@@ -344,10 +313,53 @@ private func notifyAttention(project: String, reason: String) {
         .replacingOccurrences(of: "\"", with: "\\\"")
     let script = "display notification \"\(escaped)\" with title \"polaris\""
 
-    let task = Process()
-    task.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-    task.arguments = ["-e", script]
-    task.standardOutput = FileHandle.nullDevice
-    task.standardError = FileHandle.nullDevice
-    try? task.run()
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+    p.arguments = ["-e", script]
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    // Reap the osascript process asynchronously so it doesn't
+    // accumulate as a zombie. A synchronous waitUntilExit would
+    // block the caller (MainActor); the terminationHandler fires
+    // on a background queue when the process exits, which is
+    // sufficient to collect its exit status and release the pid.
+    p.terminationHandler = { _ in }
+    try? p.run()
+}
+
+// attentionReasonFromSnapshot maps a project's current snapshot state
+// to a short imperative phrase for use in notifications. Closest match
+// wins; "needs attention" is the catch-all. Shared between the live
+// PolarisStream (which passes model.projects) and tests (which pass a
+// synthetic snapshot).
+func attentionReasonFromSnapshot(projects: [PolarisProject],
+                                 project: String) -> String {
+    guard let p = projects.first(where: { $0.name == project }) else {
+        return "needs attention"
+    }
+    if let n = p.gh?.awaitingMyReview, n > 0 {
+        return n == 1 ? "has a PR awaiting your review"
+                      : "has \(n) PRs awaiting your review"
+    }
+    if let phase = p.agent?.phase {
+        switch phase {
+        case "planned": return "agent plan ready for review"
+        case "awaiting_approval": return "agent awaiting approval"
+        case "failed": return "agent run failed"
+        default: break
+        }
+    }
+    // Long-run completed: process exited AND a last_completion is
+    // recorded. Distinct from "still running" or "check failing".
+    if p.runningPID == nil,
+       let lc = p.lastCompletion, !lc.isEmpty {
+        return "finished (\(lc))"
+    }
+    if let ok = p.checkOK, !ok {
+        return "check failing"
+    }
+    if let err = p.error, !err.isEmpty {
+        return "error: \(err)"
+    }
+    return "needs attention"
 }

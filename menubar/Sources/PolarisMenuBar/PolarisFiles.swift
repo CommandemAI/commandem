@@ -101,8 +101,12 @@ final class PolarisFiles: ObservableObject {
                 p.standardError = Pipe()
                 do {
                     try p.run()
-                    p.waitUntilExit()
+                    // Read ALL pipe data BEFORE waitUntilExit: if the
+                    // child writes enough to fill the pipe buffer,
+                    // waitUntilExit blocks forever (child blocks on
+                    // write, parent blocks waiting for exit -- deadlock).
                     let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                    p.waitUntilExit()
                     cont.resume(returning: String(data: data, encoding: .utf8) ?? "")
                 } catch {
                     cont.resume(throwing: error)
@@ -122,35 +126,12 @@ struct FileNode: Identifiable {
 
     var icon: String {
         if isDirectory { return "folder.fill" }
-        let ext = (name as NSString).pathExtension.lowercased()
-        switch ext {
-        case "swift": return "swift"
-        case "go": return "chevron.left.forwardslash.chevron.right"
-        case "py": return "chevron.left.forwardslash.chevron.right"
-        case "js", "ts", "jsx", "tsx": return "j.square"
-        case "json", "toml", "yaml", "yml": return "gearshape"
-        case "md", "txt", "rst": return "doc.text"
-        case "png", "jpg", "jpeg", "gif", "svg", "webp": return "photo"
-        case "sh", "bash", "zsh": return "terminal"
-        case "html", "css": return "globe"
-        case "lock": return "lock"
-        default: return "doc"
-        }
+        return fileIconForExtension(name)
     }
 
     var iconColor: Color {
         if isDirectory { return .accentColor }
-        let ext = (name as NSString).pathExtension.lowercased()
-        switch ext {
-        case "swift": return .orange
-        case "go": return .cyan
-        case "py": return .yellow
-        case "js", "jsx": return .yellow
-        case "ts", "tsx": return .blue
-        case "md", "txt": return .secondary
-        case "json", "toml", "yaml", "yml": return .purple
-        default: return .secondary
-        }
+        return fileColorForExtension(name)
     }
 
     var statusColor: Color? {
@@ -636,6 +617,7 @@ struct FilesPaneView: View {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         p.arguments = ["code", "--goto", path]
+        p.terminationHandler = { _ in }  // reap to avoid zombie
         try? p.run()
     }
 
@@ -660,5 +642,40 @@ struct FilesPaneView: View {
         case "sql": return "sql"
         default: return nil
         }
+    }
+}
+
+// Shared file-extension -> SF Symbol / Color mappings used by both
+// FileNode (Files tab) and SearchPaneView (Search tab). Consolidated
+// here so the two surfaces stay in lockstep.
+
+func fileIconForExtension(_ path: String) -> String {
+    let ext = (path as NSString).pathExtension.lowercased()
+    switch ext {
+    case "swift": return "swift"
+    case "go": return "chevron.left.forwardslash.chevron.right"
+    case "py": return "chevron.left.forwardslash.chevron.right"
+    case "js", "ts", "jsx", "tsx": return "j.square"
+    case "json", "toml", "yaml", "yml": return "gearshape"
+    case "md", "txt", "rst": return "doc.text"
+    case "png", "jpg", "jpeg", "gif", "svg", "webp": return "photo"
+    case "sh", "bash", "zsh": return "terminal"
+    case "html", "css": return "globe"
+    case "lock": return "lock"
+    default: return "doc"
+    }
+}
+
+func fileColorForExtension(_ path: String) -> Color {
+    let ext = (path as NSString).pathExtension.lowercased()
+    switch ext {
+    case "swift": return .orange
+    case "go": return .cyan
+    case "py": return .yellow
+    case "js", "jsx": return .yellow
+    case "ts", "tsx": return .blue
+    case "md", "txt": return .secondary
+    case "json", "toml", "yaml", "yml": return .purple
+    default: return .secondary
     }
 }

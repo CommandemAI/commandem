@@ -48,6 +48,7 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -324,15 +325,7 @@ func (s *controlServer) authOK(r *http.Request) bool {
 		return false
 	}
 	got := strings.TrimSpace(h[len(prefix):])
-	// Equal-length constant-time comparison.
-	if len(got) != len(s.cfg.Token) {
-		return false
-	}
-	var diff byte
-	for i := 0; i < len(got); i++ {
-		diff |= got[i] ^ s.cfg.Token[i]
-	}
-	return diff == 0
+	return subtle.ConstantTimeCompare([]byte(got), []byte(s.cfg.Token)) == 1
 }
 
 func (s *controlServer) handleVerbsList(w http.ResponseWriter, _ *http.Request, ip string) {
