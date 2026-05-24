@@ -14,46 +14,44 @@ import SwiftUI
 // (menubar/snapshots.sh wraps build + run + reveal.)
 final class SnapshotDelegate: NSObject, NSApplicationDelegate {
 
-    // Single-instance lock. macOS does NOT enforce one-Polaris.app
-    // per user automatically (the bundle identifier dedup only
-    // applies to Launch Services double-clicks; binary-launched
-    // copies, `open -n`, and debug-built copies coexist freely,
-    // which is exactly what the user was hitting). We do it
-    // ourselves: at applicationWillFinishLaunching, scan
-    // NSWorkspace's running apps for another with our bundle id;
-    // if found, activate it and bail. Inert under POLARIS_SNAPSHOT
-    // (the snapshot harness runs the binary directly + exits).
+    // Single-instance lock via flock. macOS does NOT enforce one
+    // Polaris per user automatically (bundle-id dedup only applies
+    // to Launch Services double-clicks; binary-launched copies,
+    // `open -n`, debug builds from .build/arm64/.../debug vs
+    // .build/x86_64/.../debug vs release all coexist freely).
+    // NSWorkspace exe-URL comparison fails here because each build
+    // config has a different path. A shared lock file in the
+    // support directory is the only reliable cross-binary guard.
+    // Inert under POLARIS_SNAPSHOT (harness runs + exits).
+    private var lockFD: Int32 = -1
+
     func applicationWillFinishLaunching(_ note: Notification) {
         if ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] != nil {
             return
         }
-        let me = ProcessInfo.processInfo.processIdentifier
-        let myBundle = Bundle.main.bundleIdentifier ?? ""
-        let myExeURL = Bundle.main.executableURL?.resolvingSymlinksInPath()
-        // Dedupe on two complementary signals:
-        //   - bundle id (the standard case: signed/wrapped .app)
-        //   - executable URL (catches debug-binary copies launched
-        //     directly out of .build/, which have no bundle id and
-        //     would otherwise silently coexist with the production
-        //     /Applications/Polaris.app -- the user's earlier
-        //     '4 instances' was exactly that scenario)
-        let others = NSWorkspace.shared.runningApplications.filter { app in
-            guard app.processIdentifier != me else { return false }
-            if !myBundle.isEmpty,
-               app.bundleIdentifier == myBundle { return true }
-            if let theirExe = app.executableURL?.resolvingSymlinksInPath(),
-               theirExe == myExeURL { return true }
-            return false
-        }
-        if let existing = others.first {
-            // Bring the older instance to front (its menubar icon
-            // is already there) and exit. NSApp.terminate doesn't
-            // work this early in launch; use exit(0) directly.
-            existing.activate(options: [.activateIgnoringOtherApps])
+        let support = (
+            NSSearchPathForDirectoriesInDomains(.applicationSupportDirectory, .userDomainMask, true).first
+            ?? NSHomeDirectory() + "/Library/Application Support"
+        ) + "/polaris"
+        try? FileManager.default.createDirectory(
+            atPath: support, withIntermediateDirectories: true)
+        let lockPath = support + "/ui.lock"
+        let fd = open(lockPath, O_CREAT | O_RDWR, 0o644)
+        guard fd >= 0 else { return }
+        if flock(fd, LOCK_EX | LOCK_NB) != 0 {
+            close(fd)
             FileHandle.standardError.write(Data(
-                "polaris: another instance already running (pid \(existing.processIdentifier)); bringing it forward and exiting.\n".utf8))
+                "polaris: another instance already running; exiting.\n".utf8))
+            // Try to activate the existing instance via NSWorkspace.
+            let myBundle = Bundle.main.bundleIdentifier ?? ""
+            if !myBundle.isEmpty,
+               let existing = NSWorkspace.shared.runningApplications
+                .first(where: { $0.bundleIdentifier == myBundle && $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }) {
+                existing.activate(options: [.activateIgnoringOtherApps])
+            }
             exit(0)
         }
+        lockFD = fd
     }
 
     func applicationDidFinishLaunching(_ note: Notification) {
