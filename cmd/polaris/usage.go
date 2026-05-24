@@ -132,7 +132,7 @@ func loadQuotaSamples() map[string]quotaSample {
 	if err != nil {
 		return m
 	}
-	for _, ln := range splitJSONL(raw) {
+	for _, ln := range store.SplitLines(raw) {
 		var s quotaSample
 		if json.Unmarshal(ln, &s) == nil && s.ResetsAt != "" {
 			m[s.ResetsAt] = s // dedup by window; last line wins
@@ -163,23 +163,6 @@ func saveQuotaSamples(m map[string]quotaSample) {
 		buf = append(buf, '\n')
 	}
 	_ = store.WriteAtomic(quotaSamplesPath(), buf, 0o644) // best-effort prune; stale samples are harmless
-}
-
-func splitJSONL(b []byte) [][]byte {
-	var out [][]byte
-	start := 0
-	for i, c := range b {
-		if c == '\n' {
-			if i > start {
-				out = append(out, b[start:i])
-			}
-			start = i + 1
-		}
-	}
-	if start < len(b) {
-		out = append(out, b[start:])
-	}
-	return out
 }
 
 // cmdUsage aggregates Claude usage across EVERY registered project -
@@ -322,7 +305,7 @@ func cmdUsage(args []string) int {
 		if p.Sessions == 0 {
 			continue
 		}
-		fmt.Printf("  %-26s %4d sess · you %s / agent %s · out %s tok\n",
+		fmt.Printf("  %-26s %4d sess | you %s / agent %s | out %s tok\n",
 			p.Name, p.Sessions,
 			commifyInt64(int64(p.UserMessages)),
 			commifyInt64(int64(p.AssistantMessages)),

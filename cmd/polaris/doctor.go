@@ -121,7 +121,7 @@ func cmdDoctor(args []string) int {
 		total, okCount, len(issues), len(unfixable))
 
 	for _, i := range issues {
-		fmt.Printf("✗  %-26s  [%s]\n", i.Name, i.Kind)
+		fmt.Printf("[!]  %-26s  [%s]\n", i.Name, i.Kind)
 		fmt.Printf("   current:    %s\n", i.Current)
 		fmt.Printf("   suggested:  %s\n", i.Suggested)
 		if i.Kind == "drift" {

@@ -170,8 +170,8 @@ func showHistory(name string) int {
 }
 
 const (
-	glyphUp   = "✓" // check mark
-	glyphDown = "✗" // ballot x
+	glyphUp   = "[ok]"
+	glyphDown = "[!]"
 )
 
 func printResultsText(results []monitor.CheckResult) {
