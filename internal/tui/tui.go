@@ -107,7 +107,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.sel >= len(m.rows) {
 			m.sel = max(0, len(m.rows)-1)
 		}
-		m.status = fmt.Sprintf("%d projects · updated %s",
+		m.status = fmt.Sprintf("%d projects | updated %s",
 			len(m.rows), time.Now().Format("15:04:05"))
 		return m, nil
 
@@ -193,16 +193,16 @@ func (m Model) View() string {
 		}
 		line := fmt.Sprintf("  %-26s %s%s", r.Name, r.Summary, r.Tags)
 		if i == m.sel {
-			b.WriteString(selS.Render("▸ "+strings.TrimPrefix(line, "  ")) + "\n")
+			b.WriteString(selS.Render("> "+strings.TrimPrefix(line, "  ")) + "\n")
 			if r.Bucket == "attention" && r.Action != "" {
-				b.WriteString(dim.Render("    → "+r.Action) + "\n")
+				b.WriteString(dim.Render("    -> "+r.Action) + "\n")
 			}
 		} else {
 			b.WriteString(line + "\n")
 		}
 	}
 	b.WriteString("\n" + dim.Render(
-		"j/k move · o open · a ack · s snooze · r refresh · q quit") + "\n")
+		"j/k move | o open | a ack | s snooze | r refresh | q quit") + "\n")
 	return b.String()
 }
 

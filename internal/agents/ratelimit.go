@@ -104,7 +104,7 @@ func latestWindowFrom(path string) (RateWindow, bool) {
 	// line per infrequent event) and robust to any reordering.
 	var best rateLimitRecord
 	var bestTS time.Time
-	for _, line := range splitLines(data) {
+	for _, line := range store.SplitLines(data) {
 		var r rateLimitRecord
 		if json.Unmarshal(line, &r) != nil || r.ResetsAt == "" {
 			continue
@@ -166,21 +166,4 @@ func runnerPauseDecision(w RateWindow, ok bool, now time.Time) (bool, time.Time,
 	return true, w.ResetsAt, fmt.Sprintf(
 		"claude quota in overage (%s); resumes %s",
 		w.Type, w.ResetsAt.Format(time.RFC3339))
-}
-
-func splitLines(b []byte) [][]byte {
-	var out [][]byte
-	start := 0
-	for i, c := range b {
-		if c == '\n' {
-			if i > start {
-				out = append(out, b[start:i])
-			}
-			start = i + 1
-		}
-	}
-	if start < len(b) {
-		out = append(out, b[start:])
-	}
-	return out
 }

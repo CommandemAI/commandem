@@ -31,6 +31,7 @@ import (
 
 	"github.com/Scarcrux/polaris/internal/claudebin"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
+	"github.com/Scarcrux/polaris/internal/store"
 )
 
 // ChatSchemaVersion is carried in the hello event so a consumer can
@@ -913,7 +914,7 @@ func tailLines(f *os.File, n int) ([][]byte, error) {
 			break
 		}
 	}
-	lines := splitJSONLBytes(accumulated)
+	lines := store.SplitLines(accumulated)
 	if len(lines) > n {
 		lines = lines[len(lines)-n:]
 	}
@@ -928,26 +929,4 @@ func bytesCount(b []byte, c byte) int {
 		}
 	}
 	return n
-}
-
-// splitJSONLBytes returns the non-empty newline-delimited slices in b.
-// The trailing partial line (no \n at the end) is included; the
-// leading partial line (if pos > 0 was where we started reading from)
-// is HANDLED by the caller dropping len(lines)-n -- it will never be
-// among the last n.
-func splitJSONLBytes(b []byte) [][]byte {
-	var out [][]byte
-	start := 0
-	for i, c := range b {
-		if c == '\n' {
-			if i > start {
-				out = append(out, b[start:i])
-			}
-			start = i + 1
-		}
-	}
-	if start < len(b) {
-		out = append(out, b[start:])
-	}
-	return out
 }

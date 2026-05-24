@@ -53,6 +53,27 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 	return nil
 }
 
+// SplitLines returns the non-empty newline-delimited byte slices in b.
+// Useful for parsing JSONL files where each line is one JSON record.
+// Empty lines (consecutive newlines) are skipped; a trailing line
+// without a final newline is included.
+func SplitLines(b []byte) [][]byte {
+	var out [][]byte
+	start := 0
+	for i, c := range b {
+		if c == '\n' {
+			if i > start {
+				out = append(out, b[start:i])
+			}
+			start = i + 1
+		}
+	}
+	if start < len(b) {
+		out = append(out, b[start:])
+	}
+	return out
+}
+
 // AppendLine appends b followed by a single '\n' to path. Creates
 // path (and its parent dir) if missing. Used for the JSONL telemetry
 // files -- ratelimit.jsonl, history.jsonl, quota_samples.jsonl --

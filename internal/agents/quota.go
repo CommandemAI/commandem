@@ -18,6 +18,8 @@ import (
 	"os"
 	"sort"
 	"time"
+
+	"github.com/Scarcrux/polaris/internal/store"
 )
 
 // QuotaWindow is a past rolling window in which polaris observed the
@@ -50,7 +52,7 @@ func rateLimitFlipsFrom(path string) []QuotaWindow {
 		haveFlip     bool
 	}
 	byWindow := map[string]*agg{}
-	for _, line := range splitLines(data) {
+	for _, line := range store.SplitLines(data) {
 		var r rateLimitRecord
 		if json.Unmarshal(line, &r) != nil || r.ResetsAt == "" || !r.Overage {
 			continue

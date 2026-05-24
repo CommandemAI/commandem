@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/store"
 )
 
 func TestSplitJSONL(t *testing.T) {
@@ -22,8 +23,8 @@ func TestSplitJSONL(t *testing.T) {
 		{"{\"a\":1}\n\n{\"b\":2}\n", 2}, // blank line between
 	}
 	for _, c := range cases {
-		if got := splitJSONL([]byte(c.in)); len(got) != c.want {
-			t.Errorf("splitJSONL(%q) = %d lines, want %d", c.in, len(got), c.want)
+		if got := store.SplitLines([]byte(c.in)); len(got) != c.want {
+			t.Errorf("store.SplitLines(%q) = %d lines, want %d", c.in, len(got), c.want)
 		}
 	}
 }

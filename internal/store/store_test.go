@@ -91,6 +91,35 @@ func TestAppendLineCreatesAndTerminates(t *testing.T) {
 	}
 }
 
+func TestSplitLines(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  []string
+	}{
+		{"empty", "", nil},
+		{"single line no newline", "abc", []string{"abc"}},
+		{"single line with newline", "abc\n", []string{"abc"}},
+		{"two lines", "abc\ndef\n", []string{"abc", "def"}},
+		{"trailing without newline", "abc\ndef", []string{"abc", "def"}},
+		{"consecutive newlines skipped", "abc\n\ndef\n", []string{"abc", "def"}},
+		{"all newlines", "\n\n\n", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := SplitLines([]byte(tt.input))
+			if len(got) != len(tt.want) {
+				t.Fatalf("len = %d, want %d; got %v", len(got), len(tt.want), got)
+			}
+			for i := range got {
+				if string(got[i]) != tt.want[i] {
+					t.Errorf("[%d] = %q, want %q", i, got[i], tt.want[i])
+				}
+			}
+		})
+	}
+}
+
 func TestAppendLineAppendsToExisting(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "log.jsonl")
