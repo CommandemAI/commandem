@@ -810,13 +810,13 @@ func runProjectChecks(c registry.ProjectConfig) healthProject {
 func glyphFor(status string) string {
 	switch status {
 	case "pass":
-		return "✓" // ✓
+		return "[ok]"
 	case "fail":
-		return "✗" // ✗
+		return "[!]"
 	case "skip":
-		return "−" // −
+		return "[-]"
 	default:
-		return "?"
+		return "[?]"
 	}
 }
 

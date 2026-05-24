@@ -680,9 +680,9 @@ func cmdCheck(args []string) int {
 	fmt.Printf("Checks for %s (%dms, exit=%d):\n",
 		report.ProjectName, report.DurationMS, report.ExitCode)
 	for _, r := range report.Results {
-		glyph := "✓"
+		glyph := "[ok]"
 		if !r.OK {
-			glyph = "✗"
+			glyph = "[!]"
 		}
 		fmt.Printf("  %s %s", glyph, r.Name)
 		if r.Msg != "" {
