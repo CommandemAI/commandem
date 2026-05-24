@@ -99,24 +99,20 @@ final class PolarisShell: ObservableObject {
         current = p
 
         readTask = Task.detached { [weak self] in
-            // Drain stdout OFF the main actor (detached); hop back to
-            // main only for @Published mutations. The prior `Task {}`
-            // inherited MainActor isolation, so the per-byte
-            // AsyncBytes iteration ran on main and starved the UI
-            // during heavy output.
             let handle = pipe.fileHandleForReading
-            do {
-                for try await chunk in handle.bytes.lines {
+            var buffer = Data()
+            while !Task.isCancelled {
+                let chunk = handle.availableData
+                if chunk.isEmpty { break }
+                buffer.append(chunk)
+                while let nl = buffer.firstIndex(of: 0x0A) {
+                    let lineData = buffer[buffer.startIndex..<nl]
+                    let s = String(data: Data(lineData), encoding: .utf8) ?? ""
+                    buffer.removeSubrange(buffer.startIndex...nl)
                     await MainActor.run { [weak self] in
-                        self?.lines.append(Line(kind: .stdout, text: chunk))
+                        self?.lines.append(Line(kind: .stdout, text: s))
                         self?.boundLines()
                     }
-                }
-            } catch {
-                await MainActor.run { [weak self] in
-                    self?.lines.append(Line(
-                        kind: .status,
-                        text: "read error: \(error.localizedDescription)"))
                 }
             }
             p.waitUntilExit()
