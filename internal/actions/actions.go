@@ -16,24 +16,39 @@ import (
 	"github.com/Scarcrux/polaris/internal/claudebin"
 )
 
-// OpenClaude spawns a Terminal window running `claude` in workingDir.
-// osascript is the reliable cross-shell way to start an interactive
-// command in a new Terminal; it requires the one-time Terminal
-// automation permission.
+// OpenClaude spawns a Terminal tab running `claude` in workingDir,
+// or activates an existing tab if one is already open for this
+// project (matched by custom title "polaris: <name>"). osascript
+// is the reliable cross-shell way to start an interactive command
+// in a new Terminal; it requires the one-time Terminal automation
+// permission.
 func OpenClaude(workingDir, name string) int {
-	// Guard only: the actual `claude` runs in Terminal.app under the
-	// login shell (which resolves it fine); this just avoids opening
-	// a Terminal when claude genuinely isn't installed. Resolver, not
-	// bare LookPath, so a GUI-minimal PATH doesn't false-negative.
 	if claudebin.Path() == "" {
 		fmt.Fprintln(os.Stderr, "polaris: "+claudebin.NotFoundMsg+". Install Claude Code first.")
 		return 1
 	}
+	tag := "polaris: " + name
 	shellCmd := fmt.Sprintf("cd %s && claude", shellQuote(workingDir))
 	script := fmt.Sprintf(`tell application "Terminal"
+    set found to false
+    repeat with w in windows
+        repeat with t in tabs of w
+            if custom title of t is "%s" then
+                set selected tab of w to t
+                set index of w to 1
+                set found to true
+                exit repeat
+            end if
+        end repeat
+        if found then exit repeat
+    end repeat
     activate
-    do script "%s"
-end tell`, escapeForAppleScript(shellCmd))
+    if not found then
+        do script "%s"
+        set custom title of selected tab of front window to "%s"
+        set title displays custom title of selected tab of front window to true
+    end if
+end tell`, escapeForAppleScript(tag), escapeForAppleScript(shellCmd), escapeForAppleScript(tag))
 	out, err := exec.Command("osascript", "-e", script).CombinedOutput()
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
@@ -47,21 +62,33 @@ end tell`, escapeForAppleScript(shellCmd))
 
 // ClaudeAuthLogin opens a Terminal running `claude auth login` so the
 // interactive sign-in (browser / prompts) can complete in a real TTY.
-// polaris NEVER handles the token - claude owns its own auth; this is
-// just dispatch, like OpenClaude.
+// Reuses an existing "polaris: auth" tab if one is already open.
 func ClaudeAuthLogin() int {
-	// Guard only: the actual `claude` runs in Terminal.app under the
-	// login shell (which resolves it fine); this just avoids opening
-	// a Terminal when claude genuinely isn't installed. Resolver, not
-	// bare LookPath, so a GUI-minimal PATH doesn't false-negative.
 	if claudebin.Path() == "" {
 		fmt.Fprintln(os.Stderr, "polaris: "+claudebin.NotFoundMsg+". Install Claude Code first.")
 		return 1
 	}
+	tag := "polaris: auth"
 	script := fmt.Sprintf(`tell application "Terminal"
+    set found to false
+    repeat with w in windows
+        repeat with t in tabs of w
+            if custom title of t is "%s" then
+                set selected tab of w to t
+                set index of w to 1
+                set found to true
+                exit repeat
+            end if
+        end repeat
+        if found then exit repeat
+    end repeat
     activate
-    do script "%s"
-end tell`, escapeForAppleScript("claude auth login"))
+    if not found then
+        do script "%s"
+        set custom title of selected tab of front window to "%s"
+        set title displays custom title of selected tab of front window to true
+    end if
+end tell`, escapeForAppleScript(tag), escapeForAppleScript("claude auth login"), escapeForAppleScript(tag))
 	out, err := exec.Command("osascript", "-e", script).CombinedOutput()
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
