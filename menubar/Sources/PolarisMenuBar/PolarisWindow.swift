@@ -612,7 +612,7 @@ struct ProjectDetailView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("No polaris.toml in this project")
                             .font(.callout).bold()
-                        Text("polaris can watch git/PRs but can't run its checks, longruns, or agents until it declares itself.")
+                        Text("Polaris can watch git/PRs but can't run its checks, longruns, or agents until it declares itself.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
