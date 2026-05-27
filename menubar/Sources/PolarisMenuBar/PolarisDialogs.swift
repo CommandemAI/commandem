@@ -791,7 +791,7 @@ struct OverviewView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "location.north.fill")
                         .accessibilityHidden(true)
-                    Text("polaris").font(.title).bold()
+                    Text("Polaris").font(.title).bold()
                     Spacer()
                     Circle()
                         .fill(model.streamConnected ? .green : .orange)
