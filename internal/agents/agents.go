@@ -76,6 +76,12 @@ type State struct {
 	// Run record (phase 15b). Empty for legacy/synchronous entries;
 	// absent in v1 files (additive, defaults to "").
 	RunID string `json:"run_id,omitempty"`
+	// WaitingInput is true when a live chat session has finished
+	// Claude's turn and is waiting for the user to type. Set by the
+	// chat proxy on result/error (Claude done), cleared on user turn
+	// and session end. Ephemeral per-session but persisted in
+	// agents.json so the status/stream pipeline can surface it.
+	WaitingInput bool `json:"waiting_input,omitempty"`
 }
 
 // Store persists one State per project at
@@ -162,6 +168,22 @@ func (s *Store) Set(st *State) error {
 	s.mu.Lock()
 	st.UpdatedAt = time.Now().UTC()
 	s.data[st.Project] = st
+	s.mu.Unlock()
+	return s.save()
+}
+
+// SetWaitingInput sets or clears the WaitingInput flag for a project.
+// If no State exists for the project, SetWaitingInput is a no-op (the
+// flag only makes sense alongside an existing agent/chat record).
+func (s *Store) SetWaitingInput(project string, waiting bool) error {
+	s.mu.Lock()
+	st := s.data[project]
+	if st == nil {
+		s.mu.Unlock()
+		return nil
+	}
+	st.WaitingInput = waiting
+	st.UpdatedAt = time.Now().UTC()
 	s.mu.Unlock()
 	return s.save()
 }

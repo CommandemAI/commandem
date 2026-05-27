@@ -72,6 +72,24 @@ final class PolarisModelTests: XCTestCase {
         XCTAssertEqual(m.quietProjects.map(\.name), ["X"])
     }
 
+    func testWaitingInputIsActive() {
+        // A project with an active chat waiting for user input should
+        // be promoted to active, not sit in quiet.
+        let m = PolarisModel()
+        m.projects = [proj("X", waitingInput: true)]
+        XCTAssertTrue(m.attentionProjects.isEmpty)
+        XCTAssertEqual(m.activeProjects.map(\.name), ["X"])
+        XCTAssertTrue(m.quietProjects.isEmpty)
+    }
+
+    func testWaitingInputDoesNotOverrideAttention() {
+        // Attention-bucket projects stay attention even with waiting input.
+        let m = PolarisModel()
+        m.projects = [proj("X", error: "kaboom", waitingInput: true)]
+        XCTAssertEqual(m.attentionProjects.map(\.name), ["X"])
+        XCTAssertTrue(m.activeProjects.isEmpty)
+    }
+
     func testBucketsArePartition() {
         // Every project lands in exactly one bucket. This is the
         // load-bearing invariant the sidebar sections rely on (a
@@ -97,7 +115,8 @@ final class PolarisModelTests: XCTestCase {
                       isPeriodic: Bool? = nil,
                       checkOK: Bool? = nil,
                       error: String? = nil,
-                      awaitingReview: Int? = nil) -> PolarisProject {
+                      awaitingReview: Int? = nil,
+                      waitingInput: Bool? = nil) -> PolarisProject {
         var fields = [
             "\"name\":\"\(name)\"",
             "\"working_dir\":\"/tmp/\(name)\"",
@@ -111,6 +130,9 @@ final class PolarisModelTests: XCTestCase {
         if let error { fields.append("\"error\":\"\(error)\"") }
         if let n = awaitingReview {
             fields.append(#""gh":{"open_prs":0,"my_open_prs":0,"awaiting_my_review":\#(n)}"#)
+        }
+        if let w = waitingInput {
+            fields.append(#""claude":{"session_count":1,"waiting_input":\#(w)}"#)
         }
         let json = "{" + fields.joined(separator: ",") + "}"
         return try! JSONDecoder().decode(

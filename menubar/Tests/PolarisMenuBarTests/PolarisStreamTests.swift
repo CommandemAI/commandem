@@ -89,6 +89,24 @@ final class PolarisStreamTests: XCTestCase {
         XCTAssertEqual(e.event, "snapshot")
     }
 
+    func testDecodeClaudeWaitingInput() throws {
+        let json = """
+        {"name":"X","working_dir":"/tmp/X",\
+        "claude":{"session_count":2,"waiting_input":true}}
+        """.data(using: .utf8)!
+        let p = try JSONDecoder().decode(PolarisProject.self, from: json)
+        XCTAssertEqual(p.claude?.waitingInput, true)
+    }
+
+    func testDecodeClaudeWaitingInputAbsent() throws {
+        let json = """
+        {"name":"X","working_dir":"/tmp/X",\
+        "claude":{"session_count":2}}
+        """.data(using: .utf8)!
+        let p = try JSONDecoder().decode(PolarisProject.self, from: json)
+        XCTAssertNil(p.claude?.waitingInput)
+    }
+
     // MARK: - helpers
 
     private func project(name: String,
