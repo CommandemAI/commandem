@@ -37,7 +37,7 @@ func cmdChat(args []string) int {
 			"  --resume continues a prior Claude session (from `polaris sessions`).")
 		fs.PrintDefaults()
 	}
-	mode := fs.String("mode", "default",
+	fs.String("mode", "default",
 		"claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default)")
 	resume := fs.String("resume", "", "resume a prior Claude session id")
 	model := fs.String("model", "", "claude model (e.g. sonnet, opus, haiku, or a full id; empty = claude default)")
@@ -50,10 +50,12 @@ func cmdChat(args []string) int {
 		}
 		return 2
 	}
-	if !agents.ValidModes[*mode] {
+	// Three-tier: explicit --mode > preference > hardcoded "default".
+	mode := resolveMode(fs, "default")
+	if !agents.ValidModes[mode] {
 		fmt.Fprintf(os.Stderr,
 			"polaris: invalid --mode %q (plan|acceptEdits|dontAsk|bypassPermissions|default).\n",
-			*mode)
+			mode)
 		return 2
 	}
 	rest := fs.Args()
@@ -76,7 +78,7 @@ func cmdChat(args []string) int {
 	err := agents.Chat(ctx, agents.ChatOpts{
 		Project:    cfg.Name,
 		WorkingDir: cfg.WorkingDir,
-		Mode:       *mode,
+		Mode:       mode,
 		ResumeID:   *resume,
 		Model:      *model,
 		Effort:     *effort,

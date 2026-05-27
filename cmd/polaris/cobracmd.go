@@ -217,6 +217,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("approve", false, "enable interactive Allow/Deny PreToolUse approval prompts")
 			}, cmdChat),
 		leaf("config", "List or show a project's claude config files.", cmdConfig),
+		leafWithFlags("prefs [<key> [<value>]]", "Get or set global polaris preferences (e.g. default_mode).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("clear", false, "Reset the named preference to its built-in default.")
+			}, cmdPrefs),
 		leaf("stats", "Per-project stats: messages, tokens, git commits/files.", cmdStats),
 		leafWithFlags("usage", "Aggregate Claude usage across projects.",
 			func(fs *pflag.FlagSet) {

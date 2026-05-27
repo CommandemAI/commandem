@@ -199,6 +199,12 @@ func Bucket(p project.Project) string {
 	if b == "quiet" && Focus(p, time.Now()) {
 		return "active"
 	}
+	// A live chat waiting for the user to type is "active" (you're
+	// in a conversation), not "quiet". Ambient, like Focus: never
+	// attention, never notifies.
+	if b == "quiet" && p.Claude != nil && p.Claude.WaitingInput {
+		return "active"
+	}
 	return b
 }
 
@@ -326,9 +332,20 @@ func Hash(p project.Project) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// WaitingInputTag returns a "waiting for input" annotation when a
+// live chat session is waiting for the user to type. Empty otherwise.
+func WaitingInputTag(p project.Project) string {
+	if p.Claude != nil && p.Claude.WaitingInput {
+		return "  (waiting for input)"
+	}
+	return ""
+}
+
 // Tags concatenates every per-source annotation for one status line.
 func Tags(p project.Project) string {
 	// FocusTag leads: "working ..." is the at-a-glance "you're on
 	// this" cue and should precede the source detail tags.
-	return FocusTag(p) + MonitorTag(p) + GitTag(p) + GhTag(p) + ClaudeTag(p) + AgentTag(p)
+	// WaitingInputTag follows focus: it's a transient chat-level
+	// signal, more specific than the source-detail tags.
+	return FocusTag(p) + WaitingInputTag(p) + MonitorTag(p) + GitTag(p) + GhTag(p) + ClaudeTag(p) + AgentTag(p)
 }

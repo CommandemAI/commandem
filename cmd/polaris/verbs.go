@@ -33,6 +33,29 @@ import (
 	"github.com/Scarcrux/polaris/internal/tui"
 )
 
+// resolveMode returns the effective --mode value using three-tier
+// precedence: explicit flag > global preference > hardcoded default.
+// flagSet must be the parsed FlagSet; hardcoded is the verb's own
+// built-in default (e.g. "plan" for ask, "default" for chat).
+func resolveMode(flagSet *flag.FlagSet, hardcoded string) string {
+	// Check whether the user explicitly set --mode on this invocation.
+	explicit := false
+	flagSet.Visit(func(f *flag.Flag) {
+		if f.Name == "mode" {
+			explicit = true
+		}
+	})
+	if explicit {
+		return flagSet.Lookup("mode").Value.String()
+	}
+	// Fall back to the global preference.
+	prefs, err := support.LoadPreferences()
+	if err == nil && prefs.DefaultMode != "" {
+		return prefs.DefaultMode
+	}
+	return hardcoded
+}
+
 // ----- open ---------------------------------------------------------
 
 func cmdOpen(args []string) int {
@@ -1477,7 +1500,7 @@ func cmdAsk(args []string) int {
 			"  Non-plan modes execute immediately (approve-in-advance / auto).")
 		flagSet.PrintDefaults()
 	}
-	mode := flagSet.String("mode", "plan", "claude permission mode")
+	flagSet.String("mode", "plan", "claude permission mode")
 	model := flagSet.String("model", "",
 		"claude model (sonnet|opus|haiku or a full id; empty = claude default)")
 	effort := flagSet.String("effort", "",
@@ -1490,9 +1513,11 @@ func cmdAsk(args []string) int {
 		}
 		return 2
 	}
-	if !agents.ValidModes[*mode] {
+	// Three-tier: explicit --mode > preference > hardcoded "plan".
+	mode := resolveMode(flagSet, "plan")
+	if !agents.ValidModes[mode] {
 		fmt.Fprintf(os.Stderr,
-			"polaris: invalid --mode %q (plan|acceptEdits|dontAsk|bypassPermissions|default).\n", *mode)
+			"polaris: invalid --mode %q (plan|acceptEdits|dontAsk|bypassPermissions|default).\n", mode)
 		return 2
 	}
 	rest := flagSet.Args()
@@ -1522,16 +1547,16 @@ func cmdAsk(args []string) int {
 	st.Phase = agents.Running
 	_ = agentStore.Set(st)
 
-	if *mode == "plan" {
+	if mode == "plan" {
 		fmt.Printf("polaris: planning (read-only) for %s - this consumes Claude quota...\n", cfg.Name)
 	} else {
-		fmt.Printf("polaris: running agent on %s in --mode %s (autonomous, no approve step)...\n", cfg.Name, *mode)
+		fmt.Printf("polaris: running agent on %s in --mode %s (autonomous, no approve step)...\n", cfg.Name, mode)
 	}
 	// Cancellable: Ctrl-C / SIGTERM aborts the in-flight claude
 	// instead of orphaning it (the old context.Background() couldn't).
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	out, runErr := agents.Run(ctx, cfg.WorkingDir, task, *mode, *model, *effort)
+	out, runErr := agents.Run(ctx, cfg.WorkingDir, task, mode, *model, *effort)
 	if runErr != nil {
 		st.Phase = agents.Failed
 		st.Err = runErr.Error()
@@ -1539,7 +1564,7 @@ func cmdAsk(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: agent failed: %v\n", runErr)
 		return 1
 	}
-	if *mode == "plan" {
+	if mode == "plan" {
 		st.Plan = out
 		st.Phase = agents.Planned
 		_ = agentStore.Set(st)
@@ -1550,7 +1575,7 @@ func cmdAsk(args []string) int {
 	st.Plan = out
 	st.Phase = agents.Executed
 	_ = agentStore.Set(st)
-	fmt.Printf("\n--- agent output (%s, --mode %s) ---\n%s\n", cfg.Name, *mode, out)
+	fmt.Printf("\n--- agent output (%s, --mode %s) ---\n%s\n", cfg.Name, mode, out)
 	return 0
 }
 

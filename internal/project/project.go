@@ -84,6 +84,10 @@ type GitStatus struct {
 type ClaudeStatus struct {
 	SessionCount int       `json:"session_count"`
 	LastActivity time.Time `json:"last_activity"`
+	// WaitingInput is true when a live `polaris chat` session has
+	// finished Claude's turn and is waiting for the user to type.
+	// Populated from agents.State.WaitingInput during snapshot merge.
+	WaitingInput bool `json:"waiting_input,omitempty"`
 }
 
 // AgentStatus is the per-project view of a phase-15b headless Claude

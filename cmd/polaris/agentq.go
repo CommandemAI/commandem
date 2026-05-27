@@ -128,7 +128,7 @@ func cmdEnqueue(args []string) int {
 			"  Records a queued agent task. Does NOT run it - `polaris runner` does.")
 		flagSet.PrintDefaults()
 	}
-	mode := flagSet.String("mode", "plan",
+	flagSet.String("mode", "plan",
 		"claude --mode the runner will use (plan|acceptEdits|dontAsk|bypassPermissions|default)")
 	model := flagSet.String("model", "", "claude model (empty = default)")
 	effort := flagSet.String("effort", "", "claude effort (low|medium|high; empty = default)")
@@ -140,9 +140,11 @@ func cmdEnqueue(args []string) int {
 		}
 		return 2
 	}
-	if !agents.ValidModes[*mode] {
+	// Three-tier: explicit --mode > preference > hardcoded "plan".
+	mode := resolveMode(flagSet, "plan")
+	if !agents.ValidModes[mode] {
 		fmt.Fprintf(os.Stderr,
-			"polaris: invalid --mode %q (plan|acceptEdits|dontAsk|bypassPermissions|default).\n", *mode)
+			"polaris: invalid --mode %q (plan|acceptEdits|dontAsk|bypassPermissions|default).\n", mode)
 		return 2
 	}
 	rest := flagSet.Args()
@@ -174,7 +176,7 @@ func cmdEnqueue(args []string) int {
 		RunID:      agents.NewRunID(),
 		Project:    cfg.Name,
 		Task:       task,
-		Mode:       *mode,
+		Mode:       mode,
 		Model:      *model,
 		Effort:     *effort,
 		Phase:      agents.Queued,
@@ -186,7 +188,7 @@ func cmdEnqueue(args []string) int {
 		return 1
 	}
 	fmt.Printf("polaris: queued %s for %s (mode %s, run %s).\n",
-		shorten(task, 60), cfg.Name, *mode, r.RunID)
+		shorten(task, 60), cfg.Name, mode, r.RunID)
 	fmt.Println("polaris: inspect with `polaris queue`; nothing runs until `polaris runner`.")
 	return 0
 }

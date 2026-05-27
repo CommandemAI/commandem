@@ -468,6 +468,67 @@ func TestAttentionHash_MonitorSensitive(t *testing.T) {
 	}
 }
 
+func TestWaitingInputTag(t *testing.T) {
+	tests := []struct {
+		name string
+		p    project.Project
+		want string
+	}{
+		{"nil claude", project.Project{}, ""},
+		{"claude without waiting", project.Project{Claude: &project.ClaudeStatus{
+			SessionCount: 1}}, ""},
+		{"claude with waiting=false", project.Project{Claude: &project.ClaudeStatus{
+			SessionCount: 1, WaitingInput: false}}, ""},
+		{"claude with waiting=true", project.Project{Claude: &project.ClaudeStatus{
+			SessionCount: 1, WaitingInput: true}}, "  (waiting for input)"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := WaitingInputTag(tc.p); got != tc.want {
+				t.Errorf("WaitingInputTag() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestWaitingInputTagInTags(t *testing.T) {
+	p := project.Project{Claude: &project.ClaudeStatus{
+		SessionCount: 1, WaitingInput: true}}
+	tags := Tags(p)
+	if !strings.Contains(tags, "(waiting for input)") {
+		t.Errorf("Tags() = %q, should contain waiting tag", tags)
+	}
+}
+
+func TestBucketWaitingInputPromotion(t *testing.T) {
+	// A quiet project with WaitingInput=true should be promoted to active.
+	waiting := project.Project{
+		IsPeriodic: true, CheckOK: boolp(true),
+		Claude: &project.ClaudeStatus{WaitingInput: true},
+	}
+	if got := Bucket(waiting); got != "active" {
+		t.Errorf("Bucket(waiting-input) = %q, want active", got)
+	}
+
+	// An attention project with WaitingInput=true stays attention (actionable wins).
+	attWaiting := project.Project{
+		IsPeriodic: true, CheckOK: boolp(false),
+		Claude: &project.ClaudeStatus{WaitingInput: true},
+	}
+	if got := Bucket(attWaiting); got != "attention" {
+		t.Errorf("Bucket(attention+waiting-input) = %q, want attention", got)
+	}
+
+	// WaitingInput=false should NOT promote.
+	notWaiting := project.Project{
+		IsPeriodic: true, CheckOK: boolp(true),
+		Claude: &project.ClaudeStatus{WaitingInput: false},
+	}
+	if got := Bucket(notWaiting); got != "quiet" {
+		t.Errorf("Bucket(not-waiting) = %q, want quiet", got)
+	}
+}
+
 func TestBucketRuntimePhases(t *testing.T) {
 	mk := func(ph string) project.Project {
 		return project.Project{Name: "P", Agent: &project.AgentStatus{Phase: ph, Task: "t"}}

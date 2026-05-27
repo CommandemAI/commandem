@@ -131,10 +131,11 @@ struct PolarisWindowView: View {
     }
 
     // statusColor mirrors the attention/active/quiet bucketing so the
-    // sidebar is scannable at a glance - orange = needs you, blue =
-    // working, dim = quiet.
+    // sidebar is scannable at a glance - orange = needs you, yellow =
+    // chat waiting for your input, blue = working, dim = quiet.
     private func statusColor(_ p: PolarisProject) -> Color {
         if model.attentionProjects.contains(where: { $0.name == p.name }) { return .orange }
+        if p.claude?.waitingInput == true { return .yellow }
         if model.activeProjects.contains(where: { $0.name == p.name }) { return .blue }
         return .secondary
     }
@@ -530,6 +531,7 @@ struct ProjectRow: View {
 
     private var statusLabel: String {
         if dotColor == .orange { return "needs attention" }
+        if dotColor == .yellow { return "waiting for input" }
         if dotColor == .blue { return "active" }
         return "idle"
     }
