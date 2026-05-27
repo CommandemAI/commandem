@@ -34,6 +34,12 @@ private let mediumDateFmt: DateFormatter = {
     return f
 }()
 
+private let panesDecimalFmt: NumberFormatter = {
+    let f = NumberFormatter()
+    f.numberStyle = .decimal
+    return f
+}()
+
 /// Parse an RFC3339 timestamp (with or without fractional seconds).
 func parseISO8601(_ ts: String) -> Date? {
     isoFmtFrac.date(from: ts) ?? isoFmtPlain.date(from: ts)
@@ -297,9 +303,7 @@ struct StatsPaneView: View {
     @State private var lastError: String?
 
     private func grouped(_ n: Int) -> String {
-        let f = NumberFormatter()
-        f.numberStyle = .decimal
-        return f.string(from: NSNumber(value: n)) ?? "\(n)"
+        panesDecimalFmt.string(from: NSNumber(value: n)) ?? "\(n)"
     }
 
     var body: some View {

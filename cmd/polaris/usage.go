@@ -33,7 +33,7 @@ type windowReport struct {
 	ResetsAt string       `json:"resets_at"` // RFC3339
 	Stale    bool         `json:"stale"`     // window already rolled
 	Consumed claude.Stats `json:"consumed"`
-	// Empirical estimate (phase 3). Nil until ≥1 overage-flip has
+	// Empirical estimate (phase 3). Nil until >=1 overage-flip has
 	// ever been observed. PctUsed is an UPPER bound (vs the median
 	// observed limit-hit) - polaris-observed proxy, not ground truth.
 	Estimate *agents.QuotaEstimate `json:"estimate,omitempty"`
@@ -292,7 +292,7 @@ func cmdUsage(args []string) int {
 			if e.Samples == 1 {
 				wsfx = ""
 			}
-			fmt.Printf("    est. headroom       ≈ ≥%d%% used  (median limit-hit ~%s out-tok over %d window%s; range %s-%s)\n",
+			fmt.Printf("    est. headroom       ~ >=%d%% used  (median limit-hit ~%s out-tok over %d window%s; range %s-%s)\n",
 				w.PctUsed, commifyInt64(e.MedianOut), e.Samples,
 				wsfx, commifyInt64(e.MinOut), commifyInt64(e.MaxOut))
 		} else {

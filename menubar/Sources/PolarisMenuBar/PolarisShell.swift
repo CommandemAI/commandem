@@ -134,6 +134,7 @@ final class PolarisShell: ObservableObject {
         readTask = nil
         current?.terminate()
         current = nil
+        running = false
     }
 
     func clear() {
