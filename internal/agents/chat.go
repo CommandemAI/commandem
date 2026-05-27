@@ -634,13 +634,25 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	ready <- struct{}{}
 	var pending atomic.Int32
 
-	go classifyInput(in, gate, emit, &pending, turns)
+	// Load the agent store for WaitingInput flag management. The chat
+	// session signals "waiting for user input" when Claude finishes a
+	// turn (result/error), and clears it when the user sends a turn or
+	// the session ends. Non-fatal if unavailable (flag just won't update).
+	agentStore, _ := LoadStore()
+
+	go classifyInput(in, gate, emit, &pending, turns, agentStore, opts.Project)
 
 	go sendTurns(ctx, stdin, turns, ready, emit, &sentUserTurn)
 
-	liveSessionID, scanErr := pumpOutput(stdout, opts.Project, emit, &pending, ready)
+	liveSessionID, scanErr := pumpOutput(stdout, opts.Project, emit, &pending, ready, agentStore)
 
 	werr := cmd.Wait()
+
+	// Chat session ending: clear the waiting-for-input flag so the
+	// sidebar dot doesn't stick yellow after the chat is closed.
+	if agentStore != nil {
+		_ = agentStore.SetWaitingInput(opts.Project, false)
+	}
 
 	// Prune the transcript claude just created if this was a fresh
 	// session that never received a user turn. Done after Wait so the
@@ -676,7 +688,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 // lines (Allow/Deny answers) to the gate immediately, and enqueues
 // user turns on the turns channel. Closing turns on EOF lets the
 // sender drain then close claude's stdin for a clean exit.
-func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte) {
+func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, project string) {
 	defer close(turns)
 	sc := bufio.NewScanner(in)
 	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
@@ -708,6 +720,10 @@ func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *
 		msg, err := claudeUserMessage(t.Text, paths)
 		if err != nil {
 			continue
+		}
+		// User is sending a turn: no longer waiting for input.
+		if agentStore != nil {
+			_ = agentStore.SetWaitingInput(project, false)
 		}
 		// >1 means at least one turn is in-flight/ahead, so this
 		// one will wait: tell the UI to show it as queued.
@@ -760,7 +776,7 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, r
 // (for post-exit pruning), persists ratelimit telemetry, and signals
 // turn-terminal events on ready so the sender can release the next
 // queued turn. Returns the live session id and any scanner error.
-func pumpOutput(stdout io.Reader, project string, emit func(ChatEvent), pending *atomic.Int32, ready chan<- struct{}) (string, error) {
+func pumpOutput(stdout io.Reader, project string, emit func(ChatEvent), pending *atomic.Int32, ready chan<- struct{}, agentStore *Store) (string, error) {
 	var liveSessionID string
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
@@ -789,6 +805,11 @@ func pumpOutput(stdout io.Reader, project string, emit func(ChatEvent), pending 
 				select {
 				case ready <- struct{}{}:
 				default:
+				}
+				// Claude finished its turn: signal that the session
+				// is waiting for the user to type next.
+				if agentStore != nil {
+					_ = agentStore.SetWaitingInput(project, true)
 				}
 			}
 			emit(e)

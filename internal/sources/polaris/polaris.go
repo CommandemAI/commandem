@@ -45,6 +45,15 @@ func Fetch(ctx context.Context) ([]project.Project, error) {
 					Phase:     string(st.Phase),
 					UpdatedAt: st.UpdatedAt,
 				}
+				// Surface the chat proxy's "waiting for user input"
+				// flag on ClaudeStatus so it flows through status/
+				// stream to the menubar sidebar dot.
+				if st.WaitingInput {
+					if ps[i].Claude == nil {
+						ps[i].Claude = &project.ClaudeStatus{}
+					}
+					ps[i].Claude.WaitingInput = true
+				}
 			}
 			// Runtime AgentRuns (the runner / enqueue model) override
 			// the legacy State pointer when the project has a more

@@ -322,6 +322,9 @@ func focusMarker(_ p: PolarisProject) -> String? {
 
 func summary(of p: PolarisProject) -> String {
     var parts: [String] = []
+    if p.claude?.waitingInput == true {
+        parts.append("waiting for input")
+    }
     if let mark = focusMarker(p) {
         parts.append(mark)
     }

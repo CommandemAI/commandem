@@ -78,6 +78,9 @@ final class PolarisModel: ObservableObject {
         // chat) is active, not quiet. isAttention is checked first by
         // the callers, so an actionable project still wins.
         if focusMarker(p) != nil { return true }
+        // A live chat waiting for user input is active (you're in a
+        // conversation), mirroring rules.Bucket's WaitingInput promotion.
+        if p.claude?.waitingInput == true { return true }
         if p.isPeriodic == true { return false }
         return p.runningPID != nil
     }
@@ -135,9 +138,11 @@ struct GitStatus: Codable, Hashable {
 struct ClaudeStatus: Codable, Hashable {
     let sessionCount: Int?
     let lastActivity: String?  // ISO-8601; used for "Recent" sort
+    let waitingInput: Bool?    // true when chat awaits user turn
     enum CodingKeys: String, CodingKey {
         case sessionCount = "session_count"
         case lastActivity = "last_activity"
+        case waitingInput = "waiting_input"
     }
 }
 
