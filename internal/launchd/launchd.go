@@ -28,6 +28,11 @@ const Label = "<old-bundle-prefix>.polaris.daemon"
 // never touches the daemon agent.
 const RunnerLabel = "<old-bundle-prefix>.polaris.runner"
 
+// NotifyLabel is the job id for the standalone notification watcher.
+// Distinct from daemon + runner so each can be installed/uninstalled
+// independently.
+const NotifyLabel = "<old-bundle-prefix>.polaris.notify"
+
 // agentSpec parameterizes one launchd job. The daemon and the runner
 // differ only in label, the program args after the binary, and
 // KeepAlive: the daemon is a supervised long-lived loop (respawn on
@@ -56,6 +61,28 @@ func runnerSpec(extra []string) agentSpec {
 		Args:    append([]string{"runner", "--from-launchd"}, extra...),
 		LogBase: "polaris-runner.log", KeepAlive: false}
 }
+
+// notifySpec is the installed notification watcher job. extra carries
+// the user's chosen --interval. KeepAlive=true so launchd restarts
+// the watcher if it crashes (same as the daemon: it's a long-lived
+// loop, unlike the runner which is one-shot-per-login).
+func notifySpec(extra []string) agentSpec {
+	return agentSpec{Label: NotifyLabel,
+		Args:    append([]string{"notify"}, extra...),
+		LogBase: "polaris-notify.log", KeepAlive: true}
+}
+
+// NotifyPlistPath returns the notify LaunchAgent plist location.
+func NotifyPlistPath() (string, error) { return plistPathFor(NotifyLabel) }
+
+// NotifyInstall installs the notification watcher agent. extraArgs
+// carry the user's flags (e.g. --interval 60s).
+func NotifyInstall(binPath string, extraArgs []string) error {
+	return installSpec(notifySpec(extraArgs), binPath)
+}
+
+// NotifyUninstall stops + removes the notify agent.
+func NotifyUninstall() error { return uninstallFor(NotifyLabel) }
 
 func plistPathFor(label string) (string, error) {
 	home, err := os.UserHomeDir()
