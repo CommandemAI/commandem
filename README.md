@@ -1,33 +1,184 @@
 # Polaris
 
-Personal command center for coordinating coding work across multiple projects.
+**Personal command center for coordinating coding work across multiple projects.**
 
-Receives status from your tools (git, gh, beacon job state, claude sessions) and dispatches work back (open project in claude, in VS Code, in terminal). Single CLI surface so you stop juggling five VS Code windows to keep track of what's going on where.
+One CLI + native macOS app that replaces the "five VS Code windows + ten terminal tabs" habit. Polaris watches your projects (git, GitHub, Claude sessions, VS Code), tells you what needs attention, and dispatches work back to the right tool.
 
-## Why
+![Polaris overview](docs/screenshots/01-overview.png)
 
-When you have N projects in flight, the question "what needs my attention right now?" lives in N different places: `git status` per repo, `gh pr list` per repo, beacon's menubar icons, your editor windows, your terminal scrollback. Polaris puts that picture in one CLI so you can answer the question in one place — and then dispatch a claude session, an editor, or a terminal into whichever project needs work.
+## Features
 
-## Design principles
+**Multi-project awareness.** Fan-out status across every registered project in parallel. Git state, CI checks, GitHub PRs, Claude sessions, running processes, and HTTP health probes. Attention-bucketed: "what needs me right now?" is one command.
 
-- **Local first.** State lives in `~/Library/Application Support/polaris/` (JSONL / SQLite). No service accounts required to use it.
-- **Optional sync, not core sync.** Notion / Linear / etc. are optional one-way targets, not the system of record.
-- **Composes with existing tools.** `git`, `gh`, `claude`, `code`, beacon — polaris is a coordinator, not a replacement.
+**Claude Code integration.** Launch headless agent tasks (`polaris ask`), live bidirectional chat (`polaris chat`), session history, and an unattended runner that drains a cross-project task queue with safety guardrails (plan-only default, non-overridable tool denylist, quota-gated).
 
-## Status
+**Native macOS app.** SwiftUI menubar + window shell consuming the CLI's NDJSON stream. Sidebar with attention/active/idle buckets, per-project detail with shell, files, diff, search, chat, and agent tabs. No Electron, no web server.
 
-Pre-alpha scaffolding. The package installs and the `polaris` shim resolves; subcommands are stubs.
+**MCP server.** `polaris mcp` exposes project status, search, health, and dispatch as tools over JSON-RPC 2.0 stdio, so AI agents (Claude Code, VS Code Copilot, custom pipelines) can query and act on your project portfolio.
+
+**Dispatch, not just status.** Open any project in Claude, VS Code, or Terminal with one command. Run/stop project commands. Enqueue agent tasks. The CLI answers "what should I do next?" and then does it.
+
+<details>
+<summary>More screenshots</summary>
+
+| Project detail | Sidebar buckets |
+|:-:|:-:|
+| ![Detail view](docs/screenshots/03-detail.png) | ![Sidebar](docs/screenshots/07-sidebar.png) |
+
+</details>
 
 ## Install
 
-Polaris is a Go binary. Single-file install; no interpreter, no venv.
+Polaris is a single Go binary. No interpreter, no venv, no Docker.
 
 ```bash
-# One-time
 go install github.com/Scarcrux/polaris/cmd/polaris@latest
-
-# Or for local development
-cd ~/Code/<old-repo-name>
-go install ./cmd/polaris
-# `polaris` is on $PATH if $GOBIN (typically ~/go/bin) is in your PATH.
 ```
+
+For local development with version stamping:
+
+```bash
+git clone https://github.com/Scarcrux/polaris.git
+cd polaris
+make install
+```
+
+The macOS menubar app builds separately (Swift, no Xcode required):
+
+```bash
+./menubar/build.sh release install   # builds + copies to /Applications
+```
+
+## Quick start
+
+```bash
+# Register a project
+polaris open ~/Code/my-project
+
+# See what needs attention across all projects
+polaris status
+
+# Machine-readable
+polaris status --json
+
+# Live NDJSON stream (feeds the menubar app)
+polaris stream
+
+# Open a project in Claude / VS Code / Terminal
+polaris open my-project
+polaris open my-project --code
+polaris open my-project --terminal
+
+# Launch a headless agent task
+polaris ask my-project "add tests for the auth module"
+polaris approve my-project
+
+# Live chat with Claude in a project context
+polaris chat my-project
+
+# Search across all projects
+polaris search "TODO" --ext .go
+
+# Health audit
+polaris health
+polaris health --apply
+
+# HTTP monitoring
+polaris monitor --watch
+```
+
+## Architecture
+
+```
+User
+ |
+ +-- polaris CLI (Go, single binary)
+ |     |-- status pipeline (parallel source fan-out)
+ |     |-- attention rules engine
+ |     |-- agent runtime (queue + runner + safety)
+ |     |-- MCP server (JSON-RPC 2.0 stdio)
+ |     |-- dispatch (open/run/stop/ask/chat)
+ |     +-- NDJSON stream server
+ |
+ +-- Polaris.app (Swift/SwiftUI, macOS menubar)
+ |     |-- consumes polaris stream (NDJSON)
+ |     |-- dispatches via polaris <verb> subprocesses
+ |     +-- no business logic (pure rendering shell)
+ |
+ +-- Sources (read-only, parallel fan-out)
+       |-- git (branch, dirty, ahead/behind)
+       |-- gh (PRs, reviews, checks)
+       |-- claude (sessions, activity, waiting-input)
+       +-- vscode (open editors, focus detection)
+```
+
+The Go CLI owns all business logic. The macOS app is a thin SwiftUI shell that consumes the CLI's NDJSON stream for display and shells back to `polaris <verb>` for actions. This separation means the CLI is fully usable standalone, and the app can be rebuilt (or replaced) without touching the core.
+
+## CLI reference
+
+```
+polaris status [--json]           project status across all sources
+polaris stream [--interval 3s]    live NDJSON stream
+polaris open <project> [--code|--terminal]
+polaris ask <project> "<task>"    headless agent (plan-only default)
+polaris approve <project>         execute a stored plan
+polaris chat <project>            live bidirectional Claude proxy
+polaris enqueue <project> "<task>" queue a task for the runner
+polaris runner [--auto-execute]   unattended queue drain
+polaris kill [--all]              hard-stop agent runtime
+polaris search <query> [--ext .go] cross-project git grep
+polaris health [--apply] [--json]  engineering hygiene audit
+polaris monitor [--watch]          HTTP health checks
+polaris brief [--apply]            sync CLAUDE.md across projects
+polaris mcp                        MCP server for AI agents
+polaris ui                         interactive terminal TUI
+polaris prefs [set|get|clear]      global preferences
+polaris doctor [--apply]           registry audit
+polaris version [--check]          version + update check
+```
+
+Full command set: `polaris --help` or any `polaris <verb> --help`.
+
+## Agent safety model
+
+The agent runtime (`polaris runner`) executes queued tasks unattended. Safety is structural, not advisory:
+
+- **Plan-only by default.** `polaris runner` generates plans; `--auto-execute` is an explicit opt-in.
+- **Non-overridable denylist.** No flag or config can allow `push`, `reset`, `rebase`, `filter-branch`, `remote`, or `tag`. The agent can edit, add, remove, and commit. You review the diff and push.
+- **Single-flight execution.** Cross-process `flock` serializes runner work against interactive `chat` and `ask`. No parallel agent races.
+- **Quota-gated.** `RunnerShouldPause` holds the loop off during Claude quota overage. `--budget-runs` and `--max-budget-usd` are independent backstops.
+- **Kill switch.** `polaris kill` SIGTERMs in-flight workers and drops a cross-process stop sentinel. A wedged loop still halts.
+- **Memory watchdog.** Per-worker RSS monitoring (configurable limit). Three consecutive over-limit readings trigger SIGTERM.
+
+## MCP server
+
+`polaris mcp` exposes Polaris as a [Model Context Protocol](https://modelcontextprotocol.io/) server. Add it to your AI tool's MCP config:
+
+```json
+{
+  "mcpServers": {
+    "polaris": {
+      "command": "polaris",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Available tools: `polaris_status`, `polaris_projects`, `polaris_search`, `polaris_health`, `polaris_monitor`, `polaris_open`.
+
+## Stack
+
+| Layer | Tech | LOC |
+|-------|------|-----|
+| CLI + core | Go 1.25, cobra, bubbletea | ~16K |
+| macOS app | Swift, SwiftUI, SwiftPM | ~11K |
+| State | JSON/JSONL files (local, atomic writes) | - |
+| Tests | go test + Swift Testing | 470+ |
+| Protocol | NDJSON (stream), JSON-RPC 2.0 (MCP) | - |
+
+256 commits. 18 internal packages. No external database, no web server, no Docker.
+
+## License
+
+[MIT](LICENSE)
