@@ -56,6 +56,23 @@ func resolveMode(flagSet *flag.FlagSet, hardcoded string) string {
 	return hardcoded
 }
 
+// resolveMemLimit returns the effective memory limit in MB for a
+// project. Precedence: per-project mem_limit_mb (polaris.toml) > global
+// worker_mem_limit_mb (preferences) > 0 (no limit).
+func resolveMemLimit(cfg *registry.ProjectConfig) int {
+	if cfg != nil && cfg.MemLimitMB > 0 {
+		return cfg.MemLimitMB
+	}
+	prefs, err := support.LoadPreferences()
+	if err != nil {
+		return 0
+	}
+	if prefs.WorkerMemLimitMB > 0 {
+		return prefs.WorkerMemLimitMB
+	}
+	return 0
+}
+
 // ----- open ---------------------------------------------------------
 
 func cmdOpen(args []string) int {
@@ -1556,7 +1573,7 @@ func cmdAsk(args []string) int {
 	// instead of orphaning it (the old context.Background() couldn't).
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	out, runErr := agents.Run(ctx, cfg.WorkingDir, task, mode, *model, *effort)
+	out, runErr := agents.Run(ctx, cfg.WorkingDir, task, mode, *model, *effort, resolveMemLimit(cfg))
 	if runErr != nil {
 		st.Phase = agents.Failed
 		st.Err = runErr.Error()
@@ -1645,7 +1662,7 @@ func cmdApprove(args []string) int {
 	_ = agentStore.Set(st)
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	out, runErr := agents.Execute(ctx, cfg.WorkingDir, st.Task, st.Model, st.Effort)
+	out, runErr := agents.Execute(ctx, cfg.WorkingDir, st.Task, st.Model, st.Effort, resolveMemLimit(cfg))
 	if runErr != nil {
 		st.Phase = agents.Failed
 		st.Err = runErr.Error()

@@ -100,7 +100,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 	if err := store.PutRun(r); err != nil {
 		return err
 	}
-	out, xerr := agents.Execute(ctx, cfg.WorkingDir, r.Task, r.Model, r.Effort)
+	out, xerr := agents.Execute(ctx, cfg.WorkingDir, r.Task, r.Model, r.Effort, resolveMemLimit(cfg))
 	r.EndedAt = time.Now().UTC()
 	if xerr != nil {
 		r.Phase = agents.Failed
