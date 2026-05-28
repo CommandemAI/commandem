@@ -1,0 +1,496 @@
+package main
+
+// `polaris mcp` runs a Model Context Protocol (MCP) server over stdio.
+// MCP is a JSON-RPC 2.0 protocol that lets AI agents (Claude Code,
+// VS Code Copilot, etc.) call tools exposed by a server. The server
+// reads requests from stdin and writes responses to stdout, exposing
+// polaris's capabilities as callable tools.
+//
+// No external MCP SDK: the protocol is a thin JSON-RPC layer (~100
+// lines), implemented directly against encoding/json.
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/Scarcrux/polaris/internal/actions"
+	"github.com/Scarcrux/polaris/internal/monitor"
+	"github.com/Scarcrux/polaris/internal/registry"
+)
+
+// ----- JSON-RPC 2.0 wire types ----------------------------------------
+
+type jsonrpcRequest struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"` // number, string, or null
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params,omitempty"`
+}
+
+type jsonrpcResponse struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Result  any             `json:"result,omitempty"`
+	Error   *rpcError       `json:"error,omitempty"`
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+// ----- MCP protocol types ----------------------------------------------
+
+type mcpServerInfo struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+type mcpCapabilities struct {
+	Tools *struct{} `json:"tools,omitempty"`
+}
+
+type mcpInitializeResult struct {
+	ProtocolVersion string          `json:"protocolVersion"`
+	Capabilities    mcpCapabilities `json:"capabilities"`
+	ServerInfo      mcpServerInfo   `json:"serverInfo"`
+}
+
+type mcpToolDef struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	InputSchema any    `json:"inputSchema"`
+}
+
+type mcpToolsListResult struct {
+	Tools []mcpToolDef `json:"tools"`
+}
+
+type mcpTextContent struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+type mcpToolResult struct {
+	Content []mcpTextContent `json:"content"`
+	IsError bool             `json:"isError,omitempty"`
+}
+
+type mcpToolCallParams struct {
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments"`
+}
+
+// ----- tool definitions ------------------------------------------------
+
+func mcpToolDefinitions() []mcpToolDef {
+	return []mcpToolDef{
+		{
+			Name:        "polaris_status",
+			Description: "Returns attention-grouped project status across all tracked projects. Equivalent to `polaris status --json`.",
+			InputSchema: map[string]any{
+				"type":       "object",
+				"properties": map[string]any{},
+			},
+		},
+		{
+			Name:        "polaris_search",
+			Description: "Cross-project code search via git grep across every registered project. Equivalent to `polaris search --json`.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"query": map[string]any{
+						"type":        "string",
+						"description": "Search query (passed to git grep).",
+					},
+					"ext": map[string]any{
+						"type":        "string",
+						"description": "Optional file extension filter (e.g. \".go\", \".swift\").",
+					},
+				},
+				"required": []string{"query"},
+			},
+		},
+		{
+			Name:        "polaris_health",
+			Description: "Engineering hygiene audit across registered projects. Checks pre-commit hooks, tests, linters, trunk-based dev, git cleanliness, CLAUDE.md brief, gitignore coverage. Equivalent to `polaris health --json`.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"project": map[string]any{
+						"type":        "string",
+						"description": "Optional project name/pattern to narrow the audit to one project.",
+					},
+				},
+			},
+		},
+		{
+			Name:        "polaris_projects",
+			Description: "List all projects tracked in polaris's registry with their working directories, modes, and config paths.",
+			InputSchema: map[string]any{
+				"type":       "object",
+				"properties": map[string]any{},
+			},
+		},
+		{
+			Name:        "polaris_open",
+			Description: "Dispatch a project: open it in Claude Code, VS Code, or Terminal.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"project": map[string]any{
+						"type":        "string",
+						"description": "Project name or pattern (prefix/substring match).",
+					},
+					"target": map[string]any{
+						"type":        "string",
+						"description": "Where to open: \"claude\" (default), \"code\" (VS Code), or \"terminal\".",
+						"enum":        []string{"claude", "code", "terminal"},
+					},
+				},
+				"required": []string{"project"},
+			},
+		},
+		{
+			Name:        "polaris_monitor",
+			Description: "HTTP health check results for projects with health_url configured. Equivalent to `polaris monitor --json`.",
+			InputSchema: map[string]any{
+				"type":       "object",
+				"properties": map[string]any{},
+			},
+		},
+	}
+}
+
+// ----- tool dispatch ---------------------------------------------------
+
+func mcpDispatchTool(ctx context.Context, name string, rawArgs json.RawMessage) mcpToolResult {
+	switch name {
+	case "polaris_status":
+		return mcpToolStatus(ctx)
+	case "polaris_search":
+		return mcpToolSearch(ctx, rawArgs)
+	case "polaris_health":
+		return mcpToolHealth(ctx, rawArgs)
+	case "polaris_projects":
+		return mcpToolProjects()
+	case "polaris_open":
+		return mcpToolOpen(rawArgs)
+	case "polaris_monitor":
+		return mcpToolMonitor(ctx)
+	default:
+		return mcpToolResult{
+			Content: []mcpTextContent{{Type: "text", Text: fmt.Sprintf("unknown tool: %s", name)}},
+			IsError: true,
+		}
+	}
+}
+
+func mcpToolStatus(ctx context.Context) mcpToolResult {
+	snap, err := fetchSnapshot(ctx)
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("fetch status: %v", err))
+	}
+	out, err := wrapSourcesJSON(snap.Projects, snap.GitData, snap.GHData)
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal status: %v", err))
+	}
+	return mcpTextResult(string(out))
+}
+
+func mcpToolSearch(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
+	var args struct {
+		Query string `json:"query"`
+		Ext   string `json:"ext"`
+	}
+	if err := json.Unmarshal(rawArgs, &args); err != nil {
+		return mcpErrorResult(fmt.Sprintf("invalid arguments: %v", err))
+	}
+	if args.Query == "" {
+		return mcpErrorResult("query is required")
+	}
+
+	projects, err := registry.Load()
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
+	}
+
+	searchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	var results []searchResult
+	var skipped []string
+	for _, p := range projects {
+		if !isGitRepo(p.WorkingDir) {
+			skipped = append(skipped, p.Name)
+			continue
+		}
+		matches, trunc := gitGrep(searchCtx, p.WorkingDir, args.Query, args.Ext, 50, false)
+		if len(matches) > 0 {
+			results = append(results, searchResult{
+				Project: p.Name, WorkingDir: p.WorkingDir,
+				Matches: matches, Truncated: trunc,
+			})
+		}
+	}
+
+	out, err := json.MarshalIndent(map[string]any{
+		"query":           args.Query,
+		"results":         results,
+		"skipped_non_git": skipped,
+	}, "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal search: %v", err))
+	}
+	return mcpTextResult(string(out))
+}
+
+func mcpToolHealth(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
+	var args struct {
+		Project string `json:"project"`
+	}
+	if rawArgs != nil {
+		_ = json.Unmarshal(rawArgs, &args)
+	}
+
+	configs, err := registry.Load()
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
+	}
+	if len(configs) == 0 {
+		return mcpTextResult(`{"projects":[]}`)
+	}
+
+	// Optional pattern filter.
+	if args.Project != "" {
+		pattern := strings.ToLower(args.Project)
+		var filtered []registry.ProjectConfig
+		for _, c := range configs {
+			lower := strings.ToLower(c.Name)
+			if lower == pattern || strings.Contains(lower, pattern) {
+				filtered = append(filtered, c)
+			}
+		}
+		if len(filtered) == 0 {
+			return mcpErrorResult(fmt.Sprintf("no project matching %q", args.Project))
+		}
+		configs = filtered
+	}
+
+	var projectResults []healthProject
+	for _, c := range configs {
+		projectResults = append(projectResults, runProjectChecks(c))
+	}
+
+	out, err := json.MarshalIndent(map[string]any{
+		"projects": projectResults,
+	}, "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal health: %v", err))
+	}
+	return mcpTextResult(string(out))
+}
+
+func mcpToolProjects() mcpToolResult {
+	configs, err := registry.Load()
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
+	}
+
+	out, err := json.MarshalIndent(map[string]any{
+		"registry_dir": registry.Dir(),
+		"projects":     configs,
+	}, "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal projects: %v", err))
+	}
+	return mcpTextResult(string(out))
+}
+
+func mcpToolOpen(rawArgs json.RawMessage) mcpToolResult {
+	var args struct {
+		Project string `json:"project"`
+		Target  string `json:"target"`
+	}
+	if err := json.Unmarshal(rawArgs, &args); err != nil {
+		return mcpErrorResult(fmt.Sprintf("invalid arguments: %v", err))
+	}
+	if args.Project == "" {
+		return mcpErrorResult("project is required")
+	}
+	if args.Target == "" {
+		args.Target = "claude"
+	}
+
+	match, code := resolveProject(args.Project)
+	if match == nil {
+		return mcpErrorResult(fmt.Sprintf("could not resolve project %q (exit %d)", args.Project, code))
+	}
+
+	var exitCode int
+	switch args.Target {
+	case "code":
+		exitCode = actions.OpenCode(match.WorkingDir, match.Name)
+	case "terminal":
+		exitCode = actions.OpenTerminal(match.WorkingDir, match.Name)
+	default:
+		exitCode = actions.OpenClaude(match.WorkingDir, match.Name)
+	}
+	if exitCode != 0 {
+		return mcpErrorResult(fmt.Sprintf("open %s in %s failed (exit %d)", args.Project, args.Target, exitCode))
+	}
+	return mcpTextResult(fmt.Sprintf("Opened %s in %s (%s).", match.Name, args.Target, match.WorkingDir))
+}
+
+func mcpToolMonitor(ctx context.Context) mcpToolResult {
+	configs, err := registry.Load()
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
+	}
+
+	var monitored []monitor.ProjectMonitor
+	for _, c := range configs {
+		if c.HealthURL != "" {
+			monitored = append(monitored, monitor.ProjectMonitor{
+				Name: c.Name, HealthURL: c.HealthURL,
+			})
+		}
+	}
+
+	if len(monitored) == 0 {
+		return mcpTextResult(`{"results":[],"message":"no projects with health_url configured"}`)
+	}
+
+	results := monitor.CheckAll(ctx, monitored)
+
+	// Update persisted state.
+	state := monitor.LoadState()
+	monitor.UpdateState(&state, results)
+	_ = monitor.SaveState(state)
+
+	type jsonResult struct {
+		Project    string `json:"project"`
+		URL        string `json:"url"`
+		Status     string `json:"status"`
+		StatusCode int    `json:"status_code,omitempty"`
+		LatencyMS  int64  `json:"latency_ms"`
+		Error      string `json:"error,omitempty"`
+		CheckedAt  string `json:"checked_at"`
+	}
+	outResults := make([]jsonResult, len(results))
+	for i, r := range results {
+		outResults[i] = jsonResult{
+			Project:    r.Project,
+			URL:        r.URL,
+			Status:     string(r.Status),
+			StatusCode: r.StatusCode,
+			LatencyMS:  r.Latency.Milliseconds(),
+			Error:      r.Error,
+			CheckedAt:  r.CheckedAt.Format(time.RFC3339),
+		}
+	}
+
+	out, err := json.MarshalIndent(map[string]any{"results": outResults}, "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal monitor: %v", err))
+	}
+	return mcpTextResult(string(out))
+}
+
+// ----- helpers ---------------------------------------------------------
+
+func mcpTextResult(text string) mcpToolResult {
+	return mcpToolResult{
+		Content: []mcpTextContent{{Type: "text", Text: text}},
+	}
+}
+
+func mcpErrorResult(msg string) mcpToolResult {
+	return mcpToolResult{
+		Content: []mcpTextContent{{Type: "text", Text: msg}},
+		IsError: true,
+	}
+}
+
+// ----- server loop -----------------------------------------------------
+
+func cmdMCP(args []string) int {
+	// MCP servers are configured externally; no flags needed.
+	// Stderr is available for diagnostics (MCP clients ignore it).
+	fmt.Fprintln(os.Stderr, "polaris: MCP server started (stdio).")
+
+	ctx := context.Background()
+	scanner := bufio.NewScanner(os.Stdin)
+	// Increase scanner buffer for large requests.
+	scanner.Buffer(make([]byte, 0, 1024*1024), 1024*1024)
+	enc := json.NewEncoder(os.Stdout)
+
+	for scanner.Scan() {
+		line := scanner.Bytes()
+		if len(line) == 0 {
+			continue
+		}
+
+		var req jsonrpcRequest
+		if err := json.Unmarshal(line, &req); err != nil {
+			// Malformed JSON: send a parse error if we can determine an id.
+			resp := jsonrpcResponse{
+				JSONRPC: "2.0",
+				ID:      json.RawMessage("null"),
+				Error:   &rpcError{Code: -32700, Message: "parse error"},
+			}
+			_ = enc.Encode(resp)
+			continue
+		}
+
+		// Notifications have no id and require no response.
+		if req.ID == nil || string(req.ID) == "" {
+			// Acknowledged notification (e.g. notifications/initialized).
+			continue
+		}
+
+		resp := jsonrpcResponse{JSONRPC: "2.0", ID: req.ID}
+
+		switch req.Method {
+		case "initialize":
+			resp.Result = mcpInitializeResult{
+				ProtocolVersion: "2024-11-05",
+				Capabilities:    mcpCapabilities{Tools: &struct{}{}},
+				ServerInfo: mcpServerInfo{
+					Name:    "polaris",
+					Version: resolveVersion(),
+				},
+			}
+
+		case "tools/list":
+			resp.Result = mcpToolsListResult{Tools: mcpToolDefinitions()}
+
+		case "tools/call":
+			var params mcpToolCallParams
+			if err := json.Unmarshal(req.Params, &params); err != nil {
+				resp.Error = &rpcError{Code: -32602, Message: fmt.Sprintf("invalid params: %v", err)}
+			} else {
+				resp.Result = mcpDispatchTool(ctx, params.Name, params.Arguments)
+			}
+
+		default:
+			resp.Error = &rpcError{Code: -32601, Message: fmt.Sprintf("method not found: %s", req.Method)}
+		}
+
+		if err := enc.Encode(resp); err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: mcp write error: %v\n", err)
+			return 1
+		}
+	}
+
+	if err := scanner.Err(); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: mcp read error: %v\n", err)
+		return 1
+	}
+	return 0
+}

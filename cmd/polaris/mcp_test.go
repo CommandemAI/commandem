@@ -1,0 +1,260 @@
+package main
+
+import (
+	"encoding/json"
+	"testing"
+)
+
+// TestMCPParseRequest verifies that JSON-RPC 2.0 requests parse
+// correctly, including the distinction between requests (have an id)
+// and notifications (no id).
+func TestMCPParseRequest(t *testing.T) {
+	tests := []struct {
+		name       string
+		input      string
+		wantMethod string
+		wantHasID  bool
+	}{
+		{
+			name:       "initialize request",
+			input:      `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`,
+			wantMethod: "initialize",
+			wantHasID:  true,
+		},
+		{
+			name:       "notification (no id)",
+			input:      `{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+			wantMethod: "notifications/initialized",
+			wantHasID:  false,
+		},
+		{
+			name:       "tools/list request",
+			input:      `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
+			wantMethod: "tools/list",
+			wantHasID:  true,
+		},
+		{
+			name:       "tools/call with arguments",
+			input:      `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"polaris_status","arguments":{}}}`,
+			wantMethod: "tools/call",
+			wantHasID:  true,
+		},
+		{
+			name:       "string id",
+			input:      `{"jsonrpc":"2.0","id":"abc","method":"tools/list"}`,
+			wantMethod: "tools/list",
+			wantHasID:  true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var req jsonrpcRequest
+			if err := json.Unmarshal([]byte(tt.input), &req); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			if req.Method != tt.wantMethod {
+				t.Errorf("method = %q, want %q", req.Method, tt.wantMethod)
+			}
+			hasID := req.ID != nil && string(req.ID) != ""
+			if hasID != tt.wantHasID {
+				t.Errorf("hasID = %v, want %v (raw id: %s)", hasID, tt.wantHasID, string(req.ID))
+			}
+		})
+	}
+}
+
+// TestMCPToolsList verifies the tools/list response contains the
+// expected tool set with correct structure.
+func TestMCPToolsList(t *testing.T) {
+	tools := mcpToolDefinitions()
+
+	wantNames := map[string]bool{
+		"polaris_status":   true,
+		"polaris_search":   true,
+		"polaris_health":   true,
+		"polaris_projects": true,
+		"polaris_open":     true,
+		"polaris_monitor":  true,
+	}
+
+	if len(tools) != len(wantNames) {
+		t.Fatalf("got %d tools, want %d", len(tools), len(wantNames))
+	}
+
+	for _, tool := range tools {
+		if !wantNames[tool.Name] {
+			t.Errorf("unexpected tool: %s", tool.Name)
+		}
+		if tool.Description == "" {
+			t.Errorf("tool %s has empty description", tool.Name)
+		}
+		if tool.InputSchema == nil {
+			t.Errorf("tool %s has nil inputSchema", tool.Name)
+		}
+		// Every inputSchema must be a valid JSON object with "type": "object".
+		schemaBytes, err := json.Marshal(tool.InputSchema)
+		if err != nil {
+			t.Errorf("tool %s schema marshal: %v", tool.Name, err)
+			continue
+		}
+		var schema map[string]any
+		if err := json.Unmarshal(schemaBytes, &schema); err != nil {
+			t.Errorf("tool %s schema unmarshal: %v", tool.Name, err)
+			continue
+		}
+		if schema["type"] != "object" {
+			t.Errorf("tool %s schema type = %v, want \"object\"", tool.Name, schema["type"])
+		}
+	}
+}
+
+// TestMCPToolsListJSON verifies the full tools/list response is
+// valid JSON-RPC and contains all required fields.
+func TestMCPToolsListJSON(t *testing.T) {
+	result := mcpToolsListResult{Tools: mcpToolDefinitions()}
+	resp := jsonrpcResponse{
+		JSONRPC: "2.0",
+		ID:      json.RawMessage("1"),
+		Result:  result,
+	}
+
+	out, err := json.Marshal(resp)
+	if err != nil {
+		t.Fatalf("marshal response: %v", err)
+	}
+
+	// Round-trip: verify the JSON is valid.
+	var parsed map[string]any
+	if err := json.Unmarshal(out, &parsed); err != nil {
+		t.Fatalf("round-trip unmarshal: %v", err)
+	}
+	if parsed["jsonrpc"] != "2.0" {
+		t.Errorf("jsonrpc = %v, want \"2.0\"", parsed["jsonrpc"])
+	}
+	result2 := parsed["result"].(map[string]any)
+	tools := result2["tools"].([]any)
+	if len(tools) != 6 {
+		t.Errorf("tools count = %d, want 6", len(tools))
+	}
+}
+
+// TestMCPInitializeResponse verifies the initialize response structure.
+func TestMCPInitializeResponse(t *testing.T) {
+	result := mcpInitializeResult{
+		ProtocolVersion: "2024-11-05",
+		Capabilities:    mcpCapabilities{Tools: &struct{}{}},
+		ServerInfo: mcpServerInfo{
+			Name:    "polaris",
+			Version: "test",
+		},
+	}
+
+	out, err := json.Marshal(result)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+
+	var parsed map[string]any
+	if err := json.Unmarshal(out, &parsed); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+
+	if parsed["protocolVersion"] != "2024-11-05" {
+		t.Errorf("protocolVersion = %v, want 2024-11-05", parsed["protocolVersion"])
+	}
+	caps := parsed["capabilities"].(map[string]any)
+	if _, ok := caps["tools"]; !ok {
+		t.Error("capabilities missing tools")
+	}
+	info := parsed["serverInfo"].(map[string]any)
+	if info["name"] != "polaris" {
+		t.Errorf("serverInfo.name = %v, want polaris", info["name"])
+	}
+}
+
+// TestMCPProjectsToolDirect calls the projects tool directly and
+// verifies it returns valid JSON (even if the registry is empty, it
+// should not error).
+func TestMCPProjectsToolDirect(t *testing.T) {
+	result := mcpToolProjects()
+	if result.IsError {
+		// On a machine without a registry dir this may error; that's
+		// still a valid tool result (isError: true). Just verify the
+		// content structure.
+		if len(result.Content) == 0 || result.Content[0].Type != "text" {
+			t.Error("error result has no text content")
+		}
+		return
+	}
+	if len(result.Content) == 0 {
+		t.Fatal("empty content")
+	}
+	if result.Content[0].Type != "text" {
+		t.Errorf("content type = %q, want \"text\"", result.Content[0].Type)
+	}
+	// The text should be valid JSON.
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(result.Content[0].Text), &parsed); err != nil {
+		t.Errorf("projects result is not valid JSON: %v", err)
+	}
+}
+
+// TestMCPToolCallParams verifies the params for a tools/call are
+// parsed correctly.
+func TestMCPToolCallParams(t *testing.T) {
+	raw := json.RawMessage(`{"name":"polaris_search","arguments":{"query":"fetchSnapshot","ext":".go"}}`)
+	var params mcpToolCallParams
+	if err := json.Unmarshal(raw, &params); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if params.Name != "polaris_search" {
+		t.Errorf("name = %q, want polaris_search", params.Name)
+	}
+
+	var args struct {
+		Query string `json:"query"`
+		Ext   string `json:"ext"`
+	}
+	if err := json.Unmarshal(params.Arguments, &args); err != nil {
+		t.Fatalf("unmarshal arguments: %v", err)
+	}
+	if args.Query != "fetchSnapshot" {
+		t.Errorf("query = %q, want fetchSnapshot", args.Query)
+	}
+	if args.Ext != ".go" {
+		t.Errorf("ext = %q, want .go", args.Ext)
+	}
+}
+
+// TestMCPErrorResult verifies the error result format.
+func TestMCPErrorResult(t *testing.T) {
+	r := mcpErrorResult("something went wrong")
+	if !r.IsError {
+		t.Error("expected IsError=true")
+	}
+	if len(r.Content) != 1 {
+		t.Fatalf("expected 1 content item, got %d", len(r.Content))
+	}
+	if r.Content[0].Type != "text" {
+		t.Errorf("content type = %q, want text", r.Content[0].Type)
+	}
+	if r.Content[0].Text != "something went wrong" {
+		t.Errorf("content text = %q", r.Content[0].Text)
+	}
+}
+
+// TestMCPUnknownTool verifies that calling an unknown tool returns
+// an error result.
+func TestMCPUnknownTool(t *testing.T) {
+	result := mcpDispatchTool(nil, "nonexistent_tool", nil)
+	if !result.IsError {
+		t.Error("expected IsError=true for unknown tool")
+	}
+	if len(result.Content) == 0 {
+		t.Fatal("expected content")
+	}
+	if result.Content[0].Text != "unknown tool: nonexistent_tool" {
+		t.Errorf("unexpected error text: %q", result.Content[0].Text)
+	}
+}

@@ -274,6 +274,7 @@ func subcommands() []*cobra.Command {
 				fs.String("interval", "60s", "Polling interval for --watch.")
 				fs.Bool("history", false, "Show recent check history for the matched project.")
 			}, cmdMonitor),
+		leaf("mcp", "Run an MCP (Model Context Protocol) server over stdio for AI agent integration.", cmdMCP),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}
 }
