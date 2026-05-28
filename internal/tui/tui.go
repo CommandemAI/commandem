@@ -1,13 +1,6 @@
-// Package tui is polaris's interactive terminal UI (phase 13), the
-// SSH/remote-friendly counterpart to the macOS menubar. It is
-// deliberately dependency-light and decoupled from the core: the
-// project data and the dispatch action are injected as funcs, so this
-// package imports neither cmd/polaris nor internal/actions (no import
-// cycle, and the model is unit-testable without a terminal).
-//
-// SSH-friendly by construction: keyboard-only (no mouse), adaptive
-// colors that degrade on basic terminals, alt-screen so it restores
-// the scrollback on exit. Works over a plain `ssh host` session.
+// Package tui is polaris's interactive terminal UI -- split-pane,
+// keyboard-only, SSH-friendly. Project data and dispatch are injected
+// as funcs so this package has no import cycle with cmd/polaris.
 package tui
 
 import (
@@ -30,6 +23,14 @@ type Row struct {
 	Summary string // projectStateSummary
 	Tags    string // rules.Tags (git/gh/claude/agent annotations)
 	Action  string // rules.Suggest (shown for the selected attention row)
+
+	// Detail fields for the right pane (populated by cmd/polaris).
+	WorkingDir   string
+	GitBranch    string
+	GitDirty     bool
+	GitAhead     int
+	GitBehind    int
+	CheckResults []string // pre-formatted "name: ok/FAIL" lines
 }
 
 // FetchFunc returns the current rows. DispatchFunc performs an action
@@ -58,6 +59,14 @@ type Model struct {
 	height int
 	err    string
 	quit   bool
+
+	// Filter mode: `/` toggles, Escape exits, typing narrows.
+	filterMode bool
+	filterText string
+	filtered   []int // indices into rows matching the filter
+
+	// Help overlay: `?` toggles.
+	showHelp bool
 }
 
 func New(fetch FetchFunc, dispatch DispatchFunc, interval time.Duration) Model {
@@ -85,6 +94,42 @@ func (m Model) tickCmd() tea.Cmd {
 	return tea.Tick(m.interval, func(t time.Time) tea.Msg { return tickMsg(t) })
 }
 
+// visibleRows returns the rows currently visible (filtered or all).
+func (m Model) visibleRows() []Row {
+	if !m.filterMode || m.filterText == "" {
+		return m.rows
+	}
+	out := make([]Row, 0, len(m.filtered))
+	for _, idx := range m.filtered {
+		if idx < len(m.rows) {
+			out = append(out, m.rows[idx])
+		}
+	}
+	return out
+}
+
+// refilter rebuilds the filtered index set from filterText.
+func (m *Model) refilter() {
+	m.filtered = m.filtered[:0]
+	low := strings.ToLower(m.filterText)
+	for i, r := range m.rows {
+		if strings.Contains(strings.ToLower(r.Name), low) {
+			m.filtered = append(m.filtered, i)
+		}
+	}
+}
+
+// selectedRow returns the currently selected Row (from visible rows)
+// or nil if nothing is selected.
+func (m Model) selectedRow() *Row {
+	vis := m.visibleRows()
+	if len(vis) == 0 || m.sel >= len(vis) {
+		return nil
+	}
+	r := vis[m.sel]
+	return &r
+}
+
 // Update is the pure state transition. Unit-tested directly.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -104,40 +149,116 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.err = ""
 		m.rows = sortRows(msg.rows)
-		if m.sel >= len(m.rows) {
-			m.sel = max(0, len(m.rows)-1)
+		if m.filterMode && m.filterText != "" {
+			m.refilter()
+		}
+		vis := m.visibleRows()
+		if m.sel >= len(vis) {
+			m.sel = maxInt(0, len(vis)-1)
 		}
 		m.status = fmt.Sprintf("%d projects | updated %s",
 			len(m.rows), time.Now().Format("15:04:05"))
 		return m, nil
 
 	case tea.KeyMsg:
-		switch msg.String() {
-		case "q", "ctrl+c", "esc":
-			m.quit = true
-			return m, tea.Quit
-		case "j", "down":
-			if m.sel < len(m.rows)-1 {
-				m.sel++
-			}
-			return m, nil
-		case "k", "up":
-			if m.sel > 0 {
-				m.sel--
-			}
-			return m, nil
-		case "g", "home":
-			m.sel = 0
-			return m, nil
-		case "G", "end":
-			m.sel = max(0, len(m.rows)-1)
-			return m, nil
-		case "r":
-			m.status = "refreshing..."
-			return m, m.fetchCmd()
-		case "o", "a", "s":
-			return m, m.act(msg.String())
+		return m.handleKey(msg)
+	}
+	return m, nil
+}
+
+func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	// In filter mode, most keys go to the filter input.
+	if m.filterMode {
+		return m.handleFilterKey(msg)
+	}
+	// Help overlay: any key dismisses.
+	if m.showHelp {
+		m.showHelp = false
+		return m, nil
+	}
+
+	switch msg.String() {
+	case "q", "ctrl+c":
+		m.quit = true
+		return m, tea.Quit
+	case "esc":
+		// esc only quits when NOT in filter/help mode
+		m.quit = true
+		return m, tea.Quit
+	case "j", "down":
+		vis := m.visibleRows()
+		if m.sel < len(vis)-1 {
+			m.sel++
 		}
+		return m, nil
+	case "k", "up":
+		if m.sel > 0 {
+			m.sel--
+		}
+		return m, nil
+	case "g", "home":
+		m.sel = 0
+		return m, nil
+	case "G", "end":
+		vis := m.visibleRows()
+		m.sel = maxInt(0, len(vis)-1)
+		return m, nil
+	case "r":
+		m.status = "refreshing..."
+		return m, m.fetchCmd()
+	case "/":
+		m.filterMode = true
+		m.filterText = ""
+		m.filtered = nil
+		return m, nil
+	case "?":
+		m.showHelp = true
+		return m, nil
+	case "o", "a", "s":
+		return m, m.act(msg.String())
+	}
+	return m, nil
+}
+
+func (m Model) handleFilterKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.Type {
+	case tea.KeyEsc:
+		m.filterMode = false
+		m.filterText = ""
+		m.filtered = nil
+		// Restore sel bounds against full rows.
+		if m.sel >= len(m.rows) {
+			m.sel = maxInt(0, len(m.rows)-1)
+		}
+		return m, nil
+	case tea.KeyEnter:
+		// Confirm filter, stay on current selection, exit filter input.
+		m.filterMode = false
+		return m, nil
+	case tea.KeyBackspace:
+		if len(m.filterText) > 0 {
+			m.filterText = m.filterText[:len(m.filterText)-1]
+			m.refilter()
+			vis := m.visibleRows()
+			if m.sel >= len(vis) {
+				m.sel = maxInt(0, len(vis)-1)
+			}
+		}
+		return m, nil
+	case tea.KeyRunes:
+		m.filterText += string(msg.Runes)
+		m.refilter()
+		vis := m.visibleRows()
+		if m.sel >= len(vis) {
+			m.sel = maxInt(0, len(vis)-1)
+		}
+		return m, nil
+	}
+	// Navigation still works in filter mode.
+	switch msg.String() {
+	case "ctrl+c":
+		m.quit = true
+		return m, tea.Quit
 	}
 	return m, nil
 }
@@ -145,11 +266,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // act runs the injected dispatch for the selected row, off the UI
 // goroutine, surfacing the result in the status line on completion.
 func (m Model) act(key string) tea.Cmd {
-	if len(m.rows) == 0 || m.sel >= len(m.rows) {
+	vis := m.visibleRows()
+	if len(vis) == 0 || m.sel >= len(vis) {
 		return nil
 	}
 	verb := map[string]string{"o": "open", "a": "ack", "s": "snooze"}[key]
-	name := m.rows[m.sel].Name
+	name := vis[m.sel].Name
 	dispatch := m.dispatch
 	return func() tea.Msg {
 		if err := dispatch(verb, name); err != nil {
@@ -163,35 +285,76 @@ func (m Model) act(key string) tea.Cmd {
 	}
 }
 
+// --- styles ---
+
 var (
 	hdr  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.AdaptiveColor{Light: "27", Dark: "39"})
 	selS = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.AdaptiveColor{Light: "0", Dark: "15"}).
 		Background(lipgloss.AdaptiveColor{Light: "254", Dark: "238"})
-	dim  = lipgloss.NewStyle().Faint(true)
-	warn = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "124", Dark: "203"})
+	dim    = lipgloss.NewStyle().Faint(true)
+	warn   = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "124", Dark: "203"})
+	border = lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(lipgloss.AdaptiveColor{Light: "250", Dark: "240"})
+	detailLabel = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.AdaptiveColor{Light: "27", Dark: "39"})
 )
 
 func (m Model) View() string {
 	if m.quit {
 		return ""
 	}
+
+	// Help overlay takes over the whole screen.
+	if m.showHelp {
+		return m.viewHelp()
+	}
+
+	w, h := m.width, m.height
+	if w < 40 {
+		w = 80
+	}
+	if h < 10 {
+		h = 24
+	}
+	leftW := maxInt(20, w*35/100-2)
+	rightW := maxInt(20, w-leftW-5)
+	contentH := h - 3
+
+	left := border.Width(leftW).Height(contentH).Render(m.viewList(leftW, contentH))
+	right := border.Width(rightW).Height(contentH).Render(m.viewDetail(rightW, contentH))
+	return lipgloss.JoinHorizontal(lipgloss.Top, left, right) + "\n" + m.viewBottomBar(w)
+}
+
+func (m Model) viewList(w, h int) string {
 	var b strings.Builder
 	b.WriteString(hdr.Render("polaris") + "  " + dim.Render(m.status) + "\n")
 	if m.err != "" {
 		b.WriteString(warn.Render("error: "+m.err) + "\n")
 	}
+	if m.filterMode {
+		b.WriteString("/" + m.filterText + "_\n")
+	}
 	b.WriteString("\n")
 
-	if len(m.rows) == 0 {
-		b.WriteString(dim.Render("  (no projects)\n"))
+	vis := m.visibleRows()
+	if len(vis) == 0 {
+		if m.filterMode && m.filterText != "" {
+			b.WriteString(dim.Render("  (no matches)\n"))
+		} else {
+			b.WriteString(dim.Render("  (no projects)\n"))
+		}
 	}
 	lastBucket := ""
-	for i, r := range m.rows {
+	for i, r := range vis {
 		if r.Bucket != lastBucket {
 			lastBucket = r.Bucket
 			b.WriteString("\n" + hdr.Render(bucketTitle(r.Bucket)) + "\n")
 		}
-		line := fmt.Sprintf("  %-26s %s%s", r.Name, r.Summary, r.Tags)
+		name := r.Name
+		if len(name) > w-4 {
+			name = name[:w-7] + "..."
+		}
+		line := fmt.Sprintf("  %-*s %s", minInt(26, w-8), name, r.Summary)
 		if i == m.sel {
 			b.WriteString(selS.Render("> "+strings.TrimPrefix(line, "  ")) + "\n")
 			if r.Bucket == "attention" && r.Action != "" {
@@ -201,9 +364,80 @@ func (m Model) View() string {
 			b.WriteString(line + "\n")
 		}
 	}
-	b.WriteString("\n" + dim.Render(
-		"j/k move | o open | a ack | s snooze | r refresh | q quit") + "\n")
 	return b.String()
+}
+
+func (m Model) viewDetail(w, h int) string {
+	r := m.selectedRow()
+	if r == nil {
+		return dim.Render("Select a project to see details.")
+	}
+	var b strings.Builder
+
+	b.WriteString(detailLabel.Render(r.Name) + "\n\n")
+
+	if r.WorkingDir != "" {
+		b.WriteString(detailLabel.Render("Dir:    ") + r.WorkingDir + "\n")
+	}
+	b.WriteString(detailLabel.Render("Bucket: ") + bucketTitle(r.Bucket) + "\n")
+	if r.Summary != "" {
+		b.WriteString(detailLabel.Render("Status: ") + r.Summary + "\n")
+	}
+	if r.Tags != "" {
+		b.WriteString(detailLabel.Render("Tags:   ") + strings.TrimSpace(r.Tags) + "\n")
+	}
+	if r.Action != "" {
+		b.WriteString(detailLabel.Render("Action: ") + r.Action + "\n")
+	}
+
+	// Git info
+	if r.GitBranch != "" {
+		b.WriteString("\n" + detailLabel.Render("Git") + "\n")
+		b.WriteString("  Branch: " + r.GitBranch + "\n")
+		dirty := "clean"
+		if r.GitDirty {
+			dirty = "dirty"
+		}
+		b.WriteString("  State:  " + dirty + "\n")
+		if r.GitAhead > 0 || r.GitBehind > 0 {
+			b.WriteString(fmt.Sprintf("  Ahead:  %d  Behind: %d\n", r.GitAhead, r.GitBehind))
+		}
+	}
+
+	// Check results
+	if len(r.CheckResults) > 0 {
+		b.WriteString("\n" + detailLabel.Render("Checks") + "\n")
+		for _, cr := range r.CheckResults {
+			b.WriteString("  " + cr + "\n")
+		}
+	}
+
+	return b.String()
+}
+
+func (m Model) viewBottomBar(w int) string {
+	bar := "q:quit  /:search  o:open  a:ack  s:snooze  r:refresh  ?:help"
+	if m.filterMode {
+		bar = "Enter:confirm  Esc:cancel  type to filter"
+	}
+	return dim.Render(bar)
+}
+
+func (m Model) viewHelp() string {
+	return `
+  polaris TUI -- Keyboard Reference
+
+  j / Down     Move down          o   Open project
+  k / Up       Move up            a   Ack (mute until change)
+  g / Home     First project      s   Snooze (mute 24h)
+  G / End      Last project       r   Refresh
+
+  /   Search/filter mode    ?   This help    q / Ctrl+C   Quit
+
+  Filter: type to narrow, Enter to confirm, Esc to cancel.
+
+  Press any key to dismiss.
+`
 }
 
 func bucketTitle(b string) string {
@@ -217,7 +451,7 @@ func bucketTitle(b string) string {
 	}
 }
 
-// sortRows orders attention → active → quiet, then by name, so the
+// sortRows orders attention -> active -> quiet, then by name, so the
 // list and the per-bucket headers render coherently.
 func sortRows(rows []Row) []Row {
 	rank := map[string]int{"attention": 0, "active": 1, "quiet": 2}
@@ -232,15 +466,22 @@ func sortRows(rows []Row) []Row {
 	return out
 }
 
-func max(a, b int) int {
+func maxInt(a, b int) int {
 	if a > b {
 		return a
 	}
 	return b
 }
 
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
 // Run starts the program with the alt-screen (restores scrollback on
-// exit — important over SSH). Callers must ensure a TTY first.
+// exit -- important over SSH). Callers must ensure a TTY first.
 func Run(m Model) error {
 	p := tea.NewProgram(m, tea.WithAltScreen())
 	_, err := p.Run()

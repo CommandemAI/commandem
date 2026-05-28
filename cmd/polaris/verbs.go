@@ -1720,13 +1720,28 @@ func cmdUI(args []string) int {
 			if muted, _ := isMuted(p, st, now); muted {
 				continue
 			}
-			rows = append(rows, tui.Row{
-				Name:    p.Name,
-				Bucket:  rules.Bucket(p),
-				Summary: projectStateSummary(p),
-				Tags:    rules.Tags(p),
-				Action:  rules.Suggest(p),
-			})
+			r := tui.Row{
+				Name:       p.Name,
+				Bucket:     rules.Bucket(p),
+				Summary:    projectStateSummary(p),
+				Tags:       rules.Tags(p),
+				Action:     rules.Suggest(p),
+				WorkingDir: p.WorkingDir,
+			}
+			if p.Git != nil {
+				r.GitBranch = p.Git.Branch
+				r.GitDirty = p.Git.Dirty
+				r.GitAhead = p.Git.Ahead
+				r.GitBehind = p.Git.Behind
+			}
+			for _, cr := range p.CheckResults {
+				status := "ok"
+				if !cr.OK {
+					status = "FAIL"
+				}
+				r.CheckResults = append(r.CheckResults, cr.Name+": "+status)
+			}
+			rows = append(rows, r)
 		}
 		return rows, nil
 	}
