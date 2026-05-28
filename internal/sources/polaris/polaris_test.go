@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/registry"
 )
@@ -128,5 +129,368 @@ func TestAssemble_NoStoreYet(t *testing.T) {
 	}
 	if projects[0].Error != "" {
 		t.Errorf("Error = %q, want empty", projects[0].Error)
+	}
+}
+
+// TestAssemble_EmptyRegistry: an empty projects dir produces zero
+// projects and no error. The caller decides whether to fall back.
+func TestAssemble_EmptyRegistry(t *testing.T) {
+	regDir := filepath.Join(t.TempDir(), "projects")
+	if err := os.MkdirAll(regDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	configs, err := registry.LoadFrom(regDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(configs) != 0 {
+		t.Fatalf("want 0 configs from empty dir, got %d", len(configs))
+	}
+	projects := assemble(context.Background(), configs, nil)
+	if len(projects) != 0 {
+		t.Fatalf("want 0 projects, got %d", len(projects))
+	}
+}
+
+// TestAssemble_NonexistentRegistry: a missing directory returns nil,nil
+// from LoadFrom (not an error), and assemble handles the empty slice.
+func TestAssemble_NonexistentRegistry(t *testing.T) {
+	configs, err := registry.LoadFrom(filepath.Join(t.TempDir(), "does-not-exist"))
+	if err != nil {
+		t.Fatalf("LoadFrom nonexistent dir should return nil,nil: %v", err)
+	}
+	if configs != nil {
+		t.Fatalf("want nil configs, got %v", configs)
+	}
+	projects := assemble(context.Background(), nil, nil)
+	if len(projects) != 0 {
+		t.Fatalf("want 0 projects from nil configs, got %d", len(projects))
+	}
+}
+
+// TestLoadFrom_MalformedTOML: a registry dir with an unparseable TOML
+// file should return an error, not silently skip.
+func TestLoadFrom_MalformedTOML(t *testing.T) {
+	regDir := filepath.Join(t.TempDir(), "projects")
+	if err := os.MkdirAll(regDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(regDir, "bad.toml"),
+		[]byte("this is not valid toml = [[["), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := registry.LoadFrom(regDir)
+	if err == nil {
+		t.Fatal("expected error for malformed TOML, got nil")
+	}
+}
+
+// TestLoadFrom_MissingRequiredFields: a TOML that parses but lacks the
+// required name/working_dir fields should error.
+func TestLoadFrom_MissingRequiredFields(t *testing.T) {
+	regDir := filepath.Join(t.TempDir(), "projects")
+	if err := os.MkdirAll(regDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Missing working_dir.
+	if err := os.WriteFile(filepath.Join(regDir, "nowd.toml"),
+		[]byte("name = \"NoWorkDir\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := registry.LoadFrom(regDir)
+	if err == nil {
+		t.Fatal("expected error for missing working_dir, got nil")
+	}
+}
+
+// TestLoadFrom_MissingName: a TOML with working_dir but no name errors.
+func TestLoadFrom_MissingName(t *testing.T) {
+	regDir := filepath.Join(t.TempDir(), "projects")
+	if err := os.MkdirAll(regDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(regDir, "noname.toml"),
+		[]byte("working_dir = \"/tmp/x\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := registry.LoadFrom(regDir)
+	if err == nil {
+		t.Fatal("expected error for missing name, got nil")
+	}
+}
+
+// TestAssemble_FieldMapping verifies every static field flows from
+// registry config through assemble into the project view.
+func TestAssemble_FieldMapping(t *testing.T) {
+	regDir := filepath.Join(t.TempDir(), "projects")
+	if err := os.MkdirAll(regDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := `name = "Widget"
+working_dir = "/home/dev/widget"
+check_command = "make test"
+check_interval_minutes = 30
+log_glob = "logs/*.log"
+`
+	if err := os.WriteFile(filepath.Join(regDir, "widget.toml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	configs, err := registry.LoadFrom(regDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projects := assemble(context.Background(), configs, nil)
+	if len(projects) != 1 {
+		t.Fatalf("want 1 project, got %d", len(projects))
+	}
+	p := projects[0]
+	if p.Name != "Widget" {
+		t.Errorf("Name = %q, want Widget", p.Name)
+	}
+	if p.WorkingDir != "/home/dev/widget" {
+		t.Errorf("WorkingDir = %q, want /home/dev/widget", p.WorkingDir)
+	}
+	if !p.IsPeriodic {
+		t.Error("IsPeriodic = false, want true (check_command present)")
+	}
+	if p.LogGlob != "logs/*.log" {
+		t.Errorf("LogGlob = %q, want logs/*.log", p.LogGlob)
+	}
+}
+
+// TestAssemble_NonPeriodicProject: a project without check_command
+// should have IsPeriodic=false and nil CheckOK even with a store.
+func TestAssemble_NonPeriodicProject(t *testing.T) {
+	regDir := filepath.Join(t.TempDir(), "projects")
+	if err := os.MkdirAll(regDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := `name = "Plain"
+working_dir = "/tmp/plain"
+`
+	if err := os.WriteFile(filepath.Join(regDir, "plain.toml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	configs, err := registry.LoadFrom(regDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projects := assemble(context.Background(), configs, nil)
+	if len(projects) != 1 {
+		t.Fatalf("want 1, got %d", len(projects))
+	}
+	if projects[0].IsPeriodic {
+		t.Error("IsPeriodic should be false without check_command")
+	}
+	if projects[0].CheckOK != nil {
+		t.Errorf("CheckOK = %v, want nil for non-periodic project", projects[0].CheckOK)
+	}
+}
+
+// TestAssemble_MultipleCheckResults: a project with multiple check
+// results should surface all of them in CheckResults.
+func TestAssemble_MultipleCheckResults(t *testing.T) {
+	dir := t.TempDir()
+	regDir := filepath.Join(dir, "projects")
+	if err := os.MkdirAll(regDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := `name = "Multi"
+working_dir = "/tmp/multi"
+check_command = "make test"
+check_interval_minutes = 10
+`
+	if err := os.WriteFile(filepath.Join(regDir, "multi.toml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	configs, err := registry.LoadFrom(regDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	storePath := filepath.Join(dir, "check_state.json")
+	cs, err := checks.LoadStoreAt(storePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cs.Set("Multi", &checks.Report{
+		ProjectName: "Multi",
+		Results: []checks.Result{
+			{Name: "lint", OK: true},
+			{Name: "test", OK: false},
+			{Name: "build", OK: true},
+		},
+		ExitCode:  1,
+		StartedAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	projects := assemble(context.Background(), configs, cs)
+	if len(projects) != 1 {
+		t.Fatalf("want 1, got %d", len(projects))
+	}
+	p := projects[0]
+	if p.CheckOK == nil || *p.CheckOK {
+		t.Errorf("CheckOK = %v, want false (one failing result)", p.CheckOK)
+	}
+	if len(p.CheckResults) != 3 {
+		t.Fatalf("want 3 CheckResults, got %d", len(p.CheckResults))
+	}
+	// Verify order preserved.
+	if p.CheckResults[0].Name != "lint" || !p.CheckResults[0].OK {
+		t.Errorf("CheckResults[0] = %+v, want lint/true", p.CheckResults[0])
+	}
+	if p.CheckResults[1].Name != "test" || p.CheckResults[1].OK {
+		t.Errorf("CheckResults[1] = %+v, want test/false", p.CheckResults[1])
+	}
+}
+
+// TestAssemble_RegistrySortedByName: LoadFrom returns configs sorted
+// by name, and assemble preserves that order.
+func TestAssemble_RegistrySortedByName(t *testing.T) {
+	regDir := filepath.Join(t.TempDir(), "projects")
+	if err := os.MkdirAll(regDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Files named to produce a different filesystem order than name order.
+	for _, pair := range [][2]string{
+		{"zzz.toml", `name = "Alpha"` + "\n" + `working_dir = "/tmp/a"` + "\n"},
+		{"aaa.toml", `name = "Zeta"` + "\n" + `working_dir = "/tmp/z"` + "\n"},
+		{"mmm.toml", `name = "Mid"` + "\n" + `working_dir = "/tmp/m"` + "\n"},
+	} {
+		if err := os.WriteFile(filepath.Join(regDir, pair[0]), []byte(pair[1]), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	configs, err := registry.LoadFrom(regDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projects := assemble(context.Background(), configs, nil)
+	if len(projects) != 3 {
+		t.Fatalf("want 3, got %d", len(projects))
+	}
+	if projects[0].Name != "Alpha" || projects[1].Name != "Mid" || projects[2].Name != "Zeta" {
+		t.Errorf("order = [%s, %s, %s], want [Alpha, Mid, Zeta]",
+			projects[0].Name, projects[1].Name, projects[2].Name)
+	}
+}
+
+// TestLoadFrom_SkipsNonTOML: non-.toml files and subdirectories in the
+// registry dir are silently skipped.
+func TestLoadFrom_SkipsNonTOML(t *testing.T) {
+	regDir := filepath.Join(t.TempDir(), "projects")
+	if err := os.MkdirAll(regDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A valid TOML.
+	if err := os.WriteFile(filepath.Join(regDir, "good.toml"),
+		[]byte("name = \"Good\"\nworking_dir = \"/tmp/good\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A .json file (should be ignored).
+	if err := os.WriteFile(filepath.Join(regDir, "notes.json"),
+		[]byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A subdirectory (should be ignored).
+	if err := os.MkdirAll(filepath.Join(regDir, "subdir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	configs, err := registry.LoadFrom(regDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(configs) != 1 {
+		t.Fatalf("want 1 config (only .toml), got %d", len(configs))
+	}
+	if configs[0].Name != "Good" {
+		t.Errorf("Name = %q, want Good", configs[0].Name)
+	}
+}
+
+// --- runPriority / mostActionableRun unit tests ---
+
+func TestRunPriority(t *testing.T) {
+	cases := []struct {
+		phase agents.Phase
+		want  int
+	}{
+		{agents.AwaitingApproval, 4},
+		{agents.Killed, 4},
+		{agents.Planning, 3},
+		{agents.Executing, 3},
+		{agents.Queued, 2},
+		{agents.Done, 1},
+		{agents.Failed, 1},
+		{agents.Phase("unknown"), 0},
+	}
+	for _, tc := range cases {
+		got := runPriority(tc.phase)
+		if got != tc.want {
+			t.Errorf("runPriority(%q) = %d, want %d", tc.phase, got, tc.want)
+		}
+	}
+}
+
+func TestMostActionableRun_NilOnEmpty(t *testing.T) {
+	if got := mostActionableRun(nil, "proj"); got != nil {
+		t.Errorf("expected nil for empty runs, got %+v", got)
+	}
+}
+
+func TestMostActionableRun_FiltersProject(t *testing.T) {
+	runs := []*agents.AgentRun{
+		{RunID: "1", Project: "other", Phase: agents.AwaitingApproval},
+		{RunID: "2", Project: "target", Phase: agents.Queued},
+	}
+	got := mostActionableRun(runs, "target")
+	if got == nil || got.RunID != "2" {
+		t.Errorf("expected run 2 for target, got %+v", got)
+	}
+}
+
+func TestMostActionableRun_HigherPriorityWins(t *testing.T) {
+	now := time.Now()
+	runs := []*agents.AgentRun{
+		{RunID: "q", Project: "p", Phase: agents.Queued, EnqueuedAt: now},
+		{RunID: "a", Project: "p", Phase: agents.AwaitingApproval, EnqueuedAt: now},
+		{RunID: "d", Project: "p", Phase: agents.Done, EndedAt: now},
+	}
+	got := mostActionableRun(runs, "p")
+	if got == nil || got.RunID != "a" {
+		t.Errorf("expected awaiting-approval run, got %+v", got)
+	}
+}
+
+func TestMostActionableRun_TiebreakByRecency(t *testing.T) {
+	t1 := time.Now().Add(-time.Hour)
+	t2 := time.Now()
+	runs := []*agents.AgentRun{
+		{RunID: "old", Project: "p", Phase: agents.Queued, EnqueuedAt: t1},
+		{RunID: "new", Project: "p", Phase: agents.Queued, EnqueuedAt: t2},
+	}
+	got := mostActionableRun(runs, "p")
+	if got == nil || got.RunID != "new" {
+		t.Errorf("expected newer run on tiebreak, got %+v", got)
+	}
+}
+
+func TestRunStamp_PreferEndedThenStartedThenEnqueued(t *testing.T) {
+	now := time.Now()
+	r := &agents.AgentRun{
+		EnqueuedAt: now.Add(-3 * time.Hour),
+		StartedAt:  now.Add(-2 * time.Hour),
+		EndedAt:    now.Add(-1 * time.Hour),
+	}
+	if got := runStamp(r); !got.Equal(r.EndedAt) {
+		t.Errorf("runStamp with all fields = %v, want EndedAt %v", got, r.EndedAt)
+	}
+	r.EndedAt = time.Time{}
+	if got := runStamp(r); !got.Equal(r.StartedAt) {
+		t.Errorf("runStamp without EndedAt = %v, want StartedAt %v", got, r.StartedAt)
+	}
+	r.StartedAt = time.Time{}
+	if got := runStamp(r); !got.Equal(r.EnqueuedAt) {
+		t.Errorf("runStamp with only EnqueuedAt = %v, want %v", got, r.EnqueuedAt)
 	}
 }

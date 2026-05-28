@@ -89,3 +89,188 @@ func TestRenderPlist_RunnerDistinctFromDaemon(t *testing.T) {
 		t.Error("daemon KeepAlive must remain <true/>")
 	}
 }
+
+func TestParsePositiveInt(t *testing.T) {
+	tests := []struct {
+		input   string
+		want    int
+		wantErr bool
+	}{
+		{"0", 0, false},
+		{"1", 1, false},
+		{"12345", 12345, false},
+		{"99999", 99999, false},
+		{"", 0, true},
+		{"abc", 0, true},
+		{"-1", 0, true},
+		{"12.3", 0, true},
+		{"12 34", 0, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.input, func(t *testing.T) {
+			got, err := parsePositiveInt(tc.input)
+			if tc.wantErr {
+				if err == nil {
+					t.Errorf("parsePositiveInt(%q) = %d, want error", tc.input, got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("parsePositiveInt(%q) unexpected error: %v", tc.input, err)
+			}
+			if got != tc.want {
+				t.Errorf("parsePositiveInt(%q) = %d, want %d", tc.input, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDaemonSpec(t *testing.T) {
+	s := daemonSpec()
+	if s.Label != Label {
+		t.Errorf("Label = %q, want %q", s.Label, Label)
+	}
+	if len(s.Args) != 1 || s.Args[0] != "daemon" {
+		t.Errorf("Args = %v, want [daemon]", s.Args)
+	}
+	if !s.KeepAlive {
+		t.Error("daemon KeepAlive must be true")
+	}
+	if s.LogBase != "polaris-daemon.log" {
+		t.Errorf("LogBase = %q, want polaris-daemon.log", s.LogBase)
+	}
+}
+
+func TestRunnerSpec(t *testing.T) {
+	t.Run("no extra args", func(t *testing.T) {
+		s := runnerSpec(nil)
+		if s.Label != RunnerLabel {
+			t.Errorf("Label = %q, want %q", s.Label, RunnerLabel)
+		}
+		if s.KeepAlive {
+			t.Error("runner KeepAlive must be false")
+		}
+		if s.LogBase != "polaris-runner.log" {
+			t.Errorf("LogBase = %q, want polaris-runner.log", s.LogBase)
+		}
+		// Must always include runner + --from-launchd.
+		if len(s.Args) < 2 || s.Args[0] != "runner" || s.Args[1] != "--from-launchd" {
+			t.Errorf("Args = %v, want [runner --from-launchd ...]", s.Args)
+		}
+	})
+
+	t.Run("with extra args", func(t *testing.T) {
+		s := runnerSpec([]string{"--interval", "5m", "--budget-runs", "3"})
+		// --from-launchd is always present, extra args follow.
+		want := []string{"runner", "--from-launchd", "--interval", "5m", "--budget-runs", "3"}
+		if len(s.Args) != len(want) {
+			t.Fatalf("Args len = %d, want %d: %v", len(s.Args), len(want), s.Args)
+		}
+		for i, w := range want {
+			if s.Args[i] != w {
+				t.Errorf("Args[%d] = %q, want %q", i, s.Args[i], w)
+			}
+		}
+	})
+}
+
+func TestLabelsAreDistinct(t *testing.T) {
+	if Label == RunnerLabel {
+		t.Fatal("daemon and runner labels must be distinct")
+	}
+	// Both should use the reverse-domain convention.
+	for _, l := range []string{Label, RunnerLabel} {
+		if !strings.HasPrefix(l, "<old-bundle-prefix>.polaris.") {
+			t.Errorf("label %q does not follow reverse-domain convention", l)
+		}
+	}
+}
+
+func TestRenderPlistAgent_EmptyArgs(t *testing.T) {
+	// A spec with no args should still produce valid XML with an
+	// empty ProgramArguments beyond the binary path.
+	spec := agentSpec{Label: "test.label", LogBase: "test.log", KeepAlive: false}
+	out, err := renderPlistAgent(spec, "/usr/bin/test", "/var/log/test.log")
+	if err != nil {
+		t.Fatalf("renderPlistAgent: %v", err)
+	}
+	if err := xml.Unmarshal(out, new(struct{})); err != nil {
+		t.Fatalf("not well-formed XML: %v", err)
+	}
+	s := string(out)
+	if !strings.Contains(s, "<string>test.label</string>") {
+		t.Error("missing label in output")
+	}
+	if !strings.Contains(s, "<string>/usr/bin/test</string>") {
+		t.Error("missing binary path in output")
+	}
+}
+
+func TestRenderPlistAgent_MultipleExtraArgs(t *testing.T) {
+	spec := runnerSpec([]string{"--auto-execute", "--interval", "10m"})
+	out, err := renderPlistAgent(spec, "/bin/polaris", "/log/r.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := xml.Unmarshal(out, new(struct{})); err != nil {
+		t.Fatalf("not well-formed XML: %v", err)
+	}
+	s := string(out)
+	for _, want := range []string{
+		"<string>runner</string>",
+		"<string>--from-launchd</string>",
+		"<string>--auto-execute</string>",
+		"<string>--interval</string>",
+		"<string>10m</string>",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %q in rendered plist", want)
+		}
+	}
+}
+
+func TestRenderPlistAgent_EnvironmentVariables(t *testing.T) {
+	// The plist template includes PATH in EnvironmentVariables so the
+	// daemon can find git, gh, etc. Verify it's present.
+	out, err := renderPlist("/bin/polaris", "/log/d.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	if !strings.Contains(s, "<key>EnvironmentVariables</key>") {
+		t.Error("missing EnvironmentVariables key")
+	}
+	if !strings.Contains(s, "<key>PATH</key>") {
+		t.Error("missing PATH key in EnvironmentVariables")
+	}
+	// Must include /opt/homebrew/bin for Apple Silicon.
+	if !strings.Contains(s, "/opt/homebrew/bin") {
+		t.Error("PATH missing /opt/homebrew/bin (needed on Apple Silicon)")
+	}
+}
+
+func TestRenderPlistAgent_KeepAliveBranch(t *testing.T) {
+	// Explicit test of the KeepAlive template branch for both values.
+	tests := []struct {
+		name      string
+		keepAlive bool
+		want      string
+	}{
+		{"true", true, "<true/>"},
+		{"false", false, "<false/>"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := agentSpec{Label: "test", KeepAlive: tc.keepAlive}
+			out, err := renderPlistAgent(spec, "/bin/x", "/log/x.log")
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := string(out)
+			keepAliveSection := "<key>KeepAlive</key>\n    " + tc.want
+			if !strings.Contains(s, keepAliveSection) {
+				t.Errorf("KeepAlive section missing %q:\n%s", tc.want, s)
+			}
+		})
+	}
+}
