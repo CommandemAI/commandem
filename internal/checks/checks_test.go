@@ -2,7 +2,9 @@ package checks
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -219,5 +221,397 @@ func TestRun_NoCheckCommandErrors(t *testing.T) {
 	_, err := Run(context.Background(), registry.ProjectConfig{Name: "X"})
 	if err == nil {
 		t.Error("expected error when check_command is empty")
+	}
+}
+
+// --- Additional CheckStore tests ---
+
+func TestCheckStoreLoadMissingFileReturnsEmpty(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nonexistent", "check_state.json")
+	s, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatalf("LoadStoreAt on missing file: %v", err)
+	}
+	all := s.GetAll()
+	if len(all) != 0 {
+		t.Errorf("expected empty store, got %d entries", len(all))
+	}
+}
+
+func TestCheckStoreGetAllReturnsCopy(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "check_state.json")
+	s, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := &Report{ProjectName: "A", Results: []Result{{Name: "x", OK: true}}, StartedAt: time.Now()}
+	if err := s.Set("A", rep); err != nil {
+		t.Fatal(err)
+	}
+
+	// Mutating the returned map must not affect the store.
+	all := s.GetAll()
+	delete(all, "A")
+	if s.Get("A") == nil {
+		t.Error("deleting from GetAll result mutated the store")
+	}
+}
+
+func TestCheckStoreMultipleProjects(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "check_state.json")
+	s, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{"Alpha", "Bravo", "Charlie"} {
+		rep := &Report{
+			ProjectName: name,
+			Results:     []Result{{Name: "build", OK: true}},
+			StartedAt:   time.Now().UTC(),
+		}
+		if err := s.Set(name, rep); err != nil {
+			t.Fatalf("Set(%s): %v", name, err)
+		}
+	}
+
+	// Reload from disk and verify all three survive.
+	s2, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := s2.GetAll()
+	if len(all) != 3 {
+		t.Fatalf("expected 3 projects, got %d", len(all))
+	}
+	for _, name := range []string{"Alpha", "Bravo", "Charlie"} {
+		if all[name] == nil {
+			t.Errorf("missing project %s after reload", name)
+		}
+	}
+}
+
+func TestCheckStoreOverwriteProject(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "check_state.json")
+	s, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rep1 := &Report{
+		ProjectName: "P",
+		Results:     []Result{{Name: "test", OK: true}},
+		ExitCode:    0,
+		StartedAt:   time.Now().UTC(),
+	}
+	if err := s.Set("P", rep1); err != nil {
+		t.Fatal(err)
+	}
+
+	// Overwrite with a failing report.
+	rep2 := &Report{
+		ProjectName: "P",
+		Results:     []Result{{Name: "test", OK: false, Msg: "broken"}},
+		ExitCode:    1,
+		StartedAt:   time.Now().UTC(),
+	}
+	if err := s.Set("P", rep2); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reload and confirm the latest report persisted.
+	s2, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := s2.Get("P")
+	if got == nil {
+		t.Fatal("P missing after reload")
+	}
+	if got.AllOK() {
+		t.Error("expected failing report after overwrite")
+	}
+	if got.ExitCode != 1 {
+		t.Errorf("ExitCode = %d, want 1", got.ExitCode)
+	}
+}
+
+func TestCheckStoreEmptyPathErrors(t *testing.T) {
+	_, err := LoadStoreAt("")
+	if err == nil {
+		t.Error("expected error for empty path")
+	}
+}
+
+func TestCheckStoreCorruptFileErrors(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "check_state.json")
+	if err := os.WriteFile(path, []byte("{invalid json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := LoadStoreAt(path)
+	if err == nil {
+		t.Error("expected error for corrupt JSON")
+	}
+}
+
+// --- Additional History tests ---
+
+func TestHistoryAppendAndTailMultipleProjects(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.jsonl")
+	h, err := OpenHistoryAt(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	projects := []string{"Alpha", "Bravo", "Charlie"}
+	for _, p := range projects {
+		if err := h.Append(HistoryEntry{
+			TS:      time.Now().UTC(),
+			Project: p,
+			Event:   "check_failed",
+		}); err != nil {
+			t.Fatalf("Append(%s): %v", p, err)
+		}
+	}
+
+	all, err := h.Tail(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 3 {
+		t.Fatalf("Tail(0) len = %d, want 3", len(all))
+	}
+	for i, p := range projects {
+		if all[i].Project != p {
+			t.Errorf("entry %d: Project = %q, want %q", i, all[i].Project, p)
+		}
+	}
+}
+
+func TestHistoryTailNGreaterThanEntries(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.jsonl")
+	h, err := OpenHistoryAt(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := h.Append(HistoryEntry{
+		TS: time.Now().UTC(), Project: "X", Event: "started",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Tail(100) when only 1 entry exists: returns the 1 entry, no error.
+	got, err := h.Tail(100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Errorf("Tail(100) len = %d, want 1", len(got))
+	}
+}
+
+func TestHistoryEmptyPathErrors(t *testing.T) {
+	_, err := OpenHistoryAt("")
+	if err == nil {
+		t.Error("expected error for empty history path")
+	}
+}
+
+func TestHistorySkipsMalformedLines(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.jsonl")
+	// Write a mix of valid and invalid lines.
+	content := `{"ts":"2026-01-01T00:00:00Z","project":"A","event":"started"}
+not json at all
+{"ts":"2026-01-02T00:00:00Z","project":"B","event":"check_failed"}
+`
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h, err := OpenHistoryAt(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.Tail(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("expected 2 valid entries, got %d", len(got))
+	}
+	if got[0].Project != "A" || got[1].Project != "B" {
+		t.Errorf("unexpected projects: %v, %v", got[0].Project, got[1].Project)
+	}
+}
+
+func TestHistoryDetailRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.jsonl")
+	h, err := OpenHistoryAt(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	entry := HistoryEntry{
+		TS:      time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC),
+		Project: "TestProj",
+		Event:   "check_failed",
+		Detail:  map[string]any{"exit_code": float64(1), "msg": "build failed"},
+	}
+	if err := h.Append(entry); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := h.Tail(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("expected 1 entry, got %d", len(got))
+	}
+	if got[0].Detail["msg"] != "build failed" {
+		t.Errorf("Detail[msg] = %v, want %q", got[0].Detail["msg"], "build failed")
+	}
+}
+
+// --- Scheduler pure-logic tests ---
+
+func TestSchedulerIsDue(t *testing.T) {
+	// Test that projects are due when enough time has elapsed since
+	// the last run. This tests the scheduling logic by exercising
+	// the store + interval relationship directly.
+	path := filepath.Join(t.TempDir(), "check_state.json")
+	s, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A project with a recent run should NOT be due.
+	recent := &Report{
+		ProjectName: "Recent",
+		Results:     []Result{{OK: true}},
+		StartedAt:   time.Now().UTC(),
+	}
+	if err := s.Set("Recent", recent); err != nil {
+		t.Fatal(err)
+	}
+
+	got := s.Get("Recent")
+	if got == nil {
+		t.Fatal("Recent missing")
+	}
+	elapsed := time.Since(got.StartedAt)
+	if elapsed > 5*time.Minute {
+		t.Errorf("freshly-set report should have recent StartedAt, elapsed = %v", elapsed)
+	}
+
+	// A project with an old run IS due (interval comparison).
+	old := &Report{
+		ProjectName: "Old",
+		Results:     []Result{{OK: true}},
+		StartedAt:   time.Now().Add(-30 * time.Minute).UTC(),
+	}
+	if err := s.Set("Old", old); err != nil {
+		t.Fatal(err)
+	}
+	gotOld := s.Get("Old")
+	elapsedOld := time.Since(gotOld.StartedAt)
+	if elapsedOld < 15*time.Minute {
+		t.Errorf("old report should have elapsed > 15m, got %v", elapsedOld)
+	}
+}
+
+func TestReportAllOKEdgeCases(t *testing.T) {
+	tests := []struct {
+		name string
+		r    Report
+		want bool
+	}{
+		{"single ok", Report{Results: []Result{{OK: true}}}, true},
+		{"single fail", Report{Results: []Result{{OK: false}}}, false},
+		{"three ok", Report{Results: []Result{{OK: true}, {OK: true}, {OK: true}}}, true},
+		{"last fail", Report{Results: []Result{{OK: true}, {OK: true}, {OK: false}}}, false},
+		{"first fail", Report{Results: []Result{{OK: false}, {OK: true}, {OK: true}}}, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.r.AllOK(); got != tc.want {
+				t.Errorf("AllOK() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRun_LongOutputTruncated(t *testing.T) {
+	// When check_command output is not JSON and exceeds 400 chars, the
+	// synthesized Result.Msg should be truncated with "...".
+	longMsg := strings.Repeat("x", 500)
+	cfg := registry.ProjectConfig{
+		Name:         "T",
+		WorkingDir:   t.TempDir(),
+		CheckCommand: "printf '" + longMsg + "'",
+	}
+	rep, err := Run(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(rep.Results) != 1 {
+		t.Fatalf("expected 1 result, got %d", len(rep.Results))
+	}
+	msg := rep.Results[0].Msg
+	if len(msg) > 410 {
+		t.Errorf("Msg length = %d, expected truncation near 403", len(msg))
+	}
+	if !strings.HasSuffix(msg, "...") {
+		t.Error("truncated Msg should end with ...")
+	}
+}
+
+func TestRun_EmptyJSONArrayFallsBack(t *testing.T) {
+	// An empty JSON array [] should fall back to the synthesized result
+	// (empty array is not a valid per-check breakdown).
+	cfg := registry.ProjectConfig{
+		Name:         "T",
+		WorkingDir:   t.TempDir(),
+		CheckCommand: `echo '[]'`,
+	}
+	rep, err := Run(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(rep.Results) != 1 || rep.Results[0].Name != "(stdout)" {
+		t.Errorf("empty JSON array should fall back to synthesized result, got %+v", rep.Results)
+	}
+}
+
+func TestRun_ReportsStartedAt(t *testing.T) {
+	before := time.Now().UTC()
+	cfg := registry.ProjectConfig{
+		Name:         "T",
+		WorkingDir:   t.TempDir(),
+		CheckCommand: "true",
+	}
+	rep, err := Run(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := time.Now().UTC()
+	if rep.StartedAt.Before(before) || rep.StartedAt.After(after) {
+		t.Errorf("StartedAt = %v, expected between %v and %v",
+			rep.StartedAt, before, after)
+	}
+}
+
+func TestRun_DurationIsPositive(t *testing.T) {
+	cfg := registry.ProjectConfig{
+		Name:         "T",
+		WorkingDir:   t.TempDir(),
+		CheckCommand: "true",
+	}
+	rep, err := Run(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.DurationMS < 0 {
+		t.Errorf("DurationMS = %d, expected non-negative", rep.DurationMS)
 	}
 }

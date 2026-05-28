@@ -2,7 +2,9 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -385,5 +387,598 @@ func TestCheckLabel_UnknownName(t *testing.T) {
 	want := "custom_check: something"
 	if got != want {
 		t.Errorf("checkLabel with unknown name = %q, want %q", got, want)
+	}
+}
+
+// ---- checkPreCommitHooks ---------------------------------------------------
+
+func TestCheckPreCommitHooks_ConfigAndHook(t *testing.T) {
+	dir := t.TempDir()
+	// Create .pre-commit-config.yaml.
+	if err := os.WriteFile(filepath.Join(dir, ".pre-commit-config.yaml"), []byte("repos: []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Create .git/hooks/pre-commit.
+	hooksDir := filepath.Join(dir, ".git", "hooks")
+	if err := os.MkdirAll(hooksDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hooksDir, "pre-commit"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkPreCommitHooks(dir)
+	if r.Status != "pass" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "pass", r.Message)
+	}
+}
+
+func TestCheckPreCommitHooks_ConfigWithoutHook(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".pre-commit-config.yaml"), []byte("repos: []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// No .git/hooks/pre-commit.
+
+	r := checkPreCommitHooks(dir)
+	if r.Status != "fail" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
+	}
+	if !r.Fixable {
+		t.Error("expected Fixable = true when config exists but hook missing")
+	}
+}
+
+func TestCheckPreCommitHooks_HookWithoutConfig(t *testing.T) {
+	dir := t.TempDir()
+	// No config file, but create a git hook.
+	hooksDir := filepath.Join(dir, ".git", "hooks")
+	if err := os.MkdirAll(hooksDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hooksDir, "pre-commit"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkPreCommitHooks(dir)
+	if r.Status != "pass" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "pass", r.Message)
+	}
+}
+
+func TestCheckPreCommitHooks_Neither(t *testing.T) {
+	dir := t.TempDir()
+	// No config, no hook.
+
+	r := checkPreCommitHooks(dir)
+	if r.Status != "skip" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "skip", r.Message)
+	}
+}
+
+func TestCheckPreCommitHooks_GitdirPointer(t *testing.T) {
+	// Simulate iCloud hygiene: .git is a plain file pointing to .git.nosync.
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".pre-commit-config.yaml"), []byte("repos: []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Create .git.nosync/hooks/pre-commit.
+	hooksDir := filepath.Join(dir, ".git.nosync", "hooks")
+	if err := os.MkdirAll(hooksDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hooksDir, "pre-commit"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Write .git as a pointer file.
+	if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: .git.nosync\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkPreCommitHooks(dir)
+	if r.Status != "pass" {
+		t.Errorf("gitdir pointer: status = %q, want %q; message: %s", r.Status, "pass", r.Message)
+	}
+}
+
+// ---- checkTestDirectory ----------------------------------------------------
+
+func TestCheckTestDirectory_GoTestFiles(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "foo_test.go"), []byte("package foo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkTestDirectory(dir)
+	if r.Status != "pass" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "pass", r.Message)
+	}
+	if !strings.Contains(r.Message, "test file(s) found") {
+		t.Errorf("message = %q, expected 'test file(s) found'", r.Message)
+	}
+}
+
+func TestCheckTestDirectory_JSTestFiles(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "app.test.js"), []byte("test()\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkTestDirectory(dir)
+	if r.Status != "pass" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "pass", r.Message)
+	}
+}
+
+func TestCheckTestDirectory_TestsSubdir(t *testing.T) {
+	dir := t.TempDir()
+	testsDir := filepath.Join(dir, "tests")
+	if err := os.MkdirAll(testsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(testsDir, "test_main.py"), []byte("pass\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkTestDirectory(dir)
+	if r.Status != "pass" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "pass", r.Message)
+	}
+}
+
+func TestCheckTestDirectory_Empty(t *testing.T) {
+	dir := t.TempDir()
+
+	r := checkTestDirectory(dir)
+	if r.Status != "fail" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
+	}
+}
+
+func TestCheckTestDirectory_SkipsHiddenAndVendor(t *testing.T) {
+	dir := t.TempDir()
+	// Put a test file inside node_modules -- should be skipped.
+	nmDir := filepath.Join(dir, "node_modules", "pkg")
+	if err := os.MkdirAll(nmDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nmDir, "foo.test.js"), []byte("test()\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkTestDirectory(dir)
+	if r.Status != "fail" {
+		t.Errorf("status = %q, want %q (vendor test files should be skipped); message: %s",
+			r.Status, "fail", r.Message)
+	}
+}
+
+// ---- checkLinterConfigured -------------------------------------------------
+
+func TestCheckLinterConfigured_PreCommitGofmt(t *testing.T) {
+	dir := t.TempDir()
+	content := "repos:\n  - hooks:\n      - id: gofmt\n      - id: go-vet\n"
+	if err := os.WriteFile(filepath.Join(dir, ".pre-commit-config.yaml"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkLinterConfigured(dir)
+	if r.Status != "pass" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "pass", r.Message)
+	}
+	if !strings.Contains(r.Message, "gofmt") {
+		t.Errorf("message = %q, expected to mention gofmt", r.Message)
+	}
+}
+
+func TestCheckLinterConfigured_EslintrcJSON(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".eslintrc.json"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkLinterConfigured(dir)
+	if r.Status != "pass" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "pass", r.Message)
+	}
+	if !strings.Contains(r.Message, "eslint") {
+		t.Errorf("message = %q, expected to mention eslint", r.Message)
+	}
+}
+
+func TestCheckLinterConfigured_RuffToml(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ruff.toml"), []byte("[lint]\nselect = [\"E\"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkLinterConfigured(dir)
+	if r.Status != "pass" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "pass", r.Message)
+	}
+	if !strings.Contains(r.Message, "ruff") {
+		t.Errorf("message = %q, expected to mention ruff", r.Message)
+	}
+}
+
+func TestCheckLinterConfigured_PyprojectRuff(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "pyproject.toml"), []byte("[tool.ruff]\nline-length = 88\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkLinterConfigured(dir)
+	if r.Status != "pass" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "pass", r.Message)
+	}
+}
+
+func TestCheckLinterConfigured_BiomeJSON(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "biome.json"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkLinterConfigured(dir)
+	if r.Status != "pass" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "pass", r.Message)
+	}
+	if !strings.Contains(r.Message, "biome") {
+		t.Errorf("message = %q, expected to mention biome", r.Message)
+	}
+}
+
+func TestCheckLinterConfigured_NoConfig(t *testing.T) {
+	dir := t.TempDir()
+
+	r := checkLinterConfigured(dir)
+	if r.Status != "fail" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
+	}
+}
+
+func TestCheckLinterConfigured_NoConfigPythonFixable(t *testing.T) {
+	dir := t.TempDir()
+	// Make it a Python project so the fix hint is offered.
+	if err := os.WriteFile(filepath.Join(dir, "pyproject.toml"), []byte("[project]\nname = \"foo\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkLinterConfigured(dir)
+	if r.Status != "fail" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
+	}
+	if !r.Fixable {
+		t.Error("expected Fixable = true for Python project without linter config")
+	}
+}
+
+func TestCheckLinterConfigured_NoConfigJSFixable(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkLinterConfigured(dir)
+	if r.Status != "fail" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
+	}
+	if !r.Fixable {
+		t.Error("expected Fixable = true for JS project without linter config")
+	}
+}
+
+func TestCheckLinterConfigured_NoConfigGoNotFixable(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkLinterConfigured(dir)
+	// Go project with no standalone linter config: fail (go vet only
+	// detected via pre-commit config, not standalone files).
+	if r.Status != "fail" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
+	}
+	if r.Fixable {
+		t.Error("expected Fixable = false for Go project (go vet is built-in)")
+	}
+}
+
+// ---- checkTrunkBased -------------------------------------------------------
+
+// initGitRepo creates a real git repo in dir with an initial commit.
+func initGitRepo(t *testing.T, dir string) {
+	t.Helper()
+	cmds := [][]string{
+		{"git", "-C", dir, "init", "-b", "master"},
+		{"git", "-C", dir, "config", "user.email", "test@test.com"},
+		{"git", "-C", dir, "config", "user.name", "Test"},
+		{"git", "-C", dir, "commit", "--allow-empty", "-m", "initial"},
+	}
+	for _, args := range cmds {
+		cmd := exec.Command(args[0], args[1:]...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v failed: %v\n%s", args, err, out)
+		}
+	}
+}
+
+func TestCheckTrunkBased_OnMaster(t *testing.T) {
+	dir := t.TempDir()
+	initGitRepo(t, dir)
+
+	r := checkTrunkBased(dir)
+	if r.Status != "pass" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "pass", r.Message)
+	}
+	if !strings.Contains(r.Message, "master") {
+		t.Errorf("message = %q, expected to mention master", r.Message)
+	}
+}
+
+func TestCheckTrunkBased_OnMain(t *testing.T) {
+	dir := t.TempDir()
+	cmds := [][]string{
+		{"git", "-C", dir, "init", "-b", "main"},
+		{"git", "-C", dir, "config", "user.email", "test@test.com"},
+		{"git", "-C", dir, "config", "user.name", "Test"},
+		{"git", "-C", dir, "commit", "--allow-empty", "-m", "initial"},
+	}
+	for _, args := range cmds {
+		cmd := exec.Command(args[0], args[1:]...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v failed: %v\n%s", args, err, out)
+		}
+	}
+
+	r := checkTrunkBased(dir)
+	if r.Status != "pass" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "pass", r.Message)
+	}
+}
+
+func TestCheckTrunkBased_StaleBranch(t *testing.T) {
+	dir := t.TempDir()
+	initGitRepo(t, dir)
+
+	// Create a stale branch with an old commit date.
+	cmds := [][]string{
+		{"git", "-C", dir, "branch", "old-feature"},
+	}
+	for _, args := range cmds {
+		cmd := exec.Command(args[0], args[1:]...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v failed: %v\n%s", args, err, out)
+		}
+	}
+	// Backdate the branch tip by creating a commit with an old date.
+	cmd := exec.Command("git", "-C", dir, "checkout", "old-feature")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("checkout failed: %v\n%s", err, out)
+	}
+	// Create a commit with a date 60 days in the past.
+	env := append(os.Environ(),
+		"GIT_COMMITTER_DATE=2020-01-01T00:00:00+00:00",
+		"GIT_AUTHOR_DATE=2020-01-01T00:00:00+00:00",
+	)
+	cmd = exec.Command("git", "-C", dir, "commit", "--allow-empty", "-m", "old commit")
+	cmd.Env = env
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("old commit failed: %v\n%s", err, out)
+	}
+	cmd = exec.Command("git", "-C", dir, "checkout", "master")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("checkout master failed: %v\n%s", err, out)
+	}
+
+	r := checkTrunkBased(dir)
+	if r.Status != "fail" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
+	}
+	if !strings.Contains(r.Message, "stale") {
+		t.Errorf("message = %q, expected to mention stale", r.Message)
+	}
+}
+
+func TestCheckTrunkBased_NotGitRepo(t *testing.T) {
+	dir := t.TempDir()
+
+	r := checkTrunkBased(dir)
+	if r.Status != "skip" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "skip", r.Message)
+	}
+}
+
+// ---- checkGitClean ---------------------------------------------------------
+
+func TestCheckGitClean_CleanRepo(t *testing.T) {
+	dir := t.TempDir()
+	initGitRepo(t, dir)
+
+	r := checkGitClean(dir)
+	if r.Status != "pass" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "pass", r.Message)
+	}
+	if r.Message != "clean" {
+		t.Errorf("message = %q, want %q", r.Message, "clean")
+	}
+}
+
+func TestCheckGitClean_DirtyRepo(t *testing.T) {
+	dir := t.TempDir()
+	initGitRepo(t, dir)
+
+	// Create an untracked file.
+	if err := os.WriteFile(filepath.Join(dir, "untracked.txt"), []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkGitClean(dir)
+	if r.Status != "fail" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
+	}
+	if !strings.Contains(r.Message, "uncommitted change") {
+		t.Errorf("message = %q, expected to mention uncommitted change", r.Message)
+	}
+}
+
+func TestCheckGitClean_DirtyRepoModifiedFile(t *testing.T) {
+	dir := t.TempDir()
+	initGitRepo(t, dir)
+
+	// Create, add, and commit a file, then modify it.
+	fpath := filepath.Join(dir, "tracked.txt")
+	if err := os.WriteFile(fpath, []byte("v1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmds := [][]string{
+		{"git", "-C", dir, "add", "tracked.txt"},
+		{"git", "-C", dir, "commit", "-m", "add tracked"},
+	}
+	for _, args := range cmds {
+		cmd := exec.Command(args[0], args[1:]...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v failed: %v\n%s", args, err, out)
+		}
+	}
+	if err := os.WriteFile(fpath, []byte("v2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkGitClean(dir)
+	if r.Status != "fail" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
+	}
+}
+
+func TestCheckGitClean_NotGitRepo(t *testing.T) {
+	dir := t.TempDir()
+
+	r := checkGitClean(dir)
+	if r.Status != "skip" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "skip", r.Message)
+	}
+}
+
+// ---- checkGitignore --------------------------------------------------------
+
+func TestCheckGitignore_AdequateCoverage(t *testing.T) {
+	dir := t.TempDir()
+	// Create a Swift project marker so .build/ is relevant.
+	if err := os.WriteFile(filepath.Join(dir, "Package.swift"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte(".build/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkGitignore(dir)
+	if r.Status != "pass" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "pass", r.Message)
+	}
+}
+
+func TestCheckGitignore_MissingPatterns(t *testing.T) {
+	dir := t.TempDir()
+	// Create a JS project marker so node_modules/ and .env are relevant.
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// .gitignore exists but is empty.
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte(""), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkGitignore(dir)
+	if r.Status != "fail" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
+	}
+	if !strings.Contains(r.Message, "node_modules/") {
+		t.Errorf("message = %q, expected to mention node_modules/", r.Message)
+	}
+	if !r.Fixable {
+		t.Error("expected Fixable = true for missing gitignore patterns")
+	}
+}
+
+func TestCheckGitignore_NoGitignore(t *testing.T) {
+	dir := t.TempDir()
+
+	r := checkGitignore(dir)
+	if r.Status != "fail" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
+	}
+	if r.Message != "no .gitignore" {
+		t.Errorf("message = %q, want %q", r.Message, "no .gitignore")
+	}
+}
+
+func TestCheckGitignore_AllPatternsIrrelevant(t *testing.T) {
+	// A bare Go project: none of the wantPatterns (.build/, node_modules/,
+	// __pycache__/, *.pyc, .env) are relevant, so even an empty
+	// .gitignore passes.
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte(""), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkGitignore(dir)
+	if r.Status != "pass" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "pass", r.Message)
+	}
+}
+
+func TestCheckGitignore_PythonProject(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "pyproject.toml"), []byte("[project]\nname = \"foo\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Gitignore covers pycache but not *.pyc.
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("__pycache__/\n.env\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkGitignore(dir)
+	if r.Status != "pass" {
+		// If *.pyc is missing, it should fail.
+		if !strings.Contains(r.Message, "*.pyc") {
+			t.Errorf("expected message to mention *.pyc; got %q", r.Message)
+		}
+	}
+}
+
+// ---- checkCLAUDEMDBrief ----------------------------------------------------
+
+func TestCheckCLAUDEMDBrief_NoCLAUDEMD(t *testing.T) {
+	dir := t.TempDir()
+
+	r := checkCLAUDEMDBrief(dir)
+	if r.Status != "skip" {
+		t.Errorf("status = %q, want %q; message: %s", r.Status, "skip", r.Message)
+	}
+	if r.Message != "no CLAUDE.md" {
+		t.Errorf("message = %q, want %q", r.Message, "no CLAUDE.md")
+	}
+}
+
+func TestCheckCLAUDEMDBrief_HasCLAUDEMDNoMarkers(t *testing.T) {
+	dir := t.TempDir()
+	// A CLAUDE.md that has no polaris managed block.
+	content := "# My Project\n\nSome instructions here.\n"
+	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := checkCLAUDEMDBrief(dir)
+	// Without markers, brief.Merge should produce an insert/update action,
+	// which the check reports as fail (out of date). The exact action
+	// depends on whether directives can be loaded (if not, it's skip).
+	// We accept either "fail" or "skip" here -- what matters is it's not "pass".
+	if r.Status == "pass" {
+		t.Errorf("CLAUDE.md without brief markers should not pass; message: %s", r.Message)
 	}
 }

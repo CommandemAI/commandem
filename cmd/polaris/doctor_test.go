@@ -203,3 +203,238 @@ func TestPatchWorkingDirWritesAndRereads(t *testing.T) {
 		t.Errorf("apply did not persist: %s", got)
 	}
 }
+
+func TestHasPolarisManifest(t *testing.T) {
+	t.Run("dir with polaris.toml", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.WriteFile(
+			filepath.Join(dir, registry.ManifestName),
+			[]byte("name = \"X\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if !hasPolarisManifest(dir) {
+			t.Error("expected true for dir containing polaris.toml")
+		}
+	})
+
+	t.Run("dir without polaris.toml", func(t *testing.T) {
+		dir := t.TempDir()
+		if hasPolarisManifest(dir) {
+			t.Error("expected false for empty dir")
+		}
+	})
+
+	t.Run("nonexistent dir", func(t *testing.T) {
+		if hasPolarisManifest("/tmp/polaris-doctor-test-nonexistent-4f3a") {
+			t.Error("expected false for nonexistent dir")
+		}
+	})
+
+	t.Run("polaris.toml is a directory", func(t *testing.T) {
+		dir := t.TempDir()
+		// Create a directory named polaris.toml (not a file).
+		if err := os.Mkdir(filepath.Join(dir, registry.ManifestName), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if hasPolarisManifest(dir) {
+			t.Error("expected false when polaris.toml is a directory")
+		}
+	})
+}
+
+func TestLikelyParents(t *testing.T) {
+	parents := likelyParents()
+	if len(parents) == 0 {
+		t.Fatal("likelyParents returned empty slice")
+	}
+	// All paths should be absolute.
+	for _, p := range parents {
+		if !filepath.IsAbs(p) {
+			t.Errorf("likelyParents contains relative path: %q", p)
+		}
+	}
+	// Should include ~/Code as the first entry (most likely).
+	home, _ := os.UserHomeDir()
+	wantFirst := filepath.Join(home, "Code")
+	if parents[0] != wantFirst {
+		t.Errorf("likelyParents[0] = %q, want %q", parents[0], wantFirst)
+	}
+}
+
+func TestCandidateNamesDedupesCaseInsensitive(t *testing.T) {
+	// When name and slug are the same (already lowercase, no special
+	// chars), candidateNames must not produce duplicate entries.
+	got := candidateNames("polaris", "polaris")
+	seen := map[string]int{}
+	for _, g := range got {
+		seen[strings.ToLower(g)]++
+	}
+	for k, v := range seen {
+		if v > 1 {
+			t.Errorf("duplicate candidate %q (appeared %d times)", k, v)
+		}
+	}
+}
+
+func TestCandidateNamesSlugDiffersFromName(t *testing.T) {
+	// Name with spaces/special chars produces a different slug; both
+	// should appear in the candidates.
+	got := candidateNames("Berkeley Bot", "berkeley-bot")
+	gotLower := map[string]bool{}
+	for _, g := range got {
+		gotLower[strings.ToLower(g)] = true
+	}
+	// Bare name and slug.
+	for _, want := range []string{
+		"berkeley bot",
+		"berkeley-bot",
+		"scarcrux-berkeley bot",
+		"scarcrux-berkeley-bot",
+		"<redacted>-berkeley bot",
+		"<redacted>-berkeley-bot",
+	} {
+		if !gotLower[want] {
+			t.Errorf("candidateNames missing %q (got %v)", want, got)
+		}
+	}
+}
+
+func TestFindCandidateWithTempDirs(t *testing.T) {
+	// Build a fake parent with a project dir containing polaris.toml.
+	// findCandidate searches likelyParents() which are real dirs, so
+	// we test the core logic by verifying the searching + matching
+	// behavior with classify (which calls findCandidate internally).
+	// For a direct findCandidate test, the project must live under a
+	// likelyParent. Since we can't inject parents, we test the
+	// constituent parts instead.
+
+	t.Run("hasPolarisManifest filters correctly", func(t *testing.T) {
+		parent := t.TempDir()
+		// Create two dirs: one with manifest, one without.
+		withManifest := filepath.Join(parent, "my-project")
+		withoutManifest := filepath.Join(parent, "other-project")
+		if err := os.MkdirAll(withManifest, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(withoutManifest, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(
+			filepath.Join(withManifest, registry.ManifestName),
+			[]byte("name = \"my-project\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if !hasPolarisManifest(withManifest) {
+			t.Error("expected manifest found")
+		}
+		if hasPolarisManifest(withoutManifest) {
+			t.Error("expected no manifest")
+		}
+	})
+}
+
+func TestDedupePreservesUnique(t *testing.T) {
+	got := dedupe([]string{"/a", "/b", "/c", "/a", "/b"})
+	if len(got) != 3 {
+		t.Errorf("dedupe len = %d, want 3: %v", len(got), got)
+	}
+	// dedupe sorts the output.
+	want := []string{"/a", "/b", "/c"}
+	for i, w := range want {
+		if got[i] != w {
+			t.Errorf("dedupe[%d] = %q, want %q", i, got[i], w)
+		}
+	}
+}
+
+func TestDedupeEmpty(t *testing.T) {
+	got := dedupe(nil)
+	if len(got) != 0 {
+		t.Errorf("dedupe(nil) = %v, want empty", got)
+	}
+}
+
+func TestSlugFromNameEdgeCases(t *testing.T) {
+	cases := map[string]string{
+		"":                  "",
+		"---":               "",
+		"a":                 "a",
+		"A B C":             "a-b-c",
+		"multiple   spaces": "multiple-spaces",
+		"trailing-":         "trailing",
+		"UPPER":             "upper",
+		"123":               "123",
+		"mix-123-abc":       "mix-123-abc",
+	}
+	for in, want := range cases {
+		if got := slugFromName(in); got != want {
+			t.Errorf("slugFromName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestClassifyStaleGlob(t *testing.T) {
+	dir := t.TempDir()
+	p := registry.ProjectConfig{
+		Name:       "WithGlob",
+		WorkingDir: dir,
+		LogGlob:    "*.nonexistent-log-pattern-xyz",
+	}
+	got := classify(p)
+	if got == nil {
+		t.Fatal("classify returned nil for stale glob")
+	}
+	if got.Kind != "stale-glob" {
+		t.Errorf("Kind = %q, want stale-glob", got.Kind)
+	}
+}
+
+func TestClassifyValidGlob(t *testing.T) {
+	dir := t.TempDir()
+	// Create a file matching the glob.
+	if err := os.WriteFile(filepath.Join(dir, "app.log"), []byte("log"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := registry.ProjectConfig{
+		Name:       "WithGlob",
+		WorkingDir: dir,
+		LogGlob:    "*.log",
+	}
+	got := classify(p)
+	if got != nil {
+		t.Errorf("classify flagged a valid glob: %+v", got)
+	}
+}
+
+func TestClassifyEmptyWorkingDir(t *testing.T) {
+	p := registry.ProjectConfig{Name: "Empty", WorkingDir: ""}
+	got := classify(p)
+	if got == nil {
+		t.Fatal("classify returned nil for empty working_dir")
+	}
+	if got.Kind != "missing" {
+		t.Errorf("Kind = %q, want missing", got.Kind)
+	}
+}
+
+func TestReplaceWorkingDirMultipleLines(t *testing.T) {
+	// Only the first working_dir line should be replaced.
+	src := []byte(`working_dir = "/first"
+# comment
+working_dir = "/second"
+`)
+	out, ok := replaceWorkingDir(src, "/new")
+	if !ok {
+		t.Fatal("expected change")
+	}
+	s := string(out)
+	if !strings.Contains(s, `working_dir = "/new"`) {
+		t.Error("first working_dir not replaced")
+	}
+	// The second occurrence should still say /second.
+	idx := strings.Index(s, `working_dir = "/new"`)
+	rest := s[idx+len(`working_dir = "/new"`):]
+	if !strings.Contains(rest, `working_dir = "/second"`) {
+		t.Errorf("second working_dir was also replaced: %s", s)
+	}
+}
