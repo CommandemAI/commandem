@@ -52,8 +52,9 @@ The macOS menubar app builds separately (Swift, no Xcode required):
 ## Quick start
 
 ```bash
-# Register a project
-polaris open ~/Code/my-project
+# Scan ~/Code for git repos and register them in bulk
+polaris scan
+polaris scan --path ~/Projects --yes   # no prompt
 
 # See what needs attention across all projects
 polaris status
@@ -85,6 +86,16 @@ polaris health --apply
 
 # HTTP monitoring
 polaris monitor --watch
+
+# Enable tab completion
+source <(polaris completion bash)       # bash
+polaris completion zsh > "${fpath[1]}/_polaris"  # zsh
+
+# Desktop notifications when projects need attention
+polaris notify --install
+
+# Interactive split-pane dashboard
+polaris ui
 ```
 
 ## Architecture
@@ -131,7 +142,10 @@ polaris health [--apply] [--json]  engineering hygiene audit
 polaris monitor [--watch]          HTTP health checks
 polaris brief [--apply]            sync CLAUDE.md across projects
 polaris mcp                        MCP server for AI agents
-polaris ui                         interactive terminal TUI
+polaris ui                         split-pane dashboard TUI
+polaris scan [--path dir]          discover + bulk-register git repos
+polaris notify [--install]         attention-bucket notifications
+polaris completion bash|zsh|fish   shell completion scripts
 polaris prefs [set|get|clear]      global preferences
 polaris doctor [--apply]           registry audit
 polaris version [--check]          version + update check
