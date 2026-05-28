@@ -89,6 +89,7 @@ func cmdChat(args []string) int {
 		// so new-app/old-binary skew degrades to prior behavior
 		// instead of breaking chat entirely.
 		InteractiveApproval: *approve || os.Getenv("POLARIS_CHAT_APPROVE") == "1",
+		MemLimitMB:          resolveMemLimit(cfg),
 	}, os.Stdin, os.Stdout)
 	if err != nil && ctx.Err() == nil {
 		// The error was already emitted as an `error` ChatEvent on

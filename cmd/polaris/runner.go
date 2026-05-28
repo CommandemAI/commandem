@@ -227,7 +227,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 	}
 	logf("run %s: planning %q for %s", run.RunID, shorten(run.Task, 50), cfg.Name)
 
-	out, perr := agents.Plan(ctx, cfg.WorkingDir, run.Task, run.Model, run.Effort)
+	out, perr := agents.Plan(ctx, cfg.WorkingDir, run.Task, run.Model, run.Effort, resolveMemLimit(cfg))
 	run.EndedAt = time.Now().UTC()
 	if perr != nil {
 		run.Phase = agents.Failed
@@ -261,7 +261,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 		return false
 	}
 	logf("run %s: auto-executing (denylist-confined)", run.RunID)
-	xout, xerr := agents.Execute(ctx, cfg.WorkingDir, run.Task, run.Model, run.Effort)
+	xout, xerr := agents.Execute(ctx, cfg.WorkingDir, run.Task, run.Model, run.Effort, resolveMemLimit(cfg))
 	run.EndedAt = time.Now().UTC()
 	if xerr != nil {
 		run.Phase = agents.Failed
