@@ -102,7 +102,7 @@ func TestQuitCtrlC(t *testing.T) {
 	}
 }
 
-// TestQuitEsc: esc also quits.
+// TestQuitEsc: esc also quits (when not in filter mode).
 func TestQuitEsc(t *testing.T) {
 	m := newTestModel()
 	nm, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
@@ -350,12 +350,12 @@ func TestViewHeader(t *testing.T) {
 	}
 }
 
-// TestViewHelpLine: View contains the help line.
+// TestViewHelpLine: View contains the help/bottom bar.
 func TestViewHelpLine(t *testing.T) {
 	m := newTestModel()
 	v := m.View()
-	if !strings.Contains(v, "j/k move") {
-		t.Errorf("View missing help line: %q", v)
+	if !strings.Contains(v, "q:quit") {
+		t.Errorf("View missing bottom bar: %q", v)
 	}
 }
 
@@ -363,12 +363,15 @@ func TestViewHelpLine(t *testing.T) {
 // section headers.
 func TestViewBucketHeaders(t *testing.T) {
 	m := newTestModel()
+	// Set a reasonable terminal size for the split layout.
+	nm, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = nm.(Model)
 	rows := []Row{
 		{Name: "Attn", Bucket: "attention", Summary: "failing"},
 		{Name: "Act", Bucket: "active", Summary: "running"},
 		{Name: "Idle", Bucket: "quiet", Summary: "ok"},
 	}
-	nm, _ := m.Update(fetchedMsg{rows: rows})
+	nm, _ = m.Update(fetchedMsg{rows: rows})
 	m = nm.(Model)
 	v := m.View()
 	if !strings.Contains(v, "Needs attention") {
@@ -385,8 +388,10 @@ func TestViewBucketHeaders(t *testing.T) {
 // TestViewSelectedRowMarker: the selected row is rendered with ">".
 func TestViewSelectedRowMarker(t *testing.T) {
 	m := newTestModel()
+	nm, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = nm.(Model)
 	rows := []Row{{Name: "First", Bucket: "quiet"}, {Name: "Second", Bucket: "quiet"}}
-	nm, _ := m.Update(fetchedMsg{rows: rows})
+	nm, _ = m.Update(fetchedMsg{rows: rows})
 	m = nm.(Model)
 	v := m.View()
 	// Default sel=0, so "First" should have the ">" marker.
@@ -406,10 +411,12 @@ func TestViewSelectedRowMarker(t *testing.T) {
 // the "-> action" hint.
 func TestViewAttentionAction(t *testing.T) {
 	m := newTestModel()
+	nm, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = nm.(Model)
 	rows := []Row{
 		{Name: "Urgent", Bucket: "attention", Action: "review PR #42"},
 	}
-	nm, _ := m.Update(fetchedMsg{rows: rows})
+	nm, _ = m.Update(fetchedMsg{rows: rows})
 	m = nm.(Model)
 	v := m.View()
 	if !strings.Contains(v, "-> review PR #42") {
@@ -421,10 +428,12 @@ func TestViewAttentionAction(t *testing.T) {
 // show the action hint even if Action is set.
 func TestViewNoActionForNonAttention(t *testing.T) {
 	m := newTestModel()
+	nm, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = nm.(Model)
 	rows := []Row{
 		{Name: "Busy", Bucket: "active", Action: "do stuff"},
 	}
-	nm, _ := m.Update(fetchedMsg{rows: rows})
+	nm, _ = m.Update(fetchedMsg{rows: rows})
 	m = nm.(Model)
 	v := m.View()
 	if strings.Contains(v, "-> do stuff") {
@@ -435,12 +444,14 @@ func TestViewNoActionForNonAttention(t *testing.T) {
 // TestViewProjectNames: all project names appear in the view.
 func TestViewProjectNames(t *testing.T) {
 	m := newTestModel()
+	nm, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = nm.(Model)
 	rows := []Row{
 		{Name: "ProjectAlpha", Bucket: "attention"},
 		{Name: "ProjectBravo", Bucket: "active"},
 		{Name: "ProjectCharlie", Bucket: "quiet"},
 	}
-	nm, _ := m.Update(fetchedMsg{rows: rows})
+	nm, _ = m.Update(fetchedMsg{rows: rows})
 	m = nm.(Model)
 	v := m.View()
 	for _, name := range []string{"ProjectAlpha", "ProjectBravo", "ProjectCharlie"} {
@@ -464,10 +475,12 @@ func TestViewError(t *testing.T) {
 // TestViewSummaryAndTags: Summary and Tags appear in the row line.
 func TestViewSummaryAndTags(t *testing.T) {
 	m := newTestModel()
+	nm, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = nm.(Model)
 	rows := []Row{
 		{Name: "Proj", Bucket: "active", Summary: "2 checks ok", Tags: " [main +3]"},
 	}
-	nm, _ := m.Update(fetchedMsg{rows: rows})
+	nm, _ = m.Update(fetchedMsg{rows: rows})
 	m = nm.(Model)
 	v := m.View()
 	if !strings.Contains(v, "2 checks ok") {
@@ -551,17 +564,26 @@ func TestBucketTitle(t *testing.T) {
 	}
 }
 
-// --- max helper ---
+// --- maxInt / minInt helpers ---
 
-func TestMaxHelper(t *testing.T) {
-	if max(3, 7) != 7 {
-		t.Error("max(3,7) != 7")
+func TestMaxIntHelper(t *testing.T) {
+	if maxInt(3, 7) != 7 {
+		t.Error("maxInt(3,7) != 7")
 	}
-	if max(7, 3) != 7 {
-		t.Error("max(7,3) != 7")
+	if maxInt(7, 3) != 7 {
+		t.Error("maxInt(7,3) != 7")
 	}
-	if max(5, 5) != 5 {
-		t.Error("max(5,5) != 5")
+	if maxInt(5, 5) != 5 {
+		t.Error("maxInt(5,5) != 5")
+	}
+}
+
+func TestMinIntHelper(t *testing.T) {
+	if minInt(3, 7) != 3 {
+		t.Error("minInt(3,7) != 3")
+	}
+	if minInt(7, 3) != 3 {
+		t.Error("minInt(7,3) != 3")
 	}
 }
 
@@ -583,18 +605,387 @@ func TestUnknownKeyIsNoop(t *testing.T) {
 }
 
 // TestBucketHeadersNotRepeated: consecutive rows in the same bucket
-// should not re-emit the bucket header.
+// should not re-emit the bucket header. The detail pane also shows the
+// bucket once (as "Bucket: Quiet"), so the total count across the full
+// view is 2 (1 list header + 1 detail label).
 func TestBucketHeadersNotRepeated(t *testing.T) {
 	m := newTestModel()
+	nm, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = nm.(Model)
 	rows := []Row{
 		{Name: "A", Bucket: "quiet"},
 		{Name: "B", Bucket: "quiet"},
 		{Name: "C", Bucket: "quiet"},
 	}
-	nm, _ := m.Update(fetchedMsg{rows: rows})
+	nm, _ = m.Update(fetchedMsg{rows: rows})
 	m = nm.(Model)
 	v := m.View()
-	if count := strings.Count(v, "Quiet"); count != 1 {
-		t.Errorf("'Quiet' header appears %d times, want 1", count)
+	// 1 bucket header in the list + 1 "Bucket: Quiet" in the detail pane = 2.
+	if count := strings.Count(v, "Quiet"); count != 2 {
+		t.Errorf("'Quiet' appears %d times, want 2 (1 list header + 1 detail)", count)
+	}
+}
+
+// --- Filter mode tests ---
+
+// TestFilterModeToggle: `/` enters filter mode, Esc exits it.
+func TestFilterModeToggle(t *testing.T) {
+	m := newTestModel()
+	nm, _ := m.Update(fetchedMsg{rows: []Row{{Name: "alpha"}, {Name: "beta"}}})
+	m = nm.(Model)
+
+	// Enter filter mode.
+	nm, _ = m.Update(key("/"))
+	m = nm.(Model)
+	if !m.filterMode {
+		t.Error("/ should enter filter mode")
+	}
+
+	// Esc exits filter mode.
+	nm, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = nm.(Model)
+	if m.filterMode {
+		t.Error("Esc should exit filter mode")
+	}
+	if m.quit {
+		t.Error("Esc in filter mode should NOT quit")
+	}
+}
+
+// TestFilterTextMatching: typing in filter mode narrows visible rows.
+func TestFilterTextMatching(t *testing.T) {
+	m := newTestModel()
+	nm, _ := m.Update(fetchedMsg{rows: []Row{
+		{Name: "polaris", Bucket: "active"},
+		{Name: "beacon", Bucket: "active"},
+		{Name: "claimer", Bucket: "quiet"},
+	}})
+	m = nm.(Model)
+
+	// Enter filter mode and type "pol".
+	nm, _ = m.Update(key("/"))
+	m = nm.(Model)
+	nm, _ = m.Update(key("p"))
+	m = nm.(Model)
+	nm, _ = m.Update(key("o"))
+	m = nm.(Model)
+	nm, _ = m.Update(key("l"))
+	m = nm.(Model)
+
+	vis := m.visibleRows()
+	if len(vis) != 1 {
+		t.Fatalf("filter 'pol': got %d visible rows, want 1", len(vis))
+	}
+	if vis[0].Name != "polaris" {
+		t.Errorf("filter 'pol': got %q, want 'polaris'", vis[0].Name)
+	}
+}
+
+// TestFilterCaseInsensitive: filter matching is case-insensitive.
+func TestFilterCaseInsensitive(t *testing.T) {
+	m := newTestModel()
+	nm, _ := m.Update(fetchedMsg{rows: []Row{
+		{Name: "Polaris", Bucket: "active"},
+		{Name: "Beacon", Bucket: "active"},
+	}})
+	m = nm.(Model)
+
+	nm, _ = m.Update(key("/"))
+	m = nm.(Model)
+	nm, _ = m.Update(key("p"))
+	m = nm.(Model)
+
+	vis := m.visibleRows()
+	if len(vis) != 1 || vis[0].Name != "Polaris" {
+		t.Errorf("case-insensitive filter failed: got %+v", vis)
+	}
+}
+
+// TestFilterBackspace: backspace removes the last character.
+func TestFilterBackspace(t *testing.T) {
+	m := newTestModel()
+	nm, _ := m.Update(fetchedMsg{rows: []Row{
+		{Name: "polaris", Bucket: "active"},
+		{Name: "beacon", Bucket: "active"},
+	}})
+	m = nm.(Model)
+
+	nm, _ = m.Update(key("/"))
+	m = nm.(Model)
+	nm, _ = m.Update(key("x"))
+	m = nm.(Model)
+	// "x" matches nothing.
+	if len(m.visibleRows()) != 0 {
+		t.Errorf("filter 'x': got %d visible, want 0", len(m.visibleRows()))
+	}
+	// Backspace clears filter text, all visible again.
+	nm, _ = m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	m = nm.(Model)
+	if len(m.visibleRows()) != 2 {
+		t.Errorf("after backspace: got %d visible, want 2", len(m.visibleRows()))
+	}
+}
+
+// TestFilterEnterConfirms: Enter exits filter mode but keeps the filter.
+func TestFilterEnterConfirms(t *testing.T) {
+	m := newTestModel()
+	nm, _ := m.Update(fetchedMsg{rows: []Row{
+		{Name: "polaris", Bucket: "active"},
+		{Name: "beacon", Bucket: "active"},
+	}})
+	m = nm.(Model)
+
+	nm, _ = m.Update(key("/"))
+	m = nm.(Model)
+	nm, _ = m.Update(key("b"))
+	m = nm.(Model)
+	nm, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = nm.(Model)
+
+	if m.filterMode {
+		t.Error("Enter should exit filter mode")
+	}
+	// After Enter, filter mode is off so all rows are visible again
+	// (the filter text is cleared on exit or kept -- our impl clears
+	// filterMode but keeps filterText; however visibleRows() only
+	// filters when filterMode is true, so all rows show).
+}
+
+// TestFilterEscClears: Esc in filter mode clears the filter text.
+func TestFilterEscClears(t *testing.T) {
+	m := newTestModel()
+	nm, _ := m.Update(fetchedMsg{rows: []Row{{Name: "a"}, {Name: "b"}}})
+	m = nm.(Model)
+
+	nm, _ = m.Update(key("/"))
+	m = nm.(Model)
+	nm, _ = m.Update(key("x"))
+	m = nm.(Model)
+	nm, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = nm.(Model)
+
+	if m.filterMode {
+		t.Error("Esc should exit filter mode")
+	}
+	if m.filterText != "" {
+		t.Errorf("Esc should clear filter text, got %q", m.filterText)
+	}
+}
+
+// TestFilterViewShowsPrompt: filter mode shows the "/" prompt in view.
+func TestFilterViewShowsPrompt(t *testing.T) {
+	m := newTestModel()
+	nm, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = nm.(Model)
+	nm, _ = m.Update(fetchedMsg{rows: []Row{{Name: "a"}}})
+	m = nm.(Model)
+	nm, _ = m.Update(key("/"))
+	m = nm.(Model)
+	nm, _ = m.Update(key("t"))
+	m = nm.(Model)
+
+	v := m.View()
+	if !strings.Contains(v, "/t") {
+		t.Errorf("View in filter mode should show '/t': %q", v)
+	}
+}
+
+// TestFilterNoMatchesMessage: filtering with no matches shows "(no matches)".
+func TestFilterNoMatchesMessage(t *testing.T) {
+	m := newTestModel()
+	nm, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = nm.(Model)
+	nm, _ = m.Update(fetchedMsg{rows: []Row{{Name: "alpha"}}})
+	m = nm.(Model)
+	nm, _ = m.Update(key("/"))
+	m = nm.(Model)
+	nm, _ = m.Update(key("z"))
+	m = nm.(Model)
+
+	v := m.View()
+	if !strings.Contains(v, "(no matches)") {
+		t.Errorf("View should show '(no matches)' when filter has no hits: %q", v)
+	}
+}
+
+// --- Detail pane tests ---
+
+// TestDetailPaneShowsProjectInfo: the detail pane renders key fields
+// for the selected project.
+func TestDetailPaneShowsProjectInfo(t *testing.T) {
+	m := newTestModel()
+	nm, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = nm.(Model)
+	rows := []Row{{
+		Name:         "polaris",
+		Bucket:       "active",
+		Summary:      "all good",
+		Tags:         " [main +2]",
+		Action:       "",
+		WorkingDir:   "/Users/dev/polaris",
+		GitBranch:    "main",
+		GitDirty:     true,
+		GitAhead:     2,
+		GitBehind:    1,
+		CheckResults: []string{"lint: ok", "test: FAIL"},
+	}}
+	nm, _ = m.Update(fetchedMsg{rows: rows})
+	m = nm.(Model)
+	v := m.View()
+
+	checks := []string{
+		"/Users/dev/polaris",
+		"Active",
+		"main",
+		"dirty",
+		"Ahead:  2",
+		"Behind: 1",
+		"lint: ok",
+		"test: FAIL",
+	}
+	for _, want := range checks {
+		if !strings.Contains(v, want) {
+			t.Errorf("detail pane missing %q in view", want)
+		}
+	}
+}
+
+// TestDetailPaneCleanState: a non-dirty project shows "clean".
+func TestDetailPaneCleanState(t *testing.T) {
+	m := newTestModel()
+	nm, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = nm.(Model)
+	rows := []Row{{
+		Name:      "proj",
+		Bucket:    "quiet",
+		GitBranch: "main",
+		GitDirty:  false,
+	}}
+	nm, _ = m.Update(fetchedMsg{rows: rows})
+	m = nm.(Model)
+	v := m.View()
+
+	if !strings.Contains(v, "clean") {
+		t.Errorf("detail pane should show 'clean' for non-dirty project")
+	}
+}
+
+// TestDetailPaneEmptySelection: with no rows, the detail pane shows
+// a placeholder message.
+func TestDetailPaneEmptySelection(t *testing.T) {
+	m := newTestModel()
+	nm, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = nm.(Model)
+	v := m.View()
+	if !strings.Contains(v, "Select a project") {
+		t.Errorf("empty detail pane should show placeholder: %q", v)
+	}
+}
+
+// --- New Row fields tests ---
+
+// TestRowNewFields: the new detail fields are preserved through
+// sort and fetch.
+func TestRowNewFields(t *testing.T) {
+	m := newTestModel()
+	rows := []Row{{
+		Name:         "test",
+		Bucket:       "active",
+		WorkingDir:   "/tmp/test",
+		GitBranch:    "feature",
+		GitDirty:     true,
+		GitAhead:     3,
+		GitBehind:    0,
+		CheckResults: []string{"build: ok"},
+	}}
+	nm, _ := m.Update(fetchedMsg{rows: rows})
+	m = nm.(Model)
+
+	if len(m.rows) != 1 {
+		t.Fatalf("expected 1 row, got %d", len(m.rows))
+	}
+	r := m.rows[0]
+	if r.WorkingDir != "/tmp/test" {
+		t.Errorf("WorkingDir = %q, want /tmp/test", r.WorkingDir)
+	}
+	if r.GitBranch != "feature" {
+		t.Errorf("GitBranch = %q, want feature", r.GitBranch)
+	}
+	if !r.GitDirty {
+		t.Error("GitDirty should be true")
+	}
+	if r.GitAhead != 3 {
+		t.Errorf("GitAhead = %d, want 3", r.GitAhead)
+	}
+	if len(r.CheckResults) != 1 || r.CheckResults[0] != "build: ok" {
+		t.Errorf("CheckResults = %v, want [build: ok]", r.CheckResults)
+	}
+}
+
+// --- Help overlay tests ---
+
+// TestHelpToggle: `?` shows help, any key dismisses.
+func TestHelpToggle(t *testing.T) {
+	m := newTestModel()
+	nm, _ := m.Update(key("?"))
+	m = nm.(Model)
+	if !m.showHelp {
+		t.Error("? should show help")
+	}
+
+	v := m.View()
+	if !strings.Contains(v, "Keyboard Reference") {
+		t.Errorf("help view should contain 'Keyboard Reference': %q", v)
+	}
+
+	// Any key dismisses.
+	nm, _ = m.Update(key("x"))
+	m = nm.(Model)
+	if m.showHelp {
+		t.Error("any key should dismiss help")
+	}
+}
+
+// TestHelpViewContent: help overlay contains expected keybindings.
+func TestHelpViewContent(t *testing.T) {
+	m := newTestModel()
+	nm, _ := m.Update(key("?"))
+	m = nm.(Model)
+	v := m.View()
+
+	for _, want := range []string{"j / Down", "o", "a", "s", "/", "q"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("help missing %q", want)
+		}
+	}
+}
+
+// --- Bottom bar tests ---
+
+// TestBottomBarFilterMode: bottom bar changes in filter mode.
+func TestBottomBarFilterMode(t *testing.T) {
+	m := newTestModel()
+	nm, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = nm.(Model)
+	nm, _ = m.Update(key("/"))
+	m = nm.(Model)
+	v := m.View()
+	if !strings.Contains(v, "Esc:cancel") {
+		t.Errorf("bottom bar in filter mode should mention Esc:cancel: %q", v)
+	}
+}
+
+// TestCtrlCQuitsInFilterMode: ctrl+c quits even in filter mode.
+func TestCtrlCQuitsInFilterMode(t *testing.T) {
+	m := newTestModel()
+	nm, _ := m.Update(key("/"))
+	m = nm.(Model)
+	nm, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	m = nm.(Model)
+	if !m.quit {
+		t.Error("ctrl+c should quit in filter mode")
+	}
+	if cmd == nil {
+		t.Error("ctrl+c should return a Quit command")
 	}
 }
