@@ -14,12 +14,19 @@ enum SyntaxHighlight {
     static func highlight(code: String, language: String?) -> AttributedString {
         let isDark = NSApp.effectiveAppearance.bestMatch(
             from: [.darkAqua, .aqua]) == .darkAqua
+        return highlight(code: code, language: language, isDark: isDark)
+    }
+
+    // Internal overload: tests call this directly to bypass NSApp
+    // (the xctest runner has no NSApplication; accessing
+    // effectiveAppearance would crash).
+    static func highlight(code: String, language: String?, isDark: Bool) -> AttributedString {
         let key = CacheKey(code: code, lang: language ?? "", dark: isDark)
         os_unfair_lock_lock(&cacheLock)
         if let hit = cache[key] { os_unfair_lock_unlock(&cacheLock); return hit }
         os_unfair_lock_unlock(&cacheLock)
 
-        let result = run(code: code, language: language)
+        let result = run(code: code, language: language, isDark: isDark)
 
         os_unfair_lock_lock(&cacheLock)
         cache[key] = result
@@ -165,10 +172,11 @@ enum SyntaxHighlight {
 
     // MARK: - Highlighter core
 
-    private static func run(code: String, language: String?) -> AttributedString {
+    private static func run(code: String, language: String?, isDark: Bool) -> AttributedString {
         guard let lang = language, let langRules = languages[lang] else {
             return AttributedString(code)
         }
+        let palette = isDark ? darkColors : lightColors
         let nsCode = code as NSString
         let fullRange = NSRange(location: 0, length: nsCode.length)
 
@@ -198,7 +206,7 @@ enum SyntaxHighlight {
             let lo = AttributedString.Index(range.lowerBound, within: attr)
             let hi = AttributedString.Index(range.upperBound, within: attr)
             guard let lo, let hi else { continue }
-            if let c = colors[token] {
+            if let c = palette[token] {
                 attr[lo..<hi].foregroundColor = c
             }
         }

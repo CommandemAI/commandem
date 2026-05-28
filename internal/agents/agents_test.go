@@ -9,6 +9,214 @@ import (
 	"time"
 )
 
+// ---------------------------------------------------------------------------
+// modelArgs
+// ---------------------------------------------------------------------------
+
+func TestModelArgs(t *testing.T) {
+	cases := []struct {
+		input string
+		want  []string
+	}{
+		{"", nil},
+		{"default", nil},
+		{"  default  ", nil},
+		{"  ", nil},
+		{"sonnet", []string{"--model", "sonnet"}},
+		{"opus", []string{"--model", "opus"}},
+		{"claude-sonnet-4-20250514", []string{"--model", "claude-sonnet-4-20250514"}},
+	}
+	for _, tc := range cases {
+		got := modelArgs(tc.input)
+		if tc.want == nil {
+			if got != nil {
+				t.Errorf("modelArgs(%q) = %v, want nil", tc.input, got)
+			}
+			continue
+		}
+		if len(got) != len(tc.want) {
+			t.Errorf("modelArgs(%q) = %v, want %v", tc.input, got, tc.want)
+			continue
+		}
+		for i := range got {
+			if got[i] != tc.want[i] {
+				t.Errorf("modelArgs(%q)[%d] = %q, want %q", tc.input, i, got[i], tc.want[i])
+			}
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// effortArgs
+// ---------------------------------------------------------------------------
+
+func TestEffortArgs(t *testing.T) {
+	// Valid values produce ["--effort", value].
+	for _, valid := range []string{"low", "medium", "high"} {
+		got := effortArgs(valid)
+		if len(got) != 2 || got[0] != "--effort" || got[1] != valid {
+			t.Errorf("effortArgs(%q) = %v, want [--effort %s]", valid, got, valid)
+		}
+	}
+	// Whitespace-padded valid values still work.
+	got := effortArgs("  high  ")
+	if len(got) != 2 || got[0] != "--effort" || got[1] != "high" {
+		t.Errorf("effortArgs(\"  high  \") = %v, want [--effort high]", got)
+	}
+	// Invalid / empty / unknown -> nil.
+	for _, invalid := range []string{"", "  ", "default", "bogus", "LOW", "Medium"} {
+		if g := effortArgs(invalid); g != nil {
+			t.Errorf("effortArgs(%q) = %v, want nil", invalid, g)
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// parseAgentRun
+// ---------------------------------------------------------------------------
+
+func TestParseAgentRunNormal(t *testing.T) {
+	// Canned NDJSON transcript: system init (session_id), a result
+	// event (the final answer), plus a non-error line to skip.
+	transcript := strings.Join([]string{
+		`{"type":"system","subtype":"init","session_id":"sess-abc123"}`,
+		`{"type":"assistant","message":{"role":"assistant","content":"thinking..."}}`,
+		`{"type":"result","result":"Here is the plan:\n1. refactor foo\n2. test bar","is_error":false}`,
+	}, "\n")
+
+	var recorded []ChatEvent
+	recorder := func(project, session string, ev ChatEvent) {
+		recorded = append(recorded, ev)
+	}
+
+	resultText, sessionID, errMsg := parseAgentRun(
+		strings.NewReader(transcript), "myproject", recorder,
+	)
+
+	if sessionID != "sess-abc123" {
+		t.Errorf("sessionID = %q, want %q", sessionID, "sess-abc123")
+	}
+	if resultText != "Here is the plan:\n1. refactor foo\n2. test bar" {
+		t.Errorf("resultText = %q", resultText)
+	}
+	if errMsg != "" {
+		t.Errorf("errMsg = %q, want empty", errMsg)
+	}
+}
+
+func TestParseAgentRunEmpty(t *testing.T) {
+	resultText, sessionID, errMsg := parseAgentRun(
+		strings.NewReader(""), "empty", nil,
+	)
+	if resultText != "" || sessionID != "" || errMsg != "" {
+		t.Errorf("empty reader: resultText=%q sessionID=%q errMsg=%q; want all empty",
+			resultText, sessionID, errMsg)
+	}
+}
+
+func TestParseAgentRunErrorEvent(t *testing.T) {
+	// mapClaudeEvent emits an "error" ChatEvent when it sees a result
+	// event with is_error=true. parseAgentRun captures that as errMsg.
+	transcript := strings.Join([]string{
+		`{"type":"system","subtype":"init","session_id":"sess-err1"}`,
+		`{"type":"result","result":"rate limit exceeded","is_error":true}`,
+	}, "\n")
+
+	resultText, sessionID, errMsg := parseAgentRun(
+		strings.NewReader(transcript), "failproject", nil,
+	)
+
+	if sessionID != "sess-err1" {
+		t.Errorf("sessionID = %q, want %q", sessionID, "sess-err1")
+	}
+	// is_error result -> resultText stays empty (the separate Unmarshal
+	// in parseAgentRun only populates resultText when !rr.IsError).
+	if resultText != "" {
+		t.Errorf("resultText = %q, want empty", resultText)
+	}
+	if errMsg != "rate limit exceeded" {
+		t.Errorf("errMsg = %q, want %q", errMsg, "rate limit exceeded")
+	}
+}
+
+func TestParseAgentRunPartialTranscript(t *testing.T) {
+	// Only system init, no result -- simulates a killed/interrupted run.
+	transcript := `{"type":"system","subtype":"init","session_id":"sess-partial"}`
+
+	resultText, sessionID, errMsg := parseAgentRun(
+		strings.NewReader(transcript), "partial", nil,
+	)
+
+	if sessionID != "sess-partial" {
+		t.Errorf("sessionID = %q, want %q", sessionID, "sess-partial")
+	}
+	if resultText != "" {
+		t.Errorf("resultText = %q, want empty (no result event)", resultText)
+	}
+	if errMsg != "" {
+		t.Errorf("errMsg = %q, want empty (no error event)", errMsg)
+	}
+}
+
+func TestParseAgentRunIsErrorResult(t *testing.T) {
+	// A result event with is_error=true should NOT be treated as the
+	// final answer (resultText stays empty).
+	transcript := `{"type":"result","result":"something went wrong","is_error":true}`
+
+	resultText, _, _ := parseAgentRun(
+		strings.NewReader(transcript), "errresult", nil,
+	)
+	if resultText != "" {
+		t.Errorf("is_error result should not populate resultText, got %q", resultText)
+	}
+}
+
+func TestParseAgentRunRateLimitRecorded(t *testing.T) {
+	// A rate_limit_event should be forwarded to the recorder. The wire
+	// shape has rate_limit_info nested (mapClaudeEvent parses that).
+	transcript := strings.Join([]string{
+		`{"type":"system","subtype":"init","session_id":"sess-rl"}`,
+		`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"five_hour","resetsAt":1748736000,"isUsingOverage":false}}`,
+	}, "\n")
+
+	var recorded []ChatEvent
+	recorder := func(project, session string, ev ChatEvent) {
+		if project != "rlproject" {
+			t.Errorf("recorder project = %q, want %q", project, "rlproject")
+		}
+		recorded = append(recorded, ev)
+	}
+
+	_, sessionID, _ := parseAgentRun(
+		strings.NewReader(transcript), "rlproject", recorder,
+	)
+
+	if sessionID != "sess-rl" {
+		t.Errorf("sessionID = %q, want %q", sessionID, "sess-rl")
+	}
+	if len(recorded) == 0 {
+		t.Fatal("recorder should have been called for rate_limit_event")
+	}
+	if recorded[0].Event != "ratelimit" {
+		t.Errorf("recorded event = %q, want %q", recorded[0].Event, "ratelimit")
+	}
+}
+
+func TestParseAgentRunNilRecorder(t *testing.T) {
+	// A nil recorder must not panic even when rate-limit events appear.
+	transcript := strings.Join([]string{
+		`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"five_hour","resetsAt":1748736000,"isUsingOverage":false}}`,
+		`{"type":"result","result":"done","is_error":false}`,
+	}, "\n")
+
+	resultText, _, _ := parseAgentRun(
+		strings.NewReader(transcript), "safe", nil,
+	)
+	if resultText != "done" {
+		t.Errorf("resultText = %q, want %q", resultText, "done")
+	}
+}
+
 func TestValidModes(t *testing.T) {
 	for _, m := range []string{"plan", "acceptEdits", "dontAsk", "bypassPermissions", "default"} {
 		if !ValidModes[m] {
