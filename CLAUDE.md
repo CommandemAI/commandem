@@ -125,7 +125,21 @@ polaris control --token-file F [--listen 127.0.0.1:7374] [--rate 60]
                               #   bearer-token auth, read-only verb
                               #   allowlist, per-IP rate limit, audit log.
 polaris ui                    # interactive terminal TUI (SSH-friendly);
-                              #   live status + dispatch. bubbletea-based.
+                              #   split-pane dashboard with project list +
+                              #   detail pane, filter mode (/), help (?).
+                              #   bubbletea + lipgloss.
+
+# Onboarding + shell integration
+polaris scan                  # discover git repos in ~/Code (or --path),
+                              #   skip already-registered, bulk-register.
+                              #   --depth (default 2), --yes (no prompt).
+polaris completion bash|zsh|fish
+                              # shell completion scripts. Dynamic project-
+                              #   name tab completion on 20 pattern verbs.
+polaris notify                # standalone attention-bucket watcher; sends
+                              #   macOS notifications when projects enter
+                              #   attention. --interval 30s, --install /
+                              #   --uninstall for launchd persistence.
 ```
 
 Diagnostic env var: **POLARIS_CHAT_TIMING=1** turns on per-phase
