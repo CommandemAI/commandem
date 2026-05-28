@@ -44,6 +44,7 @@ type ProjectConfig struct {
 	QueueFile            string
 	RunCommand           string
 	HealthURL            string
+	MemLimitMB           int
 	ConfigPath           string
 }
 
@@ -72,6 +73,7 @@ type tomlProject struct {
 	QueueFile            string `toml:"queue_file"`
 	RunCommand           string `toml:"run_command"`
 	HealthURL            string `toml:"health_url"`
+	MemLimitMB           int    `toml:"mem_limit_mb"`
 }
 
 // Dir returns polaris's project registry directory:
@@ -129,6 +131,7 @@ func LoadFrom(dir string) ([]ProjectConfig, error) {
 			QueueFile:            tp.QueueFile,
 			RunCommand:           tp.RunCommand,
 			HealthURL:            tp.HealthURL,
+			MemLimitMB:           tp.MemLimitMB,
 			ConfigPath:           path,
 		})
 	}

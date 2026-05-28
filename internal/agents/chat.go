@@ -127,6 +127,9 @@ type ChatOpts struct {
 	// semantics the user deliberately chose. Off -> exact prior
 	// behavior, so a raw `polaris chat` / old client never regresses.
 	InteractiveApproval bool
+	// MemLimitMB > 0 activates the RSS watchdog (see WatchMemory) for
+	// the spawned claude subprocess; 0 means no limit.
+	MemLimitMB int
 }
 
 // chatArgs builds the claude argv for the streaming proxy. Pure +
@@ -579,6 +582,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		return fmt.Errorf("chat: start claude: %w", err)
 	}
 	tlog("claude spawned")
+
+	// Start the memory watchdog if a limit is configured.
+	if opts.MemLimitMB > 0 {
+		go WatchMemory(ctx, cmd.Process.Pid, opts.MemLimitMB, nil)
+	}
 
 	emit(ChatEvent{
 		Event: "hello", Ts: time.Now().UTC().Format(time.RFC3339),

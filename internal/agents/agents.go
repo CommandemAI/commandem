@@ -241,22 +241,23 @@ var ValidModes = map[string]bool{
 // Run drives the agent in an explicit permission mode. Plan/Execute
 // are the named convenience paths; Run backs `polaris ask --mode`,
 // where a non-plan mode means "approve in advance" (no separate
-// `polaris approve` step).
-func Run(ctx context.Context, workingDir, task, mode, model, effort string) (string, error) {
-	return runClaude(ctx, workingDir, task, mode, model, effort)
+// `polaris approve` step). memLimitMB > 0 activates the RSS watchdog
+// (see WatchMemory); 0 means no limit.
+func Run(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int) (string, error) {
+	return runClaude(ctx, workingDir, task, mode, model, effort, memLimitMB)
 }
 
 // Plan runs the agent in PLAN mode: read-only, Claude proposes an
 // approach and changes nothing. Returns the plan text. This is the
 // safe, bounded, inspect-before-execute step.
-func Plan(ctx context.Context, workingDir, task, model, effort string) (string, error) {
-	return runClaude(ctx, workingDir, task, "plan", model, effort)
+func Plan(ctx context.Context, workingDir, task, model, effort string, memLimitMB int) (string, error) {
+	return runClaude(ctx, workingDir, task, "plan", model, effort, memLimitMB)
 }
 
 // Execute runs the agent with write permission (acceptEdits). Only
 // called by `polaris approve` after a human reviewed the plan.
-func Execute(ctx context.Context, workingDir, task, model, effort string) (string, error) {
-	return runClaude(ctx, workingDir, task, "acceptEdits", model, effort)
+func Execute(ctx context.Context, workingDir, task, model, effort string, memLimitMB int) (string, error) {
+	return runClaude(ctx, workingDir, task, "acceptEdits", model, effort, memLimitMB)
 }
 
 // runClaude drives the `claude` CLI headlessly. Session persistence is
@@ -438,7 +439,7 @@ func parseAgentRun(r io.Reader, projectName string,
 	return resultText, sessionID, errMsg
 }
 
-func runClaude(ctx context.Context, workingDir, task, mode, model, effort string) (string, error) {
+func runClaude(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int) (string, error) {
 	claudeBin := claudebin.Path()
 	if claudeBin == "" {
 		return "", errors.New(claudebin.NotFoundMsg)
@@ -465,6 +466,11 @@ func runClaude(ctx context.Context, workingDir, task, mode, model, effort string
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
 		return "", fmt.Errorf("claude (%s) start: %w", mode, err)
+	}
+
+	// Start the memory watchdog if a limit is configured.
+	if memLimitMB > 0 {
+		go WatchMemory(ctx, cmd.Process.Pid, memLimitMB, nil)
 	}
 
 	resultText, _, errMsg := parseAgentRun(stdout, filepath.Base(workingDir), recordRateLimitEvent)

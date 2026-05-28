@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/Scarcrux/polaris/internal/support"
@@ -24,6 +25,10 @@ var knownPrefs = []struct {
 		Key:   "default_mode",
 		Desc:  "claude permission mode used when --mode is not explicitly set",
 		Valid: []string{"plan", "acceptEdits", "dontAsk", "bypassPermissions", "default"},
+	},
+	{
+		Key:  "worker_mem_limit_mb",
+		Desc: "RSS memory limit in MB for worker subprocesses (0 = no limit)",
 	},
 }
 
@@ -144,6 +149,11 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 	switch key {
 	case "default_mode":
 		return prefs.DefaultMode
+	case "worker_mem_limit_mb":
+		if prefs.WorkerMemLimitMB > 0 {
+			return fmt.Sprintf("%d", prefs.WorkerMemLimitMB)
+		}
+		return ""
 	}
 	return ""
 }
@@ -171,6 +181,12 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 	switch key {
 	case "default_mode":
 		prefs.DefaultMode = value
+	case "worker_mem_limit_mb":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 0 {
+			return fmt.Errorf("invalid value %q for %s (must be a non-negative integer)", value, key)
+		}
+		prefs.WorkerMemLimitMB = n
 	}
 	return support.SavePreferences(*prefs)
 }
@@ -179,6 +195,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 	switch key {
 	case "default_mode":
 		prefs.DefaultMode = ""
+	case "worker_mem_limit_mb":
+		prefs.WorkerMemLimitMB = 0
 	}
 	return support.SavePreferences(*prefs)
 }
