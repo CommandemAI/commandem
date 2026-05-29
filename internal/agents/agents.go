@@ -465,6 +465,7 @@ func runClaude(ctx context.Context, workingDir, task, mode, model, effort string
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
+		stdout.Close()
 		return "", fmt.Errorf("claude (%s) start: %w", mode, err)
 	}
 

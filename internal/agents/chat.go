@@ -222,6 +222,7 @@ func materializeImages(b64s []string) ([]string, error) {
 		}
 		if _, err := f.Write(data); err != nil {
 			f.Close()
+			os.Remove(f.Name())
 			return nil, fmt.Errorf("chat image write: %w", err)
 		}
 		f.Close()
@@ -574,11 +575,14 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		stdin.Close()
 		return fmt.Errorf("chat: stdout pipe: %w", err)
 	}
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
+		stdin.Close()
+		stdout.Close()
 		return fmt.Errorf("chat: start claude: %w", err)
 	}
 	tlog("claude spawned")

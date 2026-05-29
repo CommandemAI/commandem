@@ -165,19 +165,20 @@ func insertPath(into node: inout FileNode, parts: [String],
     let name = parts[0]
     let isLeaf = parts.count == 1
 
-    if node.children == nil { node.children = [] }
+    var children = node.children ?? []
 
     if isLeaf {
         let leaf = FileNode(name: name, isDirectory: false,
                             relativePath: fullPath, children: nil,
                             gitStatus: status)
-        node.children!.append(leaf)
+        children.append(leaf)
     } else {
         let dirPath = parts[0..<1].joined(separator: "/")
-        if let idx = node.children!.firstIndex(where: {
+        if let idx = children.firstIndex(where: {
             $0.name == name && $0.isDirectory
         }) {
-            insertPath(into: &node.children![idx],
+            children[idx].children = children[idx].children ?? []
+            insertPath(into: &children[idx],
                        parts: Array(parts.dropFirst()),
                        fullPath: fullPath, status: status)
         } else {
@@ -185,20 +186,23 @@ func insertPath(into node: inout FileNode, parts: [String],
                                relativePath: dirPath, children: [])
             insertPath(into: &dir, parts: Array(parts.dropFirst()),
                        fullPath: fullPath, status: status)
-            node.children!.append(dir)
+            children.append(dir)
         }
     }
+
+    node.children = children
 }
 
 func sortTree(_ node: inout FileNode) {
-    guard node.children != nil else { return }
-    for i in node.children!.indices {
-        sortTree(&node.children![i])
+    guard var children = node.children else { return }
+    for i in children.indices {
+        sortTree(&children[i])
     }
-    node.children!.sort { a, b in
+    children.sort { a, b in
         if a.isDirectory != b.isDirectory { return a.isDirectory }
         return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
     }
+    node.children = children
 }
 
 // FilesPaneView is the project Files tab: a git-aware file tree

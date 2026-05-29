@@ -147,10 +147,12 @@ func matchProject(pattern string, projects []project.Project) *project.Project {
 				fmt.Fprintf(os.Stderr, "  %s\n", c)
 			}
 			fmt.Fprintln(os.Stderr, "polaris: be more specific.")
+			fmt.Fprintln(os.Stderr, "polaris: open matches by: exact name, unique prefix, or unique substring (case-insensitive).")
 		} else {
 			sort.Strings(names)
 			fmt.Fprintf(os.Stderr, "polaris: no project matches '%s'.\n", pattern)
 			fmt.Fprintf(os.Stderr, "polaris: known projects: %s\n", strings.Join(names, ", "))
+			fmt.Fprintln(os.Stderr, "polaris: open matches by: exact name, unique prefix, or unique substring (case-insensitive).")
 		}
 		return nil
 	}
@@ -1127,6 +1129,9 @@ func cmdAdd(args []string) int {
 	cfg, err := registry.LoadManifest(abs)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		if _, statErr := os.Stat(registry.ManifestPath(abs)); statErr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: run `polaris init %s` first to create one.\n", abs)
+		}
 		return 1
 	}
 	out, err := registry.Register(cfg)
