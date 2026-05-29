@@ -42,6 +42,18 @@ enum ChatAppearancePrefs {
     static let colorKey = "polaris.chatBubbleColor"
     static let designKey = "polaris.chatFontDesign"
     static let sizeKey = "polaris.chatFontSize"
+    static let speedKey = "polaris.chatAnimationSpeed"
+
+    static let animationSpeeds = ["Instant", "Fast", "Normal", "Slow"]
+
+    static func renderNanos(_ name: String) -> UInt64 {
+        switch name {
+        case "Instant": return 0
+        case "Fast":    return 4_000_000   // ~250Hz
+        case "Slow":    return 33_333_333  // ~30Hz
+        default:        return 8_333_333   // ~120Hz ("Normal")
+        }
+    }
 
     static func color(_ name: String) -> Color {
         switch name {
@@ -241,6 +253,7 @@ struct ChatPaneView: View {
     @AppStorage(ChatAppearancePrefs.colorKey) private var bubbleColorName = "Blue"
     @AppStorage(ChatAppearancePrefs.designKey) private var fontDesignName = "System"
     @AppStorage(ChatAppearancePrefs.sizeKey) private var fontSizeName = "Medium"
+    @AppStorage(ChatAppearancePrefs.speedKey) private var animationSpeed = "Normal"
 
     @State private var draft = ""
     @State private var draftSaveTask: Task<Void, Never>?

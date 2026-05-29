@@ -91,6 +91,7 @@ struct MenuContent: View {
     @AppStorage(ChatAppearancePrefs.colorKey) private var bubbleColor = "Blue"
     @AppStorage(ChatAppearancePrefs.designKey) private var chatFontDesign = "System"
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "Medium"
+    @AppStorage(ChatAppearancePrefs.speedKey) private var animationSpeed = "Normal"
 
     var body: some View {
         // Status header - Docker's "● Docker Desktop is running": a
@@ -214,6 +215,9 @@ struct MenuContent: View {
             }
             Picker("Chat text size", selection: $chatFontSize) {
                 ForEach(ChatAppearancePrefs.fontSizes, id: \.self) { Text($0).tag($0) }
+            }
+            Picker("Text animation", selection: $animationSpeed) {
+                ForEach(ChatAppearancePrefs.animationSpeeds, id: \.self) { Text($0).tag($0) }
             }
         } label: {
             Label("Settings", systemImage: "gearshape")
