@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -216,15 +215,4 @@ func lookupPref(key string) *struct {
 		}
 	}
 	return nil
-}
-
-// prefsJSON emits preferences as JSON (used by the window's config surface).
-func prefsJSON(prefs support.Preferences) int {
-	enc := json.NewEncoder(os.Stdout)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(prefs); err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
-		return 1
-	}
-	return 0
 }

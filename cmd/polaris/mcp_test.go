@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 )
@@ -247,7 +248,7 @@ func TestMCPErrorResult(t *testing.T) {
 // TestMCPUnknownTool verifies that calling an unknown tool returns
 // an error result.
 func TestMCPUnknownTool(t *testing.T) {
-	result := mcpDispatchTool(nil, "nonexistent_tool", nil)
+	result := mcpDispatchTool(context.Background(), "nonexistent_tool", nil)
 	if !result.IsError {
 		t.Error("expected IsError=true for unknown tool")
 	}
