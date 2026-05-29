@@ -71,6 +71,7 @@ final class PolarisChat: ObservableObject {
 
     private var process: Process?
     private var stdin: FileHandle?
+    private var stdoutRead: FileHandle?  // stdout pipe read end; closed in stop() to unblock the reader
     private var readTask: Task<Void, Never>?
     // The old-binary "no ready" fallback flush. Tracked so stop()/a
     // restart can cancel it — otherwise (the chat now lives in a
@@ -107,6 +108,19 @@ final class PolarisChat: ObservableObject {
     // transcript survives leaving and returning to the Chat tab.
     var controlKey = ""
     private(set) var everStarted = false
+
+    // Resource cleanup if the instance is deallocated while a chat is
+    // running. Terminates the subprocess and cancels the read task so
+    // the pipe/process/pid are not leaked. Only touches non-@Published
+    // fields (safe from nonisolated deinit); the @Published state is
+    // irrelevant once the object is being torn down.
+    deinit {
+        try? stdoutRead?.close()
+        readTask?.cancel()
+        fallbackTask?.cancel()
+        try? stdin?.close()
+        process?.terminate()
+    }
 
     struct ChatMessage: Identifiable, Hashable {
         let id = UUID()
@@ -211,6 +225,7 @@ final class PolarisChat: ObservableObject {
         timingLogger?("polaris-chat spawned (pid \(p.processIdentifier))")
         process = p
         stdin = inPipe.fileHandleForWriting
+        stdoutRead = outPipe.fileHandleForReading
         loading = true  // until the proxy's `ready` boundary
 
         // Reader runs on a DETACHED task so the byte->line accumulator
@@ -325,6 +340,11 @@ final class PolarisChat: ObservableObject {
     }
 
     func stop() {
+        // Close the stdout pipe BEFORE cancelling the read task so the
+        // availableData call sees EOF cleanly instead of racing with
+        // task cancellation while the pipe is still open.
+        try? stdoutRead?.close()
+        stdoutRead = nil
         readTask?.cancel()
         readTask = nil
         fallbackTask?.cancel()

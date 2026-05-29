@@ -255,7 +255,9 @@ func mcpToolHealth(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
 		Project string `json:"project"`
 	}
 	if rawArgs != nil {
-		_ = json.Unmarshal(rawArgs, &args)
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return mcpErrorResult("invalid arguments: " + err.Error())
+		}
 	}
 
 	configs, err := registry.Load()

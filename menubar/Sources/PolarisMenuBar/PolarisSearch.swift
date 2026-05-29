@@ -219,6 +219,7 @@ struct SearchPaneView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     TextField(projectOnly ? "Search in \(project)…" : "Search across projects…",
                               text: $query)
                         .textFieldStyle(.plain)
@@ -312,6 +313,7 @@ struct SearchPaneView: View {
             Image(systemName: "folder.fill")
                 .font(.caption)
                 .foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
             Text(group.project)
                 .font(.callout).bold()
             Text("\(group.matches.count)")
@@ -358,6 +360,7 @@ struct SearchPaneView: View {
             Image(systemName: fileIcon(fg.file))
                 .font(.caption2)
                 .foregroundStyle(fileColor(fg.file))
+                .accessibilityHidden(true)
             Text(fg.file)
                 .font(.caption)
                 .foregroundStyle(.secondary)
