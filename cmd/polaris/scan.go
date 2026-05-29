@@ -97,6 +97,7 @@ func cmdScan(args []string) int {
 	repos := discoverRepos(root, *maxDepth)
 	if len(repos) == 0 {
 		fmt.Fprintln(os.Stderr, "polaris: no git repositories found.")
+		fmt.Fprintln(os.Stderr, "polaris: try: polaris scan --path <dir> --depth 3")
 		return 0
 	}
 
@@ -169,8 +170,12 @@ func cmdScan(args []string) int {
 	fmt.Printf("polaris: registered %d project(s), skipped %d (already tracked).\n",
 		registered, skipped)
 	if registered > 0 {
-		fmt.Println("polaris: run `polaris status` to see them.")
-		fmt.Println("polaris: edit each polaris.toml to set a mode, then `polaris add <path>` to re-sync.")
+		fmt.Println("polaris: next steps:")
+		fmt.Println("  1. Edit each project's polaris.toml to set a mode:")
+		fmt.Println("     Periodic:     check_command = \"go test ./...\"")
+		fmt.Println("     Long-running: process_pattern = \"server\"")
+		fmt.Println("  2. Re-sync: polaris add <path>")
+		fmt.Println("  3. Check status: polaris status")
 	}
 	return 0
 }
@@ -198,7 +203,10 @@ func discoverRepos(root string, maxDepth int) []string {
 		}
 
 		// Check depth: count separators relative to root.
-		rel, _ := filepath.Rel(root, path)
+		rel, rerr := filepath.Rel(root, path)
+		if rerr != nil {
+			return nil // skip paths that can't be made relative
+		}
 		depth := strings.Count(rel, string(filepath.Separator)) + 1
 		if depth > maxDepth {
 			return fs.SkipDir

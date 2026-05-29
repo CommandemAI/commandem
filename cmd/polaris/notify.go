@@ -107,8 +107,6 @@ func runNotifyLoop(interval time.Duration, fetch notifyFetcher, send notifySende
 		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 	}
 	last := attentionSet(snap.Projects, state, time.Now())
-	// Build a project-name -> Project lookup for reason derivation.
-	lastProjects := projectMap(snap.Projects)
 
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -153,8 +151,6 @@ func runNotifyLoop(interval time.Duration, fetch notifyFetcher, send notifySende
 			}
 
 			last = cur
-			lastProjects = curProjects
-			_ = lastProjects // silence unused-after-reassign
 		}
 	}
 }

@@ -99,7 +99,7 @@ func subcommands() []*cobra.Command {
 	return []*cobra.Command{
 		leafWithFlags("status", "Cross-project status (sources: registry + git + gh + claude).",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("json", false, "Emit machine-readable JSON instead of a human summary.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdStatus),
 		withProjectCompletion(leafWithFlags("open [flags] <pattern>", "Open a project in claude (default), VS Code, or Terminal.",
 			func(fs *pflag.FlagSet) {
@@ -166,14 +166,14 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leaf("remove", "Un-track a project from polaris's registry (in-repo polaris.toml kept).", cmdRemove)),
 		withProjectCompletion(leafWithFlags("check [flags] <pattern>", "Run a project's check_command on demand.",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("json", false, "Emit the full Report as JSON.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdCheck)),
 		withProjectCompletion(leaf("run", "Start a project's run_command (detached, in its own process group).", cmdRun)),
 		withProjectCompletion(leaf("stop", "Stop a project's running command (by process_pattern).", cmdStop)),
 		withProjectCompletion(leaf("next", "Dequeue + start the next queue_file entry for a project.", cmdNext)),
 		withProjectCompletion(leafWithFlags("ask [flags] <pattern> <task...>", "Run a headless claude agent in --mode plan (dry-run) by default.",
 			func(fs *pflag.FlagSet) {
-				fs.String("mode", "plan", "claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default)")
+				fs.String("mode", "plan", "Claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default).")
 				fs.String("model", "", "claude model (empty = default)")
 				fs.String("effort", "", "claude effort (low|medium|high; empty = default)")
 				fs.Bool("force", false, "dispatch even if the project's checks are failing")
@@ -186,14 +186,14 @@ func subcommands() []*cobra.Command {
 			}, cmdApprove)),
 		withProjectCompletion(leafWithFlags("enqueue [flags] <pattern> <task...>", "Queue a cross-project agent task (state-only; no run).",
 			func(fs *pflag.FlagSet) {
-				fs.String("mode", "plan", "claude --mode the runner will use")
+				fs.String("mode", "plan", "Claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default).")
 				fs.String("model", "", "claude model (empty = default)")
 				fs.String("effort", "", "claude effort (low|medium|high; empty = default)")
 				fs.Bool("force", false, "enqueue even if the project's checks are failing")
 			}, cmdEnqueue)),
 		leafWithFlags("queue", "List queued/in-flight/finished runner runs.",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("json", false, "machine-readable JSON")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("prune", false, "drop terminal runs (done/failed/killed) - in-flight kept - then list")
 			}, cmdQueue),
 		withProjectCompletion(leafWithFlags("kill", "Hard kill the agent runtime + drop a cross-process stop sentinel.",
@@ -216,25 +216,32 @@ func subcommands() []*cobra.Command {
 				fs.Bool("view", false, "Show recent conversation turns of a session.")
 				fs.String("session", "", "With --view: target this session id (default: most recent).")
 				fs.String("n", "0", "Limit: sessions listed, or turns shown with --view (0 = sensible default).")
-				fs.Bool("json", false, "Emit JSON.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdSessions)),
 		withProjectCompletion(leafWithFlags("chat [flags] <pattern>", "Live bidirectional Claude proxy as NDJSON.",
 			func(fs *pflag.FlagSet) {
-				fs.String("mode", "default", "claude permission mode")
+				fs.String("mode", "default", "Claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default).")
 				fs.String("resume", "", "resume a prior Claude session id")
 				fs.String("model", "", "claude model (empty = default)")
 				fs.String("effort", "", "claude effort (low|medium|high; empty = default)")
 				fs.Bool("approve", false, "enable interactive Allow/Deny PreToolUse approval prompts")
 			}, cmdChat)),
-		withProjectCompletion(leaf("config", "List or show a project's claude config files.", cmdConfig)),
+		withProjectCompletion(leafWithFlags("config [flags] <pattern>", "List or show a project's claude config files.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.String("show", "", "Print the named file's contents instead of listing.")
+			}, cmdConfig)),
 		leafWithFlags("prefs [<key> [<value>]]", "Get or set global polaris preferences (e.g. default_mode).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("clear", false, "Reset the named preference to its built-in default.")
 			}, cmdPrefs),
-		withProjectCompletion(leaf("stats", "Per-project stats: messages, tokens, git commits/files.", cmdStats)),
+		withProjectCompletion(leafWithFlags("stats [flags] <pattern>", "Per-project stats: messages, tokens, git commits/files.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdStats)),
 		leafWithFlags("usage", "Aggregate Claude usage across projects.",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("json", false, "Emit JSON.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdUsage),
 		leaf("account", "Show the active claude account / login state.", cmdAccount),
 		leafWithFlags("daemon", "Foreground check-runner loop (launchd-managed in production).",
@@ -247,7 +254,7 @@ func subcommands() []*cobra.Command {
 		leafWithFlags("history", "Tail polaris's check transition log (history.jsonl).",
 			func(fs *pflag.FlagSet) {
 				fs.String("n", "20", "Number of trailing entries to show (0 for all).")
-				fs.Bool("json", false, "Emit raw NDJSON instead of formatted lines.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdHistory),
 		leafWithFlags("control", "HTTP control surface (loopback-only, bearer-token, read-only verbs).",
 			func(fs *pflag.FlagSet) {
@@ -265,7 +272,7 @@ func subcommands() []*cobra.Command {
 			}, cmdDoctor),
 		withProjectCompletion(leafWithFlags("health [pattern]", "Audit engineering hygiene across registered projects.",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("json", false, "Machine-readable JSON output.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("apply", false, "Auto-fix what's fixable (e.g. install pre-commit hooks).")
 			}, cmdHealth)),
 		leafWithFlags("search [flags] <query>",
@@ -279,7 +286,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafWithFlags("monitor [pattern]",
 			"HTTP health checks against projects with health_url configured.",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("json", false, "Machine-readable JSON output.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("watch", false, "Continuous monitoring (Ctrl-C to stop).")
 				fs.String("interval", "60s", "Polling interval for --watch.")
 				fs.Bool("history", false, "Show recent check history for the matched project.")

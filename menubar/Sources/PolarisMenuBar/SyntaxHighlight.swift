@@ -182,20 +182,28 @@ enum SyntaxHighlight {
 
         // Collect all matches; earlier rules win (a range claimed by a
         // comment won't be re-colored by a keyword match inside it).
+        // Uses a boolean array indexed by character position so the
+        // overlap check is O(1) per position instead of O(matches).
         var colored = [NSRange: Token]()
-        func isClaimed(_ r: NSRange) -> Bool {
-            colored.keys.contains { existing in
-                let eEnd = existing.location + existing.length
-                let rEnd = r.location + r.length
-                return existing.location < rEnd && r.location < eEnd
+        var claimed = [Bool](repeating: false, count: nsCode.length)
+        func isOverlapping(_ r: NSRange) -> Bool {
+            for i in r.location ..< (r.location + r.length) {
+                if claimed[i] { return true }
+            }
+            return false
+        }
+        func markClaimed(_ r: NSRange) {
+            for i in r.location ..< (r.location + r.length) {
+                claimed[i] = true
             }
         }
         for rule in langRules {
             let matches = rule.regex.matches(in: code, options: [], range: fullRange)
             for m in matches {
                 let r = m.range
-                guard r.length > 0, !isClaimed(r) else { continue }
+                guard r.length > 0, !isOverlapping(r) else { continue }
                 colored[r] = rule.token
+                markClaimed(r)
             }
         }
 
