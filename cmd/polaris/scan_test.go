@@ -238,6 +238,40 @@ func TestRegisterMinimal(t *testing.T) {
 	}
 }
 
+// TestDiscoverRepos_SymlinkLoop verifies that discoverRepos terminates
+// when the tree contains a symlink that points back to a parent
+// directory. On macOS/Linux, filepath.WalkDir uses Lstat and does NOT
+// follow symlinks, so the loop is never entered. This test codifies
+// that assumption: if it hangs, the Go test runner kills it after the
+// default 10s timeout, surfacing a regression.
+func TestDiscoverRepos_SymlinkLoop(t *testing.T) {
+	root := t.TempDir()
+
+	// Create a real repo so we can verify results.
+	repo := filepath.Join(root, "real-repo")
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Create a subdirectory with a symlink pointing back to root,
+	// forming a cycle: root/loopdir/backlink -> root
+	loopDir := filepath.Join(root, "loopdir")
+	if err := os.MkdirAll(loopDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(root, filepath.Join(loopDir, "backlink")); err != nil {
+		t.Skipf("cannot create symlink (filesystem limitation): %v", err)
+	}
+
+	// Must terminate without hanging. The test timeout is the guard.
+	got := discoverRepos(root, 5) // generous depth to prove the loop is safe
+
+	// The real repo should still be discovered.
+	if len(got) != 1 || got[0] != repo {
+		t.Errorf("repos = %v, want [%s]", got, repo)
+	}
+}
+
 // TestDiscoverRepos_DepthBoundary verifies that depth=2 finds repos
 // at exactly depth 2 but not depth 3.
 func TestDiscoverRepos_DepthBoundary(t *testing.T) {

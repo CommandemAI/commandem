@@ -42,7 +42,9 @@ enum PolarisExec {
                         exitCode: -1))
                     return
                 }
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                let handle = pipe.fileHandleForReading
+                let data = handle.readDataToEndOfFile()
+                handle.closeFile()
                 p.waitUntilExit()
                 let out = String(data: data, encoding: .utf8)?
                     .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

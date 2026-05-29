@@ -49,17 +49,33 @@ enum LoginItem {
         let d = UserDefaults.standard
         if !d.bool(forKey: initKey) {
             d.set(true, forKey: initKey)
-            try? setEnabled(true)
+            do {
+                try setEnabled(true)
+            } catch {
+                NSLog("polaris: LoginItem: initial register failed: %@", error.localizedDescription)
+            }
             return
         }
         guard d.bool(forKey: wantedKey) else { return }
         let here = Bundle.main.bundlePath
         if d.string(forKey: pathKey) != here {
             // Bundle moved (e.g. into /Applications) — re-point.
-            try? SMAppService.mainApp.unregister()
-            try? setEnabled(true)
+            do {
+                try SMAppService.mainApp.unregister()
+            } catch {
+                NSLog("polaris: LoginItem: unregister (re-point) failed: %@", error.localizedDescription)
+            }
+            do {
+                try setEnabled(true)
+            } catch {
+                NSLog("polaris: LoginItem: re-register (re-point) failed: %@", error.localizedDescription)
+            }
         } else if !isEnabled {
-            try? setEnabled(true)
+            do {
+                try setEnabled(true)
+            } catch {
+                NSLog("polaris: LoginItem: re-register failed: %@", error.localizedDescription)
+            }
         }
     }
 }
