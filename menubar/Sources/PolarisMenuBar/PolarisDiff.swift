@@ -343,6 +343,7 @@ private struct DiffStagingBar: View {
                     HStack(spacing: 4) {
                         Image(systemName: expanded ? "chevron.down" : "chevron.right")
                             .font(.caption2)
+                            .accessibilityHidden(true)
                         Text("Files (\(diff.changedFiles.count))")
                             .font(.caption).bold()
                         if !stagedFiles.isEmpty {
@@ -353,6 +354,8 @@ private struct DiffStagingBar: View {
                     }
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(expanded ? "Collapse file list" : "Expand file list")
+                .accessibilityHint("\(diff.changedFiles.count) files changed")
                 Spacer()
                 Button("Stage all") {
                     Task { await diff.stageAll(workingDir: workingDir) }
@@ -608,6 +611,7 @@ private struct SplitDiffView: View {
                 Image(systemName: "checkmark.circle")
                     .font(.title)
                     .foregroundStyle(.green)
+                    .accessibilityHidden(true)
                 Text("Clean")
                     .font(.headline)
                 Text("No changes vs HEAD in this mode.")
@@ -616,6 +620,8 @@ private struct SplitDiffView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 120)
             .padding()
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Working tree is clean. No changes vs HEAD in this mode.")
         } else {
             ScrollView([.horizontal, .vertical]) {
                 VStack(alignment: .leading, spacing: 0) {

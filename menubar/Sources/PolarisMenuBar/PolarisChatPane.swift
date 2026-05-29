@@ -744,8 +744,10 @@ struct ChatPaneView: View {
         .task(id: project) {
             // Picker menu only - no longer on the chat-start path, so
             // a slow full session scan never delays opening a chat.
-            sessions = await PolarisSessions.list(
+            let loaded = await PolarisSessions.list(
                 polarisPath: model.polarisPath, project: project)
+            guard !Task.isCancelled else { return }
+            sessions = loaded
         }
         // Persistence of mode/chatModel/chatEffort/chatPick to
         // UserDefaults now lives in ProjectViewState's didSet

@@ -811,8 +811,8 @@ func pumpOutput(stdout io.Reader, project string, emit func(ChatEvent), pending 
 			// clamped so a stray/extra terminal event cannot
 			// over-credit ready (cap 1) or push pending negative.
 			if e.Event == "result" || e.Event == "error" {
-				if pending.Load() > 0 {
-					pending.Add(-1)
+				if p := pending.Add(-1); p < 0 {
+					pending.Store(0)
 				}
 				select {
 				case ready <- struct{}{}:

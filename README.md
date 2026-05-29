@@ -242,6 +242,10 @@ Available tools: `polaris_status`, `polaris_projects`, `polaris_search`, `polari
 
 256 commits. 18 internal packages. No external database, no web server, no Docker.
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for a version-by-version history of features and fixes.
+
 ## License
 
 [MIT](LICENSE)

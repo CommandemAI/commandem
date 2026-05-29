@@ -17,6 +17,12 @@ repos:
         language: system
         pass_filenames: false
         types: [go]
+      - id: go-mod-tidy
+        name: go mod tidy
+        entry: bash -c 'go mod tidy && git diff --exit-code go.mod go.sum'
+        language: system
+        files: '\.go$'
+        pass_filenames: false
       # Swift xctest suite (menubar/desktop window). Runs only when
       # Swift sources changed AND `swift` is on PATH so a Go-only
       # contributor without Xcode isn't held back. Failure blocks

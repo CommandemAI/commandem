@@ -63,6 +63,11 @@ final class PolarisStream {
         self.model = model
     }
 
+    deinit {
+        task?.cancel()
+        for t in rearmTasks.values { t.cancel() }
+    }
+
     func start() {
         guard task == nil else { return }
         task = Task { [weak self] in

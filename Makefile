@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal test vet fmt lint coverage
+.PHONY: build install universal test menubar-test vet fmt lint coverage
 
 # Fast native single-arch build for local iteration.
 build:
@@ -37,6 +37,8 @@ universal:
 
 test:
 	go test ./...
+menubar-test:
+	cd menubar && swift test
 vet:
 	go vet ./...
 fmt:

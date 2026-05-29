@@ -241,6 +241,72 @@ func TestNotifyLoop_NewAttentionFiresSender(t *testing.T) {
 	}
 }
 
+// TestAttentionChurn_ReEntryRenotifies verifies that a project that
+// enters attention, leaves, then re-enters on consecutive ticks
+// produces a notification on each entry (not just the first).
+func TestAttentionChurn_ReEntryRenotifies(t *testing.T) {
+	state := &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+	now := time.Now()
+
+	failing := false
+	attnProj := project.Project{
+		Name:       "flaky",
+		WorkingDir: "/tmp/flaky",
+		IsPeriodic: true,
+		CheckOK:    &failing,
+		CheckResults: []project.CheckResult{
+			{Name: "test", OK: false},
+		},
+	}
+	idleProj := project.Project{
+		Name:       "flaky",
+		WorkingDir: "/tmp/flaky",
+	}
+
+	// Tick 0: project in attention.
+	tick0 := attentionSet([]project.Project{attnProj}, state, now)
+	if _, ok := tick0["flaky"]; !ok {
+		t.Fatal("tick0: expected flaky in attention")
+	}
+
+	// Tick 1: project leaves attention (checks pass).
+	tick1 := attentionSet([]project.Project{idleProj}, state, now)
+	if _, ok := tick1["flaky"]; ok {
+		t.Fatal("tick1: expected flaky NOT in attention")
+	}
+
+	// Tick 2: project re-enters attention (checks fail again).
+	tick2 := attentionSet([]project.Project{attnProj}, state, now)
+	if _, ok := tick2["flaky"]; !ok {
+		t.Fatal("tick2: expected flaky in attention")
+	}
+
+	// Simulate the notify diff: tick0 is the seed (no notification for
+	// the seed). tick1 vs tick0: flaky left, no notification. tick2 vs
+	// tick1: flaky re-entered, SHOULD notify.
+	var notified []int
+
+	// Diff tick1 vs tick0: no new entries.
+	for name := range tick1 {
+		if _, was := tick0[name]; !was {
+			notified = append(notified, 1)
+			_ = name
+		}
+	}
+
+	// Diff tick2 vs tick1: flaky is new again.
+	for name := range tick2 {
+		if _, was := tick1[name]; !was {
+			notified = append(notified, 2)
+			_ = name
+		}
+	}
+
+	if len(notified) != 1 || notified[0] != 2 {
+		t.Errorf("expected exactly one notification at tick 2, got ticks %v", notified)
+	}
+}
+
 // TestEscapeAppleScript covers the AppleScript string escaping.
 func TestEscapeAppleScript(t *testing.T) {
 	tests := []struct {

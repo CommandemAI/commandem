@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/polaris/internal/registry"
 )
 
 // TestCompletionBash verifies that `polaris completion bash` produces
@@ -92,5 +95,78 @@ func TestProjectCompletionFunc(t *testing.T) {
 	}
 	if dir&cobra.ShellCompDirectiveNoFileComp == 0 {
 		t.Error("expected ShellCompDirectiveNoFileComp")
+	}
+}
+
+// TestProjectCompletionFunc_SpecialCharNames verifies that project
+// names containing spaces, hyphens, dots, and other special characters
+// are returned verbatim by the completion function's underlying logic
+// (registry names pass through to completions without mangling).
+func TestProjectCompletionFunc_SpecialCharNames(t *testing.T) {
+	// Create a temp registry dir with projects whose names contain
+	// special characters that are legal in project names but tricky
+	// for shell completion.
+	dir := t.TempDir()
+	cases := []struct {
+		filename string
+		toml     string
+		name     string
+	}{
+		{
+			"my-project.toml",
+			"name = \"my-project\"\nworking_dir = \"/tmp/a\"\n",
+			"my-project",
+		},
+		{
+			"has.dots.toml",
+			"name = \"has.dots.v2\"\nworking_dir = \"/tmp/b\"\n",
+			"has.dots.v2",
+		},
+		{
+			"with-spaces.toml",
+			"name = \"project with spaces\"\nworking_dir = \"/tmp/c\"\n",
+			"project with spaces",
+		},
+		{
+			"underscores.toml",
+			"name = \"my_project_2\"\nworking_dir = \"/tmp/d\"\n",
+			"my_project_2",
+		},
+	}
+	for _, c := range cases {
+		path := dir + "/" + c.filename
+		if err := os.WriteFile(path, []byte(c.toml), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	configs, err := registry.LoadFrom(dir)
+	if err != nil {
+		t.Fatalf("LoadFrom: %v", err)
+	}
+	if len(configs) != len(cases) {
+		t.Fatalf("expected %d configs, got %d", len(cases), len(configs))
+	}
+
+	// Build the completion list the same way projectCompletionFunc does.
+	names := make([]string, len(configs))
+	for i, c := range configs {
+		names[i] = c.Name
+	}
+
+	// Verify every special-char name survived round-trip through the
+	// registry and appears exactly as declared.
+	want := map[string]bool{}
+	for _, c := range cases {
+		want[c.name] = true
+	}
+	for _, n := range names {
+		if !want[n] {
+			t.Errorf("unexpected completion name %q", n)
+		}
+		delete(want, n)
+	}
+	for missing := range want {
+		t.Errorf("missing completion name %q", missing)
 	}
 }
