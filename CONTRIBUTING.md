@@ -33,7 +33,7 @@ No CI -- tests run locally via pre-commit hooks and manual invocation.
 
 ## Adding a new CLI command
 
-1. Create `cmd/polaris/<verb>.go` with a `cmdXxx(args []string) error` function.
+1. Create `cmd/polaris/<verb>.go` with a `cmdXxx(args []string) int` function (returns exit code).
 2. Register it in the `subcommands()` map in `cmd/polaris/cobracmd.go`.
 3. Use `leafWithFlags` if the verb takes flags (registers them on cobra's pflag set).
 4. Add tests in `cmd/polaris/<verb>_test.go` or the appropriate `internal/` package.
