@@ -132,7 +132,7 @@ final class PolarisStream {
 
         // Watchdog: if the child goes silent without EOF, terminate it
         // so the read loop ends and runLoop respawns.
-        let watchdog = Task { [weak self] in
+        let watchdog = Task { [weak self, process] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
                 guard let self else { return }

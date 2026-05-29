@@ -68,7 +68,7 @@ polaris stream --interval 1s  # custom polling cadence (250ms floor)
 polaris ask <pat> "<task>"    # headless agent, --mode plan (dry-run) default
 polaris approve <pat>         # execute the plan a prior `ask` stored
 polaris chat <pat>            # live bidirectional Claude proxy (NDJSON)
-polaris chat --resume <id> <pat>  # continue a prior session (History->Chat)
+polaris chat <pat> [--resume <id>]  # continue a prior session (History->Chat)
 polaris sessions <pat>        # list Claude sessions; --view [--session ID] tails one
 polaris config <pat>          # list/--show a project's Claude config files
 polaris stats <pat>           # your vs agent messages, tokens, git commits/files
@@ -108,8 +108,8 @@ polaris health --apply        # auto-fix fixable checks: install
                               #   Tracked in health.json.
 polaris monitor [<pat>]       # HTTP health checks on projects with
                               #   health_url in polaris.toml. --json,
-                              #   --watch (continuous), --interval 30s,
-                              #   --history <pat>. Down services (3+
+                              #   --watch (continuous), --interval 60s,
+                              #   --history. Down services (3+
                               #   consecutive) enter attention bucket.
                               #   State tracked in monitor.json.
 polaris agents [<pat>]        # list .claude/agents/*.md per project
@@ -124,9 +124,12 @@ polaris control --token-file F [--listen 127.0.0.1:7374] [--rate 60]
                               # HTTP control surface: loopback-only,
                               #   bearer-token auth, read-only verb
                               #   allowlist, per-IP rate limit, audit log.
-polaris ui                    # interactive terminal TUI (SSH-friendly);
-                              #   split-pane dashboard with project list +
-                              #   detail pane, filter mode (/), help (?).
+polaris ui                    # interactive split-pane terminal TUI
+                              #   (SSH-friendly). Left pane: project list
+                              #   grouped by attention/active/idle bucket.
+                              #   Right pane: detail (git, checks, tags,
+                              #   suggested action). Filter (/), dispatch
+                              #   (o=open, a=ack, s=snooze), help (?).
                               #   bubbletea + lipgloss.
 
 # Onboarding + shell integration

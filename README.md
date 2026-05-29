@@ -127,28 +127,77 @@ The Go CLI owns all business logic. The macOS app is a thin SwiftUI shell that c
 
 ## CLI reference
 
+### Status + observation
+
 ```
-polaris status [--json]           project status across all sources
-polaris stream [--interval 3s]    live NDJSON stream
-polaris open <project> [--code|--terminal]
-polaris ask <project> "<task>"    headless agent (plan-only default)
-polaris approve <project>         execute a stored plan
-polaris chat <project>            live bidirectional Claude proxy
-polaris enqueue <project> "<task>" queue a task for the runner
-polaris runner [--auto-execute]   unattended queue drain
-polaris kill [--all]              hard-stop agent runtime
-polaris search <query> [--ext .go] cross-project git grep
-polaris health [--apply] [--json]  engineering hygiene audit
-polaris monitor [--watch]          HTTP health checks
-polaris brief [--apply]            sync CLAUDE.md across projects
-polaris mcp                        MCP server for AI agents
-polaris ui                         split-pane dashboard TUI
+polaris status [--json]            attention-grouped view across all sources
+polaris stream [--interval 3s]     live NDJSON stream (feeds the menubar app)
+polaris projects [--json]          list all registered projects
+polaris log <project> [--follow]   tail the most recent log for a project
+polaris history [--json]           check transition log (history.jsonl)
+polaris usage [--json]             aggregate Claude usage across projects
+polaris account                    active claude account / login state
+```
+
+### Dispatch
+
+```
+polaris open <project> [--code|--terminal]  open in Claude (default), VS Code, or Terminal
+polaris run <project>              start a project's run_command (detached)
+polaris stop <project>             stop by process_pattern
+polaris ack <project> [--clear]    mute from attention until state changes
+polaris snooze <project> [--for]   defer from attention for a duration (default 24h)
+polaris check <project> [--json]   run a project's check_command on demand
+polaris next <project>             dequeue + start the next queue_file entry
+polaris remove <project>           un-track a project (in-repo toml kept)
+```
+
+### Claude integration
+
+```
+polaris ask <project> "<task>"     headless agent (--mode plan default)
+polaris approve <project>          execute a stored plan
+polaris chat <project>             live bidirectional Claude proxy (NDJSON)
+polaris sessions <project>         list Claude sessions; --view tails one
+polaris config <project>           list/show a project's Claude config files
+polaris stats <project>            messages, tokens, git commits/files
+```
+
+### Agent runtime
+
+```
+polaris enqueue <project> "<task>" queue a cross-project agent task (no run)
+polaris runner [--auto-execute]    opt-in unattended loop draining the queue
+polaris queue [--json]             list queued/in-flight/finished runs
+polaris kill [--all]               hard-stop agent runtime + stop sentinel
+```
+
+### Project hygiene
+
+```
 polaris scan [--path dir]          discover + bulk-register git repos
-polaris notify [--install]         attention-bucket notifications
+polaris health [--apply] [--json]  engineering hygiene audit + auto-fix
+polaris doctor [--apply]           registry audit for stale working_dirs
+polaris brief [--apply]            sync CLAUDE.md managed block across projects
+polaris monitor [--watch]          HTTP health checks (projects with health_url)
+polaris agents [--json]            list .claude/agents/*.md per project
+polaris search <query> [--ext]     cross-project git grep in parallel
+```
+
+### Shell + system
+
+```
 polaris completion bash|zsh|fish   shell completion scripts
-polaris prefs [set|get|clear]      global preferences
-polaris doctor [--apply]           registry audit
+polaris notify [--install]         attention-bucket macOS notifications
+polaris mcp                        MCP server for AI agents (JSON-RPC 2.0 stdio)
+polaris ui                         interactive split-pane dashboard TUI
+polaris prefs [set|get|clear]      global preferences (e.g. default_mode)
 polaris version [--check]          version + update check
+polaris update [--restart-daemon]  self-update via go install @latest
+polaris daemon [--install]         foreground check-runner loop (launchd)
+polaris control --token-file F     HTTP control surface (loopback-only)
+polaris init [--name N]            scaffold a polaris.toml in the current dir
+polaris sync [--dry-run]           one-way push of status to a sink (notion)
 ```
 
 Full command set: `polaris --help` or any `polaris <verb> --help`.
