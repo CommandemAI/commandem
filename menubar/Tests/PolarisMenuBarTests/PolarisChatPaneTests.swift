@@ -232,6 +232,32 @@ final class PolarisChatPaneTests: XCTestCase {
         XCTAssertEqual(comps.hour, 12)
     }
 
+    // MARK: - ChatAppearancePrefs.renderNanos
+
+    func testRenderNanosInstantIsZero() {
+        XCTAssertEqual(ChatAppearancePrefs.renderNanos("Instant"), 0)
+    }
+
+    func testRenderNanosFastIsSubNormal() {
+        let fast = ChatAppearancePrefs.renderNanos("Fast")
+        let normal = ChatAppearancePrefs.renderNanos("Normal")
+        XCTAssertGreaterThan(fast, 0)
+        XCTAssertLessThan(fast, normal)
+    }
+
+    func testRenderNanosSlowIsAboveNormal() {
+        let slow = ChatAppearancePrefs.renderNanos("Slow")
+        let normal = ChatAppearancePrefs.renderNanos("Normal")
+        XCTAssertGreaterThan(slow, normal)
+    }
+
+    func testRenderNanosUnknownFallsBackToNormal() {
+        XCTAssertEqual(ChatAppearancePrefs.renderNanos("bogus"),
+                       ChatAppearancePrefs.renderNanos("Normal"))
+        XCTAssertEqual(ChatAppearancePrefs.renderNanos(""),
+                       ChatAppearancePrefs.renderNanos("Normal"))
+    }
+
     // MARK: - helper
 
     private func projName() -> String {

@@ -326,9 +326,15 @@ final class PolarisChat: ObservableObject {
 
     private func scheduleRender() {
         guard !renderScheduled else { return }
+        let nanos = ChatAppearancePrefs.renderNanos(
+            UserDefaults.standard.string(forKey: ChatAppearancePrefs.speedKey) ?? "Normal")
+        if nanos == 0 {
+            flushRender()
+            return
+        }
         renderScheduled = true
         Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 8_333_333) // ~120Hz
+            try? await Task.sleep(nanoseconds: nanos)
             self?.flushRender()
         }
     }
