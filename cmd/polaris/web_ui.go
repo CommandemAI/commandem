@@ -1,0 +1,541 @@
+package main
+
+// webDashboardHTML is the self-contained HTML/CSS/JS for the polaris
+// web dashboard. Mobile-first responsive layout, dark theme, inline
+// everything (no CDN, no framework, no build step). The browser
+// prompts for the bearer token on first load and stores it in
+// sessionStorage.
+
+var webDashboardHTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Polaris</title>
+<style>
+:root {
+  --bg: #1a1a2e;
+  --bg-card: #16213e;
+  --bg-input: #0f3460;
+  --border: #1f3a5f;
+  --text: #e0e0e0;
+  --text-dim: #8892a4;
+  --accent-orange: #e2703a;
+  --accent-blue: #3a86ff;
+  --accent-gray: #6c757d;
+  --accent-green: #06d6a0;
+  --accent-red: #ef476f;
+  --radius: 10px;
+  --shadow: 0 2px 8px rgba(0,0,0,0.3);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+    Roboto, Helvetica, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- Auth screen ---- */
+#auth-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 24px;
+}
+#auth-screen h1 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+  letter-spacing: -0.02em;
+}
+#auth-screen p {
+  color: var(--text-dim);
+  margin-bottom: 24px;
+  font-size: 0.9rem;
+}
+#auth-screen input {
+  width: 100%;
+  max-width: 360px;
+  padding: 14px 16px;
+  font-size: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  color: var(--text);
+  outline: none;
+  margin-bottom: 12px;
+}
+#auth-screen input:focus { border-color: var(--accent-blue); }
+#auth-screen button {
+  width: 100%;
+  max-width: 360px;
+  padding: 14px;
+  font-size: 1rem;
+  font-weight: 600;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--accent-blue);
+  color: #fff;
+  cursor: pointer;
+  min-height: 48px;
+}
+#auth-screen button:active { opacity: 0.85; }
+#auth-error {
+  color: var(--accent-red);
+  font-size: 0.85rem;
+  margin-top: 8px;
+  min-height: 1.2em;
+}
+
+/* ---- Dashboard ---- */
+#dashboard { display: none; padding: 0 0 80px 0; }
+header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+header h1 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.status-dot.connected { background: var(--accent-green); }
+.status-dot.disconnected { background: var(--accent-red); }
+#last-updated {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+
+/* ---- Sections ---- */
+.section { margin: 0; }
+.section-header {
+  padding: 10px 16px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  min-height: 44px;
+}
+.section-header .count {
+  font-weight: 400;
+  opacity: 0.7;
+}
+.section-header .chevron {
+  font-size: 0.7rem;
+  transition: transform 0.2s;
+}
+.section-header .chevron.collapsed { transform: rotate(-90deg); }
+.section.attention .section-header { color: var(--accent-orange); border-bottom: 1px solid rgba(226,112,58,0.2); }
+.section.active .section-header { color: var(--accent-blue); border-bottom: 1px solid rgba(58,134,255,0.15); }
+.section.idle .section-header { color: var(--accent-gray); border-bottom: 1px solid rgba(108,117,125,0.15); }
+.section-body { overflow: hidden; }
+.section-body.hidden { display: none; }
+
+/* ---- Project cards ---- */
+.card {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-card);
+}
+.card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.card-info { flex: 1; min-width: 0; }
+.card-name {
+  font-weight: 600;
+  font-size: 0.95rem;
+  word-break: break-word;
+}
+.card-summary {
+  font-size: 0.82rem;
+  color: var(--text-dim);
+  margin-top: 3px;
+  word-break: break-word;
+}
+.card-tags {
+  font-size: 0.75rem;
+  color: var(--accent-blue);
+  margin-top: 3px;
+  word-break: break-word;
+}
+.card-suggest {
+  font-size: 0.78rem;
+  color: var(--accent-orange);
+  margin-top: 5px;
+  font-style: italic;
+}
+.card-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+  align-items: flex-start;
+}
+.btn {
+  min-width: 44px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 1.1rem;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  position: relative;
+}
+.btn:active { background: var(--bg-input); }
+.btn[title]::after {
+  content: attr(title);
+  position: absolute;
+  display: none;
+}
+
+/* ---- Open sub-menu ---- */
+.open-menu {
+  display: none;
+  padding: 8px 16px 4px;
+  gap: 8px;
+}
+.open-menu.visible { display: flex; }
+.open-menu .btn {
+  flex: 1;
+  font-size: 0.8rem;
+  padding: 10px 4px;
+  min-height: 44px;
+  gap: 6px;
+}
+.open-menu .btn-icon { font-size: 1rem; }
+
+/* ---- Loading ---- */
+#loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 80px 24px;
+}
+.spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent-blue);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+#loading p { margin-top: 12px; color: var(--text-dim); font-size: 0.9rem; }
+
+/* ---- Toast ---- */
+#toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg-card);
+  color: var(--text);
+  padding: 12px 20px;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  font-size: 0.85rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+  z-index: 200;
+  max-width: 90vw;
+  text-align: center;
+}
+#toast.show { opacity: 1; pointer-events: auto; }
+
+/* ---- Empty state ---- */
+.empty {
+  padding: 20px 16px;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+/* ---- Responsive ---- */
+@media (min-width: 600px) {
+  #dashboard { max-width: 640px; margin: 0 auto; }
+  header { border-radius: 0 0 var(--radius) var(--radius); }
+}
+</style>
+</head>
+<body>
+
+<!-- Auth -->
+<div id="auth-screen">
+  <h1>Polaris</h1>
+  <p>Enter your bearer token to continue.</p>
+  <input type="password" id="token-input" placeholder="Bearer token" autocomplete="off">
+  <button id="auth-btn" type="button">Connect</button>
+  <div id="auth-error"></div>
+</div>
+
+<!-- Dashboard -->
+<div id="dashboard">
+  <header>
+    <h1><span class="status-dot disconnected" id="conn-dot"></span> Polaris</h1>
+    <span id="last-updated"></span>
+  </header>
+
+  <div id="loading"><div class="spinner"></div><p>Loading projects...</p></div>
+  <div id="sections" style="display:none">
+    <div class="section attention">
+      <div class="section-header" data-section="attention">
+        <span>Needs Attention <span class="count" id="count-attention"></span></span>
+        <span class="chevron">&#9660;</span>
+      </div>
+      <div class="section-body" id="body-attention"></div>
+    </div>
+    <div class="section active">
+      <div class="section-header" data-section="active">
+        <span>Active <span class="count" id="count-active"></span></span>
+        <span class="chevron">&#9660;</span>
+      </div>
+      <div class="section-body" id="body-active"></div>
+    </div>
+    <div class="section idle">
+      <div class="section-header" data-section="idle">
+        <span>Idle <span class="count" id="count-idle"></span></span>
+        <span class="chevron collapsed">&#9660;</span>
+      </div>
+      <div class="section-body hidden" id="body-idle"></div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function() {
+  var token = '';
+  var refreshTimer = null;
+
+  // ---- Auth ----
+  var stored = sessionStorage.getItem('polaris_token');
+  if (stored) {
+    token = stored;
+    showDashboard();
+  }
+
+  document.getElementById('auth-btn').addEventListener('click', doAuth);
+  document.getElementById('token-input').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') doAuth();
+  });
+
+  function doAuth() {
+    var val = document.getElementById('token-input').value.trim();
+    if (!val) return;
+    token = val;
+    // Test token by hitting /api/status.
+    apiFetch('/api/status').then(function(resp) {
+      if (resp.ok) {
+        sessionStorage.setItem('polaris_token', token);
+        showDashboard();
+      } else {
+        document.getElementById('auth-error').textContent =
+          resp.status === 401 ? 'Invalid token.' : 'Connection failed (' + resp.status + ').';
+        token = '';
+      }
+    }).catch(function() {
+      document.getElementById('auth-error').textContent = 'Could not reach server.';
+      token = '';
+    });
+  }
+
+  function showDashboard() {
+    document.getElementById('auth-screen').style.display = 'none';
+    document.getElementById('dashboard').style.display = 'block';
+    loadStatus();
+    refreshTimer = setInterval(loadStatus, 5000);
+  }
+
+  // ---- API helpers ----
+  function apiFetch(path, opts) {
+    opts = opts || {};
+    var headers = Object.assign({ 'Authorization': 'Bearer ' + token }, opts.headers || {});
+    return fetch(path, Object.assign({}, opts, { headers: headers }));
+  }
+
+  // ---- Status loading ----
+  function loadStatus() {
+    apiFetch('/api/status').then(function(resp) {
+      setConnected(resp.ok);
+      if (!resp.ok) return null;
+      return resp.json();
+    }).then(function(data) {
+      if (!data) return;
+      render(data);
+    }).catch(function() {
+      setConnected(false);
+    });
+  }
+
+  function setConnected(ok) {
+    var dot = document.getElementById('conn-dot');
+    dot.className = 'status-dot ' + (ok ? 'connected' : 'disconnected');
+  }
+
+  // ---- Rendering ----
+  function render(data) {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('sections').style.display = 'block';
+
+    document.getElementById('count-attention').textContent = '(' + data.attention.length + ')';
+    document.getElementById('count-active').textContent = '(' + data.active.length + ')';
+    document.getElementById('count-idle').textContent = '(' + data.idle.length + ')';
+
+    renderSection('body-attention', data.attention, true);
+    renderSection('body-active', data.active, false);
+    renderSection('body-idle', data.idle, false);
+
+    var ts = data.ts ? new Date(data.ts) : new Date();
+    document.getElementById('last-updated').textContent =
+      ts.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
+  function renderSection(id, projects, showSuggest) {
+    var container = document.getElementById(id);
+    if (!projects || projects.length === 0) {
+      container.innerHTML = '<div class="empty">(none)</div>';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < projects.length; i++) {
+      var p = projects[i];
+      var menuId = 'menu-' + id + '-' + i;
+      html += '<div class="card">';
+      html += '<div class="card-top">';
+      html += '<div class="card-info">';
+      html += '<div class="card-name">' + esc(p.name) + '</div>';
+      html += '<div class="card-summary">' + esc(p.summary) + '</div>';
+      if (p.tags) html += '<div class="card-tags">' + esc(p.tags.trim()) + '</div>';
+      if (showSuggest && p.suggest) html += '<div class="card-suggest">' + esc(p.suggest) + '</div>';
+      html += '</div>'; // card-info
+      html += '<div class="card-actions">';
+      html += '<button class="btn" title="Ack" onclick="P.dispatch(\'ack\',\'' + escAttr(p.name) + '\')">&#128263;</button>';
+      html += '<button class="btn" title="Snooze" onclick="P.dispatch(\'snooze\',\'' + escAttr(p.name) + '\')">&#128340;</button>';
+      html += '<button class="btn" title="Open" onclick="P.toggleMenu(\'' + menuId + '\')">&#8599;</button>';
+      html += '</div>'; // card-actions
+      html += '</div>'; // card-top
+      html += '<div class="open-menu" id="' + menuId + '">';
+      html += '<button class="btn" onclick="P.dispatch(\'open\',\'' + escAttr(p.name) + '\')"><span class="btn-icon">&#9654;</span> Claude</button>';
+      html += '<button class="btn" onclick="P.dispatch(\'open\',\'' + escAttr(p.name) + '\',{code:\'true\'})"><span class="btn-icon">&#128187;</span> VS Code</button>';
+      html += '<button class="btn" onclick="P.dispatch(\'open\',\'' + escAttr(p.name) + '\',{terminal:\'true\'})"><span class="btn-icon">&#62;&gt;_</span> Terminal</button>';
+      html += '</div>'; // open-menu
+      html += '</div>'; // card
+    }
+    container.innerHTML = html;
+  }
+
+  function esc(s) {
+    if (!s) return '';
+    var d = document.createElement('div');
+    d.appendChild(document.createTextNode(s));
+    return d.innerHTML;
+  }
+
+  function escAttr(s) {
+    return s.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+  }
+
+  // ---- Section toggle ----
+  document.querySelectorAll('.section-header').forEach(function(el) {
+    el.addEventListener('click', function() {
+      var name = el.getAttribute('data-section');
+      var body = document.getElementById('body-' + name);
+      var chevron = el.querySelector('.chevron');
+      if (body.classList.contains('hidden')) {
+        body.classList.remove('hidden');
+        chevron.classList.remove('collapsed');
+      } else {
+        body.classList.add('hidden');
+        chevron.classList.add('collapsed');
+      }
+    });
+  });
+
+  // ---- Dispatch ----
+  function dispatch(action, project, flags) {
+    var body = { action: action, project: project };
+    if (flags) body.flags = flags;
+    apiFetch('/api/dispatch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function(resp) { return resp.json(); })
+    .then(function(data) {
+      if (data.ok) {
+        var label = action.charAt(0).toUpperCase() + action.slice(1);
+        showToast(label + 'ed ' + project);
+        loadStatus();
+      } else {
+        showToast('Error: ' + (data.error || 'unknown'));
+      }
+    }).catch(function() {
+      showToast('Network error');
+    });
+  }
+
+  function toggleMenu(id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.classList.toggle('visible');
+  }
+
+  // ---- Toast ----
+  var toastTimer = null;
+  function showToast(msg) {
+    var el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function() { el.classList.remove('show'); }, 2500);
+  }
+
+  // Export to global for inline onclick handlers.
+  window.P = { dispatch: dispatch, toggleMenu: toggleMenu };
+})();
+</script>
+</body>
+</html>
+`
