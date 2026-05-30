@@ -92,6 +92,7 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		RunCommand:           tp.RunCommand,
 		HealthURL:            tp.HealthURL,
 		MemLimitMB:           tp.MemLimitMB,
+		Attention:            tp.Attention,
 		ConfigPath:           mp,
 	}
 	if err := Validate(cfg); err != nil {
@@ -150,6 +151,7 @@ func Register(c ProjectConfig) (string, error) {
 		RunCommand:           c.RunCommand,
 		HealthURL:            c.HealthURL,
 		MemLimitMB:           c.MemLimitMB,
+		Attention:            c.Attention,
 	}
 	var buf bytes.Buffer
 	if err := toml.NewEncoder(&buf).Encode(tp); err != nil {
