@@ -95,6 +95,18 @@ type tomlProject struct {
 // Returns empty string if UserHomeDir fails (extremely unlikely on macOS).
 func Dir() string { return support.Path("projects") }
 
+// ArchiveDir returns the archived project subdirectory:
+// $HOME/Library/Application Support/polaris/projects/archived/
+// Projects moved here are hidden from Load() (which skips subdirectories)
+// but remain recoverable via restore.
+func ArchiveDir() string {
+	d := Dir()
+	if d == "" {
+		return ""
+	}
+	return filepath.Join(d, "archived")
+}
+
 // Load reads all *.toml files from Dir() and returns the parsed
 // configurations sorted by Name. A missing directory returns nil, nil
 // (signaling "no projects registered yet" — caller decides whether to
