@@ -135,7 +135,7 @@ func Register(c ProjectConfig) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("create registry dir: %w", err)
 	}
-	out := filepath.Join(dir, slug(c.Name)+".toml")
+	out := filepath.Join(dir, Slug(c.Name)+".toml")
 	tp := tomlProject{
 		Name:                 c.Name,
 		WorkingDir:           c.WorkingDir,
@@ -174,10 +174,10 @@ func Remove(name string) (string, error) {
 	if dir == "" {
 		return "", errors.New("could not resolve registry directory")
 	}
-	out := filepath.Join(dir, slug(name)+".toml")
+	out := filepath.Join(dir, Slug(name)+".toml")
 	if _, err := os.Stat(out); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return "", fmt.Errorf("no registry entry for %q (slug %q)", name, slug(name))
+			return "", fmt.Errorf("no registry entry for %q (slug %q)", name, Slug(name))
 		}
 		return "", err
 	}
@@ -187,9 +187,9 @@ func Remove(name string) (string, error) {
 	return out, nil
 }
 
-// slug lowercases a project name and replaces runs of non-alnum with a
+// Slug lowercases a project name and replaces runs of non-alnum with a
 // single dash, so "Berkeley Bot" -> "berkeley-bot.toml".
-func slug(name string) string {
+func Slug(name string) string {
 	var b strings.Builder
 	prevDash := false
 	for _, r := range strings.ToLower(name) {
