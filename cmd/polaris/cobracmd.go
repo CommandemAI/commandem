@@ -158,6 +158,12 @@ func subcommands() []*cobra.Command {
 				fs.String("name", "", "Project name (default: basename of the target dir).")
 				fs.Bool("force", false, "Overwrite an existing polaris.toml.")
 			}, cmdInit),
+		leafWithFlags("new", "Bootstrap a new project directory with best-practice configuration.",
+			func(fs *pflag.FlagSet) {
+				fs.String("template", "bare", "Language template (bare|go|python|node|swift).")
+				fs.Bool("force", false, "Proceed even if the directory already exists.")
+				fs.Bool("list", false, "List available templates and exit.")
+			}, cmdNew),
 		leaf("add", "Add a project to polaris's central registry from its polaris.toml.", cmdAdd),
 		leafWithFlags("scan", "Scan a directory tree for git repos and register them in bulk.",
 			func(fs *pflag.FlagSet) {
@@ -310,6 +316,32 @@ func subcommands() []*cobra.Command {
 				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
 				fs.String("interval", "5s", "Status refresh interval.")
 			}, cmdWeb),
+		withProjectCompletion(leafWithFlags("diff [flags] [<pattern>]",
+			"Show uncommitted changes across all (or one) registered project(s).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("stat", false, "Show diffstat summary only.")
+				fs.Bool("all", false, "Include clean projects in the output.")
+			}, cmdDiff)),
+		withProjectCompletion(leafWithFlags("pull [flags] [<pattern>]",
+			"Run git pull across all (or one) registered project(s).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("rebase", false, "Use git pull --rebase.")
+				fs.Bool("dry-run", false, "Fetch and show incoming commits without merging.")
+			}, cmdPull)),
+		withProjectCompletion(leafWithFlags("time [flags] [<pattern>]",
+			"Estimated time per project from git commit clustering.",
+			func(fs *pflag.FlagSet) {
+				fs.String("period", "7d", "Lookback period (e.g. 7d, 30d, 168h).")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdTime)),
+		leafWithFlags("digest",
+			"Weekly work summary across all registered projects.",
+			func(fs *pflag.FlagSet) {
+				fs.String("period", "7d", "Lookback period (e.g. 7d, 30d, 168h).")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdDigest),
 		leaf("mcp", "Run an MCP (Model Context Protocol) server over stdio for AI agent integration.", cmdMCP),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}

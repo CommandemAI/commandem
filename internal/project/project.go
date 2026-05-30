@@ -46,6 +46,21 @@ type Project struct {
 	// rules.Focus. omitempty keeps the snapshot/JSON unchanged when
 	// false - additive and backward-compatible.
 	VSCodeOpen bool `json:"vscode_open,omitempty"`
+
+	// AttentionRules holds user-configurable attention triggers from
+	// the [attention] table in polaris.toml. All fields optional; zero
+	// values mean "disabled". These rules add to (never replace) the
+	// built-in attention policy.
+	AttentionRules AttentionRules `json:"attention_rules,omitempty"`
+}
+
+// AttentionRules is the project-level view of custom attention config
+// from polaris.toml. Populated from registry.AttentionConfig during
+// project assembly; consumed by internal/rules.
+type AttentionRules struct {
+	StaleBranchDays     int    `json:"stale_branch_days,omitempty"`
+	MaxUncommittedFiles int    `json:"max_uncommitted_files,omitempty"`
+	RequireRecentCommit string `json:"require_recent_commit,omitempty"`
 }
 
 // MonitorInfo is the per-project uptime monitoring state surfaced in
@@ -73,6 +88,15 @@ type GitStatus struct {
 	Ahead     int       `json:"ahead"`
 	Behind    int       `json:"behind"`
 	FetchedAt time.Time `json:"fetched_at"`
+	// LastCommitTime is the author timestamp of the most recent commit.
+	// Used by custom attention rules (stale_branch_days,
+	// require_recent_commit). Zero when git log fails or the repo has
+	// no commits.
+	LastCommitTime time.Time `json:"last_commit_time,omitempty"`
+	// DirtyFileCount is the number of uncommitted files (modified,
+	// staged, untracked) when Dirty is true. Used by the
+	// max_uncommitted_files custom attention rule. Zero when clean.
+	DirtyFileCount int `json:"dirty_file_count,omitempty"`
 }
 
 // ClaudeStatus is the per-project view contributed by the claude

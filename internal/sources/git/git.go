@@ -74,7 +74,8 @@ func isGitRepo(dir string) bool {
 const gitStatusTimeout = 5 * time.Second
 
 // inspect runs `git status --porcelain=v2 --branch` in dir and parses
-// the headers + change lines into a GitStatus.
+// the headers + change lines into a GitStatus. Also fetches the most
+// recent commit timestamp (for custom attention rules).
 func inspect(ctx context.Context, dir string) (project.GitStatus, error) {
 	cctx, cancel := context.WithTimeout(ctx, gitStatusTimeout)
 	defer cancel()
@@ -90,6 +91,7 @@ func inspect(ctx context.Context, dir string) (project.GitStatus, error) {
 	}
 
 	gs := project.GitStatus{FetchedAt: time.Now()}
+	dirtyCount := 0
 	scanner := bufio.NewScanner(strings.NewReader(string(out)))
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -109,9 +111,40 @@ func inspect(ctx context.Context, dir string) (project.GitStatus, error) {
 			// Any non-header line means there's uncommitted state of
 			// some kind (modified, staged, untracked, etc.).
 			gs.Dirty = true
+			dirtyCount++
 		}
 	}
+	gs.DirtyFileCount = dirtyCount
+
+	// Fetch the most recent commit's author timestamp for custom
+	// attention rules (stale_branch_days, require_recent_commit).
+	// Non-fatal: zero time when the repo has no commits or the
+	// command fails.
+	gs.LastCommitTime = lastCommitTime(ctx, dir)
+
 	return gs, nil
+}
+
+// lastCommitTime returns the author timestamp of the most recent
+// commit in dir, or the zero time if unavailable.
+func lastCommitTime(ctx context.Context, dir string) time.Time {
+	cctx, cancel := context.WithTimeout(ctx, gitStatusTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(cctx, "git",
+		"-C", dir, "log", "-1", "--format=%aI")
+	out, err := cmd.Output()
+	if err != nil {
+		return time.Time{}
+	}
+	s := strings.TrimSpace(string(out))
+	if s == "" {
+		return time.Time{}
+	}
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
 }
 
 func parseAB(s string) int {

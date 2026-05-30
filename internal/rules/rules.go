@@ -196,6 +196,12 @@ func CompactSince(d time.Duration) string {
 // notifications or the ack hash.
 func Bucket(p project.Project) string {
 	b := baseBucket(p)
+	// Custom attention rules add to (never replace) built-in rules.
+	// If baseBucket already returned "attention", skip the custom
+	// check (it's already in the highest bucket).
+	if b != "attention" && customAttention(p) {
+		return "attention"
+	}
 	if b == "quiet" && Focus(p, time.Now()) {
 		return "active"
 	}
@@ -206,6 +212,29 @@ func Bucket(p project.Project) string {
 		return "active"
 	}
 	return b
+}
+
+// customAttention checks user-configurable attention rules from the
+// [attention] table in polaris.toml. Returns true if any enabled rule
+// fires. Zero/empty values mean "disabled" (no trigger).
+func customAttention(p project.Project) bool {
+	r := p.AttentionRules
+	if r.StaleBranchDays > 0 && p.Git != nil && !p.Git.LastCommitTime.IsZero() {
+		if time.Since(p.Git.LastCommitTime) > time.Duration(r.StaleBranchDays)*24*time.Hour {
+			return true
+		}
+	}
+	if r.MaxUncommittedFiles > 0 && p.Git != nil && p.Git.DirtyFileCount > r.MaxUncommittedFiles {
+		return true
+	}
+	if r.RequireRecentCommit != "" && p.Git != nil && !p.Git.LastCommitTime.IsZero() {
+		if d, err := time.ParseDuration(r.RequireRecentCommit); err == nil && d > 0 {
+			if time.Since(p.Git.LastCommitTime) > d {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func baseBucket(p project.Project) string {
@@ -287,7 +316,38 @@ func Suggest(p project.Project) string {
 	if p.LastCompletion != "" && p.RunningPID == nil {
 		return fmt.Sprintf("review results, then queue next run (working dir: %s)", p.WorkingDir)
 	}
+	if s := customSuggest(p); s != "" {
+		return s
+	}
 	return "no action suggested"
+}
+
+// customSuggest returns a suggestion for the first custom attention
+// rule that fires. Returns "" if none fire (caller falls through to
+// "no action suggested").
+func customSuggest(p project.Project) string {
+	r := p.AttentionRules
+	if r.StaleBranchDays > 0 && p.Git != nil && !p.Git.LastCommitTime.IsZero() {
+		age := time.Since(p.Git.LastCommitTime)
+		if age > time.Duration(r.StaleBranchDays)*24*time.Hour {
+			return fmt.Sprintf("branch %s has no commits in %d days (threshold: %d)",
+				p.Git.Branch, int(age.Hours()/24), r.StaleBranchDays)
+		}
+	}
+	if r.MaxUncommittedFiles > 0 && p.Git != nil && p.Git.DirtyFileCount > r.MaxUncommittedFiles {
+		return fmt.Sprintf("%d uncommitted files exceeds threshold of %d",
+			p.Git.DirtyFileCount, r.MaxUncommittedFiles)
+	}
+	if r.RequireRecentCommit != "" && p.Git != nil && !p.Git.LastCommitTime.IsZero() {
+		if d, err := time.ParseDuration(r.RequireRecentCommit); err == nil && d > 0 {
+			age := time.Since(p.Git.LastCommitTime)
+			if age > d {
+				return fmt.Sprintf("no commit in %s (threshold: %s)",
+					CompactSince(age), r.RequireRecentCommit)
+			}
+		}
+	}
+	return ""
 }
 
 func Hash(p project.Project) string {
@@ -328,6 +388,15 @@ func Hash(p project.Project) string {
 	// service goes down (or recovers), re-surfacing it for review.
 	if p.Monitor != nil {
 		fmt.Fprintf(h, "monitor=%s:%d\n", p.Monitor.Status, p.Monitor.ConsecutiveDown)
+	}
+	// Custom attention rule inputs folded in so an ack auto-invalidates
+	// when the underlying state changes (e.g., a commit lands and
+	// clears a stale-branch trigger).
+	if p.Git != nil && !p.Git.LastCommitTime.IsZero() {
+		fmt.Fprintf(h, "last_commit=%s\n", p.Git.LastCommitTime.Truncate(time.Minute).Format(time.RFC3339))
+	}
+	if p.Git != nil && p.Git.DirtyFileCount > 0 {
+		fmt.Fprintf(h, "dirty_count=%d\n", p.Git.DirtyFileCount)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }

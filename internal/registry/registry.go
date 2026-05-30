@@ -27,6 +27,16 @@ import (
 	"github.com/Scarcrux/polaris/internal/support"
 )
 
+// AttentionConfig holds user-configurable attention rules from the
+// [attention] table in polaris.toml. All fields are optional; zero
+// values mean "disabled" (the rule does not fire). These rules add to
+// (never replace) the built-in attention policy in internal/rules.
+type AttentionConfig struct {
+	StaleBranchDays     int    `toml:"stale_branch_days"`
+	MaxUncommittedFiles int    `toml:"max_uncommitted_files"`
+	RequireRecentCommit string `toml:"require_recent_commit"` // Go duration
+}
+
 // ProjectConfig is the parsed shape of one TOML in the registry dir.
 // Combines the static config with the file's on-disk path so callers
 // can show "edit this" hints.
@@ -45,6 +55,7 @@ type ProjectConfig struct {
 	RunCommand           string
 	HealthURL            string
 	MemLimitMB           int
+	Attention            AttentionConfig
 	ConfigPath           string
 }
 
@@ -60,20 +71,21 @@ func (c ProjectConfig) IsLongRunning() bool { return c.ProcessPattern != "" }
 // beacon's TOML schema verbatim so the same TOML files load in either
 // tool.
 type tomlProject struct {
-	Name                 string `toml:"name"`
-	WorkingDir           string `toml:"working_dir"`
-	IconEmoji            string `toml:"icon_emoji"`
-	CheckCommand         string `toml:"check_command"`
-	CheckIntervalMinutes int    `toml:"check_interval_minutes"`
-	ProcessPattern       string `toml:"process_pattern"`
-	LogGlob              string `toml:"log_glob"`
-	CompletionMarker     string `toml:"completion_marker"`
-	ProgressRegex        string `toml:"progress_regex"`
-	ProgressTotal        int    `toml:"progress_total"`
-	QueueFile            string `toml:"queue_file"`
-	RunCommand           string `toml:"run_command"`
-	HealthURL            string `toml:"health_url"`
-	MemLimitMB           int    `toml:"mem_limit_mb"`
+	Name                 string          `toml:"name"`
+	WorkingDir           string          `toml:"working_dir"`
+	IconEmoji            string          `toml:"icon_emoji"`
+	CheckCommand         string          `toml:"check_command"`
+	CheckIntervalMinutes int             `toml:"check_interval_minutes"`
+	ProcessPattern       string          `toml:"process_pattern"`
+	LogGlob              string          `toml:"log_glob"`
+	CompletionMarker     string          `toml:"completion_marker"`
+	ProgressRegex        string          `toml:"progress_regex"`
+	ProgressTotal        int             `toml:"progress_total"`
+	QueueFile            string          `toml:"queue_file"`
+	RunCommand           string          `toml:"run_command"`
+	HealthURL            string          `toml:"health_url"`
+	MemLimitMB           int             `toml:"mem_limit_mb"`
+	Attention            AttentionConfig `toml:"attention"`
 }
 
 // Dir returns polaris's project registry directory:
@@ -132,6 +144,7 @@ func LoadFrom(dir string) ([]ProjectConfig, error) {
 			RunCommand:           tp.RunCommand,
 			HealthURL:            tp.HealthURL,
 			MemLimitMB:           tp.MemLimitMB,
+			Attention:            tp.Attention,
 			ConfigPath:           path,
 		})
 	}
@@ -151,6 +164,11 @@ func ToProjects(configs []ProjectConfig) []project.Project {
 			WorkingDir: c.WorkingDir,
 			IsPeriodic: c.IsPeriodic(),
 			LogGlob:    c.LogGlob,
+			AttentionRules: project.AttentionRules{
+				StaleBranchDays:     c.Attention.StaleBranchDays,
+				MaxUncommittedFiles: c.Attention.MaxUncommittedFiles,
+				RequireRecentCommit: c.Attention.RequireRecentCommit,
+			},
 		})
 	}
 	return out

@@ -554,3 +554,189 @@ func TestBucketRuntimePhases(t *testing.T) {
 		t.Error("killed must yield a review suggestion")
 	}
 }
+
+// --- Custom attention rules tests ---
+
+func TestCustomAttention_StaleBranchDays(t *testing.T) {
+	// A branch with no commits in 5 days triggers attention when
+	// stale_branch_days = 3.
+	stale := project.Project{
+		Name:           "stale-proj",
+		AttentionRules: project.AttentionRules{StaleBranchDays: 3},
+		Git: &project.GitStatus{
+			Branch:         "feat",
+			LastCommitTime: time.Now().Add(-5 * 24 * time.Hour),
+		},
+	}
+	if got := Bucket(stale); got != "attention" {
+		t.Errorf("Bucket(stale 5d, threshold 3d) = %q, want attention", got)
+	}
+
+	// A recent commit (1 day) should NOT trigger.
+	recent := stale
+	recent.Git = &project.GitStatus{
+		Branch:         "feat",
+		LastCommitTime: time.Now().Add(-1 * 24 * time.Hour),
+	}
+	if got := Bucket(recent); got == "attention" {
+		t.Errorf("Bucket(1d old, threshold 3d) = %q, want NOT attention", got)
+	}
+
+	// Zero threshold means disabled.
+	disabled := stale
+	disabled.AttentionRules.StaleBranchDays = 0
+	if got := Bucket(disabled); got == "attention" {
+		t.Errorf("Bucket(stale_branch_days=0) = %q, want NOT attention", got)
+	}
+
+	// Nil git: rule cannot fire.
+	noGit := project.Project{
+		AttentionRules: project.AttentionRules{StaleBranchDays: 3},
+	}
+	if got := Bucket(noGit); got == "attention" {
+		t.Errorf("Bucket(no git, stale_branch_days=3) = %q, want NOT attention", got)
+	}
+}
+
+func TestCustomAttention_MaxUncommittedFiles(t *testing.T) {
+	// 15 dirty files with a threshold of 10 triggers attention.
+	dirty := project.Project{
+		Name:           "dirty-proj",
+		AttentionRules: project.AttentionRules{MaxUncommittedFiles: 10},
+		Git: &project.GitStatus{
+			Branch:         "main",
+			Dirty:          true,
+			DirtyFileCount: 15,
+		},
+	}
+	if got := Bucket(dirty); got != "attention" {
+		t.Errorf("Bucket(15 dirty, threshold 10) = %q, want attention", got)
+	}
+
+	// Exactly at threshold should NOT trigger (> not >=).
+	atThreshold := dirty
+	atThreshold.Git = &project.GitStatus{
+		Branch: "main", Dirty: true, DirtyFileCount: 10,
+	}
+	if got := Bucket(atThreshold); got == "attention" {
+		t.Errorf("Bucket(10 dirty, threshold 10) = %q, want NOT attention", got)
+	}
+
+	// Below threshold.
+	below := dirty
+	below.Git = &project.GitStatus{
+		Branch: "main", Dirty: true, DirtyFileCount: 5,
+	}
+	if got := Bucket(below); got == "attention" {
+		t.Errorf("Bucket(5 dirty, threshold 10) = %q, want NOT attention", got)
+	}
+
+	// Zero threshold means disabled.
+	disabled := dirty
+	disabled.AttentionRules.MaxUncommittedFiles = 0
+	if got := Bucket(disabled); got == "attention" {
+		t.Errorf("Bucket(max_uncommitted=0) = %q, want NOT attention", got)
+	}
+}
+
+func TestCustomAttention_RequireRecentCommit(t *testing.T) {
+	// No commit in 72h with a threshold of 48h triggers attention.
+	stale := project.Project{
+		Name:           "stale-proj",
+		AttentionRules: project.AttentionRules{RequireRecentCommit: "48h"},
+		Git: &project.GitStatus{
+			Branch:         "main",
+			LastCommitTime: time.Now().Add(-72 * time.Hour),
+		},
+	}
+	if got := Bucket(stale); got != "attention" {
+		t.Errorf("Bucket(72h old, threshold 48h) = %q, want attention", got)
+	}
+
+	// A commit 24h ago should NOT trigger.
+	recent := stale
+	recent.Git = &project.GitStatus{
+		Branch:         "main",
+		LastCommitTime: time.Now().Add(-24 * time.Hour),
+	}
+	if got := Bucket(recent); got == "attention" {
+		t.Errorf("Bucket(24h old, threshold 48h) = %q, want NOT attention", got)
+	}
+
+	// Empty string means disabled.
+	disabled := stale
+	disabled.AttentionRules.RequireRecentCommit = ""
+	if got := Bucket(disabled); got == "attention" {
+		t.Errorf("Bucket(require_recent_commit='') = %q, want NOT attention", got)
+	}
+
+	// Invalid duration is silently ignored (disabled).
+	invalid := stale
+	invalid.AttentionRules.RequireRecentCommit = "not-a-duration"
+	if got := Bucket(invalid); got == "attention" {
+		t.Errorf("Bucket(invalid duration) = %q, want NOT attention", got)
+	}
+}
+
+func TestCustomAttention_DoesNotReplaceBuiltIn(t *testing.T) {
+	// A project in attention from built-in rules stays in attention
+	// even when custom rules are all disabled (zero values).
+	p := project.Project{Error: "boom"}
+	if got := Bucket(p); got != "attention" {
+		t.Errorf("built-in attention not preserved, got %q", got)
+	}
+
+	// A project in attention from built-in rules AND custom rules
+	// stays attention (additive).
+	both := project.Project{
+		Error:          "boom",
+		AttentionRules: project.AttentionRules{StaleBranchDays: 1},
+		Git: &project.GitStatus{
+			Branch:         "main",
+			LastCommitTime: time.Now().Add(-5 * 24 * time.Hour),
+		},
+	}
+	if got := Bucket(both); got != "attention" {
+		t.Errorf("both triggers: Bucket = %q, want attention", got)
+	}
+}
+
+func TestCustomAttention_Suggest(t *testing.T) {
+	stale := project.Project{
+		Name:           "proj",
+		AttentionRules: project.AttentionRules{StaleBranchDays: 3},
+		Git: &project.GitStatus{
+			Branch:         "feat",
+			LastCommitTime: time.Now().Add(-5 * 24 * time.Hour),
+		},
+	}
+	s := Suggest(stale)
+	if !strings.Contains(s, "no commits in") {
+		t.Errorf("Suggest(stale branch) = %q, want stale branch message", s)
+	}
+
+	dirty := project.Project{
+		Name:           "proj",
+		AttentionRules: project.AttentionRules{MaxUncommittedFiles: 5},
+		Git: &project.GitStatus{
+			Branch: "main", Dirty: true, DirtyFileCount: 12,
+		},
+	}
+	s = Suggest(dirty)
+	if !strings.Contains(s, "uncommitted files") {
+		t.Errorf("Suggest(dirty) = %q, want uncommitted files message", s)
+	}
+
+	noCommit := project.Project{
+		Name:           "proj",
+		AttentionRules: project.AttentionRules{RequireRecentCommit: "48h"},
+		Git: &project.GitStatus{
+			Branch:         "main",
+			LastCommitTime: time.Now().Add(-72 * time.Hour),
+		},
+	}
+	s = Suggest(noCommit)
+	if !strings.Contains(s, "no commit in") {
+		t.Errorf("Suggest(no recent commit) = %q, want no commit message", s)
+	}
+}
