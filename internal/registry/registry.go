@@ -55,6 +55,7 @@ type ProjectConfig struct {
 	RunCommand           string
 	HealthURL            string
 	MemLimitMB           int
+	Tags                 []string
 	Attention            AttentionConfig
 	ConfigPath           string
 }
@@ -85,6 +86,7 @@ type tomlProject struct {
 	RunCommand           string          `toml:"run_command"`
 	HealthURL            string          `toml:"health_url"`
 	MemLimitMB           int             `toml:"mem_limit_mb"`
+	Tags                 []string        `toml:"tags"`
 	Attention            AttentionConfig `toml:"attention"`
 }
 
@@ -144,6 +146,7 @@ func LoadFrom(dir string) ([]ProjectConfig, error) {
 			RunCommand:           tp.RunCommand,
 			HealthURL:            tp.HealthURL,
 			MemLimitMB:           tp.MemLimitMB,
+			Tags:                 tp.Tags,
 			Attention:            tp.Attention,
 			ConfigPath:           path,
 		})
@@ -164,6 +167,7 @@ func ToProjects(configs []ProjectConfig) []project.Project {
 			WorkingDir: c.WorkingDir,
 			IsPeriodic: c.IsPeriodic(),
 			LogGlob:    c.LogGlob,
+			Tags:       c.Tags,
 			AttentionRules: project.AttentionRules{
 				StaleBranchDays:     c.Attention.StaleBranchDays,
 				MaxUncommittedFiles: c.Attention.MaxUncommittedFiles,

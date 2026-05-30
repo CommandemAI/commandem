@@ -30,6 +30,11 @@ type Project struct {
 	// before the first completed run trips completion_marker.
 	LogGlob string `json:"log_glob,omitempty"`
 
+	// Tags are user-defined labels from polaris.toml (e.g. "work",
+	// "backend", "client-A"). Used by --tag filtering on status, diff,
+	// pull, time, digest, health.
+	Tags []string `json:"tags,omitempty"`
+
 	// --- augmentation source data (nil when unavailable) ---
 	Git    *GitStatus    `json:"git,omitempty"`
 	GH     *GHStatus     `json:"gh,omitempty"`

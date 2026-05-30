@@ -43,6 +43,7 @@ func cmdPull(args []string) int {
 	rebase := flagSet.Bool("rebase", false, "Use git pull --rebase.")
 	dryRun := flagSet.Bool("dry-run", false, "Fetch and show incoming commits without merging.")
 	asJSON := flagSet.Bool("json", false, "Emit machine-readable JSON.")
+	tag := flagSet.String("tag", "", "Filter to projects with this tag.")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -80,6 +81,7 @@ func cmdPull(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: load registry: %v\n", err)
 		return 1
 	}
+	projects = filterConfigsByTag(projects, *tag)
 	if len(projects) == 0 {
 		fmt.Println("No projects in the polaris registry.")
 		return 0
