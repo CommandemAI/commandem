@@ -266,10 +266,11 @@ func attentionSet(projects []project.Project, state *State, now time.Time) map[s
 func cmdStatus(args []string) int {
 	flagSet := flag.NewFlagSet("status", flag.ContinueOnError)
 	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris status [--json]")
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris status [--json] [--tag TAG]")
 		flagSet.PrintDefaults()
 	}
 	jsonOut := flagSet.Bool("json", false, "Emit machine-readable JSON instead of a human summary.")
+	tag := flagSet.String("tag", "", "Filter to projects with this tag.")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -297,7 +298,7 @@ func cmdStatus(args []string) int {
 		return 0
 	}
 
-	projects := snap.Projects
+	projects := filterByTag(snap.Projects, *tag)
 
 	if *jsonOut {
 		out, err := wrapSourcesJSON(projects, snap.GitData, snap.GHData)
