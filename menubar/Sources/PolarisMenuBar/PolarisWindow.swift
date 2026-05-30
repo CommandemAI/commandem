@@ -404,6 +404,17 @@ struct PolarisWindowView: View {
         .onChange(of: selection) { sel in
             if let sel { lastProject = sel }
         }
+        .onChange(of: model.pendingNavigation) { nav in
+            guard let nav, !nav.isEmpty else { return }
+            model.pendingNavigation = nil
+            if model.projects.contains(where: { $0.name == nav }) {
+                selection = nav
+            } else if let match = model.projects.first(where: {
+                $0.name.localizedCaseInsensitiveContains(nav)
+            }) {
+                selection = match.name
+            }
+        }
         .onChange(of: model.attentionProjects.count) { n in
             // Dock badge mirrors the menubar's attention count, so
             // the user can see at-a-glance "I have N projects
