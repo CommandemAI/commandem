@@ -173,6 +173,11 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Register all discovered repos without prompting.")
 			}, cmdScan),
 		withProjectCompletion(leaf("remove", "Un-track a project from polaris's registry (in-repo polaris.toml kept).", cmdRemove)),
+		withProjectCompletion(leafWithFlags("archive [flags] <pattern>", "Archive a project (hide from status); --restore to un-archive; --list to show archived.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("restore", false, "Restore an archived project (move back to active registry).")
+				fs.Bool("list", false, "List archived projects.")
+			}, cmdArchive)),
 		withProjectCompletion(leafWithFlags("check [flags] <pattern>", "Run a project's check_command on demand.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -353,6 +358,11 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdReviews)),
+		withProjectCompletion(leafWithFlags("deps [flags] [<pattern>]",
+			"Show which registered projects depend on each other.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdDeps)),
 		leaf("tags", "List all tags in use across registered projects with counts.", cmdTags),
 		leafWithFlags("cost [flags] [<pattern>]",
 			"Estimated Claude cost per project from transcript token counts.",
@@ -360,6 +370,11 @@ func subcommands() []*cobra.Command {
 				fs.String("period", "", "Lookback period (e.g. 7d, 30d, 168h). Empty = all time.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdCost),
+		leafWithFlags("webhook", "Receive GitHub webhook POSTs and invalidate project cache on events.",
+			func(fs *pflag.FlagSet) {
+				fs.String("secret-file", "", "Path to a file containing the GitHub webhook shared secret.")
+				fs.String("listen", webhookDefaultListen, "host:port to bind.")
+			}, cmdWebhook),
 		leaf("mcp", "Run an MCP (Model Context Protocol) server over stdio for AI agent integration.", cmdMCP),
 		withProjectCompletion(leafWithFlags("stash [flags] [<pattern>]",
 			"Show git stashes across all (or one) registered project(s).",
@@ -377,6 +392,13 @@ func subcommands() []*cobra.Command {
 				fs.String("output", "", "Custom output path for the backup archive.")
 				fs.String("restore", "", "Restore from this archive (with confirmation).")
 			}, cmdBackup),
+		withProjectCompletion(leafWithFlags("changelog [flags] [<pattern>]",
+			"Generate a changelog from conventional commits.",
+			func(fs *pflag.FlagSet) {
+				fs.String("since", "", "Show commits since this tag.")
+				fs.Bool("unreleased", false, "Show only unreleased commits (since last tag).")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdChangelog)),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}
 }
