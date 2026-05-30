@@ -90,22 +90,16 @@ func cmdWeb(args []string) int {
 		return 1
 	}
 
-	srv := newWebServer(webConfig{
-		Token:    token,
-		BinPath:  binPath,
-		Interval: *interval,
-		Rate:     webDefaultRate,
-	})
+	httpSrv, startErr := buildWebServer(*listen, token, binPath, *interval)
+	if startErr != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", startErr)
+		return 1
+	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(),
 		os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	httpSrv := &http.Server{
-		Addr:              *listen,
-		Handler:           srv,
-		ReadHeaderTimeout: 5 * time.Second,
-	}
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, c2 := context.WithTimeout(context.Background(), 3*time.Second)
@@ -121,6 +115,25 @@ func cmdWeb(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// buildWebServer creates an *http.Server for the web dashboard,
+// configured with the given listen address, bearer token, binary path
+// for dispatch subprocesses, and status refresh interval. The server
+// is ready to serve but not yet started (caller calls ListenAndServe).
+// Used by both the standalone cmdWeb and the consolidated daemon.
+func buildWebServer(listen, token, binPath string, interval time.Duration) (*http.Server, error) {
+	srv := newWebServer(webConfig{
+		Token:    token,
+		BinPath:  binPath,
+		Interval: interval,
+		Rate:     webDefaultRate,
+	})
+	return &http.Server{
+		Addr:              listen,
+		Handler:           srv,
+		ReadHeaderTimeout: 5 * time.Second,
+	}, nil
 }
 
 type webConfig struct {

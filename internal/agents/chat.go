@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/example-org/private-repo/internal/claudebin"
+	"github.com/example-org/private-repo/internal/log"
 	"github.com/example-org/private-repo/internal/sources/claude"
 	"github.com/example-org/private-repo/internal/store"
 )
@@ -566,6 +567,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		}
 	}
 
+	log.Debugf("chat: spawning claude for %s", opts.Project)
 	cmd := exec.CommandContext(ctx, claudeBin, chatArgs(opts.Mode, opts.ResumeID, opts.Model, opts.Effort, settingsJSON)...)
 	cmd.Dir = opts.WorkingDir
 	cmd.Env = claudeEnv() // strip nested-session markers (see agents.go)
