@@ -190,6 +190,7 @@ polaris search <query> [--ext]     cross-project git grep in parallel
 polaris completion bash|zsh|fish   shell completion scripts
 polaris notify [--install]         attention-bucket macOS notifications
 polaris mcp                        MCP server for AI agents (JSON-RPC 2.0 stdio)
+polaris web --token-file F         mobile web dashboard (status + dispatch)
 polaris ui                         interactive split-pane dashboard TUI
 polaris prefs [set|get|clear]      global preferences (e.g. default_mode)
 polaris version [--check]          version + update check
