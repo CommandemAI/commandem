@@ -14,6 +14,7 @@ final class PolarisModel: ObservableObject {
     @Published var lastUpdated: Date? = nil
     // Transient, auto-clearing status line for fire-and-forget actions.
     @Published var toast: String? = nil
+    @Published var pendingNavigation: String? = nil
 
     private var toastClear: Task<Void, Never>?
 

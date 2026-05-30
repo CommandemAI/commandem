@@ -23,6 +23,12 @@ import (
 // in a new Terminal; it requires the one-time Terminal automation
 // permission.
 func OpenClaude(workingDir, name string) int {
+	if polarisAppRunning() {
+		if err := exec.Command("open", "polaris://open/"+name).Run(); err == nil {
+			fmt.Printf("polaris: opened %s in Polaris.app.\n", name)
+			return 0
+		}
+	}
 	if claudebin.Path() == "" {
 		fmt.Fprintln(os.Stderr, "polaris: "+claudebin.NotFoundMsg+". Install Claude Code first.")
 		return 1
@@ -129,6 +135,12 @@ func OpenTerminal(workingDir, name string) int {
 	}
 	fmt.Printf("polaris: opened Terminal in %s (%s).\n", name, workingDir)
 	return 0
+}
+
+// polarisAppRunning returns true if Polaris.app is currently running.
+func polarisAppRunning() bool {
+	out, err := exec.Command("pgrep", "-f", "Polaris.app/Contents/MacOS/Polaris").Output()
+	return err == nil && len(out) > 0
 }
 
 // shellQuote wraps s in POSIX single quotes, escaping embedded single

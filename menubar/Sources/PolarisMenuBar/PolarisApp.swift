@@ -48,6 +48,9 @@ struct PolarisApp: App {
         Window("Polaris", id: PolarisApp.windowID) {
             PolarisWindowView(model: model)
                 .frame(minWidth: 900, minHeight: 560)
+                .onOpenURL { url in
+                    handlePolarisURL(url)
+                }
         }
         .defaultSize(width: 1080, height: 680)
     }
@@ -74,6 +77,13 @@ struct PolarisApp: App {
         img.isTemplate = true  // macOS recolors for the active menu bar
         return img
     }()
+
+    private func handlePolarisURL(_ url: URL) {
+        guard url.scheme == "polaris", url.host == "open" else { return }
+        let project = url.pathComponents.dropFirst().joined(separator: "/")
+        guard !project.isEmpty else { return }
+        model.pendingNavigation = project
+    }
 
     private func badgeText(_ m: PolarisModel) -> String {
         let n = m.attentionProjects.count
