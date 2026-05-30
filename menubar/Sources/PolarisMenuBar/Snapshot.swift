@@ -86,10 +86,12 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-// Close Terminal windows whose custom title starts with "polaris: ".
-// These are windows Polaris opened via `polaris open` (claude/terminal).
-// Called at launch (clean up stale windows from a prior session that
-// Terminal.app restored) and at quit (clean up windows from this session).
+// Close Terminal windows that Polaris created or that are stale
+// build artifacts. Matches: custom title starting with "polaris: "
+// (from `polaris open`), or containing "PolarisMenuBar" (debug
+// binary runs from swift test), or exactly "; exit" (dead shells).
+// Called at launch (clean up restored windows from a prior session)
+// and at quit (clean up windows from this session).
 // Runs asynchronously via osascript so it doesn't block the app lifecycle.
 private func closePolarisTerminalWindows() {
     let script = """
@@ -101,7 +103,7 @@ private func closePolarisTerminalWindows() {
         repeat with w in windows
             repeat with t in tabs of w
                 set tt to custom title of t
-                if tt starts with "polaris: " then
+                if tt starts with "polaris: " or tt contains "PolarisMenuBar" or tt is "; exit" then
                     set end of toClose to w
                     exit repeat
                 end if
