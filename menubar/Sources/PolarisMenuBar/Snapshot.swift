@@ -56,7 +56,10 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ note: Notification) {
         guard let out = ProcessInfo.processInfo
-            .environment["POLARIS_SNAPSHOT"], !out.isEmpty else { return }
+            .environment["POLARIS_SNAPSHOT"], !out.isEmpty else {
+            closePolarisTerminalWindows()
+            return
+        }
         let dir = (out as NSString).expandingTildeInPath
         try? FileManager.default.createDirectory(
             atPath: dir, withIntermediateDirectories: true)
@@ -79,7 +82,43 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             PolarisStream.active?.stop()
             PolarisStream.active = nil
         }
+        closePolarisTerminalWindows()
     }
+}
+
+// Close Terminal windows whose custom title starts with "polaris: ".
+// These are windows Polaris opened via `polaris open` (claude/terminal).
+// Called at launch (clean up stale windows from a prior session that
+// Terminal.app restored) and at quit (clean up windows from this session).
+// Runs asynchronously via osascript so it doesn't block the app lifecycle.
+private func closePolarisTerminalWindows() {
+    let script = """
+    tell application "System Events"
+        if not (exists process "Terminal") then return
+    end tell
+    tell application "Terminal"
+        set toClose to {}
+        repeat with w in windows
+            repeat with t in tabs of w
+                set tt to custom title of t
+                if tt starts with "polaris: " then
+                    set end of toClose to w
+                    exit repeat
+                end if
+            end repeat
+        end repeat
+        repeat with w in toClose
+            close w
+        end repeat
+    end tell
+    """
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+    p.arguments = ["-e", script]
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    p.terminationHandler = { _ in }
+    try? p.run()
 }
 
 @MainActor
