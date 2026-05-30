@@ -131,6 +131,11 @@ func assemble(ctx context.Context, configs []registry.ProjectConfig, store *chec
 			WorkingDir: cfg.WorkingDir,
 			IsPeriodic: cfg.IsPeriodic(),
 			LogGlob:    cfg.LogGlob,
+			AttentionRules: project.AttentionRules{
+				StaleBranchDays:     cfg.Attention.StaleBranchDays,
+				MaxUncommittedFiles: cfg.Attention.MaxUncommittedFiles,
+				RequireRecentCommit: cfg.Attention.RequireRecentCommit,
+			},
 		}
 		if cfg.IsLongRunning() {
 			if lr, err := longrun.Inspect(ctx, cfg); err == nil && lr != nil {
