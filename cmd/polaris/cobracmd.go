@@ -297,6 +297,12 @@ func subcommands() []*cobra.Command {
 				fs.Bool("install", false, "Install a launchd agent so the notifier runs at login.")
 				fs.Bool("uninstall", false, "Remove the notifier launchd agent.")
 			}, cmdNotify),
+		leafWithFlags("web", "Serve a mobile-responsive web dashboard for project status and dispatch.",
+			func(fs *pflag.FlagSet) {
+				fs.String("listen", webDefaultListen, "host:port to bind.")
+				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
+				fs.String("interval", "5s", "Status refresh interval.")
+			}, cmdWeb),
 		leaf("mcp", "Run an MCP (Model Context Protocol) server over stdio for AI agent integration.", cmdMCP),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}
