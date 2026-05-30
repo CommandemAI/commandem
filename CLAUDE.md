@@ -195,6 +195,9 @@ polaris/
     │                     per-project concurrency lock, rate-limit +
     │                     quota model, agent State store
     ├── brief/          - CLAUDE.md managed-block writer
+    ├── cache/          - file-backed snapshot cache (5s TTL)
+    ├── log/            - leveled diagnostic logging (POLARIS_LOG_LEVEL)
+    ├── watch/          - .git/index mtime monitor for cache invalidation
     ├── checks/ longrun/ launchd/ match/ monitor/ registry/ tui/ sync/notion/
     ├── claudebin/      - claude binary location + version detection
     ├── store/          - WriteAtomic + AppendLine durability primitives
