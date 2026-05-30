@@ -1,0 +1,215 @@
+package main
+
+import (
+	"archive/tar"
+	"compress/gzip"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestCreateBackupProducesValidTarGz(t *testing.T) {
+	// Build a fake support dir with a few state files.
+	srcDir := t.TempDir()
+	subDir := filepath.Join(srcDir, "projects")
+	if err := os.MkdirAll(subDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"state.json":          `{"schema_version":1}`,
+		"agents.json":         `{}`,
+		"projects/alpha.toml": `name = "alpha"`,
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(srcDir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Also add a file that should be excluded.
+	if err := os.WriteFile(filepath.Join(srcDir, "snapshot-cache.json"),
+		[]byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// And a lock file.
+	if err := os.WriteFile(filepath.Join(srcDir, "agents.lock"),
+		[]byte(""), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	outDir := t.TempDir()
+	outPath := filepath.Join(outDir, "backup.tar.gz")
+	code := createBackup(outPath, srcDir)
+	if code != 0 {
+		t.Fatalf("createBackup returned %d", code)
+	}
+
+	// Verify the archive is valid and contains expected files.
+	f, err := os.Open(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+
+	gr, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatalf("gzip: %v", err)
+	}
+	defer gr.Close()
+
+	tr := tar.NewReader(gr)
+	found := make(map[string]bool)
+	for {
+		header, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("tar: %v", err)
+		}
+		found[header.Name] = true
+	}
+
+	// Expected files present.
+	for _, want := range []string{"state.json", "agents.json", "projects/alpha.toml"} {
+		if !found[want] {
+			t.Errorf("missing expected file in archive: %s (found: %v)", want, found)
+		}
+	}
+	// Excluded files absent.
+	if found["snapshot-cache.json"] {
+		t.Error("snapshot-cache.json should be excluded from backup")
+	}
+	if found["agents.lock"] {
+		t.Error("*.lock files should be excluded from backup")
+	}
+}
+
+func TestBackupIncludesNotesDir(t *testing.T) {
+	srcDir := t.TempDir()
+	notesDir := filepath.Join(srcDir, "notes")
+	if err := os.MkdirAll(notesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(notesDir, "proj.md"),
+		[]byte("- [2026-05-29] note\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	outDir := t.TempDir()
+	outPath := filepath.Join(outDir, "backup.tar.gz")
+	code := createBackup(outPath, srcDir)
+	if code != 0 {
+		t.Fatalf("createBackup returned %d", code)
+	}
+
+	f, err := os.Open(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+
+	gr, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatalf("gzip: %v", err)
+	}
+	defer gr.Close()
+
+	tr := tar.NewReader(gr)
+	foundNote := false
+	for {
+		header, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(header.Name, "proj.md") {
+			foundNote = true
+		}
+	}
+	if !foundNote {
+		t.Error("notes/proj.md should be included in backup")
+	}
+}
+
+func TestRestoreBackupRoundTrip(t *testing.T) {
+	// Create a source dir, back it up, then restore to a new dir.
+	srcDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(srcDir, "state.json"),
+		[]byte(`{"test":true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	outDir := t.TempDir()
+	outPath := filepath.Join(outDir, "backup.tar.gz")
+	if code := createBackup(outPath, srcDir); code != 0 {
+		t.Fatalf("createBackup returned %d", code)
+	}
+
+	// Restore into a fresh directory (skip the confirmation prompt
+	// by testing restoreArchiveFiles directly via the tar reader).
+	dstDir := t.TempDir()
+	f, err := os.Open(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+
+	gr, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gr.Close()
+
+	tr := tar.NewReader(gr)
+	for {
+		header, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(dstDir, header.Name)
+		switch header.Typeflag {
+		case tar.TypeDir:
+			os.MkdirAll(target, 0o755)
+		case tar.TypeReg:
+			os.MkdirAll(filepath.Dir(target), 0o755)
+			data, _ := io.ReadAll(tr)
+			os.WriteFile(target, data, os.FileMode(header.Mode))
+		}
+	}
+
+	// Verify restored content.
+	data, err := os.ReadFile(filepath.Join(dstDir, "state.json"))
+	if err != nil {
+		t.Fatalf("read restored state.json: %v", err)
+	}
+	if string(data) != `{"test":true}` {
+		t.Errorf("restored content = %q", string(data))
+	}
+}
+
+func TestFormatBytes(t *testing.T) {
+	cases := []struct {
+		in   int64
+		want string
+	}{
+		{0, "0 B"},
+		{512, "512 B"},
+		{1024, "1.0 KB"},
+		{1536, "1.5 KB"},
+		{1048576, "1.0 MB"},
+		{1572864, "1.5 MB"},
+	}
+	for _, tc := range cases {
+		got := formatBytes(tc.in)
+		if got != tc.want {
+			t.Errorf("formatBytes(%d) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

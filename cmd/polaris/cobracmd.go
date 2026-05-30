@@ -102,6 +102,7 @@ func subcommands() []*cobra.Command {
 		leafWithFlags("status", "Cross-project status (sources: registry + git + gh + claude).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.String("tag", "", "Filter to projects with this tag.")
 			}, cmdStatus),
 		withProjectCompletion(leafWithFlags("open [flags] <pattern>", "Open a project in claude (default), VS Code, or Terminal.",
 			func(fs *pflag.FlagSet) {
@@ -287,6 +288,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("apply", false, "Auto-fix what's fixable (e.g. install pre-commit hooks).")
+				fs.String("tag", "", "Filter to projects with this tag.")
 			}, cmdHealth)),
 		leafWithFlags("search [flags] <query>",
 			"git grep across every registered project, in parallel.",
@@ -322,6 +324,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("stat", false, "Show diffstat summary only.")
 				fs.Bool("all", false, "Include clean projects in the output.")
+				fs.String("tag", "", "Filter to projects with this tag.")
 			}, cmdDiff)),
 		withProjectCompletion(leafWithFlags("pull [flags] [<pattern>]",
 			"Run git pull across all (or one) registered project(s).",
@@ -329,20 +332,51 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("rebase", false, "Use git pull --rebase.")
 				fs.Bool("dry-run", false, "Fetch and show incoming commits without merging.")
+				fs.String("tag", "", "Filter to projects with this tag.")
 			}, cmdPull)),
 		withProjectCompletion(leafWithFlags("time [flags] [<pattern>]",
 			"Estimated time per project from git commit clustering.",
 			func(fs *pflag.FlagSet) {
 				fs.String("period", "7d", "Lookback period (e.g. 7d, 30d, 168h).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.String("tag", "", "Filter to projects with this tag.")
 			}, cmdTime)),
 		leafWithFlags("digest",
 			"Weekly work summary across all registered projects.",
 			func(fs *pflag.FlagSet) {
 				fs.String("period", "7d", "Lookback period (e.g. 7d, 30d, 168h).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.String("tag", "", "Filter to projects with this tag.")
 			}, cmdDigest),
+		withProjectCompletion(leafWithFlags("reviews [flags] [<pattern>]",
+			"Show GitHub PRs awaiting your review across all (or one) registered project(s).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdReviews)),
+		leaf("tags", "List all tags in use across registered projects with counts.", cmdTags),
+		leafWithFlags("cost [flags] [<pattern>]",
+			"Estimated Claude cost per project from transcript token counts.",
+			func(fs *pflag.FlagSet) {
+				fs.String("period", "", "Lookback period (e.g. 7d, 30d, 168h). Empty = all time.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdCost),
 		leaf("mcp", "Run an MCP (Model Context Protocol) server over stdio for AI agent integration.", cmdMCP),
+		withProjectCompletion(leafWithFlags("stash [flags] [<pattern>]",
+			"Show git stashes across all (or one) registered project(s).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdStash)),
+		withProjectCompletion(leafWithFlags("notes [flags] [<pattern> [text...]]",
+			"Per-project scratchpad: append, show, or clear timestamped notes.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("clear", false, "Clear all notes for the matched project.")
+			}, cmdNotes)),
+		leafWithFlags("backup [flags]",
+			"Export all polaris state to a portable tar.gz archive (or restore from one).",
+			func(fs *pflag.FlagSet) {
+				fs.String("output", "", "Custom output path for the backup archive.")
+				fs.String("restore", "", "Restore from this archive (with confirmation).")
+			}, cmdBackup),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}
 }
