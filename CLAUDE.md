@@ -143,6 +143,11 @@ polaris notify                # standalone attention-bucket watcher; sends
                               #   macOS notifications when projects enter
                               #   attention. --interval 30s, --install /
                               #   --uninstall for launchd persistence.
+polaris web --token-file F    # mobile web dashboard: status + dispatch
+                              #   over HTTP. Bearer-token auth, rate
+                              #   limiting, dark theme. Binds 0.0.0.0:7375
+                              #   (LAN/Tailscale access). Dispatch: ack,
+                              #   snooze, open, run, stop via subprocess.
 ```
 
 Diagnostic env var: **POLARIS_CHAT_TIMING=1** turns on per-phase
