@@ -195,7 +195,7 @@ polaris ui                         interactive split-pane dashboard TUI
 polaris prefs [set|get|clear]      global preferences (e.g. default_mode)
 polaris version [--check]          version + update check
 polaris update [--restart-daemon]  self-update via go install @latest
-polaris daemon [--install]         foreground check-runner loop (launchd)
+polaris daemon [--install]         check-runner loop (--notify --web to consolidate)
 polaris control --token-file F     HTTP control surface (loopback-only)
 polaris init [--name N]            scaffold a polaris.toml in the current dir
 polaris sync [--dry-run]           one-way push of status to a sink (notion)
