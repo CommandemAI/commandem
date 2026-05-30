@@ -12,6 +12,7 @@ import (
 
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/launchd"
+	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/registry"
 )
 
@@ -199,7 +200,10 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 		logf("reconcile warning: %v", rerr)
 	}
 
-	run := oldestQueued(store.ListRuns())
+	runs := store.ListRuns()
+	log.Debugf("runner tick: %d queued runs", countQueued(runs))
+
+	run := oldestQueued(runs)
 	if run == nil {
 		return false // nothing queued; wait for the next tick
 	}
@@ -286,6 +290,17 @@ func runnerAccount(logf func(string, ...any), done *int, budget int) (stop bool)
 		return true
 	}
 	return false
+}
+
+// countQueued returns how many runs are still in Queued phase.
+func countQueued(runs []*agents.AgentRun) int {
+	n := 0
+	for _, r := range runs {
+		if r.Phase == agents.Queued {
+			n++
+		}
+	}
+	return n
 }
 
 // oldestQueued returns the earliest-enqueued run still in Queued, or

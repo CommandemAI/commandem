@@ -16,6 +16,8 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/polaris/internal/cache"
+	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/monitor"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
@@ -26,6 +28,7 @@ import (
 	polarisSrc "github.com/Scarcrux/polaris/internal/sources/polaris"
 	"github.com/Scarcrux/polaris/internal/sources/vscode"
 	"github.com/Scarcrux/polaris/internal/stream"
+	"github.com/Scarcrux/polaris/internal/watch"
 )
 
 // snapshot is the merged cross-source view that drives both status
@@ -45,6 +48,20 @@ type snapshot struct {
 // below the primary are swallowed inside each source's Fetch - they
 // never abort the snapshot.
 func fetchSnapshot(ctx context.Context) (*snapshot, error) {
+	// Cache-first: return a recently-fetched snapshot if available,
+	// avoiding the full source fan-out on rapid successive calls
+	// (web dashboard refresh, back-to-back CLI commands, MCP).
+	if cached := cache.Read(5 * time.Second); cached != nil {
+		return &snapshot{
+			Projects:   cached.Projects,
+			GitData:    cached.GitData,
+			GHData:     cached.GHData,
+			ClaudeData: cached.ClaudeData,
+			VSCodeData: cached.VSCodeData,
+		}, nil
+	}
+	log.Debugf("cache: miss, fetching fresh snapshot")
+
 	// Beacon-source retirement (steps 2-4): the polaris registry is
 	// the sole project source. Beacon the app / its history / the
 	// `polaris migrate` on-ramp are unaffected - only the
@@ -61,6 +78,8 @@ func fetchSnapshot(ctx context.Context) (*snapshot, error) {
 			"no project source available - populate polaris's registry " +
 				"(`polaris add <path>` or `polaris migrate`)")
 	}
+
+	log.Debugf("fetchSnapshot: %d projects from registry", len(projects))
 
 	snap := &snapshot{Projects: projects}
 	if len(projects) == 0 {
@@ -122,6 +141,16 @@ func fetchSnapshot(ctx context.Context) (*snapshot, error) {
 	if configs, cerr := registry.Load(); cerr == nil {
 		mergeMonitorState(snap.Projects, configs)
 	}
+
+	// Warm the cache so subsequent callers within the TTL skip the
+	// full fan-out. Write errors are non-fatal.
+	_ = cache.Write(&cache.Entry{
+		Projects:   snap.Projects,
+		GitData:    snap.GitData,
+		GHData:     snap.GHData,
+		ClaudeData: snap.ClaudeData,
+		VSCodeData: snap.VSCodeData,
+	})
 
 	return snap, nil
 }
@@ -551,6 +580,13 @@ func cmdStream(args []string) int {
 // protocol/encoder lives in internal/stream; this function owns only
 // the polaris-internal polling glue (fetchSnapshot, ack/snooze state,
 // attention diffing).
+//
+// Filesystem watching: after the initial snapshot, a watcher monitors
+// .git/index mtimes for all project working dirs. When a git change
+// is detected, the cache is invalidated and an immediate fetch is
+// triggered (bypassing the poll interval). This means git commits,
+// checkouts, and index updates surface within ~1s instead of waiting
+// for the next poll tick.
 func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error {
 	enc := stream.NewEncoder(w)
 	enc.Hello()
@@ -571,6 +607,26 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 	}
 	last := attentionSet(snap.Projects, state, time.Now())
 
+	// Start filesystem watcher on all project .git/index files. When
+	// any mtime changes, invalidate the cache and signal watchCh so
+	// the select loop does an immediate fetch instead of waiting for
+	// the next ticker.
+	workingDirs := make([]string, 0, len(snap.Projects))
+	for _, p := range snap.Projects {
+		workingDirs = append(workingDirs, p.WorkingDir)
+	}
+	watchCh := make(chan struct{}, 1) // buffered: at most one pending signal
+	watcher := watch.StartWatcher(ctx, workingDirs, time.Second, func() {
+		cache.Invalidate()
+		log.Debugf("watch: git change detected, cache invalidated")
+		// Non-blocking send: if a signal is already pending, skip.
+		select {
+		case watchCh <- struct{}{}:
+		default:
+		}
+	})
+	defer watcher.Close()
+
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
@@ -578,35 +634,55 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-watchCh:
+			// Filesystem change detected -- fetch immediately.
+			last, err = streamTick(ctx, enc, last)
+			if err != nil {
+				return err
+			}
+			// Reset the ticker so the next poll is a full interval from
+			// now (avoids a redundant fetch if the ticker fires soon
+			// after the watch-triggered one).
+			ticker.Reset(interval)
 		case <-ticker.C:
-			next, ferr := fetchSnapshot(ctx)
-			if ferr != nil {
-				if ctx.Err() != nil {
-					return nil
-				}
-				enc.Error(ferr.Error())
-				if err := enc.Err(); err != nil {
-					return err
-				}
-				continue
-			}
-			state, _ = loadState()
-			if state == nil {
-				state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
-			}
-			enc.Snapshot(next.Projects)
-			cur := attentionSet(next.Projects, state, time.Now())
-			enters, leaves := stream.Diff(last, cur)
-			for _, name := range enters {
-				enc.AttentionEnter(name)
-			}
-			for _, name := range leaves {
-				enc.AttentionLeave(name)
-			}
-			last = cur
-			if err := enc.Err(); err != nil {
+			last, err = streamTick(ctx, enc, last)
+			if err != nil {
 				return err
 			}
 		}
 	}
+}
+
+// streamTick does one fetch-snapshot-and-emit cycle for streamConn.
+// Returns the updated attention set, or a non-nil error if the
+// encoder's underlying writer failed (dropped client).
+func streamTick(ctx context.Context, enc *stream.Encoder, last map[string]struct{}) (map[string]struct{}, error) {
+	next, ferr := fetchSnapshot(ctx)
+	if ferr != nil {
+		if ctx.Err() != nil {
+			return last, nil
+		}
+		enc.Error(ferr.Error())
+		if err := enc.Err(); err != nil {
+			return last, err
+		}
+		return last, nil
+	}
+	state, _ := loadState()
+	if state == nil {
+		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+	}
+	enc.Snapshot(next.Projects)
+	cur := attentionSet(next.Projects, state, time.Now())
+	enters, leaves := stream.Diff(last, cur)
+	for _, name := range enters {
+		enc.AttentionEnter(name)
+	}
+	for _, name := range leaves {
+		enc.AttentionLeave(name)
+	}
+	if err := enc.Err(); err != nil {
+		return cur, err
+	}
+	return cur, nil
 }

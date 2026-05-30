@@ -88,11 +88,19 @@ type notifySender func(project, reason string) error
 
 // runNotifyLoop is the core polling loop, extracted from cmdNotify so
 // it can be tested with injected fetcher and sender. Returns the exit
-// code.
+// code. Creates its own signal context for standalone use.
 func runNotifyLoop(interval time.Duration, fetch notifyFetcher, send notifySender) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	return runNotifyWatcher(ctx, interval, fetch, send)
+}
 
+// runNotifyWatcher runs the attention notification watcher. Blocks
+// until ctx is cancelled. Accepts an external context so it can be
+// embedded in a consolidated daemon process alongside other subsystems.
+// Returns the exit code (0 on clean shutdown, 1 on initial snapshot
+// failure).
+func runNotifyWatcher(ctx context.Context, interval time.Duration, fetch notifyFetcher, send notifySender) int {
 	fmt.Fprintf(os.Stderr, "polaris: notify watcher started (interval=%s). Ctrl-C to stop.\n", interval)
 
 	// Initial snapshot: seed the attention set so we only notify on

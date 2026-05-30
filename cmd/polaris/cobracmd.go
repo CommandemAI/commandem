@@ -27,6 +27,8 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+
+	"github.com/Scarcrux/polaris/internal/log"
 )
 
 // exitErr carries a non-zero exit code out of a RunE callback so
@@ -250,6 +252,11 @@ func subcommands() []*cobra.Command {
 				fs.String("concurrency", "4", "Maximum concurrent check executions.")
 				fs.Bool("install", false, "Install + load the launchd agent so the daemon survives logout.")
 				fs.Bool("uninstall", false, "Unload + remove the launchd agent, then exit.")
+				fs.Bool("notify", false, "Also run the attention notification watcher in-process.")
+				fs.String("notify-interval", "30s", "Notification watcher polling interval (floor 5s).")
+				fs.Bool("web", false, "Also serve the web dashboard in-process (requires --web-token-file).")
+				fs.String("web-listen", webDefaultListen, "Web dashboard listen address (host:port).")
+				fs.String("web-token-file", "", "Path to the bearer-token file for the web dashboard.")
 			}, cmdDaemon),
 		leafWithFlags("history", "Tail polaris's check transition log (history.jsonl).",
 			func(fs *pflag.FlagSet) {
@@ -386,6 +393,7 @@ func hidden(use string, fn func([]string) int) *cobra.Command {
 // for a verb's own non-zero exit, exit 2 for cobra-level errors
 // like unknown command) is colocated and unit-testable.
 func execute(args []string) int {
+	log.Init()
 	root := newRootCmd()
 	root.SetArgs(args)
 	err := root.Execute()

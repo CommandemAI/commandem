@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -17,10 +18,13 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/Scarcrux/polaris/internal/actions"
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/launchd"
+	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/match"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
@@ -746,23 +750,38 @@ func cmdCheck(args []string) int {
 // (read by the polaris-native status source) and state transitions
 // append to history.jsonl.
 //
+// With --notify, the daemon also runs the attention notification
+// watcher in-process. With --web (+ --web-token-file), it also
+// serves the web dashboard. This lets a single `polaris daemon`
+// process replace three separate long-lived processes.
+//
 // Foreground-only today; launchd or `polaris daemon &` is the path
 // for keeping it alive across terminal sessions.
 func cmdDaemon(args []string) int {
 	flagSet := flag.NewFlagSet("daemon", flag.ContinueOnError)
 	flagSet.Usage = func() {
 		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris daemon [--tick 30s] [--concurrency 4]")
+			"Usage: polaris daemon [--tick 30s] [--concurrency 4] [--notify] [--web --web-token-file F]")
 		fmt.Fprintln(flagSet.Output(),
 			"  Runs periodic checks on each project's check_interval_minutes.")
 		fmt.Fprintln(flagSet.Output(),
 			"  Results land in check_state.json; transitions in history.jsonl.")
+		fmt.Fprintln(flagSet.Output())
+		fmt.Fprintln(flagSet.Output(),
+			"  --notify also watches the attention bucket and sends macOS notifications.")
+		fmt.Fprintln(flagSet.Output(),
+			"  --web also serves the mobile web dashboard (requires --web-token-file).")
 		flagSet.PrintDefaults()
 	}
 	tick := flagSet.Duration("tick", 30*time.Second, "Scheduler tick interval (how often we look for due checks).")
 	concurrency := flagSet.Int("concurrency", 4, "Maximum concurrent check executions.")
 	install := flagSet.Bool("install", false, "Install + load the launchd agent so the daemon survives logout, then exit.")
 	uninstall := flagSet.Bool("uninstall", false, "Unload + remove the launchd agent, then exit.")
+	notify := flagSet.Bool("notify", false, "Also run the attention notification watcher in-process.")
+	notifyInterval := flagSet.Duration("notify-interval", 30*time.Second, "Notification watcher polling interval (floor 5s).")
+	web := flagSet.Bool("web", false, "Also serve the web dashboard in-process (requires --web-token-file).")
+	webListen := flagSet.String("web-listen", webDefaultListen, "Web dashboard listen address (host:port).")
+	webTokenFile := flagSet.String("web-token-file", "", "Path to the bearer-token file for the web dashboard.")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -795,6 +814,26 @@ func cmdDaemon(args []string) int {
 		return 0
 	}
 
+	// Validate web flags early.
+	if *web && *webTokenFile == "" {
+		fmt.Fprintln(os.Stderr,
+			"polaris: --web-token-file is required when --web is set.")
+		return 2
+	}
+	var webToken string
+	if *web {
+		var err error
+		webToken, err = readControlToken(*webTokenFile)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+			return 2
+		}
+	}
+
+	if *notifyInterval < 5*time.Second {
+		*notifyInterval = 5 * time.Second
+	}
+
 	store, err := checks.LoadStore()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
@@ -818,7 +857,73 @@ func cmdDaemon(args []string) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	if err := sched.Run(ctx, registry.Load); err != nil {
+	g, gctx := errgroup.WithContext(ctx)
+
+	// Subsystem 1: check scheduler (always runs).
+	g.Go(func() error {
+		return sched.Run(gctx, registry.Load)
+	})
+
+	// Subsystem 2: notification watcher (opt-in via --notify).
+	if *notify {
+		interval := *notifyInterval
+		g.Go(func() error {
+			log.Infof("daemon: notification watcher started (interval=%s)", interval)
+			code := runNotifyWatcher(gctx, interval, fetchSnapshot, sendNotification)
+			if code != 0 {
+				return fmt.Errorf("notify watcher exited with code %d", code)
+			}
+			return nil
+		})
+	}
+
+	// Subsystem 3: web dashboard (opt-in via --web).
+	var httpSrv *http.Server
+	if *web {
+		binPath, binErr := os.Executable()
+		if binErr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: locate self: %v\n", binErr)
+			return 1
+		}
+		var buildErr error
+		httpSrv, buildErr = buildWebServer(*webListen, webToken, binPath, 5*time.Second)
+		if buildErr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", buildErr)
+			return 1
+		}
+
+		// Graceful shutdown goroutine for the HTTP server.
+		g.Go(func() error {
+			<-gctx.Done()
+			shutdownCtx, c2 := context.WithTimeout(context.Background(), 3*time.Second)
+			defer c2()
+			return httpSrv.Shutdown(shutdownCtx)
+		})
+
+		listen := *webListen
+		g.Go(func() error {
+			log.Infof("daemon: web dashboard started on %s", listen)
+			if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				return fmt.Errorf("web server: %w", err)
+			}
+			return nil
+		})
+	}
+
+	// Log the consolidated mode summary.
+	if *notify && *web {
+		log.Infof("daemon: consolidated mode (checks + notify + web)")
+	} else if *notify {
+		log.Infof("daemon: checks + notify")
+	} else if *web {
+		log.Infof("daemon: checks + web")
+	}
+
+	if err := g.Wait(); err != nil {
+		// Context cancellation (SIGINT/SIGTERM) is a clean exit.
+		if gctx.Err() != nil {
+			return 0
+		}
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
