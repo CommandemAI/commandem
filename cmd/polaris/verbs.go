@@ -1887,12 +1887,17 @@ func cmdUI(args []string) int {
 // follow the target (stdlib flag quirk): polaris sync notion --dry-run
 func cmdSync(args []string) int {
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "polaris: usage: polaris sync notion [--dry-run]")
+		fmt.Fprintln(os.Stderr, "polaris: usage: polaris sync <notion|linear> [flags]")
 		return 2
 	}
 	target := args[0]
-	if target != "notion" {
-		fmt.Fprintf(os.Stderr, "polaris: unknown sync target %q (only: notion)\n", target)
+	switch target {
+	case "notion":
+		// fall through to existing notion logic below
+	case "linear":
+		return cmdLinearSync(args[1:])
+	default:
+		fmt.Fprintf(os.Stderr, "polaris: unknown sync target %q (supported: notion, linear)\n", target)
 		return 2
 	}
 	flagSet := flag.NewFlagSet("sync notion", flag.ContinueOnError)

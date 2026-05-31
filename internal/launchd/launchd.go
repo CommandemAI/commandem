@@ -33,6 +33,9 @@ const RunnerLabel = "<old-bundle-prefix>.polaris.runner"
 // independently.
 const NotifyLabel = "<old-bundle-prefix>.polaris.notify"
 
+// SlackLabel is the job id for the Slack webhook poster.
+const SlackLabel = "<old-bundle-prefix>.polaris.slack"
+
 // agentSpec parameterizes one launchd job. The daemon and the runner
 // differ only in label, the program args after the binary, and
 // KeepAlive: the daemon is a supervised long-lived loop (respawn on
@@ -71,6 +74,28 @@ func notifySpec(extra []string) agentSpec {
 		Args:    append([]string{"notify"}, extra...),
 		LogBase: "polaris-notify.log", KeepAlive: true}
 }
+
+// slackSpec is the installed Slack webhook job. extra carries the
+// user's chosen --webhook-url, --watch, --interval. KeepAlive=true so
+// launchd restarts the watcher if it crashes (same as notify: it's a
+// long-lived loop).
+func slackSpec(extra []string) agentSpec {
+	return agentSpec{Label: SlackLabel,
+		Args:    append([]string{"slack"}, extra...),
+		LogBase: "polaris-slack.log", KeepAlive: true}
+}
+
+// SlackPlistPath returns the Slack LaunchAgent plist location.
+func SlackPlistPath() (string, error) { return plistPathFor(SlackLabel) }
+
+// SlackInstall installs the Slack webhook agent. extraArgs carry the
+// user's flags (e.g. --webhook-url, --watch, --interval).
+func SlackInstall(binPath string, extraArgs []string) error {
+	return installSpec(slackSpec(extraArgs), binPath)
+}
+
+// SlackUninstall stops + removes the Slack agent.
+func SlackUninstall() error { return uninstallFor(SlackLabel) }
 
 // NotifyPlistPath returns the notify LaunchAgent plist location.
 func NotifyPlistPath() (string, error) { return plistPathFor(NotifyLabel) }

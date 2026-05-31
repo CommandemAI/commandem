@@ -82,6 +82,9 @@ func newRootCmd() *cobra.Command {
 	// Shell completion (hidden -- plumbing, not a user-browsed verb).
 	root.AddCommand(completionCmd())
 
+	// Plugin management.
+	root.AddCommand(leaf("plugins", "List installed plugins (executables in ~/.config/polaris/plugins/).", cmdPlugins))
+
 	return root
 }
 
@@ -133,10 +136,20 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("interval", "3s", "Live refresh interval.")
 			}, cmdUI),
-		leafWithFlags("sync", "One-way push of current status to a sink (notion). --dry-run.",
+		leafWithFlags("sync", "One-way push of current status to a sink (notion, linear). --dry-run.",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("dry-run", false, "Print intended upserts; make no Notion API calls.")
+				fs.Bool("dry-run", false, "Print intended upserts; make no API calls.")
+				fs.String("api-key-file", "", "Path to API key file (linear target).")
 			}, cmdSync),
+		leafWithFlags("slack", "Post attention-bucket changes to Slack via Incoming Webhook.",
+			func(fs *pflag.FlagSet) {
+				fs.String("webhook-url", "", "Slack Incoming Webhook URL.")
+				fs.Bool("watch", false, "Continuous: post on attention state changes.")
+				fs.String("interval", "30s", "Polling interval for --watch (floor 5s).")
+				fs.Bool("install", false, "Install a launchd agent for persistent Slack delivery.")
+				fs.Bool("uninstall", false, "Remove the Slack launchd agent.")
+				fs.Bool("test", false, "Send a test message and confirm delivery.")
+			}, cmdSlack),
 		leafWithFlags("brief", "Sync polaris-awareness + standing directives into every project's CLAUDE.md.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the changes (default: dry run, writes nothing).")
@@ -399,6 +412,18 @@ func subcommands() []*cobra.Command {
 				fs.Bool("unreleased", false, "Show only unreleased commits (since last tag).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdChangelog)),
+		leafWithFlags("brief-me",
+			"Generate an AI daily briefing from your project state (dry-run by default).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("execute", false, "Actually call Claude (costs quota).")
+				fs.String("period", "1d", "Time window for digest data (e.g. 1d, 7d, 12h).")
+			}, cmdBriefMe),
+		withProjectCompletion(leafWithFlags("auto-triage [flags] [<pattern>]",
+			"Run a diagnostic Claude session on attention-bucket projects (dry-run by default).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("execute", false, "Actually call Claude for diagnosis (costs quota).")
+				fs.String("budget", "3", "Maximum projects to triage per run.")
+			}, cmdAutoTriage)),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}
 }
@@ -491,10 +516,12 @@ func execute(args []string) int {
 	if ec, ok := err.(*exitErr); ok {
 		return ec.code
 	}
-	// cobra-level error (unknown subcommand, bad flag at root). cobra
-	// already wrote its error + usage to stderr via SilenceErrors
-	// being false at root, BUT we set SilenceErrors=true to keep
-	// verb-level *exitErr output clean, so emit the cobra error now.
+	// cobra-level error (unknown subcommand, bad flag at root). Before
+	// printing the error, check if the first arg matches a plugin.
+	if found, code := tryPluginDispatch(args); found {
+		return code
+	}
+	// No plugin matched either. Print the cobra error as usual.
 	fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 	return 2
 }
