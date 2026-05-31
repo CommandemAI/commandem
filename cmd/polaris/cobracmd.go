@@ -430,14 +430,16 @@ func subcommands() []*cobra.Command {
 		leafWithFlags("brief-me",
 			"Generate an AI daily briefing from your project state (dry-run by default).",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("execute", false, "Actually call Claude (costs quota).")
+				fs.Bool("execute", false, "Actually send to model (costs tokens).")
 				fs.String("period", "1d", "Time window for digest data (e.g. 1d, 7d, 12h).")
+				fs.String("model", "claude", "LLM provider (claude, gemini, openai).")
 			}, cmdBriefMe),
 		withProjectCompletion(leafWithFlags("auto-triage [flags] [<pattern>]",
-			"Run a diagnostic Claude session on attention-bucket projects (dry-run by default).",
+			"Run a diagnostic AI session on attention-bucket projects (dry-run by default).",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("execute", false, "Actually call Claude for diagnosis (costs quota).")
+				fs.Bool("execute", false, "Actually send to model (costs tokens).")
 				fs.String("budget", "3", "Maximum projects to triage per run.")
+				fs.String("model", "claude", "LLM provider (claude, gemini, openai).")
 			}, cmdAutoTriage)),
 		withProjectCompletion(leafWithFlags("bisect [flags] <pattern>",
 			"Automated git bisect run for a registered project.",
@@ -451,10 +453,26 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafWithFlags("review [flags] [<pattern>]",
 			"AI code review on uncommitted changes (dry-run by default).",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("execute", false, "Actually call Claude for review (costs quota).")
+				fs.Bool("execute", false, "Actually send to model (costs tokens).")
 				fs.String("budget", "5", "Maximum projects to review per run.")
+				fs.String("model", "claude", "LLM provider (claude, gemini, openai).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdReview)),
+		leafWithFlags("eval [flags] \"<prompt>\"",
+			"Send a prompt to multiple models and compare outputs (dry-run by default).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("execute", false, "Actually send to all models (costs tokens).")
+				fs.String("models", "claude,gemini,openai", "Comma-separated models to query.")
+				fs.Int("max-tokens", 1000, "Maximum output tokens per model.")
+			}, cmdEval),
+		withProjectCompletion(leafWithFlags("eval-codebase [flags] [<pattern>]",
+			"Send a codebase summary to an LLM for independent quality assessment (dry-run by default).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("execute", false, "Actually send to model (costs tokens).")
+				fs.String("model", "gemini", "LLM provider (gemini, openai, claude).")
+				fs.Int("max-tokens", 2000, "Maximum output tokens.")
+				fs.String("focus", "quality", "Evaluation focus: quality, architecture, security, completeness, all.")
+			}, cmdEvalCodebase)),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}
 }
