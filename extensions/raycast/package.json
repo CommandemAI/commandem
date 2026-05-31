@@ -1,0 +1,37 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "polaris",
+  "title": "Polaris",
+  "description": "Project command center",
+  "icon": "command-icon.png",
+  "author": "scarcrux",
+  "categories": ["Developer Tools"],
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "status",
+      "title": "Project Status",
+      "description": "Show all project statuses grouped by attention bucket",
+      "mode": "view"
+    },
+    {
+      "name": "open",
+      "title": "Open Project",
+      "description": "Open a project in Claude, VS Code, or Terminal",
+      "mode": "view"
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^1.50.0"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^1.0.0",
+    "typescript": "^5.0.0",
+    "@types/node": "^20.0.0"
+  },
+  "scripts": {
+    "dev": "ray develop",
+    "build": "ray build -e dist",
+    "lint": "ray lint"
+  }
+}

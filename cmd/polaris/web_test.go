@@ -200,6 +200,54 @@ func TestWebUnknownRoute(t *testing.T) {
 	}
 }
 
+// ---- PWA manifest ----
+
+func TestWebManifestJSON(t *testing.T) {
+	s := newTestWebServer(t)
+	w := webReq(t, s, "GET", "/manifest.json", "test-web-token", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", w.Code)
+	}
+	ct := w.Header().Get("Content-Type")
+	if ct != "application/manifest+json" {
+		t.Errorf("Content-Type = %q, want application/manifest+json", ct)
+	}
+	var m map[string]interface{}
+	if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
+		t.Fatalf("manifest is not valid JSON: %v", err)
+	}
+	if m["name"] != "Polaris" {
+		t.Errorf("name = %v, want Polaris", m["name"])
+	}
+	if m["display"] != "standalone" {
+		t.Errorf("display = %v, want standalone", m["display"])
+	}
+	if m["start_url"] != "/" {
+		t.Errorf("start_url = %v, want /", m["start_url"])
+	}
+}
+
+// ---- PWA service worker ----
+
+func TestWebServiceWorkerJS(t *testing.T) {
+	s := newTestWebServer(t)
+	w := webReq(t, s, "GET", "/sw.js", "test-web-token", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", w.Code)
+	}
+	ct := w.Header().Get("Content-Type")
+	if ct != "application/javascript" {
+		t.Errorf("Content-Type = %q, want application/javascript", ct)
+	}
+	body := w.Body.String()
+	if !strings.Contains(body, "addEventListener") {
+		t.Error("service worker should contain addEventListener")
+	}
+	if !strings.Contains(body, "fetch") {
+		t.Error("service worker should contain fetch")
+	}
+}
+
 // ---- Allowed actions list ----
 
 func TestWebAllowedActions(t *testing.T) {

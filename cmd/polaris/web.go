@@ -223,6 +223,12 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && r.URL.Path == "/":
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write([]byte(webDashboardHTML))
+	case r.Method == http.MethodGet && r.URL.Path == "/manifest.json":
+		w.Header().Set("Content-Type", "application/manifest+json")
+		w.Write([]byte(webManifestJSON))
+	case r.Method == http.MethodGet && r.URL.Path == "/sw.js":
+		w.Header().Set("Content-Type", "application/javascript")
+		w.Write([]byte(webServiceWorkerJS))
 	case r.Method == http.MethodGet && r.URL.Path == "/api/status":
 		s.handleStatus(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/dispatch":
@@ -392,3 +398,23 @@ func webRemoteIP(r *http.Request) string {
 	}
 	return host
 }
+
+// webManifestJSON is the PWA web app manifest, making the dashboard
+// installable as a home screen app on iOS and Android.
+var webManifestJSON = `{
+  "name": "Polaris",
+  "short_name": "Polaris",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1a1a2e",
+  "theme_color": "#1a1a2e",
+  "description": "Project command center",
+  "icons": []
+}`
+
+// webServiceWorkerJS is a minimal service worker that satisfies the
+// browser's installability requirement without implementing offline
+// caching (the dashboard requires live auth and status data).
+var webServiceWorkerJS = `self.addEventListener('fetch', function(event) {
+  event.respondWith(fetch(event.request));
+});`

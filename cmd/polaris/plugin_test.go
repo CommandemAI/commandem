@@ -1,0 +1,228 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestFindPlugin_Executable(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+
+	pluginsDir := filepath.Join(dir, ".config", "polaris", "plugins")
+	if err := os.MkdirAll(pluginsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Create an executable plugin.
+	pluginPath := filepath.Join(pluginsDir, "polaris-deploy")
+	if err := os.WriteFile(pluginPath, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	got := findPlugin("deploy")
+	if got != pluginPath {
+		t.Errorf("findPlugin(\"deploy\") = %q, want %q", got, pluginPath)
+	}
+}
+
+func TestFindPlugin_Missing(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+
+	// No plugins dir exists at all.
+	got := findPlugin("nonexistent")
+	if got != "" {
+		t.Errorf("findPlugin(\"nonexistent\") = %q, want \"\"", got)
+	}
+}
+
+func TestFindPlugin_NotExecutable(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+
+	pluginsDir := filepath.Join(dir, ".config", "polaris", "plugins")
+	if err := os.MkdirAll(pluginsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Create a non-executable file.
+	pluginPath := filepath.Join(pluginsDir, "polaris-broken")
+	if err := os.WriteFile(pluginPath, []byte("#!/bin/sh\nexit 0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got := findPlugin("broken")
+	if got != "" {
+		t.Errorf("findPlugin(\"broken\") = %q, want \"\" (not executable)", got)
+	}
+}
+
+func TestFindPlugin_Directory(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+
+	pluginsDir := filepath.Join(dir, ".config", "polaris", "plugins")
+	if err := os.MkdirAll(filepath.Join(pluginsDir, "polaris-isdir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	got := findPlugin("isdir")
+	if got != "" {
+		t.Errorf("findPlugin(\"isdir\") = %q, want \"\" (is a directory)", got)
+	}
+}
+
+func TestListPlugins(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+
+	pluginsDir := filepath.Join(dir, ".config", "polaris", "plugins")
+	if err := os.MkdirAll(pluginsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Create several plugins + one non-matching file.
+	for _, name := range []string{"polaris-beta", "polaris-alpha", "unrelated-script"} {
+		mode := os.FileMode(0o755)
+		if name == "unrelated-script" {
+			mode = 0o755 // executable but wrong prefix
+		}
+		if err := os.WriteFile(filepath.Join(pluginsDir, name), []byte("#!/bin/sh\n"), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Create a non-executable plugin (should be excluded).
+	if err := os.WriteFile(filepath.Join(pluginsDir, "polaris-noexec"), []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got := listPlugins()
+	want := []string{"alpha", "beta"}
+	if len(got) != len(want) {
+		t.Fatalf("listPlugins() = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("listPlugins()[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestExecPlugin_EnvVars(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+
+	pluginsDir := filepath.Join(dir, ".config", "polaris", "plugins")
+	if err := os.MkdirAll(pluginsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Create a plugin that writes env vars to a file.
+	outFile := filepath.Join(dir, "env-out.txt")
+	script := "#!/bin/sh\nenv | grep POLARIS_ > " + outFile + "\n"
+	pluginPath := filepath.Join(pluginsDir, "polaris-envcheck")
+	if err := os.WriteFile(pluginPath, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	code := execPlugin(pluginPath, nil)
+	if code != 0 {
+		t.Fatalf("execPlugin returned %d, want 0", code)
+	}
+
+	data, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatalf("reading env output: %v", err)
+	}
+	output := string(data)
+
+	for _, want := range []string{"POLARIS_PLUGIN=1", "POLARIS_SUPPORT_DIR=", "POLARIS_REGISTRY_DIR=", "POLARIS_BIN="} {
+		if !strings.Contains(output, want) {
+			t.Errorf("plugin env missing %q in:\n%s", want, output)
+		}
+	}
+}
+
+func TestExecPlugin_ExitCode(t *testing.T) {
+	dir := t.TempDir()
+
+	// Create a plugin that exits with code 42.
+	pluginPath := filepath.Join(dir, "polaris-fail")
+	if err := os.WriteFile(pluginPath, []byte("#!/bin/sh\nexit 42\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	code := execPlugin(pluginPath, nil)
+	if code != 42 {
+		t.Errorf("execPlugin exit code = %d, want 42", code)
+	}
+}
+
+func TestExecPlugin_ArgsPassThrough(t *testing.T) {
+	dir := t.TempDir()
+
+	// Create a plugin that writes its args to a file.
+	outFile := filepath.Join(dir, "args-out.txt")
+	script := "#!/bin/sh\necho \"$@\" > " + outFile + "\n"
+	pluginPath := filepath.Join(dir, "polaris-echo")
+	if err := os.WriteFile(pluginPath, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	code := execPlugin(pluginPath, []string{"hello", "world", "--flag"})
+	if code != 0 {
+		t.Fatalf("execPlugin returned %d, want 0", code)
+	}
+
+	data, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.TrimSpace(string(data))
+	if got != "hello world --flag" {
+		t.Errorf("plugin args = %q, want %q", got, "hello world --flag")
+	}
+}
+
+func TestTryPluginDispatch_NoPlugin(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+
+	found, _ := tryPluginDispatch([]string{"nonexistent-verb"})
+	if found {
+		t.Error("tryPluginDispatch found a plugin that doesn't exist")
+	}
+}
+
+func TestTryPluginDispatch_SkipsFlags(t *testing.T) {
+	// Args starting with "-" should not be treated as plugin names.
+	found, _ := tryPluginDispatch([]string{"--version"})
+	if found {
+		t.Error("tryPluginDispatch should skip flag-like args")
+	}
+}
+
+func TestCmdPlugins_Path(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+
+	// Just verify it doesn't crash. The output goes to stdout which
+	// we're not capturing here, but the exit code confirms no panic.
+	code := cmdPlugins([]string{"--path"})
+	if code != 0 {
+		t.Errorf("cmdPlugins(--path) = %d, want 0", code)
+	}
+}
+
+func TestCmdPlugins_Empty(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+
+	code := cmdPlugins(nil)
+	if code != 0 {
+		t.Errorf("cmdPlugins() = %d, want 0", code)
+	}
+}
