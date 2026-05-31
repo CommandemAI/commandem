@@ -370,6 +370,12 @@ Cross-project work that touches both repos. Absorption (item 11) has landed, so 
 - ~~**Delete `master-backup-pre-scrub`**~~ — **DONE.** Was local-only (never pushed), deleted (`e87f815`, reflog-recoverable). The Claude-trailer scrub is long-confirmed.
 - **Beacon admin_check cleanup** — **deliberately skipped.** `rebalance_agent`/`verify_agent` are fingnn-project launchd agents, not beacon's concern; and beacon's admin_check.py is moot now that polaris runs its own check scheduler (phase 11b). Reorganizing a retired component's checks is not worth it. If the fingnn agents' failures matter, that's a fingnn-repo task.
 
+## Future (post-v1.0)
+
+- **Screen time integration.** Correlate macOS per-app usage (VS Code, Terminal) with project focus. Requires DeviceActivity framework (System Extension). Simpler alternative: use the existing VS Code focus data + focus.json sessions as a proxy. Build when the existing time tracking proves insufficient.
+
+- **Team dashboard.** Shared web view where multiple team members push their polaris state to a central server. Shows "who's working on what, what's blocked, who has PRs waiting." Requires a server component (breaks local-first model). Build as a separate service that consumes `polaris status --json` from each team member via the existing webhook receiver or a scheduled push.
+
 ## Anti-goals (don't drift here)
 
 Scope-creep guards that should reject feature ideas pulling polaris off course:
