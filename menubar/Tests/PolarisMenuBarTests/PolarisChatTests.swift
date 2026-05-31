@@ -127,4 +127,53 @@ final class PolarisChatTests: XCTestCase {
         XCTAssertEqual(c.streaming, "")
         XCTAssertEqual(c.costUSD, 0.123, accuracy: 0.0001)
     }
+
+    // MARK: - cleanChatText
+
+    func testCleanChatTextStripsTaskNotification() {
+        let input = """
+        Some text before.
+        <task-notification>
+        <task-id>bjzq3t1jy</task-id>
+        <tool-use-id>toolu_01Ju2VeyX4JjBye9HeUPssLM</tool-use-id>
+        <output-file>/tmp/tasks/bjzq3t1jy.output</output-file>
+        <status>completed</status>
+        <summary>Background command completed</summary>
+        </task-notification>
+        Some text after.
+        """
+        let cleaned = PolarisChat.cleanChatText(input)
+        XCTAssertFalse(cleaned.contains("task-notification"))
+        XCTAssertFalse(cleaned.contains("bjzq3t1jy"))
+        XCTAssertTrue(cleaned.contains("Some text before."))
+        XCTAssertTrue(cleaned.contains("Some text after."))
+    }
+
+    func testCleanChatTextStripsSystemReminder() {
+        let input = "Hello.\n<system-reminder>You must do X.</system-reminder>\nWorld."
+        let cleaned = PolarisChat.cleanChatText(input)
+        XCTAssertFalse(cleaned.contains("system-reminder"))
+        XCTAssertFalse(cleaned.contains("You must do X"))
+        XCTAssertTrue(cleaned.contains("Hello."))
+        XCTAssertTrue(cleaned.contains("World."))
+    }
+
+    func testCleanChatTextPreservesNormalMarkdown() {
+        let input = "# Title\n\n```swift\nlet x = 1\n```\n\nSome **bold** text."
+        let cleaned = PolarisChat.cleanChatText(input)
+        XCTAssertEqual(cleaned, input)
+    }
+
+    func testCleanChatTextCollapsesExtraBlankLines() {
+        let input = "Before.\n\n\n\n\nAfter."
+        let cleaned = PolarisChat.cleanChatText(input)
+        XCTAssertFalse(cleaned.contains("\n\n\n"))
+    }
+
+    func testCleanChatTextStripsIDEDiagnostics() {
+        let input = "Code looks good.\n<ide_diagnostics>error at line 5</ide_diagnostics>"
+        let cleaned = PolarisChat.cleanChatText(input)
+        XCTAssertFalse(cleaned.contains("ide_diagnostics"))
+        XCTAssertTrue(cleaned.contains("Code looks good."))
+    }
 }

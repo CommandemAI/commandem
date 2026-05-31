@@ -341,7 +341,8 @@ final class PolarisChat: ObservableObject {
 
     private func flushRender() {
         renderScheduled = false
-        if streamingBuf != streaming { streaming = streamingBuf }
+        let cleanedStream = Self.cleanChatText(streamingBuf)
+        if cleanedStream != streaming { streaming = cleanedStream }
         if thinkingBuf != thinking { thinking = thinkingBuf }
     }
 
@@ -392,6 +393,33 @@ final class PolarisChat: ObservableObject {
 
     // handle is internal (not private) so @testable can reach it
     // for the chat-state-machine unit tests. The pipe reader is the
+    // Strip Claude Code internal XML tags that leak into chat text.
+    // These are protocol artifacts (task notifications, system reminders,
+    // tool metadata) that are never useful to display.
+    static let internalTagPattern: NSRegularExpression = {
+        let blockTags = [
+            "task-notification", "system-reminder",
+            "ide_selection", "ide_diagnostics", "persisted-output",
+            "user-prompt-submit-hook", "antml:thinking",
+            "antml:function_calls",
+        ]
+        let blockAlt = blockTags.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
+        return try! NSRegularExpression(
+            pattern: "<(?:\(blockAlt))[^>]*>[\\s\\S]*?</(?:\(blockAlt))>",
+            options: [.dotMatchesLineSeparators])
+    }()
+
+    static func cleanChatText(_ text: String) -> String {
+        let range = NSRange(text.startIndex..., in: text)
+        var cleaned = PolarisChat.internalTagPattern
+            .stringByReplacingMatches(in: text, range: range, withTemplate: "")
+        // Collapse runs of 3+ blank lines left by stripped blocks.
+        while let r = cleaned.range(of: "\n\n\n") {
+            cleaned.replaceSubrange(r, with: "\n\n")
+        }
+        return cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     // only production caller; flipping visibility doesn't change
     // anyone else's behavior.
     func handle(_ data: Data) {
@@ -433,7 +461,7 @@ final class PolarisChat: ObservableObject {
             if let t = ev.text { streamingBuf += t; scheduleRender() }
         case "message":
             let role = ev.role ?? "assistant"
-            let text = ev.text ?? ""
+            let text = Self.cleanChatText(ev.text ?? "")
             let historical = ev.historical ?? false
             guard !text.isEmpty else { break }
             // Replayed messages carry their ORIGINAL transcript ts;
