@@ -789,6 +789,8 @@ struct ActionsPaneView: View {
     @State private var editingToml = false
     @State private var tomlContent = ""
     @State private var tomlSaveError = ""
+    @State private var geminiRunning = false
+    @State private var geminiOutput = ""
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
     @AppStorage("polaris.pinnedProjects") private var pinnedRaw = ""
 
@@ -1013,6 +1015,39 @@ struct ActionsPaneView: View {
                     .font(.caption2).foregroundStyle(.secondary)
             }
             Divider()
+            Text("Gemini AI").font(.headline)
+            HStack {
+                Button("Review diff") {
+                    Task { await runGemini("review") }
+                }
+                .disabled(geminiRunning)
+                Button("Evaluate codebase") {
+                    Task { await runGemini("eval-codebase") }
+                }
+                .disabled(geminiRunning)
+            }
+            if geminiRunning {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("querying Gemini…").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if !geminiOutput.isEmpty {
+                ScrollView {
+                    Text(geminiOutput)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                }
+                .frame(maxHeight: 280)
+                .background(Color.secondary.opacity(0.08),
+                            in: RoundedRectangle(cornerRadius: 6))
+            }
+            Text("Sends uncommitted diff (review) or codebase summary (evaluate) to Gemini for an independent assessment. Requires gemini CLI or GOOGLE_AI_STUDIO_API_KEY.")
+                .font(.caption2).foregroundStyle(.secondary)
+
+            Divider()
             Text("Manage").font(.headline)
             HStack {
                 Button(isPinned ? "Unpin" : "Pin to top") {
@@ -1083,6 +1118,23 @@ struct ActionsPaneView: View {
         agentOutput = r.output
         canApproveInline = false
         agentBusy = false
+    }
+
+    @MainActor private func runGemini(_ verb: String) async {
+        geminiRunning = true
+        geminiOutput = ""
+        let args: [String]
+        if verb == "review" {
+            args = ["review", "--execute", "--model", "gemini", project]
+        } else {
+            args = ["eval-codebase", "--execute", "--model", "gemini", project]
+        }
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath, args)
+        geminiOutput = r.output
+        geminiRunning = false
+        if r.ok {
+            model.flash("Gemini \(verb) complete")
+        }
     }
 }
 
