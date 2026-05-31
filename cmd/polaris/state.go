@@ -17,11 +17,13 @@ import (
 // State is persisted in ~/Library/Application Support/polaris/state.json.
 // Acked entries suppress a project from the attention bucket as long
 // as its attention-relevant state is unchanged (hash match). Snoozed
-// entries suppress until a timestamp passes.
+// entries suppress until a timestamp passes. AttentionTimestamps track
+// when each project first entered the attention bucket (for decay).
 type State struct {
-	SchemaVersion int                    `json:"schema_version"`
-	Acked         map[string]AckEntry    `json:"acked"`
-	Snoozed       map[string]SnoozeEntry `json:"snoozed"`
+	SchemaVersion       int                       `json:"schema_version"`
+	Acked               map[string]AckEntry       `json:"acked"`
+	Snoozed             map[string]SnoozeEntry    `json:"snoozed"`
+	AttentionTimestamps map[string]AttentionEntry `json:"attention_timestamps,omitempty"`
 }
 
 type AckEntry struct {
@@ -30,7 +32,15 @@ type AckEntry struct {
 }
 
 type SnoozeEntry struct {
-	Until time.Time `json:"until"`
+	Until  time.Time `json:"until"`
+	Reason string    `json:"reason,omitempty"`
+}
+
+// AttentionEntry records when a project entered the attention bucket
+// and the hash of its attention-relevant state at that time.
+type AttentionEntry struct {
+	EnteredAt time.Time `json:"entered_at"`
+	Hash      string    `json:"hash"`
 }
 
 const stateSchemaVersion = 1
@@ -45,9 +55,10 @@ func statePath() string {
 
 func loadState() (*State, error) {
 	s := &State{
-		SchemaVersion: stateSchemaVersion,
-		Acked:         map[string]AckEntry{},
-		Snoozed:       map[string]SnoozeEntry{},
+		SchemaVersion:       stateSchemaVersion,
+		Acked:               map[string]AckEntry{},
+		Snoozed:             map[string]SnoozeEntry{},
+		AttentionTimestamps: map[string]AttentionEntry{},
 	}
 	data, err := os.ReadFile(statePath())
 	if err != nil {
@@ -64,6 +75,9 @@ func loadState() (*State, error) {
 	}
 	if s.Snoozed == nil {
 		s.Snoozed = map[string]SnoozeEntry{}
+	}
+	if s.AttentionTimestamps == nil {
+		s.AttentionTimestamps = map[string]AttentionEntry{}
 	}
 	return s, nil
 }

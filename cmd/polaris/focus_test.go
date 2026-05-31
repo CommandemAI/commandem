@@ -163,6 +163,63 @@ func TestRenderProgressBar(t *testing.T) {
 	}
 }
 
+func TestActiveFocus_NoFile(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("HOME", tmpDir)
+
+	got := ActiveFocus()
+	if got != "" {
+		t.Errorf("ActiveFocus() = %q, want empty (no focus file)", got)
+	}
+}
+
+func TestActiveFocus_ActiveSession(t *testing.T) {
+	tmpDir := t.TempDir()
+	supportDir := filepath.Join(tmpDir, "Library", "Application Support", "polaris")
+	if err := os.MkdirAll(supportDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", tmpDir)
+
+	state := &FocusState{
+		Project:         "my-project",
+		Started:         time.Now().Add(-5 * time.Minute),
+		DurationMinutes: 25,
+	}
+	if err := saveFocus(state); err != nil {
+		t.Fatalf("saveFocus: %v", err)
+	}
+
+	got := ActiveFocus()
+	if got != "my-project" {
+		t.Errorf("ActiveFocus() = %q, want %q", got, "my-project")
+	}
+}
+
+func TestActiveFocus_ExpiredSession(t *testing.T) {
+	tmpDir := t.TempDir()
+	supportDir := filepath.Join(tmpDir, "Library", "Application Support", "polaris")
+	if err := os.MkdirAll(supportDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", tmpDir)
+
+	// Session started 30 minutes ago, duration 25 minutes: expired.
+	state := &FocusState{
+		Project:         "expired-project",
+		Started:         time.Now().Add(-30 * time.Minute),
+		DurationMinutes: 25,
+	}
+	if err := saveFocus(state); err != nil {
+		t.Fatalf("saveFocus: %v", err)
+	}
+
+	got := ActiveFocus()
+	if got != "" {
+		t.Errorf("ActiveFocus() = %q, want empty (session expired)", got)
+	}
+}
+
 func TestFocusSummaryNoDir(t *testing.T) {
 	state := &FocusState{
 		Project:         "test",
