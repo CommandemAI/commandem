@@ -7,7 +7,6 @@ package main
 // dirty project and prints findings grouped by project.
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,7 +22,6 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/Scarcrux/polaris/internal/claudebin"
 	"github.com/Scarcrux/polaris/internal/registry"
 )
 
@@ -41,14 +39,15 @@ func cmdReview(args []string) int {
 	fs := flag.NewFlagSet("review", flag.ContinueOnError)
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(),
-			"Usage: polaris review [--execute] [--budget N] [--json] [<pattern>]")
+			"Usage: polaris review [--execute] [--model MODEL] [--budget N] [--json] [<pattern>]")
 		fmt.Fprintln(fs.Output(),
 			"  Run AI code review on uncommitted changes.")
 		fmt.Fprintln(fs.Output(),
 			"  Default: dry-run (shows diff size and cost estimate).")
 		fs.PrintDefaults()
 	}
-	execute := fs.Bool("execute", false, "Actually call Claude for review (costs quota).")
+	execute := fs.Bool("execute", false, "Actually call the AI model for review (costs quota).")
+	model := fs.String("model", "claude", "AI model to use (claude, gemini, openai).")
 	budget := fs.Int("budget", 5, "Maximum projects to review per run.")
 	asJSON := fs.Bool("json", false, "Emit machine-readable JSON.")
 	if err := fs.Parse(args); err != nil {
@@ -62,10 +61,17 @@ func cmdReview(args []string) int {
 		*budget = 1
 	}
 
-	// Validate claude is available before gathering diffs.
+	// Resolve the LLM provider.
+	provider, err := ResolveProvider(*model)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 2
+	}
+
+	// Validate provider is available before gathering diffs.
 	if *execute {
-		if claudebin.Path() == "" {
-			fmt.Fprintln(os.Stderr, "polaris: "+claudebin.NotFoundMsg)
+		if !provider.Available() {
+			fmt.Fprintf(os.Stderr, "polaris: %s is not configured (missing credentials)\n", provider.Name)
 			return 1
 		}
 	}
@@ -112,20 +118,21 @@ func cmdReview(args []string) int {
 			fmt.Printf("  %s (%d lines)\n", d.name, countLines(d.diff))
 		}
 		tokens := estimateTokens(reviewPromptTemplate) + estimateTokens(concatDiffs(dirty))
-		cost := estimateReviewCost(tokens)
-		fmt.Printf("\nEstimated cost: ~$%.2f (%d input tokens)\n", cost, tokens)
-		fmt.Println("Add --execute to run Claude review.")
+		cost := float64(tokens) * provider.CostPerMillionTokens() / 1_000_000
+		fmt.Printf("\nModel: %s. Estimated cost: ~$%.4f (%d input tokens)\n", provider.Name, cost, tokens)
+		fmt.Println("Add --execute to run review.")
 		return 0
 	}
 
-	// Execute: run Claude review on each dirty project.
+	// Execute: run review on each dirty project.
 	ctx, cancel := signal.NotifyContext(context.Background(),
 		os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	_ = ctx // context used by signal handler; provider.Query is synchronous
 
 	var results []reviewFinding
 	for _, d := range dirty {
-		finding := runReviewClaude(ctx, d.name, d.diff)
+		finding := runReviewWithProvider(provider, d.name, d.diff)
 		results = append(results, finding)
 	}
 
@@ -232,33 +239,13 @@ func buildReviewPrompt(diff string) string {
 	return reviewPromptTemplate + diff
 }
 
-// runReviewClaude spawns `claude -p` with the review prompt.
-func runReviewClaude(ctx context.Context, name, diff string) reviewFinding {
-	bin := claudebin.Path()
-	if bin == "" {
-		return reviewFinding{Project: name, Findings: []string{"error: " + claudebin.NotFoundMsg}}
-	}
-
+// runReviewWithProvider queries the LLM provider with the review prompt.
+func runReviewWithProvider(provider LLMProvider, name, diff string) reviewFinding {
 	prompt := buildReviewPrompt(diff)
-	cmd := exec.CommandContext(ctx, bin,
-		"-p",
-		"--output-format", "text",
-		"--max-tokens", "1000",
-		prompt,
-	)
-	cmd.Env = claudeEnvForReview()
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		return reviewFinding{Project: name, Findings: []string{"error: " + msg}}
+	result, err := provider.Query(prompt, 1000)
+	if err != nil {
+		return reviewFinding{Project: name, Findings: []string{"error: " + err.Error()}}
 	}
-
-	result := strings.TrimSpace(stdout.String())
 	findings := parseReviewFindings(result)
 	return reviewFinding{Project: name, Findings: findings}
 }
@@ -331,21 +318,7 @@ func reviewPrintHuman(results []reviewFinding) {
 	fmt.Printf("Reviewed %d project(s).\n", len(results))
 }
 
-// claudeEnvForReview strips nested-session markers (same as agents).
-func claudeEnvForReview() []string {
-	src := os.Environ()
-	out := make([]string, 0, len(src))
-	for _, kv := range src {
-		drop := false
-		for _, v := range []string{"CLAUDECODE", "CLAUDE_CODE_SSE_PORT"} {
-			if strings.HasPrefix(kv, v+"=") {
-				drop = true
-				break
-			}
-		}
-		if !drop {
-			out = append(out, kv)
-		}
-	}
-	return claudebin.EnsurePATH(out)
+// estimateReviewCostForProvider returns a rough USD estimate for the given model.
+func estimateReviewCostForProvider(tokens int, provider LLMProvider) float64 {
+	return float64(tokens) * provider.CostPerMillionTokens() / 1_000_000
 }
