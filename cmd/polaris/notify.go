@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/example-org/private-repo/internal/launchd"
+	"github.com/example-org/private-repo/internal/log"
 	"github.com/example-org/private-repo/internal/project"
 	"github.com/example-org/private-repo/internal/rules"
 )
@@ -141,9 +142,16 @@ func runNotifyWatcher(ctx context.Context, interval time.Duration, fetch notifyF
 			curProjects := projectMap(next.Projects)
 
 			// Notify for each project that newly entered attention.
+			// Focus suppression: if a focus session is active,
+			// suppress notifications for non-focused projects.
+			focused := ActiveFocus()
 			for name := range cur {
 				if _, was := last[name]; was {
 					continue // stable; no re-notification
+				}
+				if focused != "" && name != focused {
+					log.Debugf("notify: suppressed %s (focus active on %s)", name, focused)
+					continue
 				}
 				reason := notifyReason(curProjects, name)
 				if serr := send(name, reason); serr != nil {

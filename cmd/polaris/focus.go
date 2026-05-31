@@ -76,6 +76,20 @@ func removeFocus() {
 	_ = os.Remove(focusPath())
 }
 
+// ActiveFocus returns the currently focused project name, or "" if no
+// focus session is active (missing, expired, or unreadable). Safe to
+// call from any goroutine (reads the file each time).
+func ActiveFocus() string {
+	f, err := loadFocus()
+	if err != nil || f == nil {
+		return ""
+	}
+	if f.Remaining() == 0 {
+		return ""
+	}
+	return f.Project
+}
+
 func cmdFocus(args []string) int {
 	fs := flag.NewFlagSet("focus", flag.ContinueOnError)
 	fs.Usage = func() {

@@ -365,6 +365,7 @@ func subcommands() []*cobra.Command {
 				fs.String("period", "7d", "Lookback period (e.g. 7d, 30d, 168h).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("tag", "", "Filter to projects with this tag.")
+				fs.String("send", "", "Delivery method: ntfy or email.")
 			}, cmdDigest),
 		withProjectCompletion(leafWithFlags("reviews [flags] [<pattern>]",
 			"Show GitHub PRs awaiting your review across all (or one) registered project(s).",

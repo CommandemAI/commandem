@@ -42,6 +42,31 @@ enum HiddenProjects {
     }
 }
 
+// groupProjectsByTag groups an array of projects by their tags field.
+// Projects with no tags (nil or empty) land in "Untagged". A project
+// with multiple tags appears in each. Sections are alphabetical with
+// "Untagged" forced last; projects within each section sorted by name.
+func groupProjectsByTag(_ projects: [PolarisProject]) -> [(tag: String, projects: [PolarisProject])] {
+    var byTag: [String: [PolarisProject]] = [:]
+    for p in projects {
+        let tags = p.tags ?? []
+        if tags.isEmpty {
+            byTag["Untagged", default: []].append(p)
+        } else {
+            for t in tags {
+                byTag[t, default: []].append(p)
+            }
+        }
+    }
+    return byTag.sorted { a, b in
+        if a.key == "Untagged" { return false }
+        if b.key == "Untagged" { return true }
+        return a.key.localizedCaseInsensitiveCompare(b.key) == .orderedAscending
+    }.map { (tag: $0.key, projects: $0.value.sorted {
+        $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+    }) }
+}
+
 struct PolarisWindowView: View {
     @ObservedObject var model: PolarisModel
     // App-lifetime singleton so a live chat survives project switches
@@ -74,6 +99,7 @@ struct PolarisWindowView: View {
     @AppStorage("polaris.lastProject") private var lastProject = ""
     @AppStorage("polaris.pinnedProjects") private var pinnedRaw = ""
     @AppStorage("polaris.sortMode") private var sortRaw = "name"
+    @AppStorage("polaris.sidebarGroup") private var sidebarGroup = "status"
 
     enum SidebarFilter: String, CaseIterable {
         case all = "All", attention = "Attention", active = "Active"
@@ -105,6 +131,10 @@ struct PolarisWindowView: View {
             }
         }
         return out
+    }
+
+    private var tagGroupedProjects: [(tag: String, projects: [PolarisProject])] {
+        groupProjectsByTag(visible(model.projects))
     }
 
     private func visible(_ ps: [PolarisProject]) -> [PolarisProject] {
@@ -143,23 +173,36 @@ struct PolarisWindowView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $selection) {
-                let pins = arrange(
-                    visible(model.projects).filter { pinned.contains($0.name) },
-                    dropPinned: false)
-                if !pins.isEmpty {
-                    section("Pinned", pins)
-                }
-                if filter == .all || filter == .attention {
-                    section("Needs attention",
-                            arrange(visible(model.attentionProjects), dropPinned: true))
-                }
-                if filter == .all || filter == .active {
-                    section("Active",
-                            arrange(visible(model.activeProjects), dropPinned: true))
-                }
-                if filter == .all {
-                    section("Idle",
-                            arrange(visible(model.quietProjects), dropPinned: true))
+                if sidebarGroup == "tags" {
+                    ForEach(tagGroupedProjects, id: \.tag) { group in
+                        Section(group.tag) {
+                            ForEach(group.projects) { p in
+                                ProjectRow(name: p.name, detail: rowDetail(p),
+                                           dotColor: statusColor(p))
+                                    .tag(p.name)
+                                    .contextMenu { rowMenu(p) }
+                            }
+                        }
+                    }
+                } else {
+                    let pins = arrange(
+                        visible(model.projects).filter { pinned.contains($0.name) },
+                        dropPinned: false)
+                    if !pins.isEmpty {
+                        section("Pinned", pins)
+                    }
+                    if filter == .all || filter == .attention {
+                        section("Needs attention",
+                                arrange(visible(model.attentionProjects), dropPinned: true))
+                    }
+                    if filter == .all || filter == .active {
+                        section("Active",
+                                arrange(visible(model.activeProjects), dropPinned: true))
+                    }
+                    if filter == .all {
+                        section("Idle",
+                                arrange(visible(model.quietProjects), dropPinned: true))
+                    }
                 }
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 260)
@@ -221,6 +264,15 @@ struct PolarisWindowView: View {
                         Label("Sort", systemImage: "arrow.up.arrow.down")
                     }
                     .help("Sort: name or recently active")
+                    Menu {
+                        Picker("Group", selection: $sidebarGroup) {
+                            Text("Status").tag("status")
+                            Text("Tags").tag("tags")
+                        }
+                    } label: {
+                        Label("Group", systemImage: "folder")
+                    }
+                    .help("Group: status buckets or tags")
                     Button {
                         showUsage = true
                     } label: {

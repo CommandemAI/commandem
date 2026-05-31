@@ -21,3 +21,4 @@ dist/
 .claude/scheduled_tasks.lock
 .claude/worktrees/
 
+.env

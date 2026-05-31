@@ -29,6 +29,14 @@ var knownPrefs = []struct {
 		Key:  "worker_mem_limit_mb",
 		Desc: "RSS memory limit in MB for worker subprocesses (0 = no limit)",
 	},
+	{
+		Key:  "attention_decay_hours",
+		Desc: "auto-snooze projects in attention for longer than this (default 24, 0 = disabled)",
+	},
+	{
+		Key:  "ntfy_topic",
+		Desc: "ntfy.sh topic for `polaris digest --send ntfy` (overridden by POLARIS_NTFY_TOPIC env)",
+	},
 }
 
 // cmdPrefs is the global preference get/set surface.
@@ -153,6 +161,13 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 			return fmt.Sprintf("%d", prefs.WorkerMemLimitMB)
 		}
 		return ""
+	case "attention_decay_hours":
+		if prefs.AttentionDecayHours > 0 {
+			return fmt.Sprintf("%d", prefs.AttentionDecayHours)
+		}
+		return ""
+	case "ntfy_topic":
+		return prefs.NtfyTopic
 	}
 	return ""
 }
@@ -186,6 +201,14 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 			return fmt.Errorf("invalid value %q for %s (must be a non-negative integer)", value, key)
 		}
 		prefs.WorkerMemLimitMB = n
+	case "attention_decay_hours":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 0 {
+			return fmt.Errorf("invalid value %q for %s (must be a non-negative integer)", value, key)
+		}
+		prefs.AttentionDecayHours = n
+	case "ntfy_topic":
+		prefs.NtfyTopic = value
 	}
 	return support.SavePreferences(*prefs)
 }
@@ -196,6 +219,10 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.DefaultMode = ""
 	case "worker_mem_limit_mb":
 		prefs.WorkerMemLimitMB = 0
+	case "attention_decay_hours":
+		prefs.AttentionDecayHours = 0
+	case "ntfy_topic":
+		prefs.NtfyTopic = ""
 	}
 	return support.SavePreferences(*prefs)
 }

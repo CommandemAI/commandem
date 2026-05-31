@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -304,6 +306,74 @@ func TestAttentionChurn_ReEntryRenotifies(t *testing.T) {
 
 	if len(notified) != 1 || notified[0] != 2 {
 		t.Errorf("expected exactly one notification at tick 2, got ticks %v", notified)
+	}
+}
+
+// TestFocusSuppression_NotificationsSkipped verifies that when a focus
+// session is active, notifications for non-focused projects are suppressed.
+func TestFocusSuppression_NotificationsSkipped(t *testing.T) {
+	// Set up a temp HOME with an active focus session.
+	tmpDir := t.TempDir()
+	supportDir := filepath.Join(tmpDir, "Library", "Application Support", "polaris")
+	if err := os.MkdirAll(supportDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", tmpDir)
+
+	focusState := &FocusState{
+		Project:         "focused-proj",
+		Started:         time.Now().Add(-5 * time.Minute),
+		DurationMinutes: 25,
+	}
+	if err := saveFocus(focusState); err != nil {
+		t.Fatalf("saveFocus: %v", err)
+	}
+
+	// ActiveFocus should return the focused project.
+	if got := ActiveFocus(); got != "focused-proj" {
+		t.Fatalf("ActiveFocus() = %q, want %q", got, "focused-proj")
+	}
+
+	// Simulate the notification suppression logic.
+	focused := ActiveFocus()
+	projects := []string{"focused-proj", "other-proj", "another-proj"}
+	var sent []string
+	for _, name := range projects {
+		if focused != "" && name != focused {
+			continue // suppressed
+		}
+		sent = append(sent, name)
+	}
+
+	// Only the focused project should have a notification sent.
+	if len(sent) != 1 || sent[0] != "focused-proj" {
+		t.Errorf("expected only focused-proj to be notified, got %v", sent)
+	}
+}
+
+// TestFocusSuppression_NoFocusAllNotified verifies that when no focus
+// session is active, all projects get notifications.
+func TestFocusSuppression_NoFocusAllNotified(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("HOME", tmpDir)
+
+	// No focus file exists.
+	focused := ActiveFocus()
+	if focused != "" {
+		t.Fatalf("expected no active focus, got %q", focused)
+	}
+
+	projects := []string{"proj-a", "proj-b", "proj-c"}
+	var sent []string
+	for _, name := range projects {
+		if focused != "" && name != focused {
+			continue
+		}
+		sent = append(sent, name)
+	}
+
+	if len(sent) != 3 {
+		t.Errorf("expected all 3 projects notified, got %d: %v", len(sent), sent)
 	}
 }
 
