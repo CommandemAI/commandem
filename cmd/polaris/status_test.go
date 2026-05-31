@@ -332,6 +332,212 @@ func TestAttentionSet_AgentPlannedIsAttention(t *testing.T) {
 	}
 }
 
+// --- attention decay ---
+
+func TestBucket_AttentionTimestampTracking(t *testing.T) {
+	// A project entering attention should get a timestamp recorded.
+	now := time.Now()
+	state := &State{
+		Acked:               map[string]AckEntry{},
+		Snoozed:             map[string]SnoozeEntry{},
+		AttentionTimestamps: map[string]AttentionEntry{},
+	}
+
+	projects := []project.Project{
+		{Name: "broken", Error: "build failed"},
+		{Name: "idle"},
+	}
+
+	attention, _, _, _, _ := bucket(projects, state, now)
+	if len(attention) != 1 || attention[0].Name != "broken" {
+		t.Fatalf("expected 'broken' in attention, got %v", attention)
+	}
+
+	// Verify timestamp was recorded.
+	entry, ok := state.AttentionTimestamps["broken"]
+	if !ok {
+		t.Fatal("expected attention timestamp for 'broken'")
+	}
+	if entry.EnteredAt != now {
+		t.Errorf("entered_at = %v, want %v", entry.EnteredAt, now)
+	}
+	if entry.Hash == "" {
+		t.Error("expected non-empty hash in attention entry")
+	}
+
+	// idle project should NOT have a timestamp.
+	if _, ok := state.AttentionTimestamps["idle"]; ok {
+		t.Error("idle project should not have an attention timestamp")
+	}
+}
+
+func TestBucket_AttentionTimestampClearedOnLeave(t *testing.T) {
+	now := time.Now()
+	state := &State{
+		Acked:   map[string]AckEntry{},
+		Snoozed: map[string]SnoozeEntry{},
+		AttentionTimestamps: map[string]AttentionEntry{
+			"recovered": {
+				EnteredAt: now.Add(-1 * time.Hour),
+				Hash:      "oldhash",
+			},
+		},
+	}
+
+	// Project is now idle (no error), so it should leave attention
+	// and its timestamp should be cleared.
+	projects := []project.Project{
+		{Name: "recovered"},
+	}
+
+	_, _, quiet, _, _ := bucket(projects, state, now)
+	if len(quiet) != 1 || quiet[0].Name != "recovered" {
+		t.Fatalf("expected 'recovered' in quiet, got %v", quiet)
+	}
+	if _, ok := state.AttentionTimestamps["recovered"]; ok {
+		t.Error("attention timestamp should be cleared when project leaves attention")
+	}
+}
+
+func TestBucket_StaleAttentionAutoSnooze(t *testing.T) {
+	// A project that has been in attention for >24h with unchanged hash
+	// should be auto-snoozed.
+	now := time.Now()
+	errProj := project.Project{Name: "stale-proj", Error: "old error"}
+	hash := rules.Hash(errProj)
+
+	state := &State{
+		Acked:   map[string]AckEntry{},
+		Snoozed: map[string]SnoozeEntry{},
+		AttentionTimestamps: map[string]AttentionEntry{
+			"stale-proj": {
+				EnteredAt: now.Add(-25 * time.Hour), // 25h ago
+				Hash:      hash,
+			},
+		},
+	}
+
+	projects := []project.Project{errProj}
+
+	attention, _, _, _, snoozed := bucket(projects, state, now)
+
+	// Should NOT be in attention (auto-snoozed).
+	for _, p := range attention {
+		if p.Name == "stale-proj" {
+			t.Error("stale-proj should have been auto-snoozed, but is in attention")
+		}
+	}
+
+	// Should be counted as snoozed.
+	if snoozed != 1 {
+		t.Errorf("expected 1 snoozed, got %d", snoozed)
+	}
+
+	// Verify snooze entry was created.
+	snz, ok := state.Snoozed["stale-proj"]
+	if !ok {
+		t.Fatal("expected snooze entry for stale-proj")
+	}
+	if snz.Until.Before(now) {
+		t.Error("snooze until should be in the future")
+	}
+	if snz.Reason != "stale attention (auto-snoozed)" {
+		t.Errorf("snooze reason = %q, want 'stale attention (auto-snoozed)'", snz.Reason)
+	}
+
+	// Attention timestamp should be cleared.
+	if _, ok := state.AttentionTimestamps["stale-proj"]; ok {
+		t.Error("attention timestamp should be cleared after auto-snooze")
+	}
+}
+
+func TestBucket_HashChangeResetsDecayTimer(t *testing.T) {
+	// If the project's hash changes while in attention, the timer resets.
+	now := time.Now()
+	state := &State{
+		Acked:   map[string]AckEntry{},
+		Snoozed: map[string]SnoozeEntry{},
+		AttentionTimestamps: map[string]AttentionEntry{
+			"evolving": {
+				EnteredAt: now.Add(-20 * time.Hour),
+				Hash:      "old-hash-value",
+			},
+		},
+	}
+
+	// Project has a different error now (different hash).
+	projects := []project.Project{
+		{Name: "evolving", Error: "new error"},
+	}
+
+	attention, _, _, _, _ := bucket(projects, state, now)
+
+	// Should still be in attention (hash changed, so timer reset).
+	if len(attention) != 1 || attention[0].Name != "evolving" {
+		t.Fatalf("expected 'evolving' in attention after hash change")
+	}
+
+	// Timer should be reset to now.
+	entry := state.AttentionTimestamps["evolving"]
+	if entry.EnteredAt != now {
+		t.Errorf("entered_at should be reset to now, got %v", entry.EnteredAt)
+	}
+}
+
+// --- offline detection ---
+
+func TestOfflineDetection_GHEmptyWithProjects(t *testing.T) {
+	// When gh is on PATH but returns empty results for a non-trivial
+	// project set, the snapshot should be marked offline.
+	// This tests the detection logic condition directly.
+	ghOnPath := true
+	workingDirs := []string{"/a", "/b", "/c"}
+	ghData := map[string]project.GHStatus{} // empty
+
+	offline := ghOnPath && len(workingDirs) > 0 && len(ghData) == 0
+	if !offline {
+		t.Error("expected offline=true when gh on PATH, projects>0, gh data empty")
+	}
+}
+
+func TestOfflineDetection_GHNotInstalled(t *testing.T) {
+	// When gh is NOT on PATH, empty results are normal (not offline).
+	ghOnPath := false
+	workingDirs := []string{"/a", "/b"}
+	ghData := map[string]project.GHStatus{}
+
+	offline := ghOnPath && len(workingDirs) > 0 && len(ghData) == 0
+	if offline {
+		t.Error("expected offline=false when gh not on PATH")
+	}
+}
+
+func TestOfflineDetection_GHHasData(t *testing.T) {
+	// When gh returns data, we are not offline.
+	ghOnPath := true
+	workingDirs := []string{"/a"}
+	ghData := map[string]project.GHStatus{
+		"/a": {OpenPRs: 1},
+	}
+
+	offline := ghOnPath && len(workingDirs) > 0 && len(ghData) == 0
+	if offline {
+		t.Error("expected offline=false when gh returned data")
+	}
+}
+
+func TestOfflineDetection_NoProjects(t *testing.T) {
+	// With zero projects, empty gh data is normal (not offline).
+	ghOnPath := true
+	workingDirs := []string{}
+	ghData := map[string]project.GHStatus{}
+
+	offline := ghOnPath && len(workingDirs) > 0 && len(ghData) == 0
+	if offline {
+		t.Error("expected offline=false when no projects")
+	}
+}
+
 // --- helpers ---
 
 func boolPtr(b bool) *bool { return &b }

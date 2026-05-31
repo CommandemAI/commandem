@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strings"
 	"syscall"
@@ -28,8 +29,16 @@ import (
 	polarisSrc "github.com/Scarcrux/polaris/internal/sources/polaris"
 	"github.com/Scarcrux/polaris/internal/sources/vscode"
 	"github.com/Scarcrux/polaris/internal/stream"
+	"github.com/Scarcrux/polaris/internal/support"
 	"github.com/Scarcrux/polaris/internal/watch"
 )
+
+// ghIsOnPath reports whether `gh` is on PATH (cheap LookPath, no
+// network). Used by fetchSnapshot for offline detection.
+func ghIsOnPath() bool {
+	_, err := exec.LookPath("gh")
+	return err == nil
+}
 
 // snapshot is the merged cross-source view that drives both status
 // rendering and the stream protocol. Populated by fetchSnapshot.
@@ -39,6 +48,10 @@ type snapshot struct {
 	GHData     map[string]project.GHStatus
 	ClaudeData map[string]project.ClaudeStatus
 	VSCodeData map[string]bool
+	// Offline is true when network-dependent sources (gh) returned
+	// empty results, suggesting the machine has no connectivity.
+	// The cache may still have served stale data for those sources.
+	Offline bool
 }
 
 // fetchSnapshot is the shared pipeline behind cmdStatus and cmdStream.
@@ -91,6 +104,13 @@ func fetchSnapshot(ctx context.Context) (*snapshot, error) {
 		workingDirs = append(workingDirs, p.WorkingDir)
 	}
 
+	// ghOnPath tracks whether gh is on PATH before the fan-out,
+	// so we can distinguish "gh not installed" from "gh failed
+	// (likely offline)" after the fan-out completes. Uses a cheap
+	// LookPath (no network) instead of gh.Available which runs
+	// `gh auth status` (network).
+	ghOnPath := ghIsOnPath()
+
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
 		snap.GitData = git.Fetch(gctx, workingDirs)
@@ -112,6 +132,20 @@ func fetchSnapshot(ctx context.Context) (*snapshot, error) {
 		return nil
 	})
 	_ = g.Wait()
+
+	// Offline detection: if gh is installed but returned zero
+	// results for a non-trivial project set, we are likely offline.
+	// The gh source already serves cached data when fresh; an empty
+	// result means the cache expired AND the network call failed.
+	if ghOnPath && len(workingDirs) > 0 && len(snap.GHData) == 0 {
+		snap.Offline = true
+		log.Infof("offline: gh source unavailable (returned empty for %d projects)", len(workingDirs))
+		// Attempt to serve stale cache data for gh even past TTL.
+		if stale := cache.Read(24 * time.Hour); stale != nil && len(stale.GHData) > 0 {
+			snap.GHData = stale.GHData
+			log.Debugf("offline: serving stale gh cache (%d entries)", len(stale.GHData))
+		}
+	}
 
 	for i := range snap.Projects {
 		wd := snap.Projects[i].WorkingDir
@@ -364,6 +398,10 @@ func cmdStatus(args []string) int {
 		fmt.Println()
 		fmt.Printf("Muted: %s\n", strings.Join(parts, ", "))
 	}
+	if snap.Offline {
+		fmt.Println()
+		fmt.Println("(offline: gh data unavailable, showing cached data where possible)")
+	}
 	return 0
 }
 
@@ -410,9 +448,28 @@ func wrapSourcesJSON(
 // leads; executed/failed are quieter post-states.
 // compactSince renders a duration as a short human string: 45s, 12m,
 // 3h, 2d. Coarse on purpose - status is a glance, not a stopwatch.
+// attentionDecayHours returns the configured attention decay threshold
+// in hours. Default is 24. A value of 0 means disabled.
+func attentionDecayHours() int {
+	prefs, err := support.LoadPreferences()
+	if err != nil {
+		return 24
+	}
+	if prefs.AttentionDecayHours < 0 {
+		return 0
+	}
+	if prefs.AttentionDecayHours == 0 {
+		return 24 // default
+	}
+	return prefs.AttentionDecayHours
+}
+
 func bucket(projects []project.Project, state *State, now time.Time) (
 	attention, active, quiet []project.Project, mutedAcked, mutedSnoozed int,
 ) {
+	decayHours := attentionDecayHours()
+	stateChanged := false
+
 	for _, p := range projects {
 		if muted, reason := isMuted(p, state, now); muted {
 			switch reason {
@@ -421,16 +478,62 @@ func bucket(projects []project.Project, state *State, now time.Time) (
 			case "snoozed":
 				mutedSnoozed++
 			}
+			// Project is muted; clear its attention timestamp.
+			if _, tracked := state.AttentionTimestamps[p.Name]; tracked {
+				delete(state.AttentionTimestamps, p.Name)
+				stateChanged = true
+			}
 			continue
 		}
-		switch rules.Bucket(p) {
-		case "attention":
+		b := rules.Bucket(p)
+		if b == "attention" {
+			hash := rules.Hash(p)
+			// Track attention entry time.
+			entry, tracked := state.AttentionTimestamps[p.Name]
+			if !tracked {
+				// First time in attention; record the timestamp.
+				state.AttentionTimestamps[p.Name] = AttentionEntry{
+					EnteredAt: now,
+					Hash:      hash,
+				}
+				stateChanged = true
+			} else if entry.Hash != hash {
+				// State changed while in attention; reset the timer.
+				state.AttentionTimestamps[p.Name] = AttentionEntry{
+					EnteredAt: now,
+					Hash:      hash,
+				}
+				stateChanged = true
+			} else if decayHours > 0 && now.Sub(entry.EnteredAt) > time.Duration(decayHours)*time.Hour {
+				// Stale attention: auto-snooze for 24h.
+				state.Snoozed[p.Name] = SnoozeEntry{
+					Until:  now.Add(24 * time.Hour),
+					Reason: "stale attention (auto-snoozed)",
+				}
+				delete(state.AttentionTimestamps, p.Name)
+				stateChanged = true
+				mutedSnoozed++
+				continue
+			}
 			attention = append(attention, p)
-		case "active":
-			active = append(active, p)
-		default:
-			quiet = append(quiet, p)
+		} else {
+			// Project left attention; clear its timestamp.
+			if _, tracked := state.AttentionTimestamps[p.Name]; tracked {
+				delete(state.AttentionTimestamps, p.Name)
+				stateChanged = true
+			}
+			switch b {
+			case "active":
+				active = append(active, p)
+			default:
+				quiet = append(quiet, p)
+			}
 		}
+	}
+
+	// Persist state changes (attention timestamps, auto-snooze) if any.
+	if stateChanged {
+		_ = saveState(state)
 	}
 	return
 }
@@ -597,7 +700,7 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 		enc.Error(err.Error())
 		return enc.Err()
 	}
-	enc.Snapshot(snap.Projects)
+	enc.SnapshotOffline(snap.Projects, snap.Offline)
 	if err := enc.Err(); err != nil {
 		return err
 	}
@@ -673,7 +776,7 @@ func streamTick(ctx context.Context, enc *stream.Encoder, last map[string]struct
 	if state == nil {
 		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 	}
-	enc.Snapshot(next.Projects)
+	enc.SnapshotOffline(next.Projects, next.Offline)
 	cur := attentionSet(next.Projects, state, time.Now())
 	enters, leaves := stream.Diff(last, cur)
 	for _, name := range enters {

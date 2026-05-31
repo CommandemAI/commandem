@@ -10,8 +10,10 @@ import (
 // Preferences holds user-configurable global defaults for polaris.
 // Stored in ~/Library/Application Support/polaris/preferences.json.
 type Preferences struct {
-	DefaultMode      string `json:"default_mode,omitempty"`
-	WorkerMemLimitMB int    `json:"worker_mem_limit_mb,omitempty"`
+	DefaultMode         string `json:"default_mode,omitempty"`
+	WorkerMemLimitMB    int    `json:"worker_mem_limit_mb,omitempty"`
+	AttentionDecayHours int    `json:"attention_decay_hours,omitempty"`
+	NtfyTopic           string `json:"ntfy_topic,omitempty"`
 }
 
 // PrefsPath returns the absolute path to preferences.json.

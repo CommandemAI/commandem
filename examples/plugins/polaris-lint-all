@@ -1,0 +1,30 @@
+#!/bin/bash
+# polaris-lint-all: run linters across all registered projects
+# Reports pass/fail per project.
+
+PROJECTS=$($POLARIS_BIN projects --json | jq -r '.[].working_dir')
+PASS=0
+FAIL=0
+for dir in $PROJECTS; do
+    name=$(basename "$dir")
+    if [ -f "$dir/go.mod" ]; then
+        if (cd "$dir" && go vet ./... 2>/dev/null); then
+            echo "  PASS  $name"
+            PASS=$((PASS + 1))
+        else
+            echo "  FAIL  $name"
+            FAIL=$((FAIL + 1))
+        fi
+    elif [ -f "$dir/package.json" ]; then
+        if (cd "$dir" && npx eslint . --quiet 2>/dev/null); then
+            echo "  PASS  $name"
+            PASS=$((PASS + 1))
+        else
+            echo "  FAIL  $name"
+            FAIL=$((FAIL + 1))
+        fi
+    fi
+done
+echo ""
+echo "$PASS passed, $FAIL failed"
+[ $FAIL -eq 0 ]

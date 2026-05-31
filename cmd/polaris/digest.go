@@ -4,6 +4,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
+	"net/smtp"
 	"os"
 	"sort"
 	"strings"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/support"
 )
 
 // digestProject is the per-project summary for the digest report.
@@ -127,16 +130,21 @@ func countAttentionHits(projectName string, since time.Time) int {
 func cmdDigest(args []string) int {
 	fs := flag.NewFlagSet("digest", flag.ContinueOnError)
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: polaris digest [--period <duration>] [--json]")
+		fmt.Fprintln(fs.Output(), "Usage: polaris digest [--period <duration>] [--json] [--send ntfy|email]")
 		fmt.Fprintln(fs.Output(),
 			"  Weekly work summary across all registered projects.")
 		fmt.Fprintln(fs.Output(),
 			"  Default period: 7d. Accepts Nd shorthand or Go durations (168h).")
+		fmt.Fprintln(fs.Output(),
+			"  --send ntfy: POST to ntfy.sh (env POLARIS_NTFY_TOPIC or pref ntfy_topic)")
+		fmt.Fprintln(fs.Output(),
+			"  --send email: send via SMTP (env POLARIS_SMTP_HOST, _PORT, _USER, _PASS, _TO)")
 		fs.PrintDefaults()
 	}
 	period := fs.String("period", "7d", "Lookback period (e.g. 7d, 30d, 168h).")
 	jsonOut := fs.Bool("json", false, "Emit machine-readable JSON.")
 	tag := fs.String("tag", "", "Filter to projects with this tag.")
+	send := fs.String("send", "", "Delivery method: ntfy or email.")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -145,6 +153,11 @@ func cmdDigest(args []string) int {
 	}
 	if len(fs.Args()) > 0 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris digest` takes no positional arguments.")
+		return 2
+	}
+
+	if *send != "" && *send != "ntfy" && *send != "email" {
+		fmt.Fprintf(os.Stderr, "polaris: --send must be \"ntfy\" or \"email\", got %q.\n", *send)
 		return 2
 	}
 
@@ -210,32 +223,175 @@ func cmdDigest(args []string) int {
 		return emitJSON(rep)
 	}
 
+	// Build the human-readable digest text.
+	digestText := renderDigestText(rep, since, now)
+
+	// If --send is specified, deliver and exit.
+	if *send != "" {
+		if err := digestSend(*send, digestText, since, now); err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+
+	// Default: print to stdout.
+	fmt.Print(digestText)
+	return 0
+}
+
+// renderDigestText produces the human-readable digest output as a string.
+func renderDigestText(rep digestReport, since, now time.Time) string {
+	var b strings.Builder
 	sinceStr := since.Format("Jan 2")
 	nowStr := now.Format("Jan 2, 2006")
-	fmt.Printf("Polaris Digest: %s - %s\n\n", sinceStr, nowStr)
+	fmt.Fprintf(&b, "Polaris Digest: %s - %s\n\n", sinceStr, nowStr)
 
 	for _, p := range rep.Projects {
 		if p.Commits == 0 {
 			continue
 		}
-		fmt.Printf("%s (%d commits, ~%.1fh estimated)\n", p.Name, p.Commits, p.EstimatedH)
+		fmt.Fprintf(&b, "%s (%d commits, ~%.1fh estimated)\n", p.Name, p.Commits, p.EstimatedH)
 		if p.LatestMessage != "" {
-			fmt.Printf("  Latest: %s\n", p.LatestMessage)
+			fmt.Fprintf(&b, "  Latest: %s\n", p.LatestMessage)
 		}
 		if p.FilesChanged > 0 {
-			fmt.Printf("  Files: %d changed (+%d, -%d)\n",
+			fmt.Fprintf(&b, "  Files: %d changed (+%d, -%d)\n",
 				p.FilesChanged, p.Insertions, p.Deletions)
 		}
 		if p.Branch != "" {
-			fmt.Printf("  Branch: %s\n", p.Branch)
+			fmt.Fprintf(&b, "  Branch: %s\n", p.Branch)
 		}
 		if p.AttentionHits > 0 {
-			fmt.Printf("  Attention events: %d\n", p.AttentionHits)
+			fmt.Fprintf(&b, "  Attention events: %d\n", p.AttentionHits)
 		}
-		fmt.Println()
+		fmt.Fprintln(&b)
 	}
-	if idle > 0 {
-		fmt.Printf("%d project(s) idle (no commits in period)\n", idle)
+	if rep.IdleCount > 0 {
+		fmt.Fprintf(&b, "%d project(s) idle (no commits in period)\n", rep.IdleCount)
 	}
-	return 0
+	return b.String()
+}
+
+// digestSend dispatches the digest text via the requested method.
+func digestSend(method, body string, since, now time.Time) error {
+	switch method {
+	case "ntfy":
+		return digestSendNtfy(body)
+	case "email":
+		return digestSendEmail(body, since, now)
+	default:
+		return fmt.Errorf("unknown send method %q (expected ntfy or email)", method)
+	}
+}
+
+// digestSendNtfy posts the digest to ntfy.sh.
+func digestSendNtfy(body string) error {
+	topic := os.Getenv("POLARIS_NTFY_TOPIC")
+	if topic == "" {
+		prefs, err := support.LoadPreferences()
+		if err == nil && prefs.NtfyTopic != "" {
+			topic = prefs.NtfyTopic
+		}
+	}
+	if topic == "" {
+		return fmt.Errorf("ntfy topic not configured (set POLARIS_NTFY_TOPIC env or `polaris prefs ntfy_topic <topic>`)")
+	}
+
+	if err := sendNtfy(topic, body); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "polaris: digest sent via ntfy (topic: %s)\n", topic)
+	return nil
+}
+
+// sendNtfy performs the HTTP POST to ntfy.sh. Exported logic for testability.
+func sendNtfy(topic, body string) error {
+	url := ntfyURL(topic)
+	req, err := http.NewRequest("POST", url, strings.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("ntfy request: %w", err)
+	}
+	req.Header.Set("Title", "Polaris Digest")
+	req.Header.Set("Priority", "default")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("ntfy send: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("ntfy: server returned %d", resp.StatusCode)
+	}
+	return nil
+}
+
+// ntfyURL constructs the ntfy.sh endpoint URL for a topic.
+func ntfyURL(topic string) string {
+	return "https://ntfy.sh/" + topic
+}
+
+// digestSendEmail sends the digest via SMTP.
+func digestSendEmail(body string, since, now time.Time) error {
+	cfg, err := loadSMTPConfig()
+	if err != nil {
+		return err
+	}
+
+	subject := fmt.Sprintf("Polaris Digest: %s - %s",
+		since.Format("Jan 2"), now.Format("Jan 2, 2006"))
+
+	msg := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s",
+		cfg.User, cfg.To, subject, body)
+
+	auth := smtp.PlainAuth("", cfg.User, cfg.Pass, cfg.Host)
+	addr := cfg.Host + ":" + cfg.Port
+	if err := smtp.SendMail(addr, auth, cfg.User, []string{cfg.To}, []byte(msg)); err != nil {
+		return fmt.Errorf("smtp send: %w", err)
+	}
+
+	fmt.Fprintf(os.Stderr, "polaris: digest sent via email (to: %s)\n", cfg.To)
+	return nil
+}
+
+// smtpConfig holds the SMTP settings for digest email delivery.
+type smtpConfig struct {
+	Host string
+	Port string
+	User string
+	Pass string
+	To   string
+}
+
+// loadSMTPConfig reads SMTP config from environment variables.
+// Returns a descriptive error listing missing vars.
+func loadSMTPConfig() (smtpConfig, error) {
+	cfg := smtpConfig{
+		Host: os.Getenv("POLARIS_SMTP_HOST"),
+		Port: os.Getenv("POLARIS_SMTP_PORT"),
+		User: os.Getenv("POLARIS_SMTP_USER"),
+		Pass: os.Getenv("POLARIS_SMTP_PASS"),
+		To:   os.Getenv("POLARIS_SMTP_TO"),
+	}
+
+	var missing []string
+	if cfg.Host == "" {
+		missing = append(missing, "POLARIS_SMTP_HOST")
+	}
+	if cfg.Port == "" {
+		missing = append(missing, "POLARIS_SMTP_PORT")
+	}
+	if cfg.User == "" {
+		missing = append(missing, "POLARIS_SMTP_USER")
+	}
+	if cfg.Pass == "" {
+		missing = append(missing, "POLARIS_SMTP_PASS")
+	}
+	if cfg.To == "" {
+		missing = append(missing, "POLARIS_SMTP_TO")
+	}
+	if len(missing) > 0 {
+		return cfg, fmt.Errorf("email delivery requires env vars: %s", strings.Join(missing, ", "))
+	}
+	return cfg, nil
 }

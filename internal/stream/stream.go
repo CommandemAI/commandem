@@ -84,6 +84,18 @@ func (e *Encoder) Snapshot(projects any) {
 	e.Emit("snapshot", map[string]any{"projects": projects})
 }
 
+// SnapshotOffline is like Snapshot but includes an "offline" field
+// when the flag is true, signaling that network sources were
+// unavailable. When offline is false, the wire format is identical
+// to Snapshot (the field is omitted for backward compat).
+func (e *Encoder) SnapshotOffline(projects any, offline bool) {
+	payload := map[string]any{"projects": projects}
+	if offline {
+		payload["offline"] = true
+	}
+	e.Emit("snapshot", payload)
+}
+
 // AttentionEnter is emitted when a project enters the attention
 // bucket between two ticks. The consumer is expected to keep its own
 // last-known set; this package's Diff is the canonical helper.

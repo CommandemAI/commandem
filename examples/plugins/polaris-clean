@@ -1,0 +1,20 @@
+#!/bin/bash
+# polaris-clean: remove build artifacts across all projects
+
+PROJECTS=$($POLARIS_BIN projects --json | jq -r '.[].working_dir')
+CLEANED=0
+for dir in $PROJECTS; do
+    name=$(basename "$dir")
+    if [ -d "$dir/.build" ]; then
+        rm -rf "$dir/.build"
+        echo "  cleaned .build/ in $name"
+        CLEANED=$((CLEANED + 1))
+    fi
+    if [ -d "$dir/node_modules" ]; then
+        rm -rf "$dir/node_modules"
+        echo "  cleaned node_modules/ in $name"
+        CLEANED=$((CLEANED + 1))
+    fi
+done
+echo ""
+echo "$CLEANED directories cleaned"

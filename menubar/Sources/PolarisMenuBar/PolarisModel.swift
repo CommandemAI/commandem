@@ -106,11 +106,12 @@ struct PolarisProject: Codable, Identifiable, Hashable {
     let agent: AgentStatus?
     let claude: ClaudeStatus?
     let vscodeOpen: Bool?  // omitempty on the Go side -> nil when not open
+    let tags: [String]?   // from polaris.toml tags = ["work", "backend"]
 
     var id: String { name }
 
     enum CodingKeys: String, CodingKey {
-        case name, error, git, gh, agent, claude
+        case name, error, git, gh, agent, claude, tags
         case vscodeOpen = "vscode_open"
         case workingDir = "working_dir"
         case isPeriodic = "is_periodic"

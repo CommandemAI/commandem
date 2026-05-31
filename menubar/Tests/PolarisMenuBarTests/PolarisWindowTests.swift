@@ -66,4 +66,79 @@ final class PolarisWindowTests: XCTestCase {
         let raw = HiddenProjects.serialize(["Zulu", "Alpha", "Mike"])
         XCTAssertEqual(raw, "Alpha\nMike\nZulu")
     }
+
+    // MARK: - Tag grouping
+
+    func testTagGroupingWithKnownTags() {
+        let projects = [
+            makeProject("alpha", tags: ["backend"]),
+            makeProject("beta", tags: ["frontend"]),
+            makeProject("gamma", tags: ["backend"]),
+        ]
+        let groups = groupProjectsByTag(projects)
+        XCTAssertEqual(groups.count, 2)
+        XCTAssertEqual(groups[0].tag, "backend")
+        XCTAssertEqual(groups[0].projects.map(\.name), ["alpha", "gamma"])
+        XCTAssertEqual(groups[1].tag, "frontend")
+        XCTAssertEqual(groups[1].projects.map(\.name), ["beta"])
+    }
+
+    func testTagGroupingUntaggedProjectsFallIntoUntaggedSection() {
+        let projects = [
+            makeProject("alpha", tags: ["work"]),
+            makeProject("beta", tags: nil),
+            makeProject("gamma", tags: []),
+        ]
+        let groups = groupProjectsByTag(projects)
+        XCTAssertEqual(groups.count, 2)
+        // "work" comes first alphabetically; "Untagged" is forced last
+        XCTAssertEqual(groups[0].tag, "work")
+        XCTAssertEqual(groups[0].projects.map(\.name), ["alpha"])
+        XCTAssertEqual(groups[1].tag, "Untagged")
+        XCTAssertEqual(Set(groups[1].projects.map(\.name)), Set(["beta", "gamma"]))
+    }
+
+    func testTagGroupingMultipleTagsAppearInEachSection() {
+        let projects = [
+            makeProject("atlas", tags: ["backend", "frontend"]),
+            makeProject("mono", tags: ["backend"]),
+        ]
+        let groups = groupProjectsByTag(projects)
+        XCTAssertEqual(groups.count, 2)
+        XCTAssertEqual(groups[0].tag, "backend")
+        XCTAssertEqual(groups[0].projects.map(\.name), ["atlas", "mono"])
+        XCTAssertEqual(groups[1].tag, "frontend")
+        XCTAssertEqual(groups[1].projects.map(\.name), ["atlas"])
+    }
+
+    func testTagGroupingEmptyProjects() {
+        let groups = groupProjectsByTag([])
+        XCTAssertTrue(groups.isEmpty)
+    }
+
+    func testTagGroupingSortedAlphabetically() {
+        let projects = [
+            makeProject("a", tags: ["zebra"]),
+            makeProject("b", tags: ["alpha"]),
+            makeProject("c", tags: ["middle"]),
+        ]
+        let groups = groupProjectsByTag(projects)
+        XCTAssertEqual(groups.map(\.tag), ["alpha", "middle", "zebra"])
+    }
+
+    // MARK: - Helpers
+
+    private func makeProject(_ name: String, tags: [String]?) -> PolarisProject {
+        var fields = [
+            "\"name\":\"\(name)\"",
+            "\"working_dir\":\"/tmp/\(name)\"",
+        ]
+        if let tags {
+            let encoded = tags.map { "\"\($0)\"" }.joined(separator: ",")
+            fields.append("\"tags\":[\(encoded)]")
+        }
+        let json = "{" + fields.joined(separator: ",") + "}"
+        return try! JSONDecoder().decode(
+            PolarisProject.self, from: json.data(using: .utf8)!)
+    }
 }
