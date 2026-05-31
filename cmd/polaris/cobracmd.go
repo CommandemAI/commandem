@@ -405,6 +405,20 @@ func subcommands() []*cobra.Command {
 				fs.String("output", "", "Custom output path for the backup archive.")
 				fs.String("restore", "", "Restore from this archive (with confirmation).")
 			}, cmdBackup),
+		leafWithFlags("sync-state [flags]",
+			"Sync polaris state across machines via iCloud Drive.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("setup", false, "Move state to iCloud, create symlinks.")
+				fs.Bool("status", false, "Show sync status (linked or not).")
+				fs.Bool("unlink", false, "Revert to local-only (move back from iCloud).")
+			}, cmdSyncState),
+		withProjectCompletion(leafWithFlags("focus [flags] [<pattern>]",
+			"Start a focus session on a project (default 25m Pomodoro).",
+			func(fs *pflag.FlagSet) {
+				fs.String("duration", "25m", "Focus session duration (Go syntax: 25m, 1h, 45m).")
+				fs.Bool("stop", false, "Stop the current focus session early.")
+				fs.Bool("status", false, "Show current focus state.")
+			}, cmdFocus)),
 		withProjectCompletion(leafWithFlags("changelog [flags] [<pattern>]",
 			"Generate a changelog from conventional commits.",
 			func(fs *pflag.FlagSet) {
@@ -424,6 +438,22 @@ func subcommands() []*cobra.Command {
 				fs.Bool("execute", false, "Actually call Claude for diagnosis (costs quota).")
 				fs.String("budget", "3", "Maximum projects to triage per run.")
 			}, cmdAutoTriage)),
+		withProjectCompletion(leafWithFlags("bisect [flags] <pattern>",
+			"Automated git bisect run for a registered project.",
+			func(fs *pflag.FlagSet) {
+				fs.String("good", "", "Known-good commit (SHA or tag).")
+				fs.String("bad", "", "Known-bad commit (SHA or tag, often HEAD).")
+				fs.String("test", "", "Test command to run at each bisect step (via sh -c).")
+				fs.Bool("status", false, "Show bisect state if in progress.")
+				fs.Bool("reset", false, "Abort a bisect in progress.")
+			}, cmdBisect)),
+		withProjectCompletion(leafWithFlags("review [flags] [<pattern>]",
+			"AI code review on uncommitted changes (dry-run by default).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("execute", false, "Actually call Claude for review (costs quota).")
+				fs.String("budget", "5", "Maximum projects to review per run.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdReview)),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}
 }
