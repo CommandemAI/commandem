@@ -46,12 +46,20 @@ func (p LLMProvider) Available() bool {
 	case "claude":
 		return claudebin.Path() != ""
 	case "gemini":
-		return os.Getenv("GOOGLE_AI_STUDIO_API_KEY") != ""
+		return geminiCLIPath() != "" || os.Getenv("GOOGLE_AI_STUDIO_API_KEY") != ""
 	case "openai":
 		return os.Getenv("OPENAI_API_KEY") != ""
 	default:
 		return false
 	}
+}
+
+func geminiCLIPath() string {
+	p, err := exec.LookPath("gemini")
+	if err != nil {
+		return ""
+	}
+	return p
 }
 
 // CostPerMillionTokens returns the approximate USD cost per 1M input tokens
@@ -110,13 +118,40 @@ func queryClaude(prompt string, maxTokens int) (string, error) {
 	return strings.TrimSpace(stdout.String()), nil
 }
 
-// queryGemini sends a prompt to the Gemini API (gemini-2.0-flash).
+// queryGemini prefers the gemini CLI (subprocess, uses Google auth) and
+// falls back to the HTTP API with GOOGLE_AI_STUDIO_API_KEY.
 func queryGemini(prompt string, maxTokens int) (string, error) {
+	if bin := geminiCLIPath(); bin != "" {
+		return queryGeminiCLI(bin, prompt, maxTokens)
+	}
 	apiKey := os.Getenv("GOOGLE_AI_STUDIO_API_KEY")
 	if apiKey == "" {
-		return "", errors.New("GOOGLE_AI_STUDIO_API_KEY not set")
+		return "", errors.New("neither gemini CLI nor GOOGLE_AI_STUDIO_API_KEY available")
 	}
+	return queryGeminiAPI(apiKey, prompt, maxTokens)
+}
 
+func queryGeminiCLI(bin, prompt string, maxTokens int) (string, error) {
+	cmd := exec.Command(bin,
+		"-p",
+		"--output-format", "text",
+		"--max-tokens", fmt.Sprintf("%d", maxTokens),
+		prompt,
+	)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return "", fmt.Errorf("gemini CLI failed: %s", msg)
+	}
+	return strings.TrimSpace(stdout.String()), nil
+}
+
+func queryGeminiAPI(apiKey, prompt string, maxTokens int) (string, error) {
 	url := "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=" + apiKey
 	body := map[string]any{
 		"contents": []map[string]any{
