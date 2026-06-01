@@ -34,7 +34,7 @@ func OpenClaude(workingDir, name string) int {
 		return 1
 	}
 	tag := "polaris: " + name
-	shellCmd := fmt.Sprintf("cd %s && claude", shellQuote(workingDir))
+	shellCmd := fmt.Sprintf("cd %s && exec claude", shellQuote(workingDir))
 	script := fmt.Sprintf(`tell application "Terminal"
     set found to false
     repeat with w in windows
@@ -94,7 +94,7 @@ func ClaudeAuthLogin() int {
         set custom title of selected tab of front window to "%s"
         set title displays custom title of selected tab of front window to true
     end if
-end tell`, escapeForAppleScript(tag), escapeForAppleScript("claude auth login"), escapeForAppleScript(tag))
+end tell`, escapeForAppleScript(tag), escapeForAppleScript("exec claude auth login"), escapeForAppleScript(tag))
 	out, err := exec.Command("osascript", "-e", script).CombinedOutput()
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
