@@ -48,7 +48,7 @@ func (p LLMProvider) Available() bool {
 	case "gemini":
 		return geminiCLIPath() != "" || os.Getenv("GOOGLE_AI_STUDIO_API_KEY") != ""
 	case "openai":
-		return openaiCLIPath() != "" || os.Getenv("OPENAI_API_KEY") != ""
+		return codexCLIPath() != "" || os.Getenv("OPENAI_API_KEY") != ""
 	default:
 		return false
 	}
@@ -62,18 +62,10 @@ func geminiCLIPath() string {
 	return p
 }
 
-func openaiCLIPath() string {
-	p, err := exec.LookPath("openai")
+func codexCLIPath() string {
+	p, err := exec.LookPath("codex")
 	if err != nil {
 		return ""
-	}
-	// Distinguish the new Go CLI (openai/tools/openai, supports
-	// "responses create") from the old Python package CLI (openai
-	// library, only has "api" subcommands). The Go CLI responds to
-	// "openai responses --help" with exit 0; the Python one errors.
-	cmd := exec.Command(p, "responses", "--help")
-	if cmd.Run() != nil {
-		return "" // old Python CLI; treat as unavailable
 	}
 	return p
 }
@@ -223,27 +215,21 @@ func parseGeminiResponse(body []byte) (string, error) {
 }
 
 // queryOpenAI prefers the openai CLI (Go binary, uses OPENAI_API_KEY from
-// env automatically) and falls back to direct HTTP API.
+// queryOpenAI prefers the codex CLI (OpenAI's full coding agent) and
+// falls back to the OPENAI_API_KEY HTTP API.
 func queryOpenAI(prompt string, maxTokens int) (string, error) {
-	if bin := openaiCLIPath(); bin != "" {
-		return queryOpenAICLI(bin, prompt, maxTokens)
+	if bin := codexCLIPath(); bin != "" {
+		return queryCodexCLI(bin, prompt)
 	}
 	apiKey := os.Getenv("OPENAI_API_KEY")
 	if apiKey == "" {
-		return "", errors.New("neither openai CLI nor OPENAI_API_KEY available")
+		return "", errors.New("neither codex CLI nor OPENAI_API_KEY available")
 	}
 	return queryOpenAIAPI(apiKey, prompt, maxTokens)
 }
 
-func queryOpenAICLI(bin, prompt string, maxTokens int) (string, error) {
-	cmd := exec.Command(bin,
-		"responses", "create",
-		"--model", "gpt-4.1",
-		"--input", prompt,
-		"--max-output-tokens", fmt.Sprintf("%d", maxTokens),
-		"--transform", `output.#(type=="message").content.0.text`,
-		"--raw-output",
-	)
+func queryCodexCLI(bin, prompt string) (string, error) {
+	cmd := exec.Command(bin, "exec", prompt)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
