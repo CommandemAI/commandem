@@ -1,12 +1,6 @@
 // Package polaris is the native status source — reads polaris's own
-// registry + check_state.json instead of asking beacon. This is the
-// phase 11 replacement for the beacon source: once polaris is running
-// its own scheduler (cmdDaemon), the beacon dependency becomes
-// optional and beacon can be archived.
-//
-// For the transitional period both sources coexist. main.go's
-// fetchSnapshot prefers polaris (registry-backed) when projects are
-// present, falling back to beacon when the polaris registry is empty.
+// registry + check_state.json. The sole project source since the
+// beacon source adapter was retired (2026-05).
 package polaris
 
 import (

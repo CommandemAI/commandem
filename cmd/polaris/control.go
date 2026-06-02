@@ -297,6 +297,10 @@ func (s *controlServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Security headers for all authenticated responses.
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Frame-Options", "DENY")
+
 	// Routes. Everything else is the verb dispatch.
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/verbs":
@@ -387,6 +391,20 @@ func (s *controlServer) handleVerbExec(w http.ResponseWriter, r *http.Request, i
 		}
 	}
 
+	// Cap arg count and per-arg length to bound the subprocess argv.
+	const maxArgs = 16
+	const maxArgLen = 256
+	if len(req.Args) > maxArgs {
+		http.Error(w, fmt.Sprintf("too many args (%d, max %d)", len(req.Args), maxArgs), http.StatusBadRequest)
+		return
+	}
+	for _, a := range req.Args {
+		if len(a) > maxArgLen {
+			http.Error(w, fmt.Sprintf("arg too long (%d bytes, max %d)", len(a), maxArgLen), http.StatusBadRequest)
+			return
+		}
+	}
+
 	// Spawn the same binary. Inherit env; the subprocess sees the
 	// usual polaris config / support dir. Per-request deadline to
 	// keep a stuck verb from pinning the server forever.
@@ -443,7 +461,7 @@ func (s *controlServer) audit(e controlAuditEntry) {
 	if err != nil {
 		return
 	}
-	_ = store.AppendLine(s.cfg.AuditPath, data, 0o644) // best-effort audit; don't fail requests on log I/O
+	_ = store.AppendLine(s.cfg.AuditPath, data, 0o600) // best-effort audit; don't fail requests on log I/O
 }
 
 func remoteIP(r *http.Request) string {
