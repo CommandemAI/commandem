@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -726,10 +727,13 @@ func checkBackupStatus(workingDir string) healthResult {
 
 	var covered []string
 
-	// Check iCloud: working dir under ~/Library/Mobile Documents/ or
-	// ~/Documents/ (iCloud Drive default).
+	// Check cloud storage providers. On modern macOS (Monterey+),
+	// providers use the File Provider framework and sync from
+	// ~/Library/CloudStorage/<Provider>-<account>/. Legacy paths
+	// (~/Dropbox, ~/Box, etc.) are also checked.
 	home, _ := os.UserHomeDir()
 	if home != "" {
+		// iCloud: Mobile Documents (real sync root) or Documents.
 		icloudPaths := []string{
 			filepath.Join(home, "Library", "Mobile Documents"),
 			filepath.Join(home, "Documents"),
@@ -738,6 +742,50 @@ func checkBackupStatus(workingDir string) healthResult {
 			if strings.HasPrefix(workingDir, p) {
 				covered = append(covered, "iCloud Drive")
 				break
+			}
+		}
+
+		// Scan ~/Library/CloudStorage/ for all providers.
+		cloudStorage := filepath.Join(home, "Library", "CloudStorage")
+		if entries, err := os.ReadDir(cloudStorage); err == nil {
+			for _, e := range entries {
+				dir := filepath.Join(cloudStorage, e.Name())
+				if !strings.HasPrefix(workingDir, dir) {
+					continue
+				}
+				name := e.Name()
+				switch {
+				case strings.HasPrefix(name, "Dropbox"):
+					covered = append(covered, "Dropbox")
+				case strings.HasPrefix(name, "Box"):
+					covered = append(covered, "Box")
+				case strings.HasPrefix(name, "GoogleDrive"):
+					covered = append(covered, "Google Drive")
+				case strings.HasPrefix(name, "OneDrive"):
+					covered = append(covered, "OneDrive")
+				case strings.HasPrefix(name, "iCloudDrive"):
+					if !slices.Contains(covered, "iCloud Drive") {
+						covered = append(covered, "iCloud Drive")
+					}
+				default:
+					covered = append(covered, name)
+				}
+			}
+		}
+
+		// Legacy provider paths (pre-File Provider).
+		legacyPaths := []struct {
+			dir, name string
+		}{
+			{"Dropbox", "Dropbox"},
+			{"Box", "Box"},
+			{"Google Drive", "Google Drive"},
+			{"OneDrive", "OneDrive"},
+		}
+		for _, lp := range legacyPaths {
+			dir := filepath.Join(home, lp.dir)
+			if strings.HasPrefix(workingDir, dir) && !slices.Contains(covered, lp.name) {
+				covered = append(covered, lp.name)
 			}
 		}
 	}
