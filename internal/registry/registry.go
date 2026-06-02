@@ -1,16 +1,8 @@
 // Package registry loads polaris's project list from TOML files in the
 // polaris config directory ($HOME/Library/Application Support/polaris/
-// projects/). It is the canonical project registry per phase 11 of the
-// roadmap: polaris owning the list directly rather than asking beacon
-// via `beacon projects --json`.
-//
-// Schema mirrors beacon's TOML 1:1 so absorbing beacon's existing
-// projects/ dir is just a file copy. `polaris migrate` does that copy.
-//
-// Long-term: registry replaces beacon as the project source. Beacon's
-// runtime state (running_pid, last_completion, check_results) becomes
-// data polaris computes itself once phase 11b/c land; until then the
-// beacon source still enriches by working_dir lookup.
+// projects/). This is the sole project registry; the beacon source
+// adapter was retired (2026-05). `polaris migrate` imports beacon's
+// existing projects/ dir via a one-time file copy.
 package registry
 
 import (

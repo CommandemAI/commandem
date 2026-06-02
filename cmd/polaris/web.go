@@ -218,6 +218,10 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Security headers for all authenticated responses.
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Frame-Options", "DENY")
+
 	// Routes.
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/":

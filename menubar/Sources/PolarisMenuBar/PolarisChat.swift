@@ -396,7 +396,7 @@ final class PolarisChat: ObservableObject {
     // Strip Claude Code internal XML tags that leak into chat text.
     // These are protocol artifacts (task notifications, system reminders,
     // tool metadata) that are never useful to display.
-    static let internalTagPattern: NSRegularExpression = {
+    static let internalTagPattern: NSRegularExpression? = {
         let blockTags = [
             "task-notification", "system-reminder",
             "ide_selection", "ide_diagnostics", "persisted-output",
@@ -404,15 +404,19 @@ final class PolarisChat: ObservableObject {
             "antml:function_calls",
         ]
         let blockAlt = blockTags.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
-        return try! NSRegularExpression(
+        return try? NSRegularExpression(
             pattern: "<(?:\(blockAlt))[^>]*>[\\s\\S]*?</(?:\(blockAlt))>",
             options: [.dotMatchesLineSeparators])
     }()
 
     static func cleanChatText(_ text: String) -> String {
-        let range = NSRange(text.startIndex..., in: text)
-        var cleaned = PolarisChat.internalTagPattern
-            .stringByReplacingMatches(in: text, range: range, withTemplate: "")
+        var cleaned: String
+        if let pattern = PolarisChat.internalTagPattern {
+            let range = NSRange(text.startIndex..., in: text)
+            cleaned = pattern.stringByReplacingMatches(in: text, range: range, withTemplate: "")
+        } else {
+            cleaned = text
+        }
         // Collapse runs of 3+ blank lines left by stripped blocks.
         while let r = cleaned.range(of: "\n\n\n") {
             cleaned.replaceSubrange(r, with: "\n\n")
