@@ -1,7 +1,7 @@
 package main
 
 // LLM provider abstraction for polaris AI features.
-// Supports: claude (default, via CLI), gemini (via API), openai (via API).
+// Supports: claude (via CLI), gemini (via CLI, fallback API), openai (via codex CLI, fallback API).
 
 import (
 	"bytes"
@@ -24,9 +24,6 @@ type LLMProvider struct {
 }
 
 // Query sends a prompt to the specified model and returns the response text.
-// For claude: spawns `claude -p` subprocess (existing pattern).
-// For gemini: HTTP POST to generativelanguage.googleapis.com.
-// For openai: HTTP POST to api.openai.com/v1/chat/completions.
 func (p LLMProvider) Query(prompt string, maxTokens int) (string, error) {
 	switch p.Name {
 	case "claude":
@@ -214,9 +211,7 @@ func parseGeminiResponse(body []byte) (string, error) {
 	return strings.TrimSpace(result.Candidates[0].Content.Parts[0].Text), nil
 }
 
-// queryOpenAI prefers the openai CLI (Go binary, uses OPENAI_API_KEY from
-// queryOpenAI prefers the codex CLI (OpenAI's full coding agent) and
-// falls back to the OPENAI_API_KEY HTTP API.
+// queryOpenAI prefers the codex CLI and falls back to the HTTP API.
 func queryOpenAI(prompt string, maxTokens int) (string, error) {
 	if bin := codexCLIPath(); bin != "" {
 		return queryCodexCLI(bin, prompt)
@@ -238,7 +233,7 @@ func queryCodexCLI(bin, prompt string) (string, error) {
 		if msg == "" {
 			msg = err.Error()
 		}
-		return "", fmt.Errorf("openai CLI failed: %s", msg)
+		return "", fmt.Errorf("codex CLI failed: %s", msg)
 	}
 	return strings.TrimSpace(stdout.String()), nil
 }
