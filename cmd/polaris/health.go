@@ -567,6 +567,209 @@ func gitignoreCovers(content, pattern string) bool {
 	return false
 }
 
+// largeFileThreshold is the size above which a git-tracked file is
+// flagged if it's not managed by Git LFS. GitHub rejects pushes with
+// files over 100 MB; we flag at 50 MB to catch them before they grow.
+const largeFileThreshold = 50 * 1024 * 1024 // 50 MB
+
+// knownLargeExts are file extensions commonly associated with large
+// binary assets that belong in LFS (or a backup) rather than plain git.
+var knownLargeExts = map[string]bool{
+	".bin": true, ".pkl": true, ".h5": true, ".hdf5": true,
+	".onnx": true, ".pt": true, ".pth": true, ".safetensors": true,
+	".weights": true, ".model": true, ".ckpt": true,
+	".tar": true, ".tar.gz": true, ".tgz": true, ".zip": true,
+	".7z": true, ".rar": true,
+	".mp4": true, ".mov": true, ".avi": true, ".mkv": true,
+	".wav": true, ".mp3": true, ".flac": true,
+	".psd": true, ".ai": true, ".sketch": true, ".fig": true,
+	".db": true, ".sqlite": true, ".sqlite3": true,
+	".parquet": true, ".arrow": true, ".feather": true,
+	".csv": true, ".tsv": true,
+}
+
+func checkLargeFiles(workingDir string) healthResult {
+	r := healthResult{Name: "large_files"}
+
+	// List git-tracked files with their sizes.
+	cmd := exec.Command("git", "ls-files", "-z")
+	cmd.Dir = workingDir
+	out, err := cmd.Output()
+	if err != nil {
+		r.Status = "skip"
+		r.Message = "not a git repo or git unavailable"
+		return r
+	}
+
+	// Check if LFS is set up.
+	hasLFS := false
+	if _, err := os.Stat(filepath.Join(workingDir, ".gitattributes")); err == nil {
+		if data, err := os.ReadFile(filepath.Join(workingDir, ".gitattributes")); err == nil {
+			hasLFS = strings.Contains(string(data), "filter=lfs")
+		}
+	}
+
+	// Build set of LFS-tracked patterns from .gitattributes.
+	lfsPatterns := parseLFSPatterns(workingDir)
+
+	var large []string
+	var unlfsExts []string
+	seenExts := map[string]bool{}
+
+	files := strings.Split(string(out), "\x00")
+	for _, f := range files {
+		f = strings.TrimSpace(f)
+		if f == "" {
+			continue
+		}
+		fullPath := filepath.Join(workingDir, f)
+		fi, err := os.Stat(fullPath)
+		if err != nil {
+			continue
+		}
+
+		ext := strings.ToLower(filepath.Ext(f))
+		isLargeExt := knownLargeExts[ext]
+
+		if fi.Size() > int64(largeFileThreshold) {
+			if !isLFSTracked(f, lfsPatterns) {
+				large = append(large, fmt.Sprintf("%s (%dMB)",
+					f, fi.Size()/(1024*1024)))
+			}
+		}
+
+		if isLargeExt && !seenExts[ext] && !isLFSTracked("*."+ext[1:], lfsPatterns) {
+			seenExts[ext] = true
+			unlfsExts = append(unlfsExts, "*"+ext)
+		}
+	}
+
+	if len(large) > 0 {
+		r.Status = "fail"
+		shown := large
+		if len(shown) > 5 {
+			shown = shown[:5]
+		}
+		r.Message = fmt.Sprintf("%d large file(s) not in LFS: %s",
+			len(large), strings.Join(shown, ", "))
+		if len(large) > 5 {
+			r.Message += fmt.Sprintf(" (+%d more)", len(large)-5)
+		}
+		r.Message += ". These can't reach GitHub; if your disk dies, they're lost."
+		if _, err := exec.LookPath("git-lfs"); err == nil {
+			r.Fixable = true
+			r.FixHint = "run `polaris health --apply` to set up .gitattributes + LFS"
+		}
+		return r
+	}
+
+	if len(unlfsExts) > 0 && !hasLFS {
+		r.Status = "fail"
+		sort.Strings(unlfsExts)
+		r.Message = fmt.Sprintf("large-file extensions present without LFS: %s",
+			strings.Join(unlfsExts, ", "))
+		if _, err := exec.LookPath("git-lfs"); err == nil {
+			r.Fixable = true
+			r.FixHint = "run `polaris health --apply` to set up .gitattributes + LFS"
+		}
+		return r
+	}
+
+	if hasLFS {
+		r.Status = "pass"
+		r.Message = "LFS configured"
+	} else {
+		r.Status = "pass"
+		r.Message = "no large files detected"
+	}
+	return r
+}
+
+// parseLFSPatterns reads .gitattributes and returns the glob patterns
+// that have filter=lfs set.
+func parseLFSPatterns(workingDir string) []string {
+	data, err := os.ReadFile(filepath.Join(workingDir, ".gitattributes"))
+	if err != nil {
+		return nil
+	}
+	var patterns []string
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.Contains(line, "filter=lfs") {
+			parts := strings.Fields(line)
+			if len(parts) > 0 {
+				patterns = append(patterns, parts[0])
+			}
+		}
+	}
+	return patterns
+}
+
+// isLFSTracked returns true if the file path matches any LFS pattern.
+func isLFSTracked(file string, patterns []string) bool {
+	for _, pat := range patterns {
+		if matched, _ := filepath.Match(pat, filepath.Base(file)); matched {
+			return true
+		}
+		if matched, _ := filepath.Match(pat, file); matched {
+			return true
+		}
+	}
+	return false
+}
+
+func checkBackupStatus(workingDir string) healthResult {
+	r := healthResult{Name: "backup_status"}
+
+	var covered []string
+
+	// Check iCloud: working dir under ~/Library/Mobile Documents/ or
+	// ~/Documents/ (iCloud Drive default).
+	home, _ := os.UserHomeDir()
+	if home != "" {
+		icloudPaths := []string{
+			filepath.Join(home, "Library", "Mobile Documents"),
+			filepath.Join(home, "Documents"),
+		}
+		for _, p := range icloudPaths {
+			if strings.HasPrefix(workingDir, p) {
+				covered = append(covered, "iCloud Drive")
+				break
+			}
+		}
+	}
+
+	// Check Time Machine: tmutil isexcluded reports whether the path
+	// is excluded from Time Machine backups.
+	if tmOut, err := exec.Command("tmutil", "isexcluded", workingDir).Output(); err == nil {
+		out := string(tmOut)
+		if strings.Contains(out, "[Included]") {
+			covered = append(covered, "Time Machine")
+		}
+	}
+
+	// Check git remote: if there's a remote, code at least has an
+	// offsite copy (even if large files don't push).
+	if gitOut, err := exec.Command("git", "-C", workingDir, "remote").Output(); err == nil {
+		if strings.TrimSpace(string(gitOut)) != "" {
+			covered = append(covered, "git remote")
+		}
+	}
+
+	if len(covered) == 0 {
+		r.Status = "fail"
+		r.Message = "no backup coverage detected (no iCloud, no Time Machine, no git remote)"
+		return r
+	}
+
+	r.Status = "pass"
+	r.Message = strings.Join(covered, " + ")
+	return r
+}
+
 // patternRelevant returns true if the gitignore pattern is relevant
 // to the project (i.e. the project has files or dirs that would
 // match). This avoids warning about node_modules/ in a Go project.
@@ -797,6 +1000,8 @@ func runProjectChecks(c registry.ProjectConfig) healthProject {
 		checkGitClean(c.WorkingDir),
 		checkCLAUDEMDBrief(c.WorkingDir),
 		checkGitignore(c.WorkingDir),
+		checkLargeFiles(c.WorkingDir),
+		checkBackupStatus(c.WorkingDir),
 	}
 
 	hp.Checks = checks
@@ -833,6 +1038,8 @@ func checkLabel(c healthResult) string {
 		"git_clean":         "git",
 		"claudemd_brief":    "CLAUDE.md brief",
 		"gitignore":         "gitignore",
+		"large_files":       "large files",
+		"backup_status":     "backup",
 		"working_dir":       "working directory",
 	}
 	label := labels[c.Name]
@@ -871,6 +1078,8 @@ func applyFix(workingDir string, c *healthResult) bool {
 		return applyFixBrief(workingDir, c)
 	case "linter_configured":
 		return applyFixLinter(workingDir, c)
+	case "large_files":
+		return applyFixLargeFiles(workingDir, c)
 	}
 	return false
 }
@@ -974,6 +1183,86 @@ func applyFixGitignore(workingDir string, c *healthResult) bool {
 	c.Message = "appended missing pattern(s) (applied)"
 	fmt.Printf("    (applied) gitignore: appended %s in %s\n",
 		strings.Join(missing, ", "), workingDir)
+	return true
+}
+
+func applyFixLargeFiles(workingDir string, c *healthResult) bool {
+	lfsBin, err := exec.LookPath("git-lfs")
+	if err != nil {
+		fmt.Fprintf(os.Stderr,
+			"polaris: cannot fix large files for %s: `git-lfs` not on PATH\n", workingDir)
+		return false
+	}
+
+	// Detect extensions of large files in the working tree.
+	cmd := exec.Command("git", "ls-files", "-z")
+	cmd.Dir = workingDir
+	out, _ := cmd.Output()
+	lfsPatterns := parseLFSPatterns(workingDir)
+	seenExts := map[string]bool{}
+	var extsToTrack []string
+
+	files := strings.Split(string(out), "\x00")
+	for _, f := range files {
+		f = strings.TrimSpace(f)
+		if f == "" {
+			continue
+		}
+		ext := strings.ToLower(filepath.Ext(f))
+		if seenExts[ext] {
+			continue
+		}
+
+		fullPath := filepath.Join(workingDir, f)
+		fi, err := os.Stat(fullPath)
+		if err != nil {
+			continue
+		}
+
+		shouldTrack := false
+		if fi.Size() > int64(largeFileThreshold) {
+			shouldTrack = true
+		} else if knownLargeExts[ext] {
+			shouldTrack = true
+		}
+
+		if shouldTrack && !isLFSTracked("*"+ext, lfsPatterns) {
+			seenExts[ext] = true
+			extsToTrack = append(extsToTrack, "*"+ext)
+		}
+	}
+
+	if len(extsToTrack) == 0 {
+		return false
+	}
+
+	// Run git lfs install (idempotent).
+	installCmd := exec.Command(lfsBin, "install")
+	installCmd.Dir = workingDir
+	if installOut, err := installCmd.CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr,
+			"polaris: `git lfs install` in %s failed: %v\n%s\n",
+			workingDir, err, installOut)
+		return false
+	}
+
+	// Track each extension.
+	sort.Strings(extsToTrack)
+	for _, ext := range extsToTrack {
+		trackCmd := exec.Command("git", "lfs", "track", ext)
+		trackCmd.Dir = workingDir
+		if trackOut, err := trackCmd.CombinedOutput(); err != nil {
+			fmt.Fprintf(os.Stderr,
+				"polaris: `git lfs track %s` in %s failed: %v\n%s\n",
+				ext, workingDir, err, trackOut)
+			continue
+		}
+	}
+
+	c.Status = "pass"
+	c.Message = fmt.Sprintf("LFS configured for %s (applied)", strings.Join(extsToTrack, ", "))
+	fmt.Printf("    (applied) git lfs track %s in %s\n",
+		strings.Join(extsToTrack, " "), workingDir)
 	return true
 }
 
