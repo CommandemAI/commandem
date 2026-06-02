@@ -40,13 +40,23 @@ enum LoginItem {
         }
     }
 
-    /// Called once at launch. First run: honor the explicit opt-in
-    /// ("sure"). Thereafter: respect the user's choice, but if they
-    /// want it on and the bundle has moved since we registered (or it
-    /// isn't actually enabled), re-register from the current location.
-    /// We never re-enable something the user turned off.
+    /// True when the running bundle is in /Applications (the durable
+    /// install location). Registration from a build directory creates
+    /// stale BTM entries on every rebuild — skip it entirely.
+    private static var isInstalled: Bool {
+        Bundle.main.bundlePath.hasPrefix("/Applications/")
+    }
+
+    /// Called once at launch. First run from /Applications: auto-enable.
+    /// Subsequent launches: respect the user's choice, but re-point if
+    /// the bundle path changed (e.g. version upgrade rebuilt the .app).
+    /// Never registers from a build directory.
     static func reconcileAtLaunch() {
         let d = UserDefaults.standard
+        guard isInstalled else {
+            NSLog("polaris: LoginItem: skipping (not in /Applications)")
+            return
+        }
         if !d.bool(forKey: initKey) {
             d.set(true, forKey: initKey)
             do {
@@ -58,19 +68,12 @@ enum LoginItem {
         }
         guard d.bool(forKey: wantedKey) else { return }
         let here = Bundle.main.bundlePath
-        if d.string(forKey: pathKey) != here {
-            // Bundle moved (e.g. into /Applications) — re-point.
+        if d.string(forKey: pathKey) != here || !isEnabled {
             do {
                 try SMAppService.mainApp.unregister()
             } catch {
-                NSLog("polaris: LoginItem: unregister (re-point) failed: %@", error.localizedDescription)
+                // Best-effort: old entry may already be gone.
             }
-            do {
-                try setEnabled(true)
-            } catch {
-                NSLog("polaris: LoginItem: re-register (re-point) failed: %@", error.localizedDescription)
-            }
-        } else if !isEnabled {
             do {
                 try setEnabled(true)
             } catch {
