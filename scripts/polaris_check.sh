@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # polaris_check.sh - periodic health checks for the polaris repo itself.
 #
-# beacon invokes this on the interval set in beacon/projects/polaris.toml
-# (default 15 min). Output schema matches beacon's expectation:
-# a JSON array of {"name": str, "ok": bool, "msg": str}, with exit 0
-# iff every check passed.
+# The polaris daemon invokes this on the interval set in the project
+# registry (default 15 min). Output schema: a JSON array of
+# {"name": str, "ok": bool, "msg": str}, exit 0 iff every check passed.
 #
 # All checks run from the polaris repo root (one level up from this
-# script) regardless of beacon's cwd. PATH is normalized so go +
+# script) regardless of the daemon's cwd. PATH is normalized so go +
 # homebrew binaries resolve under launchd's minimal environment.
+#
+# Checks run in parallel (background jobs) to cut wall-clock from ~20s
+# to ~10s. Each job writes its JSON result to a temp file; the main
+# process collects them after all jobs finish.
 
 set -uo pipefail
 
@@ -16,44 +19,46 @@ cd "$(dirname "$0")/.."
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:${PATH:-}"
 
-declare -a results
-fail=0
+tmpdir=$(mktemp -d)
+trap 'rm -rf "$tmpdir"' EXIT
 
 run_check() {
-    local name="$1"; shift
+    local name="$1" idx="$2"; shift 2
     local out
     if out=$("$@" 2>&1); then
-        results+=("{\"name\":\"${name}\",\"ok\":true,\"msg\":\"\"}")
+        printf '{"name":"%s","ok":true,"msg":""}' "$name" > "$tmpdir/$idx"
         return
     fi
-    # Trim + JSON-escape the tail of stderr so a multi-line error
-    # doesn't break the array. Limit to 200 chars so the menubar
-    # tooltip stays readable.
     local trimmed
     trimmed=$(printf '%s' "$out" | tail -c 200 | tr -d '\r')
-    # Minimal JSON escape: backslash, double-quote, newline, tab.
     trimmed=${trimmed//\\/\\\\}
     trimmed=${trimmed//\"/\\\"}
     trimmed=${trimmed//$'\n'/\\n}
     trimmed=${trimmed//$'\t'/\\t}
-    results+=("{\"name\":\"${name}\",\"ok\":false,\"msg\":\"${trimmed}\"}")
-    fail=1
+    printf '{"name":"%s","ok":false,"msg":"%s"}' "$name" "$trimmed" > "$tmpdir/$idx"
 }
 
-run_check "go_build" go build ./...
-run_check "go_vet"   go vet ./...
-run_check "go_test"  go test ./...
-run_check "gofmt"    sh -c '[ -z "$(gofmt -l cmd/ internal/)" ] || (echo "needs gofmt:"; gofmt -l cmd/ internal/; exit 1)'
-# The menubar (Swift) ships its own xctest suite; only run it if
-# `swift` is on PATH so a Go-only contributor without Xcode tools
-# isn't held back. ~14s on a clean cache; 90 tests today.
+run_check "go_build"   0 go build ./... &
+run_check "go_vet"     1 go vet ./... &
+run_check "go_test"    2 go test ./... &
+run_check "gofmt"      3 sh -c '[ -z "$(gofmt -l cmd/ internal/)" ] || (echo "needs gofmt:"; gofmt -l cmd/ internal/; exit 1)' &
 if command -v swift >/dev/null 2>&1; then
-    run_check "swift_test" sh -c 'cd menubar && swift test 2>&1'
+    run_check "swift_test" 4 sh -c 'cd menubar && swift test 2>&1' &
 fi
 
-# Emit as a single JSON array.
+wait
+
+# Collect results in order, build JSON array.
+fail=0
+first=1
 printf '['
-IFS=,; printf '%s' "${results[*]}"
+for f in "$tmpdir"/*; do
+    [ -f "$f" ] || continue
+    content=$(cat "$f")
+    if [ $first -eq 1 ]; then first=0; else printf ','; fi
+    printf '%s' "$content"
+    case "$content" in *'"ok":false'*) fail=1 ;; esac
+done
 printf ']\n'
 
 exit "$fail"
