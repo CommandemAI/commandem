@@ -136,8 +136,8 @@ func mustTime(t *testing.T, s string) time.Time {
 // value test in the package.
 func TestEncodePath(t *testing.T) {
 	tests := []struct{ in, want string }{
-		{"/Users/x/Documents/Shared/polaris",
-			"-Users-x-Documents-Shared-polaris"},
+		{"/Users/x/Code/polaris",
+			"-Users-x-Code-polaris"},
 		{"/Users/x/Documents/Shared/Stellar Research",
 			"-Users-x-Documents-Shared-<redacted>-Research"},
 		{"/Users/x/Library/Mobile Documents/com~apple~CloudDocs/Code/c",
