@@ -524,9 +524,8 @@ struct ChatPaneView: View {
                             .id("thinking")
                         }
                         if !chat.streaming.isEmpty {
-                            bubble(role: "assistant", text: chat.streaming,
-                                   historical: false,
-                                   timestamp: nil, queued: false).id("streaming")
+                            streamingBubble(text: chat.streaming)
+                                .id("streaming")
                         }
                         // The in-list "thinking" indicator was moved
                         // out to the composer area (see below the
@@ -1062,6 +1061,25 @@ struct ChatPaneView: View {
             .accessibilityLabel("\(isUser ? "You" : (isSystem ? "System" : "Claude")): \(text)")
             .accessibilityHint(historical ? "Earlier message from history" : (queued ? "Queued, not yet sent" : ""))
             if !isUser { Spacer(minLength: 48) }
+        }
+    }
+
+    /// Lightweight streaming bubble: plain Text (no markdown parse) while
+    /// tokens are arriving at 120Hz. The full MarkdownText render happens
+    /// once when the message is committed to chat.messages. This avoids
+    /// re-parsing an ever-growing AttributedString on every frame.
+    private func streamingBubble(text: String) -> some View {
+        let chatFont = Font.system(size: ChatAppearancePrefs.size(fontSizeName),
+                                   design: ChatAppearancePrefs.design(fontDesignName))
+        return HStack {
+            Text(text)
+                .font(chatFont)
+                .textSelection(.enabled)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color.gray.opacity(0.22),
+                            in: RoundedRectangle(cornerRadius: 16))
+            Spacer(minLength: 48)
         }
     }
 }

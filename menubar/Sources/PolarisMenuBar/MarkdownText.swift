@@ -387,14 +387,34 @@ struct MarkdownText: View {
         return nil
     }
 
+    private static var inlineCache: [String: AttributedString] = [:]
+    private static var inlineCacheOrder: [String] = []
+    private static let inlineCacheLock = NSLock()
+    private static let inlineCacheLimit = 2000
+
     private func inlineMarkdown(_ s: String) -> AttributedString {
+        Self.inlineCacheLock.lock()
+        if let cached = Self.inlineCache[s] {
+            Self.inlineCacheLock.unlock()
+            return cached
+        }
+        Self.inlineCacheLock.unlock()
+
         let opts = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .inlineOnlyPreservingWhitespace,
             failurePolicy: .returnPartiallyParsedIfPossible)
-        if let a = try? AttributedString(markdown: s, options: opts) {
-            return a
+        let result = (try? AttributedString(markdown: s, options: opts))
+            ?? AttributedString(s)
+
+        Self.inlineCacheLock.lock()
+        Self.inlineCache[s] = result
+        Self.inlineCacheOrder.append(s)
+        if Self.inlineCache.count > Self.inlineCacheLimit {
+            let drop = Self.inlineCacheOrder.removeFirst()
+            Self.inlineCache.removeValue(forKey: drop)
         }
-        return AttributedString(s)
+        Self.inlineCacheLock.unlock()
+        return result
     }
 
     // MARK: - GFM table helpers
