@@ -86,7 +86,10 @@ struct PolarisApp: App {
     }
 
     private func badgeText(_ m: PolarisModel) -> String {
-        let n = m.attentionProjects.count
+        // "Needs you" total: projects in the attention bucket + pending
+        // tool approvals, so the menubar number reflects everything
+        // waiting on you without opening the window.
+        let n = m.attentionProjects.count + m.pendingApprovals.count
         return n == 0 ? "" : "\(n)"
     }
 }
@@ -139,9 +142,28 @@ struct MenuContent: View {
         // The dashboard content: what needs attention / is active.
         // Native Sections give Docker's grouped-with-caption look
         // without hand-rolled header Text.
-        if model.attentionProjects.isEmpty && model.activeProjects.isEmpty {
+        if model.attentionProjects.isEmpty && model.activeProjects.isEmpty
+            && model.pendingApprovals.isEmpty {
             Label("All projects quiet", systemImage: "checkmark.circle")
                 .foregroundStyle(.secondary)
+        }
+        // Pending tool approvals: answer Allow/Deny straight from the
+        // menubar (each is a submenu), no window needed.
+        if !model.pendingApprovals.isEmpty {
+            Section("Approvals") {
+                ForEach(model.pendingApprovals) { a in
+                    Menu {
+                        Button("Allow") {
+                            PolarisDispatch.approveTool(polarisPath: model.polarisPath, id: a.id, allow: true)
+                        }
+                        Button("Deny") {
+                            PolarisDispatch.approveTool(polarisPath: model.polarisPath, id: a.id, allow: false)
+                        }
+                    } label: {
+                        Label("\(a.project): \(a.tool)", systemImage: "hand.raised.fill")
+                    }
+                }
+            }
         }
         if !model.attentionProjects.isEmpty {
             Section("Needs attention") {
