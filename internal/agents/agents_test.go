@@ -279,6 +279,61 @@ func TestStoreRoundTripAndPhases(t *testing.T) {
 	}
 }
 
+// LastChatSession backs @latest resolution. SetLastChatSession must
+// UPSERT (a chat can be a project's first agent activity, so a missing
+// State is created, not a no-op like SetWaitingInput), the value must
+// survive a reload, and the getter must report absence for an unknown
+// project.
+func TestLastChatSessionUpsertAndRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+	s, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatalf("LoadStoreAt: %v", err)
+	}
+
+	// Unknown project -> not recorded.
+	if id, ok := s.LastChatSession("Fresh"); ok {
+		t.Errorf("unknown project should report ok=false, got %q", id)
+	}
+
+	// Upsert into a project with NO prior State (the first-chat case).
+	if err := s.SetLastChatSession("Fresh", "sess-abc"); err != nil {
+		t.Fatalf("SetLastChatSession (create): %v", err)
+	}
+	if s.Get("Fresh") == nil {
+		t.Fatal("SetLastChatSession must create the missing State, not no-op")
+	}
+
+	// Survives reload (atomic save + parse-back).
+	s2, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatalf("LoadStoreAt (reload): %v", err)
+	}
+	if id, ok := s2.LastChatSession("Fresh"); !ok || id != "sess-abc" {
+		t.Fatalf("after reload LastChatSession = %q,%v; want \"sess-abc\",true", id, ok)
+	}
+
+	// Re-recording (a later chat forks to a new id) overwrites.
+	if err := s2.SetLastChatSession("Fresh", "sess-def"); err != nil {
+		t.Fatalf("SetLastChatSession (overwrite): %v", err)
+	}
+	s3, _ := LoadStoreAt(path)
+	if id, _ := s3.LastChatSession("Fresh"); id != "sess-def" {
+		t.Errorf("overwrite not persisted: got %q, want sess-def", id)
+	}
+
+	// Existing WaitingInput/Phase state on the SAME project must be
+	// preserved when only the chat session is updated.
+	st := s3.Get("Fresh")
+	st.Phase = Executed
+	_ = s3.Set(st)
+	_ = s3.SetLastChatSession("Fresh", "sess-ghi")
+	s4, _ := LoadStoreAt(path)
+	if g := s4.Get("Fresh"); g.Phase != Executed {
+		t.Errorf("SetLastChatSession clobbered unrelated State: phase=%v", g.Phase)
+	}
+}
+
 // A v1 agents.json (schema_version 1, no run_id) must load cleanly
 // as v2: RunID defaults to "", the legacy phase round-trips, and a
 // subsequent save stamps the new fields without corrupting the file.
