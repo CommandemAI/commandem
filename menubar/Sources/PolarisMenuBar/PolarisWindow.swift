@@ -118,6 +118,9 @@ struct PolarisWindowView: View {
     @AppStorage("polaris.pinnedProjects") private var pinnedRaw = ""
     @AppStorage("polaris.sortMode") private var sortRaw = "name"
     @AppStorage("polaris.sidebarGroup") private var sidebarGroup = "status"
+    // Single-group focus: when non-empty, the sidebar shows only this
+    // group's projects (across every sidebar mode). "" = all groups.
+    @AppStorage("polaris.focusGroup") private var focusGroup = ""
 
     enum SidebarFilter: String, CaseIterable {
         case all = "All", attention = "Attention", active = "Active"
@@ -161,11 +164,26 @@ struct PolarisWindowView: View {
 
     private func visible(_ ps: [PolarisProject]) -> [PolarisProject] {
         var out = showHidden ? ps : ps.filter { !hidden.contains($0.name) }
+        // Self-heal a stale focus: if the focused group no longer exists
+        // (e.g. it was deleted), ignore it rather than blanking the list.
+        if !focusGroup.isEmpty && availableGroups.contains(focusGroup) {
+            out = out.filter { $0.group == focusGroup }
+        }
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
         if !q.isEmpty {
             out = out.filter { $0.name.lowercased().contains(q) }
         }
         return out
+    }
+
+    // availableGroups is the sorted set of group names present across the
+    // current projects, driving the focus-switcher menu.
+    private var availableGroups: [String] {
+        var seen = Set<String>()
+        for p in model.projects {
+            if let g = p.group, !g.isEmpty { seen.insert(g) }
+        }
+        return seen.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
     private func setHidden(_ name: String, _ hide: Bool) {
@@ -307,6 +325,20 @@ struct PolarisWindowView: View {
                         Label("Group", systemImage: "folder")
                     }
                     .help("Group: status buckets, tags, or project groups")
+                    if !availableGroups.isEmpty {
+                        Menu {
+                            Picker("Focus", selection: $focusGroup) {
+                                Text("All groups").tag("")
+                                ForEach(availableGroups, id: \.self) { g in
+                                    Text(g).tag(g)
+                                }
+                            }
+                        } label: {
+                            Label(focusGroup.isEmpty ? "Focus" : "Focus: \(focusGroup)",
+                                  systemImage: focusGroup.isEmpty ? "scope" : "scope")
+                        }
+                        .help("Focus the sidebar on a single group")
+                    }
                     Button {
                         showUsage = true
                     } label: {
