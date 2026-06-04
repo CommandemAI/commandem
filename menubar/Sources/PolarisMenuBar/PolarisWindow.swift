@@ -218,10 +218,7 @@ struct PolarisWindowView: View {
                     ForEach(tagGroupedProjects, id: \.tag) { group in
                         Section(group.tag) {
                             ForEach(group.projects) { p in
-                                ProjectRow(name: p.name, detail: rowDetail(p),
-                                           dotColor: statusColor(p))
-                                    .tag(p.name)
-                                    .contextMenu { rowMenu(p) }
+                                projectRow(p)
                             }
                         }
                     }
@@ -229,10 +226,7 @@ struct PolarisWindowView: View {
                     ForEach(groupGroupedProjects, id: \.group) { grp in
                         Section(grp.group) {
                             ForEach(grp.projects) { p in
-                                ProjectRow(name: p.name, detail: rowDetail(p),
-                                           dotColor: statusColor(p))
-                                    .tag(p.name)
-                                    .contextMenu { rowMenu(p) }
+                                projectRow(p)
                             }
                         }
                     }
@@ -585,13 +579,33 @@ struct PolarisWindowView: View {
         if !projects.isEmpty {
             Section(title) {
                 ForEach(projects) { p in
-                    ProjectRow(name: p.name, detail: rowDetail(p),
-                               dotColor: statusColor(p))
-                        .tag(p.name)
-                        .contextMenu { rowMenu(p) }
+                    projectRow(p)
                 }
             }
         }
+    }
+
+    // projectRow builds a sidebar row with hover quick-actions wired to
+    // dispatch, plus the tag + right-click menu. One helper so every
+    // sidebar mode (status/tags/groups) gets identical row behavior.
+    @ViewBuilder
+    private func projectRow(_ p: PolarisProject) -> some View {
+        ProjectRow(
+            name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
+            onOpen: {
+                PolarisDispatch.open(polarisPath: model.polarisPath, project: p.name)
+                model.flash("Opening \(p.name)")
+            },
+            onAck: {
+                PolarisDispatch.ack(polarisPath: model.polarisPath, project: p.name)
+                model.flash("Dismissed \(p.name)")
+            },
+            onSnooze: {
+                PolarisDispatch.snooze(polarisPath: model.polarisPath, project: p.name, duration: "24h")
+                model.flash("Snoozed \(p.name) 24h")
+            })
+            .tag(p.name)
+            .contextMenu { rowMenu(p) }
     }
 
     // rowDetail keeps the sidebar scannable: the colored dot already
@@ -668,6 +682,13 @@ struct ProjectRow: View {
     let name: String
     let detail: String
     let dotColor: Color
+    // Optional hover quick-actions. nil-default so call sites that don't
+    // wire them (and tests) stay valid; when set, the icons reveal on
+    // row hover so the common verbs are one click away (no right-click).
+    var onOpen: (() -> Void)? = nil
+    var onAck: (() -> Void)? = nil
+    var onSnooze: (() -> Void)? = nil
+    @State private var hovering = false
 
     private var statusLabel: String {
         if dotColor == .orange { return "needs attention" }
@@ -675,6 +696,8 @@ struct ProjectRow: View {
         if dotColor == .blue { return "active" }
         return "idle"
     }
+
+    private var hasActions: Bool { onOpen != nil || onAck != nil || onSnooze != nil }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -690,10 +713,29 @@ struct ProjectRow: View {
                 }
             }
             Spacer()
+            if hovering && hasActions {
+                HStack(spacing: 1) {
+                    if let onOpen { actionButton("terminal", "Open in claude", onOpen) }
+                    if let onAck { actionButton("checkmark.circle", "Dismiss from attention", onAck) }
+                    if let onSnooze { actionButton("moon.zzz", "Snooze 24h", onSnooze) }
+                }
+                .transition(.opacity)
+            }
         }
+        .contentShape(Rectangle())
+        .onHover { h in withAnimation(.easeInOut(duration: 0.1)) { hovering = h } }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(name), \(statusLabel)")
         .accessibilityHint(detail.isEmpty ? "" : detail)
+    }
+
+    private func actionButton(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 11))
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(.secondary)
+        .help(help)
     }
 }
 
