@@ -122,6 +122,14 @@ struct PolarisWindowView: View {
     // Single-group focus: when non-empty, the sidebar shows only this
     // group's projects (across every sidebar mode). "" = all groups.
     @AppStorage("polaris.focusGroup") private var focusGroup = ""
+    // Customizable keyboard shortcuts (acting on the selected project).
+    // Stored as serialized strings; the editor sheet writes the same keys
+    // so these @AppStorage vars react and the hidden shortcut buttons
+    // re-bind live. Keys mirror KeyBindingsPrefs.storeKey(...).
+    @AppStorage("polaris.kb.openSelected") private var kbOpenRaw = "cmd+o"
+    @AppStorage("polaris.kb.ackSelected") private var kbAckRaw = "cmd+d"
+    @AppStorage("polaris.kb.snoozeSelected") private var kbSnoozeRaw = "cmd+e"
+    @State private var showShortcuts = false
 
     enum SidebarFilter: String, CaseIterable {
         case all = "All", attention = "Attention", active = "Active"
@@ -209,6 +217,54 @@ struct PolarisWindowView: View {
         if p.claude?.waitingInput == true { return .yellow }
         if model.activeProjects.contains(where: { $0.name == p.name }) { return .blue }
         return .secondary
+    }
+
+    private func kbBinding(_ raw: String, _ action: KBAction) -> KeyBinding {
+        KeyBinding.parse(raw) ?? action.defaultBinding
+    }
+
+    // actOnSelection runs the closure with the currently-selected
+    // project (the sidebar selection), if any.
+    private func actOnSelection(_ act: (PolarisProject) -> Void) {
+        guard let name = selection,
+              let p = model.projects.first(where: { $0.name == name }) else { return }
+        act(p)
+    }
+
+    // shortcutButtons are zero-size buttons whose only job is to register
+    // the customizable keyboard shortcuts; pressing one acts on the
+    // selected project. opacity(0)+zero frame keeps them invisible while
+    // still live (the shortcut fires when the window is key).
+    @ViewBuilder private var shortcutButtons: some View {
+        let openB = kbBinding(kbOpenRaw, .openSelected)
+        let ackB = kbBinding(kbAckRaw, .ackSelected)
+        let snoozeB = kbBinding(kbSnoozeRaw, .snoozeSelected)
+        Group {
+            Button("") {
+                actOnSelection { p in
+                    PolarisDispatch.open(polarisPath: model.polarisPath, project: p.name)
+                    model.flash("Opening \(p.name)")
+                }
+            }
+            .keyboardShortcut(openB.keyEquivalent, modifiers: openB.modifiers)
+            Button("") {
+                actOnSelection { p in
+                    PolarisDispatch.ack(polarisPath: model.polarisPath, project: p.name)
+                    model.flash("Dismissed \(p.name)")
+                }
+            }
+            .keyboardShortcut(ackB.keyEquivalent, modifiers: ackB.modifiers)
+            Button("") {
+                actOnSelection { p in
+                    PolarisDispatch.snooze(polarisPath: model.polarisPath, project: p.name, duration: "24h")
+                    model.flash("Snoozed \(p.name) 24h")
+                }
+            }
+            .keyboardShortcut(snoozeB.keyEquivalent, modifiers: snoozeB.modifiers)
+        }
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
     }
 
     var body: some View {
@@ -366,6 +422,12 @@ struct PolarisWindowView: View {
                     }
                     .help("Runner daemon control (polaris runner)")
                     Button {
+                        showShortcuts = true
+                    } label: {
+                        Label("Shortcuts", systemImage: "keyboard")
+                    }
+                    .help("Customize keyboard shortcuts")
+                    Button {
                         showActivity = true
                     } label: {
                         Label("Activity", systemImage: "clock.arrow.circlepath")
@@ -421,6 +483,10 @@ struct PolarisWindowView: View {
             .sheet(isPresented: $showApprovals) {
                 ApprovalsInboxView(model: model)
             }
+            .sheet(isPresented: $showShortcuts) {
+                KeyBindingsView()
+            }
+            .background(shortcutButtons)
             .alert("Remove \(removeTarget ?? "") from polaris?",
                    isPresented: Binding(get: { removeTarget != nil },
                                         set: { if !$0 { removeTarget = nil } })) {
