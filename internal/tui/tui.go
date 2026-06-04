@@ -22,6 +22,7 @@ type Row struct {
 	Bucket  string // "attention" | "active" | "quiet"
 	Summary string // projectStateSummary
 	Tags    string // rules.Tags (git/gh/claude/agent annotations)
+	Group   string // first-class group name ("" when ungrouped)
 	Action  string // rules.Suggest (shown for the selected attention row)
 
 	// Detail fields for the right pane (populated by cmd/polaris).
@@ -382,6 +383,9 @@ func (m Model) viewDetail(w, h int) string {
 	b.WriteString(detailLabel.Render("Bucket: ") + bucketTitle(r.Bucket) + "\n")
 	if r.Summary != "" {
 		b.WriteString(detailLabel.Render("Status: ") + r.Summary + "\n")
+	}
+	if r.Group != "" {
+		b.WriteString(detailLabel.Render("Group:  ") + r.Group + "\n")
 	}
 	if r.Tags != "" {
 		b.WriteString(detailLabel.Render("Tags:   ") + strings.TrimSpace(r.Tags) + "\n")

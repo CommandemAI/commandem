@@ -35,6 +35,12 @@ type Project struct {
 	// pull, time, digest, health.
 	Tags []string `json:"tags,omitempty"`
 
+	// Group is the name of the first-class group this project belongs to
+	// (single-parent), materialized from the groups/ registry. "" when
+	// ungrouped. Drives --group scoping and grouped display. Additive:
+	// omitempty keeps the JSON unchanged when no groups are defined.
+	Group string `json:"group,omitempty"`
+
 	// --- augmentation source data (nil when unavailable) ---
 	Git    *GitStatus    `json:"git,omitempty"`
 	GH     *GHStatus     `json:"gh,omitempty"`

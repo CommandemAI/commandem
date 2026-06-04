@@ -1835,6 +1835,7 @@ func cmdUI(args []string) int {
 				Bucket:     rules.Bucket(p),
 				Summary:    projectStateSummary(p),
 				Tags:       rules.Tags(p),
+				Group:      p.Group,
 				Action:     rules.Suggest(p),
 				WorkingDir: p.WorkingDir,
 			}
