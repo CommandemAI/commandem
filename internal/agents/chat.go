@@ -86,6 +86,10 @@ type ChatEvent struct {
 	// on the proxy stdin. See chatperm.go.
 	ConfirmID string `json:"confirm_id,omitempty"`
 	ToolInput string `json:"tool_input,omitempty"` // tool/confirm: input preview
+	// Diff is a bounded -/+ preview of an Edit/Write/MultiEdit's proposed
+	// change, so an approval card shows WHAT changes, not just the path.
+	// confirm-only; empty for Bash and non-edit tools.
+	Diff string `json:"diff,omitempty"`
 	// tool / tool_result: a tool call and its outcome, correlated by
 	// ToolID (claude's tool_use id). `tool` carries Tool+ToolInput;
 	// `tool_result` carries Text (server-capped) + ToolError. The

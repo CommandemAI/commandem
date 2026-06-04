@@ -38,6 +38,7 @@ type Entry struct {
 	Project     string    `json:"project"`
 	Tool        string    `json:"tool"`
 	Preview     string    `json:"preview"`
+	Diff        string    `json:"diff,omitempty"` // bounded -/+ preview for Edit/Write
 	Socket      string    `json:"socket"`
 	OwnerPID    int       `json:"owner_pid"`
 	ProcStarted string    `json:"proc_started,omitempty"`
