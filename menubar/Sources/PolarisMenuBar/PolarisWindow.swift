@@ -67,6 +67,24 @@ func groupProjectsByTag(_ projects: [PolarisProject]) -> [(tag: String, projects
     }) }
 }
 
+// groupProjectsByGroup sections projects by their first-class group
+// (single-parent, so each project appears once). Ungrouped projects land
+// in "Ungrouped", forced last; sections and members sort by name.
+func groupProjectsByGroup(_ projects: [PolarisProject]) -> [(group: String, projects: [PolarisProject])] {
+    var byGroup: [String: [PolarisProject]] = [:]
+    for p in projects {
+        let g = (p.group?.isEmpty == false) ? p.group! : "Ungrouped"
+        byGroup[g, default: []].append(p)
+    }
+    return byGroup.sorted { a, b in
+        if a.key == "Ungrouped" { return false }
+        if b.key == "Ungrouped" { return true }
+        return a.key.localizedCaseInsensitiveCompare(b.key) == .orderedAscending
+    }.map { (group: $0.key, projects: $0.value.sorted {
+        $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+    }) }
+}
+
 struct PolarisWindowView: View {
     @ObservedObject var model: PolarisModel
     // App-lifetime singleton so a live chat survives project switches
@@ -137,6 +155,10 @@ struct PolarisWindowView: View {
         groupProjectsByTag(visible(model.projects))
     }
 
+    private var groupGroupedProjects: [(group: String, projects: [PolarisProject])] {
+        groupProjectsByGroup(visible(model.projects))
+    }
+
     private func visible(_ ps: [PolarisProject]) -> [PolarisProject] {
         var out = showHidden ? ps : ps.filter { !hidden.contains($0.name) }
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
@@ -177,6 +199,17 @@ struct PolarisWindowView: View {
                     ForEach(tagGroupedProjects, id: \.tag) { group in
                         Section(group.tag) {
                             ForEach(group.projects) { p in
+                                ProjectRow(name: p.name, detail: rowDetail(p),
+                                           dotColor: statusColor(p))
+                                    .tag(p.name)
+                                    .contextMenu { rowMenu(p) }
+                            }
+                        }
+                    }
+                } else if sidebarGroup == "groups" {
+                    ForEach(groupGroupedProjects, id: \.group) { grp in
+                        Section(grp.group) {
+                            ForEach(grp.projects) { p in
                                 ProjectRow(name: p.name, detail: rowDetail(p),
                                            dotColor: statusColor(p))
                                     .tag(p.name)
@@ -268,11 +301,12 @@ struct PolarisWindowView: View {
                         Picker("Group", selection: $sidebarGroup) {
                             Text("Status").tag("status")
                             Text("Tags").tag("tags")
+                            Text("Groups").tag("groups")
                         }
                     } label: {
                         Label("Group", systemImage: "folder")
                     }
-                    .help("Group: status buckets or tags")
+                    .help("Group: status buckets, tags, or project groups")
                     Button {
                         showUsage = true
                     } label: {
