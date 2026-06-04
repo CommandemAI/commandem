@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal test menubar-test vet fmt lint coverage
+.PHONY: build install universal test menubar-test vet fmt lint coverage hooks
 
 # Fast native single-arch build for local iteration.
 build:
@@ -52,3 +52,12 @@ coverage:
 	go test -coverprofile=/tmp/polaris-coverage.out ./...
 	go tool cover -html=/tmp/polaris-coverage.out -o /tmp/polaris-coverage.html
 	@echo "polaris: coverage report at /tmp/polaris-coverage.html"
+
+# Install the tracked git hooks into this clone's .git/hooks. Currently
+# the post-commit auto-installer: a committed Go/Swift change rebuilds +
+# installs the artifact the app runs, so a `git commit` is never silently
+# stale. Re-run after a fresh clone. (pre-commit stays framework-managed.)
+hooks:
+	@HOOKDIR="$$(git rev-parse --git-path hooks)"; \
+	install -m 0755 scripts/git-hooks/post-commit "$$HOOKDIR/post-commit"; \
+	echo "polaris: installed post-commit hook -> $$HOOKDIR/post-commit"

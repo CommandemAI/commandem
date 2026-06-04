@@ -384,6 +384,18 @@ Omit the scope for cross-cutting commits (`docs: add ROADMAP.md`, `chore: bump v
 - polaris: `gofmt` + `go vet`
 - beacon: `ruff --fix` + `ruff-format`
 
+**Post-commit auto-install:** run `make hooks` once after cloning
+(polaris only). It installs `scripts/git-hooks/post-commit`, which
+rebuilds + installs the artifact a commit changed so the running app
+never executes stale logic: a Go change (`cmd/`/`internal/`/`go.mod`)
+triggers `make install` (the menubar execs `~/go/bin/polaris`, which a
+bare commit does NOT refresh); a `menubar/` change triggers a
+background `./menubar/build.sh release install`. This closes the gap
+where a "fixed + committed" change silently kept running the old binary
+in the app. `POLARIS_HOOK_DRYRUN=1` prints what it would build; it
+skips mid-rebase/merge. The pre-commit framework manages only the
+pre-commit hook, so the two never collide.
+
 ## How the agent runtime works (phase 15b)
 
 Deliberate, user-approved product-shape extension: polaris can run
