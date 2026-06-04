@@ -69,9 +69,13 @@ private struct ApprovalCard: View {
             if !item.preview.isEmpty {
                 Text(item.preview)
                     .font(.system(.caption, design: .monospaced))
-                    .lineLimit(3)
+                    .lineLimit(2)
                     .truncationMode(.middle)
                     .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let diff = item.diff, !diff.isEmpty {
+                DiffPreview(diff: diff)
+                    .frame(maxHeight: 130)
             }
             HStack {
                 Spacer()
@@ -95,5 +99,39 @@ private struct ApprovalCard: View {
         // stream `approvals` event reconciles the authoritative list.
         model.pendingApprovals.removeAll { $0.id == item.id }
         model.flash("\(allow ? "Allowed" : "Denied") \(item.tool) in \(item.project)")
+    }
+}
+
+// DiffPreview renders a bounded "-/+" edit preview with red/green lines,
+// so an approval shows WHAT changes, not just a path. Shared by the inbox
+// card and the in-chat permission card.
+struct DiffPreview: View {
+    let diff: String
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    Text(line.isEmpty ? " " : line)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(color(line))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(6)
+        }
+        .background(Color.secondary.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+
+    private var lines: [String] {
+        diff.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    }
+
+    private func color(_ line: String) -> Color {
+        if line.hasPrefix("- ") { return .red }
+        if line.hasPrefix("+ ") { return .green }
+        return .secondary
     }
 }

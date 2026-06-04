@@ -612,9 +612,13 @@ struct ChatPaneView: View {
                         Text(pc.preview)
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(.secondary)
-                            .lineLimit(3)
+                            .lineLimit(pc.diff.isEmpty ? 3 : 1)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if !pc.diff.isEmpty {
+                        DiffPreview(diff: pc.diff)
+                            .frame(maxHeight: 150)
                     }
                     HStack {
                         Spacer()

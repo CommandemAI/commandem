@@ -138,6 +138,7 @@ struct ApprovalItem: Codable, Identifiable, Hashable {
     let project: String
     let tool: String
     let preview: String
+    var diff: String? = nil   // bounded -/+ preview for Edit/Write
 }
 
 struct CheckResult: Codable, Hashable {

@@ -47,6 +47,7 @@ final class PolarisChat: ObservableObject {
         let id: String   // confirm_id (claude's tool_use_id)
         let tool: String
         let preview: String
+        var diff: String = ""   // bounded -/+ preview for Edit/Write
     }
 
     // A plan-mode turn just finished (ExitPlanMode): the markdown plan
@@ -531,7 +532,8 @@ final class PolarisChat: ObservableObject {
                 pendingConfirm = PendingConfirm(
                     id: id,
                     tool: ev.tool ?? "tool",
-                    preview: ev.toolInput ?? "")
+                    preview: ev.toolInput ?? "",
+                    diff: ev.diff ?? "")
             }
         case "plan":
             flushHistory()
@@ -651,6 +653,7 @@ struct ChatEvent: Decodable {
     let historical: Bool?
     let confirmID: String?   // confirm: gated-tool request id
     let toolInput: String?   // tool/confirm: input preview
+    let diff: String?        // confirm: bounded -/+ edit preview
     let toolID: String?      // tool/tool_result: correlation id
     let toolError: Bool?     // tool_result: is_error
     let rateStatus: String?  // ratelimit: claude's status (e.g. "allowed")
@@ -660,7 +663,7 @@ struct ChatEvent: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case event, ts, text, role, tool, message, mode, project, resumed
-        case historical, overage
+        case historical, overage, diff
         case costUSD = "cost_usd"
         case sessionID = "session_id"
         case schemaVersion = "schema_version"
