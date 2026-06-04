@@ -126,9 +126,43 @@ final class PolarisWindowTests: XCTestCase {
         XCTAssertEqual(groups.map(\.tag), ["alpha", "middle", "zebra"])
     }
 
+    // MARK: - Group (first-class) grouping
+
+    func testGroupGroupingSectionsByGroup() {
+        let projects = [
+            makeProject("polaris", group: "<redacted>"),
+            makeProject("beacon", group: "<redacted>"),
+            makeProject("hearthsim", group: "Games"),
+        ]
+        let groups = groupProjectsByGroup(projects)
+        XCTAssertEqual(groups.count, 2)
+        // "Games" sorts before "<redacted>".
+        XCTAssertEqual(groups[0].group, "Games")
+        XCTAssertEqual(groups[0].projects.map(\.name), ["hearthsim"])
+        XCTAssertEqual(groups[1].group, "<redacted>")
+        XCTAssertEqual(groups[1].projects.map(\.name), ["beacon", "polaris"])
+    }
+
+    func testGroupGroupingUngroupedForcedLast() {
+        let projects = [
+            makeProject("a", group: "Work"),
+            makeProject("b", group: nil),
+            makeProject("c", group: ""),
+        ]
+        let groups = groupProjectsByGroup(projects)
+        XCTAssertEqual(groups.count, 2)
+        XCTAssertEqual(groups[0].group, "Work")
+        XCTAssertEqual(groups[1].group, "Ungrouped")
+        XCTAssertEqual(Set(groups[1].projects.map(\.name)), Set(["b", "c"]))
+    }
+
+    func testGroupGroupingEmpty() {
+        XCTAssertTrue(groupProjectsByGroup([]).isEmpty)
+    }
+
     // MARK: - Helpers
 
-    private func makeProject(_ name: String, tags: [String]?) -> PolarisProject {
+    private func makeProject(_ name: String, tags: [String]? = nil, group: String? = nil) -> PolarisProject {
         var fields = [
             "\"name\":\"\(name)\"",
             "\"working_dir\":\"/tmp/\(name)\"",
@@ -136,6 +170,9 @@ final class PolarisWindowTests: XCTestCase {
         if let tags {
             let encoded = tags.map { "\"\($0)\"" }.joined(separator: ",")
             fields.append("\"tags\":[\(encoded)]")
+        }
+        if let group {
+            fields.append("\"group\":\"\(group)\"")
         }
         let json = "{" + fields.joined(separator: ",") + "}"
         return try! JSONDecoder().decode(
