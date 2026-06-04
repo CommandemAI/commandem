@@ -441,13 +441,21 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 
 	case "result":
 		var r struct {
-			TotalCostUSD float64 `json:"total_cost_usd"`
-			IsError      bool    `json:"is_error"`
-			Result       string  `json:"result"`
+			TotalCostUSD float64  `json:"total_cost_usd"`
+			IsError      bool     `json:"is_error"`
+			Result       string   `json:"result"`
+			Errors       []string `json:"errors"` // e.g. ["No conversation found with session ID: ..."]
 		}
 		_ = json.Unmarshal(raw, &r) // partial decode; zero values are safe defaults
 		if r.IsError {
+			// Prefer claude's own diagnostic. On a failed --resume the
+			// `result` field is empty and the real reason lives in
+			// `errors`; without this the user saw only a generic
+			// "reported an error result" with no cause.
 			msg := r.Result
+			if msg == "" && len(r.Errors) > 0 {
+				msg = strings.Join(r.Errors, "; ")
+			}
 			if msg == "" {
 				msg = "claude reported an error result"
 			}
@@ -515,15 +523,29 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	if opts.Mode == "" {
 		opts.Mode = "default"
 	}
-	// "@latest" resolves to the project's newest session via a cheap
-	// mtime scan (no transcript parsing). This is how the window opens
-	// "the most recent conversation" without blocking startup on a
-	// full parse of every session file. Unresolved -> a fresh session.
+	// Load the agent store once: it drives @latest resolution (below),
+	// the WaitingInput sidebar flag, and recording this session as the
+	// next @latest target (after Wait). Non-fatal if unavailable.
+	agentStore, _ := LoadStore()
+
+	// "@latest" resolves to the chat session POLARIS itself last ran
+	// for this project (recorded in agents.json), NOT the newest file
+	// on disk. The newest file is frequently the user's live
+	// interactive Claude Code session; claude cannot resume an
+	// actively-held session and rejects it with "No conversation found
+	// with session ID", which killed the chat (looked like a crash) and
+	// recurred on every reconnect. A recorded id whose transcript has
+	// since been removed, or no record at all, falls through to a fresh
+	// session. (Explicit session picks arrive as a concrete id and skip
+	// this branch entirely.)
 	if opts.ResumeID == ResumeLatest {
-		if id, ok := claude.MostRecentSessionID(opts.WorkingDir); ok {
-			opts.ResumeID = id
-		} else {
-			opts.ResumeID = ""
+		opts.ResumeID = ""
+		if agentStore != nil {
+			if id, ok := agentStore.LastChatSession(opts.Project); ok {
+				if _, exists := claude.SessionPath(opts.WorkingDir, id); exists {
+					opts.ResumeID = id
+				}
+			}
 		}
 	}
 	tlog("resolved @latest")
@@ -648,11 +670,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	ready <- struct{}{}
 	var pending atomic.Int32
 
-	// Load the agent store for WaitingInput flag management. The chat
+	// agentStore (loaded above) also backs WaitingInput: the chat
 	// session signals "waiting for user input" when Claude finishes a
-	// turn (result/error), and clears it when the user sends a turn or
-	// the session ends. Non-fatal if unavailable (flag just won't update).
-	agentStore, _ := LoadStore()
+	// turn (result/error) and clears it on a user turn or session end.
 
 	go classifyInput(in, gate, emit, &pending, turns, agentStore, opts.Project)
 
@@ -668,15 +688,27 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		_ = agentStore.SetWaitingInput(opts.Project, false)
 	}
 
-	// Prune the transcript claude just created if this was a fresh
-	// session that never received a user turn. Done after Wait so the
-	// process is fully reaped and its session file (a separate FD from
-	// stdout) is flushed and closed — no writer race. PruneIfEmpty
-	// re-parses the file and only unlinks one with zero user/assistant
-	// turns, so a resumed session or any real conversation is never at
-	// risk even if the bookkeeping above were wrong. Runs regardless of
-	// exit reason: a never-used session has nothing of value to keep.
-	if opts.ResumeID == "" && liveSessionID != "" && !sentUserTurn.Load() {
+	// Record this session as the project's @latest target so the next
+	// "Most recent" open resumes THIS conversation (Polaris's own),
+	// never the user's live IDE session. Only when a real user turn was
+	// sent: an abandoned spawn has nothing worth resuming and is pruned
+	// below. liveSessionID is whatever claude actually ran as (it may
+	// fork to a new id on resume), so we always chase the real
+	// continuation.
+	if sentUserTurn.Load() && liveSessionID != "" && agentStore != nil {
+		_ = agentStore.SetLastChatSession(opts.Project, liveSessionID)
+	}
+
+	// Prune the transcript claude just created if no user turn was ever
+	// sent. Done after Wait so the process is fully reaped and its
+	// session file (a separate FD from stdout) is flushed and closed —
+	// no writer race. PruneIfEmpty re-parses the file and only unlinks
+	// one with zero user/assistant turns, so real history is never at
+	// risk even if the bookkeeping above were wrong. The ResumeID
+	// guard is intentionally absent: a failed resume spawns a NEW empty
+	// session (a fresh id, distinct from the resumed transcript), and
+	// pruning that zero-turn litter is correct cleanup.
+	if liveSessionID != "" && !sentUserTurn.Load() {
 		claude.PruneIfEmpty(opts.WorkingDir, liveSessionID)
 	}
 	if ctx.Err() == nil {
