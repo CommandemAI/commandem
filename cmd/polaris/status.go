@@ -300,11 +300,13 @@ func attentionSet(projects []project.Project, state *State, now time.Time) map[s
 func cmdStatus(args []string) int {
 	flagSet := flag.NewFlagSet("status", flag.ContinueOnError)
 	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris status [--json] [--tag TAG]")
+		fmt.Fprintln(flagSet.Output(), "Usage: polaris status [--json] [--tag TAG] [--group GROUP]")
 		flagSet.PrintDefaults()
 	}
 	jsonOut := flagSet.Bool("json", false, "Emit machine-readable JSON instead of a human summary.")
 	tag := flagSet.String("tag", "", "Filter to projects with this tag.")
+	group := flagSet.String("group", "", "Filter to projects in this group.")
+	byGroup := flagSet.Bool("by-group", false, "Section the output by project group instead of by attention bucket.")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -332,7 +334,7 @@ func cmdStatus(args []string) int {
 		return 0
 	}
 
-	projects := filterByTag(snap.Projects, *tag)
+	projects := filterByGroup(filterByTag(snap.Projects, *tag), *group)
 
 	if *jsonOut {
 		out, err := wrapSourcesJSON(projects, snap.GitData, snap.GHData)
@@ -351,13 +353,17 @@ func cmdStatus(args []string) int {
 		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 	}
 
+	if *byGroup {
+		return printByGroup(projects, state)
+	}
+
 	attention, active, quiet, mutedAcked, mutedSnoozed := bucket(projects, state, time.Now())
 
 	fmt.Printf("Needs attention (%d):\n", len(attention))
 	if len(attention) > 0 {
 		for _, p := range attention {
-			fmt.Printf("  %-28s  %s%s\n",
-				p.Name, projectStateSummary(p), rules.Tags(p))
+			fmt.Printf("  %-28s  %s%s%s\n",
+				p.Name, projectStateSummary(p), rules.Tags(p), groupTag(p))
 			fmt.Printf("  %-28s  -> %s\n", "", rules.Suggest(p))
 		}
 	} else {
@@ -368,8 +374,8 @@ func cmdStatus(args []string) int {
 	fmt.Printf("Active (%d):\n", len(active))
 	if len(active) > 0 {
 		for _, p := range active {
-			fmt.Printf("  %-28s  %s%s\n",
-				p.Name, projectStateSummary(p), rules.Tags(p))
+			fmt.Printf("  %-28s  %s%s%s\n",
+				p.Name, projectStateSummary(p), rules.Tags(p), groupTag(p))
 		}
 	} else {
 		fmt.Println("  (none)")
@@ -401,6 +407,78 @@ func cmdStatus(args []string) int {
 	if snap.Offline {
 		fmt.Println()
 		fmt.Println("(offline: gh data unavailable, showing cached data where possible)")
+	}
+	return 0
+}
+
+// groupTag is the per-row group annotation in the default (bucketed)
+// status view: " ·<group>" when the project belongs to a group, else
+// "". Distinct prefix so it reads apart from rules.Tags' "[...]".
+func groupTag(p project.Project) string {
+	if p.Group == "" {
+		return ""
+	}
+	return " ·" + p.Group
+}
+
+// printByGroup renders status sectioned by project group instead of by
+// attention bucket (`polaris status --by-group`). Groups appear in
+// registry order (sorted by name) with their emoji; ungrouped projects
+// trail in an "Ungrouped" section. Attention rows still get their
+// one-line suggestion so the grouped view stays actionable.
+func printByGroup(projects []project.Project, state *State) int {
+	now := time.Now()
+	attention, _, _, mutedAcked, mutedSnoozed := bucket(projects, state, now)
+	attn := make(map[string]bool, len(attention))
+	for _, p := range attention {
+		attn[p.Name] = true
+	}
+
+	groups, _ := registry.LoadGroups()
+	emoji := make(map[string]string, len(groups))
+	order := make([]string, 0, len(groups))
+	for _, g := range groups {
+		emoji[g.Name] = g.Emoji
+		order = append(order, g.Name)
+	}
+
+	byGroup := make(map[string][]project.Project)
+	for _, p := range projects {
+		byGroup[p.Group] = append(byGroup[p.Group], p)
+	}
+
+	printSection := func(name string, ps []project.Project) {
+		if len(ps) == 0 {
+			return
+		}
+		head := name
+		if e := emoji[name]; e != "" {
+			head = e + " " + name
+		}
+		fmt.Printf("%s (%d):\n", head, len(ps))
+		for _, p := range ps {
+			fmt.Printf("  %-28s  %s%s\n", p.Name, projectStateSummary(p), rules.Tags(p))
+			if attn[p.Name] {
+				fmt.Printf("  %-28s  -> %s\n", "", rules.Suggest(p))
+			}
+		}
+		fmt.Println()
+	}
+
+	for _, name := range order {
+		printSection(name, byGroup[name])
+	}
+	printSection("Ungrouped", byGroup[""])
+
+	if mutedAcked > 0 || mutedSnoozed > 0 {
+		var parts []string
+		if mutedAcked > 0 {
+			parts = append(parts, fmt.Sprintf("%d acked", mutedAcked))
+		}
+		if mutedSnoozed > 0 {
+			parts = append(parts, fmt.Sprintf("%d snoozed", mutedSnoozed))
+		}
+		fmt.Printf("Muted: %s\n", strings.Join(parts, ", "))
 	}
 	return 0
 }
