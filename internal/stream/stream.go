@@ -25,7 +25,11 @@ import (
 // Bump on any breaking change to the event vocabulary or payload shape.
 // Additive events (a new optional event type) do NOT bump it; consumers
 // already tolerate unknown events per the documented contract.
-const SchemaVersion = 1
+//
+// v2 added the `approvals` event (the cross-project approval inbox). It
+// is additive (old consumers ignore it), but CLAUDE.md's stream note
+// asks for a bump when a new event lands, so v2 records it.
+const SchemaVersion = 2
 
 // Encoder serializes events to the underlying writer. One Encoder per
 // stream consumer (per stdout, or per TCP conn under --listen) so a
@@ -106,6 +110,15 @@ func (e *Encoder) AttentionEnter(project string) {
 // AttentionLeave is the symmetric event.
 func (e *Encoder) AttentionLeave(project string) {
 	e.Emit("attention_leave", map[string]any{"project": project})
+}
+
+// Approvals is the full list of pending tool approvals (the
+// cross-project inbox). Emitted at startup and whenever the set changes,
+// so a consumer replaces its list wholesale (no enter/leave bookkeeping,
+// trivial reconnect). The caller passes whatever the approvals registry
+// produces so this package doesn't import internal/approvals.
+func (e *Encoder) Approvals(items any) {
+	e.Emit("approvals", map[string]any{"items": items})
 }
 
 // Error reports a source-level failure during a tick. The stream

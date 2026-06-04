@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/polaris/internal/approvals"
 	"github.com/Scarcrux/polaris/internal/cache"
 	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/monitor"
@@ -788,6 +789,7 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 	}
 	last := attentionSet(snap.Projects, state, time.Now())
+	lastAppr := emitApprovals(enc, "") // initial inbox snapshot
 
 	// Start filesystem watcher on all project .git/index files. When
 	// any mtime changes, invalidate the cache and signal watchCh so
@@ -818,7 +820,7 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 			return nil
 		case <-watchCh:
 			// Filesystem change detected -- fetch immediately.
-			last, err = streamTick(ctx, enc, last)
+			last, lastAppr, err = streamTick(ctx, enc, last, lastAppr)
 			if err != nil {
 				return err
 			}
@@ -827,7 +829,7 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 			// after the watch-triggered one).
 			ticker.Reset(interval)
 		case <-ticker.C:
-			last, err = streamTick(ctx, enc, last)
+			last, lastAppr, err = streamTick(ctx, enc, last, lastAppr)
 			if err != nil {
 				return err
 			}
@@ -836,19 +838,19 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 }
 
 // streamTick does one fetch-snapshot-and-emit cycle for streamConn.
-// Returns the updated attention set, or a non-nil error if the
-// encoder's underlying writer failed (dropped client).
-func streamTick(ctx context.Context, enc *stream.Encoder, last map[string]struct{}) (map[string]struct{}, error) {
+// Returns the updated attention set + approvals signature, or a non-nil
+// error if the encoder's underlying writer failed (dropped client).
+func streamTick(ctx context.Context, enc *stream.Encoder, last map[string]struct{}, lastAppr string) (map[string]struct{}, string, error) {
 	next, ferr := fetchSnapshot(ctx)
 	if ferr != nil {
 		if ctx.Err() != nil {
-			return last, nil
+			return last, lastAppr, nil
 		}
 		enc.Error(ferr.Error())
 		if err := enc.Err(); err != nil {
-			return last, err
+			return last, lastAppr, err
 		}
-		return last, nil
+		return last, lastAppr, nil
 	}
 	state, _ := loadState()
 	if state == nil {
@@ -863,8 +865,30 @@ func streamTick(ctx context.Context, enc *stream.Encoder, last map[string]struct
 	for _, name := range leaves {
 		enc.AttentionLeave(name)
 	}
+	lastAppr = emitApprovals(enc, lastAppr)
 	if err := enc.Err(); err != nil {
-		return cur, err
+		return cur, lastAppr, err
 	}
-	return cur, nil
+	return cur, lastAppr, nil
+}
+
+// emitApprovals emits the `approvals` event iff the pending set changed
+// since lastSig (the JSON of the prior list), returning the new
+// signature. Any add/remove/preview change re-emits; an unchanged set
+// stays silent so the wire isn't chatty.
+func emitApprovals(enc *stream.Encoder, lastSig string) string {
+	items, err := approvals.List()
+	if err != nil {
+		return lastSig
+	}
+	b, _ := json.Marshal(items)
+	sig := string(b)
+	if sig == lastSig {
+		return lastSig
+	}
+	if items == nil {
+		items = []approvals.Entry{} // emit [] rather than null
+	}
+	enc.Approvals(items)
+	return sig
 }

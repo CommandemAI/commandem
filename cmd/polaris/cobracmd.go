@@ -214,6 +214,16 @@ func subcommands() []*cobra.Command {
 				fs.String("run", "", "execute exactly this AgentRun id")
 				fs.Bool("force", false, "execute even if the project's checks are failing")
 			}, cmdApprove)),
+		leafWithFlags("approvals", "List pending tool approvals across all live chats (cross-project inbox).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdApprovals),
+		leafWithFlags("approve-tool <id>", "Allow or deny a pending tool approval (from `polaris approvals`).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("allow", false, "Allow the tool call.")
+				fs.Bool("deny", false, "Deny the tool call.")
+				fs.String("reason", "", "Optional reason forwarded to the agent.")
+			}, cmdApproveTool),
 		withProjectCompletion(leafWithFlags("enqueue [flags] <pattern> <task...>", "Queue a cross-project agent task (state-only; no run).",
 			func(fs *pflag.FlagSet) {
 				fs.String("mode", "plan", "Claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default).")

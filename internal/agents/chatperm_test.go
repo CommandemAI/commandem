@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/polaris/internal/approvals"
 )
 
 // dialHook opens a fake "hook" connection and sends a tool request,
@@ -51,7 +53,8 @@ func waitConfirm(t *testing.T, ev <-chan ChatEvent) ChatEvent {
 
 func TestPermGateAllowAndDeny(t *testing.T) {
 	ev := make(chan ChatEvent, 8)
-	g, err := newPermGate(func(e ChatEvent) { ev <- e })
+	t.Setenv("HOME", t.TempDir()) // sandbox the approvals registry write
+	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "testproj")
 	if err != nil {
 		t.Fatalf("newPermGate: %v", err)
 	}
@@ -88,9 +91,68 @@ func TestPermGateAllowAndDeny(t *testing.T) {
 	c2.Close()
 }
 
+// TestPermGateRegistryAndSocketDecision exercises the cross-project
+// inbox path: emitting a confirm publishes an approvals.Entry, and a
+// decision delivered over the SOCKET (as `polaris approve-tool` does,
+// possibly from another process) resolves the pending hook — then the
+// registry entry is cleaned up.
+func TestPermGateRegistryAndSocketDecision(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	ev := make(chan ChatEvent, 8)
+	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "myproj")
+	if err != nil {
+		t.Fatalf("newPermGate: %v", err)
+	}
+	defer g.close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go g.serve(ctx)
+
+	// A gated tool arrives; the confirm event fires.
+	hook := dialHook(t, g,
+		`{"tool_name":"Bash","tool_input":{"command":"go test ./..."},"tool_use_id":"tuX"}`)
+	defer hook.Close()
+	if e := waitConfirm(t, ev); e.ConfirmID != "tuX" {
+		t.Fatalf("bad confirm: %+v", e)
+	}
+
+	// The approval is now visible in the cross-project registry.
+	list, _ := approvals.List()
+	if len(list) != 1 || list[0].ID != "tuX" || list[0].Project != "myproj" ||
+		list[0].Tool != "Bash" || list[0].Socket != g.sock {
+		t.Fatalf("registry entry missing/wrong: %+v", list)
+	}
+
+	// Deliver the decision over the socket (the inbox / approve-tool path).
+	dc, derr := net.Dial("unix", g.sock)
+	if derr != nil {
+		t.Fatalf("dial decision: %v", derr)
+	}
+	defer dc.Close()
+	if _, err := dc.Write([]byte(`{"type":"decision","id":"tuX","decision":"allow"}` + "\n")); err != nil {
+		t.Fatalf("write decision: %v", err)
+	}
+
+	// The hook handler unblocks with the allow.
+	if d := readDecision(t, hook); d.Decision != "allow" {
+		t.Errorf("hook decision = %q, want allow", d.Decision)
+	}
+
+	// And the registry entry is reconciled away once resolved.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if l, _ := approvals.List(); len(l) == 0 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Error("registry entry not removed after the decision resolved")
+}
+
 func TestPermGateCtxCancelDenies(t *testing.T) {
 	ev := make(chan ChatEvent, 8)
-	g, err := newPermGate(func(e ChatEvent) { ev <- e })
+	t.Setenv("HOME", t.TempDir()) // sandbox the approvals registry write
+	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "testproj")
 	if err != nil {
 		t.Fatalf("newPermGate: %v", err)
 	}
@@ -110,7 +172,8 @@ func TestPermGateCtxCancelDenies(t *testing.T) {
 
 func TestPermGateCloseDrainsPendingToDeny(t *testing.T) {
 	ev := make(chan ChatEvent, 8)
-	g, err := newPermGate(func(e ChatEvent) { ev <- e })
+	t.Setenv("HOME", t.TempDir()) // sandbox the approvals registry write
+	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "testproj")
 	if err != nil {
 		t.Fatalf("newPermGate: %v", err)
 	}
@@ -134,7 +197,8 @@ func TestPermGateCloseDrainsPendingToDeny(t *testing.T) {
 
 func TestPermGateMalformedRequestDenies(t *testing.T) {
 	ev := make(chan ChatEvent, 8)
-	g, err := newPermGate(func(e ChatEvent) { ev <- e })
+	t.Setenv("HOME", t.TempDir()) // sandbox the approvals registry write
+	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "testproj")
 	if err != nil {
 		t.Fatalf("newPermGate: %v", err)
 	}
@@ -149,7 +213,8 @@ func TestPermGateMalformedRequestDenies(t *testing.T) {
 }
 
 func TestSettingsJSON(t *testing.T) {
-	g, err := newPermGate(func(ChatEvent) {})
+	t.Setenv("HOME", t.TempDir())
+	g, err := newPermGate(func(ChatEvent) {}, "testproj")
 	if err != nil {
 		t.Fatalf("newPermGate: %v", err)
 	}

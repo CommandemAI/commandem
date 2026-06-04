@@ -281,7 +281,7 @@ Polling interval: `--interval` flag, default 3s, floor 250ms (faster cadence ove
 
 SIGINT / SIGTERM exit cleanly via `signal.NotifyContext`. The `fetchSnapshot` pipeline (in `cmd/polaris/status.go`) is shared with `cmdStatus` so the two surfaces stay in lockstep on what counts as attention.
 
-Migration trigger: when a second always-on consumer needs the stream (menubar + something else, or one of them needs richer events like per-source `change` deltas), extract the protocol/encoder into `internal/stream/` and version-bump `schema_version`. **(Trigger fired and was honored: `internal/stream/` shipped `fc1e672` as Encoder + SchemaVersion + IsLoopback + Diff. SchemaVersion stays at 1 because no new event landed -- bump it when one does.)**
+Migration trigger: when a second always-on consumer needs the stream (menubar + something else, or one of them needs richer events like per-source `change` deltas), extract the protocol/encoder into `internal/stream/` and version-bump `schema_version`. **(Trigger fired and was honored: `internal/stream/` shipped `fc1e672` as Encoder + SchemaVersion + IsLoopback + Diff. SchemaVersion is now 2: the `approvals` event (cross-project approval inbox) landed and bumped it per the "bump when a new event lands" rule. Old consumers tolerate it -- the menubar ignores unknown events and does not gate on the hello version.)**
 
 ## How the macOS menubar shell works
 
@@ -513,8 +513,9 @@ they're not silently overshot):
   glue (fetchSnapshot, ack/snooze state, attention diffing) stays in
   `cmd/polaris`. Byte-for-byte identical wire output; no consumer
   change. Follow-up `b3635f2` fixed an empty-host loopback false
-  positive surfaced by the extract. SchemaVersion stays at 1 because
-  no new event landed -- bump it when one does.
+  positive surfaced by the extract. SchemaVersion is now 2: the
+  `approvals` event landed and bumped it (additive; old consumers
+  ignore unknown events and don't gate on the hello version).
 - **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (~11 kLOC across
   ~31 files). The monolith (PolarisWindow.swift at 4,235 LOC) was
   extracted into four files (Window/ChatPane/Panes/Dialogs;

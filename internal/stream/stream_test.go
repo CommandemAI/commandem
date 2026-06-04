@@ -332,3 +332,26 @@ func TestSchemaVersionIsPositive(t *testing.T) {
 		t.Errorf("SchemaVersion = %d, must be >= 1", SchemaVersion)
 	}
 }
+
+// TestEncoderApprovalsShape pins the approvals event wire format: an
+// "approvals" event carrying an "items" array plus the standard ts.
+func TestEncoderApprovalsShape(t *testing.T) {
+	var buf bytes.Buffer
+	NewEncoder(&buf).Approvals([]map[string]any{
+		{"id": "tu1", "project": "p", "tool": "Bash", "preview": "go test"},
+	})
+	var got map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
+		t.Fatalf("not valid JSON: %v", err)
+	}
+	if got["event"] != "approvals" {
+		t.Errorf("event = %v, want approvals", got["event"])
+	}
+	items, ok := got["items"].([]any)
+	if !ok || len(items) != 1 {
+		t.Fatalf("items = %v, want a 1-element array", got["items"])
+	}
+	if _, ok := got["ts"].(string); !ok {
+		t.Error("ts missing")
+	}
+}

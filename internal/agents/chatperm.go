@@ -35,6 +35,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Scarcrux/polaris/internal/approvals"
 )
 
 // interactiveApprovalMatcher is the claude hook `matcher` (a regex
@@ -72,18 +74,21 @@ type permDecision struct {
 
 // permGate is the proxy-side permission rendezvous.
 type permGate struct {
-	dir  string // 0700 temp dir holding the socket
-	sock string // absolute unix socket path
-	ln   net.Listener
-	emit func(ChatEvent)
+	dir     string // 0700 temp dir holding the socket
+	sock    string // absolute unix socket path
+	project string // owning project (for the cross-project approvals registry)
+	ln      net.Listener
+	emit    func(ChatEvent)
 
 	mu      sync.Mutex
 	pending map[string]chan permDecision // keyed by confirm id
 	closed  bool
 }
 
-// newPermGate creates the owner-only socket the hook will dial.
-func newPermGate(emit func(ChatEvent)) (*permGate, error) {
+// newPermGate creates the owner-only socket the hook will dial. project
+// labels the entries this gate publishes to the cross-project approvals
+// registry so the inbox can attribute each prompt.
+func newPermGate(emit func(ChatEvent), project string) (*permGate, error) {
 	dir, err := os.MkdirTemp("", "polchat")
 	if err != nil {
 		return nil, fmt.Errorf("perm gate: tempdir: %w", err)
@@ -103,7 +108,7 @@ func newPermGate(emit func(ChatEvent)) (*permGate, error) {
 		return nil, fmt.Errorf("perm gate: listen: %w", err)
 	}
 	return &permGate{
-		dir: dir, sock: sock, ln: ln, emit: emit,
+		dir: dir, sock: sock, project: project, ln: ln, emit: emit,
 		pending: map[string]chan permDecision{},
 	}, nil
 }
@@ -156,6 +161,26 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	if err != nil && len(line) == 0 {
 		return
 	}
+
+	// Out-of-band decision delivery: `polaris approve-tool` (which may be
+	// a DIFFERENT process than the one that started the chat — the
+	// cross-project inbox) dials this socket with a decision message.
+	// Discriminated from a hook payload by type:"decision" (hook payloads
+	// carry tool_name, never a type field), and routed to the waiting
+	// handler via resolve (idempotent, so the in-pane stdin path and this
+	// can't double-apply).
+	var dec struct {
+		Type     string `json:"type"`
+		ID       string `json:"id"`
+		Decision string `json:"decision"`
+		Reason   string `json:"reason"`
+	}
+	if json.Unmarshal(line, &dec) == nil && dec.Type == "decision" {
+		g.resolve(dec.ID, dec.Decision, dec.Reason)
+		writeDecision(conn, permDecision{Decision: "ok"}) // ack to the caller
+		return
+	}
+
 	var p hookPayload
 	if json.Unmarshal(line, &p) != nil || p.ToolName == "" {
 		writeDecision(conn, permDecision{Decision: "deny",
@@ -181,14 +206,25 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		g.mu.Lock()
 		delete(g.pending, id)
 		g.mu.Unlock()
+		approvals.Remove(id) // leave the cross-project registry on any exit
 	}()
+
+	preview := previewToolInput(p.ToolName, p.ToolInput)
+	// Publish to the cross-project approvals registry so the inbox (and
+	// `polaris approvals`) can see and answer this prompt, not only the
+	// chat pane that spawned it. Best-effort: a registry write failure
+	// must not block the in-pane approval path.
+	_ = approvals.Write(approvals.Entry{
+		ID: id, Project: g.project, Tool: p.ToolName,
+		Preview: preview, Socket: g.sock,
+	})
 
 	g.emit(ChatEvent{
 		Event:     "confirm",
 		Ts:        time.Now().UTC().Format(time.RFC3339),
 		ConfirmID: id,
 		Tool:      p.ToolName,
-		ToolInput: previewToolInput(p.ToolName, p.ToolInput),
+		ToolInput: preview,
 	})
 
 	select {
@@ -239,11 +275,12 @@ func (g *permGate) close() {
 	g.pending = map[string]chan permDecision{}
 	g.mu.Unlock()
 
-	for _, ch := range pend {
+	for id, ch := range pend {
 		select {
 		case ch <- permDecision{Decision: "deny", Reason: "polaris: chat ended"}:
 		default:
 		}
+		approvals.Remove(id) // drop any still-pending entries from the inbox
 	}
 	g.ln.Close()
 	os.RemoveAll(g.dir)
