@@ -91,6 +91,38 @@ func TestPermGateAllowAndDeny(t *testing.T) {
 	c2.Close()
 }
 
+func TestDiffForTool(t *testing.T) {
+	// Edit -> old as `- `, new as `+ `.
+	d := diffForTool("Edit", json.RawMessage(`{"file_path":"x.go","old_string":"a\nb","new_string":"a\nc"}`))
+	if d != "- a\n- b\n+ a\n+ c" {
+		t.Errorf("Edit diff = %q", d)
+	}
+	// Write -> content as additions.
+	d = diffForTool("Write", json.RawMessage(`{"file_path":"n.txt","content":"hello\nworld"}`))
+	if d != "+ hello\n+ world" {
+		t.Errorf("Write diff = %q", d)
+	}
+	// MultiEdit -> each edit concatenated.
+	d = diffForTool("MultiEdit", json.RawMessage(`{"edits":[{"old_string":"x","new_string":"y"}]}`))
+	if d != "- x\n+ y" {
+		t.Errorf("MultiEdit diff = %q", d)
+	}
+	// Bash and unknown tools -> no diff.
+	if d := diffForTool("Bash", json.RawMessage(`{"command":"ls"}`)); d != "" {
+		t.Errorf("Bash diff should be empty, got %q", d)
+	}
+	// Bounded: a huge edit is capped with an omitted-count line.
+	big := make([]byte, 0)
+	for i := 0; i < 100; i++ {
+		big = append(big, []byte("line\n")...)
+	}
+	in, _ := json.Marshal(map[string]string{"content": string(big)})
+	d = diffForTool("Write", in)
+	if !strings.Contains(d, "more lines)") {
+		t.Errorf("large diff should be bounded with an omitted-count line, got:\n%s", d)
+	}
+}
+
 // TestPermGateRegistryAndSocketDecision exercises the cross-project
 // inbox path: emitting a confirm publishes an approvals.Entry, and a
 // decision delivered over the SOCKET (as `polaris approve-tool` does,

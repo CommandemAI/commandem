@@ -210,13 +210,14 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	}()
 
 	preview := previewToolInput(p.ToolName, p.ToolInput)
+	diff := diffForTool(p.ToolName, p.ToolInput)
 	// Publish to the cross-project approvals registry so the inbox (and
 	// `polaris approvals`) can see and answer this prompt, not only the
 	// chat pane that spawned it. Best-effort: a registry write failure
 	// must not block the in-pane approval path.
 	_ = approvals.Write(approvals.Entry{
 		ID: id, Project: g.project, Tool: p.ToolName,
-		Preview: preview, Socket: g.sock,
+		Preview: preview, Diff: diff, Socket: g.sock,
 	})
 
 	g.emit(ChatEvent{
@@ -225,6 +226,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		ConfirmID: id,
 		Tool:      p.ToolName,
 		ToolInput: preview,
+		Diff:      diff,
 	})
 
 	select {
@@ -329,4 +331,72 @@ func previewToolInput(tool string, raw json.RawMessage) string {
 		s = string(rs[:max]) + "..."
 	}
 	return s
+}
+
+// diffForTool renders a bounded "-/+" preview of a proposed edit so an
+// approval card shows what changes, not just the file path. Edit shows
+// old->new; MultiEdit concatenates each edit; Write shows the new
+// content as additions (a new file, or a full overwrite). Empty for
+// Bash and anything without an edit shape. Not a true LCS diff — old
+// lines as `- `, new lines as `+ ` — but enough to review at a glance.
+func diffForTool(tool string, raw json.RawMessage) string {
+	var m map[string]any
+	if json.Unmarshal(raw, &m) != nil {
+		return ""
+	}
+	str := func(k string) string { s, _ := m[k].(string); return s }
+	switch tool {
+	case "Edit":
+		return renderEditDiff(str("old_string"), str("new_string"))
+	case "Write":
+		return boundDiff(addedLines(str("content")))
+	case "MultiEdit":
+		edits, ok := m["edits"].([]any)
+		if !ok {
+			return ""
+		}
+		var lines []string
+		for _, e := range edits {
+			em, ok := e.(map[string]any)
+			if !ok {
+				continue
+			}
+			o, _ := em["old_string"].(string)
+			n, _ := em["new_string"].(string)
+			lines = append(lines, removedLines(o)...)
+			lines = append(lines, addedLines(n)...)
+		}
+		return boundDiff(lines)
+	}
+	return ""
+}
+
+func renderEditDiff(oldS, newS string) string {
+	lines := append(removedLines(oldS), addedLines(newS)...)
+	return boundDiff(lines)
+}
+
+func removedLines(s string) []string { return prefixLines(s, "- ") }
+func addedLines(s string) []string   { return prefixLines(s, "+ ") }
+
+func prefixLines(s, prefix string) []string {
+	if s == "" {
+		return nil
+	}
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		out = append(out, prefix+l)
+	}
+	return out
+}
+
+// boundDiff caps a diff preview so a huge edit can't bloat the event
+// (the card scrolls; the card doesn't need the whole file).
+func boundDiff(lines []string) string {
+	const maxLines = 40
+	if len(lines) > maxLines {
+		omitted := len(lines) - maxLines
+		lines = append(lines[:maxLines], fmt.Sprintf("  ... (%d more lines)", omitted))
+	}
+	return strings.Join(lines, "\n")
 }
