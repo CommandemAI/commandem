@@ -82,6 +82,14 @@ type State struct {
 	// and session end. Ephemeral per-session but persisted in
 	// agents.json so the status/stream pipeline can surface it.
 	WaitingInput bool `json:"waiting_input,omitempty"`
+	// LastChatSession is the claude session id of the most recent chat
+	// the proxy itself ran for this project. The window's "Most recent"
+	// (@latest) resumes THIS, not the newest file on disk - the latter
+	// is frequently the user's live interactive Claude Code session,
+	// which claude refuses to resume concurrently ("No conversation
+	// found with session ID"). Recorded only when a real user turn was
+	// sent, so abandoned spawns never become the resume target.
+	LastChatSession string `json:"last_chat_session,omitempty"`
 }
 
 // Store persists one State per project at
@@ -183,6 +191,38 @@ func (s *Store) SetWaitingInput(project string, waiting bool) error {
 		return nil
 	}
 	st.WaitingInput = waiting
+	st.UpdatedAt = time.Now().UTC()
+	s.mu.Unlock()
+	return s.save()
+}
+
+// LastChatSession returns the project's recorded most-recent chat
+// session id (and whether one is recorded). Used by the chat proxy to
+// resolve "@latest" to Polaris's OWN last conversation rather than the
+// newest file on disk (which is often the user's live IDE session).
+func (s *Store) LastChatSession(project string) (string, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st := s.data[project]
+	if st == nil || st.LastChatSession == "" {
+		return "", false
+	}
+	return st.LastChatSession, true
+}
+
+// SetLastChatSession records the session id of the chat the proxy just
+// ran for a project. Unlike SetWaitingInput it UPSERTS - a chat can be
+// the first agent activity a project ever sees, so a missing State is
+// created (not a no-op). Pass "" to clear.
+func (s *Store) SetLastChatSession(project, id string) error {
+	s.mu.Lock()
+	st := s.data[project]
+	if st == nil {
+		now := time.Now().UTC()
+		st = &State{Project: project, CreatedAt: now}
+		s.data[project] = st
+	}
+	st.LastChatSession = id
 	st.UpdatedAt = time.Now().UTC()
 	s.mu.Unlock()
 	return s.save()
