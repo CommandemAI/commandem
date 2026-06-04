@@ -49,6 +49,11 @@ final class PolarisChat: ObservableObject {
         let preview: String
     }
 
+    // A plan-mode turn just finished (ExitPlanMode): the markdown plan
+    // awaiting your "Approve & proceed" / "Keep planning". Drives the
+    // plan-approval card. Cleared on the next turn or on stop().
+    @Published var pendingPlan: String? = nil
+
     // Live rate-limit headroom from claude's own rate_limit_event —
     // hard facts (not an estimate). Persists across turns within the
     // session; cleared on stop(). Drives the header banner.
@@ -295,6 +300,7 @@ final class PolarisChat: ObservableObject {
         let wasBusy = busy
         messages.append(ChatMessage(role: "user", text: label, queued: wasBusy))
         busy = true
+        pendingPlan = nil // sending a turn supersedes any pending plan card
         thinkingBuf = ""; flushRender()
         var payload: [String: Any] = ["text": trimmed]
         if !images.isEmpty { payload["images"] = images }
@@ -367,6 +373,7 @@ final class PolarisChat: ObservableObject {
         thinkingBuf = ""
         flushRender()
         pendingConfirm = nil
+        pendingPlan = nil
         rateLimit = nil
         // The proxy is gone, so nothing is holding queued turns
         // anymore; don't leave bubbles stuck looking "queued".
@@ -525,6 +532,11 @@ final class PolarisChat: ObservableObject {
                     id: id,
                     tool: ev.tool ?? "tool",
                     preview: ev.toolInput ?? "")
+            }
+        case "plan":
+            flushHistory()
+            if let p = ev.text, !p.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                pendingPlan = p
             }
         case "result":
             if let c = ev.costUSD { costUSD = c }

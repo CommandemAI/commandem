@@ -42,8 +42,11 @@ import (
 // (claude's rate_limit_event surfaced as headroom telemetry). v4
 // adds `tool` input + the `tool_result` event (resolved tool calls).
 // v5 adds the `queued` event (Pending depth) + proxy-side turn
-// serialization (messages released one per completed turn).
-const ChatSchemaVersion = 5
+// serialization (messages released one per completed turn). v6 adds the
+// `plan` event (ExitPlanMode in plan mode, carrying the plan markdown in
+// Text) for the chat plan-approval card. Additive: consumers ignore
+// unknown events and don't gate on the hello version.
+const ChatSchemaVersion = 6
 
 // toolResultCap bounds a tool_result's text on the proxy side: tool
 // output can be megabytes (a big file read, full test output).
@@ -72,7 +75,7 @@ const queueStallTimeout = 10 * time.Minute
 // A small, stable surface mapped from claude's stream-json so the
 // Swift side never parses claude's schema directly.
 type ChatEvent struct {
-	Event   string `json:"event"` // hello|delta|thinking|message|tool|tool_result|result|error|confirm|ratelimit|queued
+	Event   string `json:"event"` // hello|delta|thinking|message|tool|tool_result|result|error|confirm|ratelimit|queued|plan
 	Ts      string `json:"ts"`
 	Text    string `json:"text,omitempty"`    // delta/message/tool_result text
 	Role    string `json:"role,omitempty"`    // message: assistant|user|system
@@ -415,7 +418,19 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 				case "text":
 					b.WriteString(c.Text)
 				case "tool_use":
-					if c.Name != "" {
+					if c.Name == "ExitPlanMode" {
+						// Plan mode finished: surface the plan for an
+						// approval card (Approve & proceed / keep planning)
+						// rather than a generic tool row. The full plan
+						// markdown is in input.plan. Verified empirically:
+						// headless `--permission-mode plan` ends a turn with
+						// an ExitPlanMode tool_use carrying the plan.
+						var pin struct {
+							Plan string `json:"plan"`
+						}
+						_ = json.Unmarshal(c.Input, &pin)
+						out = append(out, ChatEvent{Event: "plan", Ts: ts, Text: pin.Plan})
+					} else if c.Name != "" {
 						out = append(out, ChatEvent{
 							Event: "tool", Ts: ts, Tool: c.Name,
 							ToolID:    c.ID,

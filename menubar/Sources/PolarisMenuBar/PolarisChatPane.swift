@@ -629,6 +629,47 @@ struct ChatPaneView: View {
                     .stroke(Color.orange.opacity(0.4)))
                 .padding(.horizontal, 8).padding(.top, 6)
             }
+            if let plan = chat.pendingPlan {
+                // A plan-mode turn finished (ExitPlanMode). "Approve &
+                // proceed" switches the chat to acceptEdits and prefills
+                // the composer with the plan inline, so the next turn has
+                // both write permission AND the plan (robust regardless of
+                // whether the restart resumes the plan session). You still
+                // press Return to send, keeping the final call yours.
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checklist")
+                            .foregroundStyle(.blue)
+                            .accessibilityHidden(true)
+                        Text("Plan ready")
+                            .font(.system(size: 12, weight: .semibold))
+                        Spacer()
+                    }
+                    ScrollView {
+                        Text(plan)
+                            .font(.system(size: 11, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 160)
+                    HStack {
+                        Spacer()
+                        Button("Keep planning") { chat.pendingPlan = nil }
+                            .keyboardShortcut(.cancelAction)
+                        Button("Approve & proceed") {
+                            mode = "acceptEdits"
+                            draft = "Approved. Proceed with implementing this plan:\n\n" + plan
+                            chat.pendingPlan = nil
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
+                .padding(10)
+                .background(Color.blue.opacity(0.06))
+                .overlay(RoundedRectangle(cornerRadius: 8)
+                    .stroke(Color.blue.opacity(0.4)))
+                .padding(.horizontal, 8).padding(.top, 6)
+            }
             if !chat.pendingImages.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
