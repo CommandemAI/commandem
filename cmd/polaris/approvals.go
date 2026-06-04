@@ -27,6 +27,9 @@ func cmdApprovals(args []string) int {
 		return 1
 	}
 	if *jsonOut {
+		if list == nil {
+			list = []approvals.Entry{} // emit [] not null
+		}
 		out, _ := json.MarshalIndent(list, "", "  ")
 		fmt.Println(string(out))
 		return 0
