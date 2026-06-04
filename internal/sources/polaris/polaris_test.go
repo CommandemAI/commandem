@@ -9,8 +9,29 @@ import (
 
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/checks"
+	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
 )
+
+// TestStampGroups materializes group membership onto projects from a
+// project->group index: members get their group, non-members stay
+// ungrouped, and an empty index is a no-op.
+func TestStampGroups(t *testing.T) {
+	ps := []project.Project{{Name: "polaris"}, {Name: "beacon"}, {Name: "loner"}}
+	stampGroups(ps, map[string]string{"polaris": "<redacted>", "beacon": "<redacted>"})
+	if ps[0].Group != "<redacted>" || ps[1].Group != "<redacted>" {
+		t.Errorf("members not stamped: %q, %q", ps[0].Group, ps[1].Group)
+	}
+	if ps[2].Group != "" {
+		t.Errorf("non-member should stay ungrouped, got %q", ps[2].Group)
+	}
+	// Empty index is a no-op (no panic, nothing stamped).
+	ps2 := []project.Project{{Name: "x", Group: ""}}
+	stampGroups(ps2, nil)
+	if ps2[0].Group != "" {
+		t.Errorf("nil index should leave Group empty, got %q", ps2[0].Group)
+	}
+}
 
 // TestAssemble_IntegratesRegistryAndCheckStore exercises the real
 // primary read path end-to-end: a fixture registry + a fixture check

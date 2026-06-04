@@ -29,6 +29,12 @@ func Fetch(ctx context.Context) ([]project.Project, error) {
 		store = nil
 	}
 	ps := assemble(ctx, configs, store)
+	// Group membership is materialized here, not in assemble, so the
+	// assemble integration tests stay hermetic (no real groups/ read).
+	// A load error is non-fatal: ungrouped is a safe default.
+	if gm, gerr := registry.GroupMap(); gerr == nil {
+		stampGroups(ps, gm)
+	}
 	// Agent enrichment is done here, not in assemble, so the assemble
 	// integration tests stay hermetic (no real agents.json read).
 	if as, aerr := agents.LoadStore(); aerr == nil {
@@ -110,6 +116,17 @@ func runStamp(r *agents.AgentRun) time.Time {
 		return r.StartedAt
 	default:
 		return r.EnqueuedAt
+	}
+}
+
+// stampGroups sets each project's Group from a project-name -> group
+// index (registry.GroupMap). Pure + hermetic so it's unit-testable
+// without the real groups/ dir. Non-members are left ungrouped.
+func stampGroups(ps []project.Project, gm map[string]string) {
+	for i := range ps {
+		if g, ok := gm[ps[i].Name]; ok {
+			ps[i].Group = g
+		}
 	}
 }
 

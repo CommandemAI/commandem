@@ -48,6 +48,44 @@ func filterConfigsByTag(configs []registry.ProjectConfig, tag string) []registry
 	return out
 }
 
+// filterByGroup returns only projects whose materialized Group matches
+// group (case-insensitive). An empty group returns the slice unchanged.
+// Projects carry Group stamped by the polaris source (registry.GroupMap).
+func filterByGroup(projects []project.Project, group string) []project.Project {
+	if group == "" {
+		return projects
+	}
+	var out []project.Project
+	for _, p := range projects {
+		if strings.EqualFold(p.Group, group) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// filterConfigsByGroup returns only configs whose project belongs to
+// group. Configs (registry TOMLs) don't carry membership themselves, so
+// it consults the groups registry index. Empty group returns unchanged;
+// a load failure or unknown group yields an empty set (the verb then
+// reports "no projects"), mirroring filterConfigsByTag's no-error shape.
+func filterConfigsByGroup(configs []registry.ProjectConfig, group string) []registry.ProjectConfig {
+	if group == "" {
+		return configs
+	}
+	gm, err := registry.GroupMap()
+	if err != nil {
+		return nil
+	}
+	var out []registry.ProjectConfig
+	for _, c := range configs {
+		if strings.EqualFold(gm[c.Name], group) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // tagCount is one entry in the `polaris tags` output.
 type tagCount struct {
 	Tag   string `json:"tag"`

@@ -870,6 +870,7 @@ func cmdHealth(args []string) int {
 	apply := flagSet.Bool("apply", false,
 		"Auto-fix what's fixable (e.g. install pre-commit hooks).")
 	tag := flagSet.String("tag", "", "Filter to projects with this tag.")
+	group := flagSet.String("group", "", "Filter to projects in this group.")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -882,7 +883,7 @@ func cmdHealth(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: load registry: %v\n", err)
 		return 1
 	}
-	configs = filterConfigsByTag(configs, *tag)
+	configs = filterConfigsByGroup(filterConfigsByTag(configs, *tag), *group)
 	if len(configs) == 0 {
 		fmt.Println("polaris: no registered projects (`polaris add <path>`).")
 		return 0

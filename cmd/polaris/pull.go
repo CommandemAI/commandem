@@ -44,6 +44,7 @@ func cmdPull(args []string) int {
 	dryRun := flagSet.Bool("dry-run", false, "Fetch and show incoming commits without merging.")
 	asJSON := flagSet.Bool("json", false, "Emit machine-readable JSON.")
 	tag := flagSet.String("tag", "", "Filter to projects with this tag.")
+	group := flagSet.String("group", "", "Filter to projects in this group.")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -81,7 +82,7 @@ func cmdPull(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: load registry: %v\n", err)
 		return 1
 	}
-	projects = filterConfigsByTag(projects, *tag)
+	projects = filterConfigsByGroup(filterConfigsByTag(projects, *tag), *group)
 	if len(projects) == 0 {
 		fmt.Println("No projects in the polaris registry.")
 		return 0

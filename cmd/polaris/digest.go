@@ -144,6 +144,7 @@ func cmdDigest(args []string) int {
 	period := fs.String("period", "7d", "Lookback period (e.g. 7d, 30d, 168h).")
 	jsonOut := fs.Bool("json", false, "Emit machine-readable JSON.")
 	tag := fs.String("tag", "", "Filter to projects with this tag.")
+	group := fs.String("group", "", "Filter to projects in this group.")
 	send := fs.String("send", "", "Delivery method: ntfy or email.")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -172,7 +173,7 @@ func cmdDigest(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
-	configs = filterConfigsByTag(configs, *tag)
+	configs = filterConfigsByGroup(filterConfigsByTag(configs, *tag), *group)
 
 	now := time.Now()
 	rep := digestReport{

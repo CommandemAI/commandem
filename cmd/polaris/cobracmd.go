@@ -106,6 +106,8 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("tag", "", "Filter to projects with this tag.")
+				fs.String("group", "", "Filter to projects in this group.")
+				fs.Bool("by-group", false, "Section the output by project group.")
 			}, cmdStatus),
 		withProjectCompletion(leafWithFlags("open [flags] <pattern>", "Open a project in claude (default), VS Code, or Terminal.",
 			func(fs *pflag.FlagSet) {
@@ -307,6 +309,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("apply", false, "Auto-fix what's fixable (e.g. install pre-commit hooks).")
 				fs.String("tag", "", "Filter to projects with this tag.")
+				fs.String("group", "", "Filter to projects in this group.")
 			}, cmdHealth)),
 		leafWithFlags("search [flags] <query>",
 			"git grep across every registered project, in parallel.",
@@ -343,6 +346,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("stat", false, "Show diffstat summary only.")
 				fs.Bool("all", false, "Include clean projects in the output.")
 				fs.String("tag", "", "Filter to projects with this tag.")
+				fs.String("group", "", "Filter to projects in this group.")
 			}, cmdDiff)),
 		withProjectCompletion(leafWithFlags("pull [flags] [<pattern>]",
 			"Run git pull across all (or one) registered project(s).",
@@ -351,6 +355,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("rebase", false, "Use git pull --rebase.")
 				fs.Bool("dry-run", false, "Fetch and show incoming commits without merging.")
 				fs.String("tag", "", "Filter to projects with this tag.")
+				fs.String("group", "", "Filter to projects in this group.")
 			}, cmdPull)),
 		withProjectCompletion(leafWithFlags("time [flags] [<pattern>]",
 			"Estimated time per project from git commit clustering.",
@@ -358,6 +363,7 @@ func subcommands() []*cobra.Command {
 				fs.String("period", "7d", "Lookback period (e.g. 7d, 30d, 168h).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("tag", "", "Filter to projects with this tag.")
+				fs.String("group", "", "Filter to projects in this group.")
 			}, cmdTime)),
 		leafWithFlags("digest",
 			"Weekly work summary across all registered projects.",
@@ -365,6 +371,7 @@ func subcommands() []*cobra.Command {
 				fs.String("period", "7d", "Lookback period (e.g. 7d, 30d, 168h).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("tag", "", "Filter to projects with this tag.")
+				fs.String("group", "", "Filter to projects in this group.")
 				fs.String("send", "", "Delivery method: ntfy or email.")
 			}, cmdDigest),
 		withProjectCompletion(leafWithFlags("reviews [flags] [<pattern>]",
@@ -378,6 +385,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdDeps)),
 		leaf("tags", "List all tags in use across registered projects with counts.", cmdTags),
+		leaf("group [ls|create|add|rm|delete|show] ...", "Manage first-class project groups (named collections of projects).", cmdGroup),
 		leafWithFlags("cost [flags] [<pattern>]",
 			"Estimated Claude cost per project from transcript token counts.",
 			func(fs *pflag.FlagSet) {
