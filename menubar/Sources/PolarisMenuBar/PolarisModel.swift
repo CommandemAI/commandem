@@ -15,6 +15,10 @@ final class PolarisModel: ObservableObject {
     // Transient, auto-clearing status line for fire-and-forget actions.
     @Published var toast: String? = nil
     @Published var pendingNavigation: String? = nil
+    // Cross-project approval inbox: pending tool approvals from every
+    // live chat, fed by the stream's `approvals` event (replaced
+    // wholesale each time it changes).
+    @Published var pendingApprovals: [ApprovalItem] = []
 
     private var toastClear: Task<Void, Never>?
 
@@ -124,6 +128,16 @@ struct PolarisProject: Codable, Identifiable, Hashable {
         case progressTotal = "progress_total"
         case lastCompletion = "last_completion"
     }
+}
+
+// ApprovalItem is one pending tool approval in the cross-project inbox,
+// decoded from the stream's `approvals` event. Only the display + the id
+// (to answer it) are needed; the proxy owns the socket/routing.
+struct ApprovalItem: Codable, Identifiable, Hashable {
+    let id: String
+    let project: String
+    let tool: String
+    let preview: String
 }
 
 struct CheckResult: Codable, Hashable {

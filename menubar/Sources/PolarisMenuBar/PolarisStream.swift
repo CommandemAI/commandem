@@ -215,6 +215,10 @@ final class PolarisStream {
             if let payload = try? JSONDecoder().decode(ProjectPayload.self, from: data) {
                 leaveAttention(payload.project)
             }
+        case "approvals":
+            if let payload = try? JSONDecoder().decode(ApprovalsPayload.self, from: data) {
+                model.pendingApprovals = payload.items
+            }
         case "error":
             if let payload = try? JSONDecoder().decode(ErrorPayload.self, from: data) {
                 model.lastError = payload.message
@@ -302,6 +306,10 @@ private struct ErrorPayload: Decodable {
 
 private struct ProjectPayload: Decodable {
     let project: String
+}
+
+private struct ApprovalsPayload: Decodable {
+    let items: [ApprovalItem]
 }
 
 /// Fire a native macOS notification when a project enters the attention

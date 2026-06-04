@@ -8,6 +8,16 @@ import XCTest
 @MainActor
 final class PolarisModelTests: XCTestCase {
 
+    func testApprovalItemDecodesFromStreamShape() {
+        let json = #"{"id":"tu1","project":"polaris","tool":"Bash","preview":"go test ./..."}"#
+        let item = try! JSONDecoder().decode(
+            ApprovalItem.self, from: json.data(using: .utf8)!)
+        XCTAssertEqual(item.id, "tu1")
+        XCTAssertEqual(item.project, "polaris")
+        XCTAssertEqual(item.tool, "Bash")
+        XCTAssertEqual(item.preview, "go test ./...")
+    }
+
     func testEmptyModelBucketsAllEmpty() {
         let m = PolarisModel()
         XCTAssertTrue(m.attentionProjects.isEmpty)

@@ -112,6 +112,7 @@ struct PolarisWindowView: View {
     @State private var showActivity = false
     @State private var showHealth = false
     @State private var showMonitor = false
+    @State private var showApprovals = false
     @State private var filter: SidebarFilter = .all
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
     @AppStorage("polaris.lastProject") private var lastProject = ""
@@ -340,6 +341,13 @@ struct PolarisWindowView: View {
                         .help("Focus the sidebar on a single group")
                     }
                     Button {
+                        showApprovals = true
+                    } label: {
+                        Label("Approvals", systemImage: "hand.raised")
+                    }
+                    .badge(model.pendingApprovals.count)
+                    .help("Pending tool approvals across all chats")
+                    Button {
                         showUsage = true
                     } label: {
                         Label("Usage", systemImage: "chart.bar")
@@ -415,6 +423,9 @@ struct PolarisWindowView: View {
             }
             .sheet(isPresented: $showMonitor) {
                 MonitorView(model: model)
+            }
+            .sheet(isPresented: $showApprovals) {
+                ApprovalsInboxView(model: model)
             }
             .alert("Remove \(removeTarget ?? "") from polaris?",
                    isPresented: Binding(get: { removeTarget != nil },
