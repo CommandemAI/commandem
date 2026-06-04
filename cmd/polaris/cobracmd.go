@@ -155,6 +155,7 @@ func subcommands() []*cobra.Command {
 		leafWithFlags("brief", "Sync polaris-awareness + standing directives into every project's CLAUDE.md.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the changes (default: dry run, writes nothing).")
+				fs.String("group", "", "Scope to one group's projects, and append that group's directives.")
 			}, cmdBrief),
 		leafWithFlags("version", "Print the build-stamped version; --check notifies if newer.",
 			func(fs *pflag.FlagSet) {
