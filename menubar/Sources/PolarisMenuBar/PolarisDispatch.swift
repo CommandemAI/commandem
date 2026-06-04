@@ -28,6 +28,14 @@ enum PolarisDispatch {
         run(polarisPath, ["snooze", "--for", duration, project])
     }
 
+    // approveTool answers a pending tool approval from the cross-project
+    // inbox. The decision flag precedes the id (stdlib `flag` quirk); the
+    // proxy reflects the result back through the stream's `approvals`
+    // event, so no stdout capture is needed.
+    static func approveTool(polarisPath: String?, id: String, allow: Bool) {
+        run(polarisPath, ["approve-tool", allow ? "--allow" : "--deny", id])
+    }
+
     // setup scaffolds an in-repo polaris.toml (`polaris init`). It
     // deliberately writes a template (you pick mode A/B and fill the
     // command - only you know that), so this is init only, NOT init
