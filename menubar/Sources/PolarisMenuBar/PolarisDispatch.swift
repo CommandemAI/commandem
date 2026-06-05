@@ -51,14 +51,29 @@ enum PolarisDispatch {
     // Chained so "New group…" from a row both creates and assigns in one
     // gesture. Sequential (create must land before add resolves the name).
     static func groupCreateAndAdd(polarisPath: String?, group: String, project: String) {
-        guard let polarisPath else { return }
+        groupCreateWith(polarisPath: polarisPath, name: group, emoji: "", desc: "", projects: [project])
+    }
+
+    // groupCreateWith creates a group (with optional emoji/description)
+    // and adds any selected projects in ONE `group add` invocation -
+    // the CLI adds them sequentially inside that single process, so the
+    // members can't clobber each other (no concurrent writes to the same
+    // group file). The add is chained off create's exit so the group
+    // exists first.
+    static func groupCreateWith(polarisPath: String?, name: String, emoji: String, desc: String, projects: [String]) {
+        guard let polarisPath, !name.isEmpty else { return }
+        var createArgs = ["group", "create", name]
+        if !emoji.isEmpty { createArgs += ["--emoji", emoji] }
+        if !desc.isEmpty { createArgs += ["--desc", desc] }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: polarisPath)
-        p.arguments = ["group", "create", group]
+        p.arguments = createArgs
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
         p.terminationHandler = { _ in
-            run(polarisPath, ["group", "add", group, project])
+            if !projects.isEmpty {
+                run(polarisPath, ["group", "add", name] + projects)
+            }
         }
         try? p.run()
     }
