@@ -7,7 +7,9 @@ import SwiftUI
 // lockstep with `polaris status`.
 @MainActor
 final class PolarisModel: ObservableObject {
-    @Published var projects: [PolarisProject] = []
+    @Published var projects: [PolarisProject] = [] {
+        didSet { reconcileGroupOverrides() }
+    }
     @Published var streamConnected: Bool = false
     @Published var lastError: String? = nil
     @Published var polarisPath: String? = nil
@@ -19,6 +21,36 @@ final class PolarisModel: ObservableObject {
     // live chat, fed by the stream's `approvals` event (replaced
     // wholesale each time it changes).
     @Published var pendingApprovals: [ApprovalItem] = []
+
+    // Optimistic group membership: a sidebar group edit moves the row
+    // instantly while the CLI runs and the stream catches up. Keyed by
+    // project name; value is the group name, or "" for "ungrouped".
+    // Reconciled (and dropped) once a snapshot's real group matches.
+    @Published var groupOverrides: [String: String] = [:]
+
+    // effectiveGroup is a project's group with the optimistic override
+    // applied; "" / nil means ungrouped. Use this everywhere the sidebar
+    // groups or labels by group so an edit shows immediately.
+    func effectiveGroup(_ p: PolarisProject) -> String? {
+        if let o = groupOverrides[p.name] {
+            return o.isEmpty ? nil : o
+        }
+        return (p.group?.isEmpty == false) ? p.group : nil
+    }
+
+    // setGroupOverride records an optimistic move (nil = ungrouped).
+    func setGroupOverride(_ project: String, to group: String?) {
+        groupOverrides[project] = group ?? ""
+    }
+
+    private func reconcileGroupOverrides() {
+        guard !groupOverrides.isEmpty else { return }
+        for p in projects {
+            if let o = groupOverrides[p.name], (p.group ?? "") == o {
+                groupOverrides.removeValue(forKey: p.name)
+            }
+        }
+    }
 
     private var toastClear: Task<Void, Never>?
 

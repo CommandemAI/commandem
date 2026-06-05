@@ -70,10 +70,14 @@ func groupProjectsByTag(_ projects: [PolarisProject]) -> [(tag: String, projects
 // groupProjectsByGroup sections projects by their first-class group
 // (single-parent, so each project appears once). Ungrouped projects land
 // in "Ungrouped", forced last; sections and members sort by name.
-func groupProjectsByGroup(_ projects: [PolarisProject]) -> [(group: String, projects: [PolarisProject])] {
+func groupProjectsByGroup(
+    _ projects: [PolarisProject],
+    groupFor: (PolarisProject) -> String? = { $0.group }
+) -> [(group: String, projects: [PolarisProject])] {
     var byGroup: [String: [PolarisProject]] = [:]
     for p in projects {
-        let g = (p.group?.isEmpty == false) ? p.group! : "Ungrouped"
+        let raw = groupFor(p)
+        let g = (raw?.isEmpty == false) ? raw! : "Ungrouped"
         byGroup[g, default: []].append(p)
     }
     return byGroup.sorted { a, b in
@@ -117,6 +121,7 @@ struct PolarisWindowView: View {
     @State private var showHealth = false
     @State private var showMonitor = false
     @State private var showApprovals = false
+    @State private var showCreateGroup = false
     @State private var filter: SidebarFilter = .all
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
     @AppStorage("polaris.lastProject") private var lastProject = ""
@@ -172,7 +177,7 @@ struct PolarisWindowView: View {
     }
 
     private var groupGroupedProjects: [(group: String, projects: [PolarisProject])] {
-        groupProjectsByGroup(visible(model.projects))
+        groupProjectsByGroup(visible(model.projects), groupFor: { model.effectiveGroup($0) })
     }
 
     private func visible(_ ps: [PolarisProject]) -> [PolarisProject] {
@@ -180,7 +185,7 @@ struct PolarisWindowView: View {
         // Self-heal a stale focus: if the focused group no longer exists
         // (e.g. it was deleted), ignore it rather than blanking the list.
         if !focusGroup.isEmpty && availableGroups.contains(focusGroup) {
-            out = out.filter { $0.group == focusGroup }
+            out = out.filter { model.effectiveGroup($0) == focusGroup }
         }
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
         if !q.isEmpty {
@@ -194,7 +199,7 @@ struct PolarisWindowView: View {
     private var availableGroups: [String] {
         var seen = Set<String>()
         for p in model.projects {
-            if let g = p.group, !g.isEmpty { seen.insert(g) }
+            if let g = model.effectiveGroup(p), !g.isEmpty { seen.insert(g) }
         }
         return seen.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
@@ -376,6 +381,12 @@ struct PolarisWindowView: View {
                             Text("Tags").tag("tags")
                             Text("Groups").tag("groups")
                         }
+                        Divider()
+                        Button {
+                            showCreateGroup = true
+                        } label: {
+                            Label("New group…", systemImage: "folder.badge.plus")
+                        }
                     } label: {
                         Label("Group", systemImage: "folder")
                     }
@@ -490,6 +501,9 @@ struct PolarisWindowView: View {
             .sheet(isPresented: $showShortcuts) {
                 KeyBindingsView()
             }
+            .sheet(isPresented: $showCreateGroup) {
+                CreateGroupView(model: model)
+            }
             .background(shortcutButtons)
             .alert("Remove \(removeTarget ?? "") from polaris?",
                    isPresented: Binding(get: { removeTarget != nil },
@@ -514,6 +528,7 @@ struct PolarisWindowView: View {
                 Button("Create") {
                     let name = newGroupName.trimmingCharacters(in: .whitespaces)
                     if let proj = newGroupProject, !name.isEmpty {
+                        model.setGroupOverride(proj, to: name) // instant
                         PolarisDispatch.groupCreateAndAdd(
                             polarisPath: model.polarisPath, group: name, project: proj)
                         model.flash("Created \(name), added \(proj)")
@@ -738,16 +753,17 @@ struct PolarisWindowView: View {
             }
             ForEach(availableGroups, id: \.self) { g in
                 Button {
-                    if p.group == g {
+                    if model.effectiveGroup(p) == g {
                         model.flash("\(p.name) already in \(g)")
                     } else {
+                        model.setGroupOverride(p.name, to: g) // instant regroup
                         PolarisDispatch.groupAdd(polarisPath: model.polarisPath, group: g, project: p.name)
                         model.flash("Added \(p.name) to \(g)")
                     }
                 } label: {
                     // A checkmark marks the project's current group
                     // (single-parent, so at most one).
-                    if p.group == g {
+                    if model.effectiveGroup(p) == g {
                         Label(g, systemImage: "checkmark")
                     } else {
                         Text(g)
@@ -759,8 +775,9 @@ struct PolarisWindowView: View {
                 newGroupName = ""
                 newGroupProject = p.name
             }
-            if let g = p.group, !g.isEmpty {
+            if let g = model.effectiveGroup(p), !g.isEmpty {
                 Button("Remove from \(g)", role: .destructive) {
+                    model.setGroupOverride(p.name, to: nil) // instant -> Ungrouped
                     PolarisDispatch.groupRemove(polarisPath: model.polarisPath, group: g, project: p.name)
                     model.flash("Removed \(p.name) from \(g)")
                 }
