@@ -32,7 +32,19 @@ struct ComposerField: NSViewRepresentable {
         tv.textContainerInset = NSSize(width: 4, height: 5)
         tv.isAutomaticQuoteSubstitutionEnabled = false
         tv.isAutomaticDashSubstitutionEnabled = false
+
+        // Required NSTextView-in-NSScrollView geometry: without these the
+        // view can fail to lay out / crash. Mirrors what
+        // NSTextView.scrollableTextView() configures.
+        let big = CGFloat.greatestFiniteMagnitude
+        tv.minSize = NSSize(width: 0, height: 0)
+        tv.maxSize = NSSize(width: big, height: big)
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        tv.autoresizingMask = [.width]
+        tv.textContainer?.containerSize = NSSize(width: 0, height: big)
         tv.textContainer?.widthTracksTextView = true
+
         scroll.documentView = tv
         return scroll
     }
@@ -65,7 +77,12 @@ struct ComposerField: NSViewRepresentable {
                 tv.insertNewlineIgnoringFieldEditor(nil)
                 return true
             }
-            (tv as? ComposerTextView)?.onSend?()
+            // Defer to the next runloop tick: running send() here would
+            // mutate SwiftUI state (and rebuild this view) WHILE the text
+            // view is still processing the keystroke -- a re-entrancy that
+            // can crash. Async lets the event finish first.
+            let send = (tv as? ComposerTextView)?.onSend
+            DispatchQueue.main.async { send?() }
             return true
         }
     }
