@@ -60,6 +60,25 @@ func Path() string {
 const NotFoundMsg = "`claude` not found (looked in /opt/homebrew/bin, " +
 	"~/.local/bin, ~/.claude/local, /usr/local/bin, and $PATH)"
 
+// InstalledVersion returns the bare semver of the resolved `claude`
+// (e.g. "2.1.165" from "2.1.165 (Claude Code)"), or "" if claude isn't
+// found or doesn't report a version. Used by the version watcher.
+func InstalledVersion() string {
+	p := Path()
+	if p == "" {
+		return ""
+	}
+	out, err := exec.Command(p, "--version").Output()
+	if err != nil {
+		return ""
+	}
+	fields := strings.Fields(strings.TrimSpace(string(out)))
+	if len(fields) == 0 {
+		return ""
+	}
+	return fields[0]
+}
+
 // PathDirs are the directories that must be on a child `claude`'s
 // PATH for it to run when polaris is spawned with a minimal GUI PATH.
 // Resolving the claude BINARY isn't enough: `claude` is a Node

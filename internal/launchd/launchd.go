@@ -36,6 +36,10 @@ const NotifyLabel = "<old-bundle-prefix>.polaris.notify"
 // SlackLabel is the job id for the Slack webhook poster.
 const SlackLabel = "<old-bundle-prefix>.polaris.slack"
 
+// ClaudeCheckLabel is the job id for the periodic claude-CLI version
+// watcher (a StartInterval timer, not a loop).
+const ClaudeCheckLabel = "<old-bundle-prefix>.polaris.claude-check"
+
 // agentSpec parameterizes one launchd job. The daemon and the runner
 // differ only in label, the program args after the binary, and
 // KeepAlive: the daemon is a supervised long-lived loop (respawn on
@@ -47,6 +51,10 @@ type agentSpec struct {
 	Args      []string // program args after the binary path
 	LogBase   string   // log filename under ~/Library/Logs
 	KeepAlive bool
+	// StartInterval > 0 makes this a periodic one-shot timer (launchd
+	// re-spawns it every N seconds), instead of a supervised loop. Used
+	// by the claude-version watcher; 0 = the existing RunAtLoad behavior.
+	StartInterval int
 }
 
 func daemonSpec() agentSpec {
@@ -84,6 +92,33 @@ func slackSpec(extra []string) agentSpec {
 		Args:    append([]string{"slack"}, extra...),
 		LogBase: "polaris-slack.log", KeepAlive: true}
 }
+
+// claudeCheckSpec is the periodic claude-version watcher: a one-shot
+// `polaris claude-check --notify` that launchd re-runs every
+// intervalSeconds (RunAtLoad fires it once at login too). KeepAlive is
+// false because it exits each run; StartInterval drives the cadence.
+func claudeCheckSpec(intervalSeconds int) agentSpec {
+	if intervalSeconds <= 0 {
+		intervalSeconds = 3600
+	}
+	return agentSpec{Label: ClaudeCheckLabel,
+		Args:          []string{"claude-check", "--notify"},
+		LogBase:       "polaris-claude-check.log",
+		KeepAlive:     false,
+		StartInterval: intervalSeconds}
+}
+
+// ClaudeCheckPlistPath returns the watcher's LaunchAgent plist location.
+func ClaudeCheckPlistPath() (string, error) { return plistPathFor(ClaudeCheckLabel) }
+
+// ClaudeCheckInstall installs the periodic version watcher at the given
+// interval (seconds).
+func ClaudeCheckInstall(binPath string, intervalSeconds int) error {
+	return installSpec(claudeCheckSpec(intervalSeconds), binPath)
+}
+
+// ClaudeCheckUninstall stops + removes the watcher.
+func ClaudeCheckUninstall() error { return uninstallFor(ClaudeCheckLabel) }
 
 // SlackPlistPath returns the Slack LaunchAgent plist location.
 func SlackPlistPath() (string, error) { return plistPathFor(SlackLabel) }
@@ -151,6 +186,9 @@ const plistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
     <true/>
     <key>KeepAlive</key>
     {{if .KeepAlive}}<true/>{{else}}<false/>{{end}}
+{{if gt .StartInterval 0}}    <key>StartInterval</key>
+    <integer>{{.StartInterval}}</integer>
+{{end}}
     <key>StandardOutPath</key>
     <string>{{.LogPath}}</string>
     <key>StandardErrorPath</key>
@@ -175,12 +213,14 @@ func renderPlistAgent(spec agentSpec, binPath, logPath string) ([]byte, error) {
 		Label, BinPath, LogPath string
 		Args                    []string
 		KeepAlive               bool
+		StartInterval           int
 	}{
-		Label:     spec.Label,
-		BinPath:   binPath,
-		LogPath:   logPath,
-		Args:      spec.Args,
-		KeepAlive: spec.KeepAlive,
+		Label:         spec.Label,
+		BinPath:       binPath,
+		LogPath:       logPath,
+		Args:          spec.Args,
+		KeepAlive:     spec.KeepAlive,
+		StartInterval: spec.StartInterval,
 	})
 	if err != nil {
 		return nil, err

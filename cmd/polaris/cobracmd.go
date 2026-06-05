@@ -284,6 +284,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdUsage),
 		leaf("account", "Show the active claude account / login state.", cmdAccount),
+		leafWithFlags("claude-check", "Check the claude CLI version vs latest; --install an hourly notifier.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("notify", false, "Send a macOS notification if a newer version is available.")
+				fs.Bool("install", false, "Install a launchd timer (checks on an interval, notifies on update).")
+				fs.Bool("uninstall", false, "Remove the launchd version-check timer.")
+				fs.String("interval", "1h", "Check interval for --install (Go duration; floor 15m).")
+			}, cmdClaudeCheck),
 		leafWithFlags("daemon", "Foreground check-runner loop (launchd-managed in production).",
 			func(fs *pflag.FlagSet) {
 				fs.String("tick", "30s", "Scheduler tick interval.")
