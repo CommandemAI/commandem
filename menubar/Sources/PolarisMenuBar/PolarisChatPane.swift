@@ -779,11 +779,11 @@ struct ChatPaneView: View {
                 }
                 .accessibilityLabel("Attach image")
                 .help("Attach an image — clipboard image if there is one, else pick a file. You can also drag image files onto the chat or paste (⌘V).")
-                TextField("Message \(project)…", text: $draft, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
-                    .lineLimit(1...5)
-                    .onSubmit(submit)
-                    .disabled(chat.pendingConfirm != nil)
+                ComposerField(text: $draft, placeholder: "Message \(project)…  (⏎ send · ⇧⏎ newline)",
+                              isEnabled: chat.pendingConfirm == nil, onSend: submit)
+                    .frame(minHeight: 24, maxHeight: 110)
+                    .padding(.vertical, 1)
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.secondary.opacity(0.35)))
                 Button(action: submit) {
                     Image(systemName: "paperplane.fill")
                 }

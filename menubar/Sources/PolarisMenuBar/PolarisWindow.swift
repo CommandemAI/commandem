@@ -788,7 +788,8 @@ struct PolarisWindowView: View {
                 HStack(spacing: 8) {
                     Image(systemName: on ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(on ? Color.accentColor : .secondary)
-                    ProjectRow(name: p.name, detail: rowDetail(p), dotColor: statusColor(p))
+                    ProjectRow(name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
+                               group: model.effectiveGroup(p))
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
@@ -797,6 +798,7 @@ struct PolarisWindowView: View {
         } else {
             ProjectRow(
                 name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
+                group: model.effectiveGroup(p),
                 onOpen: {
                     PolarisDispatch.open(polarisPath: model.polarisPath, project: p.name)
                     model.flash("Opening \(p.name)")
@@ -984,6 +986,7 @@ struct PolarisWindowView: View {
                 newGroupName = ""
                 newGroupProject = p.name
             }
+            Button("Manage groups…") { showManageGroups = true }
             if let g = model.effectiveGroup(p), !g.isEmpty {
                 Button("Remove from \(g)", role: .destructive) {
                     model.setGroupOverride(p.name, to: nil) // instant -> Ungrouped
@@ -1034,6 +1037,10 @@ struct ProjectRow: View {
     let name: String
     let detail: String
     let dotColor: Color
+    // Group membership shown as a small chip next to the name (all
+    // sidebar modes), so adding a project to a group gives instant,
+    // visible feedback even in the Status view. nil/"" = ungrouped.
+    var group: String? = nil
     // Optional hover quick-actions. nil-default so call sites that don't
     // wire them (and tests) stay valid; when set, the icons reveal on
     // row hover so the common verbs are one click away (no right-click).
@@ -1056,7 +1063,18 @@ struct ProjectRow: View {
             Circle().fill(dotColor).frame(width: 7, height: 7)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(name)
+                HStack(spacing: 4) {
+                    Text(name)
+                    if let group, !group.isEmpty {
+                        Text(group)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 5).padding(.vertical, 0.5)
+                            .background(Color.secondary.opacity(0.15))
+                            .clipShape(Capsule())
+                            .lineLimit(1)
+                    }
+                }
                 if !detail.isEmpty {
                     Text(detail)
                         .font(.caption)
