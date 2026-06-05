@@ -245,6 +245,20 @@ struct PolarisWindowView: View {
         KeyBinding.parse(raw) ?? action.defaultBinding
     }
 
+    // moveSelection moves the sidebar selection to the prev/next visible
+    // project (alphabetical), wrapping. Seeds from first/last when none.
+    private func moveSelection(_ delta: Int) {
+        let names = visible(model.projects)
+            .map { $0.name }
+            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        guard !names.isEmpty else { return }
+        if let cur = selection, let i = names.firstIndex(of: cur) {
+            selection = names[(i + delta + names.count) % names.count]
+        } else {
+            selection = delta >= 0 ? names.first : names.last
+        }
+    }
+
     // actOnSelection runs the closure with the currently-selected
     // project (the sidebar selection), if any.
     private func actOnSelection(_ act: (PolarisProject) -> Void) {
@@ -287,6 +301,13 @@ struct PolarisWindowView: View {
             // conventional quick-open shortcut for jump-to-project.
             Button("") { showPalette = true }
                 .keyboardShortcut("p", modifiers: .command)
+            // ⌘1/2/3: switch the sidebar filter.
+            Button("") { filter = .all }.keyboardShortcut("1", modifiers: .command)
+            Button("") { filter = .attention }.keyboardShortcut("2", modifiers: .command)
+            Button("") { filter = .active }.keyboardShortcut("3", modifiers: .command)
+            // ⌘[ / ⌘]: move the sidebar selection to the prev/next project.
+            Button("") { moveSelection(-1) }.keyboardShortcut("[", modifiers: .command)
+            Button("") { moveSelection(1) }.keyboardShortcut("]", modifiers: .command)
         }
         .opacity(0)
         .frame(width: 0, height: 0)
@@ -368,55 +389,51 @@ struct PolarisWindowView: View {
             }
             .toolbar {
                 ToolbarItemGroup {
-                    Button {
-                        selection = nil
-                    } label: {
-                        Label("Overview", systemImage: "house")
-                    }
-                    .help("Overview / Home")
-                    Button {
-                        showPalette = true
-                    } label: {
+                    // Primary, frequently-used actions stay visible; the
+                    // dashboards/tools collapse into one "More" menu and
+                    // view options into the "View" menu, so the toolbar
+                    // reads at a glance instead of being a wall of icons.
+                    Button { showPalette = true } label: {
                         Label("Command palette", systemImage: "command")
                     }
                     .keyboardShortcut("k", modifiers: .command)
-                    .help("Command palette (⌘K)")
-                    Button {
-                        showingAdd = true
-                    } label: {
+                    .help("Command palette (⌘K / ⌘P)")
+                    Button { showingAdd = true } label: {
                         Label("Add Project", systemImage: "plus")
                     }
+                    // View: grouping + sort + focus + group management.
                     Menu {
-                        Picker("Sort", selection: $sortRaw) {
-                            Text("Name").tag("name")
-                            Text("Recently active").tag("recent")
-                        }
-                    } label: {
-                        Label("Sort", systemImage: "arrow.up.arrow.down")
-                    }
-                    .help("Sort: name or recently active")
-                    Menu {
-                        Picker("Group", selection: $sidebarGroup) {
+                        Picker("Group by", selection: $sidebarGroup) {
                             Text("Status").tag("status")
                             Text("Tags").tag("tags")
                             Text("Groups").tag("groups")
                         }
+                        Picker("Sort", selection: $sortRaw) {
+                            Text("Name").tag("name")
+                            Text("Recently active").tag("recent")
+                        }
+                        if !availableGroups.isEmpty {
+                            Picker("Focus group", selection: $focusGroup) {
+                                Text("All groups").tag("")
+                                ForEach(availableGroups, id: \.self) { g in Text(g).tag(g) }
+                            }
+                        }
+                        if !hidden.isEmpty {
+                            Toggle(isOn: $showHidden) {
+                                Label("Show hidden (\(hidden.count))", systemImage: showHidden ? "eye" : "eye.slash")
+                            }
+                        }
                         Divider()
-                        Button {
-                            createGroupPreselect = []
-                            showCreateGroup = true
-                        } label: {
+                        Button { createGroupPreselect = []; showCreateGroup = true } label: {
                             Label("New group…", systemImage: "folder.badge.plus")
                         }
-                        Button {
-                            showManageGroups = true
-                        } label: {
+                        Button { showManageGroups = true } label: {
                             Label("Manage groups…", systemImage: "folder.badge.gearshape")
                         }
                     } label: {
-                        Label("Group", systemImage: "folder")
+                        Label("View", systemImage: "folder")
                     }
-                    .help("Group: status buckets, tags, or project groups")
+                    .help("Group, sort, focus, and manage groups")
                     Button {
                         selectMode.toggle()
                         if !selectMode { bulkSelected.removeAll() }
@@ -425,81 +442,29 @@ struct PolarisWindowView: View {
                               systemImage: selectMode ? "checkmark.circle.fill" : "checkmark.circle")
                     }
                     .help("Select multiple projects for bulk actions")
-                    if !availableGroups.isEmpty {
-                        Menu {
-                            Picker("Focus", selection: $focusGroup) {
-                                Text("All groups").tag("")
-                                ForEach(availableGroups, id: \.self) { g in
-                                    Text(g).tag(g)
-                                }
-                            }
-                        } label: {
-                            Label(focusGroup.isEmpty ? "Focus" : "Focus: \(focusGroup)",
-                                  systemImage: focusGroup.isEmpty ? "scope" : "scope")
-                        }
-                        .help("Focus the sidebar on a single group")
-                    }
-                    Button {
-                        showApprovals = true
-                    } label: {
+                    Button { showApprovals = true } label: {
                         Label("Approvals", systemImage: "hand.raised")
                     }
                     .badge(model.pendingApprovals.count)
                     .help("Pending tool approvals across all chats")
-                    Button {
-                        showUsage = true
+                    // More: the cross-project dashboards + tools.
+                    Menu {
+                        Button { selection = nil } label: { Label("Overview", systemImage: "house") }
+                        Button { showUsage = true } label: { Label("Usage", systemImage: "chart.bar") }
+                        Button { showActivity = true } label: { Label("Activity", systemImage: "clock.arrow.circlepath") }
+                        Divider()
+                        Button { showAgents = true } label: { Label("Agents", systemImage: "brain") }
+                        Button { showRunner = true } label: { Label("Runner", systemImage: "play.circle") }
+                        Button { showBrief = true } label: { Label("Directives", systemImage: "doc.text.magnifyingglass") }
+                        Divider()
+                        Button { showHealth = true } label: { Label("Health", systemImage: "stethoscope") }
+                        Button { showMonitor = true } label: { Label("Monitor", systemImage: "antenna.radiowaves.left.and.right") }
+                        Divider()
+                        Button { showShortcuts = true } label: { Label("Keyboard shortcuts…", systemImage: "keyboard") }
                     } label: {
-                        Label("Usage", systemImage: "chart.bar")
+                        Label("More", systemImage: "ellipsis.circle")
                     }
-                    .help("Claude usage across all projects")
-                    Button {
-                        showAgents = true
-                    } label: {
-                        Label("Agents", systemImage: "brain")
-                    }
-                    .help("Cross-project agent runs: queue, approve, kill")
-                    Button {
-                        showBrief = true
-                    } label: {
-                        Label("Directives", systemImage: "doc.text.magnifyingglass")
-                    }
-                    .help("Edit standing directives (polaris brief)")
-                    Button {
-                        showRunner = true
-                    } label: {
-                        Label("Runner", systemImage: "play.circle")
-                    }
-                    .help("Runner daemon control (polaris runner)")
-                    Button {
-                        showShortcuts = true
-                    } label: {
-                        Label("Shortcuts", systemImage: "keyboard")
-                    }
-                    .help("Customize keyboard shortcuts")
-                    Button {
-                        showActivity = true
-                    } label: {
-                        Label("Activity", systemImage: "clock.arrow.circlepath")
-                    }
-                    .help("Cross-project activity timeline")
-                    Button {
-                        showHealth = true
-                    } label: {
-                        Label("Health", systemImage: "stethoscope")
-                    }
-                    .help("Engineering hygiene audit across all projects")
-                    Button {
-                        showMonitor = true
-                    } label: {
-                        Label("Monitor", systemImage: "antenna.radiowaves.left.and.right")
-                    }
-                    .help("HTTP health checks for monitored endpoints")
-                    if !hidden.isEmpty {
-                        Toggle(isOn: $showHidden) {
-                            Label("Show hidden (\(hidden.count))",
-                                  systemImage: showHidden ? "eye" : "eye.slash")
-                        }
-                    }
+                    .help("Overview, Usage, Activity, Agents, Runner, Directives, Health, Monitor, Shortcuts")
                 }
             }
             .sheet(isPresented: $showingAdd) {
