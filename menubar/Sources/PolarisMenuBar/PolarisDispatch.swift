@@ -23,9 +23,17 @@ enum PolarisDispatch {
         run(polarisPath, ["ack", project])
     }
 
+    static func ackClear(polarisPath: String?, project: String) {
+        run(polarisPath, ["ack", project, "--clear"])
+    }
+
     static func snooze(polarisPath: String?, project: String, duration: String) {
         // Stdlib `flag` quirk: --for must precede the positional.
         run(polarisPath, ["snooze", "--for", duration, project])
+    }
+
+    static func snoozeClear(polarisPath: String?, project: String) {
+        run(polarisPath, ["snooze", project, "--clear"])
     }
 
     // approveTool answers a pending tool approval from the cross-project
