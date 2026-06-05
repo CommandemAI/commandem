@@ -36,6 +36,11 @@ final class PolarisChat: ObservableObject {
     // resolved yet at cold start) — shown muted, NOT alarming red.
     @Published var notice: String? = nil
     @Published var costUSD: Double = 0
+    // Token accounting from the latest result: context sent, output, and
+    // the model's window — drives the context/token meter in the header.
+    @Published var promptTokens: Int = 0
+    @Published var outputTokens: Int = 0
+    @Published var contextWindow: Int = 0
     @Published private(set) var sessionID: String? = nil
     // A gated tool is awaiting the user's Allow/Deny. Non-nil drives
     // the inline approval card; cleared the instant a decision is sent
@@ -183,6 +188,9 @@ final class PolarisChat: ObservableObject {
         lastError = nil
         notice = nil
         costUSD = 0
+        promptTokens = 0
+        outputTokens = 0
+        contextWindow = 0
         sessionID = nil
 
         let p = Process()
@@ -543,6 +551,9 @@ final class PolarisChat: ObservableObject {
             }
         case "result":
             if let c = ev.costUSD { costUSD = c }
+            if let p = ev.promptTokens { promptTokens = p }
+            if let o = ev.outputTokens { outputTokens = o }
+            if let w = ev.contextWindow, w > 0 { contextWindow = w }
             streamingBuf = ""; thinkingBuf = ""; flushRender()
             busy = false
             pendingConfirm = nil
@@ -655,6 +666,9 @@ struct ChatEvent: Decodable {
     let confirmID: String?   // confirm: gated-tool request id
     let toolInput: String?   // tool/confirm: input preview
     let diff: String?        // confirm: bounded -/+ edit preview
+    let promptTokens: Int?    // result: full context sent this turn
+    let outputTokens: Int?    // result: output tokens this turn
+    let contextWindow: Int?   // result: model's max context
     let toolID: String?      // tool/tool_result: correlation id
     let toolError: Bool?     // tool_result: is_error
     let rateStatus: String?  // ratelimit: claude's status (e.g. "allowed")
@@ -665,6 +679,9 @@ struct ChatEvent: Decodable {
     enum CodingKeys: String, CodingKey {
         case event, ts, text, role, tool, message, mode, project, resumed
         case historical, overage, diff
+        case promptTokens = "prompt_tokens"
+        case outputTokens = "output_tokens"
+        case contextWindow = "context_window"
         case costUSD = "cost_usd"
         case sessionID = "session_id"
         case schemaVersion = "schema_version"
