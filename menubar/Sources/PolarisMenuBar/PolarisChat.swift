@@ -407,7 +407,8 @@ final class PolarisChat: ObservableObject {
     static let internalTagPattern: NSRegularExpression? = {
         let blockTags = [
             "task-notification", "system-reminder",
-            "ide_selection", "ide_diagnostics", "persisted-output",
+            "ide_selection", "ide_diagnostics", "ide_opened_file",
+            "persisted-output",
             "user-prompt-submit-hook", "antml:thinking",
             "antml:function_calls",
         ]
