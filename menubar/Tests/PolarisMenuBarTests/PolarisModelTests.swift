@@ -18,6 +18,34 @@ final class PolarisModelTests: XCTestCase {
         XCTAssertEqual(item.preview, "go test ./...")
     }
 
+    func testGroupOverrideAppliesAndReconciles() {
+        func proj(_ name: String, group: String? = nil) -> PolarisProject {
+            var f = ["\"name\":\"\(name)\"", "\"working_dir\":\"/tmp/\(name)\""]
+            if let group { f.append("\"group\":\"\(group)\"") }
+            return try! JSONDecoder().decode(
+                PolarisProject.self, from: ("{" + f.joined(separator: ",") + "}").data(using: .utf8)!)
+        }
+        let m = PolarisModel()
+        m.projects = [proj("polaris")]
+        XCTAssertNil(m.effectiveGroup(m.projects[0]))
+
+        // Optimistic add shows instantly.
+        m.setGroupOverride("polaris", to: "<redacted>")
+        XCTAssertEqual(m.effectiveGroup(m.projects[0]), "<redacted>")
+
+        // A snapshot whose real group matches clears the override.
+        m.projects = [proj("polaris", group: "<redacted>")]
+        XCTAssertTrue(m.groupOverrides.isEmpty)
+        XCTAssertEqual(m.effectiveGroup(m.projects[0]), "<redacted>")
+
+        // Optimistic remove -> ungrouped instantly.
+        m.setGroupOverride("polaris", to: nil)
+        XCTAssertNil(m.effectiveGroup(m.projects[0]))
+        // ...and reconciles when a snapshot confirms ungrouped.
+        m.projects = [proj("polaris")]
+        XCTAssertTrue(m.groupOverrides.isEmpty)
+    }
+
     func testEmptyModelBucketsAllEmpty() {
         let m = PolarisModel()
         XCTAssertTrue(m.attentionProjects.isEmpty)
