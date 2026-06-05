@@ -176,4 +176,12 @@ final class PolarisChatTests: XCTestCase {
         XCTAssertFalse(cleaned.contains("ide_diagnostics"))
         XCTAssertTrue(cleaned.contains("Code looks good."))
     }
+
+    func testCleanChatTextStripsIDEOpenedFile() {
+        let input = "<ide_opened_file>The user opened foo.go in the IDE.</ide_opened_file>why did it crash?"
+        let cleaned = PolarisChat.cleanChatText(input)
+        XCTAssertFalse(cleaned.contains("ide_opened_file"))
+        XCTAssertFalse(cleaned.contains("opened foo.go"))
+        XCTAssertTrue(cleaned.contains("why did it crash?"))
+    }
 }

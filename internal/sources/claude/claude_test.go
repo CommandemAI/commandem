@@ -250,6 +250,36 @@ func TestOneLineTruncates(t *testing.T) {
 	}
 }
 
+// TestShortenSnippetStripsHarnessTags: a session title derived from the
+// first user message must not show the Claude Code harness/IDE wrapper
+// blocks (e.g. <ide_opened_file>) - it should surface the actual prose,
+// or fall through to "" when the message is context-only.
+func TestShortenSnippetStripsHarnessTags(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{
+			"<ide_opened_file>The user opened foo.go in the IDE.</ide_opened_file>why did chat crash?",
+			"why did chat crash?",
+		},
+		{
+			"<system-reminder>be brief</system-reminder>\n\nlet's continue the audit",
+			"let's continue the audit",
+		},
+		{ // context-only message -> empty, so the caller tries the next turn
+			"<ide_opened_file>opened a file</ide_opened_file>",
+			"",
+		},
+		{ // plain prose is untouched
+			"no tags here",
+			"no tags here",
+		},
+	}
+	for _, c := range cases {
+		if got := shortenSnippet(c.in); got != c.want {
+			t.Errorf("shortenSnippet(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
 // TestAggregateRangesFrom pins the phase-3 multi-range membership in
 // one pass: index alignment, BOTH-ends-inclusive bounds, overlapping
 // ranges double-counting independently, an open-ended (zero Until)
