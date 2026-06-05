@@ -134,6 +134,73 @@ func TestRemoveMemberAndGroupMap(t *testing.T) {
 	}
 }
 
+func TestRenameGroupPreservesData(t *testing.T) {
+	setHome(t)
+	if _, err := SaveGroup(Group{Name: "Old", Emoji: "⭐", Description: "d", Members: []string{"a", "b"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := RenameGroup("Old", "New"); err != nil {
+		t.Fatalf("RenameGroup: %v", err)
+	}
+	if _, ok, _ := FindGroup("Old"); ok {
+		t.Error("old name still resolves after rename")
+	}
+	g, ok, _ := FindGroup("New")
+	if !ok || g.Emoji != "⭐" || g.Description != "d" || len(g.Members) != 2 {
+		t.Errorf("rename lost metadata/members: %+v", g)
+	}
+	// Renaming onto an existing different group must fail.
+	if _, err := SaveGroup(Group{Name: "Taken"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := RenameGroup("New", "Taken"); err == nil {
+		t.Error("rename onto an existing group should error")
+	}
+}
+
+func TestUpdateGroupMeta(t *testing.T) {
+	setHome(t)
+	if _, err := SaveGroup(Group{Name: "G", Members: []string{"a"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := UpdateGroupMeta("G", "🎮", "games"); err != nil {
+		t.Fatalf("UpdateGroupMeta: %v", err)
+	}
+	g, _, _ := FindGroup("G")
+	if g.Emoji != "🎮" || g.Description != "games" || len(g.Members) != 1 {
+		t.Errorf("meta update wrong (or lost members): %+v", g)
+	}
+}
+
+func TestUpdateTags(t *testing.T) {
+	setHome(t)
+	dir := Dir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	toml := "name = \"proj\"\nworking_dir = \"/tmp/proj\"\ncheck_command = \"x\"\ntags = [\"a\"]\n"
+	if err := os.WriteFile(filepath.Join(dir, "proj.toml"), []byte(toml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := UpdateTags("proj", []string{"b", "B", "c"}); err != nil {
+		t.Fatalf("UpdateTags: %v", err)
+	}
+	cfgs, _ := Load()
+	var got []string
+	for _, c := range cfgs {
+		if c.Name == "proj" {
+			got = c.Tags
+		}
+	}
+	// Case-insensitive dedup, first wins: [b c]; the old "a" is replaced.
+	if len(got) != 2 || got[0] != "b" || got[1] != "c" {
+		t.Errorf("tags = %v, want [b c]", got)
+	}
+	if err := UpdateTags("nope", []string{"x"}); err == nil {
+		t.Error("UpdateTags on an unregistered project should error")
+	}
+}
+
 func TestDeleteGroupLeavesNoFile(t *testing.T) {
 	setHome(t)
 	if _, err := SaveGroup(Group{Name: "Temp", Members: []string{"x"}}); err != nil {

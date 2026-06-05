@@ -92,6 +92,7 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		RunCommand:           tp.RunCommand,
 		HealthURL:            tp.HealthURL,
 		MemLimitMB:           tp.MemLimitMB,
+		Tags:                 tp.Tags,
 		Attention:            tp.Attention,
 		ConfigPath:           mp,
 	}
@@ -151,6 +152,7 @@ func Register(c ProjectConfig) (string, error) {
 		RunCommand:           c.RunCommand,
 		HealthURL:            c.HealthURL,
 		MemLimitMB:           c.MemLimitMB,
+		Tags:                 c.Tags,
 		Attention:            c.Attention,
 	}
 	var buf bytes.Buffer
@@ -185,6 +187,47 @@ func Remove(name string) (string, error) {
 		return "", fmt.Errorf("remove registry entry: %w", err)
 	}
 	return out, nil
+}
+
+// UpdateTags rewrites a registered project's tags in its <slug>.toml,
+// preserving every other field. The registry entry is the editable
+// index polaris filters by; for tags that survive a `polaris add`
+// re-sync, also set them in the project's in-repo polaris.toml. Tags are
+// de-duplicated (case-insensitive, first wins). Errors if the project is
+// not registered.
+func UpdateTags(name string, tags []string) error {
+	dir := Dir()
+	if dir == "" {
+		return errors.New("could not resolve registry directory")
+	}
+	path := filepath.Join(dir, Slug(name)+".toml")
+	var tp tomlProject
+	if _, err := toml.DecodeFile(path, &tp); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("no registry entry for %q", name)
+		}
+		return fmt.Errorf("decode %s: %w", path, err)
+	}
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(tags))
+	for _, t := range tags {
+		t = strings.TrimSpace(t)
+		if t == "" {
+			continue
+		}
+		k := strings.ToLower(t)
+		if _, dup := seen[k]; dup {
+			continue
+		}
+		seen[k] = struct{}{}
+		out = append(out, t)
+	}
+	tp.Tags = out
+	var buf bytes.Buffer
+	if err := toml.NewEncoder(&buf).Encode(tp); err != nil {
+		return fmt.Errorf("encode registry entry: %w", err)
+	}
+	return store.WriteAtomic(path, buf.Bytes(), 0o644)
 }
 
 // Slug lowercases a project name and replaces runs of non-alnum with a

@@ -69,6 +69,24 @@ enum PolarisDispatch {
         run(polarisPath, ["enqueue", project, task])
     }
 
+    // Group management (Manage Groups view).
+    static func groupRename(polarisPath: String?, old: String, new: String) {
+        run(polarisPath, ["group", "rename", old, new])
+    }
+
+    static func groupEdit(polarisPath: String?, name: String, emoji: String, desc: String) {
+        run(polarisPath, ["group", "edit", name, "--emoji", emoji, "--desc", desc])
+    }
+
+    static func groupDelete(polarisPath: String?, name: String) {
+        run(polarisPath, ["group", "delete", name])
+    }
+
+    // tagSet replaces a project's tag set (empty clears it).
+    static func tagSet(polarisPath: String?, project: String, tags: [String]) {
+        run(polarisPath, ["tag", "set", project] + tags)
+    }
+
     // groupCreateAndAdd makes a new group, then adds the project to it.
     // Chained so "New group…" from a row both creates and assigns in one
     // gesture. Sequential (create must land before add resolves the name).
