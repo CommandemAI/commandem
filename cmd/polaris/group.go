@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -15,7 +16,7 @@ import (
 // verb surface), each owning its own arg parsing.
 func cmdGroup(args []string) int {
 	if len(args) == 0 || args[0] == "ls" || args[0] == "list" {
-		return groupList()
+		return groupList(args)
 	}
 	rest := args[1:]
 	switch args[0] {
@@ -27,6 +28,10 @@ func cmdGroup(args []string) int {
 		return groupAddRemove(rest, false)
 	case "delete", "del":
 		return groupDelete(rest)
+	case "rename":
+		return groupRename(rest)
+	case "edit":
+		return groupEdit(rest)
 	case "show":
 		return groupShow(rest)
 	case "-h", "--help", "help":
@@ -47,16 +52,41 @@ func groupUsage(w *os.File) {
   polaris group add <group> <project...>  add projects (single-parent: moves them)
   polaris group rm  <group> <project...>  remove projects from a group
   polaris group delete <name>             delete a group (projects become ungrouped)
+  polaris group rename <old> <new>        rename a group (members preserved)
+  polaris group edit <name> [--emoji X] [--desc "..."]
   polaris group show <name>               show a group's members + metadata
 `)
 }
 
-// groupList prints every group with its member count.
-func groupList() int {
+// groupList prints every group with its member count. With --json it
+// emits the full group records (name/emoji/description/members) so the
+// menubar's Manage Groups view has metadata to display and edit.
+func groupList(args []string) int {
 	groups, err := registry.LoadGroups()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
+	}
+	for _, a := range args {
+		if a == "--json" {
+			type gj struct {
+				Name        string   `json:"name"`
+				Emoji       string   `json:"emoji,omitempty"`
+				Description string   `json:"description,omitempty"`
+				Members     []string `json:"members"`
+			}
+			out := make([]gj, 0, len(groups))
+			for _, g := range groups {
+				m := g.Members
+				if m == nil {
+					m = []string{}
+				}
+				out = append(out, gj{g.Name, g.Emoji, g.Description, m})
+			}
+			b, _ := json.MarshalIndent(out, "", "  ")
+			fmt.Println(string(b))
+			return 0
+		}
 	}
 	if len(groups) == 0 {
 		fmt.Println("No groups defined. Create one with `polaris group create <name>`.")
@@ -157,6 +187,58 @@ func groupAddRemove(args []string, add bool) int {
 		}
 	}
 	return rc
+}
+
+func groupRename(args []string) int {
+	if len(args) < 2 {
+		fmt.Fprintln(os.Stderr, "polaris: usage: polaris group rename <old> <new>")
+		return 2
+	}
+	old, ok, code := resolveGroupName(args[0])
+	if !ok {
+		return code
+	}
+	newName := args[1]
+	if err := registry.RenameGroup(old, newName); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	fmt.Printf("Renamed group %q to %q.\n", old, newName)
+	return 0
+}
+
+func groupEdit(args []string) int {
+	if len(args) < 1 || strings.HasPrefix(args[0], "-") {
+		fmt.Fprintln(os.Stderr, `polaris: usage: polaris group edit <name> [--emoji X] [--desc "..."]`)
+		return 2
+	}
+	name, ok, code := resolveGroupName(args[0])
+	if !ok {
+		return code
+	}
+	g, found, err := registry.FindGroup(name)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if !found {
+		fmt.Fprintf(os.Stderr, "polaris: no group %q\n", name)
+		return 1
+	}
+	fs := flag.NewFlagSet("group edit", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	// Defaults are the current values, so an omitted flag leaves it as-is.
+	emoji := fs.String("emoji", g.Emoji, "group emoji")
+	desc := fs.String("desc", g.Description, "group description")
+	if err := fs.Parse(args[1:]); err != nil {
+		return 2
+	}
+	if err := registry.UpdateGroupMeta(name, *emoji, *desc); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	fmt.Printf("Updated group %q.\n", name)
+	return 0
 }
 
 func groupDelete(args []string) int {

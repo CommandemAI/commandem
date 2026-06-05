@@ -130,6 +130,11 @@ struct PolarisWindowView: View {
     @State private var showBulkTask = false
     @State private var bulkTaskText = ""
     @State private var createGroupPreselect: Set<String> = []
+    @State private var showManageGroups = false
+    // Tag editor: the project whose tags are being edited (nil = closed)
+    // and the in-progress comma-separated text.
+    @State private var tagEditProject: String?
+    @State private var tagEditText = ""
     @State private var filter: SidebarFilter = .all
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
     @AppStorage("polaris.lastProject") private var lastProject = ""
@@ -398,9 +403,15 @@ struct PolarisWindowView: View {
                         }
                         Divider()
                         Button {
+                            createGroupPreselect = []
                             showCreateGroup = true
                         } label: {
                             Label("New group…", systemImage: "folder.badge.plus")
+                        }
+                        Button {
+                            showManageGroups = true
+                        } label: {
+                            Label("Manage groups…", systemImage: "folder.badge.gearshape")
                         }
                     } label: {
                         Label("Group", systemImage: "folder")
@@ -526,6 +537,26 @@ struct PolarisWindowView: View {
             }
             .sheet(isPresented: $showCreateGroup) {
                 CreateGroupView(model: model, preselected: createGroupPreselect)
+            }
+            .sheet(isPresented: $showManageGroups) {
+                ManageGroupsView(model: model)
+            }
+            .alert("Tags for \(tagEditProject ?? "")", isPresented: Binding(
+                get: { tagEditProject != nil }, set: { if !$0 { tagEditProject = nil } })) {
+                TextField("comma, separated, tags", text: $tagEditText)
+                Button("Cancel", role: .cancel) { tagEditProject = nil }
+                Button("Save") {
+                    if let proj = tagEditProject {
+                        let tags = tagEditText.split(separator: ",")
+                            .map { $0.trimmingCharacters(in: .whitespaces) }
+                            .filter { !$0.isEmpty }
+                        PolarisDispatch.tagSet(polarisPath: model.polarisPath, project: proj, tags: tags)
+                        model.flash(tags.isEmpty ? "Cleared tags on \(proj)" : "Tagged \(proj)")
+                    }
+                    tagEditProject = nil
+                }
+            } message: {
+                Text("Replaces the project's tags in the registry index. For tags that survive a re-add, also set them in polaris.toml.")
             }
             .sheet(isPresented: $showBulkTask) {
                 VStack(alignment: .leading, spacing: 12) {
@@ -960,6 +991,10 @@ struct PolarisWindowView: View {
                     model.flash("Removed \(p.name) from \(g)")
                 }
             }
+        }
+        Button("Tags…") {
+            tagEditText = (p.tags ?? []).joined(separator: ", ")
+            tagEditProject = p.name
         }
         Divider()
         let isPinned = pinned.contains(p.name)
