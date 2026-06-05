@@ -257,6 +257,13 @@ struct ChatPaneView: View {
 
     @State private var draft = ""
     @State private var draftSaveTask: Task<Void, Never>?
+    // Find-in-chat state: the visible find bar, the query, the current
+    // match index, and the message id to scroll to (watched inside the
+    // ScrollViewReader so navigation re-centers the match).
+    @State private var showFind = false
+    @State private var findQuery = ""
+    @State private var findIndex = 0
+    @State private var findScrollTarget: UUID?
     // Tracks the project this view's @State was loaded for. With the
     // freeze fix, ChatPaneView persists across project switches (no
     // more `.id(p.name)`) instead of being torn down. So per-project
@@ -385,12 +392,31 @@ struct ChatPaneView: View {
                         .help("Claude session \(sid)")
                 }
                 Spacer()
+                if chat.contextWindow > 0 {
+                    let pct = Int((Double(chat.promptTokens) / Double(chat.contextWindow) * 100).rounded())
+                    Text("\(fmtTokens(chat.promptTokens))/\(fmtTokens(chat.contextWindow)) · \(pct)%")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(pct >= 80 ? .orange : .secondary)
+                        .help("Context: \(chat.promptTokens) of \(chat.contextWindow) tokens used. Last turn ↑\(chat.promptTokens) in, ↓\(chat.outputTokens) out.")
+                }
                 if chat.costUSD > 0 {
                     Text(String(format: "$%.4f", chat.costUSD))
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
-                if chat.busy || chat.connected {
-                    Button("Stop") { chat.stop() }
+                Button {
+                    showFind.toggle()
+                    if !showFind { findQuery = "" }
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                }
+                .help("Find in conversation")
+                if chat.busy {
+                    Button { stopGenerating() } label: {
+                        Label("Stop", systemImage: "stop.fill")
+                    }
+                    .help("Stop generating (keeps the session — the current reply is abandoned)")
+                } else if chat.connected {
+                    Button("End") { chat.stop() }
                         .help("End this Claude session")
                 }
                 Circle()
@@ -458,6 +484,8 @@ struct ChatPaneView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Project is open in VS Code. A Claude session there may edit the same files.")
             }
+
+            if showFind { findBar }
 
             ScrollViewReader { proxy in
                 ScrollView {
@@ -549,6 +577,9 @@ struct ChatPaneView: View {
                 }
                 .onChange(of: chat.thinking) { _ in
                     proxy.scrollTo("thinking", anchor: .bottom)
+                }
+                .onChange(of: findScrollTarget) { target in
+                    if let target { withAnimation { proxy.scrollTo(target, anchor: .center) } }
                 }
                 .onChange(of: chat.busy) { _ in
                     // Defer a tick: the "thinking" row is added in the
@@ -856,6 +887,72 @@ struct ChatPaneView: View {
         }
     }
 
+    // fmtTokens renders a token count compactly: 18342 -> "18k".
+    private func fmtTokens(_ n: Int) -> String {
+        n >= 1000 ? "\(n / 1000)k" : "\(n)"
+    }
+
+    // lastUserText is the most recent user turn's text, for Retry.
+    private func lastUserText() -> String? {
+        chat.messages.last(where: { $0.role == "user" })?.text
+    }
+
+    // findMatches are the message ids containing the (lowercased) query.
+    private var findMatches: [UUID] {
+        let q = findQuery.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return [] }
+        return displayedMessages.filter { $0.text.lowercased().contains(q) }.map { $0.id }
+    }
+
+    private func findStep(_ delta: Int) {
+        let m = findMatches
+        guard !m.isEmpty else { return }
+        findIndex = ((findIndex + delta) % m.count + m.count) % m.count
+        findScrollTarget = m[findIndex]
+    }
+
+    // findBar is the in-conversation search strip (toggled by the header
+    // magnifier). Match navigation re-centers the current hit.
+    private var findBar: some View {
+        let matches = findMatches
+        return HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Find in conversation", text: $findQuery)
+                .textFieldStyle(.plain)
+                .onChange(of: findQuery) { _ in
+                    findIndex = 0
+                    findScrollTarget = matches.first
+                }
+                .onSubmit { findStep(1) }
+            if !findQuery.isEmpty {
+                Text(matches.isEmpty ? "no matches" : "\(findIndex + 1)/\(matches.count)")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            Button { findStep(-1) } label: { Image(systemName: "chevron.up") }
+                .disabled(matches.isEmpty)
+            Button { findStep(1) } label: { Image(systemName: "chevron.down") }
+                .disabled(matches.isEmpty)
+            Button { showFind = false; findQuery = "" } label: { Image(systemName: "xmark") }
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(.bar)
+    }
+
+    // stopGenerating halts the current turn but keeps the conversation:
+    // it ends the claude process (abandoning the in-flight reply), then
+    // restarts resuming this project's own last session (@latest). A
+    // brief delay lets the stopped session flush so the resume succeeds.
+    private func stopGenerating() {
+        chat.stop()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            chat.start(polarisPath: model.polarisPath, project: project,
+                       mode: mode, resume: "@latest",
+                       model: chatModel, effort: chatEffort)
+        }
+    }
+
     private func submit() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !chat.pendingImages.isEmpty else { return }
@@ -1084,6 +1181,20 @@ struct ChatPaneView: View {
                             .padding(.vertical, 8)
                             .background(Color.gray.opacity(0.22),
                                         in: RoundedRectangle(cornerRadius: 16))
+                    }
+                }
+                .contextMenu {
+                    Button("Copy") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(text, forType: .string)
+                    }
+                    if isUser {
+                        Button("Edit in composer") { draft = text }
+                        Button("Resend") { chat.send(text) }
+                    } else if !isSystem {
+                        Button("Retry") {
+                            if let last = lastUserText() { chat.send(last) }
+                        }
                     }
                 }
                 if queued {

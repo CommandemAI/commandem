@@ -44,9 +44,11 @@ import (
 // v5 adds the `queued` event (Pending depth) + proxy-side turn
 // serialization (messages released one per completed turn). v6 adds the
 // `plan` event (ExitPlanMode in plan mode, carrying the plan markdown in
-// Text) for the chat plan-approval card. Additive: consumers ignore
-// unknown events and don't gate on the hello version.
-const ChatSchemaVersion = 6
+// Text) for the chat plan-approval card. v7 adds prompt/output token +
+// context-window fields on the `result` event (the context/token meter).
+// Additive: consumers ignore unknown events/fields and don't gate on the
+// hello version.
+const ChatSchemaVersion = 7
 
 // toolResultCap bounds a tool_result's text on the proxy side: tool
 // output can be megabytes (a big file read, full test output).
@@ -105,11 +107,17 @@ type ChatEvent struct {
 	ResetsAt   string  `json:"resets_at,omitempty"`   // RFC3339 UTC
 	Overage    bool    `json:"overage,omitempty"`     // isUsingOverage
 	CostUSD    float64 `json:"cost_usd,omitempty"`    // result
-	Session    string  `json:"session_id,omitempty"`  // hello/result
-	Schema     int     `json:"schema_version,omitempty"`
-	Mode       string  `json:"mode,omitempty"`    // hello
-	Project    string  `json:"project,omitempty"` // hello
-	Resumed    string  `json:"resumed,omitempty"` // hello (resumed session id)
+	// result: token accounting for the context/token meter. PromptTokens
+	// is the full context sent this turn (fresh + cached); ContextWindow
+	// is the model's max. omitempty so non-result events are unchanged.
+	PromptTokens  int    `json:"prompt_tokens,omitempty"`
+	OutputTokens  int    `json:"output_tokens,omitempty"`
+	ContextWindow int    `json:"context_window,omitempty"`
+	Session       string `json:"session_id,omitempty"` // hello/result
+	Schema        int    `json:"schema_version,omitempty"`
+	Mode          string `json:"mode,omitempty"`    // hello
+	Project       string `json:"project,omitempty"` // hello
+	Resumed       string `json:"resumed,omitempty"` // hello (resumed session id)
 	// Historical marks a `message` replayed from a resumed session's
 	// transcript (rendered distinctly) vs. a live turn. claude
 	// --resume restores context server-side but never replays prior
@@ -464,6 +472,15 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 			IsError      bool     `json:"is_error"`
 			Result       string   `json:"result"`
 			Errors       []string `json:"errors"` // e.g. ["No conversation found with session ID: ..."]
+			Usage        struct {
+				Input       int `json:"input_tokens"`
+				Output      int `json:"output_tokens"`
+				CacheRead   int `json:"cache_read_input_tokens"`
+				CacheCreate int `json:"cache_creation_input_tokens"`
+			} `json:"usage"`
+			ModelUsage map[string]struct {
+				ContextWindow int `json:"contextWindow"`
+			} `json:"modelUsage"`
 		}
 		_ = json.Unmarshal(raw, &r) // partial decode; zero values are safe defaults
 		if r.IsError {
@@ -480,8 +497,19 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 			}
 			return []ChatEvent{{Event: "error", Ts: ts, Message: msg}}
 		}
+		// Prompt size = the whole context sent this turn (fresh input +
+		// cached prefix). contextWindow is the model's max; together they
+		// drive the chat's context-fullness meter.
+		promptTokens := r.Usage.Input + r.Usage.CacheRead + r.Usage.CacheCreate
+		ctxWindow := 0
+		for _, mu := range r.ModelUsage {
+			if mu.ContextWindow > ctxWindow {
+				ctxWindow = mu.ContextWindow
+			}
+		}
 		return []ChatEvent{{
 			Event: "result", Ts: ts, CostUSD: r.TotalCostUSD, Session: head.Session,
+			PromptTokens: promptTokens, OutputTokens: r.Usage.Output, ContextWindow: ctxWindow,
 		}}
 
 	case "rate_limit_event":
