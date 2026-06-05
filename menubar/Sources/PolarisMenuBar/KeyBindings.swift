@@ -136,6 +136,16 @@ struct KeyBindingsView: View {
     // Re-read on every change so the displayed glyphs update live.
     @State private var refresh = 0
 
+    // Fixed shortcuts, shown for discoverability (not user-editable).
+    static let builtins: [(String, String)] = [
+        ("Command palette / quick-switch", "⌘K · ⌘P"),
+        ("Filter: All / Attention / Active", "⌘1 · ⌘2 · ⌘3"),
+        ("Previous / next project", "⌘[ · ⌘]"),
+        ("Move selection", "↑ · ↓"),
+        ("Send message", "⏎"),
+        ("New line in message", "⇧⏎"),
+    ]
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -156,11 +166,22 @@ struct KeyBindingsView: View {
                         KBRow(action: action, refresh: $refresh)
                         Divider()
                     }
+
+                    Text("Built-in").font(.caption).foregroundStyle(.secondary).padding(.top, 4)
+                    ForEach(Self.builtins, id: \.0) { name, key in
+                        HStack {
+                            Text(name)
+                            Spacer()
+                            Text(key)
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 .padding()
             }
         }
-        .frame(width: 460, height: 320)
+        .frame(width: 460, height: 400)
         .id(refresh)
     }
 }
