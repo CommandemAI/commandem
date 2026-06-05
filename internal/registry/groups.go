@@ -245,6 +245,53 @@ func RemoveMember(groupName, project string) error {
 	return err
 }
 
+// RenameGroup renames a group, preserving its members and metadata.
+// Errors if the source doesn't exist or the target name is already taken
+// by a different group.
+func RenameGroup(oldName, newName string) error {
+	newName = strings.TrimSpace(newName)
+	if newName == "" {
+		return errors.New("new group name is required")
+	}
+	g, ok, err := FindGroup(oldName)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("no group %q", oldName)
+	}
+	if other, exists, _ := FindGroup(newName); exists && !strings.EqualFold(other.Name, g.Name) {
+		return fmt.Errorf("group %q already exists", newName)
+	}
+	oldSlug := Slug(g.Name)
+	g.Name = newName
+	if _, err := SaveGroup(g); err != nil {
+		return err
+	}
+	// The slug usually changes; remove the stale file. (If the slug is
+	// unchanged - e.g. a case-only rename - SaveGroup already overwrote
+	// the same path, so skip the delete.)
+	if oldSlug != Slug(newName) {
+		_, _ = DeleteGroup(oldName)
+	}
+	return nil
+}
+
+// UpdateGroupMeta sets a group's emoji and description (members unchanged).
+func UpdateGroupMeta(name, emoji, description string) error {
+	g, ok, err := FindGroup(name)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("no group %q", name)
+	}
+	g.Emoji = emoji
+	g.Description = description
+	_, err = SaveGroup(g)
+	return err
+}
+
 // dedupMembers removes case-insensitive duplicate names, preserving the
 // first occurrence and its order.
 func dedupMembers(in []string) []string {

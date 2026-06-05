@@ -396,7 +396,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdDeps)),
 		leaf("tags", "List all tags in use across registered projects with counts.", cmdTags),
-		leaf("group [ls|create|add|rm|delete|show] ...", "Manage first-class project groups (named collections of projects).", cmdGroup),
+		withProjectCompletion(leaf("tag [add|rm|set] <project> <tag...>", "Edit a project's tags in the registry index.", cmdTag)),
+		leaf("group [ls|create|add|rm|delete|rename|edit|show] ...", "Manage first-class project groups (named collections of projects).", cmdGroup),
 		leafWithFlags("cost [flags] [<pattern>]",
 			"Estimated Claude cost per project from transcript token counts.",
 			func(fs *pflag.FlagSet) {
