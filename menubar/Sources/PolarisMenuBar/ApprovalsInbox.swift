@@ -16,6 +16,10 @@ struct ApprovalsInboxView: View {
                 Label("Approval inbox", systemImage: "hand.raised")
                     .font(.headline)
                 Spacer()
+                if !model.pendingApprovals.isEmpty {
+                    Button("Deny all") { decideAll(allow: false) }
+                    Button("Allow all") { decideAll(allow: true) }
+                }
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction)
             }
@@ -47,6 +51,17 @@ struct ApprovalsInboxView: View {
             }
         }
         .frame(width: 480, height: 380)
+    }
+
+    // decideAll answers every pending approval at once. Optimistic clear;
+    // the next `approvals` stream event reconciles the authoritative list.
+    private func decideAll(allow: Bool) {
+        let items = model.pendingApprovals
+        for a in items {
+            PolarisDispatch.approveTool(polarisPath: model.polarisPath, id: a.id, allow: allow)
+        }
+        model.pendingApprovals.removeAll()
+        model.flash("\(allow ? "Allowed" : "Denied") \(items.count)")
     }
 }
 

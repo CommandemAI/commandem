@@ -47,6 +47,20 @@ enum PolarisDispatch {
         run(polarisPath, ["group", "rm", group, project])
     }
 
+    // groupAddMany adds several projects to an existing group in ONE
+    // invocation (the CLI loops sequentially inside the process, so the
+    // members can't clobber each other on the shared group file).
+    static func groupAddMany(polarisPath: String?, group: String, projects: [String]) {
+        guard !projects.isEmpty else { return }
+        run(polarisPath, ["group", "add", group] + projects)
+    }
+
+    // enqueue queues a cross-project agent task (state-only; the runner,
+    // when started, drains it). Used by the bulk "Queue task" action.
+    static func enqueue(polarisPath: String?, project: String, task: String) {
+        run(polarisPath, ["enqueue", project, task])
+    }
+
     // groupCreateAndAdd makes a new group, then adds the project to it.
     // Chained so "New group…" from a row both creates and assigns in one
     // gesture. Sequential (create must land before add resolves the name).
