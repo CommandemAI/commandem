@@ -52,6 +52,30 @@ func TestRenderPlist_PathsAreDistinctFields(t *testing.T) {
 	}
 }
 
+func TestRenderPlist_ClaudeCheckIsIntervalTimer(t *testing.T) {
+	p, err := renderPlistAgent(claudeCheckSpec(3600), "/b/polaris", "/l/cc.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := xml.Unmarshal(p, new(struct{})); err != nil {
+		t.Fatalf("claude-check plist not well-formed: %v", err)
+	}
+	s := string(p)
+	for _, want := range []string{
+		"<string>" + ClaudeCheckLabel + "</string>",
+		"<string>claude-check</string>", "<string>--notify</string>",
+		"<key>StartInterval</key>", "<integer>3600</integer>",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("claude-check plist missing %q\n%s", want, s)
+		}
+	}
+	// The existing loop agents must NOT gain a StartInterval.
+	if d, _ := renderPlistAgent(daemonSpec(), "/b/polaris", "/l/d.log"); strings.Contains(string(d), "StartInterval") {
+		t.Error("daemon plist should not have a StartInterval")
+	}
+}
+
 func TestRenderPlist_RunnerDistinctFromDaemon(t *testing.T) {
 	d, err := renderPlistAgent(daemonSpec(), "/b/polaris", "/l/d.log")
 	if err != nil {
