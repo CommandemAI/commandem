@@ -285,7 +285,38 @@ func firstUserMessageSnippet(raw json.RawMessage) string {
 	return shortenSnippet(b.String())
 }
 
+// harnessTagRes match the paired context blocks the Claude Code harness
+// and IDE bridge prepend to user turns (e.g. <ide_opened_file>...,
+// <system-reminder>...). They are protocol noise, not the user's prose,
+// so a session title derived from the first user message must drop them
+// or every IDE-started session shows "<ide_opened_file>The user opened
+// ..." in the picker instead of what was actually asked. Per-tag (not
+// one alternation) so a close tag can't mis-match a different open tag.
+var harnessTagRes = func() []*regexp.Regexp {
+	tags := []string{
+		"ide_opened_file", "ide_selection", "ide_diagnostics",
+		"system-reminder", "task-notification",
+		"user-prompt-submit-hook", "persisted-output",
+	}
+	out := make([]*regexp.Regexp, len(tags))
+	for i, t := range tags {
+		out[i] = regexp.MustCompile(`(?s)<` + regexp.QuoteMeta(t) + `\b[^>]*>.*?</` + regexp.QuoteMeta(t) + `>`)
+	}
+	return out
+}()
+
+// stripHarnessTags removes those wrapper blocks, leaving the user's
+// actual text. If the message was ONLY context (returns ""), the caller
+// falls through to the next user message for the title.
+func stripHarnessTags(s string) string {
+	for _, re := range harnessTagRes {
+		s = re.ReplaceAllString(s, "")
+	}
+	return strings.TrimSpace(s)
+}
+
 func shortenSnippet(s string) string {
+	s = stripHarnessTags(s)
 	s = strings.ReplaceAll(strings.TrimSpace(s), "\n", " ")
 	const cap = 80
 	if len([]rune(s)) <= cap {
