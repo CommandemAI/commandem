@@ -278,6 +278,10 @@ struct PolarisWindowView: View {
                 }
             }
             .keyboardShortcut(snoozeB.keyEquivalent, modifiers: snoozeB.modifiers)
+            // ⌘P quick-switcher: opens the command palette (also ⌘K), the
+            // conventional quick-open shortcut for jump-to-project.
+            Button("") { showPalette = true }
+                .keyboardShortcut("p", modifiers: .command)
         }
         .opacity(0)
         .frame(width: 0, height: 0)
@@ -701,7 +705,19 @@ struct PolarisWindowView: View {
             chatRegistry.stopAll()
         }
         .overlay(alignment: .bottom) {
-            if let t = model.toast {
+            if let b = model.undoBanner {
+                HStack(spacing: 12) {
+                    Text(b.message).font(.callout)
+                    Button("Undo") { model.performUndo() }
+                        .buttonStyle(.borderless)
+                        .fontWeight(.semibold)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(.regularMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(.secondary.opacity(0.25)))
+                .padding(.bottom, 36)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if let t = model.toast {
                 Text(t)
                     .font(.callout)
                     .padding(.horizontal, 14).padding(.vertical, 8)
@@ -712,6 +728,7 @@ struct PolarisWindowView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: model.toast)
+        .animation(.easeInOut(duration: 0.2), value: model.undoBanner?.id)
     }
 
     @ViewBuilder
@@ -769,15 +786,23 @@ struct PolarisWindowView: View {
     private enum BulkOpen { case claude, code, terminal }
 
     private func bulkDismiss() {
-        for n in bulkSelected { PolarisDispatch.ack(polarisPath: model.polarisPath, project: n) }
-        model.flash("Dismissed \(bulkSelected.count)")
+        let names = Array(bulkSelected)
+        for n in names { PolarisDispatch.ack(polarisPath: model.polarisPath, project: n) }
+        model.showUndo("Dismissed \(names.count)") {
+            for n in names { PolarisDispatch.ackClear(polarisPath: model.polarisPath, project: n) }
+            model.flash("Undid dismiss")
+        }
     }
 
     private func bulkSnooze() {
-        for n in bulkSelected {
+        let names = Array(bulkSelected)
+        for n in names {
             PolarisDispatch.snooze(polarisPath: model.polarisPath, project: n, duration: "24h")
         }
-        model.flash("Snoozed \(bulkSelected.count) 24h")
+        model.showUndo("Snoozed \(names.count) 24h") {
+            for n in names { PolarisDispatch.snoozeClear(polarisPath: model.polarisPath, project: n) }
+            model.flash("Undid snooze")
+        }
     }
 
     private func bulkOpen(_ target: BulkOpen) {
@@ -793,9 +818,23 @@ struct PolarisWindowView: View {
 
     private func bulkAddToGroup(_ g: String) {
         let names = Array(bulkSelected)
+        // Capture each project's prior group so the move is undoable.
+        let prior: [(String, String?)] = names.map { name in
+            (name, model.projects.first { $0.name == name }.flatMap { model.effectiveGroup($0) })
+        }
         for n in names { model.setGroupOverride(n, to: g) } // instant
         PolarisDispatch.groupAddMany(polarisPath: model.polarisPath, group: g, projects: names)
-        model.flash("Added \(names.count) to \(g)")
+        model.showUndo("Added \(names.count) to \(g)") {
+            for (name, old) in prior {
+                model.setGroupOverride(name, to: old)
+                if let old = old, !old.isEmpty {
+                    PolarisDispatch.groupAdd(polarisPath: model.polarisPath, group: old, project: name)
+                } else {
+                    PolarisDispatch.groupRemove(polarisPath: model.polarisPath, group: g, project: name)
+                }
+            }
+            model.flash("Undid group change")
+        }
     }
 
     private func bulkQueue() {

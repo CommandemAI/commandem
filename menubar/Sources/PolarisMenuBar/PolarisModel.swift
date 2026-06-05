@@ -22,6 +22,34 @@ final class PolarisModel: ObservableObject {
     // wholesale each time it changes).
     @Published var pendingApprovals: [ApprovalItem] = []
 
+    // An undoable action just ran (a bulk dismiss/snooze/group change):
+    // shows an "… · Undo" banner that reverses it. Auto-clears after a
+    // few seconds. The closure captures whatever's needed to undo.
+    @Published var undoBanner: UndoBanner? = nil
+    private var undoClearTask: Task<Void, Never>?
+
+    struct UndoBanner: Identifiable {
+        let id = UUID()
+        let message: String
+        let undo: () -> Void
+    }
+
+    func showUndo(_ message: String, undo: @escaping () -> Void) {
+        undoBanner = UndoBanner(message: message, undo: undo)
+        undoClearTask?.cancel()
+        undoClearTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            self?.undoBanner = nil
+        }
+    }
+
+    func performUndo() {
+        guard let b = undoBanner else { return }
+        undoBanner = nil
+        undoClearTask?.cancel()
+        b.undo()
+    }
+
     // Optimistic group membership: a sidebar group edit moves the row
     // instantly while the CLI runs and the stream catches up. Keyed by
     // project name; value is the group name, or "" for "ungrouped".
