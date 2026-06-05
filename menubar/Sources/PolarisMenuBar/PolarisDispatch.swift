@@ -36,6 +36,33 @@ enum PolarisDispatch {
         run(polarisPath, ["approve-tool", allow ? "--allow" : "--deny", id])
     }
 
+    // Group membership edits from the sidebar. The stream re-materializes
+    // each project's group on its next tick, so the sidebar regroups
+    // shortly after; the flash gives immediate confirmation.
+    static func groupAdd(polarisPath: String?, group: String, project: String) {
+        run(polarisPath, ["group", "add", group, project])
+    }
+
+    static func groupRemove(polarisPath: String?, group: String, project: String) {
+        run(polarisPath, ["group", "rm", group, project])
+    }
+
+    // groupCreateAndAdd makes a new group, then adds the project to it.
+    // Chained so "New group…" from a row both creates and assigns in one
+    // gesture. Sequential (create must land before add resolves the name).
+    static func groupCreateAndAdd(polarisPath: String?, group: String, project: String) {
+        guard let polarisPath else { return }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: polarisPath)
+        p.arguments = ["group", "create", group]
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        p.terminationHandler = { _ in
+            run(polarisPath, ["group", "add", group, project])
+        }
+        try? p.run()
+    }
+
     // setup scaffolds an in-repo polaris.toml (`polaris init`). It
     // deliberately writes a template (you pick mode A/B and fill the
     // command - only you know that), so this is init only, NOT init
