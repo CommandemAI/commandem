@@ -6,6 +6,7 @@ import SwiftUI
 // the sidebar instantly, then shells out to create + add in one go.
 struct CreateGroupView: View {
     @ObservedObject var model: PolarisModel
+    var preselected: Set<String> = []
     @Environment(\.dismiss) private var dismiss
 
     @State private var name = ""
@@ -13,6 +14,7 @@ struct CreateGroupView: View {
     @State private var desc = ""
     @State private var selected: Set<String> = []
     @State private var filter = ""
+    @State private var seeded = false
 
     private var projects: [PolarisProject] {
         let q = filter.trimmingCharacters(in: .whitespaces).lowercased()
@@ -79,6 +81,10 @@ struct CreateGroupView: View {
             }
         }
         .frame(width: 470, height: 470)
+        .onAppear {
+            // Seed from the bulk selection that opened this (once).
+            if !seeded { selected = preselected; seeded = true }
+        }
     }
 
     private func create() {
