@@ -122,6 +122,14 @@ struct PolarisWindowView: View {
     @State private var showMonitor = false
     @State private var showApprovals = false
     @State private var showCreateGroup = false
+    // Bulk "Select" mode: rows become checkable, a bulk action bar acts
+    // on the set. Kept separate from the single navigation selection so
+    // the detail pane / chat machinery is untouched.
+    @State private var selectMode = false
+    @State private var bulkSelected: Set<String> = []
+    @State private var showBulkTask = false
+    @State private var bulkTaskText = ""
+    @State private var createGroupPreselect: Set<String> = []
     @State private var filter: SidebarFilter = .all
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
     @AppStorage("polaris.lastProject") private var lastProject = ""
@@ -334,6 +342,9 @@ struct PolarisWindowView: View {
             .searchable(text: $search, placement: .sidebar,
                         prompt: "Filter projects")
             .safeAreaInset(edge: .bottom) {
+                if selectMode { bulkBar }
+            }
+            .safeAreaInset(edge: .bottom) {
                 HStack(spacing: 6) {
                     Circle()
                         .fill(model.streamConnected ? Color.green : Color.orange)
@@ -391,6 +402,14 @@ struct PolarisWindowView: View {
                         Label("Group", systemImage: "folder")
                     }
                     .help("Group: status buckets, tags, or project groups")
+                    Button {
+                        selectMode.toggle()
+                        if !selectMode { bulkSelected.removeAll() }
+                    } label: {
+                        Label(selectMode ? "Done" : "Select",
+                              systemImage: selectMode ? "checkmark.circle.fill" : "checkmark.circle")
+                    }
+                    .help("Select multiple projects for bulk actions")
                     if !availableGroups.isEmpty {
                         Menu {
                             Picker("Focus", selection: $focusGroup) {
@@ -502,7 +521,26 @@ struct PolarisWindowView: View {
                 KeyBindingsView()
             }
             .sheet(isPresented: $showCreateGroup) {
-                CreateGroupView(model: model)
+                CreateGroupView(model: model, preselected: createGroupPreselect)
+            }
+            .sheet(isPresented: $showBulkTask) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Queue a task on \(bulkSelected.count) project\(bulkSelected.count == 1 ? "" : "s")")
+                        .font(.headline)
+                    TextField("Task (e.g. bump deps and run tests)", text: $bulkTaskText, axis: .vertical)
+                        .lineLimit(3...6)
+                    Text("Queues the same task on each selected project (state-only; the runner drains it).")
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Spacer()
+                        Button("Cancel") { showBulkTask = false }
+                        Button("Queue") { bulkQueue(); showBulkTask = false }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(bulkTaskText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+                .padding()
+                .frame(width: 440)
             }
             .background(shortcutButtons)
             .alert("Remove \(removeTarget ?? "") from polaris?",
@@ -687,27 +725,128 @@ struct PolarisWindowView: View {
         }
     }
 
-    // projectRow builds a sidebar row with hover quick-actions wired to
-    // dispatch, plus the tag + right-click menu. One helper so every
-    // sidebar mode (status/tags/groups) gets identical row behavior.
+    // projectRow builds a sidebar row. In normal mode it's a selectable
+    // navigation row with hover quick-actions + right-click menu. In bulk
+    // Select mode it's a checkbox toggle into bulkSelected (taps select,
+    // they don't navigate). One helper so every sidebar mode behaves
+    // identically.
     @ViewBuilder
     private func projectRow(_ p: PolarisProject) -> some View {
-        ProjectRow(
-            name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
-            onOpen: {
-                PolarisDispatch.open(polarisPath: model.polarisPath, project: p.name)
-                model.flash("Opening \(p.name)")
-            },
-            onAck: {
-                PolarisDispatch.ack(polarisPath: model.polarisPath, project: p.name)
-                model.flash("Dismissed \(p.name)")
-            },
-            onSnooze: {
-                PolarisDispatch.snooze(polarisPath: model.polarisPath, project: p.name, duration: "24h")
-                model.flash("Snoozed \(p.name) 24h")
-            })
-            .tag(p.name)
-            .contextMenu { rowMenu(p) }
+        if selectMode {
+            let on = bulkSelected.contains(p.name)
+            Button {
+                if on { bulkSelected.remove(p.name) } else { bulkSelected.insert(p.name) }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(on ? Color.accentColor : .secondary)
+                    ProjectRow(name: p.name, detail: rowDetail(p), dotColor: statusColor(p))
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            ProjectRow(
+                name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
+                onOpen: {
+                    PolarisDispatch.open(polarisPath: model.polarisPath, project: p.name)
+                    model.flash("Opening \(p.name)")
+                },
+                onAck: {
+                    PolarisDispatch.ack(polarisPath: model.polarisPath, project: p.name)
+                    model.flash("Dismissed \(p.name)")
+                },
+                onSnooze: {
+                    PolarisDispatch.snooze(polarisPath: model.polarisPath, project: p.name, duration: "24h")
+                    model.flash("Snoozed \(p.name) 24h")
+                })
+                .tag(p.name)
+                .contextMenu { rowMenu(p) }
+        }
+    }
+
+    private enum BulkOpen { case claude, code, terminal }
+
+    private func bulkDismiss() {
+        for n in bulkSelected { PolarisDispatch.ack(polarisPath: model.polarisPath, project: n) }
+        model.flash("Dismissed \(bulkSelected.count)")
+    }
+
+    private func bulkSnooze() {
+        for n in bulkSelected {
+            PolarisDispatch.snooze(polarisPath: model.polarisPath, project: n, duration: "24h")
+        }
+        model.flash("Snoozed \(bulkSelected.count) 24h")
+    }
+
+    private func bulkOpen(_ target: BulkOpen) {
+        for n in bulkSelected {
+            switch target {
+            case .claude: PolarisDispatch.open(polarisPath: model.polarisPath, project: n)
+            case .code: PolarisDispatch.openCode(polarisPath: model.polarisPath, project: n)
+            case .terminal: PolarisDispatch.openTerminal(polarisPath: model.polarisPath, project: n)
+            }
+        }
+        model.flash("Opening \(bulkSelected.count)")
+    }
+
+    private func bulkAddToGroup(_ g: String) {
+        let names = Array(bulkSelected)
+        for n in names { model.setGroupOverride(n, to: g) } // instant
+        PolarisDispatch.groupAddMany(polarisPath: model.polarisPath, group: g, projects: names)
+        model.flash("Added \(names.count) to \(g)")
+    }
+
+    private func bulkQueue() {
+        let task = bulkTaskText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !task.isEmpty else { return }
+        for n in bulkSelected {
+            PolarisDispatch.enqueue(polarisPath: model.polarisPath, project: n, task: task)
+        }
+        model.flash("Queued task on \(bulkSelected.count)")
+        bulkTaskText = ""
+    }
+
+    // bulkBar is the action strip shown under the sidebar in Select mode.
+    @ViewBuilder private var bulkBar: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Text("\(bulkSelected.count) selected")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("All") { bulkSelected = Set(visible(model.projects).map { $0.name }) }
+                    .font(.caption)
+                Button("Clear") { bulkSelected.removeAll() }
+                    .font(.caption).disabled(bulkSelected.isEmpty)
+            }
+            HStack(spacing: 6) {
+                Button { bulkDismiss() } label: { Label("Dismiss", systemImage: "checkmark.circle") }
+                Button { bulkSnooze() } label: { Label("Snooze", systemImage: "moon.zzz") }
+                Menu {
+                    Button("In claude") { bulkOpen(.claude) }
+                    Button("In VS Code") { bulkOpen(.code) }
+                    Button("In Terminal") { bulkOpen(.terminal) }
+                } label: { Label("Open", systemImage: "arrow.up.forward.app") }
+                Menu {
+                    if availableGroups.isEmpty { Text("No groups yet") }
+                    ForEach(availableGroups, id: \.self) { g in
+                        Button(g) { bulkAddToGroup(g) }
+                    }
+                    Divider()
+                    Button("New group…") {
+                        createGroupPreselect = bulkSelected
+                        showCreateGroup = true
+                    }
+                } label: { Label("Group", systemImage: "folder") }
+                Button { showBulkTask = true } label: { Label("Queue task", systemImage: "plus.circle") }
+            }
+            .disabled(bulkSelected.isEmpty)
+            .labelStyle(.titleAndIcon)
+            .controlSize(.small)
+        }
+        .padding(8)
+        .background(.bar)
     }
 
     // rowDetail keeps the sidebar scannable: the colored dot already
