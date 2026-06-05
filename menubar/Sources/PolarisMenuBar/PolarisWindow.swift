@@ -103,6 +103,10 @@ struct PolarisWindowView: View {
     @State private var showingAdd = false
     @State private var showHidden = false
     @State private var removeTarget: String?
+    // "New group…" from a row: the project to add to the group being
+    // named, and the in-progress name. nil project = alert dismissed.
+    @State private var newGroupProject: String?
+    @State private var newGroupName = ""
     @State private var search = ""
     @State private var showPalette = false
     @State private var showUsage = false
@@ -502,6 +506,23 @@ struct PolarisWindowView: View {
             } message: {
                 Text("Deletes its registry entry. The in-repo polaris.toml is kept, so you can re-add it later. Won't stop any running job.")
             }
+            .alert("New group", isPresented: Binding(
+                get: { newGroupProject != nil },
+                set: { if !$0 { newGroupProject = nil } })) {
+                TextField("Group name", text: $newGroupName)
+                Button("Cancel", role: .cancel) { newGroupProject = nil }
+                Button("Create") {
+                    let name = newGroupName.trimmingCharacters(in: .whitespaces)
+                    if let proj = newGroupProject, !name.isEmpty {
+                        PolarisDispatch.groupCreateAndAdd(
+                            polarisPath: model.polarisPath, group: name, project: proj)
+                        model.flash("Created \(name), added \(proj)")
+                    }
+                    newGroupProject = nil
+                }
+            } message: {
+                Text("Create a group and add \(newGroupProject ?? "this project") to it.")
+            }
         } detail: {
             HStack(spacing: 0) {
                 // Primary detail. Same shape as before; only the
@@ -709,6 +730,41 @@ struct PolarisWindowView: View {
             PolarisDispatch.snooze(polarisPath: model.polarisPath,
                                    project: p.name, duration: "24h")
             model.flash("Snoozed \(p.name) 24h")
+        }
+        Divider()
+        Menu("Group") {
+            if availableGroups.isEmpty {
+                Text("No groups yet")
+            }
+            ForEach(availableGroups, id: \.self) { g in
+                Button {
+                    if p.group == g {
+                        model.flash("\(p.name) already in \(g)")
+                    } else {
+                        PolarisDispatch.groupAdd(polarisPath: model.polarisPath, group: g, project: p.name)
+                        model.flash("Added \(p.name) to \(g)")
+                    }
+                } label: {
+                    // A checkmark marks the project's current group
+                    // (single-parent, so at most one).
+                    if p.group == g {
+                        Label(g, systemImage: "checkmark")
+                    } else {
+                        Text(g)
+                    }
+                }
+            }
+            Divider()
+            Button("New group…") {
+                newGroupName = ""
+                newGroupProject = p.name
+            }
+            if let g = p.group, !g.isEmpty {
+                Button("Remove from \(g)", role: .destructive) {
+                    PolarisDispatch.groupRemove(polarisPath: model.polarisPath, group: g, project: p.name)
+                    model.flash("Removed \(p.name) from \(g)")
+                }
+            }
         }
         Divider()
         let isPinned = pinned.contains(p.name)
