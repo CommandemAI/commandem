@@ -701,57 +701,6 @@ func TestCustomAttention_DoesNotReplaceBuiltIn(t *testing.T) {
 	}
 }
 
-func TestStaleTag(t *testing.T) {
-	now := time.Now()
-	tests := []struct {
-		name      string
-		enteredAt time.Time
-		want      string
-	}{
-		{"zero time", time.Time{}, ""},
-		{"just entered (1h ago)", now.Add(-1 * time.Hour), ""},
-		{"23h ago (not stale yet)", now.Add(-23 * time.Hour), ""},
-		{"25h ago (stale)", now.Add(-25 * time.Hour), "  stale (>24h)"},
-		{"48h ago (very stale)", now.Add(-48 * time.Hour), "  stale (>24h)"},
-		{"exactly 24h (boundary, not stale)", now.Add(-24 * time.Hour), ""},
-		{"just over 24h", now.Add(-24*time.Hour - time.Second), "  stale (>24h)"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got := StaleTag(tc.enteredAt, now)
-			if got != tc.want {
-				t.Errorf("StaleTag() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestStaleTagCustom(t *testing.T) {
-	now := time.Now()
-	tests := []struct {
-		name      string
-		enteredAt time.Time
-		threshold int
-		want      string
-	}{
-		{"disabled (0)", now.Add(-48 * time.Hour), 0, ""},
-		{"negative threshold", now.Add(-48 * time.Hour), -1, ""},
-		{"12h threshold, 13h ago (stale)", now.Add(-13 * time.Hour), 12, "  stale (>12h)"},
-		{"12h threshold, 11h ago (not stale)", now.Add(-11 * time.Hour), 12, ""},
-		{"48h threshold, 25h ago (not stale)", now.Add(-25 * time.Hour), 48, ""},
-		{"48h threshold, 49h ago (stale)", now.Add(-49 * time.Hour), 48, "  stale (>48h)"},
-		{"zero time always empty", time.Time{}, 12, ""},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got := StaleTagCustom(tc.enteredAt, now, tc.threshold)
-			if got != tc.want {
-				t.Errorf("StaleTagCustom() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
 func TestCustomAttention_Suggest(t *testing.T) {
 	stale := project.Project{
 		Name:           "proj",

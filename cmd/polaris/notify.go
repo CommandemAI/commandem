@@ -207,15 +207,6 @@ func sendNotification(projectName, reason string) error {
 	return cmd.Run()
 }
 
-// buildNotificationScript returns the osascript arguments for a
-// notification. Exported for testing without exec.
-func buildNotificationScript(projectName, reason string) []string {
-	body := projectName + ": " + reason
-	escaped := escapeAppleScript(body)
-	script := fmt.Sprintf(`display notification "%s" with title "Polaris"`, escaped)
-	return []string{"-e", script}
-}
-
 // escapeAppleScript escapes a string for embedding in an AppleScript
 // double-quoted literal: backslashes then double-quotes.
 func escapeAppleScript(s string) string {

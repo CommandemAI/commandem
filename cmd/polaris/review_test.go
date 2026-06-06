@@ -100,14 +100,6 @@ func TestReviewBudgetMinimum(t *testing.T) {
 	}
 }
 
-func TestEstimateReviewCost(t *testing.T) {
-	// 10000 tokens at $3/1M = $0.03
-	cost := estimateReviewCost(10000)
-	if cost < 0.029 || cost > 0.031 {
-		t.Errorf("estimateReviewCost(10000) = %f, want ~0.03", cost)
-	}
-}
-
 func TestCountLines(t *testing.T) {
 	tests := []struct {
 		input string

@@ -410,31 +410,6 @@ func WaitingInputTag(p project.Project) string {
 	return ""
 }
 
-// StaleTag returns a "stale (>24h)" annotation when a project has
-// been in the attention bucket for longer than the given threshold.
-// Returns "" if enteredAt is zero or the threshold has not elapsed.
-func StaleTag(enteredAt time.Time, now time.Time) string {
-	if enteredAt.IsZero() {
-		return ""
-	}
-	if now.Sub(enteredAt) > 24*time.Hour {
-		return "  stale (>24h)"
-	}
-	return ""
-}
-
-// StaleTagCustom is like StaleTag but uses a custom threshold in hours.
-// A threshold of 0 means disabled (always returns "").
-func StaleTagCustom(enteredAt time.Time, now time.Time, thresholdHours int) string {
-	if thresholdHours <= 0 || enteredAt.IsZero() {
-		return ""
-	}
-	if now.Sub(enteredAt) > time.Duration(thresholdHours)*time.Hour {
-		return fmt.Sprintf("  stale (>%dh)", thresholdHours)
-	}
-	return ""
-}
-
 // Tags concatenates every per-source annotation for one status line.
 func Tags(p project.Project) string {
 	// FocusTag leads: "working ..." is the at-a-glance "you're on

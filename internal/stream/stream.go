@@ -80,14 +80,6 @@ func (e *Encoder) Hello() {
 	e.Emit("hello", map[string]any{"schema_version": SchemaVersion})
 }
 
-// Snapshot is the periodic full project list. The wire shape is
-// {"projects": <any>}; the caller passes whatever the polling
-// pipeline produces so we don't import internal/project (which would
-// pull half the polaris graph into a protocol package).
-func (e *Encoder) Snapshot(projects any) {
-	e.Emit("snapshot", map[string]any{"projects": projects})
-}
-
 // SnapshotOffline is like Snapshot but includes an "offline" field
 // when the flag is true, signaling that network sources were
 // unavailable. When offline is false, the wire format is identical
