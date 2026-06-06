@@ -10,9 +10,11 @@ import (
 	"unicode/utf8"
 )
 
-// chatArgs must carry the SAME safety floor as claudeArgs — chat can
-// never be a hole around the denylist/budget/mode that ask/approve
-// enforce.
+// chatArgs must carry the SAME capability floor as claudeArgs (mode +
+// denylist) — chat can never be a hole around what ask/approve enforce.
+// It deliberately omits --max-budget-usd (see chatArgs): a dollar cap on
+// a long-lived chat process truncates real conversations and is notional
+// on a flat subscription; capability safety is mode + denylist.
 func TestChatArgsSafetyFloor(t *testing.T) {
 	args := chatArgs("bypassPermissions", "", "", "", "")
 
@@ -27,17 +29,18 @@ func TestChatArgsSafetyFloor(t *testing.T) {
 			t.Errorf("chatArgs missing %q (got %q)", must, joined)
 		}
 	}
+	// The dollar cap must NOT be on chat (it caps cumulative session cost
+	// and truncates long conversations).
+	if strings.Contains(joined, "--max-budget-usd") {
+		t.Error("chatArgs must not carry --max-budget-usd (truncates interactive chat)")
+	}
 
-	var mode, budget, dis string
+	var mode, dis string
 	for i, a := range args {
 		switch a {
 		case "--permission-mode":
 			if i+1 < len(args) {
 				mode = args[i+1]
-			}
-		case "--max-budget-usd":
-			if i+1 < len(args) {
-				budget = args[i+1]
 			}
 		case "--disallowedTools":
 			if i+1 < len(args) {
@@ -47,9 +50,6 @@ func TestChatArgsSafetyFloor(t *testing.T) {
 	}
 	if mode != "bypassPermissions" {
 		t.Errorf("--permission-mode = %q want bypassPermissions", mode)
-	}
-	if budget != MaxBudgetUSD {
-		t.Errorf("--max-budget-usd = %q want %q", budget, MaxBudgetUSD)
 	}
 	for _, must := range []string{"Bash(git push:*)", "Bash(git reset:*)", "Bash(git filter-repo:*)"} {
 		if !strings.Contains(dis, must) {
