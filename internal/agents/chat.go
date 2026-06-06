@@ -150,8 +150,19 @@ type ChatOpts struct {
 
 // chatArgs builds the claude argv for the streaming proxy. Pure +
 // package-visible so it is unit-tested without spawning claude. The
-// safety trio (mode, budget, denylist) is identical to claudeArgs:
-// chat MUST NOT be able to do anything `ask`/`approve` cannot.
+// CAPABILITY floor (mode + denylist) is identical to claudeArgs: chat
+// MUST NOT be able to do anything `ask`/`approve` cannot.
+//
+// It deliberately does NOT carry --max-budget-usd. The chat proxy is a
+// single long-lived claude process, so a dollar cap there bounds the
+// CUMULATIVE cost of the whole conversation, not a turn -- a sustained
+// or big-context session sums past the cap and then every further turn
+// fails with "maximum budget", silently truncating real work. On a flat
+// (Max) subscription that dollar figure is notional anyway. The real
+// constraints on interactive chat are human pacing, the Stop control,
+// the denylist, and server-side quota -- not dollars. The unattended
+// agent runtime (claudeArgs) keeps the $5 backstop, where a runaway
+// loop genuinely needs one.
 func chatArgs(mode, resumeID, model, effort, settingsJSON string) []string {
 	if mode == "" {
 		mode = "default"
@@ -163,7 +174,6 @@ func chatArgs(mode, resumeID, model, effort, settingsJSON string) []string {
 		"--include-partial-messages",
 		"--verbose", // stream-json emits full events only with --verbose
 		"--permission-mode", mode,
-		"--max-budget-usd", MaxBudgetUSD,
 		"--disallowedTools", strings.Join(RiskyToolDenylist, " "),
 	}
 	a = append(a, modelArgs(model)...)
