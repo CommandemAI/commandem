@@ -173,27 +173,24 @@ func (s *Store) All() map[string]*State {
 }
 
 func (s *Store) Set(st *State) error {
-	s.mu.Lock()
-	st.UpdatedAt = time.Now().UTC()
-	s.data[st.Project] = st
-	s.mu.Unlock()
-	return s.save()
+	return s.mutate(func() {
+		st.UpdatedAt = time.Now().UTC()
+		s.data[st.Project] = st
+	})
 }
 
 // SetWaitingInput sets or clears the WaitingInput flag for a project.
 // If no State exists for the project, SetWaitingInput is a no-op (the
 // flag only makes sense alongside an existing agent/chat record).
 func (s *Store) SetWaitingInput(project string, waiting bool) error {
-	s.mu.Lock()
-	st := s.data[project]
-	if st == nil {
-		s.mu.Unlock()
-		return nil
-	}
-	st.WaitingInput = waiting
-	st.UpdatedAt = time.Now().UTC()
-	s.mu.Unlock()
-	return s.save()
+	return s.mutate(func() {
+		st := s.data[project]
+		if st == nil {
+			return
+		}
+		st.WaitingInput = waiting
+		st.UpdatedAt = time.Now().UTC()
+	})
 }
 
 // LastChatSession returns the project's recorded most-recent chat
@@ -215,17 +212,79 @@ func (s *Store) LastChatSession(project string) (string, bool) {
 // the first agent activity a project ever sees, so a missing State is
 // created (not a no-op). Pass "" to clear.
 func (s *Store) SetLastChatSession(project, id string) error {
-	s.mu.Lock()
-	st := s.data[project]
-	if st == nil {
-		now := time.Now().UTC()
-		st = &State{Project: project, CreatedAt: now}
-		s.data[project] = st
+	return s.mutate(func() {
+		st := s.data[project]
+		if st == nil {
+			now := time.Now().UTC()
+			st = &State{Project: project, CreatedAt: now}
+			s.data[project] = st
+		}
+		st.LastChatSession = id
+		st.UpdatedAt = time.Now().UTC()
+	})
+}
+
+// mutate runs fn (which mutates s.data / s.runs; the lock is held for
+// it) as a cross-process-atomic read-modify-write of agents.json: it
+// takes the file flock, RELOADS the on-disk state into the store, runs
+// fn against that fresh state, then persists — all under the lock. This
+// is what stops two polaris processes (e.g. `runner` transitioning a run
+// while `kill`/`enqueue` writes another) from clobbering each other's
+// whole-file save. With no path (in-memory test store) it degrades to a
+// plain locked mutate+save. fn must not call another mutating method
+// (it already holds the file flock; a nested flock on a new fd would
+// self-deadlock).
+func (s *Store) mutate(fn func()) error {
+	if s.path == "" {
+		s.mu.Lock()
+		fn()
+		s.mu.Unlock()
+		return s.save()
 	}
-	st.LastChatSession = id
-	st.UpdatedAt = time.Now().UTC()
-	s.mu.Unlock()
-	return s.save()
+	var opErr error
+	_ = withFileLock(s.path, func() {
+		if err := s.reloadFromDisk(); err != nil {
+			opErr = err
+			return
+		}
+		s.mu.Lock()
+		fn()
+		s.mu.Unlock()
+		opErr = s.save()
+	})
+	return opErr
+}
+
+// reloadFromDisk replaces the in-memory maps with the current on-disk
+// agents.json. Only called from mutate, under the file flock, so the
+// reload+mutate+save is one atomic critical section. A missing file
+// keeps the current (empty) state — there is no concurrent writer yet.
+func (s *Store) reloadFromDisk() error {
+	raw, err := os.ReadFile(s.path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("reload agents store: %w", err)
+	}
+	var f storeFile
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return fmt.Errorf("parse agents store: %w", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if f.Agents != nil {
+		s.data = f.Agents
+	} else {
+		s.data = map[string]*State{}
+	}
+	s.runs = map[string]*AgentRun{}
+	for _, r := range f.Runs {
+		if r != nil && r.RunID != "" {
+			s.runs[r.RunID] = r
+		}
+	}
+	return nil
 }
 
 func (s *Store) save() error {
