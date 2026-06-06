@@ -260,6 +260,24 @@ enum Snapshot {
             .padding()
         }
 
+        trace("17-polar-bear")
+        shot("17-polar-bear", into: dir, size: CGSize(width: 560, height: 220)) {
+            HStack(spacing: 16) {
+                ForEach(["quiet", "attn", "wait", "appr"], id: \.self) { k in
+                    let mood: BearMood = k == "quiet" ? .quiet
+                        : k == "attn" ? .attention(3)
+                        : k == "wait" ? .waitingInput : .approvals(2)
+                    VStack {
+                        PolarBearView(mood: mood, size: 110)
+                            .background(Color.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                        Text(k).font(.caption2)
+                    }
+                }
+            }
+            .padding()
+        }
+
         trace("16-markdown-doc")
         shot("16-markdown-doc", into: dir, size: CGSize(width: 640, height: 560)) {
             ScrollView {
