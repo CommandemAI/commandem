@@ -100,13 +100,12 @@ func NewRunID() string {
 // store may hand the same pointer back via GetRun/ListRuns - same
 // read-only-alias caveat as State's Get/All; mutate only via PutRun).
 func (s *Store) PutRun(r *AgentRun) error {
-	s.mu.Lock()
-	if s.runs == nil {
-		s.runs = map[string]*AgentRun{}
-	}
-	s.runs[r.RunID] = r
-	s.mu.Unlock()
-	return s.save()
+	return s.mutate(func() {
+		if s.runs == nil {
+			s.runs = map[string]*AgentRun{}
+		}
+		s.runs[r.RunID] = r
+	})
 }
 
 // GetRun returns the live *AgentRun for id (nil if absent). Read-only
@@ -140,19 +139,20 @@ func isTerminalPhase(p Phase) bool {
 // (done/failed/killed) and persists. Returns how many were removed.
 // A no-op (0 removed) does not rewrite the store.
 func (s *Store) PruneTerminalRuns() (int, error) {
-	s.mu.Lock()
 	removed := 0
-	for id, r := range s.runs {
-		if isTerminalPhase(r.Phase) {
-			delete(s.runs, id)
-			removed++
+	err := s.mutate(func() {
+		removed = 0 // recount against the freshly-reloaded set
+		for id, r := range s.runs {
+			if isTerminalPhase(r.Phase) {
+				delete(s.runs, id)
+				removed++
+			}
 		}
+	})
+	if err != nil {
+		return 0, err
 	}
-	s.mu.Unlock()
-	if removed == 0 {
-		return 0, nil
-	}
-	return removed, s.save()
+	return removed, nil
 }
 
 // RunsByPhase returns the live *AgentRun values currently in phase p
