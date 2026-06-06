@@ -131,6 +131,7 @@ struct PolarisWindowView: View {
     @State private var bulkTaskText = ""
     @State private var createGroupPreselect: Set<String> = []
     @State private var showManageGroups = false
+    @State private var showInsights = false
     // Tag editor: the project whose tags are being edited (nil = closed)
     // and the in-progress comma-separated text.
     @State private var tagEditProject: String?
@@ -450,8 +451,9 @@ struct PolarisWindowView: View {
                     // More: the cross-project dashboards + tools.
                     Menu {
                         Button { selection = nil } label: { Label("Overview", systemImage: "house") }
+                        Button { showInsights = true } label: { Label("Activity chart", systemImage: "chart.bar.xaxis") }
                         Button { showUsage = true } label: { Label("Usage", systemImage: "chart.bar") }
-                        Button { showActivity = true } label: { Label("Activity", systemImage: "clock.arrow.circlepath") }
+                        Button { showActivity = true } label: { Label("Activity log", systemImage: "clock.arrow.circlepath") }
                         Divider()
                         Button { showAgents = true } label: { Label("Agents", systemImage: "brain") }
                         Button { showRunner = true } label: { Label("Runner", systemImage: "play.circle") }
@@ -505,6 +507,9 @@ struct PolarisWindowView: View {
             }
             .sheet(isPresented: $showManageGroups) {
                 ManageGroupsView(model: model)
+            }
+            .sheet(isPresented: $showInsights) {
+                InsightsView(model: model)
             }
             .alert("Tags for \(tagEditProject ?? "")", isPresented: Binding(
                 get: { tagEditProject != nil }, set: { if !$0 { tagEditProject = nil } })) {
