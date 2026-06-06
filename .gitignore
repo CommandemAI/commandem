@@ -15,9 +15,8 @@ dist/
 *.log
 .DS_Store
 
-# Editor + iCloud hygiene (CLAUDE.md: .git.nosync pointer trick)
+# Editor
 .vscode/
-.git.nosync/
 
 # Claude Code per-machine settings stay local
 .claude/settings.local.json
