@@ -13,6 +13,9 @@ import SwiftUI
 // doctrine intact).
 struct MarkdownText: View {
     let text: String
+    // Base directory for resolving relative/local image paths (the doc's
+    // own folder in the Files viewer). nil in chat (only remote images).
+    var baseURL: URL? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -65,6 +68,9 @@ struct MarkdownText: View {
 
                 case .table(let tbl):
                     TableBlockView(table: tbl, inlineMarkdown: inlineMarkdown)
+
+                case .image(let alt, let src):
+                    MarkdownImageView(alt: alt, src: src, baseURL: baseURL)
                 }
             }
         }
@@ -202,6 +208,7 @@ struct MarkdownText: View {
         case rule
         case code(String, String?)  // (content, language hint)
         case table(ParsedTable)
+        case image(alt: String, src: String)  // a standalone ![alt](src) line
     }
 
     private func headingSize(_ level: Int) -> CGFloat {
@@ -311,6 +318,14 @@ struct MarkdownText: View {
                 i += 1
                 continue
             }
+            // Standalone image line: ![alt](src) on its own line renders
+            // as an image block (inline-in-prose images stay as link text).
+            if let img = blockImage(trimmed) {
+                flushProse(); flushList()
+                out.append(.image(alt: img.alt, src: img.src))
+                i += 1
+                continue
+            }
             // ATX heading: 1-6 leading # then a space.
             if let h = heading(trimmed) {
                 flushProse(); flushList()
@@ -347,6 +362,21 @@ struct MarkdownText: View {
         if inCode { out.append(.code(code.joined(separator: "\n"), codeLang)) }
         flushProse(); flushList()
         return out
+    }
+
+    // blockImage matches a line that is exactly an image: ![alt](src),
+    // optionally with a title after the URL. Returns (alt, src) or nil.
+    static func blockImage(_ s: String) -> (alt: String, src: String)? {
+        guard s.hasPrefix("!["), let close = s.range(of: "](") else { return nil }
+        guard s.hasSuffix(")") else { return nil }
+        let alt = String(s[s.index(s.startIndex, offsetBy: 2)..<close.lowerBound])
+        var src = String(s[close.upperBound..<s.index(before: s.endIndex)])
+        // Drop an optional "title" after the URL: ![a](url "t").
+        if let sp = src.firstIndex(of: " ") {
+            src = String(src[..<sp])
+        }
+        src = src.trimmingCharacters(in: .whitespaces)
+        return src.isEmpty ? nil : (alt, src)
     }
 
     private static func heading(_ s: String) -> (Int, String)? {
@@ -493,5 +523,61 @@ struct MarkdownText: View {
 private extension Array {
     subscript(safe index: Int) -> Element? {
         indices.contains(index) ? self[index] : nil
+    }
+}
+
+// MarkdownImageView renders a markdown image: remote http(s) URLs via
+// AsyncImage, local/relative paths resolved against the doc's baseURL.
+// Falls back to the alt text (or src) if it can't load.
+struct MarkdownImageView: View {
+    let alt: String
+    let src: String
+    let baseURL: URL?
+
+    var body: some View {
+        Group {
+            if let url = remoteURL {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let img): img.resizable().scaledToFit()
+                    case .empty: ProgressView().controlSize(.small)
+                    default: fallback
+                    }
+                }
+            } else if let nsImage = localImage {
+                Image(nsImage: nsImage).resizable().scaledToFit()
+            } else {
+                fallback
+            }
+        }
+        .frame(maxWidth: 480, maxHeight: 360, alignment: .leading)
+        .accessibilityLabel(alt.isEmpty ? "image" : alt)
+    }
+
+    private var remoteURL: URL? {
+        guard src.hasPrefix("http://") || src.hasPrefix("https://") else { return nil }
+        return URL(string: src)
+    }
+
+    private var localImage: NSImage? {
+        let path: String
+        if src.hasPrefix("/") {
+            path = src
+        } else if let base = baseURL {
+            path = base.appendingPathComponent(src).path
+        } else {
+            return nil
+        }
+        return NSImage(contentsOfFile: path)
+    }
+
+    private var fallback: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "photo").foregroundStyle(.secondary)
+            Text(alt.isEmpty ? src : alt).font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(6)
+        .background(Color.secondary.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
     }
 }

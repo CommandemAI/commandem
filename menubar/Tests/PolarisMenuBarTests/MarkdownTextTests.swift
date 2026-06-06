@@ -125,4 +125,19 @@ final class MarkdownTextTests: XCTestCase {
               case .heading(_, let tb) = b[0] else { return XCTFail() }
         XCTAssertNotEqual(ta, tb)
     }
+
+    func testBlockImageParsing() {
+        XCTAssertEqual(MarkdownText.blockImage("![a diagram](images/d.png)")?.src, "images/d.png")
+        XCTAssertEqual(MarkdownText.blockImage("![a diagram](images/d.png)")?.alt, "a diagram")
+        XCTAssertEqual(MarkdownText.blockImage("![](https://x/y.png)")?.src, "https://x/y.png")
+        // A title after the URL is dropped.
+        XCTAssertEqual(MarkdownText.blockImage("![alt](/abs.png \"t\")")?.src, "/abs.png")
+        XCTAssertNil(MarkdownText.blockImage("not an image"))
+        XCTAssertNil(MarkdownText.blockImage("![broken]("))
+    }
+
+    func testImageLineBecomesImageBlock() {
+        let blocks = MarkdownText.parseBlocks(from: "text\n\n![d](d.png)\n\nmore")
+        XCTAssertTrue(blocks.contains { if case .image = $0 { return true }; return false })
+    }
 }

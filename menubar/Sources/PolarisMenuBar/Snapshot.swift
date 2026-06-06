@@ -247,6 +247,46 @@ enum Snapshot {
             }
             .listStyle(.sidebar)
         }
+
+        trace("15-activity-chart")
+        shot("15-activity-chart", into: dir, size: CGSize(width: 560, height: 420)) {
+            ActivityChart(rows: [
+                ProjectActivity(project: "Polaris", hours: 12.4, commits: 41),
+                ProjectActivity(project: "Stellar Research", hours: 8.7, commits: 26),
+                ProjectActivity(project: "HearthSim", hours: 5.1, commits: 14),
+                ProjectActivity(project: "Claimer", hours: 2.3, commits: 7),
+                ProjectActivity(project: "Beacon", hours: 1.2, commits: 3),
+            ], metric: "commits")
+            .padding()
+        }
+
+        trace("16-markdown-doc")
+        shot("16-markdown-doc", into: dir, size: CGSize(width: 640, height: 560)) {
+            ScrollView {
+                MarkdownText(text: """
+                # ROADMAP
+
+                Polaris coordinates work across **many** projects.
+
+                ## Phases
+
+                | Phase | Status |
+                |-------|:------:|
+                | Groups | done |
+                | Charts | now |
+
+                - render markdown docs
+                - inline `![](images)`
+
+                ```swift
+                let x = 1
+                ```
+
+                ![a missing local image](nope.png)
+                """)
+                .padding()
+            }
+        }
     }
 
     @ViewBuilder

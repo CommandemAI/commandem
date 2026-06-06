@@ -217,6 +217,8 @@ struct FilesPaneView: View {
     @State private var watcher: FSEventsWatcher?
     @State private var previewNode: FileNode?
     @State private var previewContent: String?
+    // For markdown files: render formatted (default) vs view raw source.
+    @State private var showMarkdownSource = false
     @State private var previewLoading = false
 
     var body: some View {
@@ -333,6 +335,15 @@ struct FilesPaneView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer()
+                    if isMarkdownFile(node.name) {
+                        Button {
+                            showMarkdownSource.toggle()
+                        } label: {
+                            Image(systemName: showMarkdownSource ? "doc.richtext" : "chevron.left.forwardslash.chevron.right")
+                        }
+                        .buttonStyle(.borderless)
+                        .help(showMarkdownSource ? "Show rendered markdown" : "Show raw source")
+                    }
                     Button {
                         openInVSCode(node)
                     } label: {
@@ -362,6 +373,17 @@ struct FilesPaneView: View {
                 } else if let content = previewContent {
                     if isImageFile(node.name) {
                         imagePreview(node)
+                    } else if isMarkdownFile(node.name) && !showMarkdownSource {
+                        // Render docs (ROADMAP/README/CLAUDE.md/...) as
+                        // formatted markdown - tables, code, lists, images -
+                        // instead of raw source. Toggle in the header for
+                        // source. Local images resolve against the file's dir.
+                        ScrollView {
+                            MarkdownText(text: content,
+                                         baseURL: URL(fileURLWithPath: "\(workingDir)/\(node.relativePath)").deletingLastPathComponent())
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     } else {
                         let lang = languageForFile(node.name)
                         ScrollView([.horizontal, .vertical]) {
@@ -416,6 +438,11 @@ struct FilesPaneView: View {
         let ext = (name as NSString).pathExtension.lowercased()
         return ["png", "jpg", "jpeg", "gif", "svg", "webp", "tiff", "bmp",
                 "ico", "heic"].contains(ext)
+    }
+
+    private func isMarkdownFile(_ name: String) -> Bool {
+        let ext = (name as NSString).pathExtension.lowercased()
+        return ["md", "markdown", "mdx"].contains(ext)
     }
 
     private func isBinaryFile(_ name: String) -> Bool {
