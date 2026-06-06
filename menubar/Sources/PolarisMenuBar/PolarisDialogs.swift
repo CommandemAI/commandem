@@ -788,10 +788,18 @@ struct OverviewView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 8) {
-                    Image(systemName: "location.north.fill")
-                        .accessibilityHidden(true)
-                    Text("Polaris").font(.title).bold()
+                HStack(spacing: 10) {
+                    // The polar bear is the brand face; its sunglasses
+                    // reflect live state (! attention, ? waiting, etc.).
+                    PolarBearView(mood: bearMood(model), size: 44)
+                        .background(Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                        .help(bearMood(model).label)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Polaris").font(.title).bold()
+                        Text(bearMood(model).label)
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Spacer()
                     Circle()
                         .fill(model.streamConnected ? .green : .orange)
