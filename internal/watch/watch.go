@@ -16,25 +16,17 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/Scarcrux/polaris/internal/log"
 )
 
 // Watcher monitors .git/index files for mtime changes across
-// registered projects. When any watched file changes, it sets a
-// dirty flag and optionally fires a callback.
+// registered projects. When any watched file changes, it fires the
+// onDirty callback.
 type Watcher struct {
-	dirty  atomic.Bool
 	cancel context.CancelFunc
 	done   chan struct{}
-}
-
-// Dirty returns true if any watched directory has changed since the
-// last check. Resets the flag on read (test-and-clear).
-func (w *Watcher) Dirty() bool {
-	return w.dirty.Swap(false)
 }
 
 // Close stops the watcher and waits for its goroutine to exit.
@@ -121,7 +113,6 @@ func StartWatcher(ctx context.Context, workingDirs []string, interval time.Durat
 				mu.Unlock()
 				if changed {
 					log.Debugf("watch: git index mtime changed")
-					w.dirty.Store(true)
 					if onDirty != nil {
 						onDirty()
 					}

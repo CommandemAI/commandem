@@ -160,18 +160,6 @@ func (s *Store) Get(project string) *State {
 	return s.data[project]
 }
 
-// All returns a fresh map (safe to add/remove keys), but the *State
-// values alias the store's live entries - read-only, same caveat as Get.
-func (s *Store) All() map[string]*State {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	out := make(map[string]*State, len(s.data))
-	for k, v := range s.data {
-		out[k] = v
-	}
-	return out
-}
-
 func (s *Store) Set(st *State) error {
 	return s.mutate(func() {
 		st.UpdatedAt = time.Now().UTC()

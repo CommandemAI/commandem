@@ -114,36 +114,6 @@ func TestLoadFocusNonExistent(t *testing.T) {
 	}
 }
 
-func TestParseFocusDuration(t *testing.T) {
-	tests := []struct {
-		input string
-		want  time.Duration
-		err   bool
-	}{
-		{"25m", 25 * time.Minute, false},
-		{"1h", 1 * time.Hour, false},
-		{"45m", 45 * time.Minute, false},
-		{"1h30m", 90 * time.Minute, false},
-		{"garbage", 0, true},
-	}
-	for _, tc := range tests {
-		got, err := parseFocusDuration(tc.input)
-		if tc.err {
-			if err == nil {
-				t.Errorf("parseFocusDuration(%q): expected error", tc.input)
-			}
-			continue
-		}
-		if err != nil {
-			t.Errorf("parseFocusDuration(%q): %v", tc.input, err)
-			continue
-		}
-		if got != tc.want {
-			t.Errorf("parseFocusDuration(%q) = %v, want %v", tc.input, got, tc.want)
-		}
-	}
-}
-
 func TestRenderProgressBar(t *testing.T) {
 	tests := []struct {
 		progress float64

@@ -320,9 +320,3 @@ func focusSummary(state *FocusState, workingDir string) string {
 	}
 	return " During this session: " + strings.Join(parts, ", ") + "."
 }
-
-// parseFocusDuration interprets a duration string for focus. Supports Go
-// duration syntax. Exported for tests.
-func parseFocusDuration(s string) (time.Duration, error) {
-	return time.ParseDuration(s)
-}

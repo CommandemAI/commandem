@@ -2,6 +2,7 @@ package gh
 
 import (
 	"context"
+	"os/exec"
 	"testing"
 	"time"
 
@@ -11,8 +12,8 @@ import (
 // TestFetchAgainstPolarisRepo verifies the gh source against the
 // polaris repo itself. Skips if gh isn't authenticated.
 func TestFetchAgainstPolarisRepo(t *testing.T) {
-	if !Available() {
-		t.Skip("gh not available / not authenticated")
+	if _, err := exec.LookPath("gh"); err != nil {
+		t.Skip("gh not available")
 	}
 	me := CurrentUser(context.Background())
 	if me == "" {

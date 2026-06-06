@@ -232,28 +232,8 @@ func TestCheckStoreLoadMissingFileReturnsEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadStoreAt on missing file: %v", err)
 	}
-	all := s.GetAll()
-	if len(all) != 0 {
-		t.Errorf("expected empty store, got %d entries", len(all))
-	}
-}
-
-func TestCheckStoreGetAllReturnsCopy(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "check_state.json")
-	s, err := LoadStoreAt(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rep := &Report{ProjectName: "A", Results: []Result{{Name: "x", OK: true}}, StartedAt: time.Now()}
-	if err := s.Set("A", rep); err != nil {
-		t.Fatal(err)
-	}
-
-	// Mutating the returned map must not affect the store.
-	all := s.GetAll()
-	delete(all, "A")
-	if s.Get("A") == nil {
-		t.Error("deleting from GetAll result mutated the store")
+	if s.Get("anything") != nil {
+		t.Error("expected empty store")
 	}
 }
 
@@ -280,12 +260,8 @@ func TestCheckStoreMultipleProjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	all := s2.GetAll()
-	if len(all) != 3 {
-		t.Fatalf("expected 3 projects, got %d", len(all))
-	}
 	for _, name := range []string{"Alpha", "Bravo", "Charlie"} {
-		if all[name] == nil {
+		if s2.Get(name) == nil {
 			t.Errorf("missing project %s after reload", name)
 		}
 	}

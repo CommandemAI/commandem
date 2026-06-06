@@ -61,9 +61,9 @@ func TestEncoderEventsAreNewlineDelimited(t *testing.T) {
 func TestEncoderStopsAfterWriteError(t *testing.T) {
 	w := &errWriter{}
 	e := NewEncoder(w)
-	e.Hello()     // fails
-	e.Snapshot(0) // must be no-op
-	e.Error("hi") // must be no-op
+	e.Hello()             // fails
+	e.AttentionEnter("x") // must be no-op
+	e.Error("hi")         // must be no-op
 	if e.Err() == nil {
 		t.Fatal("Err() = nil after a write failure")
 	}
@@ -195,28 +195,6 @@ func TestDiffDisjointSets(t *testing.T) {
 	}
 	if !reflect.DeepEqual(leave, []string{"a", "b"}) {
 		t.Errorf("leave = %v, want [a b]", leave)
-	}
-}
-
-// TestEncoderSnapshotShape verifies the wire format of a snapshot event.
-func TestEncoderSnapshotShape(t *testing.T) {
-	var buf bytes.Buffer
-	e := NewEncoder(&buf)
-	e.Snapshot([]string{"p1", "p2"})
-
-	var got map[string]any
-	if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
-		t.Fatalf("not valid JSON: %v", err)
-	}
-	if got["event"] != "snapshot" {
-		t.Errorf("event = %v, want snapshot", got["event"])
-	}
-	projects, ok := got["projects"].([]any)
-	if !ok {
-		t.Fatalf("projects not an array: %T", got["projects"])
-	}
-	if len(projects) != 2 {
-		t.Errorf("projects len = %d, want 2", len(projects))
 	}
 }
 
