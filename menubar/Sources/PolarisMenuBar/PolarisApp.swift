@@ -65,7 +65,13 @@ struct PolarisApp: App {
     // in-code (not a bundled file) so the SwiftPM build stays a
     // single artifact, the same rationale the old SF Symbol had.
     @ViewBuilder private var menubarIcon: some View {
-        Image(nsImage: Self.bearGlyph).renderingMode(.template)
+        // Tint the glyph by live mood (the bear's "sunglasses" at menubar
+        // scale): mood color when something's up, adaptive B/W when quiet
+        // so it still reads on light/dark menu bars.
+        let mood = bearMood(model)
+        Image(nsImage: Self.bearGlyph)
+            .renderingMode(.template)
+            .foregroundStyle(mood.isQuiet ? Color.primary : mood.tint)
     }
 
     private static let bearGlyph: NSImage = {
@@ -111,13 +117,14 @@ struct MenuContent: View {
         // non-interactive row with a colored dot. A Circle() shape
         // (not an SF symbol) so the green/orange fill survives NSMenu's
         // template tinting.
+        let mood = bearMood(model)
         Label {
-            Text(model.streamConnected
-                ? "Polaris is running"
-                : "Polaris is reconnecting…")
+            Text(mood.isQuiet
+                ? (model.streamConnected ? "Polaris is running" : "Polaris is reconnecting…")
+                : mood.label)
         } icon: {
             Circle()
-                .fill(model.streamConnected ? Color.green : Color.orange)
+                .fill(mood.isQuiet ? (model.streamConnected ? Color.green : Color.orange) : mood.tint)
                 .frame(width: 8, height: 8)
                 .accessibilityHidden(true)
         }

@@ -25,3 +25,6 @@ dist/
 .claude/worktrees/
 
 .env
+
+# Regenerable icon preview (swift Tools/iconGen.swift)
+menubar/Resources/AppIcon-preview.png
