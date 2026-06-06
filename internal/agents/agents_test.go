@@ -390,6 +390,40 @@ func TestStoreConcurrentSaves(t *testing.T) {
 	}
 }
 
+// TestStoreCrossProcessNoLostUpdate models two independent polaris
+// processes (separate Store instances at the same path) each writing a
+// different record. Before the flock+reload fix, the second writer's
+// whole-file save clobbered the first's record; now each reloads under
+// the lock, so both survive.
+func TestStoreCrossProcessNoLostUpdate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+	a, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatalf("LoadStoreAt a: %v", err)
+	}
+	b, err := LoadStoreAt(path) // independent view, as a 2nd process would have
+	if err != nil {
+		t.Fatalf("LoadStoreAt b: %v", err)
+	}
+	if err := a.PutRun(&AgentRun{RunID: "r1", Project: "p1"}); err != nil {
+		t.Fatalf("a.PutRun: %v", err)
+	}
+	// b still has its stale empty view; its write must NOT drop r1.
+	if err := b.PutRun(&AgentRun{RunID: "r2", Project: "p2"}); err != nil {
+		t.Fatalf("b.PutRun: %v", err)
+	}
+	c, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatalf("LoadStoreAt c: %v", err)
+	}
+	if c.GetRun("r1") == nil {
+		t.Error("r1 was lost — second writer clobbered the first")
+	}
+	if c.GetRun("r2") == nil {
+		t.Error("r2 was lost")
+	}
+}
+
 func TestClaudeArgs(t *testing.T) {
 	args := claudeArgs("fix the failing test", "bypassPermissions", "", "")
 
