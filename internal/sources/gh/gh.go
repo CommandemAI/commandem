@@ -190,19 +190,6 @@ func Snapshot(ctx context.Context, workingDirs []string) map[string]project.GHSt
 	return Fetch(ctx, workingDirs, me)
 }
 
-// Available reports whether `gh` is on PATH and currently authenticated.
-// Retained for direct callers/tests; the status path uses Snapshot,
-// which folds the auth check into the user lookup.
-func Available() bool {
-	if _, err := exec.LookPath("gh"); err != nil {
-		return false
-	}
-	cmd := exec.Command("gh", "auth", "status")
-	cmd.Stderr = nil
-	cmd.Stdout = nil
-	return cmd.Run() == nil
-}
-
 // CurrentUser returns the gh-authenticated user login (e.g., "Scarcrux"),
 // or "" if gh isn't authed or the call fails. Cheaper than a full
 // `gh auth status` parse: one API call returning a single field.

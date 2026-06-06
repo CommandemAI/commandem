@@ -32,8 +32,8 @@ func TestWatcherDetectsChange(t *testing.T) {
 
 	// Wait for the watcher to run at least one tick without changes.
 	time.Sleep(100 * time.Millisecond)
-	if w.Dirty() {
-		t.Error("watcher should not be dirty before any change")
+	if fired.Load() != 0 {
+		t.Error("onDirty callback should not fire before any change")
 	}
 
 	// Modify the index file. Ensure mtime differs (some FS have 1s
@@ -48,39 +48,6 @@ func TestWatcherDetectsChange(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if fired.Load() == 0 {
 		t.Error("onDirty callback should have fired after index change")
-	}
-}
-
-func TestDirtyResetsAfterRead(t *testing.T) {
-	dir := t.TempDir()
-	gitDir := filepath.Join(dir, ".git")
-	if err := os.MkdirAll(gitDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	indexPath := filepath.Join(gitDir, "index")
-	if err := os.WriteFile(indexPath, []byte("v1"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	w := StartWatcher(ctx, []string{dir}, 50*time.Millisecond, nil)
-	defer w.Close()
-
-	// Trigger a change.
-	info, _ := os.Stat(indexPath)
-	newTime := info.ModTime().Add(2 * time.Second)
-	_ = os.Chtimes(indexPath, newTime, newTime)
-	time.Sleep(200 * time.Millisecond)
-
-	// First read should return true (dirty).
-	if !w.Dirty() {
-		t.Fatal("expected dirty after change")
-	}
-	// Second read should return false (cleared by previous read).
-	if w.Dirty() {
-		t.Error("dirty flag should reset after read")
 	}
 }
 
@@ -157,14 +124,17 @@ func TestWatcherNoGitDir(t *testing.T) {
 	// A non-git directory should be silently skipped.
 	dir := t.TempDir()
 
+	var fired atomic.Int32
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	w := StartWatcher(ctx, []string{dir}, 50*time.Millisecond, nil)
+	w := StartWatcher(ctx, []string{dir}, 50*time.Millisecond, func() {
+		fired.Add(1)
+	})
 	defer w.Close()
 
 	time.Sleep(100 * time.Millisecond)
-	if w.Dirty() {
+	if fired.Load() != 0 {
 		t.Error("non-git dir should not trigger dirty")
 	}
 }

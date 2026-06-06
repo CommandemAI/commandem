@@ -100,40 +100,6 @@ func TestAttentionDiff_LeavingEntriesNoNotification(t *testing.T) {
 	}
 }
 
-// TestBuildNotificationScript verifies the osascript argument list.
-func TestBuildNotificationScript(t *testing.T) {
-	args := buildNotificationScript("myproject", "check failing")
-	if len(args) != 2 {
-		t.Fatalf("expected 2 args, got %d", len(args))
-	}
-	if args[0] != "-e" {
-		t.Errorf("first arg should be -e, got %q", args[0])
-	}
-	if !strings.Contains(args[1], `display notification`) {
-		t.Errorf("script should contain display notification, got %q", args[1])
-	}
-	if !strings.Contains(args[1], `with title "Polaris"`) {
-		t.Errorf("script should contain Polaris title, got %q", args[1])
-	}
-	if !strings.Contains(args[1], "myproject: check failing") {
-		t.Errorf("script should contain project name and reason, got %q", args[1])
-	}
-}
-
-// TestBuildNotificationScript_Escaping verifies that double quotes and
-// backslashes in the reason are escaped for AppleScript.
-func TestBuildNotificationScript_Escaping(t *testing.T) {
-	args := buildNotificationScript("proj", `error: "bad path" c:\foo`)
-	script := args[1]
-	// The body should have escaped quotes and backslashes.
-	if strings.Contains(script, `"bad path"`) {
-		t.Errorf("unescaped double quotes in script: %q", script)
-	}
-	if !strings.Contains(script, `\"bad path\"`) {
-		t.Errorf("expected escaped quotes in script: %q", script)
-	}
-}
-
 // TestNotifyReason_WithSuggestion verifies that the notification body
 // includes the suggested action when available.
 func TestNotifyReason_WithSuggestion(t *testing.T) {

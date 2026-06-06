@@ -70,18 +70,6 @@ func (s *CheckStore) Get(name string) *Report {
 	return s.data[name]
 }
 
-// GetAll returns a fresh map (safe to add/remove keys), but the
-// *Report values are shared with the store - treat them as read-only.
-func (s *CheckStore) GetAll() map[string]*Report {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	out := make(map[string]*Report, len(s.data))
-	for k, v := range s.data {
-		out[k] = v
-	}
-	return out
-}
-
 // Set records a Report for a project and atomically saves to disk.
 func (s *CheckStore) Set(name string, report *Report) error {
 	s.mu.Lock()

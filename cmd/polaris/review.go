@@ -269,12 +269,6 @@ func parseReviewFindings(result string) []string {
 	return findings
 }
 
-// estimateReviewCost returns a rough USD estimate for review tokens.
-// Uses Claude Sonnet pricing (~$3/1M input tokens) as a baseline.
-func estimateReviewCost(tokens int) float64 {
-	return float64(tokens) * 3.0 / 1_000_000
-}
-
 func countLines(s string) int {
 	if s == "" {
 		return 0
@@ -316,9 +310,4 @@ func reviewPrintHuman(results []reviewFinding) {
 		}
 	}
 	fmt.Printf("Reviewed %d project(s).\n", len(results))
-}
-
-// estimateReviewCostForProvider returns a rough USD estimate for the given model.
-func estimateReviewCostForProvider(tokens int, provider LLMProvider) float64 {
-	return float64(tokens) * provider.CostPerMillionTokens() / 1_000_000
 }
