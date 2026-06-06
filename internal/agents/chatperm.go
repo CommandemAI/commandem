@@ -396,7 +396,9 @@ func boundDiff(lines []string) string {
 	const maxLines = 40
 	if len(lines) > maxLines {
 		omitted := len(lines) - maxLines
-		lines = append(lines[:maxLines], fmt.Sprintf("  ... (%d more lines)", omitted))
+		// Three-index slice so append copies instead of overwriting the
+		// caller's backing array.
+		lines = append(lines[:maxLines:maxLines], fmt.Sprintf("  ... (%d more lines)", omitted))
 	}
 	return strings.Join(lines, "\n")
 }

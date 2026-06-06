@@ -98,7 +98,9 @@ final class PolarisFiles: ObservableObject {
                 p.currentDirectoryURL = URL(fileURLWithPath: wd)
                 let pipe = Pipe()
                 p.standardOutput = pipe
-                p.standardError = Pipe()
+                // Discard stderr: an unread Pipe() can deadlock the child
+                // if git writes >64KB of warnings (we only drain stdout).
+                p.standardError = FileHandle.nullDevice
                 do {
                     try p.run()
                     // Read ALL pipe data BEFORE waitUntilExit: if the
