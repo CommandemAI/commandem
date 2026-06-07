@@ -647,26 +647,63 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	}
 
 	log.Debugf("chat: spawning claude for %s", opts.Project)
-	cmd := exec.CommandContext(ctx, claudeBin, chatArgs(opts.Mode, opts.ResumeID, opts.Model, opts.Effort, settingsJSON)...)
-	cmd.Dir = opts.WorkingDir
-	cmd.Env = claudeEnv() // strip nested-session markers (see agents.go)
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return fmt.Errorf("chat: stdin pipe: %w", err)
-	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		stdin.Close()
-		return fmt.Errorf("chat: stdout pipe: %w", err)
-	}
+
+	// Spawn claude, retrying ONCE without --resume if the resume target
+	// can't be loaded. A held session (most often the user's live Claude
+	// Code session, which claude refuses to resume concurrently) or a
+	// removed one makes claude print "No conversation found with session
+	// ID" and exit immediately. Surfacing that left a dead chat that
+	// looked like a crash (and could take the app down). We peek claude's
+	// first stdout line BEFORE telling the client anything, so a failed
+	// resume transparently becomes a fresh session instead.
+	var cmd *exec.Cmd
+	var stdin io.WriteCloser
+	var stdoutReader io.Reader
 	var stderr strings.Builder
-	cmd.Stderr = &stderr
-	if err := cmd.Start(); err != nil {
-		stdin.Close()
-		stdout.Close()
-		return fmt.Errorf("chat: start claude: %w", err)
+	resumeFellBack := false
+	for attempt := 0; ; attempt++ {
+		c := exec.CommandContext(ctx, claudeBin, chatArgs(opts.Mode, opts.ResumeID, opts.Model, opts.Effort, settingsJSON)...)
+		c.Dir = opts.WorkingDir
+		c.Env = claudeEnv() // strip nested-session markers (see agents.go)
+		stderr.Reset()
+		c.Stderr = &stderr
+		si, serr := c.StdinPipe()
+		if serr != nil {
+			return fmt.Errorf("chat: stdin pipe: %w", serr)
+		}
+		so, oerr := c.StdoutPipe()
+		if oerr != nil {
+			si.Close()
+			return fmt.Errorf("chat: stdout pipe: %w", oerr)
+		}
+		if serr := c.Start(); serr != nil {
+			si.Close()
+			so.Close()
+			return fmt.Errorf("chat: start claude: %w", serr)
+		}
+		tlog("claude spawned")
+
+		// Peek the first stdout line: a failed --resume reports
+		// "No conversation found" here, ahead of any usable output.
+		br := bufio.NewReaderSize(so, 64*1024)
+		firstLine, _ := br.ReadString('\n')
+		if opts.ResumeID != "" && attempt == 0 && strings.Contains(firstLine, "No conversation found") {
+			log.Debugf("chat: resume %s not loadable (%s); restarting fresh",
+				opts.ResumeID, strings.TrimSpace(firstLine))
+			_ = c.Process.Kill()
+			_ = c.Wait()
+			si.Close()
+			opts.ResumeID = ""
+			resumeFellBack = true
+			continue
+		}
+		cmd = c
+		stdin = si
+		// Hand the pump the full stream: the peeked first line plus
+		// whatever br already buffered after it.
+		stdoutReader = io.MultiReader(strings.NewReader(firstLine), br)
+		break
 	}
-	tlog("claude spawned")
 
 	// Start the memory watchdog if a limit is configured.
 	if opts.MemLimitMB > 0 {
@@ -700,6 +737,15 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// replay) so the client has a deterministic "initial load done".
 	emit(ChatEvent{Event: "ready", Ts: time.Now().UTC().Format(time.RFC3339)})
 	tlog("emitted ready")
+
+	// If we couldn't resume and fell back to a fresh session, tell the
+	// user (after ready, so it lands as the first message of the new
+	// chat) rather than silently dropping their prior conversation.
+	if resumeFellBack {
+		emit(ChatEvent{Event: "message", Role: "system",
+			Ts:   time.Now().UTC().Format(time.RFC3339),
+			Text: "Couldn't resume the previous session (it may be open elsewhere); started a new chat."})
+	}
 
 	// Tracks whether the user ever sent a turn. A fresh (non-resumed)
 	// session that received none is an abandoned spawn — claude still
@@ -735,7 +781,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 
 	go sendTurns(ctx, stdin, turns, ready, emit, &sentUserTurn)
 
-	liveSessionID, scanErr := pumpOutput(stdout, opts.Project, emit, &pending, ready, agentStore)
+	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.Project, emit, &pending, ready, agentStore)
 
 	werr := cmd.Wait()
 
