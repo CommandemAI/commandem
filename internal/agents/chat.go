@@ -73,6 +73,22 @@ const ResumeLatest = "@latest"
 // no longer recognizes) can't wedge the queue permanently.
 const queueStallTimeout = 10 * time.Minute
 
+// resumePeekTimeout bounds how long the spawn loop waits for claude to
+// reject a bad --resume on stdout before assuming the resume is healthy.
+// Empirically (claude 2.1.x, --input-format stream-json) a bad resume
+// prints "No conversation found" within ~1-2s of startup, BEFORE reading
+// any stdin; a healthy resume (and every fresh session) emits NOTHING
+// until it receives the first stdin turn. So the peek MUST be bounded:
+// block-reading a healthy session here would deadlock (claude waits for
+// stdin, but the goroutines that feed it don't start until after the
+// peek). It is ALSO the latency a healthy resume pays before hello (a
+// fresh session skips the peek and pays nothing), so keep it tight: 3s
+// is ~2.5x the observed rejection time. A slow bad resume that misses
+// the window simply degrades to a surfaced "couldn't resume" error (the
+// pre-peek behavior) rather than the transparent fresh-restart, never a
+// hang.
+const resumePeekTimeout = 3 * time.Second
+
 // ChatEvent is one polaris-framed line emitted on the proxy stdout.
 // A small, stable surface mapped from claude's stream-json so the
 // Swift side never parses claude's schema directly.
@@ -656,6 +672,17 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// looked like a crash (and could take the app down). We peek claude's
 	// first stdout line BEFORE telling the client anything, so a failed
 	// resume transparently becomes a fresh session instead.
+	//
+	// CRITICAL ordering: the peek is RESUME-ONLY and DEADLINE-BOUNDED.
+	// claude with --input-format stream-json emits nothing until it reads
+	// its first stdin turn -- EXCEPT a bad --resume, which it rejects at
+	// startup before touching stdin. The goroutines that write claude's
+	// stdin don't start until after this block, so an unconditional
+	// block-read here would wait for output that a healthy/fresh session
+	// will never volunteer: claude waits for stdin, we wait for claude,
+	// deadlock (the chat hangs with no hello/ready -- looks like a crash).
+	// So: skip the peek entirely for a fresh session, and bound it with a
+	// read deadline when resuming.
 	var cmd *exec.Cmd
 	var stdin io.WriteCloser
 	var stdoutReader io.Reader
@@ -683,10 +710,27 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		}
 		tlog("claude spawned")
 
-		// Peek the first stdout line: a failed --resume reports
-		// "No conversation found" here, ahead of any usable output.
+		// Peek the first stdout line ONLY when resuming, with a deadline:
+		// a failed --resume reports "No conversation found" here at
+		// startup, ahead of any stdin; a healthy resume stays silent until
+		// it gets the first turn, so the deadline (not a line) is the
+		// normal exit and we proceed with an empty firstLine. A fresh
+		// session is skipped entirely -- it is silent until stdin, so there
+		// is nothing to peek and block-reading it would deadlock. The same
+		// goroutine does the peek and then hands `br` to the pump, so there
+		// is no concurrent-reader race on the deadline path.
 		br := bufio.NewReaderSize(so, 64*1024)
-		firstLine, _ := br.ReadString('\n')
+		firstLine := ""
+		if opts.ResumeID != "" {
+			sf, _ := so.(*os.File) // exec StdoutPipe is an *os.File on Unix; deadline-capable
+			if sf != nil {
+				_ = sf.SetReadDeadline(time.Now().Add(resumePeekTimeout))
+			}
+			firstLine, _ = br.ReadString('\n') // deadline -> ("", err); buffered bytes are preserved
+			if sf != nil {
+				_ = sf.SetReadDeadline(time.Time{}) // clear: the pump needs blocking reads
+			}
+		}
 		if opts.ResumeID != "" && attempt == 0 && strings.Contains(firstLine, "No conversation found") {
 			log.Debugf("chat: resume %s not loadable (%s); restarting fresh",
 				opts.ResumeID, strings.TrimSpace(firstLine))
