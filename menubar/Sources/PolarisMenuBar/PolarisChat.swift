@@ -155,6 +155,12 @@ final class PolarisChat: ObservableObject {
         var isOrphanResult = false
     }
 
+    // What this run asked to resume + for which project, so the hello
+    // handler can detect a proxy fall-back (asked for a concrete session,
+    // got a fresh one) and self-heal the persisted pick.
+    private var requestedResume: String?
+    private var startedProject = ""
+
     // start launches the proxy for `project`. `resume` continues a
     // prior claude session id (the History -> Chat bridge). Safe to
     // call again after stop(); a no-op if already running.
@@ -162,6 +168,8 @@ final class PolarisChat: ObservableObject {
                resume: String?, model: String = "", effort: String = "") {
         guard process == nil else { return }
         everStarted = true
+        requestedResume = resume
+        startedProject = project
         guard let polarisPath else {
             // Expected at cold start until the stream resolves the
             // binary — a muted notice, not a red error.
@@ -462,6 +470,15 @@ final class PolarisChat: ObservableObject {
         case "hello":
             connected = true
             lastError = nil
+            // If we asked to resume a specific session but the proxy fell
+            // back to a fresh one (empty `resumed`), that pick was
+            // unresumable (held elsewhere or removed). Reset the persisted
+            // pick to @latest so every future open doesn't retry it and
+            // fall back again.
+            if let req = requestedResume, !req.isEmpty, req != "@latest",
+               (ev.resumed ?? "").isEmpty {
+                ChatPickPrefs.setPick(.auto, for: startedProject)
+            }
             timingLogger?("received hello")
         case "session":
             if let s = ev.sessionID, !s.isEmpty { sessionID = s }
