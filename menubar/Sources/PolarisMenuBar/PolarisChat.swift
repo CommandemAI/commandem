@@ -328,6 +328,16 @@ final class PolarisChat: ObservableObject {
     func send(_ text: String, images: [String] = []) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let stdin, !trimmed.isEmpty || !images.isEmpty else { return }
+        // Don't write into a dead pipe. If the proxy already exited (the
+        // session ended / quota / error), writing would raise EPIPE; we
+        // ignore SIGPIPE app-wide (see PolarisApp.init) so this no longer
+        // kills the app, but a clean "reopen the chat" notice beats a raw
+        // send error. The reader task also flips connected=false on EOF.
+        guard process?.isRunning == true else {
+            lastError = "chat session ended — reopen the chat to continue"
+            busy = false
+            return
+        }
         let label = images.isEmpty ? trimmed
             : (trimmed.isEmpty ? "🖼 \(images.count) image\(images.count == 1 ? "" : "s")"
                : "\(trimmed)  🖼 \(images.count)")

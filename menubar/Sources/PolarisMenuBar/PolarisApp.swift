@@ -7,6 +7,21 @@ import SwiftUI
 // state/source/dispatch logic lives in the Go core.
 @main
 struct PolarisApp: App {
+    init() {
+        // Ignore SIGPIPE process-wide. The chat proxy is a subprocess we
+        // write user turns to over a pipe (PolarisChat.send/decide); if it
+        // has already exited -- session ended, quota exhausted, error --
+        // the next write(2) to its stdin raises SIGPIPE, whose DEFAULT
+        // action is to terminate the app immediately with NO crash report.
+        // That was the "app just hides and disappears after sending a
+        // message" symptom: a dead chat session + the next keystroke sent.
+        // Ignoring it turns that write into an ordinary EPIPE the send()
+        // do/catch already handles, so a dead session surfaces as a chat
+        // error instead of killing the whole app. Set before anything can
+        // spawn a subprocess.
+        signal(SIGPIPE, SIG_IGN)
+    }
+
     // No-op unless POLARIS_SNAPSHOT is set, in which case it renders
     // the UI-audit PNGs and exits (see Snapshot.swift).
     @NSApplicationDelegateAdaptor(SnapshotDelegate.self) private var snap
