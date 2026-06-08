@@ -438,31 +438,37 @@ struct ChatPaneView: View {
                     .accessibilityLabel("Notice: \(n)")
             }
 
-            // Live headroom from claude's own rate_limit_event.
-            // Only shown when actionable (overage or rate-limited).
-            // The normal "allowed, no overage" state is silent — no
-            // point showing "5-hour limit" when everything is fine.
-            if let rl = chat.rateLimit,
-               rl.status.lowercased() != "allowed" || rl.overage {
-                let limited = rl.status.lowercased() != "allowed"
+            // Live headroom from claude's own rate_limit_event. Only
+            // shown when actionable; the normal "allowed, no overage"
+            // state is silent (see RateLimit.Severity for why
+            // allowed_warning is NOT "rate limited").
+            if let rl = chat.rateLimit, rl.severity != .silent {
                 let window = rl.type == "five_hour" ? "5-hour limit"
                     : (rl.type.isEmpty ? "usage limit" : rl.type)
                 let resetStr: String = rl.resetsAt.map {
                     " · resets \(chatShortTimeFmt.string(from: $0))"
                 } ?? ""
+                let (icon, label, color): (String, String, Color) = {
+                    switch rl.severity {
+                    case .blocked:
+                        return ("exclamationmark.triangle.fill", "rate limited\(resetStr)", .red)
+                    case .warning:
+                        return ("exclamationmark.circle", "approaching \(window)\(resetStr)", .orange)
+                    default: // .overage
+                        return ("bolt.fill", "on overage · \(window)\(resetStr)", .orange)
+                    }
+                }()
                 HStack(spacing: 6) {
-                    Image(systemName: limited ? "exclamationmark.triangle.fill"
-                          : "bolt.fill")
+                    Image(systemName: icon)
                         .accessibilityHidden(true)
-                    Text(limited ? "rate limited\(resetStr)"
-                         : "on overage · \(window)\(resetStr)")
+                    Text(label)
                 }
                 .font(.caption)
-                .foregroundStyle(limited ? .red : .orange)
+                .foregroundStyle(color)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 8)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel(limited ? "Rate limited\(resetStr)" : "On overage, \(window)\(resetStr)")
+                .accessibilityLabel(label)
             }
 
             if let proj = model.projects.first(where: { $0.name == project }),
