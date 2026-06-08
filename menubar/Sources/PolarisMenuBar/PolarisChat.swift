@@ -78,6 +78,26 @@ final class PolarisChat: ObservableObject {
         let type: String       // e.g. "five_hour"
         let resetsAt: Date?    // window reset, local-rendered
         let overage: Bool      // drawing on overage allowance
+
+        // How the header banner should present this event. claude's
+        // status is one of: "allowed" (fine), "allowed_warning" (nearing
+        // the window limit but STILL has headroom — NOT blocked), or
+        // "rejected" (actually blocked). Only "rejected" is the red
+        // "rate limited" state; showing "allowed_warning" as rate-limited
+        // was the false positive (marked limited before it actually was).
+        // Anything that is neither plain "allowed" nor "rejected" is the
+        // soft warning, so an unforeseen intermediate status can't
+        // masquerade as a hard limit. overage is orthogonal: a plain
+        // "allowed" event can still be drawing on the overage allowance.
+        enum Severity { case silent, warning, overage, blocked }
+
+        var severity: Severity {
+            let s = status.lowercased()
+            if s == "rejected" { return .blocked }
+            if s != "allowed" { return .warning }   // e.g. allowed_warning
+            if overage { return .overage }
+            return .silent
+        }
     }
 
     private var process: Process?
