@@ -41,6 +41,33 @@ final class PolarisChatTests: XCTestCase {
         XCTAssertEqual(e.overage, false)
     }
 
+    func testRateLimitSeverity() throws {
+        // The banner-state classifier. The regression this guards: claude
+        // emits "allowed_warning" (nearing the window limit but with
+        // headroom left) which was being shown as the red "rate limited"
+        // — marking projects limited before they actually were. Only
+        // "rejected" is a hard limit.
+        func rl(_ status: String, overage: Bool = false) -> PolarisChat.RateLimit {
+            PolarisChat.RateLimit(status: status, type: "five_hour",
+                                  resetsAt: nil, overage: overage)
+        }
+        // Plain allowed, no overage -> nothing shown.
+        XCTAssertEqual(rl("allowed").severity, .silent)
+        // Approaching the limit is NOT a hard limit.
+        XCTAssertEqual(rl("allowed_warning").severity, .warning)
+        // Only an actual rejection is "rate limited".
+        XCTAssertEqual(rl("rejected").severity, .blocked)
+        // Case-insensitive (the view lowercases too).
+        XCTAssertEqual(rl("REJECTED").severity, .blocked)
+        // Allowed but drawing on the overage allowance -> overage line.
+        XCTAssertEqual(rl("allowed", overage: true).severity, .overage)
+        // A rejection while on overage is still a hard limit, not overage.
+        XCTAssertEqual(rl("rejected", overage: true).severity, .blocked)
+        // An unforeseen intermediate status degrades to the soft warning,
+        // never a false hard limit.
+        XCTAssertEqual(rl("queued").severity, .warning)
+    }
+
     func testDecodeMessageWithHistorical() throws {
         // historical=true is the load-bearing flag the resume
         // pipeline uses to buffer instead of paint.
