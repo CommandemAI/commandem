@@ -15,6 +15,7 @@ package agents
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -1161,7 +1162,7 @@ func tailLines(f *os.File, n int) ([][]byte, error) {
 		accumulated = append(buf, accumulated...)
 		// n+1 newlines means at least n complete lines plus possibly
 		// a partial at the very start (which we discard below).
-		if bytesCount(accumulated, '\n') >= n+1 {
+		if bytes.Count(accumulated, []byte{'\n'}) >= n+1 {
 			break
 		}
 	}
@@ -1170,14 +1171,4 @@ func tailLines(f *os.File, n int) ([][]byte, error) {
 		lines = lines[len(lines)-n:]
 	}
 	return lines, nil
-}
-
-func bytesCount(b []byte, c byte) int {
-	n := 0
-	for _, x := range b {
-		if x == c {
-			n++
-		}
-	}
-	return n
 }
