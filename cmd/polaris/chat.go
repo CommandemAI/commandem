@@ -40,7 +40,7 @@ func cmdChat(args []string) int {
 	fs.String("mode", "default",
 		"claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default)")
 	resume := fs.String("resume", "", "resume a prior Claude session id")
-	model := fs.String("model", "", "claude model (e.g. sonnet, opus, haiku, or a full id; empty = claude default)")
+	model := fs.String("model", "", "claude model (e.g. sonnet, opus, haiku, claude-fable-5, or a full id; empty = claude default)")
 	effort := fs.String("effort", "", "claude effort level (low|medium|high; empty = default)")
 	approve := fs.Bool("approve", false,
 		"interactive per-tool Allow/Deny prompts (default mode only; the caller must render `confirm` events)")

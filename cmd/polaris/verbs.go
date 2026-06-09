@@ -1629,7 +1629,7 @@ func cmdAsk(args []string) int {
 	}
 	flagSet.String("mode", "plan", "claude permission mode")
 	model := flagSet.String("model", "",
-		"claude model (sonnet|opus|haiku or a full id; empty = claude default)")
+		"claude model (sonnet|opus|haiku|claude-fable-5 or a full id; empty = claude default)")
 	effort := flagSet.String("effort", "",
 		"claude effort level (low|medium|high; empty = default)")
 	force := flagSet.Bool("force", false,

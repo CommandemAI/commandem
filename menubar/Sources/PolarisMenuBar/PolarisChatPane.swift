@@ -145,9 +145,21 @@ enum ChatPickPrefs {
 // claude --model and --effort selections: per-project choice,
 // global default fallback, "default" = let claude decide.
 enum ChatModelPrefs {
-    static let all = ["default", "opus", "sonnet", "haiku"]
+    // Stored values are passed verbatim as `claude --model`. "default"
+    // lets claude decide; opus/sonnet/haiku are claude's built-in short
+    // aliases. Fable 5 (the new top tier, GA 2026-06-09) has NO short
+    // alias in the bundled claude yet -- `--model fable` errors, only the
+    // full id `claude-fable-5` resolves -- so it's stored by full id and
+    // shown via label(). Re-verify the alias on a claude upgrade; if a
+    // `fable` alias lands, this can switch to it.
+    static let all = ["default", "claude-fable-5", "opus", "sonnet", "haiku"]
     static let defaultKey = "polaris.defaultChatModel"
     private static func key(_ p: String) -> String { "polaris.chatModel.\(p)" }
+    // Friendly dropdown label for a stored --model value; the value
+    // itself (the tag) is what's passed to claude.
+    static func label(_ m: String) -> String {
+        m == "claude-fable-5" ? "fable 5" : m
+    }
     static var defaultModel: String {
         let m = UserDefaults.standard.string(forKey: defaultKey) ?? "default"
         return all.contains(m) ? m : "default"
@@ -349,7 +361,7 @@ struct ChatPaneView: View {
                 .help("claude permission mode")
                 Text("Model").font(.caption).foregroundStyle(.secondary)
                 Picker("Model", selection: $chatModel) {
-                    ForEach(models, id: \.self) { Text($0).tag($0) }
+                    ForEach(models, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
                 }
                 .pickerStyle(.menu).fixedSize().labelsHidden()
                 .help("claude --model")
