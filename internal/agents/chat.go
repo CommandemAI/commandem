@@ -728,13 +728,19 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		// is no concurrent-reader race on the deadline path.
 		br := bufio.NewReaderSize(so, 64*1024)
 		firstLine := ""
+		// Peek ONLY when we can BOUND the read. block-reading a healthy
+		// resume here would deadlock (the bug ea35b4c fixed), so the
+		// ReadString must run only after a read deadline is actually
+		// armed. If the stdout pipe isn't an *os.File (so no deadline) or
+		// SetReadDeadline errors (e.g. the fd isn't registered with the
+		// poller), skip the peek entirely -- a bad resume then degrades to
+		// surfacing its error via the pump, never a hang. Doing the peek
+		// unconditionally on a nil/failed deadline was a latent re-entry
+		// of that same deadlock.
 		if opts.ResumeID != "" {
-			sf, _ := so.(*os.File) // exec StdoutPipe is an *os.File on Unix; deadline-capable
-			if sf != nil {
-				_ = sf.SetReadDeadline(time.Now().Add(resumePeekTimeout))
-			}
-			firstLine, _ = br.ReadString('\n') // deadline -> ("", err); buffered bytes are preserved
-			if sf != nil {
+			if sf, ok := so.(*os.File); ok &&
+				sf.SetReadDeadline(time.Now().Add(resumePeekTimeout)) == nil {
+				firstLine, _ = br.ReadString('\n')  // deadline -> ("", err); buffered bytes preserved
 				_ = sf.SetReadDeadline(time.Time{}) // clear: the pump needs blocking reads
 			}
 		}
