@@ -27,22 +27,40 @@ const (
 	// MemExceedThreshold is how many consecutive over-limit readings
 	// trigger a SIGTERM. 3 checks at 5s = 15 seconds sustained.
 	MemExceedThreshold = 3
+
+	// MemKillGracePolls is how many polls the watchdog waits after
+	// SIGTERM before escalating to SIGKILL. A process that ignores or
+	// slow-handles SIGTERM (large heap, busy runtime) would otherwise
+	// keep growing unbounded with the watchdog already gone. 2 polls at
+	// 5s = 10s grace.
+	MemKillGracePolls = 2
 )
 
 // WatchMemory monitors a subprocess's RSS and SIGTERMs it if the memory
-// limit is exceeded for MemExceedThreshold consecutive polls. The
-// goroutine exits when ctx is cancelled, the process is no longer
-// running, or after sending SIGTERM. onExceed (if non-nil) is called
-// just before the SIGTERM; the caller can use it for logging or cleanup.
-// limitMB <= 0 is a no-op (no monitoring).
+// limit is exceeded for MemExceedThreshold consecutive polls; if the
+// process is still alive MemKillGracePolls later, it escalates to
+// SIGKILL. The goroutine exits when ctx is cancelled, the process is no
+// longer running, or after the kill sequence. onExceed (if non-nil) is
+// called just before the SIGTERM; the caller can use it for logging or
+// cleanup. limitMB <= 0 is a no-op (no monitoring).
 func WatchMemory(ctx context.Context, pid int, limitMB int, onExceed func(rssMB int)) {
+	watchMemory(ctx, pid, limitMB, onExceed, MemPollInterval, ReadRSSKB, syscall.Kill)
+}
+
+// watchMemory is the injectable core (poll interval + RSS reader +
+// killer) so the kill/escalation path is unit-tested without real
+// ps/kill or 5s waits.
+func watchMemory(ctx context.Context, pid, limitMB int, onExceed func(rssMB int),
+	interval time.Duration, readRSS func(int) (int64, error),
+	kill func(int, syscall.Signal) error,
+) {
 	if limitMB <= 0 {
 		return
 	}
 	limitKB := int64(limitMB) * 1024
 	consecutive := 0
 
-	ticker := time.NewTicker(MemPollInterval)
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
 	for {
@@ -52,7 +70,7 @@ func WatchMemory(ctx context.Context, pid int, limitMB int, onExceed func(rssMB 
 		case <-ticker.C:
 		}
 
-		rssKB, err := ReadRSSKB(pid)
+		rssKB, err := readRSS(pid)
 		if err != nil {
 			// Process likely exited; stop watching.
 			return
@@ -71,13 +89,36 @@ func WatchMemory(ctx context.Context, pid int, limitMB int, onExceed func(rssMB 
 				fmt.Fprintf(os.Stderr,
 					"polaris: killing worker pid %d (RSS %d MB exceeded %d MB for %d consecutive checks)\n",
 					pid, rssMB, limitMB, MemExceedThreshold)
-				_ = syscall.Kill(pid, syscall.SIGTERM)
+				_ = kill(pid, syscall.SIGTERM)
+				escalateKill(ctx, pid, ticker, readRSS, kill)
 				return
 			}
 		} else {
 			consecutive = 0
 		}
 	}
+}
+
+// escalateKill waits up to MemKillGracePolls (reusing the watch ticker)
+// for a SIGTERM'd process to exit; if it is still readable after the
+// grace, it SIGKILLs. Returns early on ctx cancel or once the process is
+// gone (readRSS errors).
+func escalateKill(ctx context.Context, pid int, ticker *time.Ticker,
+	readRSS func(int) (int64, error), kill func(int, syscall.Signal) error,
+) {
+	for i := 0; i < MemKillGracePolls; i++ {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		if _, err := readRSS(pid); err != nil {
+			return // exited cleanly on SIGTERM
+		}
+	}
+	fmt.Fprintf(os.Stderr,
+		"polaris: worker pid %d still alive after SIGTERM; sending SIGKILL\n", pid)
+	_ = kill(pid, syscall.SIGKILL)
 }
 
 // ReadRSSKB reads a process's resident set size in kilobytes via ps.
