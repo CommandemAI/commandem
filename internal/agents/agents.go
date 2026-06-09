@@ -478,7 +478,7 @@ func withStreamJSON(args []string) []string {
 // error event (which the caller surfaces as a runClaude error).
 func parseAgentRun(r io.Reader, projectName string,
 	record func(project, session string, ev ChatEvent),
-) (resultText, sessionID, errMsg string) {
+) (resultText, sessionID, errMsg string, scanErr error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 	now := time.Now()
@@ -523,7 +523,16 @@ func parseAgentRun(r io.Reader, projectName string,
 			resultText = rr.Result
 		}
 	}
-	return resultText, sessionID, errMsg
+	if scanErr = sc.Err(); scanErr != nil {
+		// A scanner failure (most likely a single stream-json line past
+		// the 8MB cap) stops us reading claude's stdout mid-stream. Drain
+		// the rest so claude can finish writing and exit -- otherwise it
+		// blocks on a full pipe and cmd.Wait() wedges forever (the
+		// unattended runner has no ctx-cancel rescue, so this would hold
+		// the single-flight lock until `polaris kill`).
+		_, _ = io.Copy(io.Discard, r)
+	}
+	return resultText, sessionID, errMsg, scanErr
 }
 
 func runClaude(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int) (string, error) {
@@ -561,7 +570,7 @@ func runClaude(ctx context.Context, workingDir, task, mode, model, effort string
 		go WatchMemory(ctx, cmd.Process.Pid, memLimitMB, nil)
 	}
 
-	resultText, _, errMsg := parseAgentRun(stdout, filepath.Base(workingDir), recordRateLimitEvent)
+	resultText, _, errMsg, scanErr := parseAgentRun(stdout, filepath.Base(workingDir), recordRateLimitEvent)
 
 	waitErr := cmd.Wait()
 	if waitErr != nil {
@@ -577,6 +586,12 @@ func runClaude(ctx context.Context, workingDir, task, mode, model, effort string
 	}
 	if errMsg != "" {
 		return "", fmt.Errorf("claude (%s) failed: %s", mode, errMsg)
+	}
+	// claude exited cleanly but we couldn't read its whole stream (e.g. a
+	// line past the 8MB cap): the result is incomplete, so fail loudly
+	// rather than returning a silently-truncated plan/output.
+	if scanErr != nil {
+		return "", fmt.Errorf("claude (%s) output unreadable: %w", mode, scanErr)
 	}
 	return strings.TrimSpace(resultText), nil
 }
