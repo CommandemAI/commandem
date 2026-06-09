@@ -21,31 +21,41 @@ func ReconcileStaleRuns(s *Store) error {
 // + lstart) so the dead-pid sweep is unit-tested without spawning
 // processes. The lstart func defends against pid reuse: a pid can be
 // alive but belong to an unrelated process that recycled the number.
+//
+// The whole sweep runs inside ONE mutate so staleness is decided against
+// FRESH state: mutate reloads the store from disk under the cross-process
+// flock before fn runs, and we mutate the reloaded runs in place. The old
+// shape decided staleness from a pre-mutate ListRuns() snapshot and then
+// PutRun'd each transition -- between snapshot and write, another
+// process's worker could finish a run (write Done, exit), and PutRun's
+// reload-then-overwrite clobbered that Done back to Failed ("abandoned").
+// Re-checking phase inside fn closes the window: a run someone else
+// already moved out of an in-flight phase is simply skipped. (fn must NOT
+// call PutRun -- that nests mutate -> nested flock -> self-deadlock; it
+// mutates s.runs directly, which mutate then saves.)
 func reconcileStale(s *Store, alive func(int) bool, lstart func(int) string, now time.Time) error {
-	for _, r := range s.ListRuns() {
-		inFlight := r.Phase == Planning || r.Phase == Executing
-		if !inFlight || r.PID <= 0 {
-			continue
-		}
-		stale := !alive(r.PID)
-		if !stale {
-			// pid alive: check start time to defend against reuse.
-			// Empty ProcStarted (legacy run) is treated as stale so
-			// old runs self-heal, matching the lock.go pattern.
-			if r.ProcStarted == "" || lstart(r.PID) != r.ProcStarted {
-				stale = true
+	return s.mutate(func() {
+		for _, r := range s.runs {
+			inFlight := r.Phase == Planning || r.Phase == Executing
+			if !inFlight || r.PID <= 0 {
+				continue
+			}
+			stale := !alive(r.PID)
+			if !stale {
+				// pid alive: check start time to defend against reuse.
+				// Empty ProcStarted (legacy run) is treated as stale so
+				// old runs self-heal, matching the lock.go pattern.
+				if r.ProcStarted == "" || lstart(r.PID) != r.ProcStarted {
+					stale = true
+				}
+			}
+			if stale {
+				r.Phase = Failed
+				r.Err = fmt.Sprintf("abandoned: worker pid %d gone (crash/kill/reuse)", r.PID)
+				r.EndedAt = now
 			}
 		}
-		if stale {
-			r.Phase = Failed
-			r.Err = fmt.Sprintf("abandoned: worker pid %d gone (crash/kill/reuse)", r.PID)
-			r.EndedAt = now
-			if err := s.PutRun(r); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	})
 }
 
 // AgentRun is the durable per-task record for the phase-15b agent
