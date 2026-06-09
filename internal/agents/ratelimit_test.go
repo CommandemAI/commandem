@@ -109,6 +109,50 @@ func TestLatestWindowFrom(t *testing.T) {
 	}
 }
 
+// A newer record of an UNKNOWN window type must not blind the gate:
+// the latest KNOWN window still wins. Regression for the fail-open where
+// a seven_day-era event arriving after a five_hour overage made
+// latestWindowFrom return ok=false and the runner stop pausing.
+func TestLatestWindowSkipsNewerUnknownType(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "ratelimit.jsonl")
+	reset := time.Now().Add(2 * time.Hour).UTC().Truncate(time.Second)
+	lines := []string{
+		// a five_hour OVERAGE window
+		`{"ts":"2026-06-08T10:00:00Z","project":"P","session":"s","status":"allowed","rate_type":"five_hour","resets_at":"` + reset.Format(time.RFC3339) + `","overage":true}`,
+		// a NEWER record of an unrecognized type
+		`{"ts":"` + time.Now().UTC().Format(time.RFC3339) + `","project":"P","session":"s","status":"allowed","rate_type":"mystery","resets_at":"2026-06-09T19:00:00Z","overage":false}`,
+	}
+	if err := os.WriteFile(p, []byte(joinLines(lines)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w, ok := latestWindowFrom(p)
+	if !ok {
+		t.Fatal("a newer unknown-type record must not blind the latest known window")
+	}
+	if w.Type != "five_hour" || !w.Overage {
+		t.Errorf("window = %+v (want the five_hour overage to win)", w)
+	}
+}
+
+// seven_day is a recognized window type (claude emits weekly events).
+func TestLatestWindowSevenDay(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "ratelimit.jsonl")
+	reset := time.Now().Add(24 * time.Hour).UTC().Truncate(time.Second)
+	line := `{"ts":"` + time.Now().UTC().Format(time.RFC3339) +
+		`","project":"P","session":"s","status":"allowed_warning","rate_type":"seven_day","resets_at":"` +
+		reset.Format(time.RFC3339) + `","overage":false}`
+	if err := os.WriteFile(p, []byte(line+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w, ok := latestWindowFrom(p)
+	if !ok || w.Type != "seven_day" {
+		t.Fatalf("seven_day must be a usable window: ok=%v w=%+v", ok, w)
+	}
+	if got := w.ResetsAt.Sub(w.Start); got != 7*24*time.Hour {
+		t.Errorf("window span = %v want 168h", got)
+	}
+}
+
 func joinLines(ls []string) string {
 	out := ""
 	for _, l := range ls {

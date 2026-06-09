@@ -67,9 +67,12 @@ func recordRateLimitEvent(project, session string, ev ChatEvent) {
 }
 
 // windowDurations maps a rate_limit type to its rolling-window
-// length. Unknown types yield ok=false (we won't fabricate a window).
+// length. Unknown types are skipped (we won't fabricate a window) so a
+// record of an unrecognized type can't blind the gate -- see
+// latestWindowFrom.
 var windowDurations = map[string]time.Duration{
 	"five_hour": 5 * time.Hour,
+	"seven_day": 7 * 24 * time.Hour,
 }
 
 // RateWindow is the current rolling window derived from the most
@@ -99,14 +102,27 @@ func latestWindowFrom(path string) (RateWindow, bool) {
 	if err != nil {
 		return RateWindow{}, false
 	}
-	// Pick the record with the latest observation time. The log is
+	// Pick the latest observation OF A KNOWN WINDOW TYPE. The log is
 	// append-only/chronological, but scanning all is cheap (one short
-	// line per infrequent event) and robust to any reordering.
+	// line per infrequent event) and robust to any reordering. The
+	// known-type filter lives INSIDE the loop on purpose: claude emits
+	// more than one window type (five_hour AND seven_day), so selecting
+	// the latest record of any type and only then rejecting an unknown
+	// type would let a newer unrecognized event blind the gate -- e.g. a
+	// seven_day event arriving after a five_hour overage would make this
+	// return ok=false and RunnerShouldPause stop pausing mid-overage
+	// (fail-open). Skipping unknown types here means the latest KNOWN
+	// window always wins.
 	var best rateLimitRecord
 	var bestTS time.Time
+	var bestDur time.Duration
 	for _, line := range store.SplitLines(data) {
 		var r rateLimitRecord
 		if json.Unmarshal(line, &r) != nil || r.ResetsAt == "" {
+			continue
+		}
+		dur, known := windowDurations[r.RateType]
+		if !known {
 			continue
 		}
 		ts, err := time.Parse(time.RFC3339, r.TS)
@@ -114,14 +130,10 @@ func latestWindowFrom(path string) (RateWindow, bool) {
 			continue
 		}
 		if best.ResetsAt == "" || ts.After(bestTS) {
-			best, bestTS = r, ts
+			best, bestTS, bestDur = r, ts, dur
 		}
 	}
 	if best.ResetsAt == "" {
-		return RateWindow{}, false
-	}
-	dur, known := windowDurations[best.RateType]
-	if !known {
 		return RateWindow{}, false
 	}
 	reset, err := time.Parse(time.RFC3339, best.ResetsAt)
@@ -133,7 +145,7 @@ func latestWindowFrom(path string) (RateWindow, bool) {
 		Status:   best.Status,
 		Overage:  best.Overage,
 		ResetsAt: reset,
-		Start:    reset.Add(-dur),
+		Start:    reset.Add(-bestDur),
 		Stale:    time.Now().After(reset),
 	}, true
 }
