@@ -89,7 +89,7 @@ func TestParseAgentRunNormal(t *testing.T) {
 		recorded = append(recorded, ev)
 	}
 
-	resultText, sessionID, errMsg := parseAgentRun(
+	resultText, sessionID, errMsg, _ := parseAgentRun(
 		strings.NewReader(transcript), "myproject", recorder,
 	)
 
@@ -105,7 +105,7 @@ func TestParseAgentRunNormal(t *testing.T) {
 }
 
 func TestParseAgentRunEmpty(t *testing.T) {
-	resultText, sessionID, errMsg := parseAgentRun(
+	resultText, sessionID, errMsg, _ := parseAgentRun(
 		strings.NewReader(""), "empty", nil,
 	)
 	if resultText != "" || sessionID != "" || errMsg != "" {
@@ -122,7 +122,7 @@ func TestParseAgentRunErrorEvent(t *testing.T) {
 		`{"type":"result","result":"rate limit exceeded","is_error":true}`,
 	}, "\n")
 
-	resultText, sessionID, errMsg := parseAgentRun(
+	resultText, sessionID, errMsg, _ := parseAgentRun(
 		strings.NewReader(transcript), "failproject", nil,
 	)
 
@@ -143,7 +143,7 @@ func TestParseAgentRunPartialTranscript(t *testing.T) {
 	// Only system init, no result -- simulates a killed/interrupted run.
 	transcript := `{"type":"system","subtype":"init","session_id":"sess-partial"}`
 
-	resultText, sessionID, errMsg := parseAgentRun(
+	resultText, sessionID, errMsg, _ := parseAgentRun(
 		strings.NewReader(transcript), "partial", nil,
 	)
 
@@ -163,7 +163,7 @@ func TestParseAgentRunIsErrorResult(t *testing.T) {
 	// final answer (resultText stays empty).
 	transcript := `{"type":"result","result":"something went wrong","is_error":true}`
 
-	resultText, _, _ := parseAgentRun(
+	resultText, _, _, _ := parseAgentRun(
 		strings.NewReader(transcript), "errresult", nil,
 	)
 	if resultText != "" {
@@ -187,7 +187,7 @@ func TestParseAgentRunRateLimitRecorded(t *testing.T) {
 		recorded = append(recorded, ev)
 	}
 
-	_, sessionID, _ := parseAgentRun(
+	_, sessionID, _, _ := parseAgentRun(
 		strings.NewReader(transcript), "rlproject", recorder,
 	)
 
@@ -209,7 +209,7 @@ func TestParseAgentRunNilRecorder(t *testing.T) {
 		`{"type":"result","result":"done","is_error":false}`,
 	}, "\n")
 
-	resultText, _, _ := parseAgentRun(
+	resultText, _, _, _ := parseAgentRun(
 		strings.NewReader(transcript), "safe", nil,
 	)
 	if resultText != "done" {
@@ -643,5 +643,40 @@ func TestPerProjectCapOverride(t *testing.T) {
 			t.Fatalf("unlimited per-project: worker %d refused: %v", i+1, e)
 		}
 		defer r()
+	}
+}
+
+// errAfterReader yields data once, then fails every Read with err (not
+// io.EOF), so a bufio.Scanner surfaces it via sc.Err() and a drain loop
+// (io.Copy) terminates immediately instead of spinning.
+type errAfterReader struct {
+	data []byte
+	err  error
+}
+
+func (r *errAfterReader) Read(p []byte) (int, error) {
+	if len(r.data) > 0 {
+		n := copy(p, r.data)
+		r.data = r.data[n:]
+		return n, nil
+	}
+	return 0, r.err
+}
+
+// parseAgentRun must surface a mid-stream read error (so runClaude can
+// fail loudly instead of returning a silently-truncated result) while
+// still parsing the lines it read before the failure.
+func TestParseAgentRunSurfacesScanError(t *testing.T) {
+	boom := errors.New("boom")
+	r := &errAfterReader{
+		data: []byte(`{"type":"system","subtype":"init","session_id":"s1"}` + "\n"),
+		err:  boom,
+	}
+	_, sessionID, _, scanErr := parseAgentRun(r, "P", nil)
+	if scanErr == nil || !strings.Contains(scanErr.Error(), "boom") {
+		t.Fatalf("expected the read error to be surfaced; got %v", scanErr)
+	}
+	if sessionID != "s1" {
+		t.Errorf("lines read before the error should still parse; sessionID=%q", sessionID)
 	}
 }
