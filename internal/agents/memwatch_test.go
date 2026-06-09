@@ -2,7 +2,10 @@ package agents
 
 import (
 	"context"
+	"errors"
 	"os"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -70,5 +73,83 @@ func TestWatchMemory_DeadProcess(t *testing.T) {
 	case <-done:
 	case <-time.After(8 * time.Second):
 		t.Fatal("WatchMemory did not exit for dead pid")
+	}
+}
+
+// A process that keeps growing and ignores SIGTERM must be escalated to
+// SIGKILL after the grace window, not abandoned.
+func TestWatchMemoryEscalatesToSIGKILL(t *testing.T) {
+	var mu sync.Mutex
+	var signals []syscall.Signal
+	kill := func(_ int, s syscall.Signal) error {
+		mu.Lock()
+		signals = append(signals, s)
+		mu.Unlock()
+		return nil
+	}
+	overLimit := func(int) (int64, error) { return 10 * 1024, nil } // 10MB, always alive
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		watchMemory(ctx, 1234, 1, nil, time.Millisecond, overLimit, kill)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("watchMemory did not return")
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(signals) < 2 || signals[0] != syscall.SIGTERM ||
+		signals[len(signals)-1] != syscall.SIGKILL {
+		t.Fatalf("want SIGTERM then SIGKILL; got %v", signals)
+	}
+}
+
+// A process that exits on SIGTERM must NOT receive a SIGKILL.
+func TestWatchMemoryNoSIGKILLWhenTermWorks(t *testing.T) {
+	var mu sync.Mutex
+	var signals []syscall.Signal
+	termed := false
+	kill := func(_ int, s syscall.Signal) error {
+		mu.Lock()
+		signals = append(signals, s)
+		if s == syscall.SIGTERM {
+			termed = true
+		}
+		mu.Unlock()
+		return nil
+	}
+	readRSS := func(int) (int64, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if termed {
+			return 0, errors.New("gone") // exited on SIGTERM
+		}
+		return 10 * 1024, nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		watchMemory(ctx, 1234, 1, nil, time.Millisecond, readRSS, kill)
+		close(done)
+	}()
+	<-done
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(signals) == 0 || signals[0] != syscall.SIGTERM {
+		t.Fatalf("expected a SIGTERM; got %v", signals)
+	}
+	for _, s := range signals {
+		if s == syscall.SIGKILL {
+			t.Fatalf("must not SIGKILL a process that exited on SIGTERM; got %v", signals)
+		}
 	}
 }
