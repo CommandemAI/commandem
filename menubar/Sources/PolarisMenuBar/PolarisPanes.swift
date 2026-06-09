@@ -903,7 +903,7 @@ struct ActionsPaneView: View {
                 }
                 .pickerStyle(.menu).fixedSize().labelsHidden()
                 Picker("", selection: $agentModel) {
-                    ForEach(ChatModelPrefs.all, id: \.self) { Text($0).tag($0) }
+                    ForEach(ChatModelPrefs.all, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
                 }
                 .pickerStyle(.menu).fixedSize().labelsHidden().help("claude --model")
                 Picker("", selection: $agentEffort) {

@@ -256,7 +256,7 @@ struct MenuContent: View {
                 ForEach(ChatModePrefs.all, id: \.self) { Text($0).tag($0) }
             }
             Picker("Default model", selection: $defaultModel) {
-                ForEach(ChatModelPrefs.all, id: \.self) { Text($0).tag($0) }
+                ForEach(ChatModelPrefs.all, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
             }
             Picker("Default effort", selection: $defaultEffort) {
                 ForEach(ChatEffortPrefs.all, id: \.self) { Text($0).tag($0) }

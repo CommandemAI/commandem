@@ -94,6 +94,23 @@ final class PolarisChatPaneTests: XCTestCase {
         }
     }
 
+    func testChatModelPrefsFableIsSelectableByFullID() {
+        // Fable 5 has no short `--model fable` alias in the bundled claude;
+        // only the full id resolves, so that's what must be stored/passed.
+        XCTAssertTrue(ChatModelPrefs.all.contains("claude-fable-5"),
+                      "fable must be offered by its full model id, not a bare alias")
+        XCTAssertFalse(ChatModelPrefs.all.contains("fable"),
+                       "bare `fable` alias does not resolve in claude — don't offer it")
+    }
+
+    func testChatModelPrefsLabel() {
+        // The picker shows a friendly name; the tag (passed to claude)
+        // stays the raw value.
+        XCTAssertEqual(ChatModelPrefs.label("claude-fable-5"), "fable 5")
+        XCTAssertEqual(ChatModelPrefs.label("opus"), "opus")
+        XCTAssertEqual(ChatModelPrefs.label("default"), "default")
+    }
+
     // MARK: - ChatEffortPrefs
 
     func testChatEffortPrefsDefaultsToDefault() {
