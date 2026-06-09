@@ -49,7 +49,6 @@ func rateLimitFlipsFrom(path string) []QuotaWindow {
 	type agg struct {
 		resets, flip time.Time
 		rateType     string
-		haveFlip     bool
 	}
 	byWindow := map[string]*agg{}
 	for _, line := range store.SplitLines(data) {
@@ -67,7 +66,7 @@ func rateLimitFlipsFrom(path string) []QuotaWindow {
 		}
 		a := byWindow[r.ResetsAt]
 		if a == nil {
-			byWindow[r.ResetsAt] = &agg{resets: reset, flip: ts, rateType: r.RateType, haveFlip: true}
+			byWindow[r.ResetsAt] = &agg{resets: reset, flip: ts, rateType: r.RateType}
 			continue
 		}
 		if ts.Before(a.flip) {
@@ -77,7 +76,7 @@ func rateLimitFlipsFrom(path string) []QuotaWindow {
 	var out []QuotaWindow
 	for _, a := range byWindow {
 		dur, known := windowDurations[a.rateType]
-		if !known || !a.haveFlip {
+		if !known {
 			continue
 		}
 		out = append(out, QuotaWindow{
