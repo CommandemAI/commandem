@@ -64,6 +64,13 @@ const toolResultCap = 8000
 // blocking chat startup on a full session-list scan.
 const ResumeLatest = "@latest"
 
+// maxUserTurnBytes caps a single user-turn JSON line on the proxy
+// stdin. One turn (text + base64 image attachments) rides one line; a
+// few retina screenshots base64-inflate to many MB, hence the generous
+// ceiling. A var (not const) only so a test can shrink it without a
+// multi-MB allocation; nothing else mutates it.
+var maxUserTurnBytes = 32 * 1024 * 1024
+
 // queueStallTimeout is the sender's backstop: the longest a queued
 // user turn waits for the in-flight turn to signal completion before
 // it is released anyway (with a surfaced notice). Generous on purpose
@@ -884,7 +891,13 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, project string) {
 	defer close(turns)
 	sc := bufio.NewScanner(in)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	// One user turn (text + base64 image attachments) rides a single JSON
+	// line. A few retina screenshots base64-inflate to many MB, so the
+	// max line is generous (32MB) -- the old 4MB cap was tripped by a
+	// single ~3MB image, which made Scan() fail with ErrTooLong and the
+	// loop exit indistinguishably from clean EOF, silently ending the
+	// session. The sc.Err() check below now surfaces that instead.
+	sc.Buffer(make([]byte, 0, 64*1024), maxUserTurnBytes)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" {
@@ -928,6 +941,15 @@ func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *
 			})
 		}
 		turns <- msg
+	}
+	// A scanner error (most often a single line past the 32MB cap)
+	// otherwise looks exactly like clean EOF: the deferred close(turns)
+	// ends the session with no explanation. Surface it so an oversized
+	// message reads as an error, not a vanished chat.
+	if err := sc.Err(); err != nil {
+		emit(ChatEvent{Event: "error",
+			Ts:      time.Now().UTC().Format(time.RFC3339),
+			Message: "chat: could not read your message (" + err.Error() + "); it may be too large"})
 	}
 }
 
@@ -1008,7 +1030,16 @@ func pumpOutput(stdout io.Reader, project string, emit func(ChatEvent), pending 
 			emit(e)
 		}
 	}
-	return liveSessionID, sc.Err()
+	if err := sc.Err(); err != nil {
+		// Scanner failed mid-stream (e.g. a stream-json line past the 8MB
+		// cap). Drain the rest so claude can finish writing and exit
+		// instead of blocking on a full pipe -- ctx-cancel also rescues
+		// cmd.Wait() in chat, but draining makes the shutdown deterministic
+		// and mirrors the runner's parseAgentRun fix.
+		_, _ = io.Copy(io.Discard, stdout)
+		return liveSessionID, err
+	}
+	return liveSessionID, nil
 }
 
 // replayReturnTurns caps how many prior turns the window shows on

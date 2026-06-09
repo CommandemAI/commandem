@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -458,5 +460,46 @@ func TestCapTextRuneSafe(t *testing.T) {
 	g3, c3 := capText(over)
 	if !c3 || len(g3) != toolResultCap {
 		t.Errorf("ascii+1: len = %d capped=%v, want %d/true", len(g3), c3, toolResultCap)
+	}
+}
+
+// A user-turn line past the stdin cap must surface an error event, not
+// end the session silently (the deferred close(turns) otherwise looks
+// exactly like clean EOF). Cap shrunk via the package var so the test
+// needn't allocate 32MB.
+func TestClassifyInputSurfacesOversizedLine(t *testing.T) {
+	orig := maxUserTurnBytes
+	// Must exceed the 64KB initial-buffer floor to actually be the
+	// binding cap (bufio's max token = max(this, cap(initial buf))).
+	maxUserTurnBytes = 128 * 1024
+	defer func() { maxUserTurnBytes = orig }()
+
+	line := `{"text":"` + strings.Repeat("x", 200*1024) + `"}` + "\n"
+
+	var mu sync.Mutex
+	var evs []ChatEvent
+	emit := func(e ChatEvent) { mu.Lock(); evs = append(evs, e); mu.Unlock() }
+	turns := make(chan []byte, 8)
+	var pending atomic.Int32
+
+	done := make(chan struct{})
+	go func() {
+		classifyInput(strings.NewReader(line), nil, emit, &pending, turns, nil, "P")
+		close(done)
+	}()
+	for range turns { // drain until classifyInput's defer closes it
+	}
+	<-done
+
+	mu.Lock()
+	defer mu.Unlock()
+	var sawErr bool
+	for _, e := range evs {
+		if e.Event == "error" && strings.Contains(e.Message, "too large") {
+			sawErr = true
+		}
+	}
+	if !sawErr {
+		t.Fatalf("oversized line must emit an error event; got %+v", evs)
 	}
 }
