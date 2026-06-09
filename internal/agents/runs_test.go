@@ -142,6 +142,53 @@ func TestReconcileStaleRuns(t *testing.T) {
 	}
 }
 
+// Regression: a run another process completed (wrote Done, exited)
+// between our in-memory view and the reconcile must NOT be clobbered
+// back to Failed. The sweep reloads under the flock, so it sees Done and
+// skips it. (Before the single-mutate fix, staleness was decided from a
+// stale snapshot and PutRun overwrote the disk's Done with Failed.)
+func TestReconcileDoesNotClobberConcurrentDone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+	s, _ := LoadStoreAt(path)
+	now := time.Now().UTC()
+	const ps = "Fri May 23 10:00:00 2026"
+
+	// s sees the run as Executing with a (dead) pid.
+	if err := s.PutRun(&AgentRun{RunID: "r", Project: "P", Task: "t",
+		Phase: Executing, PID: 9999, ProcStarted: ps, EnqueuedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Another process finishes it: a second store writes Done to disk.
+	// s's in-memory copy still says Executing.
+	other, _ := LoadStoreAt(path)
+	done := other.GetRun("r")
+	done.Phase = Done
+	done.EndedAt = now
+	if err := other.PutRun(done); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reconcile on the STALE store. pid 9999 is "dead", so the old code
+	// would mark it Failed; the fix reloads disk, sees Done, leaves it.
+	deadAll := func(int) bool { return false }
+	if err := reconcileStale(s, deadAll, func(int) string { return ps }, now); err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	if got := mustReload(t, path).GetRun("r").Phase; got != Done {
+		t.Errorf("concurrent Done clobbered to %s; want Done", got)
+	}
+}
+
+func mustReload(t *testing.T, path string) *Store {
+	t.Helper()
+	s, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	return s
+}
+
 func TestPruneTerminalRuns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agents.json")
 	s, _ := LoadStoreAt(path)
