@@ -239,29 +239,33 @@ func cmdAck(args []string) int {
 	}
 	mergeMonitorStateForProject(match)
 
-	state, err := loadState()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
-		return 1
-	}
 	if *clear {
-		if _, existed := state.Acked[match.Name]; !existed {
-			fmt.Printf("polaris: %s was not acked.\n", match.Name)
-			return 0
-		}
-		delete(state.Acked, match.Name)
-		if err := saveState(state); err != nil {
+		var existed bool
+		if err := mutateState(func(s *State) error {
+			if _, ok := s.Acked[match.Name]; !ok {
+				return errStateNoChange
+			}
+			existed = true
+			delete(s.Acked, match.Name)
+			return nil
+		}); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 			return 1
 		}
-		fmt.Printf("polaris: cleared ack for %s.\n", match.Name)
+		if !existed {
+			fmt.Printf("polaris: %s was not acked.\n", match.Name)
+		} else {
+			fmt.Printf("polaris: cleared ack for %s.\n", match.Name)
+		}
 		return 0
 	}
-	state.Acked[match.Name] = AckEntry{
-		TS:   time.Now().UTC(),
-		Hash: rules.Hash(*match),
-	}
-	if err := saveState(state); err != nil {
+	if err := mutateState(func(s *State) error {
+		s.Acked[match.Name] = AckEntry{
+			TS:   time.Now().UTC(),
+			Hash: rules.Hash(*match),
+		}
+		return nil
+	}); err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
@@ -301,22 +305,24 @@ func cmdSnooze(args []string) int {
 		return code
 	}
 
-	state, err := loadState()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
-		return 1
-	}
 	if *clear {
-		if _, existed := state.Snoozed[match.Name]; !existed {
-			fmt.Printf("polaris: %s was not snoozed.\n", match.Name)
-			return 0
-		}
-		delete(state.Snoozed, match.Name)
-		if err := saveState(state); err != nil {
+		var existed bool
+		if err := mutateState(func(s *State) error {
+			if _, ok := s.Snoozed[match.Name]; !ok {
+				return errStateNoChange
+			}
+			existed = true
+			delete(s.Snoozed, match.Name)
+			return nil
+		}); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 			return 1
 		}
-		fmt.Printf("polaris: cleared snooze for %s.\n", match.Name)
+		if !existed {
+			fmt.Printf("polaris: %s was not snoozed.\n", match.Name)
+		} else {
+			fmt.Printf("polaris: cleared snooze for %s.\n", match.Name)
+		}
 		return 0
 	}
 	dur, err := time.ParseDuration(*forStr)
@@ -325,8 +331,10 @@ func cmdSnooze(args []string) int {
 		return 2
 	}
 	until := time.Now().Add(dur).UTC()
-	state.Snoozed[match.Name] = SnoozeEntry{Until: until}
-	if err := saveState(state); err != nil {
+	if err := mutateState(func(s *State) error {
+		s.Snoozed[match.Name] = SnoozeEntry{Until: until}
+		return nil
+	}); err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
