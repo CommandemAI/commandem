@@ -477,7 +477,9 @@ header h1 {
   }
 
   function escAttr(s) {
-    return s.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    // Escape backslashes FIRST, else a literal backslash in the value
+    // can escape the quote we add and break out of the JS string.
+    return s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
   }
 
   // ---- Section toggle ----

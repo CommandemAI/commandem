@@ -213,3 +213,25 @@ func TestFormatBytes(t *testing.T) {
 		}
 	}
 }
+
+func TestWithinDir(t *testing.T) {
+	dir := "/var/data/polaris"
+	cases := []struct {
+		name string
+		ok   bool
+	}{
+		{"state.json", true},
+		{"projects/foo.toml", true},
+		{"./agents.json", true},
+		{"", true},                          // resolves to dir itself
+		{"../../../etc/passwd", false},      // classic traversal
+		{"../polaris-evil/x", false},        // sibling-prefix escape (the bug)
+		{"sub/../state.json", true},         // normalizes back inside
+		{"sub/../../polaris-evil/x", false}, // escapes via ..
+	}
+	for _, c := range cases {
+		if _, got := withinDir(dir, c.name); got != c.ok {
+			t.Errorf("withinDir(%q, %q) = %v, want %v", dir, c.name, got, c.ok)
+		}
+	}
+}
