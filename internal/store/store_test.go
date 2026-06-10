@@ -5,9 +5,42 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
+
+// WithLock must serialize a read-modify-write so concurrent updaters
+// don't lose each other's change. Without the lock the sleep-widened
+// window guarantees lost updates and the final count would be < N.
+func TestWithLockSerializesRMW(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "counter")
+	if err := os.WriteFile(path, []byte("0"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const workers = 20
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = WithLock(path, func() error {
+				b, _ := os.ReadFile(path)
+				n, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+				time.Sleep(time.Millisecond) // widen the RMW window
+				return WriteAtomic(path, []byte(strconv.Itoa(n+1)), 0o644)
+			})
+		}()
+	}
+	wg.Wait()
+	b, _ := os.ReadFile(path)
+	got, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	if got != workers {
+		t.Fatalf("lost updates: counter=%d want %d", got, workers)
+	}
+}
 
 func TestWriteAtomicCreatesFile(t *testing.T) {
 	dir := t.TempDir()

@@ -82,6 +82,33 @@ func loadState() (*State, error) {
 	return s, nil
 }
 
+// errStateNoChange lets a mutateState callback signal "nothing to do"
+// (e.g. clearing an ack that wasn't set) so the state file isn't
+// rewritten and the caller can print a no-op message.
+var errStateNoChange = errors.New("state: no change")
+
+// mutateState performs a read-modify-write of the state file under a
+// cross-process lock: load -> fn(state) -> saveState, all while holding
+// the lock, so two processes mutating state.json concurrently (two
+// shells running `polaris ack`/`snooze`) can't lose each other's write.
+// fn returns errStateNoChange to skip the save (a no-op). The state
+// passed to fn is freshly loaded under the lock.
+func mutateState(fn func(*State) error) error {
+	return store.WithLock(statePath(), func() error {
+		s, err := loadState()
+		if err != nil {
+			return err
+		}
+		if err := fn(s); err != nil {
+			if errors.Is(err, errStateNoChange) {
+				return nil
+			}
+			return err
+		}
+		return saveState(s)
+	})
+}
+
 func saveState(s *State) error {
 	s.SchemaVersion = stateSchemaVersion
 	if stateDir() == "" {
