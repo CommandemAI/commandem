@@ -168,6 +168,13 @@ func (s *webServer) allow(ip string, now time.Time) bool {
 	refill := cap / 60.0
 	b, ok := s.buckets[ip]
 	if !ok {
+		if len(s.buckets) >= rateLimitMaxBuckets {
+			for k, v := range s.buckets {
+				if now.Sub(v.last) > rateLimitBucketTTL {
+					delete(s.buckets, k)
+				}
+			}
+		}
 		b = &webBucket{tokens: cap, last: now}
 		s.buckets[ip] = b
 	}
