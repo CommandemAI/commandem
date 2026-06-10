@@ -187,10 +187,8 @@ func restoreBackup(archive, supportDir string) int {
 			return 1
 		}
 
-		target := filepath.Join(supportDir, header.Name)
-
-		// Prevent path traversal.
-		if !strings.HasPrefix(filepath.Clean(target), filepath.Clean(supportDir)) {
+		target, ok := withinDir(supportDir, header.Name)
+		if !ok {
 			fmt.Fprintf(os.Stderr, "polaris: skipping unsafe path: %s\n", header.Name)
 			continue
 		}
@@ -221,6 +219,21 @@ func restoreBackup(archive, supportDir string) int {
 
 	fmt.Printf("Restored %d file(s) to %s.\n", fileCount, supportDir)
 	return 0
+}
+
+// withinDir resolves a tar entry name against dir and reports whether
+// the result stays inside dir. The trailing-separator prefix check is
+// load-bearing: without it a name like "../dir-evil/x" cleans to a
+// SIBLING of dir that a bare HasPrefix(dir) would wrongly admit, letting
+// a crafted archive write outside the restore root.
+func withinDir(dir, name string) (string, bool) {
+	target := filepath.Join(dir, name)
+	cleanDir := filepath.Clean(dir)
+	cleanTarget := filepath.Clean(target)
+	if cleanTarget == cleanDir {
+		return target, true
+	}
+	return target, strings.HasPrefix(cleanTarget, cleanDir+string(os.PathSeparator))
 }
 
 func formatBytes(b int64) string {

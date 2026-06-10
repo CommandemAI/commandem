@@ -316,7 +316,11 @@ func sendNtfy(topic, body string) error {
 	req.Header.Set("Title", "Polaris Digest")
 	req.Header.Set("Priority", "default")
 
-	resp, err := http.DefaultClient.Do(req)
+	// Bound the request: the default client has no timeout and this
+	// request carries no deadline context, so an unresponsive ntfy
+	// endpoint would hang the digest indefinitely.
+	cl := &http.Client{Timeout: 15 * time.Second}
+	resp, err := cl.Do(req)
 	if err != nil {
 		return fmt.Errorf("ntfy send: %w", err)
 	}

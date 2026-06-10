@@ -244,6 +244,14 @@ func summarize(path string) Session {
 	if s.Title == "" && firstUserSnippet != "" {
 		s.Title = firstUserSnippet
 	}
+	// A scanner error here (e.g. a transcript line past the 8MB cap)
+	// leaves a partial summary. This is best-effort picker metadata, so
+	// we deliberately return what we parsed -- a slightly-short message
+	// count or missing title beats dropping the session from the picker
+	// entirely. (The load-bearing parsers, Transcript and
+	// AggregateWindowFrom, DO surface sc.Err to their callers.) Touch it
+	// so the tolerance is explicit, not an accidental omission.
+	_ = sc.Err()
 	return s
 }
 
