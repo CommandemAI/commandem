@@ -776,3 +776,29 @@ func mustAuditContains(t *testing.T, path string, subs ...string) {
 		}
 	}
 }
+
+// The per-IP rate-limit bucket map must not grow unbounded: once it
+// reaches rateLimitMaxBuckets, a new IP triggers a sweep of buckets idle
+// past the TTL (which are at full tokens, so evicting them is lossless).
+func TestControlRateLimitEvictsIdleBuckets(t *testing.T) {
+	orig := rateLimitMaxBuckets
+	rateLimitMaxBuckets = 3
+	defer func() { rateLimitMaxBuckets = orig }()
+
+	s := newControlServer(controlConfig{RatePerMin: 60})
+	idle := time.Now().Add(-time.Hour) // well past rateLimitBucketTTL
+	for _, ip := range []string{"ipa", "ipb", "ipc"} {
+		s.allow(ip, idle)
+	}
+	if len(s.buckets) != 3 {
+		t.Fatalf("setup: want 3 buckets, got %d", len(s.buckets))
+	}
+	// A new IP at the cap sweeps the idle buckets before inserting.
+	s.allow("ipnew", time.Now())
+	if len(s.buckets) != 1 {
+		t.Fatalf("idle buckets not evicted: map size=%d, want 1", len(s.buckets))
+	}
+	if _, ok := s.buckets["ipnew"]; !ok {
+		t.Error("the new bucket should remain after the sweep")
+	}
+}
