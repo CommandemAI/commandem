@@ -233,6 +233,19 @@ type controlBucket struct {
 	last   time.Time
 }
 
+// rate-limit map bounds, shared by the web + control token buckets.
+//
+// rateLimitMaxBuckets caps the per-IP bucket maps; past it, idle buckets
+// are swept on the next new-IP insert so the map can't grow unbounded
+// with distinct source IPs over a long-lived server's life. A var (not
+// const) only so a test can shrink it. rateLimitBucketTTL is how long a
+// bucket must be idle to be evictable -- comfortably past the 60s
+// full-refill window, so a swept bucket is always at full tokens and a
+// returning IP gets an identical fresh bucket, losing no rate-limit state.
+var rateLimitMaxBuckets = 4096
+
+const rateLimitBucketTTL = 10 * time.Minute
+
 func (s *controlServer) allow(ip string, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -240,6 +253,13 @@ func (s *controlServer) allow(ip string, now time.Time) bool {
 	refill := cap / 60.0 // tokens per second
 	b, ok := s.buckets[ip]
 	if !ok {
+		if len(s.buckets) >= rateLimitMaxBuckets {
+			for k, v := range s.buckets {
+				if now.Sub(v.last) > rateLimitBucketTTL {
+					delete(s.buckets, k)
+				}
+			}
+		}
 		b = &controlBucket{tokens: cap, last: now}
 		s.buckets[ip] = b
 	}
