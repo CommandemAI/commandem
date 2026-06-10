@@ -25,7 +25,33 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"syscall"
 )
+
+// WithLock runs fn while holding an exclusive cross-process advisory
+// lock on path+".lck" (created if absent). Use it to wrap a
+// read-modify-write of `path` -- load, mutate, WriteAtomic -- so two
+// processes doing the same RMW can't interleave into last-writer-wins
+// (e.g. concurrent `polaris ack` and `polaris snooze` on state.json,
+// each losing the other's change). The atomic write alone prevents a
+// torn file but not a lost update; this closes that gap.
+//
+// Best-effort, matching the rest of the package: if the lock file can't
+// be opened or the flock can't be taken, fn still runs -- a single-user
+// CLI action must not be blocked just because locking is unavailable; it
+// only forfeits the cross-process guarantee in that rare case.
+func WithLock(path string, fn func() error) error {
+	lf, err := os.OpenFile(path+".lck", os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return fn()
+	}
+	defer lf.Close()
+	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX); err != nil {
+		return fn()
+	}
+	defer syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
+	return fn()
+}
 
 // WriteAtomic writes data to path via a tmp file + rename. The parent
 // directory is created (0o755) if missing. The rename is the only
