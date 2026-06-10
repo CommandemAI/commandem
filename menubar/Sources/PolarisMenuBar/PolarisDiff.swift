@@ -127,36 +127,37 @@ final class PolarisDiff: ObservableObject {
         changedFiles = files
     }
 
-    func stageFile(_ path: String, workingDir: String) async {
-        let _ = await PolarisExec.captureRaw(
-            binary: "/usr/bin/git",
-            args: ["add", "--", path], cwd: workingDir)
+    // runGit runs a staging command and surfaces failures. Previously
+    // the four staging methods discarded the result (`let _ = ...`), so a
+    // failed `git add`/`restore`/`reset` (lock held, permissions, merge
+    // state) silently refreshed to stale state and the user thought it
+    // worked. We set lastError AFTER the refresh because refresh() resets
+    // lastError, so the staging failure must have the last word.
+    private func runGit(_ args: [String], action: String, workingDir: String) async {
+        let r = await PolarisExec.captureRaw(
+            binary: "/usr/bin/git", args: args, cwd: workingDir)
         await refresh(workingDir: workingDir)
         await loadFileList(workingDir: workingDir)
+        if !r.ok {
+            let detail = r.output.isEmpty ? "exit \(r.exitCode)" : r.output
+            lastError = "git \(action) failed: \(detail)"
+        }
+    }
+
+    func stageFile(_ path: String, workingDir: String) async {
+        await runGit(["add", "--", path], action: "stage", workingDir: workingDir)
     }
 
     func unstageFile(_ path: String, workingDir: String) async {
-        let _ = await PolarisExec.captureRaw(
-            binary: "/usr/bin/git",
-            args: ["restore", "--staged", "--", path], cwd: workingDir)
-        await refresh(workingDir: workingDir)
-        await loadFileList(workingDir: workingDir)
+        await runGit(["restore", "--staged", "--", path], action: "unstage", workingDir: workingDir)
     }
 
     func stageAll(workingDir: String) async {
-        let _ = await PolarisExec.captureRaw(
-            binary: "/usr/bin/git",
-            args: ["add", "-A"], cwd: workingDir)
-        await refresh(workingDir: workingDir)
-        await loadFileList(workingDir: workingDir)
+        await runGit(["add", "-A"], action: "stage all", workingDir: workingDir)
     }
 
     func unstageAll(workingDir: String) async {
-        let _ = await PolarisExec.captureRaw(
-            binary: "/usr/bin/git",
-            args: ["reset", "HEAD"], cwd: workingDir)
-        await refresh(workingDir: workingDir)
-        await loadFileList(workingDir: workingDir)
+        await runGit(["reset", "HEAD"], action: "unstage all", workingDir: workingDir)
     }
 
     private func runDiff(workingDir: String, staged: Bool) async -> String {
