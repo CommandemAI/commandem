@@ -195,6 +195,16 @@ func readControlToken(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read --token-file %s: %w", path, err)
 	}
+	// Warn (not fail) if the token file is group/other-readable: on a
+	// shared machine that discloses the bearer token. Mirrors how SSH
+	// refuses world-readable private keys, but a warning avoids breaking
+	// existing setups. Used by both `control` and `web`.
+	if fi, serr := os.Stat(path); serr == nil && fi.Mode().Perm()&0o077 != 0 {
+		fmt.Fprintf(os.Stderr,
+			"polaris: warning: token file %s is readable by group/other (%#o); "+
+				"`chmod 600 %s` so the bearer token isn't disclosed.\n",
+			path, fi.Mode().Perm(), path)
+	}
 	tok := strings.TrimSpace(string(b))
 	if tok == "" {
 		return "", fmt.Errorf("token file %s is empty", path)
