@@ -366,6 +366,16 @@ func (s *webServer) handleDispatch(w http.ResponseWriter, r *http.Request) {
 		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: "project is required"})
 		return
 	}
+	// Reject a flag-like project name: argv dispatch isn't a shell (no
+	// command injection), but a project starting with "-" would be parsed
+	// as an OPTION by the spawned `polaris <verb>` rather than a project
+	// pattern (argument injection). Registry project names never start
+	// with "-" and resolveProject wouldn't match one anyway -- and the
+	// verbs don't honor a "--" terminator, so reject it here.
+	if strings.HasPrefix(req.Project, "-") {
+		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: "invalid project name"})
+		return
+	}
 
 	// Build subprocess argv.
 	argv := []string{req.Action, req.Project}

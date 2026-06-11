@@ -117,6 +117,20 @@ func TestWebDispatchMissingProject(t *testing.T) {
 	}
 }
 
+// A flag-like project name must be rejected before it reaches the argv
+// (argument injection: it would otherwise be parsed as an option by the
+// spawned `polaris <verb>`).
+func TestWebDispatchRejectsFlagLikeProject(t *testing.T) {
+	s := newTestWebServer(t)
+	for _, proj := range []string{"--code", "-rf", "--clear"} {
+		w := webReq(t, s, "POST", "/api/dispatch", "test-web-token",
+			`{"action":"ack","project":"`+proj+`"}`)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("project %q: status = %d, want 400 (flag-like rejected)", proj, w.Code)
+		}
+	}
+}
+
 // ---- Unknown action returns error ----
 
 func TestWebDispatchUnknownAction(t *testing.T) {
