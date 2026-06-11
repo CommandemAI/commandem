@@ -690,6 +690,26 @@ func TestReadControlToken_Valid(t *testing.T) {
 	}
 }
 
+// A group/other-readable token file is a permissions risk but must not
+// break startup -- readControlToken warns (to stderr) and still returns
+// the token.
+func TestReadControlToken_LoosePermsStillReads(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(p, []byte("loose-tok\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(p, 0o644); err != nil { // ensure group/other read survives umask
+		t.Fatal(err)
+	}
+	tok, err := readControlToken(p)
+	if err != nil {
+		t.Fatalf("a loose-perm token file must still read: %v", err)
+	}
+	if tok != "loose-tok" {
+		t.Errorf("token = %q, want loose-tok", tok)
+	}
+}
+
 func TestReadControlToken_EmptyFile(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "token")
 	if err := os.WriteFile(p, []byte("  \n"), 0o600); err != nil {
