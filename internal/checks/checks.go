@@ -15,6 +15,7 @@ import (
 	"errors"
 	"os/exec"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Scarcrux/polaris/internal/match"
@@ -56,8 +57,15 @@ func (r *Report) AllOK() bool {
 }
 
 // DefaultCheckTimeout is the per-check execution timeout applied when
-// the project config does not specify a custom check_timeout.
-const DefaultCheckTimeout = 5 * time.Minute
+// the project config does not specify a custom check_timeout. A var (not
+// const) only so a test can shrink it to exercise the hung-check path.
+var DefaultCheckTimeout = 5 * time.Minute
+
+// checkWaitDelay bounds how long cmd.Wait blocks AFTER the timeout fires
+// before force-closing the inherited pipes. Without it, a grandchild
+// that the check_command backgrounded keeps the stdout pipe open and
+// cmd.Output()'s Wait never returns (the documented Go stdlib gotcha).
+const checkWaitDelay = 10 * time.Second
 
 // Run executes the project's check_command via `/bin/sh -c` (so users
 // can use shell features in their command). Working dir is the
@@ -75,6 +83,24 @@ func Run(ctx context.Context, cfg registry.ProjectConfig) (*Report, error) {
 	started := time.Now()
 	cmd := exec.CommandContext(checkCtx, "/bin/sh", "-c", cfg.CheckCommand)
 	cmd.Dir = cfg.WorkingDir
+	// Run the check in its own process group so a hung GRANDCHILD (a
+	// process the check_command backgrounds) gets killed too, not just
+	// the direct /bin/sh. CommandContext's default cancel SIGKILLs only
+	// the shell; a surviving grandchild holding the inherited stdout pipe
+	// would keep cmd.Output()'s Wait blocked forever, wedging the
+	// scheduler slot and -- once all slots wedge -- blocking daemon
+	// SIGTERM shutdown entirely.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		// Negative pid targets the whole group (Setpgid makes the child
+		// the leader, so pgid == its pid). ESRCH = already gone.
+		if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil && err != syscall.ESRCH {
+			return err
+		}
+		return nil
+	}
+	// Backstop: bound Wait even if the group kill misses something.
+	cmd.WaitDelay = checkWaitDelay
 
 	out, runErr := cmd.Output()
 	duration := time.Since(started)
