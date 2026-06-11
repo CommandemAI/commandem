@@ -291,6 +291,12 @@ struct ChatPaneView: View {
     // Which tool rows are expanded (by message id) - collapsed by
     // default so big tool output never floods the transcript.
     @State private var expandedTools: Set<UUID> = []
+    // Throttle streaming scroll-to-bottom: chat.streaming/thinking publish
+    // at the 120Hz render throttle, and an unconditional scrollTo on each
+    // forced up to ~120 layout passes/sec on the main actor -- the
+    // dominant render cost of a streaming turn. Cap to ~10Hz; turn
+    // boundaries (messages.count / final message) still scroll immediately.
+    @State private var lastStreamScrollAt = Date.distantPast
     // showAllHistory clamps the rendered historical buffer to the
     // last historyVisibleCap by default; user can click the banner
     // to expand. Resets per project visit -- "show all" is a
@@ -591,10 +597,10 @@ struct ChatPaneView: View {
                     }
                 }
                 .onChange(of: chat.streaming) { _ in
-                    proxy.scrollTo("streaming", anchor: .bottom)
+                    throttledScroll(proxy, "streaming")
                 }
                 .onChange(of: chat.thinking) { _ in
-                    proxy.scrollTo("thinking", anchor: .bottom)
+                    throttledScroll(proxy, "thinking")
                 }
                 .onChange(of: findScrollTarget) { target in
                     if let target { withAnimation { proxy.scrollTo(target, anchor: .center) } }
@@ -908,6 +914,18 @@ struct ChatPaneView: View {
     // fmtTokens renders a token count compactly: 18342 -> "18k".
     private func fmtTokens(_ n: Int) -> String {
         n >= 1000 ? "\(n / 1000)k" : "\(n)"
+    }
+
+    // throttledScroll caps streaming scroll-to-bottom to ~10Hz so a fast
+    // token stream doesn't drive ~120 layout passes/sec. The final
+    // message append and turn-boundary changes scroll immediately on
+    // their own onChange, so the bottom is always reached when the turn
+    // settles.
+    private func throttledScroll(_ proxy: ScrollViewProxy, _ id: String) {
+        let now = Date()
+        guard now.timeIntervalSince(lastStreamScrollAt) >= 0.1 else { return }
+        lastStreamScrollAt = now
+        proxy.scrollTo(id, anchor: .bottom)
     }
 
     // lastUserText is the most recent user turn's text, for Retry.
