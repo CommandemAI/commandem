@@ -484,7 +484,7 @@ func TestClassifyInputSurfacesOversizedLine(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		classifyInput(strings.NewReader(line), nil, emit, &pending, turns, nil, "P")
+		classifyInput(strings.NewReader(line), nil, emit, &pending, turns, nil, "P", make(chan struct{}))
 		close(done)
 	}()
 	for range turns { // drain until classifyInput's defer closes it
