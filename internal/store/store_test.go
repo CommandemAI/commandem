@@ -167,3 +167,22 @@ func TestAppendLineAppendsToExisting(t *testing.T) {
 		t.Errorf("got %q, want prior\\nnew\\n", got)
 	}
 }
+
+// TryLock is the single-instance guard: the first holder gets ok=true and
+// a second concurrent attempt gets ok=false until the first releases.
+func TestTryLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "daemon")
+	release, ok, err := TryLock(path)
+	if err != nil || !ok {
+		t.Fatalf("first TryLock: ok=%v err=%v, want true/nil", ok, err)
+	}
+	if _, ok2, _ := TryLock(path); ok2 {
+		t.Fatal("second TryLock acquired while first holds it")
+	}
+	release()
+	r2, ok3, err := TryLock(path)
+	if err != nil || !ok3 {
+		t.Fatalf("TryLock after release: ok=%v err=%v, want true/nil", ok3, err)
+	}
+	r2()
+}
