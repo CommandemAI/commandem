@@ -40,6 +40,29 @@ import (
 // be opened or the flock can't be taken, fn still runs -- a single-user
 // CLI action must not be blocked just because locking is unavailable; it
 // only forfeits the cross-process guarantee in that rare case.
+// TryLock takes a NON-blocking exclusive lock on path+".lck" and returns
+// a release func to drop it. ok is false when another process already
+// holds the lock -- the single-instance guard use (a second `polaris
+// daemon` declines instead of running a duplicate scheduler). Unlike
+// WithLock, the lock is HELD until release() is called (or the process
+// exits), not just for the duration of a callback. err is only a real
+// failure to open the lock file; callers may proceed best-effort on err.
+func TryLock(path string) (release func(), ok bool, err error) {
+	noop := func() {}
+	lf, err := os.OpenFile(path+".lck", os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return noop, false, err
+	}
+	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		lf.Close()
+		return noop, false, nil // EWOULDBLOCK: another process holds it
+	}
+	return func() {
+		_ = syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
+		_ = lf.Close()
+	}, true, nil
+}
+
 func WithLock(path string, fn func() error) error {
 	lf, err := os.OpenFile(path+".lck", os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
