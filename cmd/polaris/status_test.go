@@ -542,3 +542,46 @@ func TestOfflineDetection_NoProjects(t *testing.T) {
 
 func boolPtr(b bool) *bool { return &b }
 func intPtr(i int) *int    { return &i }
+
+func TestSnapshotSig(t *testing.T) {
+	a := []byte(`[{"name":"X"}]`)
+	if snapshotSig(a, false) != string(a) {
+		t.Error("sig should be the marshaled bytes when not offline")
+	}
+	if snapshotSig(a, false) == snapshotSig(a, true) {
+		t.Error("offline flag must change the signature")
+	}
+	if snapshotSig(a, false) == snapshotSig([]byte(`[{"name":"Y"}]`), false) {
+		t.Error("different projects must change the signature")
+	}
+	// The per-fetch fetched_at timestamp must NOT affect the signature
+	// (else every fresh tick would defeat the dedup).
+	s1 := snapshotSig([]byte(`[{"name":"X","git":{"fetched_at":"2026-06-11T18:46:03Z","dirty":true}}]`), false)
+	s2 := snapshotSig([]byte(`[{"name":"X","git":{"fetched_at":"2026-06-11T18:46:09Z","dirty":true}}]`), false)
+	if s1 != s2 {
+		t.Error("fetched_at must be normalized out of the signature")
+	}
+	// But a real state change (the dirty flag) must still register.
+	s3 := snapshotSig([]byte(`[{"name":"X","git":{"fetched_at":"2026-06-11T18:46:09Z","dirty":false}}]`), false)
+	if s2 == s3 {
+		t.Error("a real state change must change the signature")
+	}
+}
+
+func TestShouldEmitSnapshot(t *testing.T) {
+	now := time.Date(2026, 6, 11, 12, 0, 0, 0, time.UTC)
+	st := streamState{snapSig: "S", snapAt: now}
+
+	// Unchanged + within keepalive -> skip (the dedup win).
+	if shouldEmitSnapshot("S", st, now.Add(3*time.Second)) {
+		t.Error("identical snapshot within keepalive must be deduped")
+	}
+	// Changed -> emit.
+	if !shouldEmitSnapshot("S2", st, now.Add(3*time.Second)) {
+		t.Error("changed snapshot must emit")
+	}
+	// Unchanged but past keepalive -> emit (watchdog floor).
+	if !shouldEmitSnapshot("S", st, now.Add(snapshotKeepalive+time.Second)) {
+		t.Error("keepalive floor must force an emit")
+	}
+}
