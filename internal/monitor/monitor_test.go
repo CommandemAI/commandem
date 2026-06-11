@@ -102,9 +102,11 @@ func TestCheck_Redirect(t *testing.T) {
 }
 
 func TestCheckAll_Parallel(t *testing.T) {
-	callCount := 0
+	// CheckAll probes the URLs concurrently, so the handler runs on
+	// multiple goroutines -- keep it free of shared mutable state (an
+	// earlier unsynchronized call counter, unused by the assertions,
+	// tripped -race).
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		callCount++
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()
