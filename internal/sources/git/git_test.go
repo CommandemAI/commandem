@@ -2,6 +2,8 @@ package git
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -39,4 +41,32 @@ func TestFetchAgainstPolarisRepo(t *testing.T) {
 		t.Error("dirty but DirtyFileCount=0 (expected >0)")
 	}
 	t.Logf("polaris: DirtyFileCount=%d", gs.DirtyFileCount)
+}
+
+func TestReflogPath(t *testing.T) {
+	// .git as a directory -> <dir>/.git/logs/HEAD
+	d1 := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(d1, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := reflogPath(d1); got != filepath.Join(d1, ".git", "logs", "HEAD") {
+		t.Errorf("dir .git: got %q", got)
+	}
+
+	// .git as a relative pointer file ("gitdir: .git.nosync") -> resolved
+	d2 := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(d2, ".git.nosync"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d2, ".git"), []byte("gitdir: .git.nosync\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := reflogPath(d2); got != filepath.Join(d2, ".git.nosync", "logs", "HEAD") {
+		t.Errorf("pointer .git: got %q", got)
+	}
+
+	// No .git -> ""
+	if got := reflogPath(t.TempDir()); got != "" {
+		t.Errorf("missing .git: got %q, want empty", got)
+	}
 }
