@@ -17,13 +17,11 @@ func TestRoundTrip(t *testing.T) {
 
 	e := &Entry{
 		Projects: []project.Project{
-			{Name: "alpha", WorkingDir: "/tmp/alpha"},
+			{Name: "alpha", WorkingDir: "/tmp/alpha",
+				Git:        &project.GitStatus{Branch: "main", Dirty: true},
+				VSCodeOpen: true},
 			{Name: "bravo", WorkingDir: "/tmp/bravo"},
 		},
-		GitData: map[string]project.GitStatus{
-			"/tmp/alpha": {Branch: "main", Dirty: true},
-		},
-		VSCodeData: map[string]bool{"/tmp/alpha": true},
 	}
 
 	if err := Write(e); err != nil {
@@ -40,11 +38,11 @@ func TestRoundTrip(t *testing.T) {
 	if got.Projects[0].Name != "alpha" {
 		t.Errorf("expected project name 'alpha', got %q", got.Projects[0].Name)
 	}
-	if gs, ok := got.GitData["/tmp/alpha"]; !ok || gs.Branch != "main" {
-		t.Error("GitData round-trip mismatch")
+	if got.Projects[0].Git == nil || got.Projects[0].Git.Branch != "main" {
+		t.Error("merged Git round-trip mismatch")
 	}
-	if !got.VSCodeData["/tmp/alpha"] {
-		t.Error("VSCodeData round-trip mismatch")
+	if !got.Projects[0].VSCodeOpen {
+		t.Error("VSCodeOpen round-trip mismatch")
 	}
 }
 
