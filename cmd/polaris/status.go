@@ -113,12 +113,14 @@ func fetchSnapshotFresh(ctx context.Context) (*snapshot, error) {
 	// `polaris migrate` on-ramp are unaffected - only the
 	// `beacon status --json` project adapter is gone.
 	var projects []project.Project
+	var configs []registry.ProjectConfig
 	if polarisSrc.Available() {
-		ps, err := polarisSrc.Fetch(ctx)
+		ps, cfgs, err := polarisSrc.FetchWithConfigs(ctx)
 		if err != nil {
 			return nil, err
 		}
 		projects = ps
+		configs = cfgs // reused for mergeMonitorState below (no second registry parse)
 	} else {
 		return nil, errors.New(
 			"no project source available - populate polaris's registry " +
@@ -203,12 +205,12 @@ func fetchSnapshotFresh(ctx context.Context) (*snapshot, error) {
 	}
 
 	// Merge monitor state from the persisted monitor.json. The
-	// health_url comes from the registry config, the current status
-	// from the monitor state file. This is a cheap read (no HTTP);
-	// actual checks happen via `polaris monitor`. Load configs once
-	// here to avoid a second registry.Load() inside mergeMonitorState
-	// (polarisSrc.Fetch already loaded it once for the project list).
-	if configs, cerr := registry.Load(); cerr == nil {
+	// health_url comes from the registry config, the current status from
+	// the monitor state file. This is a cheap read (no HTTP); actual
+	// checks happen via `polaris monitor`. Reuse the configs
+	// FetchWithConfigs already parsed -- no second registry.Load() per
+	// snapshot.
+	if configs != nil {
 		mergeMonitorState(snap.Projects, configs)
 	}
 
