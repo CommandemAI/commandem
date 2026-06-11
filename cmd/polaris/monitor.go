@@ -123,10 +123,10 @@ func cmdMonitor(args []string) int {
 	ctx := context.Background()
 	results := monitor.CheckAll(ctx, pms)
 
-	// Update persisted state.
-	state := monitor.LoadState()
-	monitor.UpdateState(&state, results)
-	if err := monitor.SaveState(state); err != nil {
+	// Update persisted state under a cross-process lock (see MutateState).
+	if err := monitor.MutateState(func(s *monitor.MonitorState) {
+		monitor.UpdateState(s, results)
+	}); err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: save monitor state: %v\n", err)
 	}
 
@@ -252,10 +252,13 @@ func watchMonitor(pms []monitor.ProjectMonitor, interval time.Duration, jsonOut 
 			return 0
 		}
 
-		// Update persisted state.
-		state := monitor.LoadState()
-		monitor.UpdateState(&state, results)
-		if err := monitor.SaveState(state); err != nil {
+		// Update persisted state under a cross-process lock (see
+		// MutateState); capture the merged result for the display below.
+		var state monitor.MonitorState
+		if err := monitor.MutateState(func(s *monitor.MonitorState) {
+			monitor.UpdateState(s, results)
+			state = *s
+		}); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: save monitor state: %v\n", err)
 		}
 

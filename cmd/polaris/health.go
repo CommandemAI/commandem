@@ -963,14 +963,20 @@ func cmdHealth(args []string) int {
 		}
 	}
 
-	// Update persisted state.
-	hs := loadHealthState()
+	// Update persisted state under a cross-process lock. The menubar
+	// shells `polaris health --json` (which writes here) concurrently
+	// with any CLI run, so an unlocked load-merge-save would lose
+	// first_seen/resolved_at stamps (last-writer-wins). Load inside the
+	// lock so the merge sees fresh state.
 	now := time.Now()
-	for _, hp := range projectResults {
-		prev := hs.Projects[hp.ProjectName]
-		hs.Projects[hp.ProjectName] = updateFindings(prev, hp.Checks, now)
-	}
-	if err := saveHealthState(hs); err != nil {
+	if err := store.WithLock(healthStatePath(), func() error {
+		hs := loadHealthState()
+		for _, hp := range projectResults {
+			prev := hs.Projects[hp.ProjectName]
+			hs.Projects[hp.ProjectName] = updateFindings(prev, hp.Checks, now)
+		}
+		return saveHealthState(hs)
+	}); err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: save health state: %v\n", err)
 		// Non-fatal; continue to print results.
 	}

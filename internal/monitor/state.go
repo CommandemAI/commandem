@@ -77,6 +77,20 @@ func SaveState(ms MonitorState) error {
 	return store.WriteAtomic(p, data, 0o644)
 }
 
+// MutateState runs load -> update -> save for monitor.json under a
+// cross-process lock, so concurrent writers (the menubar shelling
+// `polaris monitor --json`, a CLI one-shot, and the `--watch` loop)
+// can't lose a ConsecutiveDown increment -- the count that drives the
+// attention bucket once it reaches the down threshold. update sees
+// freshly-loaded state.
+func MutateState(update func(*MonitorState)) error {
+	return store.WithLock(statePath(), func() error {
+		state := LoadState()
+		update(&state)
+		return SaveState(state)
+	})
+}
+
 // UpdateState merges a batch of check results into the persisted
 // state. It updates current status, consecutive counts, timestamps,
 // and trims history to maxHistory entries.
