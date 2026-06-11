@@ -18,14 +18,18 @@ import (
 
 const filename = "snapshot-cache.json"
 
-// Entry holds a cached snapshot with its timestamp.
+// Entry holds a cached snapshot with its timestamp. It stores ONLY the
+// merged Projects: the per-source maps (git/gh/claude/vscode) used to be
+// stored alongside, but every project already carries its merged
+// Git/GH/Claude/VSCodeOpen, so the maps were a second serialized copy of
+// the same data -- doubling the cache file and its marshal/unmarshal cost
+// on every read/write (every stream tick). Consumers that need the git/gh
+// maps reconstruct them from Projects on read (see status.go). Old cache
+// files carrying the extra fields still parse (unknown JSON fields are
+// ignored).
 type Entry struct {
-	Projects   []project.Project               `json:"projects"`
-	GitData    map[string]project.GitStatus    `json:"git_data,omitempty"`
-	GHData     map[string]project.GHStatus     `json:"gh_data,omitempty"`
-	ClaudeData map[string]project.ClaudeStatus `json:"claude_data,omitempty"`
-	VSCodeData map[string]bool                 `json:"vscode_data,omitempty"`
-	Timestamp  time.Time                       `json:"timestamp"`
+	Projects  []project.Project `json:"projects"`
+	Timestamp time.Time         `json:"timestamp"`
 }
 
 // Path returns the cache file path.
