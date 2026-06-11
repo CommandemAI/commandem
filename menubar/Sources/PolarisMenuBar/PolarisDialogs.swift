@@ -456,10 +456,13 @@ struct AgentsView: View {
         .frame(width: 760, height: 560)
         .task {
             await refresh()
-            // Poll every 3s; cheap (reads agents.json), cancels when
-            // the .task is torn down on sheet dismiss.
+            // Poll every 10s while the sheet is open. refresh() shells
+            // `polaris queue --json` (a subprocess, not just an
+            // agents.json read), so 3s was ~200 spawns per 10 min the
+            // sheet sat open; 10s is plenty for a run-status view.
+            // Cancels when the .task is torn down on sheet dismiss.
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
                 if Task.isCancelled { break }
                 await refresh()
             }

@@ -8,7 +8,30 @@ import SwiftUI
 @MainActor
 final class PolarisModel: ObservableObject {
     @Published var projects: [PolarisProject] = [] {
-        didSet { reconcileGroupOverrides() }
+        didSet {
+            reconcileGroupOverrides()
+            recomputeBuckets()
+        }
+    }
+
+    // O(1) bucket membership for per-row sidebar lookups (statusColor).
+    // Recomputed once in projects.didSet so a sidebar render doesn't
+    // re-filter all projects AND .contains(where:) per row (was O(N^2)).
+    private(set) var attentionNames: Set<String> = []
+    private(set) var activeNames: Set<String> = []
+
+    private func recomputeBuckets() {
+        var att = Set<String>()
+        var act = Set<String>()
+        for p in projects {
+            if isAttention(p) {
+                att.insert(p.name)
+            } else if isActive(p) {
+                act.insert(p.name)
+            }
+        }
+        attentionNames = att
+        activeNames = act
     }
     @Published var streamConnected: Bool = false
     @Published var lastError: String? = nil
