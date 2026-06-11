@@ -830,14 +830,18 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	ready := make(chan struct{}, 1)
 	ready <- struct{}{}
 	var pending atomic.Int32
+	// senderDone is closed by sendTurns when it exits (any path), so
+	// classifyInput stops enqueuing instead of parking forever on a full
+	// `turns` after the sender is gone (claude died, ctx cancel).
+	senderDone := make(chan struct{})
 
 	// agentStore (loaded above) also backs WaitingInput: the chat
 	// session signals "waiting for user input" when Claude finishes a
 	// turn (result/error) and clears it on a user turn or session end.
 
-	go classifyInput(in, gate, emit, &pending, turns, agentStore, opts.Project)
+	go classifyInput(in, gate, emit, &pending, turns, agentStore, opts.Project, senderDone)
 
-	go sendTurns(ctx, stdin, turns, ready, emit, &sentUserTurn)
+	go sendTurns(ctx, stdin, turns, ready, emit, &sentUserTurn, senderDone)
 
 	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.Project, emit, &pending, ready, agentStore)
 
@@ -895,7 +899,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 // lines (Allow/Deny answers) to the gate immediately, and enqueues
 // user turns on the turns channel. Closing turns on EOF lets the
 // sender drain then close claude's stdin for a clean exit.
-func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, project string) {
+func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, project string, senderDone <-chan struct{}) {
 	defer close(turns)
 	sc := bufio.NewScanner(in)
 	// One user turn (text + base64 image attachments) rides a single JSON
@@ -947,7 +951,14 @@ func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *
 				Pending: int(depth - 1),
 			})
 		}
-		turns <- msg
+		// Don't park forever if the sender already exited (claude died,
+		// ctx cancel): senderDone unblocks the enqueue so this goroutine
+		// can't leak on a full `turns` until the process tears down.
+		select {
+		case turns <- msg:
+		case <-senderDone:
+			return
+		}
 	}
 	// A scanner error (most often a single line past the 32MB cap)
 	// otherwise looks exactly like clean EOF: the deferred close(turns)
@@ -967,7 +978,8 @@ func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *
 // output schema drifts so mapClaudeEvent stops recognizing the
 // per-turn terminator, the queue would otherwise wedge permanently.
 // On timeout we release the next turn and surface it (not silent).
-func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, ready <-chan struct{}, emit func(ChatEvent), sentUserTurn *atomic.Bool) {
+func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, ready <-chan struct{}, emit func(ChatEvent), sentUserTurn *atomic.Bool, senderDone chan<- struct{}) {
+	defer close(senderDone) // signal classifyInput to stop enqueuing on any exit path
 	for msg := range turns {
 		t := time.NewTimer(queueStallTimeout)
 		select {
