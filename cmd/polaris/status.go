@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -64,7 +65,10 @@ type snapshot struct {
 func fetchSnapshot(ctx context.Context) (*snapshot, error) {
 	// Cache-first: return a recently-fetched snapshot if available,
 	// avoiding the full source fan-out on rapid successive calls
-	// (web dashboard refresh, back-to-back CLI commands, MCP).
+	// (web dashboard refresh, back-to-back CLI commands, MCP). The
+	// always-on `polaris stream` path bypasses this via
+	// fetchSnapshotFresh so its --interval cadence isn't silently capped
+	// at the 5s cache TTL.
 	if cached := cache.Read(5 * time.Second); cached != nil {
 		return &snapshot{
 			Projects:   cached.Projects,
@@ -74,7 +78,16 @@ func fetchSnapshot(ctx context.Context) (*snapshot, error) {
 			VSCodeData: cached.VSCodeData,
 		}, nil
 	}
-	log.Debugf("cache: miss, fetching fresh snapshot")
+	return fetchSnapshotFresh(ctx)
+}
+
+// fetchSnapshotFresh runs the full source fan-out with NO cache read and
+// warms the cache for other consumers. The stream loop uses it so every
+// tick reflects fresh source state at the requested interval; the
+// cache-first fetchSnapshot otherwise capped effective stream freshness
+// at the cache TTL. CLI/web/MCP keep cache-first fetchSnapshot.
+func fetchSnapshotFresh(ctx context.Context) (*snapshot, error) {
+	log.Debugf("fetchSnapshotFresh: full source fan-out")
 
 	// Beacon-source retirement (steps 2-4): the polaris registry is
 	// the sole project source. Beacon the app / its history / the
@@ -774,12 +787,18 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 	enc := stream.NewEncoder(w)
 	enc.Hello()
 
+	// Initial snapshot: cache-first is fine here (fast first byte on
+	// connect); subsequent ticks fetch fresh via streamTick.
 	snap, err := fetchSnapshot(ctx)
 	if err != nil {
 		enc.Error(err.Error())
 		return enc.Err()
 	}
-	enc.SnapshotOffline(snap.Projects, snap.Offline)
+	var st streamState
+	initBytes, _ := json.Marshal(snap.Projects)
+	st.snapSig = snapshotSig(initBytes, snap.Offline)
+	enc.SnapshotOffline(json.RawMessage(initBytes), snap.Offline)
+	st.snapAt = time.Now()
 	if err := enc.Err(); err != nil {
 		return err
 	}
@@ -788,8 +807,8 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 	if state == nil {
 		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 	}
-	last := attentionSet(snap.Projects, state, time.Now())
-	lastAppr := emitApprovals(enc, "") // initial inbox snapshot
+	st.attention = attentionSet(snap.Projects, state, time.Now())
+	st.apprSig = emitApprovals(enc, "") // initial inbox snapshot
 
 	// Start filesystem watcher on all project .git/index files. When
 	// any mtime changes, invalidate the cache and signal watchCh so
@@ -820,7 +839,7 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 			return nil
 		case <-watchCh:
 			// Filesystem change detected -- fetch immediately.
-			last, lastAppr, err = streamTick(ctx, enc, last, lastAppr)
+			st, err = streamTick(ctx, enc, st)
 			if err != nil {
 				return err
 			}
@@ -829,7 +848,7 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 			// after the watch-triggered one).
 			ticker.Reset(interval)
 		case <-ticker.C:
-			last, lastAppr, err = streamTick(ctx, enc, last, lastAppr)
+			st, err = streamTick(ctx, enc, st)
 			if err != nil {
 				return err
 			}
@@ -837,39 +856,93 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 	}
 }
 
-// streamTick does one fetch-snapshot-and-emit cycle for streamConn.
-// Returns the updated attention set + approvals signature, or a non-nil
-// error if the encoder's underlying writer failed (dropped client).
-func streamTick(ctx context.Context, enc *stream.Encoder, last map[string]struct{}, lastAppr string) (map[string]struct{}, string, error) {
-	next, ferr := fetchSnapshot(ctx)
+// snapshotKeepalive is the longest the stream goes without emitting a
+// `snapshot` across unchanged (idle) ticks. Well under the menubar
+// watchdog's 20s silence threshold (PolarisStream.staleThreshold), so
+// dedup'd idle ticks never trip a spurious reconnect.
+const snapshotKeepalive = 15 * time.Second
+
+// streamState is the per-connection state threaded between ticks: the
+// last attention set and the approvals/snapshot dedup signatures plus
+// the time of the last snapshot emit (for the keepalive floor).
+type streamState struct {
+	attention map[string]struct{}
+	apprSig   string
+	snapSig   string
+	snapAt    time.Time
+}
+
+// fetchedAtRE matches the per-fetch `fetched_at` timestamp the git/gh
+// sources stamp on every fetch. It's fetch metadata, not project state,
+// and (since the stream now fetches fresh per tick) it changes every
+// tick -- including it in the dedup signature would defeat the dedup.
+var fetchedAtRE = regexp.MustCompile(`"fetched_at":"[^"]*"`)
+
+// snapshotSig is the dedup signature for a snapshot: the marshaled
+// projects with the volatile fetched_at timestamps normalized out, plus
+// the offline flag. The wire still carries the real fetched_at; only the
+// signature ignores it so an unchanged project doesn't churn the stream.
+func snapshotSig(projBytes []byte, offline bool) string {
+	sig := string(fetchedAtRE.ReplaceAll(projBytes, []byte(`"fetched_at":""`)))
+	if offline {
+		return sig + "\x00offline"
+	}
+	return sig
+}
+
+// shouldEmitSnapshot is the per-tick dedup decision: emit when the
+// snapshot changed, or when the keepalive floor has elapsed since the
+// last emit (so an idle stream still sends a line inside the watchdog
+// window). Pure for testability.
+func shouldEmitSnapshot(sig string, st streamState, now time.Time) bool {
+	return sig != st.snapSig || now.Sub(st.snapAt) >= snapshotKeepalive
+}
+
+// streamTick does one fetch-snapshot-and-emit cycle for streamConn. It
+// fetches FRESH (no cache read) so the stream reflects real source state
+// at its --interval, and emits a `snapshot` only when the projects
+// changed or the keepalive floor elapsed -- an idle stream stops
+// re-sending an identical snapshot the menubar would decode + re-render
+// for nothing. Returns the updated state, or a non-nil error if the
+// encoder's writer failed (dropped client).
+func streamTick(ctx context.Context, enc *stream.Encoder, st streamState) (streamState, error) {
+	next, ferr := fetchSnapshotFresh(ctx)
 	if ferr != nil {
 		if ctx.Err() != nil {
-			return last, lastAppr, nil
+			return st, nil
 		}
 		enc.Error(ferr.Error())
 		if err := enc.Err(); err != nil {
-			return last, lastAppr, err
+			return st, err
 		}
-		return last, lastAppr, nil
+		return st, nil
 	}
 	state, _ := loadState()
 	if state == nil {
 		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 	}
-	enc.SnapshotOffline(next.Projects, next.Offline)
+	// Marshal projects once; reuse the bytes for the dedup signature AND
+	// the wire (RawMessage) so a change tick doesn't double-marshal.
+	projBytes, _ := json.Marshal(next.Projects)
+	if sig := snapshotSig(projBytes, next.Offline); shouldEmitSnapshot(sig, st, time.Now()) {
+		enc.SnapshotOffline(json.RawMessage(projBytes), next.Offline)
+		st.snapSig = sig
+		st.snapAt = time.Now()
+	}
 	cur := attentionSet(next.Projects, state, time.Now())
-	enters, leaves := stream.Diff(last, cur)
+	enters, leaves := stream.Diff(st.attention, cur)
 	for _, name := range enters {
 		enc.AttentionEnter(name)
 	}
 	for _, name := range leaves {
 		enc.AttentionLeave(name)
 	}
-	lastAppr = emitApprovals(enc, lastAppr)
+	st.attention = cur
+	st.apprSig = emitApprovals(enc, st.apprSig)
 	if err := enc.Err(); err != nil {
-		return cur, lastAppr, err
+		return st, err
 	}
-	return cur, lastAppr, nil
+	return st, nil
 }
 
 // emitApprovals emits the `approvals` event iff the pending set changed
