@@ -21,6 +21,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -147,16 +148,38 @@ func List() ([]Entry, error) {
 	return out, nil
 }
 
+// startMemo caches the `ps` lstart per pid. A process's start time is
+// immutable while it lives, so the always-on stream's per-tick approvals
+// reconciliation needn't re-spawn `ps` for every pending approval -- the
+// cheap pidAlive (signal 0) check suffices once the start is known. A
+// dead pid is evicted (below), so the only residual gap is a pid dying +
+// being reused within one tick, which is tolerable here: the proxy's own
+// fail-closed approval timeout is the real guard, this is inbox hygiene.
+var (
+	startMemoMu sync.Mutex
+	startMemo   = map[int]string{}
+)
+
 // alive reports whether the entry's owning proxy is still running. A
 // non-matching process start time means the pid was reused -> stale.
 func alive(e Entry) bool {
 	if !pidAlive(e.OwnerPID) {
+		startMemoMu.Lock()
+		delete(startMemo, e.OwnerPID)
+		startMemoMu.Unlock()
 		return false
 	}
-	if e.ProcStarted != "" && procStarted(e.OwnerPID) != e.ProcStarted {
-		return false
+	if e.ProcStarted == "" {
+		return true
 	}
-	return true
+	startMemoMu.Lock()
+	st, ok := startMemo[e.OwnerPID]
+	if !ok {
+		st = procStarted(e.OwnerPID) // first sighting: pay the spawn once
+		startMemo[e.OwnerPID] = st
+	}
+	startMemoMu.Unlock()
+	return st == e.ProcStarted
 }
 
 // pidAlive reports whether pid is a running process. signal 0 checks
