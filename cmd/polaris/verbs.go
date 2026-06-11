@@ -32,6 +32,7 @@ import (
 	"github.com/example-org/private-repo/internal/sources/claude"
 	"github.com/example-org/private-repo/internal/sources/gh"
 	polarisSrc "github.com/example-org/private-repo/internal/sources/polaris"
+	"github.com/example-org/private-repo/internal/store"
 	"github.com/example-org/private-repo/internal/support"
 	notionsink "github.com/example-org/private-repo/internal/sync/notion"
 	"github.com/example-org/private-repo/internal/tui"
@@ -840,6 +841,21 @@ func cmdDaemon(args []string) int {
 
 	if *notifyInterval < 5*time.Second {
 		*notifyInterval = 5 * time.Second
+	}
+
+	// Single-instance guard: a launchd-installed daemon plus a manual
+	// foreground `polaris daemon` (easy during debugging) would run two
+	// schedulers -- duplicate check executions and whole-map
+	// last-writer-wins on check_state.json. Decline the second. Held for
+	// the daemon's lifetime via the deferred release. Best-effort: a
+	// lock-file open error (lerr) doesn't block startup. This uses the
+	// `store` package before the local `store` var below shadows it.
+	if release, ok, lerr := store.TryLock(support.Path("daemon")); lerr == nil && !ok {
+		fmt.Fprintln(os.Stderr,
+			"polaris: another `polaris daemon` is already running; not starting a second.")
+		return 1
+	} else {
+		defer release()
 	}
 
 	store, err := checks.LoadStore()
