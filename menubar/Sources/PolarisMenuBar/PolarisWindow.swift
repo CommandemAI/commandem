@@ -236,9 +236,11 @@ struct PolarisWindowView: View {
     // sidebar is scannable at a glance - orange = needs you, yellow =
     // chat waiting for your input, blue = working, dim = quiet.
     private func statusColor(_ p: PolarisProject) -> Color {
-        if model.attentionProjects.contains(where: { $0.name == p.name }) { return .orange }
+        // O(1) set lookups (precomputed in PolarisModel.didSet) instead of
+        // re-filtering all projects + .contains(where:) per row.
+        if model.attentionNames.contains(p.name) { return .orange }
         if p.claude?.waitingInput == true { return .yellow }
-        if model.activeProjects.contains(where: { $0.name == p.name }) { return .blue }
+        if model.activeNames.contains(p.name) { return .blue }
         return .secondary
     }
 

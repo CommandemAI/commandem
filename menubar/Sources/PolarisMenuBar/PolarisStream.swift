@@ -214,7 +214,16 @@ final class PolarisStream {
         case "snapshot":
             do {
                 let snap = try JSONDecoder().decode(SnapshotPayload.self, from: data)
-                model.projects = snap.projects
+                // Only reassign (and trigger the full SwiftUI re-diff +
+                // didSet bucket recompute) when the decoded state actually
+                // changed. The Go side dedups most idle snapshots, but the
+                // 15s keepalive still arrives with a fresh fetched_at on
+                // the wire -- which the menubar doesn't decode, so the
+                // decoded projects are identical here and this skips a
+                // no-op re-render. (PolarisProject is Hashable -> Equatable.)
+                if snap.projects != model.projects {
+                    model.projects = snap.projects
+                }
                 model.lastUpdated = Date()
                 model.lastError = nil
             } catch {
