@@ -94,8 +94,19 @@ func (s *Scheduler) tick(ctx context.Context, lister func() ([]registry.ProjectC
 	var wg sync.WaitGroup
 	for _, cfg := range due {
 		cfg := cfg
+		// Acquire a slot, but bail promptly if shutdown started. Blocking
+		// on a full sem during ctx-cancel would stall the whole tick (and
+		// the daemon's SIGTERM path) until a running check frees a slot,
+		// then spawn every remaining due check only for each to fail with
+		// "context canceled". Acquire BEFORE wg.Add so the bail path's
+		// wg.Wait doesn't count a goroutine we never started.
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			wg.Wait()
+			return
+		}
 		wg.Add(1)
-		sem <- struct{}{}
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
