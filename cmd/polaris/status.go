@@ -70,15 +70,34 @@ func fetchSnapshot(ctx context.Context) (*snapshot, error) {
 	// fetchSnapshotFresh so its --interval cadence isn't silently capped
 	// at the 5s cache TTL.
 	if cached := cache.Read(5 * time.Second); cached != nil {
+		// The cache stores only merged Projects; reconstruct the git/gh
+		// maps the --json / MCP output need from those merged pointers
+		// (claude/vscode maps aren't read off the cache path).
+		gitData, ghData := sourceMapsFromProjects(cached.Projects)
 		return &snapshot{
-			Projects:   cached.Projects,
-			GitData:    cached.GitData,
-			GHData:     cached.GHData,
-			ClaudeData: cached.ClaudeData,
-			VSCodeData: cached.VSCodeData,
+			Projects: cached.Projects,
+			GitData:  gitData,
+			GHData:   ghData,
 		}, nil
 	}
 	return fetchSnapshotFresh(ctx)
+}
+
+// sourceMapsFromProjects rebuilds the working_dir-keyed git/gh maps from
+// the merged project pointers -- the cache stores Projects once, so these
+// are derived on read rather than serialized a second time.
+func sourceMapsFromProjects(projects []project.Project) (map[string]project.GitStatus, map[string]project.GHStatus) {
+	gitData := make(map[string]project.GitStatus, len(projects))
+	ghData := make(map[string]project.GHStatus, len(projects))
+	for _, p := range projects {
+		if p.Git != nil {
+			gitData[p.WorkingDir] = *p.Git
+		}
+		if p.GH != nil {
+			ghData[p.WorkingDir] = *p.GH
+		}
+	}
+	return gitData, ghData
 }
 
 // fetchSnapshotFresh runs the full source fan-out with NO cache read and
@@ -154,10 +173,13 @@ func fetchSnapshotFresh(ctx context.Context) (*snapshot, error) {
 	if ghOnPath && len(workingDirs) > 0 && len(snap.GHData) == 0 {
 		snap.Offline = true
 		log.Infof("offline: gh source unavailable (returned empty for %d projects)", len(workingDirs))
-		// Attempt to serve stale cache data for gh even past TTL.
-		if stale := cache.Read(24 * time.Hour); stale != nil && len(stale.GHData) > 0 {
-			snap.GHData = stale.GHData
-			log.Debugf("offline: serving stale gh cache (%d entries)", len(stale.GHData))
+		// Attempt to serve stale cache data for gh even past TTL
+		// (reconstructed from the cached merged projects).
+		if stale := cache.Read(24 * time.Hour); stale != nil {
+			if _, staleGH := sourceMapsFromProjects(stale.Projects); len(staleGH) > 0 {
+				snap.GHData = staleGH
+				log.Debugf("offline: serving stale gh cache (%d entries)", len(staleGH))
+			}
 		}
 	}
 
@@ -191,14 +213,10 @@ func fetchSnapshotFresh(ctx context.Context) (*snapshot, error) {
 	}
 
 	// Warm the cache so subsequent callers within the TTL skip the
-	// full fan-out. Write errors are non-fatal.
-	_ = cache.Write(&cache.Entry{
-		Projects:   snap.Projects,
-		GitData:    snap.GitData,
-		GHData:     snap.GHData,
-		ClaudeData: snap.ClaudeData,
-		VSCodeData: snap.VSCodeData,
-	})
+	// full fan-out. Only the merged Projects are stored; the per-source
+	// maps are reconstructible from them (sourceMapsFromProjects). Write
+	// errors are non-fatal.
+	_ = cache.Write(&cache.Entry{Projects: snap.Projects})
 
 	return snap, nil
 }
