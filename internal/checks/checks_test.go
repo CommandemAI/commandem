@@ -591,3 +591,24 @@ func TestRun_DurationIsPositive(t *testing.T) {
 		t.Errorf("DurationMS = %d, expected non-negative", rep.DurationMS)
 	}
 }
+
+// A hung check that backgrounds a grandchild holding the stdout pipe
+// must still return bounded: the process-group kill reaps the grandchild
+// (and WaitDelay backstops Wait). Without the fix, cmd.Output()'s Wait
+// would block until the 60s sleep exits, far past the test deadline.
+func TestRunBoundsHungGrandchild(t *testing.T) {
+	orig := DefaultCheckTimeout
+	DefaultCheckTimeout = 500 * time.Millisecond
+	defer func() { DefaultCheckTimeout = orig }()
+
+	cfg := registry.ProjectConfig{
+		Name: "hung", CheckCommand: "sleep 60 & sleep 60", WorkingDir: t.TempDir(),
+	}
+	done := make(chan struct{})
+	go func() { _, _ = Run(context.Background(), cfg); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("Run did not return for a hung check with a backgrounded grandchild")
+	}
+}
