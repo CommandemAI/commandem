@@ -17,10 +17,19 @@ import (
 // Fetch reads polaris's registry and check state, returning a project
 // list with periodic state from the scheduler's last results and
 // long-running state from filesystem/process inspection (phase 11d).
+// Fetch enumerates projects from the registry. Use FetchWithConfigs when
+// the caller also needs the parsed registry configs (avoids re-parsing
+// the registry a second time for the same snapshot).
 func Fetch(ctx context.Context) ([]project.Project, error) {
+	ps, _, err := FetchWithConfigs(ctx)
+	return ps, err
+}
+
+// FetchWithConfigs is Fetch but also returns the loaded registry configs.
+func FetchWithConfigs(ctx context.Context) ([]project.Project, []registry.ProjectConfig, error) {
 	configs, err := registry.Load()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	store, err := checks.LoadStore()
 	if err != nil {
@@ -69,7 +78,7 @@ func Fetch(ctx context.Context) ([]project.Project, error) {
 			}
 		}
 	}
-	return ps, nil
+	return ps, configs, nil
 }
 
 // runPriority ranks an AgentRun phase by how much it wants the user's
