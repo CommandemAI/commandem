@@ -21,7 +21,16 @@ final class FSEventsWatcher {
     private let onChange: () -> Void  // dispatched to main inside
 
     private var stream: FSEventStreamRef?
-    private var debounceWork: DispatchWorkItem?
+    private var debounceWork: DispatchWorkItem?  // touched only on `queue`
+
+    // The C callback context holds a retained WeakBox -> self, NOT a
+    // retained self. With a retained self, start()'s +1 pinned the object
+    // so its refcount never hit 0 and `deinit { stop() }` was dead code,
+    // making cleanup depend entirely on a view's .onDisappear. A weak box
+    // un-pins self, so deinit is a real safety net again, while the box
+    // itself stays alive for the callback to deref.
+    private final class WeakBox { weak var value: FSEventsWatcher? }
+    private var boxPtr: UnsafeMutableRawPointer?
 
     init(paths: [String], debounce: TimeInterval = 0.4,
          onChange: @escaping () -> Void) {
@@ -35,13 +44,11 @@ final class FSEventsWatcher {
     func start() {
         stop()
         guard !paths.isEmpty else { return }
+        let box = WeakBox()
+        box.value = self
+        let info = UnsafeMutableRawPointer(Unmanaged.passRetained(box).toOpaque())
         var context = FSEventStreamContext(
-            version: 0,
-            // Pass `self` as the C-callback's info pointer so the
-            // static trampoline below can route events back. We
-            // retain on the way in (.passRetained) and release in
-            // stop() so a deinit-during-event doesn't crash.
-            info: UnsafeMutableRawPointer(Unmanaged.passRetained(self).toOpaque()),
+            version: 0, info: info,
             retain: nil, release: nil, copyDescription: nil)
         let flags = UInt32(
             kFSEventStreamCreateFlagFileEvents |
@@ -51,34 +58,51 @@ final class FSEventsWatcher {
             nil,
             { (_, info, count, _, _, _) in
                 guard let info else { return }
-                let watcher = Unmanaged<FSEventsWatcher>
-                    .fromOpaque(info).takeUnretainedValue()
-                watcher.scheduleCoalesced()
+                // Deref weakly: if self was deallocated, the box's value
+                // is nil and we no-op instead of resurrecting/UAF.
+                let box = Unmanaged<WeakBox>.fromOpaque(info).takeUnretainedValue()
+                box.value?.scheduleCoalesced()
             },
             &context,
             paths as CFArray,
             UInt64(kFSEventStreamEventIdSinceNow),
             0,  // latency: 0 -- coalescing happens in our debounce
             flags
-        ) else { return }
+        ) else {
+            Unmanaged<WeakBox>.fromOpaque(info).release() // creation failed; drop the +1
+            return
+        }
+        boxPtr = info
         FSEventStreamSetDispatchQueue(s, queue)
         FSEventStreamStart(s)
         stream = s
     }
 
     func stop() {
-        debounceWork?.cancel()
-        debounceWork = nil
         if let s = stream {
             FSEventStreamStop(s)
             FSEventStreamInvalidate(s)
+            // Fence on `queue`: it's serial and the callback runs there,
+            // so after this sync returns no callback is in flight (and
+            // none will start -- the stream is stopped). This fixes both
+            // the debounceWork data race (all access now on `queue`) and
+            // the teardown UAF (no callback deref while we tear down).
+            queue.sync {
+                debounceWork?.cancel()
+                debounceWork = nil
+            }
             FSEventStreamRelease(s)
             stream = nil
-            // Release the +1 retain we took in start().
-            Unmanaged.passUnretained(self).release()
+        }
+        // Release the +1 we took on the WeakBox in start().
+        if let p = boxPtr {
+            Unmanaged<WeakBox>.fromOpaque(p).release()
+            boxPtr = nil
         }
     }
 
+    // Runs on `queue` (the FSEvents dispatch queue), the only place
+    // debounceWork is mutated; stop() touches it under queue.sync.
     private func scheduleCoalesced() {
         debounceWork?.cancel()
         let work = DispatchWorkItem { [weak self] in

@@ -38,6 +38,10 @@ final class PolarisStream {
 
     private let model: PolarisModel
     private var task: Task<Void, Never>?
+    // The live `polaris stream` child, so stop() can terminate it. Held
+    // across the runOnce suspension at `await readTask.value`; @MainActor
+    // isolation serializes access (they interleave only at await points).
+    private var currentProcess: Process?
 
     // Notification-episode state. notifiedEpisode = projects already
     // alerted for their CURRENT attention episode; cleared per project
@@ -78,6 +82,15 @@ final class PolarisStream {
     func stop() {
         task?.cancel()
         task = nil
+        // Terminate the child so its stdout EOFs: the detached reader is
+        // blocked in a synchronous availableData that Task cancellation
+        // can't interrupt, and runOnce's `await readTask.value` only
+        // resumes once that read returns. SIGTERM -> `polaris stream`
+        // exits -> pipe EOF -> reader breaks -> runOnce returns -> the
+        // cancelled runLoop exits. (terminate, not close-handle: a clean
+        // EOF avoids the availableData-on-closed-fd NSException.)
+        currentProcess?.terminate()
+        currentProcess = nil
         for t in rearmTasks.values { t.cancel() }
         rearmTasks.removeAll()
     }
@@ -122,6 +135,7 @@ final class PolarisStream {
             model.streamConnected = false
             return false
         }
+        currentProcess = process
         model.streamConnected = true
         model.lastError = nil
 
@@ -182,6 +196,7 @@ final class PolarisStream {
 
         process.terminate()
         process.waitUntilExit()
+        currentProcess = nil
         model.streamConnected = false
         return true
     }
