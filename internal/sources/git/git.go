@@ -117,12 +117,83 @@ func inspect(ctx context.Context, dir string) (project.GitStatus, error) {
 	gs.DirtyFileCount = dirtyCount
 
 	// Fetch the most recent commit's author timestamp for custom
-	// attention rules (stale_branch_days, require_recent_commit).
-	// Non-fatal: zero time when the repo has no commits or the
-	// command fails.
-	gs.LastCommitTime = lastCommitTime(ctx, dir)
+	// attention rules (stale_branch_days, require_recent_commit) and the
+	// ack hash. Memoized so the always-on stream doesn't re-spawn
+	// `git log` for every repo on every tick.
+	gs.LastCommitTime = cachedLastCommitTime(ctx, dir)
 
 	return gs, nil
+}
+
+type commitMemo struct {
+	reflogMtime time.Time
+	value       time.Time
+}
+
+var (
+	commitMemoMu sync.Mutex
+	commitMemos  = map[string]commitMemo{}
+)
+
+// cachedLastCommitTime returns the last-commit author time, spawning
+// `git log -1` only when a ref update has happened since the previous
+// call -- detected via the mtime of the reflog (.git/logs/HEAD), which
+// git appends on every commit / checkout / reset. The stream fetches
+// fresh every tick, so without this every idle repo would re-spawn a
+// `git log` per tick for a value that only changes on commit. If the
+// reflog can't be located (no reflog, unreadable gitdir), fall back to
+// spawning each call -- correctness over the optimization.
+func cachedLastCommitTime(ctx context.Context, dir string) time.Time {
+	rp := reflogPath(dir)
+	if rp == "" {
+		return lastCommitTime(ctx, dir)
+	}
+	fi, err := os.Stat(rp)
+	if err != nil {
+		return lastCommitTime(ctx, dir)
+	}
+	mtime := fi.ModTime()
+	commitMemoMu.Lock()
+	m, ok := commitMemos[dir]
+	commitMemoMu.Unlock()
+	if ok && m.reflogMtime.Equal(mtime) {
+		return m.value
+	}
+	v := lastCommitTime(ctx, dir)
+	commitMemoMu.Lock()
+	commitMemos[dir] = commitMemo{reflogMtime: mtime, value: v}
+	commitMemoMu.Unlock()
+	return v
+}
+
+// reflogPath resolves <dir>/.git/logs/HEAD, handling the case where
+// `.git` is a pointer FILE ("gitdir: <path>") rather than a directory --
+// polaris's own iCloud `.nosync` redirect uses exactly that form, so
+// without this the memo wouldn't apply to such repos. Returns "" if the
+// path can't be resolved (caller then spawns unconditionally).
+func reflogPath(dir string) string {
+	gitPath := filepath.Join(dir, ".git")
+	fi, err := os.Stat(gitPath)
+	if err != nil {
+		return ""
+	}
+	if fi.IsDir() {
+		return filepath.Join(gitPath, "logs", "HEAD")
+	}
+	data, err := os.ReadFile(gitPath)
+	if err != nil {
+		return ""
+	}
+	const prefix = "gitdir: "
+	line := strings.TrimSpace(string(data))
+	if !strings.HasPrefix(line, prefix) {
+		return ""
+	}
+	gd := strings.TrimPrefix(line, prefix)
+	if !filepath.IsAbs(gd) {
+		gd = filepath.Join(dir, gd)
+	}
+	return filepath.Join(gd, "logs", "HEAD")
 }
 
 // lastCommitTime returns the author timestamp of the most recent
