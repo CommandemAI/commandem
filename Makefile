@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal test menubar-test vet fmt lint coverage hooks
+.PHONY: build install universal test test-race menubar-test vet fmt lint coverage vulncheck hooks
 
 # Fast native single-arch build for local iteration.
 build:
@@ -37,6 +37,12 @@ universal:
 
 test:
 	go test ./...
+# The pre-commit hook runs `go test` WITHOUT -race (it would slow every
+# commit and needs CGO). Run this before touching concurrency-sensitive
+# code (the chat proxy, the stores, the runner) so a data-race regression
+# is caught locally, not in production.
+test-race:
+	CGO_ENABLED=1 go test -race ./...
 menubar-test:
 	cd menubar && swift test
 vet:
@@ -52,6 +58,15 @@ coverage:
 	go test -coverprofile=/tmp/polaris-coverage.out ./...
 	go tool cover -html=/tmp/polaris-coverage.out -o /tmp/polaris-coverage.html
 	@echo "polaris: coverage report at /tmp/polaris-coverage.html"
+
+# Scan the actual call paths for known vulnerabilities (stdlib + deps).
+# The toolchain pin in go.mod keeps the stdlib patched; re-run this after
+# a Go release to find the next patch to bump to. Installs govulncheck on
+# demand if absent.
+vulncheck:
+	@GOVC="$$(go env GOPATH)/bin/govulncheck"; \
+	[ -x "$$GOVC" ] || go install golang.org/x/vuln/cmd/govulncheck@latest; \
+	"$$GOVC" ./...
 
 # Install the tracked git hooks into this clone's .git/hooks. Currently
 # the post-commit auto-installer: a committed Go/Swift change rebuilds +
