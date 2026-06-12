@@ -249,12 +249,19 @@ func (s *webServer) handleStatus(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 
-	state, _ := loadState()
+	state, serr := loadState()
 	if state == nil {
 		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 	}
 
 	attention, active, quiet, _, _ := bucket(snap.Projects, state, time.Now())
+	// Persist the attention decay through the guarded path, but only when
+	// state loaded cleanly -- a web render must never overwrite a corrupt
+	// state.json with the fallback-empty one (the F1 worst case: stderr is
+	// invisible to a web user, so silent data loss would be near-certain).
+	if serr == nil {
+		_ = persistAttentionDecay(snap.Projects, time.Now())
+	}
 
 	resp := webStatusResponse{
 		Attention: make([]webProjectJSON, 0, len(attention)),
