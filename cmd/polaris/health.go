@@ -153,6 +153,10 @@ func cmdHealth(args []string) int {
 	now := time.Now()
 	if err := store.WithLock(health.StatePath(), func() error {
 		hs := health.LoadState()
+		if hs.SchemaVersion > health.CurrentSchemaVersion {
+			return fmt.Errorf("health.json written by a newer polaris (v%d > v%d); refusing to rewrite (run `polaris update`)",
+				hs.SchemaVersion, health.CurrentSchemaVersion)
+		}
 		for _, hp := range projectResults {
 			prev := hs.Projects[hp.ProjectName]
 			hs.Projects[hp.ProjectName] = health.UpdateFindings(prev, hp.Checks, now)
