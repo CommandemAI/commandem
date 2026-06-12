@@ -121,7 +121,10 @@ func gatherBriefMeContext(period string) (*briefMeContext, error) {
 		return nil, fmt.Errorf("fetch status: %w", err)
 	}
 
-	st, _ := loadState()
+	st, serr := loadState()
+	if serr != nil {
+		fmt.Fprintf(os.Stderr, "polaris: warning: state load failed; ack/snooze muting disabled: %v\n", serr)
+	}
 	if st == nil {
 		st = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 	}
