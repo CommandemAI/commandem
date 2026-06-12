@@ -5,12 +5,14 @@ import Foundation
 // closest obtainable "total current usage" (Anthropic exposes no
 // subscription-quota API; this is consumption, not headroom).
 enum PolarisUsage {
+    // Numeric fields are @DefaultZero (tolerant of a renamed/dropped
+    // count): one drifted field shows 0, never blanks the whole pane.
     struct Totals: Decodable {
-        let sessions: Int
-        let userMessages: Int
-        let assistantMessages: Int
-        let inputTokens: Int
-        let outputTokens: Int
+        @DefaultZero var sessions: Int
+        @DefaultZero var userMessages: Int
+        @DefaultZero var assistantMessages: Int
+        @DefaultZero var inputTokens: Int
+        @DefaultZero var outputTokens: Int
         enum CodingKeys: String, CodingKey {
             case sessions
             case userMessages = "user_messages"
@@ -23,11 +25,11 @@ enum PolarisUsage {
     struct Row: Decodable, Identifiable {
         var id: String { name }
         let name: String
-        let sessions: Int
-        let userMessages: Int
-        let assistantMessages: Int
-        let inputTokens: Int
-        let outputTokens: Int
+        @DefaultZero var sessions: Int
+        @DefaultZero var userMessages: Int
+        @DefaultZero var assistantMessages: Int
+        @DefaultZero var inputTokens: Int
+        @DefaultZero var outputTokens: Int
         enum CodingKeys: String, CodingKey {
             case name, sessions
             case userMessages = "user_messages"
@@ -44,10 +46,10 @@ enum PolarisUsage {
     // ever observed. pctUsed is an UPPER bound vs the median observed
     // limit-hit — a polaris-observed proxy, not ground truth.
     struct Estimate: Decodable {
-        let samples: Int
-        let minOut: Int
-        let medianOut: Int
-        let maxOut: Int
+        @DefaultZero var samples: Int
+        @DefaultZero var minOut: Int
+        @DefaultZero var medianOut: Int
+        @DefaultZero var maxOut: Int
         enum CodingKeys: String, CodingKey {
             case samples
             case minOut = "min_out"
@@ -81,6 +83,6 @@ enum PolarisUsage {
     static func fetch(polarisPath: String?) async -> Report? {
         let r = await PolarisExec.capture(polarisPath: polarisPath, ["usage", "--json"])
         guard r.ok, let data = r.output.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(Report.self, from: data)
+        return decodeJSON(Report.self, from: data, context: "usage")
     }
 }

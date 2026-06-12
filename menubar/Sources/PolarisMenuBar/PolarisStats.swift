@@ -40,6 +40,6 @@ enum PolarisStats {
         let r = await PolarisExec.capture(polarisPath: polarisPath,
                                           ["stats", "--json", project])
         guard r.ok, let data = r.output.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(Stats.self, from: data)
+        return decodeJSON(Stats.self, from: data, context: "stats")
     }
 }
