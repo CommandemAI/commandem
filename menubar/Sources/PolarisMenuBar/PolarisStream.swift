@@ -211,6 +211,17 @@ final class PolarisStream {
         switch env.event {
         case "hello":
             model.lastError = nil
+            // Turn the hello schema_version from decorative into a
+            // diagnostic: if the Go stream is newer than the version this
+            // app was built against, a breaking payload change is possible
+            // and stale rendering would otherwise be a silent mystery.
+            // Additive bumps are harmless (we ignore unknown events/keys),
+            // so this is advisory, shown once.
+            if let hello = try? JSONDecoder().decode(HelloPayload.self, from: data),
+               hello.schemaVersion > streamSchemaVersionBuiltAgainst {
+                model.lastError = "stream is schema v\(hello.schemaVersion); this app was built "
+                    + "against v\(streamSchemaVersionBuiltAgainst) -- update Polaris.app if data looks off."
+            }
         case "snapshot":
             do {
                 let snap = try JSONDecoder().decode(SnapshotPayload.self, from: data)
@@ -319,6 +330,17 @@ final class PolarisStream {
         }
         return nil
     }
+}
+
+// streamSchemaVersionBuiltAgainst is the stream SchemaVersion (internal/
+// stream.SchemaVersion) this app was built against. The hello handler
+// warns once if the live stream reports a higher one. Bump when the app
+// is updated to handle a new breaking stream version.
+private let streamSchemaVersionBuiltAgainst = 2
+
+private struct HelloPayload: Decodable {
+    let schemaVersion: Int
+    enum CodingKeys: String, CodingKey { case schemaVersion = "schema_version" }
 }
 
 private struct StreamEnvelope: Decodable {

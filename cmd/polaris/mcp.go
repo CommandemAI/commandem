@@ -57,6 +57,32 @@ type mcpCapabilities struct {
 	Tools *struct{} `json:"tools,omitempty"`
 }
 
+// mcpDefaultProtocolVersion is what we answer when the client requests a
+// version we don't recognize. mcpSupportedProtocols are the MCP revisions
+// polaris's read-only tool surface is compatible with -- we echo the
+// client's requested version when it's one of these.
+const mcpDefaultProtocolVersion = "2024-11-05"
+
+var mcpSupportedProtocols = map[string]bool{
+	"2024-11-05": true,
+	"2025-03-26": true,
+	"2025-06-18": true,
+}
+
+// negotiateMCPProtocol echoes the client's requested protocolVersion when
+// it's one polaris supports, else returns the default. Hardcoding a
+// single version ignored the client's request entirely -- a spec-
+// tolerable but needless gap.
+func negotiateMCPProtocol(rawParams json.RawMessage) string {
+	var p struct {
+		ProtocolVersion string `json:"protocolVersion"`
+	}
+	if json.Unmarshal(rawParams, &p) == nil && mcpSupportedProtocols[p.ProtocolVersion] {
+		return p.ProtocolVersion
+	}
+	return mcpDefaultProtocolVersion
+}
+
 type mcpInitializeResult struct {
 	ProtocolVersion string          `json:"protocolVersion"`
 	Capabilities    mcpCapabilities `json:"capabilities"`
@@ -463,7 +489,7 @@ func cmdMCP(args []string) int {
 		switch req.Method {
 		case "initialize":
 			resp.Result = mcpInitializeResult{
-				ProtocolVersion: "2024-11-05",
+				ProtocolVersion: negotiateMCPProtocol(req.Params),
 				Capabilities:    mcpCapabilities{Tools: &struct{}{}},
 				ServerInfo: mcpServerInfo{
 					Name:    "polaris",
