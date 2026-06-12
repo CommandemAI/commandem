@@ -28,6 +28,10 @@ enum AgentPhase: String, CaseIterable {
     /// Phases that need the user to act now (review a plan / approve).
     static let needsApproval: Set<AgentPhase> = [.planned, .awaitingApproval]
 
+    /// Terminal phases: the run is over (review the diff / nothing more
+    /// happens automatically).
+    static let terminal: Set<AgentPhase> = [.done, .failed, .killed]
+
     /// True when a raw phase string (from the wire) is in `set`. Unknown
     /// or nil phases match nothing.
     static func matches(_ raw: String?, _ set: Set<AgentPhase>) -> Bool {
