@@ -112,7 +112,18 @@ func runNotifyWatcher(ctx context.Context, interval time.Duration, fetch notifyF
 		fmt.Fprintf(os.Stderr, "polaris: initial snapshot failed: %v\n", err)
 		return 1
 	}
-	state, _ := loadState()
+	// stateWarned: a corrupt state.json silently turns muting off, so the
+	// watcher would re-notify about acked projects forever. Warn once
+	// (not every tick) so the cause is diagnosable without flooding.
+	stateWarned := false
+	warnStateOnce := func(e error) {
+		if e != nil && !stateWarned {
+			fmt.Fprintf(os.Stderr, "polaris: warning: state load failed; acks/snoozes disabled until fixed: %v\n", e)
+			stateWarned = true
+		}
+	}
+	state, serr := loadState()
+	warnStateOnce(serr)
 	if state == nil {
 		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 	}
@@ -135,7 +146,9 @@ func runNotifyWatcher(ctx context.Context, interval time.Duration, fetch notifyF
 				fmt.Fprintf(os.Stderr, "polaris: snapshot error: %v (retry next tick)\n", ferr)
 				continue
 			}
-			state, _ = loadState()
+			var lerr error
+			state, lerr = loadState()
+			warnStateOnce(lerr)
 			if state == nil {
 				state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 			}

@@ -65,7 +65,10 @@ func cmdLinearSync(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
-	state, _ := loadState()
+	state, serr := loadState()
+	if serr != nil {
+		fmt.Fprintf(os.Stderr, "polaris: warning: state load failed; ack/snooze muting disabled: %v\n", serr)
+	}
 	if state == nil {
 		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 	}
