@@ -84,6 +84,11 @@ func cmdWebhook(args []string) int {
 		Addr:              *listen,
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
+		// Bound idle/read/write so a stalled peer can't pin a handler or
+		// hold an fd on a long-lived server.
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 90 * time.Second,
+		IdleTimeout:  120 * time.Second,
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(),

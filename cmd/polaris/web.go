@@ -132,6 +132,13 @@ func buildWebServer(listen, token, binPath string, interval time.Duration) (*htt
 		Addr:              listen,
 		Handler:           srv,
 		ReadHeaderTimeout: 5 * time.Second,
+		// web binds 0.0.0.0 (LAN/Tailscale), so misbehaving peers are
+		// plausible on a days-up server: bound idle/read/write so one
+		// can't pin a handler or hold an fd. WriteTimeout exceeds the 60s
+		// dispatch-subprocess ceiling.
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 90 * time.Second,
+		IdleTimeout:  120 * time.Second,
 	}, nil
 }
 
