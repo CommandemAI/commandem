@@ -259,3 +259,27 @@ func TestMCPUnknownTool(t *testing.T) {
 		t.Errorf("unexpected error text: %q", result.Content[0].Text)
 	}
 }
+
+// negotiateMCPProtocol echoes a supported client version, falls back for
+// an unknown one, and defaults when no/invalid params are given.
+func TestNegotiateMCPProtocol(t *testing.T) {
+	cases := []struct {
+		name   string
+		params string
+		want   string
+	}{
+		{"echoes supported newer", `{"protocolVersion":"2025-06-18"}`, "2025-06-18"},
+		{"echoes the default itself", `{"protocolVersion":"2024-11-05"}`, "2024-11-05"},
+		{"falls back on unknown", `{"protocolVersion":"1999-01-01"}`, mcpDefaultProtocolVersion},
+		{"defaults on empty params", `{}`, mcpDefaultProtocolVersion},
+		{"defaults on invalid json", `not json`, mcpDefaultProtocolVersion},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := negotiateMCPProtocol(json.RawMessage(tc.params))
+			if got != tc.want {
+				t.Errorf("negotiateMCPProtocol(%s) = %q, want %q", tc.params, got, tc.want)
+			}
+		})
+	}
+}

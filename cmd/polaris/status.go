@@ -536,7 +536,13 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 		return err
 	}
 
-	state, _ := loadState()
+	state, serr := loadState()
+	if serr != nil {
+		// A broken state.json silently disables every ack/snooze --
+		// otherwise undiagnosable from the menubar ("my mutes stopped
+		// working"). Surface it once on connect as a stream error.
+		enc.Error(fmt.Sprintf("state load failed; acks/snoozes disabled until fixed: %v", serr))
+	}
 	if state == nil {
 		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 	}
