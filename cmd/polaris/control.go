@@ -169,6 +169,12 @@ func cmdControl(args []string) int {
 		Addr:              *listen,
 		Handler:           srv,
 		ReadHeaderTimeout: 5 * time.Second,
+		// Bound the other phases too, so a stalled/idle peer on a days-up
+		// server can't pin a handler goroutine or hold an fd forever.
+		// WriteTimeout exceeds the 60s verb-dispatch subprocess ceiling.
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 90 * time.Second,
+		IdleTimeout:  120 * time.Second,
 	}
 	go func() {
 		<-ctx.Done()

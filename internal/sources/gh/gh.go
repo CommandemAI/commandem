@@ -193,8 +193,16 @@ func Snapshot(ctx context.Context, workingDirs []string) map[string]project.GHSt
 // CurrentUser returns the gh-authenticated user login (e.g., "Scarcrux"),
 // or "" if gh isn't authed or the call fails. Cheaper than a full
 // `gh auth status` parse: one API call returning a single field.
+// ghExecTimeout caps any single gh invocation. The parent ctx in a
+// stream/daemon context never expires, so without this a hung gh (network
+// stall, an auth prompt) blocks the tick's fan-out indefinitely. Mirrors
+// git.go's gitStatusTimeout.
+const ghExecTimeout = 10 * time.Second
+
 func CurrentUser(ctx context.Context) string {
-	cmd := exec.CommandContext(ctx, "gh", "api", "user", "--jq", ".login")
+	cctx, cancel := context.WithTimeout(ctx, ghExecTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(cctx, "gh", "api", "user", "--jq", ".login")
 	out, err := cmd.Output()
 	if err != nil {
 		return ""
@@ -214,7 +222,9 @@ type ghUserOrTeam struct {
 }
 
 func inspect(ctx context.Context, dir, me string) (project.GHStatus, bool) {
-	cmd := exec.CommandContext(ctx, "gh", "pr", "list",
+	cctx, cancel := context.WithTimeout(ctx, ghExecTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(cctx, "gh", "pr", "list",
 		"--state=open",
 		"--json", "number,title,author,reviewRequests",
 		"--limit", "50")
