@@ -169,6 +169,16 @@ Polaris is **Go** (one binary). `cmd/polaris/*.go` is the verb surface;
 and the verb files are the source of truth for the command set -- this
 doc summarizes, it does not enumerate.
 
+Scale check (kept honest): the verb surface is now ~80 registered
+subcommands across ~50 verb files, well past what this doc enumerates.
+That growth is in scope (see "Scope evolution" under Scope boundary),
+but it pulled domain logic into `cmd/polaris`, which had drifted to ~2x
+the LOC of `internal/`. The `internal/health` and `internal/snapshot`
+extractions (2026-06) are the correction: logic that several verbs share
+belongs in `internal/`, with the verb file kept thin (flags + printing).
+The direction of travel for any further fat verb file (doctor, digest,
+time, llm) is the same -- extract when a second consumer appears.
+
 ```
 polaris/
 ├── go.mod                            - deps: x/sync, BurntSushi/toml,
@@ -181,8 +191,11 @@ polaris/
 │   ├── verbs.go                        dispatch/observation verbs
 │   ├── chat.go chathook.go             chat proxy + permission hook
 │   ├── cobracmd.go                     cobra wiring + leafWithFlags
-│   ├── control.go doctor.go            control surface + registry audit
-│   ├── health.go monitor.go            health audit + HTTP monitoring
+│   ├── control.go web.go httpauth.go   control + web servers, shared
+│   │                                    bearer-auth + per-IP rate limiter
+│   ├── doctor.go                        registry audit
+│   ├── health.go monitor.go            thin health verb (logic in
+│   │                                    internal/health) + HTTP monitoring
 │   ├── runner.go agentq.go agents.go   agent runtime verbs
 │   ├── agentkill.go                    kill/stop agent runtime
 │   ├── brief.go search.go              brief sync + cross-project search
@@ -194,7 +207,12 @@ polaris/
     ├── agents/         - chat proxy, interactive-approval gate,
     │                     per-project concurrency lock, rate-limit +
     │                     quota model, agent State store
-    ├── brief/          - CLAUDE.md managed-block writer
+    ├── brief/          - CLAUDE.md managed-block writer + the directives
+    │                     source (Load/ScaffoldDirectives) and AtomicWrite
+    ├── health/         - engineering-hygiene checks + auto-fix + finding
+    │                     state (the `polaris health` verb is a thin shell)
+    ├── snapshot/       - merged cross-source fetch+merge+cache pipeline
+    │                     (Fetch/FetchFresh; nine cmd consumers)
     ├── cache/          - file-backed snapshot cache (5s TTL)
     ├── log/            - leveled diagnostic logging (POLARIS_LOG_LEVEL)
     ├── watch/          - .git/index mtime monitor for cache invalidation
@@ -216,7 +234,8 @@ audit-trail patterns. See "Migration trigger status" below.
 
 ## How `polaris status` works
 
-1. `cmdStatus` (cmd/polaris/status.go) fans out across the registered
+1. `cmdStatus` (cmd/polaris/status.go) calls `snapshot.Fetch`
+   (`internal/snapshot`), which fans out across the registered
    `internal/sources/*` in parallel (`errgroup`), each returning
    per-project state keyed by working_dir, merged into one view. The
    polaris registry is the project source of record; git/gh/claude/
@@ -279,7 +298,7 @@ Protocol (one JSON object per line, `\n`-delimited):
 
 Polling interval: `--interval` flag, default 3s, floor 250ms (faster cadence overwhelms the source fan-out and gives no real responsiveness gain). State (ack/snooze) is re-read on every tick so changes from `polaris ack` in another shell take effect immediately.
 
-SIGINT / SIGTERM exit cleanly via `signal.NotifyContext`. The `fetchSnapshot` pipeline (in `cmd/polaris/status.go`) is shared with `cmdStatus` so the two surfaces stay in lockstep on what counts as attention.
+SIGINT / SIGTERM exit cleanly via `signal.NotifyContext`. The snapshot pipeline (`snapshot.Fetch` / `snapshot.FetchFresh` in `internal/snapshot`) is shared with `cmdStatus` so the two surfaces stay in lockstep on what counts as attention.
 
 Migration trigger: when a second always-on consumer needs the stream (menubar + something else, or one of them needs richer events like per-source `change` deltas), extract the protocol/encoder into `internal/stream/` and version-bump `schema_version`. **(Trigger fired and was honored: `internal/stream/` shipped `fc1e672` as Encoder + SchemaVersion + IsLoopback + Diff. SchemaVersion is now 2: the `approvals` event (cross-project approval inbox) landed and bumped it per the "bump when a new event lands" rule. Old consumers tolerate it -- the menubar ignores unknown events and does not gate on the hello version.)**
 
@@ -294,9 +313,9 @@ menubar/
 ├── Package.swift                               - SwiftPM manifest (macOS 13+)
 ├── build.sh                                     - swift build + .app wrap
 ├── Resources/Info.plist                         - LSUIElement=true (no Dock icon)
-├── Sources/PolarisMenuBar/                      - 31 files, ~11 kLOC
+├── Sources/PolarisMenuBar/                      - 40 files, ~13.5 kLOC
 │   ├── PolarisApp.swift                          - @main App + MenuBarExtra
-│   ├── PolarisWindow.swift                       - main window + sidebar + detail nav (717 LOC)
+│   ├── PolarisWindow.swift                       - main window + sidebar + detail nav (1,250 LOC)
 │   ├── PolarisChatPane.swift                     - chat prefs, session state, ChatPaneView
 │   ├── PolarisPanes.swift                        - Activity/Log/Stats/Config/History/Actions
 │   ├── PolarisDialogs.swift                      - Add/Palette/Agents/Usage/Overview/Brief/Runner
@@ -321,11 +340,14 @@ menubar/
 
 Build: `./menubar/build.sh release` → produces `menubar/.build/Polaris.app` (run with `open menubar/.build/Polaris.app`). For daily use, `./menubar/build.sh release install` also copies it to `/Applications/Polaris.app` — the durable location, so the Launch-at-Login registration and Dock icon survive rebuilds (the `.build/` dir is wiped each build). `LoginItem` self-heals: if the bundle moves, it re-points the SMAppService registration on next launch.
 
-The shell is deliberately a separate target from the Go binary: distinct toolchains, distinct languages, the only contact surface is the `polaris stream` subprocess (one direction) and `polaris <verb>` subprocess calls (the other direction). This means a Swift refresh, an alternative shell (Raycast plugin, web view), or a complete swap doesn't affect the Go core at all.
+The shell is deliberately a separate target from the Go binary: distinct toolchains, distinct languages. The primary contact surface is the `polaris stream` subprocess (one direction) and `polaris <verb>` subprocess calls (the other direction). There are a few sanctioned non-polaris side-channels too, all dispatch/render conveniences that carry no business logic: it spawns `git` (read-only file/diff reads, plus `git add/restore/reset` for the staging pane), `/bin/zsh` (the Shell tab), `osascript` (notifications), and `code --goto` (open-in-VS-Code). No claude-protocol, attention policy, or safety-policy knowledge lives Swift-side: the attention `bucket` is computed Go-side (rules.Bucket) and emitted in the stream snapshot, so the shell renders the grouping rather than re-deriving it. This means a Swift refresh, an alternative shell (Raycast plugin, web view), or a complete swap doesn't affect the Go core at all.
 
-Migration trigger: **OVERSHOT** (~11 kLOC, 31 files). SwiftPM still
-builds hermetically + git-friendly. Migrate to Xcode only if the
-`.app` wrapping in `build.sh` actually breaks.
+Migration trigger: **OVERSHOT** (~13.5 kLOC, 40 files; PolarisDialogs.swift
+holds 7 unrelated dialog sheets at ~2,000 LOC, PolarisChatPane.swift ~1,300).
+SwiftPM still builds hermetically + git-friendly. Migrate to Xcode only if
+the `.app` wrapping in `build.sh` actually breaks; splitting the two
+largest files into per-dialog/per-pane files is a mechanical, no-risk
+option available when either grows further.
 
 ## Planned shape (SUPERSEDED -- retained as historical record)
 
@@ -456,6 +478,49 @@ Polaris coordinates work across coding projects. It does **not**:
 
 If a feature idea pulls polaris toward general PM / task tracking, reject it.
 
+### Scope evolution (recorded honestly, not implicit)
+
+The verb surface grew well past what the layout section enumerates, and
+the scope doctrine had gone unmaintained against it. Recording the
+in-scope extensions here so they are sanctioned, not silent (the same
+standard `brief` was held to):
+
+- **MCP server (`polaris mcp`)** is a **third programmatic contact
+  surface** alongside `polaris stream` and `polaris <verb>` subprocess
+  calls: polaris exposes read-only tools (status, search, health,
+  projects, open, monitor) to AI agents over stdio JSON-RPC. In scope --
+  it's the platform-ambition direction (other Claude projects driving
+  polaris) and it stays read-only/dispatch, no new authority. Hand-rolled
+  on stdlib (no MCP SDK), consistent with the dep discipline.
+- **Multi-provider LLM layer (`cmd/polaris/llm.go` + `eval` /
+  `eval-codebase`)** — SANCTIONED. polaris can call claude (via CLI),
+  gemini, or openai/codex, and run a model-comparison harness over a
+  codebase. This is the one feature family that reads as "consuming AI
+  itself" rather than "dispatching AI work," and it touches non-Claude
+  providers. It is allowed as a deliberate coordination/eval capability
+  for the command center, NOT a general-purpose LLM gateway: providers
+  are shelled CLIs + stdlib http fallbacks (no provider SDKs), and the
+  surface stays "evaluate/compare for a coding decision." If it ever
+  grows toward a hosted LLM proxy or non-coding generation, that's the
+  line to stop at.
+- **`auto-triage` / `brief-me` / `review`** are AI-analysis sessions over
+  project state (dry-run by default, budget-capped -- the guardrail
+  doctrine holds). In scope as coding-coordination; they moved polaris
+  from *dispatching* AI to also *consuming* it, recorded here like
+  `brief` was.
+- **Channels + self-management** (`webhook`, `slack`, `notify`, `digest`,
+  `backup`, `sync-state`, `plugins`, `focus`, `time`) are coordination
+  plumbing or polaris's own state ops, not non-coding work. `digest`'s
+  email delivery and `focus`'s timer sit closest to the "non-coding"
+  line -- kept because they're observational/notification, not task
+  management. `plugins` (user executables under `~/.config/polaris/
+  plugins/`) is a sanctioned extension mechanism.
+
+The boundary itself is unchanged: still NOT a PM/task tracker, still NOT
+a beacon replacement, still NOT non-coding work. What changed is that the
+*coding-coordination* surface is broader than first planned, and that is
+recorded rather than denied.
+
 ## Dependencies
 
 Stdlib-first; a dep is added only when stdlib genuinely doesn't fit
@@ -503,25 +568,44 @@ they're not silently overshot):
   audit log, doctor registry fixups). Deliberately **not** a Store interface
   -- each call site owns its own schema, mutex, and read-modify
   flow; trying to abstract those produced worse coupling than the
-  repetition. brief.atomicWrite (writes into user-tracked dirs with
-  `.polaris-tmp` + cleanup-on-failure semantics) stays inline. The
+  repetition. The atomic writer into user-tracked dirs (`.polaris-tmp`
+  + cleanup-on-failure, distinct from store.WriteAtomic) now lives in
+  `internal/brief` as `brief.AtomicWrite` (it moved out of cmd with the
+  internal/health extraction; the `brief` verb, the queue write, and
+  the health CLAUDE.md fix share it). The
   duplicated support-dir path (once called the main debt) is PAID:
   `internal/support` is the single resolver every store calls, and
   the Linux XDG / Windows AppData port now has one home.
 - **`internal/stream/`** - **SHIPPED (`fc1e672`).** Encoder +
-  SchemaVersion + IsLoopback + Diff live in the package; the polling
-  glue (fetchSnapshot, ack/snooze state, attention diffing) stays in
-  `cmd/polaris`. Byte-for-byte identical wire output; no consumer
-  change. Follow-up `b3635f2` fixed an empty-host loopback false
-  positive surfaced by the extract. SchemaVersion is now 2: the
-  `approvals` event landed and bumped it (additive; old consumers
-  ignore unknown events and don't gate on the hello version).
-- **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (~11 kLOC across
-  ~31 files). The monolith (PolarisWindow.swift at 4,235 LOC) was
-  extracted into four files (Window/ChatPane/Panes/Dialogs;
-  PolarisDialogs.swift is the largest at ~2,000 LOC). Deferred to Xcode: SwiftPM still builds
+  SchemaVersion + IsLoopback + Diff live in the package. The polling
+  glue (ack/snooze state, attention diffing, the keepalive/dedup) stays
+  in `cmd/polaris`, but the *fetch* half of it -- the fetchSnapshot
+  fetch+merge+cache pipeline the doc recorded as staying in cmd -- was
+  later extracted to `internal/snapshot` (see below); the companion
+  decision re-fired once it had nine consumers. Byte-for-byte identical
+  wire output; no consumer change. Follow-up `b3635f2` fixed an
+  empty-host loopback false positive. SchemaVersion is now 2: the
+  `approvals` event bumped it; the per-project `bucket` field added to
+  the `snapshot` event (2026-06) is additive and did NOT bump it (old
+  consumers ignore unknown keys).
+- **`internal/health/` + `internal/snapshot/`** - **SHIPPED (2026-06).**
+  The cmd/internal split had numerically inverted (cmd ~2x internal's
+  LOC). `internal/health` took the 1,401-LOC `health.go` (checks +
+  auto-fix + finding state); the verb file is now ~250 LOC of flags +
+  fan-out + printing. `internal/snapshot` took the fetchSnapshot
+  pipeline (nine cmd consumers). Both are behavior-preserving extractions
+  (`--json` byte-identical). The brief directives source + AtomicWrite
+  moved to `internal/brief` in the same pass (shared by brief/queue/
+  health). `control.go`/`web.go`'s byte-identical bearer-auth +
+  token-bucket were deduped into `cmd/polaris/httpauth.go`.
+- **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (~13.5 kLOC across
+  40 files). The monolith (PolarisWindow.swift, once 4,235 LOC) was
+  extracted into four files (Window/ChatPane/Panes/Dialogs);
+  PolarisDialogs.swift is now the largest at ~2,000 LOC (7 dialogs),
+  PolarisChatPane at ~1,300. Deferred to Xcode: SwiftPM still builds
   hermetically + git-friendly; migrate only if the `.app` wrapping
-  in `build.sh` actually breaks.
+  in `build.sh` actually breaks. Splitting the two largest files is a
+  mechanical no-risk option held in reserve.
 
 ## Beacon-source retirement (EXECUTED 2026-05)
 
