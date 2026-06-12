@@ -10,6 +10,12 @@ import (
 	"github.com/Scarcrux/polaris/internal/support"
 )
 
+// rateLimitLogMaxLines caps ratelimit.jsonl. claude emits rate-limit
+// events infrequently, and the reader only needs the latest window, so
+// 1000 is months of history while keeping the file (and every per-tick
+// read) bounded.
+const rateLimitLogMaxLines = 1000
+
 // Rate-limit telemetry persistence. claude's rate_limit_event is the
 // only live headroom signal Anthropic exposes; it carries hard facts
 // (status, the rolling-window reset time, overage state) — not
@@ -54,7 +60,12 @@ func recordRateLimit(path, project, session string, ev ChatEvent) {
 	if err != nil {
 		return
 	}
-	_ = store.AppendLine(path, line, 0o644) // best-effort telemetry; don't fail the session on log I/O
+	// Capped: this is append-only and the runner re-reads the whole file
+	// every tick (RunnerShouldPause -> LatestWindow), so an unbounded log
+	// makes a long-uptime runner slower forever. The reader only wants the
+	// most recent observation, so keeping the last N lines is lossless for
+	// its purpose. Best-effort (don't fail the session on log I/O).
+	_ = store.AppendLineCapped(path, line, 0o644, rateLimitLogMaxLines)
 }
 
 // recordRateLimitEvent persists a `ratelimit` ChatEvent to the

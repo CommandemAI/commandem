@@ -16,6 +16,12 @@ import (
 	"github.com/Scarcrux/polaris/internal/registry"
 )
 
+// runnerRunRetention is how long a terminal agent run stays in
+// agents.json before the runner auto-prunes it (housekeeping so the runs
+// array is bounded over long uptime). Recent runs stay reviewable in
+// `queue`; `queue --prune` clears them all on demand regardless.
+const runnerRunRetention = 7 * 24 * time.Hour
+
 // cmdRunner is the opt-in unattended agent loop - THE phase-15b
 // product-shape change, deliberately minimal and guarded:
 //
@@ -214,6 +220,15 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 	}
 	if rerr := agents.ReconcileStaleRuns(store); rerr != nil {
 		logf("reconcile warning: %v", rerr)
+	}
+	// Housekeeping: auto-prune terminal runs older than the retention
+	// window so agents.json (re-parsed every tick) can't grow without
+	// bound over months of uptime. Recent terminal runs stay visible in
+	// `queue`; `queue --prune` still clears them all on demand.
+	if n, perr := store.PruneTerminalRunsOlderThan(time.Now().Add(-runnerRunRetention)); perr != nil {
+		logf("auto-prune warning: %v", perr)
+	} else if n > 0 {
+		log.Debugf("runner tick: auto-pruned %d terminal run(s) older than %s", n, runnerRunRetention)
 	}
 
 	runs := store.ListRuns()
