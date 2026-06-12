@@ -627,8 +627,19 @@ they're not silently overshot):
   internal/health extraction; the `brief` verb, the queue write, and
   the health CLAUDE.md fix share it). The
   duplicated support-dir path (once called the main debt) is PAID:
-  `internal/support` is the single resolver every store calls, and
-  the Linux XDG / Windows AppData port now has one home.
+  `internal/support` is the single resolver every store calls, so the
+  STATE-PATH half of a cross-platform port has one home. The port is
+  NOT one file, though (a claim earlier wording overstated): a
+  portability check found polaris cross-compiles clean for Linux
+  (POSIX), but a real Linux port also needs the dispatch (`internal/
+  actions`: `open`+`osascript`/Terminal), notification (`notify.go`:
+  `osascript`), launchd (`internal/launchd`), VS Code source
+  (`internal/sources/vscode`), and iCloud-hygiene check paths
+  (syncstate/doctor/health) -- each independently macOS-bound. Windows
+  does NOT even compile (`internal/store` uses `syscall.Flock` +
+  `SysProcAttr.Setpgid` + Unix signals). All deferred by design (nobody
+  runs polaris off macOS); recorded honestly so the scope isn't a
+  surprise the day someone tries.
 - **`internal/stream/`** - **SHIPPED (`fc1e672`).** Encoder +
   SchemaVersion + IsLoopback + Diff live in the package. The polling
   glue (ack/snooze state, attention diffing, the keepalive/dedup) stays
