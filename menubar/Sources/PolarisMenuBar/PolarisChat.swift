@@ -351,7 +351,14 @@ final class PolarisChat: ObservableObject {
         thinkingBuf = ""; flushRender()
         var payload: [String: Any] = ["text": trimmed]
         if !images.isEmpty { payload["images"] = images }
-        guard var data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+        guard var data = try? JSONSerialization.data(withJSONObject: payload) else {
+            // The bubble + busy were already set above; a bare return here
+            // would wedge the composer (stuck busy, message looks sent,
+            // nothing sent). Mirror the write-failure handling below.
+            lastError = "send failed: could not encode message"
+            busy = false
+            return
+        }
         data.append(0x0A)  // newline-delimited
         do {
             try stdin.write(contentsOf: data)
@@ -372,7 +379,13 @@ final class PolarisChat: ObservableObject {
         let payload: [String: Any] = [
             "confirm_id": id, "decision": allow ? "allow" : "deny"]
         guard var data = try? JSONSerialization.data(withJSONObject: payload)
-        else { return }
+        else {
+            // Encode failed: the card is already dismissed, so surface why
+            // the decision didn't go through (the proxy still fails closed
+            // and denies on its own timeout, so this is safe, not silent).
+            lastError = "decision failed: could not encode"
+            return
+        }
         data.append(0x0A)
         try? stdin.write(contentsOf: data)
     }
