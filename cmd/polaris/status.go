@@ -22,6 +22,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/rules"
 	"github.com/Scarcrux/polaris/internal/snapshot"
+	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/stream"
 	"github.com/Scarcrux/polaris/internal/support"
 	"github.com/Scarcrux/polaris/internal/watch"
@@ -94,17 +95,39 @@ func cmdStatus(args []string) int {
 	}
 
 	state, err := loadState()
+	loadedOK := err == nil
 	if err != nil {
 		// Non-fatal: status still works without state, just no muting.
-		fmt.Fprintf(os.Stderr, "polaris: warning: %v\n", err)
+		// Quarantine the unreadable file (don't leave it to be silently
+		// overwritten) and name where the evidence went.
+		if q, qerr := store.QuarantineCorrupt(statePath()); qerr == nil {
+			fmt.Fprintf(os.Stderr, "polaris: warning: %v; quarantined to %s (acks/snoozes reset)\n", err, q)
+		} else {
+			fmt.Fprintf(os.Stderr, "polaris: warning: %v\n", err)
+		}
 		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 	}
 
+	// Persist the attention decay through the guarded path -- but only
+	// when state loaded cleanly, so a corrupt/fallback state is never
+	// written over the real file.
+	persistDecay := func() {
+		if !loadedOK {
+			return
+		}
+		if perr := persistAttentionDecay(projects, time.Now()); perr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: warning: persist attention state: %v\n", perr)
+		}
+	}
+
 	if *byGroup {
-		return printByGroup(projects, state)
+		code := printByGroup(projects, state)
+		persistDecay()
+		return code
 	}
 
 	attention, active, quiet, mutedAcked, mutedSnoozed := bucket(projects, state, time.Now())
+	defer persistDecay()
 
 	fmt.Printf("Needs attention (%d):\n", len(attention))
 	if len(attention) > 0 {
@@ -289,11 +312,76 @@ func attentionDecayHours() int {
 	return prefs.AttentionDecayHours
 }
 
+// applyAttentionDecay brings the persisted attention-tracking state
+// current for the given projects: it records when a project enters the
+// attention bucket, resets the timer when its state changes, and
+// auto-snoozes a project that has sat in attention past the decay window.
+// It MUTATES state and returns whether anything changed. Shared by the
+// display path (bucket, so an auto-snooze applies before this tick's
+// muting) and the locked persist path (persistAttentionDecay), so the two
+// always agree on the decay rules.
+func applyAttentionDecay(state *State, projects []project.Project, now time.Time, decayHours int) bool {
+	changed := false
+	for _, p := range projects {
+		if muted, _ := isMuted(p, state, now); muted {
+			if _, tracked := state.AttentionTimestamps[p.Name]; tracked {
+				delete(state.AttentionTimestamps, p.Name)
+				changed = true
+			}
+			continue
+		}
+		if rules.Bucket(p) != "attention" {
+			// Left attention; clear its timestamp.
+			if _, tracked := state.AttentionTimestamps[p.Name]; tracked {
+				delete(state.AttentionTimestamps, p.Name)
+				changed = true
+			}
+			continue
+		}
+		hash := rules.Hash(p)
+		entry, tracked := state.AttentionTimestamps[p.Name]
+		switch {
+		case !tracked, entry.Hash != hash:
+			// First entry, or state changed while in attention: (re)start the timer.
+			state.AttentionTimestamps[p.Name] = AttentionEntry{EnteredAt: now, Hash: hash}
+			changed = true
+		case decayHours > 0 && now.Sub(entry.EnteredAt) > time.Duration(decayHours)*time.Hour:
+			// Stale attention: auto-snooze for 24h.
+			state.Snoozed[p.Name] = SnoozeEntry{
+				Until:  now.Add(24 * time.Hour),
+				Reason: "stale attention (auto-snoozed)",
+			}
+			delete(state.AttentionTimestamps, p.Name)
+			changed = true
+		}
+	}
+	return changed
+}
+
+// persistAttentionDecay applies the decay to the on-disk state through
+// mutateState -- so the lock, schema-version ceiling, and
+// corrupt-blocks-write protections all apply, and the re-load under the
+// lock means a concurrent `polaris ack` is never clobbered. Callers MUST
+// only invoke this when their state loaded cleanly; otherwise a corrupt
+// or fallback-empty state would be written over the real file (the F1
+// data-loss path that a direct saveState here used to cause).
+func persistAttentionDecay(projects []project.Project, now time.Time) error {
+	return mutateState(func(s *State) error {
+		if !applyAttentionDecay(s, projects, now, attentionDecayHours()) {
+			return errStateNoChange
+		}
+		return nil
+	})
+}
+
+// bucket sorts projects into attention/active/idle for display. It
+// applies the decay to its (display) copy of state so an auto-snooze
+// shows as muted this tick, but it does NOT persist -- that is the
+// caller's job via persistAttentionDecay, gated on a clean state load.
 func bucket(projects []project.Project, state *State, now time.Time) (
 	attention, active, quiet []project.Project, mutedAcked, mutedSnoozed int,
 ) {
-	decayHours := attentionDecayHours()
-	stateChanged := false
+	applyAttentionDecay(state, projects, now, attentionDecayHours())
 
 	for _, p := range projects {
 		if muted, reason := isMuted(p, state, now); muted {
@@ -303,62 +391,16 @@ func bucket(projects []project.Project, state *State, now time.Time) (
 			case "snoozed":
 				mutedSnoozed++
 			}
-			// Project is muted; clear its attention timestamp.
-			if _, tracked := state.AttentionTimestamps[p.Name]; tracked {
-				delete(state.AttentionTimestamps, p.Name)
-				stateChanged = true
-			}
 			continue
 		}
-		b := rules.Bucket(p)
-		if b == "attention" {
-			hash := rules.Hash(p)
-			// Track attention entry time.
-			entry, tracked := state.AttentionTimestamps[p.Name]
-			if !tracked {
-				// First time in attention; record the timestamp.
-				state.AttentionTimestamps[p.Name] = AttentionEntry{
-					EnteredAt: now,
-					Hash:      hash,
-				}
-				stateChanged = true
-			} else if entry.Hash != hash {
-				// State changed while in attention; reset the timer.
-				state.AttentionTimestamps[p.Name] = AttentionEntry{
-					EnteredAt: now,
-					Hash:      hash,
-				}
-				stateChanged = true
-			} else if decayHours > 0 && now.Sub(entry.EnteredAt) > time.Duration(decayHours)*time.Hour {
-				// Stale attention: auto-snooze for 24h.
-				state.Snoozed[p.Name] = SnoozeEntry{
-					Until:  now.Add(24 * time.Hour),
-					Reason: "stale attention (auto-snoozed)",
-				}
-				delete(state.AttentionTimestamps, p.Name)
-				stateChanged = true
-				mutedSnoozed++
-				continue
-			}
+		switch rules.Bucket(p) {
+		case "attention":
 			attention = append(attention, p)
-		} else {
-			// Project left attention; clear its timestamp.
-			if _, tracked := state.AttentionTimestamps[p.Name]; tracked {
-				delete(state.AttentionTimestamps, p.Name)
-				stateChanged = true
-			}
-			switch b {
-			case "active":
-				active = append(active, p)
-			default:
-				quiet = append(quiet, p)
-			}
+		case "active":
+			active = append(active, p)
+		default:
+			quiet = append(quiet, p)
 		}
-	}
-
-	// Persist state changes (attention timestamps, auto-snooze) if any.
-	if stateChanged {
-		_ = saveState(state)
 	}
 	return
 }
