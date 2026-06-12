@@ -880,13 +880,13 @@ struct ActionsPaneView: View {
                          ? "A runner plan is waiting. Approve executes it (write permission)."
                          : "A dry-run plan is waiting. Approve runs it with write permission.")
                         .font(.caption2).foregroundStyle(.secondary)
-                } else if phase == "queued" {
+                } else if AgentPhase(rawValue: phase) == .queued {
                     Label("Queued for the runner…", systemImage: "tray.and.arrow.down")
                         .font(.callout).foregroundStyle(.secondary)
-                } else if phase == "running" || phase == "planning" || phase == "executing" {
+                } else if AgentPhase.matches(phase, [.running, .planning, .executing]) {
                     Label("Agent \(phase)…", systemImage: "hourglass")
                         .font(.callout).foregroundStyle(.secondary)
-                } else if phase == "killed" {
+                } else if AgentPhase(rawValue: phase) == .killed {
                     Label("Agent run killed - review the partial diff",
                           systemImage: "exclamationmark.octagon")
                         .font(.callout).foregroundStyle(.orange)

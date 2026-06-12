@@ -34,16 +34,13 @@ final class WireVocabTests: XCTestCase {
         assertSet("agent_phases", AgentPhase.allCases.map(\.rawValue), v.agent_phases)
         assertSet("check_statuses", CheckStatus.allCases.map(\.rawValue), v.check_statuses)
         assertSet("monitor_statuses", MonitorStatus.allCases.map(\.rawValue), v.monitor_statuses)
-        // The shell has no enum for stream event names (it switches on raw
-        // names and ignores unknowns), but the names it does handle must
-        // exist in the contract -- a renamed event would otherwise be
-        // silently dropped.
-        let handled: Set<String> = [
-            "hello", "snapshot", "attention_enter", "attention_leave",
-            "approvals", "error",
-        ]
-        XCTAssertTrue(handled.isSubset(of: Set(v.stream_events)),
-            "stream events the shell handles drifted from contract/vocab.json")
+        // Assert the PRODUCTION handled-events set (not a hand-typed copy
+        // in the test) is a subset of the contract. Subset, not equality:
+        // additive Go-side events deliberately don't require shell handling
+        // (consumers ignore unknown events by contract). A renamed event
+        // Go-side would drop out of the subset and fail here.
+        XCTAssertTrue(PolarisStream.handledEvents.isSubset(of: Set(v.stream_events)),
+            "PolarisStream.handledEvents drifted from contract/vocab.json")
     }
 
     // Regression for the exact drift this work fixed: the awaiting-approval

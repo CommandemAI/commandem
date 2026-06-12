@@ -370,7 +370,7 @@ struct AgentsView: View {
         runs.filter { $0.isInFlight }
     }
     private var queued: [PolarisAgentRuns.Run] {
-        runs.filter { $0.phase == "queued" }
+        runs.filter { AgentPhase(rawValue: $0.phase) == .queued }
     }
     private var terminal: [PolarisAgentRuns.Run] {
         runs.filter { $0.isTerminal }
@@ -563,15 +563,15 @@ struct AgentsView: View {
 
     // Pipeline stages for the flow visualization.
     private var pipelineStages: [(label: String, count: Int, color: Color)] {
-        let planning = runs.filter { $0.phase == "planning" }
+        let planning = runs.filter { AgentPhase(rawValue: $0.phase) == .planning }
         let awaitingApproval = runs.filter {
             AgentPhase.matches($0.phase, AgentPhase.needsApproval)
         }
         let executing = runs.filter {
-            $0.phase == "executing" || $0.phase == "running"
+            AgentPhase.matches($0.phase, [.executing, .running])
         }
         let done = runs.filter {
-            $0.phase == "done" || $0.phase == "failed" || $0.phase == "killed"
+            AgentPhase.matches($0.phase, AgentPhase.terminal)
         }
         return [
             ("Queued", queued.count, phaseColor("queued")),

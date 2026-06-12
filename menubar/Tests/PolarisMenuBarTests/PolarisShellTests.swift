@@ -35,8 +35,9 @@ final class PolarisShellTests: XCTestCase {
         s.run(cmd: "true", in: tmp)
         // run() spawns a Process via DispatchQueue.global; poll for
         // completion rather than guessing a sleep duration. zsh -i
-        // can take >1s to load .zshrc on a cold machine.
-        try await waitFor(timeout: 8.0) { !s.running }
+        // can take many seconds to load .zshrc on a loaded
+        // machine; the cap bounds a true hang, not normal latency.
+        try await waitFor(timeout: 20.0) { !s.running }
         XCTAssertFalse(s.running,
                        "run must clear `running` after the process exits")
         // First line is the user's command echo. PolarisShell.run
@@ -52,7 +53,7 @@ final class PolarisShellTests: XCTestCase {
         // tiny binary.
         let s = PolarisShell(project: "test")
         s.run(cmd: "false", in: NSTemporaryDirectory())
-        try await waitFor(timeout: 15.0) { !s.running }
+        try await waitFor(timeout: 20.0) { !s.running }
         XCTAssertTrue(s.lines.contains(where: { $0.kind == .status }),
                       "non-zero exit must surface a [exit N] line")
     }
@@ -60,7 +61,7 @@ final class PolarisShellTests: XCTestCase {
     func testRunRecordsHistory() async throws {
         let s = PolarisShell(project: "test")
         s.run(cmd: "true", in: NSTemporaryDirectory())
-        try await waitFor(timeout: 8.0) { !s.running }
+        try await waitFor(timeout: 20.0) { !s.running }
         XCTAssertEqual(s.history.last, "true",
                        "every run appends the command to history (for ↑/↓ nav)")
     }
