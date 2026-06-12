@@ -363,6 +363,35 @@ func flattenToolResult(raw json.RawMessage) string {
 // more polaris ChatEvents. Pure, resilient, table-tested: an
 // unrecognized or unparseable line yields nil (skip, never crash) —
 // the same forgiving stance as the menubar stream parser.
+// knownClaudeTypes are the stream-json top-level `type` values
+// mapClaudeEvent recognizes. A line whose type is absent here is
+// unrecognized -- a signal claude's output schema may have drifted (a
+// CLI upgrade). pumpOutput surfaces that once per session so a silently-
+// inert chat ("no deltas, no result, just spinning") is diagnosable
+// instead of looking like a hang. Keep in sync with mapClaudeEvent's
+// switch.
+var knownClaudeTypes = map[string]bool{
+	"system":           true,
+	"stream_event":     true,
+	"assistant":        true,
+	"user":             true,
+	"result":           true,
+	"rate_limit_event": true,
+}
+
+// claudeEventType returns a line's top-level `type`, or "" if the line
+// isn't valid JSON. Cheap (decodes one field); used for drift detection
+// alongside mapClaudeEvent.
+func claudeEventType(raw []byte) string {
+	var head struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(raw, &head) != nil {
+		return ""
+	}
+	return head.Type
+}
+
 func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 	ts := now.UTC().Format(time.RFC3339)
 	var head struct {
@@ -1012,10 +1041,28 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, r
 // queued turn. Returns the live session id and any scanner error.
 func pumpOutput(stdout io.Reader, project string, emit func(ChatEvent), pending *atomic.Int32, ready chan<- struct{}, agentStore *Store) (string, error) {
 	var liveSessionID string
+	unknownReported := false // emit the drift warning at most once per session
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 	for sc.Scan() {
-		for _, e := range mapClaudeEvent(sc.Bytes(), time.Now()) {
+		raw := sc.Bytes()
+		// Drift telemetry: a top-level type mapClaudeEvent doesn't know
+		// means claude's stream-json vocabulary changed under us. Warn
+		// once so "the chat just spins" becomes a legible "claude CLI
+		// upgrade?" instead of a silent inert session.
+		if !unknownReported {
+			if typ := claudeEventType(raw); typ != "" && !knownClaudeTypes[typ] {
+				unknownReported = true
+				emit(ChatEvent{
+					Event: "error",
+					Ts:    time.Now().UTC().Format(time.RFC3339),
+					Message: fmt.Sprintf("chat: unrecognized claude event type %q "+
+						"(the claude CLI output schema may have changed); some "+
+						"chat updates may be missing", typ),
+				})
+			}
+		}
+		for _, e := range mapClaudeEvent(raw, time.Now()) {
 			if e.Event == "session" && e.Session != "" {
 				liveSessionID = e.Session
 			}
