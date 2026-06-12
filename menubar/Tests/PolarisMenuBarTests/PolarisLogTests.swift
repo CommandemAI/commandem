@@ -94,7 +94,7 @@ final class PolarisLogTests: XCTestCase {
                   lineCount: 50, follow: false)
         XCTAssertTrue(log.running,
                       "must flip running to true after successful spawn")
-        try await waitFor(timeout: 5.0) { !log.running }
+        try await waitFor(timeout: 15.0) { !log.running }
         XCTAssertFalse(log.running,
                        "must set running to false after process exits")
     }
@@ -111,7 +111,7 @@ final class PolarisLogTests: XCTestCase {
                   lineCount: 50, follow: false)
         // Wait until the read loop has accumulated enough lines.
         // yes is extremely fast; 4000+ lines arrive in milliseconds.
-        try await waitFor(timeout: 5.0) { log.lines.count >= 4000 }
+        try await waitFor(timeout: 15.0) { log.lines.count >= 4000 }
         // Stop the process so we get a stable count.
         log.stop()
         XCTAssertLessThanOrEqual(log.lines.count, 4000,

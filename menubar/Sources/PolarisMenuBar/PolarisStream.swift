@@ -201,6 +201,16 @@ final class PolarisStream {
         return true
     }
 
+    // handledEvents is the set of stream event names the switch below
+    // acts on. Declared here (not just as switch cases) so WireVocabTests
+    // can assert THIS list against contract/vocab.json instead of keeping
+    // its own hand-typed copy that could drift from production. Keep in
+    // sync with the switch in handle(line:).
+    static let handledEvents: Set<String> = [
+        "hello", "snapshot", "attention_enter", "attention_leave",
+        "approvals", "error",
+    ]
+
     private func handle(line data: Data) {
         // Envelope failing to decode == a genuinely unknown transport
         // line: skip for forward-compat. A KNOWN event whose typed
