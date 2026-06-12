@@ -452,11 +452,29 @@ func TestClaudeArgs(t *testing.T) {
 	if dis == "" {
 		t.Fatal("--disallowedTools missing — agents would be unguarded")
 	}
-	for _, must := range []string{"Bash(git push:*)", "Bash(git reset:*)", "Bash(git filter-repo:*)"} {
+	// Pin the ENTIRE safety floor, as independent hand-written literals
+	// (deliberately NOT looping RiskyToolDenylist -- that would be the
+	// shared-bug tautology: a trim of the production slice would silently
+	// trim the test too). A dropped entry here = an unattended
+	// --auto-execute agent able to push / rewrite history / repoint
+	// remotes / move tags, with the test still green.
+	for _, must := range []string{
+		"Bash(git push:*)",
+		"Bash(git reset:*)",
+		"Bash(git rebase:*)",
+		"Bash(git filter-repo:*)",
+		"Bash(git filter-branch:*)",
+		"Bash(git remote:*)",
+		"Bash(git tag:*)",
+	} {
 		if !strings.Contains(dis, must) {
 			t.Errorf("denylist missing %q (got %q)", must, dis)
 		}
 	}
+	// Note: this pins that the floor is PRESENT in argv. Whether claude's
+	// --disallowedTools matcher actually catches e.g. `git -C dir push` is
+	// claude's contract, not unit-testable here -- it lives with the
+	// pinned-claude-version / re-verify-on-upgrade discipline.
 
 	// --model: threaded for a real selection, absent for ""/"default",
 	// and the prompt stays the final positional either way.
