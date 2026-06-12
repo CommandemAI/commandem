@@ -565,7 +565,7 @@ struct AgentsView: View {
     private var pipelineStages: [(label: String, count: Int, color: Color)] {
         let planning = runs.filter { $0.phase == "planning" }
         let awaitingApproval = runs.filter {
-            $0.phase == "awaiting-approval" || $0.phase == "planned"
+            AgentPhase.matches($0.phase, AgentPhase.needsApproval)
         }
         let executing = runs.filter {
             $0.phase == "executing" || $0.phase == "running"

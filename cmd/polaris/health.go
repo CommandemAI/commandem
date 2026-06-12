@@ -136,7 +136,7 @@ func cmdHealth(args []string) int {
 		for i := range projectResults {
 			for j := range projectResults[i].Checks {
 				c := &projectResults[i].Checks[j]
-				if c.Fixable && c.Status == "fail" {
+				if c.Fixable && c.Status == health.StatusFail {
 					if health.ApplyFix(projectResults[i].WorkingDir, c) {
 						fixCount++
 					}
