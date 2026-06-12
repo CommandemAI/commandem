@@ -133,23 +133,25 @@ enum Snapshot {
         [
           {"name":"Data Pipeline","working_dir":"/Users/dev/data-pipeline",
            "is_periodic":false,"last_completion":"etl_daily_2026-05-15.log",
+           "bucket":"attention",
            "git":{"branch":"main","dirty":true,"ahead":0,"behind":0}},
           {"name":"API Server","working_dir":"/Users/dev/api-server",
-           "is_periodic":true,"check_ok":false,
+           "is_periodic":true,"check_ok":false,"bucket":"attention",
            "check_results":[{"name":"go_test","ok":false},{"name":"go_vet","ok":true}],
            "git":{"branch":"main","dirty":true,"ahead":2,"behind":0}},
           {"name":"Mobile App","working_dir":"/Users/dev/mobile-app",
            "is_periodic":false,"running_pid":4321,"running_elapsed":"12m",
+           "bucket":"active",
            "progress_done":7,"progress_total":20},
           {"name":"Design System","working_dir":"/Users/dev/design-system",
-           "is_periodic":true,"check_ok":true,
+           "is_periodic":true,"check_ok":true,"bucket":"attention",
            "git":{"branch":"master","dirty":false,"ahead":0,"behind":0},
            "agent":{"task":"add a usage section to the README","phase":"planned"},
            "claude":{"session_count":3,"last_activity":"2026-05-16T11:00:00Z"}},
           {"name":"Auth Service","working_dir":"/Users/dev/auth-service",
-           "is_periodic":true,"check_ok":true},
+           "is_periodic":true,"check_ok":true,"bucket":"quiet"},
           {"name":"Marketing Site","working_dir":"/Users/dev/marketing-site",
-           "is_periodic":true,"check_ok":true}
+           "is_periodic":true,"check_ok":true,"bucket":"quiet"}
         ]
         """
         let m = PolarisModel()
@@ -171,7 +173,7 @@ enum Snapshot {
                 checkOK: true, checkResults: nil, error: nil, runningPID: nil,
                 runningElapsed: nil, progressDone: nil, progressTotal: nil,
                 lastCompletion: nil, git: nil, gh: nil, agent: nil, claude: nil,
-                vscodeOpen: nil, tags: nil, group: nil)
+                vscodeOpen: nil, tags: nil, group: nil, bucket: "quiet")
         let trace = { (name: String) in
             FileHandle.standardError.write(
                 Data("polaris-snapshot: rendering \(name)\n".utf8))

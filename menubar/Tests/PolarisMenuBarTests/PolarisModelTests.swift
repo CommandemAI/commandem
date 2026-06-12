@@ -2,9 +2,15 @@ import XCTest
 @testable import PolarisMenuBar
 
 // Tests for PolarisModel's attention/active/quiet bucketing. The
-// menubar AND the desktop window's sidebar BOTH depend on this
-// split, so its decision tree is one of the most load-bearing
-// things in the shell.
+// menubar AND the desktop window's sidebar BOTH depend on this split,
+// so the grouping is one of the most load-bearing things in the shell.
+//
+// The shell no longer derives the bucket -- it reads the `bucket` field
+// the Go core emits in the stream snapshot (rules.Bucket). So these
+// tests verify the model groups by that field (and falls back to quiet
+// when it's absent). The attention/active *policy* itself is owned and
+// tested Go-side in internal/rules; duplicating that decision tree here
+// is exactly the drift this change removed.
 @MainActor
 final class PolarisModelTests: XCTestCase {
 
@@ -53,125 +59,87 @@ final class PolarisModelTests: XCTestCase {
         XCTAssertTrue(m.quietProjects.isEmpty)
     }
 
-    func testExplicitErrorWinsAttention() {
+    func testAttentionBucketGroupsByField() {
         let m = PolarisModel()
-        m.projects = [proj("X", error: "kaboom")]
+        m.projects = [proj("X", bucket: "attention")]
         XCTAssertEqual(m.attentionProjects.map(\.name), ["X"])
         XCTAssertTrue(m.activeProjects.isEmpty)
         XCTAssertTrue(m.quietProjects.isEmpty)
     }
 
-    func testPrAwaitingReviewIsAttention() {
+    func testActiveBucketGroupsByField() {
         let m = PolarisModel()
-        m.projects = [proj("X", awaitingReview: 1)]
-        XCTAssertEqual(m.attentionProjects.map(\.name), ["X"])
-    }
-
-    func testPeriodicCheckFailingIsAttention() {
-        let m = PolarisModel()
-        m.projects = [proj("X", isPeriodic: true, checkOK: false)]
-        XCTAssertEqual(m.attentionProjects.map(\.name), ["X"])
-    }
-
-    func testPeriodicCheckOKIsNotAttentionNotActive() {
-        // A passing-checks project with no focus signal is QUIET.
-        let m = PolarisModel()
-        m.projects = [proj("X", isPeriodic: true, checkOK: true)]
-        XCTAssertTrue(m.attentionProjects.isEmpty)
-        XCTAssertTrue(m.activeProjects.isEmpty)
-        XCTAssertEqual(m.quietProjects.map(\.name), ["X"])
-    }
-
-    func testFinishedLongRunIsAttention() {
-        // running_pid is nil AND last_completion is set -> finished
-        // and awaiting review.
-        let m = PolarisModel()
-        m.projects = [proj("X", runningPID: nil,
-                           lastCompletion: "results.log")]
-        XCTAssertEqual(m.attentionProjects.map(\.name), ["X"])
-    }
-
-    func testRunningLongRunIsActive() {
-        // running_pid present -> the job is in flight; not attention,
-        // not quiet.
-        let m = PolarisModel()
-        m.projects = [proj("X", runningPID: 12345)]
-        XCTAssertTrue(m.attentionProjects.isEmpty)
-        XCTAssertEqual(m.activeProjects.map(\.name), ["X"])
-    }
-
-    func testIdleProjectIsQuiet() {
-        // No periodic check, no running pid, no last completion, no
-        // focus, no PR. The catch-all bucket.
-        let m = PolarisModel()
-        m.projects = [proj("X")]
-        XCTAssertTrue(m.attentionProjects.isEmpty)
-        XCTAssertTrue(m.activeProjects.isEmpty)
-        XCTAssertEqual(m.quietProjects.map(\.name), ["X"])
-    }
-
-    func testWaitingInputIsActive() {
-        // A project with an active chat waiting for user input should
-        // be promoted to active, not sit in quiet.
-        let m = PolarisModel()
-        m.projects = [proj("X", waitingInput: true)]
+        m.projects = [proj("X", bucket: "active")]
         XCTAssertTrue(m.attentionProjects.isEmpty)
         XCTAssertEqual(m.activeProjects.map(\.name), ["X"])
         XCTAssertTrue(m.quietProjects.isEmpty)
     }
 
-    func testWaitingInputDoesNotOverrideAttention() {
-        // Attention-bucket projects stay attention even with waiting input.
+    func testQuietBucketGroupsByField() {
         let m = PolarisModel()
-        m.projects = [proj("X", error: "kaboom", waitingInput: true)]
-        XCTAssertEqual(m.attentionProjects.map(\.name), ["X"])
+        m.projects = [proj("X", bucket: "quiet")]
+        XCTAssertTrue(m.attentionProjects.isEmpty)
         XCTAssertTrue(m.activeProjects.isEmpty)
+        XCTAssertEqual(m.quietProjects.map(\.name), ["X"])
+    }
+
+    func testNilBucketFallsBackToQuiet() {
+        // An older Go binary (or any non-stream decode path) emits no
+        // bucket field. The project must still appear -- in the quiet
+        // group -- never vanish from all three sections.
+        let m = PolarisModel()
+        m.projects = [proj("X", bucket: nil)]
+        XCTAssertTrue(m.attentionProjects.isEmpty)
+        XCTAssertTrue(m.activeProjects.isEmpty)
+        XCTAssertEqual(m.quietProjects.map(\.name), ["X"])
+    }
+
+    func testUnknownBucketFallsBackToQuiet() {
+        // A future bucket name the shell doesn't recognize must also
+        // degrade to quiet rather than disappear.
+        let m = PolarisModel()
+        m.projects = [proj("X", bucket: "someFutureBucket")]
+        XCTAssertEqual(m.quietProjects.map(\.name), ["X"])
     }
 
     func testBucketsArePartition() {
         // Every project lands in exactly one bucket. This is the
         // load-bearing invariant the sidebar sections rely on (a
         // duplicate would render twice; a drop would make a project
-        // invisible).
+        // invisible). Includes a nil bucket, which must count once (quiet).
         let m = PolarisModel()
         m.projects = [
-            proj("att", error: "x"),
-            proj("act", runningPID: 1),
-            proj("q1"),
-            proj("q2", isPeriodic: true, checkOK: true),
+            proj("att", bucket: "attention"),
+            proj("act", bucket: "active"),
+            proj("q1", bucket: "quiet"),
+            proj("q2", bucket: nil),
         ]
         let all = (m.attentionProjects + m.activeProjects + m.quietProjects)
             .map(\.name).sorted()
         XCTAssertEqual(all, ["act", "att", "q1", "q2"])
     }
 
+    func testRecomputeBucketsMembershipSets() {
+        // attentionNames/activeNames back the O(1) per-row sidebar color
+        // lookup; they must agree with the grouped lists.
+        let m = PolarisModel()
+        m.projects = [
+            proj("att", bucket: "attention"),
+            proj("act", bucket: "active"),
+            proj("q", bucket: "quiet"),
+        ]
+        XCTAssertEqual(m.attentionNames, ["att"])
+        XCTAssertEqual(m.activeNames, ["act"])
+    }
+
     // MARK: - helper
 
-    private func proj(_ name: String,
-                      runningPID: Int? = nil,
-                      lastCompletion: String? = nil,
-                      isPeriodic: Bool? = nil,
-                      checkOK: Bool? = nil,
-                      error: String? = nil,
-                      awaitingReview: Int? = nil,
-                      waitingInput: Bool? = nil) -> PolarisProject {
+    private func proj(_ name: String, bucket: String?) -> PolarisProject {
         var fields = [
             "\"name\":\"\(name)\"",
             "\"working_dir\":\"/tmp/\(name)\"",
         ]
-        if let runningPID { fields.append("\"running_pid\":\(runningPID)") }
-        if let lastCompletion {
-            fields.append("\"last_completion\":\"\(lastCompletion)\"")
-        }
-        if let checkOK { fields.append("\"check_ok\":\(checkOK)") }
-        if let isPeriodic { fields.append("\"is_periodic\":\(isPeriodic)") }
-        if let error { fields.append("\"error\":\"\(error)\"") }
-        if let n = awaitingReview {
-            fields.append(#""gh":{"open_prs":0,"my_open_prs":0,"awaiting_my_review":\#(n)}"#)
-        }
-        if let w = waitingInput {
-            fields.append(#""claude":{"session_count":1,"waiting_input":\#(w)}"#)
-        }
+        if let bucket { fields.append("\"bucket\":\"\(bucket)\"") }
         let json = "{" + fields.joined(separator: ",") + "}"
         return try! JSONDecoder().decode(
             PolarisProject.self, from: json.data(using: .utf8)!)
