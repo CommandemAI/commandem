@@ -544,9 +544,27 @@ func cmdStream(args []string) int {
 		}
 		go func(c net.Conn) {
 			defer c.Close()
-			_ = streamConn(ctx, c, *interval)
+			// Write through a deadline-setting wrapper: a peer that holds
+			// the conn open but stops reading (e.g. the far end of an SSH
+			// tunnel sleeps) would otherwise fill the kernel send buffer
+			// and block the write forever -- pinning this goroutine, its
+			// watcher, and the fd until restart. A write timeout instead
+			// ends streamConn, firing the defers (c.Close + watcher.Close).
+			_ = streamConn(ctx, &deadlineConnWriter{c: c, timeout: 30 * time.Second}, *interval)
 		}(conn)
 	}
+}
+
+// deadlineConnWriter sets a write deadline before each write to the
+// underlying conn (see the --listen accept loop for why).
+type deadlineConnWriter struct {
+	c       net.Conn
+	timeout time.Duration
+}
+
+func (d *deadlineConnWriter) Write(p []byte) (int, error) {
+	_ = d.c.SetWriteDeadline(time.Now().Add(d.timeout))
+	return d.c.Write(p)
 }
 
 // streamConn writes the NDJSON protocol (hello, snapshot, then a
