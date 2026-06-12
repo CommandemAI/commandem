@@ -15,6 +15,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/support"
 )
@@ -111,18 +112,45 @@ func Load() ([]ProjectConfig, error) {
 	return LoadFrom(dir)
 }
 
+// InvalidConfig is a registry .toml that failed to decode or validate.
+// LoadFromCollect returns these instead of aborting the whole load, so
+// `polaris doctor` can report them and the other surfaces still show the
+// projects that ARE valid.
+type InvalidConfig struct {
+	Path string
+	Err  string
+}
+
 // LoadFrom reads all *.toml files from an explicit directory. Path
 // injection exists so the registry is testable against fixture dirs
-// without touching the real support dir.
+// without touching the real support dir. A single undecodable/invalid
+// toml is SKIPPED (logged, not fatal) so one bad registration can't blank
+// every surface -- use LoadFromCollect to see which were skipped.
 func LoadFrom(dir string) ([]ProjectConfig, error) {
+	configs, invalid, err := LoadFromCollect(dir)
+	if err != nil {
+		return nil, err
+	}
+	for _, iv := range invalid {
+		log.Warnf("registry: skipping %s: %s", iv.Path, iv.Err)
+	}
+	return configs, nil
+}
+
+// LoadFromCollect is LoadFrom that also returns the skipped (invalid)
+// files instead of just logging them, so a caller (doctor) can report
+// them as findings. The dir-level error (can't read the directory) is
+// still returned; per-file errors become InvalidConfig entries.
+func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil
+			return nil, nil, nil
 		}
-		return nil, fmt.Errorf("read registry dir %s: %w", dir, err)
+		return nil, nil, fmt.Errorf("read registry dir %s: %w", dir, err)
 	}
 	var configs []ProjectConfig
+	var invalid []InvalidConfig
 	for _, e := range entries {
 		if e.IsDir() || filepath.Ext(e.Name()) != ".toml" {
 			continue
@@ -130,10 +158,12 @@ func LoadFrom(dir string) ([]ProjectConfig, error) {
 		path := filepath.Join(dir, e.Name())
 		var tp tomlProject
 		if _, err := toml.DecodeFile(path, &tp); err != nil {
-			return nil, fmt.Errorf("decode %s: %w", path, err)
+			invalid = append(invalid, InvalidConfig{Path: path, Err: fmt.Sprintf("decode: %v", err)})
+			continue
 		}
 		if tp.Name == "" || tp.WorkingDir == "" {
-			return nil, fmt.Errorf("%s: name and working_dir are required", path)
+			invalid = append(invalid, InvalidConfig{Path: path, Err: "name and working_dir are required"})
+			continue
 		}
 		configs = append(configs, ProjectConfig{
 			Name:                 tp.Name,
@@ -156,7 +186,7 @@ func LoadFrom(dir string) ([]ProjectConfig, error) {
 		})
 	}
 	sort.Slice(configs, func(i, j int) bool { return configs[i].Name < configs[j].Name })
-	return configs, nil
+	return configs, invalid, nil
 }
 
 // ToProjects converts ProjectConfigs to project.Project values with

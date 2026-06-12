@@ -80,13 +80,48 @@ func TestLoadFrom_MissingDir(t *testing.T) {
 }
 
 func TestLoadFrom_RequiredFields(t *testing.T) {
+	// A toml missing required fields is SKIPPED, not fatal (one bad
+	// registration must not blank every surface). LoadFrom returns no
+	// error and no configs; LoadFromCollect reports the skip.
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "bad.toml"),
 		[]byte(`name = "NoWorkingDir"`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadFrom(dir); err == nil {
-		t.Error("expected error when working_dir is missing")
+	configs, err := LoadFrom(dir)
+	if err != nil {
+		t.Errorf("LoadFrom should skip an invalid toml, not error: %v", err)
+	}
+	if len(configs) != 0 {
+		t.Errorf("expected 0 valid configs, got %d", len(configs))
+	}
+	_, invalid, _ := LoadFromCollect(dir)
+	if len(invalid) != 1 {
+		t.Fatalf("expected 1 invalid config, got %d", len(invalid))
+	}
+}
+
+// F2: one undecodable toml must not hide the valid registrations.
+func TestLoadFromCollect_SkipsBadKeepsGood(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("good.toml", `name = "Good"`+"\n"+`working_dir = "/good"`)
+	write("syntax.toml", `name = "Broken`)  // unterminated string -> decode error
+	write("missing.toml", `name = "NoDir"`) // missing working_dir -> validation error
+
+	configs, invalid, err := LoadFromCollect(dir)
+	if err != nil {
+		t.Fatalf("dir-level error not expected: %v", err)
+	}
+	if len(configs) != 1 || configs[0].Name != "Good" {
+		t.Errorf("expected the one good config, got %+v", configs)
+	}
+	if len(invalid) != 2 {
+		t.Errorf("expected 2 invalid files reported, got %d: %+v", len(invalid), invalid)
 	}
 }
 
