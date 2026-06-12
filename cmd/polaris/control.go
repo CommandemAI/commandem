@@ -48,7 +48,6 @@ package main
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -62,7 +61,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -224,71 +222,17 @@ type controlConfig struct {
 }
 
 type controlServer struct {
-	cfg     controlConfig
-	mu      sync.Mutex
-	buckets map[string]*controlBucket // keyed by remote IP
+	cfg controlConfig
+	// Embedded so the promoted allow / buckets / mu keep reading as
+	// s.allow(ip, now); the limiter and bearerAuth live in httpauth.go.
+	*rateLimiter
 }
 
 func newControlServer(cfg controlConfig) *controlServer {
 	return &controlServer{
-		cfg:     cfg,
-		buckets: map[string]*controlBucket{},
+		cfg:         cfg,
+		rateLimiter: newRateLimiter(cfg.RatePerMin),
 	}
-}
-
-// controlBucket is a tiny token bucket: capacity = cfg.RatePerMin,
-// refilling at cfg.RatePerMin tokens per 60s. One bucket per IP.
-type controlBucket struct {
-	tokens float64
-	last   time.Time
-}
-
-// rate-limit map bounds, shared by the web + control token buckets.
-//
-// rateLimitMaxBuckets caps the per-IP bucket maps; past it, idle buckets
-// are swept on the next new-IP insert so the map can't grow unbounded
-// with distinct source IPs over a long-lived server's life. A var (not
-// const) only so a test can shrink it. rateLimitBucketTTL is how long a
-// bucket must be idle to be evictable -- comfortably past the 60s
-// full-refill window, so a swept bucket is always at full tokens and a
-// returning IP gets an identical fresh bucket, losing no rate-limit state.
-var rateLimitMaxBuckets = 4096
-
-const rateLimitBucketTTL = 10 * time.Minute
-
-func (s *controlServer) allow(ip string, now time.Time) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	cap := float64(s.cfg.RatePerMin)
-	refill := cap / 60.0 // tokens per second
-	b, ok := s.buckets[ip]
-	if !ok {
-		if len(s.buckets) >= rateLimitMaxBuckets {
-			for k, v := range s.buckets {
-				if now.Sub(v.last) > rateLimitBucketTTL {
-					delete(s.buckets, k)
-				}
-			}
-		}
-		b = &controlBucket{tokens: cap, last: now}
-		s.buckets[ip] = b
-	}
-	if dt := now.Sub(b.last).Seconds(); dt > 0 {
-		b.tokens = minFloat(cap, b.tokens+dt*refill)
-		b.last = now
-	}
-	if b.tokens < 1 {
-		return false
-	}
-	b.tokens--
-	return true
-}
-
-func minFloat(a, b float64) float64 {
-	if a < b {
-		return a
-	}
-	return b
 }
 
 func (s *controlServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -306,7 +250,7 @@ func (s *controlServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Auth gate. Constant-time compare to dodge timing-leak on the
 	// bearer token. A failed auth never reveals whether the verb
 	// would have been allowed.
-	if !s.authOK(r) {
+	if !bearerAuth(r, s.cfg.Token) {
 		s.audit(controlAuditEntry{
 			TS: start.UTC().Format(time.RFC3339Nano), Remote: ip,
 			Path: r.URL.Path, Method: r.Method,
@@ -349,18 +293,6 @@ func (s *controlServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-}
-
-// authOK does a constant-time compare against the configured token.
-// Missing header / malformed prefix / wrong token all return false.
-func (s *controlServer) authOK(r *http.Request) bool {
-	h := r.Header.Get("Authorization")
-	const prefix = "Bearer "
-	if !strings.HasPrefix(h, prefix) {
-		return false
-	}
-	got := strings.TrimSpace(h[len(prefix):])
-	return subtle.ConstantTimeCompare([]byte(got), []byte(s.cfg.Token)) == 1
 }
 
 func (s *controlServer) handleVerbsList(w http.ResponseWriter, _ *http.Request, ip string) {

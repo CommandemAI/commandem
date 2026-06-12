@@ -24,7 +24,6 @@ package main
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -36,7 +35,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -144,63 +142,17 @@ type webConfig struct {
 }
 
 type webServer struct {
-	cfg     webConfig
-	mu      sync.Mutex
-	buckets map[string]*webBucket
-}
-
-type webBucket struct {
-	tokens float64
-	last   time.Time
+	cfg webConfig
+	// Embedded for the promoted allow / buckets; auth + limiter live in
+	// httpauth.go, shared with the control surface.
+	*rateLimiter
 }
 
 func newWebServer(cfg webConfig) *webServer {
 	return &webServer{
-		cfg:     cfg,
-		buckets: map[string]*webBucket{},
+		cfg:         cfg,
+		rateLimiter: newRateLimiter(cfg.Rate),
 	}
-}
-
-func (s *webServer) allow(ip string, now time.Time) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	cap := float64(s.cfg.Rate)
-	refill := cap / 60.0
-	b, ok := s.buckets[ip]
-	if !ok {
-		if len(s.buckets) >= rateLimitMaxBuckets {
-			for k, v := range s.buckets {
-				if now.Sub(v.last) > rateLimitBucketTTL {
-					delete(s.buckets, k)
-				}
-			}
-		}
-		b = &webBucket{tokens: cap, last: now}
-		s.buckets[ip] = b
-	}
-	if dt := now.Sub(b.last).Seconds(); dt > 0 {
-		t := b.tokens + dt*refill
-		if t > cap {
-			t = cap
-		}
-		b.tokens = t
-		b.last = now
-	}
-	if b.tokens < 1 {
-		return false
-	}
-	b.tokens--
-	return true
-}
-
-func (s *webServer) authOK(r *http.Request) bool {
-	h := r.Header.Get("Authorization")
-	const prefix = "Bearer "
-	if !strings.HasPrefix(h, prefix) {
-		return false
-	}
-	got := strings.TrimSpace(h[len(prefix):])
-	return subtle.ConstantTimeCompare([]byte(got), []byte(s.cfg.Token)) == 1
 }
 
 func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -213,7 +165,7 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Auth gate.
-	if !s.authOK(r) {
+	if !bearerAuth(r, s.cfg.Token) {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="polaris-web"`)
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
