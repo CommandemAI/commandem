@@ -364,10 +364,19 @@ contract has a drift surface. The doctrine, so future changes keep it:
   rewrite a file stamped newer than the binary's own `CurrentSchemaVersion`
   (state.json, agents.json, health.json, monitor.json, check_state.json).
   Reads still tolerate a future version; only write-back guards.
-- **Corruption is quarantined, never silently wiped.** A state file that
-  fails to parse is renamed to `<name>.corrupt` (`store.QuarantineCorrupt`)
-  and logged, instead of being returned as empty and then overwritten by
-  the next save. `store.WriteAtomic` (tmp+rename) keeps writes torn-free;
+- **Corruption is quarantined OR fails loudly -- never returned as empty
+  and then overwritten.** Two mechanisms satisfy the same goal (no silent
+  wipe): monitor.json and health.json (whose loads return a value, not an
+  error) rename a corrupt file to `<name>.corrupt`
+  (`store.QuarantineCorrupt`) and log; state.json, agents.json, and
+  check_state.json instead **return the parse error** so their
+  read-modify-write aborts before any save (mutateState / the agents+checks
+  mutate paths). The one place this was violated -- `bucket()`'s direct
+  `saveState` on a status/web render -- was fixed by routing it through
+  `mutateState` and quarantining on the status load-failure branch (so
+  state.json now also quarantines). The rule for any NEW state read:
+  a corrupt file must block the next write, never seed an empty one that
+  overwrites it. `store.WriteAtomic` (tmp+rename) keeps writes torn-free;
   the `.jsonl` readers skip torn trailing lines.
 - **The wire vocabulary has one source of truth: `contract/vocab.json`.**
   The enum-like strings that cross the boundary -- agent phase, attention
