@@ -215,3 +215,39 @@ func TestQuarantineCorruptMissingFile(t *testing.T) {
 		t.Error("expected error quarantining a missing file")
 	}
 }
+
+func TestAppendLineCapped(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "log.jsonl")
+	// Append 2500 lines with a cap of 1000; the file must keep the LAST
+	// 1000 (the most recent), in order.
+	for i := 0; i < 2500; i++ {
+		if err := AppendLineCapped(p, []byte(strconv.Itoa(i)), 0o644, 1000); err != nil {
+			t.Fatalf("append %d: %v", i, err)
+		}
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := SplitLines(data)
+	if len(lines) != 1000 {
+		t.Fatalf("kept %d lines, want 1000 (cap)", len(lines))
+	}
+	if string(lines[0]) != "1500" {
+		t.Errorf("first kept line = %q, want %q (tail preserved)", lines[0], "1500")
+	}
+	if string(lines[len(lines)-1]) != "2499" {
+		t.Errorf("last line = %q, want %q (newest)", lines[len(lines)-1], "2499")
+	}
+}
+
+func TestAppendLineCappedDisabled(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "log.jsonl")
+	for i := 0; i < 50; i++ {
+		_ = AppendLineCapped(p, []byte("x"), 0o644, 0) // 0 = no cap
+	}
+	data, _ := os.ReadFile(p)
+	if n := len(SplitLines(data)); n != 50 {
+		t.Errorf("maxLines<=0 should not trim; got %d lines, want 50", n)
+	}
+}

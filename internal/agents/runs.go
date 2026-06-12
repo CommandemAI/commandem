@@ -165,6 +165,37 @@ func (s *Store) PruneTerminalRuns() (int, error) {
 	return removed, nil
 }
 
+// PruneTerminalRunsOlderThan deletes terminal runs (done/failed/killed)
+// whose EndedAt is before cutoff, and persists. Unlike PruneTerminalRuns
+// (which `queue --prune` uses to clear ALL terminal runs on demand), this
+// keeps recent terminal runs visible in `queue` -- it exists for the
+// always-on runner to call as housekeeping so the runs array can't grow
+// without bound over months of uptime. Returns how many were removed; a
+// no-op does not rewrite the store.
+func (s *Store) PruneTerminalRunsOlderThan(cutoff time.Time) (int, error) {
+	removed := 0
+	err := s.mutate(func() {
+		removed = 0
+		for id, r := range s.runs {
+			if !isTerminalPhase(r.Phase) {
+				continue
+			}
+			ended := r.EndedAt
+			if ended.IsZero() {
+				ended = r.EnqueuedAt // fall back to oldest known stamp
+			}
+			if ended.Before(cutoff) {
+				delete(s.runs, id)
+				removed++
+			}
+		}
+	})
+	if err != nil {
+		return 0, err
+	}
+	return removed, nil
+}
+
 // RunsByPhase returns the live *AgentRun values currently in phase p
 // (fresh slice; read-only values).
 func (s *Store) RunsByPhase(p Phase) []*AgentRun {
