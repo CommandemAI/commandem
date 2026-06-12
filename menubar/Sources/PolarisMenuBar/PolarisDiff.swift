@@ -165,8 +165,14 @@ final class PolarisDiff: ObservableObject {
         if staged { args.append("--staged") }
         let r = await PolarisExec.captureRaw(
             binary: "/usr/bin/git", args: args, cwd: workingDir)
-        if !r.ok && r.exitCode != 0 && r.output.isEmpty {
-            lastError = "git diff exited \(r.exitCode)"
+        if !r.ok {
+            // captureRaw merges stderr into output (and reports a spawn
+            // failure as output too), so the old empty-output guard never
+            // held and `fatal: not a git repository` / `spawn failed: ...`
+            // got rendered AS diff content. Surface it as an error and
+            // show no diff (matching the runGit sibling's fix).
+            lastError = "git diff failed: \(r.output.isEmpty ? "exit \(r.exitCode)" : r.output)"
+            return ""
         }
         return r.output
     }

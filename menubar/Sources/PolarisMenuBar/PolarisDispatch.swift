@@ -115,7 +115,14 @@ enum PolarisDispatch {
                 run(polarisPath, ["group", "add", name] + projects)
             }
         }
-        try? p.run()
+        do {
+            try p.run()
+        } catch {
+            // A silent spawn failure here also means terminationHandler
+            // never fires, so the chained `group add` is silently lost
+            // too. Log it like the run()/setup() siblings.
+            NSLog("polaris menubar: group create '\(name)' failed to spawn: \(error.localizedDescription)")
+        }
     }
 
     // setup scaffolds an in-repo polaris.toml (`polaris init`). It
