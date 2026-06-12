@@ -50,7 +50,7 @@ enum PolarisAgentRuns {
         let r = await PolarisExec.capture(polarisPath: polarisPath,
                                           ["queue", "--json"])
         guard r.ok, let data = r.output.data(using: .utf8),
-              let runs = try? JSONDecoder().decode([Run].self, from: data)
+              let runs = decodeJSON([Run].self, from: data, context: "queue")
         else { return [] }
         return runs
     }

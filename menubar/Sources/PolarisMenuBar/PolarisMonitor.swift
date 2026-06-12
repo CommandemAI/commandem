@@ -35,7 +35,7 @@ enum PolarisMonitor {
         // exit code as long as stdout is valid JSON (a single down
         // endpoint is still a valid check, not an error).
         guard let data = r.output.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(Report.self, from: data)
+        return decodeJSON(Report.self, from: data, context: "monitor")
     }
 }
 

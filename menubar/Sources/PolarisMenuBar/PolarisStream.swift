@@ -225,7 +225,12 @@ final class PolarisStream {
                     model.projects = snap.projects
                 }
                 model.lastUpdated = Date()
-                model.lastError = nil
+                // A lossy decode kept the good projects; report any
+                // dropped ones (one malformed project no longer freezes
+                // the whole sidebar) instead of clearing the error.
+                model.lastError = snap.dropped > 0
+                    ? "snapshot: dropped \(snap.dropped) malformed project(s) (schema drift?)"
+                    : nil
             } catch {
                 // Schema drift between Go and this decoder: surface it
                 // instead of silently blanking the project list.
@@ -322,6 +327,17 @@ private struct StreamEnvelope: Decodable {
 
 private struct SnapshotPayload: Decodable {
     let projects: [PolarisProject]
+    // How many array elements failed to decode (schema drift on a single
+    // project). Surfaced as a soft error; the good projects still render.
+    let dropped: Int
+
+    enum CodingKeys: String, CodingKey { case projects }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        var arr = try c.nestedUnkeyedContainer(forKey: .projects)
+        (projects, dropped) = try decodeLossyArray(PolarisProject.self, from: &arr)
+    }
 }
 
 private struct ErrorPayload: Decodable {
