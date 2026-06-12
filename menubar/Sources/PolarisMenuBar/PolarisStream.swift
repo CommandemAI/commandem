@@ -379,10 +379,14 @@ func attentionReasonFromSnapshot(projects: [PolarisProject],
                       : "has \(n) PRs awaiting your review"
     }
     if let phase = p.agent?.phase {
-        switch phase {
-        case "planned": return "agent plan ready for review"
-        case "awaiting_approval": return "agent awaiting approval"
-        case "failed": return "agent run failed"
+        // Typed enum, not raw strings: the wire value is "awaiting-approval"
+        // (hyphen) -- this branch was previously dead because it compared
+        // against "awaiting_approval" (underscore). AgentPhase makes such a
+        // typo a compile error instead of a silently-dead branch.
+        switch AgentPhase(rawValue: phase) {
+        case .planned: return "agent plan ready for review"
+        case .awaitingApproval: return "agent awaiting approval"
+        case .failed: return "agent run failed"
         default: break
         }
     }

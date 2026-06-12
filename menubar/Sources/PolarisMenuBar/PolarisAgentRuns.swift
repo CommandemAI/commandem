@@ -32,7 +32,7 @@ enum PolarisAgentRuns {
 
         // isAwaitingApproval gates the per-row Approve button.
         var isAwaitingApproval: Bool {
-            phase == "awaiting-approval" || phase == "planned"
+            AgentPhase.matches(phase, AgentPhase.needsApproval)
         }
         // isInFlight gates the per-row Kill button: only runs that
         // are actively doing work can be killed (queued ones get

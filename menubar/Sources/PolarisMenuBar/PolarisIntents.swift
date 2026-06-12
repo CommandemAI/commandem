@@ -71,7 +71,7 @@ struct CachedClaude: Decodable {
 func intentIsAttention(_ p: CachedProject) -> Bool {
     if let err = p.error, !err.isEmpty { return true }
     if let gh = p.gh, let r = gh.awaitingMyReview, r > 0 { return true }
-    if let phase = p.agent?.phase, phase == "planned" || phase == "awaiting-approval" {
+    if AgentPhase.matches(p.agent?.phase, AgentPhase.needsApproval) {
         return true
     }
     if p.isPeriodic == true {

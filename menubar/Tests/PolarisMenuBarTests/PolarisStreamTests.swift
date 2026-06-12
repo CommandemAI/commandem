@@ -35,7 +35,11 @@ final class PolarisStreamTests: XCTestCase {
     }
 
     func testReasonAgentAwaitingApproval() {
-        let p = project(name: "P", agentPhase: "awaiting_approval")
+        // The wire value is "awaiting-approval" (hyphen). This test used
+        // to feed "awaiting_approval" (underscore) and passed only because
+        // the code under test shared the same typo -- the drift the
+        // WireVocab contract test now prevents.
+        let p = project(name: "P", agentPhase: "awaiting-approval")
         XCTAssertEqual(reason(in: [p], for: "P"),
                        "agent awaiting approval")
     }

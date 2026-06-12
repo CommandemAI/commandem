@@ -867,7 +867,7 @@ struct ActionsPaneView: View {
             Divider()
             Text("Agent").font(.headline)
             if let a = agent, let phase = a.phase {
-                if phase == "planned" || phase == "awaiting-approval" {
+                if AgentPhase.matches(phase, AgentPhase.needsApproval) {
                     if let t = a.task, !t.isEmpty {
                         Label("Plan ready: \(t)", systemImage: "checklist")
                             .font(.callout)
