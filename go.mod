@@ -2,6 +2,13 @@ module github.com/Scarcrux/polaris
 
 go 1.25.0
 
+// Pin the build toolchain to a patched release: go1.25.0's stdlib carries
+// reachable vulns (crypto/tls GO-2025-4008 fixed in 1.25.2, crypto/x509
+// GO-2025-4007 fixed in 1.25.3, +24 more). GOTOOLCHAIN=auto auto-downloads
+// this for `make install` and `go install ...@latest`. Bump to the latest
+// 1.25.x patch periodically (re-run govulncheck).
+toolchain go1.25.11
+
 require golang.org/x/sync v0.20.0
 
 require (
