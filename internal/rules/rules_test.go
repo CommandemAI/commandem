@@ -188,6 +188,53 @@ func TestAttentionHash_AgentSensitive(t *testing.T) {
 	}
 }
 
+// C1: the long-run branch of Hash (last_completion / error / running_pid)
+// was unpinned -- a regression there would stop an acked finished-run from
+// re-surfacing when it changes.
+func TestAttentionHash_LongRunSensitive(t *testing.T) {
+	base := project.Project{IsPeriodic: false, LastCompletion: "run1.log"}
+	h0 := Hash(base)
+
+	newCompletion := base
+	newCompletion.LastCompletion = "run2.log"
+	if Hash(newCompletion) == h0 {
+		t.Error("hash unchanged when last_completion changed")
+	}
+
+	withErr := base
+	withErr.Error = "boom"
+	if Hash(withErr) == h0 {
+		t.Error("hash unchanged when error appeared")
+	}
+
+	pid := 4321
+	running := base
+	running.RunningPID = &pid
+	if Hash(running) == h0 {
+		t.Error("hash unchanged when running_pid appeared")
+	}
+}
+
+// Golden hash pins the EXACT wire format of Hash. Acks are stored by this
+// hash; a silent change to the format (field order, separators, a new
+// folded-in field) would invalidate every stored ack across a binary
+// upgrade -- a fail-safe but invisible regression. If this test fails
+// because of a deliberate format change, update the constant AND note in
+// the commit that existing acks will re-surface once.
+func TestAttentionHash_Golden(t *testing.T) {
+	p := project.Project{
+		IsPeriodic:   true,
+		CheckResults: []project.CheckResult{{Name: "build", OK: true}, {Name: "test", OK: false}},
+		GH:           &project.GHStatus{AwaitingMyReview: 2},
+		Agent:        &project.AgentStatus{Phase: "planned", Task: "do x"},
+		Monitor:      &project.MonitorInfo{Status: "down", ConsecutiveDown: 3},
+	}
+	const golden = "9a35a45f0c1fea023bded4dfebe5ed68a81a5e4f94c52e3a0ebdb150cacf96e0"
+	if got := Hash(p); got != golden {
+		t.Errorf("Hash format changed (stored acks will re-surface):\n got:    %s\n golden: %s", got, golden)
+	}
+}
+
 func TestFocus(t *testing.T) {
 	now := time.Date(2026, 5, 17, 12, 0, 0, 0, time.UTC)
 	cl := func(ago time.Duration) project.Project {

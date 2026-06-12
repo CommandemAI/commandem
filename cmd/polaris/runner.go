@@ -117,22 +117,21 @@ func cmdRunner(args []string) int {
 		return 0
 	}
 
-	// Stop-sentinel handling differs by how we were started:
-	//  - manual `polaris runner`: an explicit intent to run, so lift a
-	//    stale sentinel (the inc7 behavior).
-	//  - launchd (--from-launchd): an AUTOMATIC start - it must NOT
-	//    silently undo a deliberate `polaris kill`. If the sentinel is
-	//    present, exit; the user lifts it with `polaris kill --clear`.
-	if *fromLaunchd {
-		if agents.StopRequested() {
-			fmt.Fprintln(os.Stderr,
-				"polaris-runner: stop sentinel present - launchd start declined. "+
-					"`polaris kill --clear` to re-enable.")
-			return 0
+	// Stop-sentinel handling differs by how we were started (see
+	// runnerStartDecision, which is the testable seam for this kill-switch
+	// safety property).
+	proceed, clearSentinel := runnerStartDecision(*fromLaunchd, agents.StopRequested())
+	if !proceed {
+		fmt.Fprintln(os.Stderr,
+			"polaris-runner: stop sentinel present - launchd start declined. "+
+				"`polaris kill --clear` to re-enable.")
+		return 0
+	}
+	if clearSentinel {
+		if err := agents.ClearStop(); err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: clear stale stop sentinel: %v\n", err)
+			return 1
 		}
-	} else if err := agents.ClearStop(); err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: clear stale stop sentinel: %v\n", err)
-		return 1
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -162,6 +161,23 @@ func cmdRunner(args []string) int {
 		case <-ticker.C:
 		}
 	}
+}
+
+// runnerStartDecision is the kill-switch safety property at startup, as a
+// pure function so both branches are pinnable in a test (the inline
+// version was untested -- a refactor could silently let a launchd start
+// clear a deliberate `polaris kill`).
+//
+//   - manual `polaris runner` (the user typed it): an explicit intent to
+//     run, so proceed AND clear a stale stop sentinel.
+//   - launchd (--from-launchd, an AUTOMATIC start): proceed only if no
+//     stop is pending, and NEVER clear -- an automatic start must not
+//     silently undo a deliberate `polaris kill`.
+func runnerStartDecision(fromLaunchd, stopRequested bool) (proceed, clearSentinel bool) {
+	if fromLaunchd {
+		return !stopRequested, false
+	}
+	return true, true
 }
 
 // runnerStep performs at most one unit of work. Returns stop=true when
