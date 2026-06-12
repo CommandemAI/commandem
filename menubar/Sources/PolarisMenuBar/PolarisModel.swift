@@ -24,10 +24,10 @@ final class PolarisModel: ObservableObject {
         var att = Set<String>()
         var act = Set<String>()
         for p in projects {
-            if isAttention(p) {
-                att.insert(p.name)
-            } else if isActive(p) {
-                act.insert(p.name)
+            switch p.bucket {
+            case "attention": att.insert(p.name)
+            case "active": act.insert(p.name)
+            default: break // quiet / nil -> neither set
             }
         }
         attentionNames = att
@@ -136,41 +136,22 @@ final class PolarisModel: ObservableObject {
         }
     }
 
+    // Bucket grouping reads the Go-computed `bucket` field from the
+    // stream snapshot (rules.Bucket) rather than re-deriving the policy
+    // here -- the shell no longer mirrors attention/active rules, so it
+    // can't silently disagree with `polaris status`. A nil bucket (older
+    // binary / non-stream decode) falls into quiet. The three groups
+    // partition the project list exactly.
     var attentionProjects: [PolarisProject] {
-        projects.filter { isAttention($0) }
+        projects.filter { $0.bucket == "attention" }
     }
 
     var activeProjects: [PolarisProject] {
-        projects.filter { !isAttention($0) && isActive($0) }
+        projects.filter { $0.bucket == "active" }
     }
 
     var quietProjects: [PolarisProject] {
-        projects.filter { !isAttention($0) && !isActive($0) }
-    }
-
-    private func isAttention(_ p: PolarisProject) -> Bool {
-        if let err = p.error, !err.isEmpty { return true }
-        if let gh = p.gh, let r = gh.awaitingMyReview, r > 0 { return true }
-        if p.isPeriodic == true {
-            if let ok = p.checkOK { return !ok }
-            return false
-        }
-        if p.runningPID != nil { return false }
-        if let last = p.lastCompletion, !last.isEmpty { return true }
-        return false
-    }
-
-    private func isActive(_ p: PolarisProject) -> Bool {
-        // Mirrors rules.Bucket's focus promotion: a project you're
-        // working on right now (open in VS Code / recent Claude or
-        // chat) is active, not quiet. isAttention is checked first by
-        // the callers, so an actionable project still wins.
-        if focusMarker(p) != nil { return true }
-        // A live chat waiting for user input is active (you're in a
-        // conversation), mirroring rules.Bucket's WaitingInput promotion.
-        if p.claude?.waitingInput == true { return true }
-        if p.isPeriodic == true { return false }
-        return p.runningPID != nil
+        projects.filter { $0.bucket != "attention" && $0.bucket != "active" }
     }
 }
 
@@ -195,11 +176,17 @@ struct PolarisProject: Codable, Identifiable, Hashable {
     let vscodeOpen: Bool?  // omitempty on the Go side -> nil when not open
     let tags: [String]?   // from polaris.toml tags = ["work", "backend"]
     let group: String?    // first-class group name (nil when ungrouped)
+    // Attention bucket ("attention"/"active"/"quiet") computed Go-side
+    // by rules.Bucket and emitted in the stream `snapshot` event. The
+    // shell reads this instead of re-implementing the policy. Optional:
+    // nil from an older Go binary or a non-stream decode path, in which
+    // case the project falls into the quiet (idle) group by default.
+    let bucket: String?
 
     var id: String { name }
 
     enum CodingKeys: String, CodingKey {
-        case name, error, git, gh, agent, claude, tags, group
+        case name, error, git, gh, agent, claude, tags, group, bucket
         case vscodeOpen = "vscode_open"
         case workingDir = "working_dir"
         case isPeriodic = "is_periodic"
