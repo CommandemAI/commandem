@@ -225,3 +225,34 @@ func TestPruneTerminalRuns(t *testing.T) {
 		t.Errorf("second prune: n=%d err=%v want 0,nil", n2, err)
 	}
 }
+
+func TestPruneTerminalRunsOlderThan(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+	s, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-10 * 24 * time.Hour)
+	recent := time.Now().Add(-1 * time.Hour)
+	_ = s.PutRun(&AgentRun{RunID: "old", Project: "p", Phase: Done, EndedAt: old})
+	_ = s.PutRun(&AgentRun{RunID: "recent", Project: "p", Phase: Done, EndedAt: recent})
+	_ = s.PutRun(&AgentRun{RunID: "live", Project: "p", Phase: Executing})
+
+	n, err := s.PruneTerminalRunsOlderThan(time.Now().Add(-7 * 24 * time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("pruned %d, want 1 (only the >7d terminal run)", n)
+	}
+	ids := map[string]bool{}
+	for _, r := range s.ListRuns() {
+		ids[r.RunID] = true
+	}
+	if ids["old"] {
+		t.Error("old terminal run should have been pruned")
+	}
+	if !ids["recent"] || !ids["live"] {
+		t.Error("recent terminal + live runs must survive")
+	}
+}

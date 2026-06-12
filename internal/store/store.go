@@ -167,3 +167,35 @@ func AppendLine(path string, b []byte, perm os.FileMode) error {
 	}
 	return nil
 }
+
+// AppendLineCapped appends a line, then trims the file to its last
+// maxLines if it grew past that. For append-only telemetry whose readers
+// only ever want the most recent records (ratelimit.jsonl,
+// quota_samples.jsonl): without a cap the file grows forever and every
+// reader's full-file scan gets slower over a long-uptime process. The
+// trim cost is paid by the (infrequent) writer, not the (frequent)
+// reader. Best-effort trim: an append that succeeded is not undone if the
+// trim fails. maxLines <= 0 disables the cap (plain append).
+func AppendLineCapped(path string, b []byte, perm os.FileMode, maxLines int) error {
+	if err := AppendLine(path, b, perm); err != nil {
+		return err
+	}
+	if maxLines <= 0 {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil // best-effort: the append already landed
+	}
+	lines := SplitLines(data)
+	if len(lines) <= maxLines {
+		return nil
+	}
+	keep := lines[len(lines)-maxLines:]
+	out := make([]byte, 0, len(data))
+	for _, l := range keep {
+		out = append(out, l...)
+		out = append(out, '\n')
+	}
+	return WriteAtomic(path, out, perm)
+}
