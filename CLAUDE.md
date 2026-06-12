@@ -300,7 +300,7 @@ Polling interval: `--interval` flag, default 3s, floor 250ms (faster cadence ove
 
 SIGINT / SIGTERM exit cleanly via `signal.NotifyContext`. The snapshot pipeline (`snapshot.Fetch` / `snapshot.FetchFresh` in `internal/snapshot`) is shared with `cmdStatus` so the two surfaces stay in lockstep on what counts as attention.
 
-Migration trigger: when a second always-on consumer needs the stream (menubar + something else, or one of them needs richer events like per-source `change` deltas), extract the protocol/encoder into `internal/stream/` and version-bump `schema_version`. **(Trigger fired and was honored: `internal/stream/` shipped `fc1e672` as Encoder + SchemaVersion + IsLoopback + Diff. SchemaVersion is now 2: the `approvals` event (cross-project approval inbox) landed and bumped it per the "bump when a new event lands" rule. Old consumers tolerate it -- the menubar ignores unknown events and does not gate on the hello version.)**
+Migration trigger: when a second always-on consumer needs the stream (menubar + something else, or one of them needs richer events like per-source `change` deltas), extract the protocol/encoder into `internal/stream/`. **(Trigger fired and was honored: `internal/stream/` shipped `fc1e672` as Encoder + SchemaVersion + IsLoopback + Diff.)** The `schema_version` **bump rule lives in one place -- the `SchemaVersion` doc comment in `internal/stream/stream.go`** (with a changelog): bump ONLY on a breaking change (renamed/removed event, or a changed payload shape an existing consumer parses); additive events and additive optional fields do NOT bump, because consumers ignore unknown events and unknown keys by contract. SchemaVersion is 2 today (the `approvals` event bumped it under an earlier "bump on any new event" reading; the additive per-project `bucket` field correctly did not). The menubar reads the hello `schema_version` and warns once if the stream is newer than the app was built against (`streamSchemaVersionBuiltAgainst`), turning the field from decorative into a diagnostic.
 
 ## How the macOS menubar shell works
 
@@ -348,6 +348,50 @@ SwiftPM still builds hermetically + git-friendly. Migrate to Xcode only if
 the `.app` wrapping in `build.sh` actually breaks; splitting the two
 largest files into per-dialog/per-pane files is a mechanical, no-risk
 option available when either grows further.
+
+## Contract resilience (cross-boundary + cross-version)
+
+The Go core and the Swift menubar are built and installed separately (the
+app execs `~/go/bin/polaris`), and persisted state files are written by
+one binary version and read by another across upgrades. So every JSON
+contract has a drift surface. The doctrine, so future changes keep it:
+
+- **State-file evolution is additive-only.** Never rename or repurpose a
+  field; add new optional ones. Go's `json.Unmarshal` drops unknown
+  fields, so a forward-compatible read is free -- but a read-modify-write
+  by an *older* binary would silently strip a newer version's fields. Every
+  RMW path therefore enforces a **schema-version ceiling**: it refuses to
+  rewrite a file stamped newer than the binary's own `CurrentSchemaVersion`
+  (state.json, agents.json, health.json, monitor.json, check_state.json).
+  Reads still tolerate a future version; only write-back guards.
+- **Corruption is quarantined, never silently wiped.** A state file that
+  fails to parse is renamed to `<name>.corrupt` (`store.QuarantineCorrupt`)
+  and logged, instead of being returned as empty and then overwritten by
+  the next save. `store.WriteAtomic` (tmp+rename) keeps writes torn-free;
+  the `.jsonl` readers skip torn trailing lines.
+- **The wire vocabulary has one source of truth: `contract/vocab.json`.**
+  The enum-like strings that cross the boundary -- agent phase, attention
+  bucket, check status, monitor status, stream event names -- are typed
+  consts Go-side and a typed `WireVocab` Swift-side, both asserted against
+  that fixture by a Go test (`cmd/polaris/contract_test.go`) and a Swift
+  test (`WireVocabTests`). A rename on either side fails its test. (This
+  exists because a real drift shipped: an `awaiting_approval` underscore vs
+  the wire's `awaiting-approval` hyphen left a branch silently dead.) Add
+  comparison sites via the enums, not raw string literals.
+- **Swift decoders degrade, they don't blank.** The snapshot projects array
+  decodes lossily (one bad project drops one row, not the sidebar);
+  drift-prone numeric panes use tolerant defaults; the silent `try?`
+  decoders log via `decodeJSON` so drift is diagnosable in Console.
+- **The claude stream-json + PreToolUse hook are external contracts we do
+  not control.** `mapClaudeEvent` surfaces an unrecognized event `type`
+  once per session (possible CLI upgrade) instead of going silently inert;
+  the hook **fails closed** (any error -> deny, always exit 0). Symptom map
+  for a future debugger: *chat spins with no deltas/result* => claude
+  stream-json drift (extend `TestProbeRateLimitEvent`); *every gated tool
+  suddenly denied* => PreToolUse hook-contract drift (re-verify against the
+  new claude per the `reference_claude_pretooluse_hook_contract` memory).
+  The contract is pinned to a claude version in code comments;
+  re-verify on upgrade.
 
 ## Planned shape (SUPERSEDED -- retained as historical record)
 
