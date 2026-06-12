@@ -503,3 +503,44 @@ func TestClassifyInputSurfacesOversizedLine(t *testing.T) {
 		t.Fatalf("oversized line must emit an error event; got %+v", evs)
 	}
 }
+
+// Guards the claude event-drift detection: the core stream-json types
+// the chat depends on must all be in knownClaudeTypes (so they are NOT
+// flagged as drift), and a novel type must be (so a CLI upgrade that
+// adds/renames a type is surfaced). This is the pre-commit-runnable
+// counterpart to the live TestProbeRateLimitEvent.
+func TestKnownClaudeTypesCoversCoreVocabulary(t *testing.T) {
+	// Representative real lines for each core type.
+	lines := map[string]string{
+		"system":           `{"type":"system","subtype":"init","session_id":"s1"}`,
+		"stream_event":     `{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"hi"}}}`,
+		"assistant":        `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"hi"}]}}`,
+		"user":             `{"type":"user","message":{"role":"user","content":"hi"}}`,
+		"result":           `{"type":"result","subtype":"success","session_id":"s1"}`,
+		"rate_limit_event": `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning"}}`,
+	}
+	for want, line := range lines {
+		got := claudeEventType([]byte(line))
+		if got != want {
+			t.Errorf("claudeEventType(%s) = %q, want %q", line, got, want)
+		}
+		if !knownClaudeTypes[got] {
+			t.Errorf("core type %q missing from knownClaudeTypes -> would false-flag as drift", got)
+		}
+	}
+
+	// A type the switch doesn't handle must NOT be in the known set, so
+	// pumpOutput surfaces it as possible CLI drift.
+	novel := claudeEventType([]byte(`{"type":"some_future_event"}`))
+	if novel != "some_future_event" {
+		t.Fatalf("claudeEventType of novel line = %q", novel)
+	}
+	if knownClaudeTypes[novel] {
+		t.Error("a novel claude type must not be in knownClaudeTypes")
+	}
+
+	// Garbage / non-JSON yields "" (no false drift signal on a torn line).
+	if claudeEventType([]byte("not json")) != "" {
+		t.Error("invalid JSON should yield empty type")
+	}
+}
