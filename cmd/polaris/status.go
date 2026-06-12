@@ -815,7 +815,7 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 		return enc.Err()
 	}
 	var st streamState
-	initBytes, _ := json.Marshal(snap.Projects)
+	initBytes := marshalProjectsWithBucket(snap.Projects)
 	st.snapSig = snapshotSig(initBytes, snap.Offline)
 	enc.SnapshotOffline(json.RawMessage(initBytes), snap.Offline)
 	st.snapAt = time.Now()
@@ -902,6 +902,31 @@ var fetchedAtRE = regexp.MustCompile(`"fetched_at":"[^"]*"`)
 // projects with the volatile fetched_at timestamps normalized out, plus
 // the offline flag. The wire still carries the real fetched_at; only the
 // signature ignores it so an unchanged project doesn't churn the stream.
+// projectWithBucket is the wire shape of a project in the stream
+// `snapshot` event: the merged project fields plus the attention
+// `bucket` (rules.Bucket) computed Go-side. The menubar renders the
+// same attention/active/idle grouping as `polaris status` by reading
+// this field instead of re-implementing rules.Bucket in Swift. The
+// field is additive -- consumers that ignore unknown keys (the stream
+// contract) are unaffected, so no stream SchemaVersion bump is needed.
+type projectWithBucket struct {
+	project.Project
+	Bucket string `json:"bucket"`
+}
+
+// marshalProjectsWithBucket marshals the snapshot project list with each
+// project's attention bucket attached. Used by both the initial stream
+// snapshot and every change tick so the wire bytes (and the dedup
+// signature derived from them) carry the bucket consistently.
+func marshalProjectsWithBucket(projects []project.Project) []byte {
+	wrapped := make([]projectWithBucket, len(projects))
+	for i, p := range projects {
+		wrapped[i] = projectWithBucket{Project: p, Bucket: rules.Bucket(p)}
+	}
+	b, _ := json.Marshal(wrapped)
+	return b
+}
+
 func snapshotSig(projBytes []byte, offline bool) string {
 	sig := string(fetchedAtRE.ReplaceAll(projBytes, []byte(`"fetched_at":""`)))
 	if offline {
@@ -943,7 +968,7 @@ func streamTick(ctx context.Context, enc *stream.Encoder, st streamState) (strea
 	}
 	// Marshal projects once; reuse the bytes for the dedup signature AND
 	// the wire (RawMessage) so a change tick doesn't double-marshal.
-	projBytes, _ := json.Marshal(next.Projects)
+	projBytes := marshalProjectsWithBucket(next.Projects)
 	if sig := snapshotSig(projBytes, next.Offline); shouldEmitSnapshot(sig, st, time.Now()) {
 		enc.SnapshotOffline(json.RawMessage(projBytes), next.Offline)
 		st.snapSig = sig
