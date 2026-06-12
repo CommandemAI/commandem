@@ -635,8 +635,14 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	}
 	// Load the agent store once: it drives @latest resolution (below),
 	// the WaitingInput sidebar flag, and recording this session as the
-	// next @latest target (after Wait). Non-fatal if unavailable.
-	agentStore, _ := LoadStore()
+	// next @latest target (after Wait). Non-fatal if unavailable -- but a
+	// PARSE failure has a user-visible symptom (@latest silently resolves
+	// to nothing, so chat opens a fresh session instead of resuming the
+	// last one), so warn rather than drop the error entirely.
+	agentStore, storeErr := LoadStore()
+	if storeErr != nil {
+		log.Warnf("chat: agent store unavailable (@latest resume disabled): %v", storeErr)
+	}
 
 	// "@latest" resolves to the chat session POLARIS itself last ran
 	// for this project (recorded in agents.json), NOT the newest file

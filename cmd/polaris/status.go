@@ -535,6 +535,11 @@ func cmdStream(args []string) int {
 			if ctx.Err() != nil {
 				return 0
 			}
+			// A persistent Accept failure (fd exhaustion / EMFILE) would
+			// otherwise spin this loop at 100% CPU. Back off briefly and
+			// surface it instead of silently hot-looping.
+			fmt.Fprintf(os.Stderr, "polaris: stream accept error: %v (retrying)\n", aerr)
+			time.Sleep(100 * time.Millisecond)
 			continue
 		}
 		go func(c net.Conn) {
