@@ -79,6 +79,19 @@ func newRootCmd() *cobra.Command {
 		root.AddCommand(c)
 	}
 
+	// Aliases for the two verbs a git/gh-trained hand reaches for by a
+	// different name. Additive (cobra resolves them to the real verb);
+	// the canonical names are unchanged.
+	aliases := map[string][]string{
+		"remove":   {"rm"},
+		"projects": {"ls"},
+	}
+	for _, c := range root.Commands() {
+		if a, ok := aliases[c.Name()]; ok {
+			c.Aliases = a
+		}
+	}
+
 	// Shell completion (hidden -- plumbing, not a user-browsed verb).
 	root.AddCommand(completionCmd())
 
@@ -433,6 +446,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("output", "", "Custom output path for the backup archive.")
 				fs.String("restore", "", "Restore from this archive (with confirmation).")
+				fs.Bool("yes", false, "Skip the restore confirmation prompt (for scripts).")
 			}, cmdBackup),
 		leafWithFlags("sync-state [flags]",
 			"Sync polaris state across machines via iCloud Drive.",

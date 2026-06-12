@@ -154,12 +154,12 @@ func matchProject(pattern string, projects []project.Project) *project.Project {
 				fmt.Fprintf(os.Stderr, "  %s\n", c)
 			}
 			fmt.Fprintln(os.Stderr, "polaris: be more specific.")
-			fmt.Fprintln(os.Stderr, "polaris: open matches by: exact name, unique prefix, or unique substring (case-insensitive).")
+			fmt.Fprintln(os.Stderr, "polaris: patterns match by: exact name, unique prefix, or unique substring (case-insensitive).")
 		} else {
 			sort.Strings(names)
 			fmt.Fprintf(os.Stderr, "polaris: no project matches '%s'.\n", pattern)
 			fmt.Fprintf(os.Stderr, "polaris: known projects: %s\n", strings.Join(names, ", "))
-			fmt.Fprintln(os.Stderr, "polaris: open matches by: exact name, unique prefix, or unique substring (case-insensitive).")
+			fmt.Fprintln(os.Stderr, "polaris: patterns match by: exact name, unique prefix, or unique substring (case-insensitive).")
 		}
 		return nil
 	}
