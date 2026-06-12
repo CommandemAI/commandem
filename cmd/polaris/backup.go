@@ -39,6 +39,7 @@ func cmdBackup(args []string) int {
 	}
 	output := flagSet.String("output", "", "Custom output path for the backup archive.")
 	restore := flagSet.String("restore", "", "Restore from this archive (with confirmation).")
+	yes := flagSet.Bool("yes", false, "Skip the restore confirmation prompt (for scripts).")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -53,7 +54,7 @@ func cmdBackup(args []string) int {
 	}
 
 	if *restore != "" {
-		return restoreBackup(*restore, supportDir)
+		return restoreBackup(*restore, supportDir, *yes)
 	}
 	return createBackup(*output, supportDir)
 }
@@ -150,15 +151,17 @@ func createBackup(output, supportDir string) int {
 	return 0
 }
 
-func restoreBackup(archive, supportDir string) int {
-	// Confirm before overwriting.
-	fmt.Fprintf(os.Stderr,
-		"Restore from %s into %s?\nThis will overwrite existing state files. Type 'yes' to confirm: ",
-		archive, supportDir)
-	scanner := bufio.NewScanner(os.Stdin)
-	if !scanner.Scan() || strings.TrimSpace(scanner.Text()) != "yes" {
-		fmt.Fprintln(os.Stderr, "Aborted.")
-		return 0
+func restoreBackup(archive, supportDir string, skipConfirm bool) int {
+	// Confirm before overwriting, unless --yes was passed (scripts).
+	if !skipConfirm {
+		fmt.Fprintf(os.Stderr,
+			"Restore from %s into %s?\nThis will overwrite existing state files. Type 'yes' to confirm: ",
+			archive, supportDir)
+		scanner := bufio.NewScanner(os.Stdin)
+		if !scanner.Scan() || strings.TrimSpace(scanner.Text()) != "yes" {
+			fmt.Fprintln(os.Stderr, "Aborted.")
+			return 0
+		}
 	}
 
 	f, err := os.Open(archive)
