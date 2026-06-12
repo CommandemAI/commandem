@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/Scarcrux/polaris/internal/snapshot"
 	"io"
 	"net/http"
 	"os"
@@ -59,7 +60,7 @@ func cmdLinearSync(args []string) int {
 	}
 
 	ctx := context.Background()
-	snap, err := fetchSnapshot(ctx)
+	snap, err := snapshot.Fetch(ctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1

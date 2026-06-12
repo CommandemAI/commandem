@@ -9,310 +9,23 @@ import (
 	"io"
 	"net"
 	"os"
-	"os/exec"
 	"os/signal"
 	"regexp"
 	"strings"
 	"syscall"
 	"time"
 
-	"golang.org/x/sync/errgroup"
-
 	"github.com/Scarcrux/polaris/internal/approvals"
 	"github.com/Scarcrux/polaris/internal/cache"
 	"github.com/Scarcrux/polaris/internal/log"
-	"github.com/Scarcrux/polaris/internal/monitor"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/rules"
-	"github.com/Scarcrux/polaris/internal/sources/claude"
-	"github.com/Scarcrux/polaris/internal/sources/gh"
-	"github.com/Scarcrux/polaris/internal/sources/git"
-	polarisSrc "github.com/Scarcrux/polaris/internal/sources/polaris"
-	"github.com/Scarcrux/polaris/internal/sources/vscode"
+	"github.com/Scarcrux/polaris/internal/snapshot"
 	"github.com/Scarcrux/polaris/internal/stream"
 	"github.com/Scarcrux/polaris/internal/support"
 	"github.com/Scarcrux/polaris/internal/watch"
 )
-
-// ghIsOnPath reports whether `gh` is on PATH (cheap LookPath, no
-// network). Used by fetchSnapshot for offline detection.
-func ghIsOnPath() bool {
-	_, err := exec.LookPath("gh")
-	return err == nil
-}
-
-// snapshot is the merged cross-source view that drives both status
-// rendering and the stream protocol. Populated by fetchSnapshot.
-type snapshot struct {
-	Projects   []project.Project
-	GitData    map[string]project.GitStatus
-	GHData     map[string]project.GHStatus
-	ClaudeData map[string]project.ClaudeStatus
-	VSCodeData map[string]bool
-	// Offline is true when network-dependent sources (gh) returned
-	// empty results, suggesting the machine has no connectivity.
-	// The cache may still have served stale data for those sources.
-	Offline bool
-}
-
-// fetchSnapshot is the shared pipeline behind cmdStatus and cmdStream.
-// The polaris registry is the sole project source (the beacon source
-// adapter was retired 2026-05). Augmentation sources (git, gh) fan
-// out via errgroup against the project list. Source-level errors
-// below the primary are swallowed inside each source's Fetch - they
-// never abort the snapshot.
-func fetchSnapshot(ctx context.Context) (*snapshot, error) {
-	// Cache-first: return a recently-fetched snapshot if available,
-	// avoiding the full source fan-out on rapid successive calls
-	// (web dashboard refresh, back-to-back CLI commands, MCP). The
-	// always-on `polaris stream` path bypasses this via
-	// fetchSnapshotFresh so its --interval cadence isn't silently capped
-	// at the 5s cache TTL.
-	if cached := cache.Read(5 * time.Second); cached != nil {
-		// The cache stores only merged Projects; reconstruct the git/gh
-		// maps the --json / MCP output need from those merged pointers
-		// (claude/vscode maps aren't read off the cache path).
-		gitData, ghData := sourceMapsFromProjects(cached.Projects)
-		return &snapshot{
-			Projects: cached.Projects,
-			GitData:  gitData,
-			GHData:   ghData,
-		}, nil
-	}
-	return fetchSnapshotFresh(ctx)
-}
-
-// sourceMapsFromProjects rebuilds the working_dir-keyed git/gh maps from
-// the merged project pointers -- the cache stores Projects once, so these
-// are derived on read rather than serialized a second time.
-func sourceMapsFromProjects(projects []project.Project) (map[string]project.GitStatus, map[string]project.GHStatus) {
-	gitData := make(map[string]project.GitStatus, len(projects))
-	ghData := make(map[string]project.GHStatus, len(projects))
-	for _, p := range projects {
-		if p.Git != nil {
-			gitData[p.WorkingDir] = *p.Git
-		}
-		if p.GH != nil {
-			ghData[p.WorkingDir] = *p.GH
-		}
-	}
-	return gitData, ghData
-}
-
-// fetchSnapshotFresh runs the full source fan-out with NO cache read and
-// warms the cache for other consumers. The stream loop uses it so every
-// tick reflects fresh source state at the requested interval; the
-// cache-first fetchSnapshot otherwise capped effective stream freshness
-// at the cache TTL. CLI/web/MCP keep cache-first fetchSnapshot.
-func fetchSnapshotFresh(ctx context.Context) (*snapshot, error) {
-	log.Debugf("fetchSnapshotFresh: full source fan-out")
-
-	// Beacon-source retirement (steps 2-4): the polaris registry is
-	// the sole project source. Beacon the app / its history / the
-	// `polaris migrate` on-ramp are unaffected - only the
-	// `beacon status --json` project adapter is gone.
-	var projects []project.Project
-	var configs []registry.ProjectConfig
-	if polarisSrc.Available() {
-		ps, cfgs, err := polarisSrc.FetchWithConfigs(ctx)
-		if err != nil {
-			return nil, err
-		}
-		projects = ps
-		configs = cfgs // reused for mergeMonitorState below (no second registry parse)
-	} else {
-		return nil, errors.New(
-			"no project source available - populate polaris's registry " +
-				"(`polaris add <path>` or `polaris migrate`)")
-	}
-
-	log.Debugf("fetchSnapshot: %d projects from registry", len(projects))
-
-	snap := &snapshot{Projects: projects}
-	if len(projects) == 0 {
-		return snap, nil
-	}
-
-	workingDirs := make([]string, 0, len(projects))
-	for _, p := range projects {
-		workingDirs = append(workingDirs, p.WorkingDir)
-	}
-
-	// ghOnPath tracks whether gh is on PATH before the fan-out,
-	// so we can distinguish "gh not installed" from "gh failed
-	// (likely offline)" after the fan-out completes. Uses a cheap
-	// LookPath (no network) instead of gh.Available which runs
-	// `gh auth status` (network).
-	ghOnPath := ghIsOnPath()
-
-	g, gctx := errgroup.WithContext(ctx)
-	g.Go(func() error {
-		snap.GitData = git.Fetch(gctx, workingDirs)
-		return nil
-	})
-	g.Go(func() error {
-		snap.ClaudeData = claude.Fetch(gctx, workingDirs)
-		return nil
-	})
-	g.Go(func() error {
-		snap.VSCodeData = vscode.Fetch(gctx, workingDirs)
-		return nil
-	})
-	g.Go(func() error {
-		// Snapshot is cache-first and cheap when gh is absent
-		// (fast LookPath, no network), so it joins the fan-out
-		// unconditionally; an empty map merges as "no gh data".
-		snap.GHData = gh.Snapshot(gctx, workingDirs)
-		return nil
-	})
-	_ = g.Wait()
-
-	// Offline detection: if gh is installed but returned zero
-	// results for a non-trivial project set, we are likely offline.
-	// The gh source already serves cached data when fresh; an empty
-	// result means the cache expired AND the network call failed.
-	if ghOnPath && len(workingDirs) > 0 && len(snap.GHData) == 0 {
-		snap.Offline = true
-		log.Infof("offline: gh source unavailable (returned empty for %d projects)", len(workingDirs))
-		// Attempt to serve stale cache data for gh even past TTL
-		// (reconstructed from the cached merged projects).
-		if stale := cache.Read(24 * time.Hour); stale != nil {
-			if _, staleGH := sourceMapsFromProjects(stale.Projects); len(staleGH) > 0 {
-				snap.GHData = staleGH
-				log.Debugf("offline: serving stale gh cache (%d entries)", len(staleGH))
-			}
-		}
-	}
-
-	for i := range snap.Projects {
-		wd := snap.Projects[i].WorkingDir
-		if gs, ok := snap.GitData[wd]; ok {
-			gs := gs
-			snap.Projects[i].Git = &gs
-		}
-		if hs, ok := snap.GHData[wd]; ok {
-			hs := hs
-			snap.Projects[i].GH = &hs
-		}
-		if cs, ok := snap.ClaudeData[wd]; ok {
-			cs := cs
-			snap.Projects[i].Claude = &cs
-		}
-		if snap.VSCodeData[wd] {
-			snap.Projects[i].VSCodeOpen = true
-		}
-	}
-
-	// Merge monitor state from the persisted monitor.json. The
-	// health_url comes from the registry config, the current status from
-	// the monitor state file. This is a cheap read (no HTTP); actual
-	// checks happen via `polaris monitor`. Reuse the configs
-	// FetchWithConfigs already parsed -- no second registry.Load() per
-	// snapshot.
-	if configs != nil {
-		mergeMonitorState(snap.Projects, configs)
-	}
-
-	// Warm the cache so subsequent callers within the TTL skip the
-	// full fan-out. Only the merged Projects are stored; the per-source
-	// maps are reconstructible from them (sourceMapsFromProjects). Write
-	// errors are non-fatal.
-	_ = cache.Write(&cache.Entry{Projects: snap.Projects})
-
-	return snap, nil
-}
-
-// mergeMonitorState populates project.MonitorInfo on each project that
-// has a health_url and existing monitor state. Configs are passed in by
-// the caller to avoid a redundant registry.Load().
-func mergeMonitorState(projects []project.Project, configs []registry.ProjectConfig) {
-	// Build a name -> health_url map.
-	healthURLs := make(map[string]string, len(configs))
-	for _, c := range configs {
-		if c.HealthURL != "" {
-			healthURLs[c.Name] = c.HealthURL
-		}
-	}
-	if len(healthURLs) == 0 {
-		return
-	}
-
-	ms := monitor.LoadState()
-	for i := range projects {
-		url, ok := healthURLs[projects[i].Name]
-		if !ok {
-			continue
-		}
-		ps, has := ms.Projects[projects[i].Name]
-		if !has {
-			// health_url configured but no check run yet.
-			projects[i].Monitor = &project.MonitorInfo{
-				URL:    url,
-				Status: "unknown",
-			}
-			continue
-		}
-		mi := &project.MonitorInfo{
-			URL:             url,
-			Status:          string(ps.CurrentStatus),
-			Latency:         latencyFromHistory(ps),
-			ConsecutiveDown: ps.ConsecutiveDown,
-		}
-		if !ps.LastChecked.IsZero() {
-			mi.LastChecked = ps.LastChecked.Format(time.RFC3339)
-		}
-		projects[i].Monitor = mi
-	}
-}
-
-// mergeMonitorStateForProject populates Monitor on a single project.
-// Used by cmdAck to enrich before hashing without loading the full
-// project list.
-func mergeMonitorStateForProject(p *project.Project) {
-	configs, err := registry.Load()
-	if err != nil {
-		return
-	}
-	var healthURL string
-	for _, c := range configs {
-		if c.Name == p.Name && c.HealthURL != "" {
-			healthURL = c.HealthURL
-			break
-		}
-	}
-	if healthURL == "" {
-		return
-	}
-	ms := monitor.LoadState()
-	ps, has := ms.Projects[p.Name]
-	if !has {
-		p.Monitor = &project.MonitorInfo{
-			URL:    healthURL,
-			Status: "unknown",
-		}
-		return
-	}
-	mi := &project.MonitorInfo{
-		URL:             healthURL,
-		Status:          string(ps.CurrentStatus),
-		Latency:         latencyFromHistory(ps),
-		ConsecutiveDown: ps.ConsecutiveDown,
-	}
-	if !ps.LastChecked.IsZero() {
-		mi.LastChecked = ps.LastChecked.Format(time.RFC3339)
-	}
-	p.Monitor = mi
-}
-
-// latencyFromHistory returns the most recent latency from the project's
-// history, or 0 if no history is available.
-func latencyFromHistory(ps monitor.ProjectState) int64 {
-	if len(ps.History) == 0 {
-		return 0
-	}
-	return ps.History[len(ps.History)-1].Latency
-}
 
 // attentionSet returns the names of projects currently in the attention
 // bucket, applying ack/snooze suppression. Used by stream's delta logic.
@@ -350,7 +63,7 @@ func cmdStatus(args []string) int {
 
 	ctx := context.Background()
 
-	snap, err := fetchSnapshot(ctx)
+	snap, err := snapshot.Fetch(ctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
@@ -694,7 +407,7 @@ func projectStateSummary(p project.Project) string {
 // internal/stream so a future per-source `change` delta or any other
 // event lands in one place and a SchemaVersion bump is one-line.
 //
-// Polls fetchSnapshot at --interval (default 3s) and diffs the attention
+// Polls snapshot.Fetch at --interval (default 3s) and diffs the attention
 // set between ticks. SIGINT/SIGTERM exit cleanly with status 0.
 func cmdStream(args []string) int {
 	flagSet := flag.NewFlagSet("stream", flag.ContinueOnError)
@@ -794,7 +507,7 @@ func cmdStream(args []string) int {
 // or a write fails. A dropped client ends that connection's loop
 // instead of spinning. Shared by the stdout and --listen paths. The
 // protocol/encoder lives in internal/stream; this function owns only
-// the polaris-internal polling glue (fetchSnapshot, ack/snooze state,
+// the polaris-internal polling glue (snapshot.Fetch, ack/snooze state,
 // attention diffing).
 //
 // Filesystem watching: after the initial snapshot, a watcher monitors
@@ -809,7 +522,7 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 
 	// Initial snapshot: cache-first is fine here (fast first byte on
 	// connect); subsequent ticks fetch fresh via streamTick.
-	snap, err := fetchSnapshot(ctx)
+	snap, err := snapshot.Fetch(ctx)
 	if err != nil {
 		enc.Error(err.Error())
 		return enc.Err()
@@ -951,7 +664,7 @@ func shouldEmitSnapshot(sig string, st streamState, now time.Time) bool {
 // for nothing. Returns the updated state, or a non-nil error if the
 // encoder's writer failed (dropped client).
 func streamTick(ctx context.Context, enc *stream.Encoder, st streamState) (streamState, error) {
-	next, ferr := fetchSnapshotFresh(ctx)
+	next, ferr := snapshot.FetchFresh(ctx)
 	if ferr != nil {
 		if ctx.Err() != nil {
 			return st, nil

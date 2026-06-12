@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/polaris/internal/snapshot"
 )
 
 // TestAttentionDiff_NewEntriesTriggerNotification verifies that projects
@@ -140,12 +141,12 @@ func TestNotifyReason_UnknownProject(t *testing.T) {
 // sender should be called exactly once for the new entry.
 func TestNotifyLoop_NewAttentionFiresSender(t *testing.T) {
 	failing := false
-	tick0 := &snapshot{
+	tick0 := &snapshot.Snapshot{
 		Projects: []project.Project{
 			{Name: "idle-proj", WorkingDir: "/tmp/idle"},
 		},
 	}
-	tick1 := &snapshot{
+	tick1 := &snapshot.Snapshot{
 		Projects: []project.Project{
 			{Name: "idle-proj", WorkingDir: "/tmp/idle"},
 			{
@@ -162,7 +163,7 @@ func TestNotifyLoop_NewAttentionFiresSender(t *testing.T) {
 
 	var mu sync.Mutex
 	call := 0
-	fetcher := func(ctx context.Context) (*snapshot, error) {
+	fetcher := func(ctx context.Context) (*snapshot.Snapshot, error) {
 		mu.Lock()
 		c := call
 		call++

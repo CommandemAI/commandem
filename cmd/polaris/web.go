@@ -28,6 +28,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/Scarcrux/polaris/internal/snapshot"
 	"io"
 	"net"
 	"net/http"
@@ -241,7 +242,7 @@ func projectToWebJSON(p project.Project, bucket string) webProjectJSON {
 
 func (s *webServer) handleStatus(w http.ResponseWriter, _ *http.Request) {
 	ctx := context.Background()
-	snap, err := fetchSnapshot(ctx)
+	snap, err := snapshot.Fetch(ctx)
 	if err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()),
 			http.StatusInternalServerError)

@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/polaris/internal/snapshot"
 )
 
 // TestRunNotifyWatcher_RespectsContextCancellation verifies that
@@ -12,8 +14,8 @@ import (
 func TestRunNotifyWatcher_RespectsContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 
-	fetcher := func(ctx context.Context) (*snapshot, error) {
-		return &snapshot{}, nil
+	fetcher := func(ctx context.Context) (*snapshot.Snapshot, error) {
+		return &snapshot.Snapshot{}, nil
 	}
 	sender := func(proj, reason string) error {
 		return nil

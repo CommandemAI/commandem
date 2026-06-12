@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/Scarcrux/polaris/internal/snapshot"
 	"net/http"
 	"os"
 	"strings"
@@ -102,12 +103,12 @@ func cmdSlack(args []string) int {
 			msg := slackFormatMessage(project, reason)
 			return slackPost(url, msg)
 		}
-		return runNotifyLoop(*interval, fetchSnapshot, sender)
+		return runNotifyLoop(*interval, snapshot.Fetch, sender)
 	}
 
 	// One-shot: post current attention bucket.
 	ctx := context.Background()
-	snap, err := fetchSnapshot(ctx)
+	snap, err := snapshot.Fetch(ctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1

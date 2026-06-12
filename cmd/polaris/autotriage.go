@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/Scarcrux/polaris/internal/snapshot"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -154,7 +155,7 @@ func gatherSingleCandidate(pattern string) ([]triageCandidate, error) {
 
 func gatherAllCandidates() ([]triageCandidate, error) {
 	ctx := context.Background()
-	snap, err := fetchSnapshot(ctx)
+	snap, err := snapshot.Fetch(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("fetch status: %w", err)
 	}

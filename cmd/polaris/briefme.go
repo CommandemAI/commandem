@@ -13,6 +13,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/Scarcrux/polaris/internal/snapshot"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -114,8 +115,8 @@ func cmdBriefMe(args []string) int {
 func gatherBriefMeContext(period string) (*briefMeContext, error) {
 	ctx := context.Background()
 
-	// Get current project state via fetchSnapshot.
-	snap, err := fetchSnapshot(ctx)
+	// Get current project state via snapshot.Fetch.
+	snap, err := snapshot.Fetch(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("fetch status: %w", err)
 	}

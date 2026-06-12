@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/Scarcrux/polaris/internal/snapshot"
 	"io/fs"
 	"net/http"
 	"os"
@@ -165,7 +166,7 @@ func matchProject(pattern string, projects []project.Project) *project.Project {
 }
 
 // resolveProject resolves a project pattern against the polaris
-// registry (the same source `fetchSnapshot` uses). Dispatch
+// registry (the same source `snapshot.Fetch` uses). Dispatch
 // (open/ack/snooze/log) shares status's source-of-record; the beacon
 // project source is retired (steps 2-4) so there is no fallback -
 // an empty/unavailable registry is a clear error. matchProject
@@ -238,7 +239,7 @@ func cmdAck(args []string) int {
 			}
 		}
 	}
-	mergeMonitorStateForProject(match)
+	snapshot.MergeMonitorStateForProject(match)
 
 	if *clear {
 		var existed bool
@@ -893,7 +894,7 @@ func cmdDaemon(args []string) int {
 		interval := *notifyInterval
 		g.Go(func() error {
 			log.Infof("daemon: notification watcher started (interval=%s)", interval)
-			code := runNotifyWatcher(gctx, interval, fetchSnapshot, sendNotification)
+			code := runNotifyWatcher(gctx, interval, snapshot.Fetch, sendNotification)
 			if code != 0 {
 				return fmt.Errorf("notify watcher exited with code %d", code)
 			}
@@ -1814,7 +1815,7 @@ func cmdApprove(args []string) int {
 // ----- ui (phase 13: interactive terminal UI) -----------------------
 
 // cmdUI runs the SSH-friendly interactive TUI. In-process consumer:
-// the fetch closure calls fetchSnapshot + rules directly (no stream
+// the fetch closure calls snapshot.Fetch + rules directly (no stream
 // parsing); dispatch shells back to this same binary so the TUI need
 // not import internal/actions. Refuses non-TTY stdout so
 // `polaris ui | cat` / non-interactive ssh degrades cleanly to a
@@ -1840,7 +1841,7 @@ func cmdUI(args []string) int {
 	}
 
 	fetch := func(ctx context.Context) ([]tui.Row, error) {
-		snap, err := fetchSnapshot(ctx)
+		snap, err := snapshot.Fetch(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -1952,7 +1953,7 @@ func cmdSync(args []string) int {
 	}
 
 	ctx := context.Background()
-	snap, err := fetchSnapshot(ctx)
+	snap, err := snapshot.Fetch(ctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1

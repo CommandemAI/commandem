@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/Scarcrux/polaris/internal/snapshot"
 	"os"
 	"strings"
 	"time"
@@ -192,7 +193,7 @@ func mcpDispatchTool(ctx context.Context, name string, rawArgs json.RawMessage) 
 }
 
 func mcpToolStatus(ctx context.Context) mcpToolResult {
-	snap, err := fetchSnapshot(ctx)
+	snap, err := snapshot.Fetch(ctx)
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("fetch status: %v", err))
 	}

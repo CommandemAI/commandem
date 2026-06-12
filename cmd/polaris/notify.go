@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/Scarcrux/polaris/internal/snapshot"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -21,7 +22,7 @@ import (
 // cmdNotify watches the attention bucket and sends macOS notifications
 // when projects enter it. Standalone CLI companion to the menubar's
 // built-in notifications (for SSH sessions, headless setups, or future
-// Linux use). Polls fetchSnapshot on an interval, diffs the attention
+// Linux use). Polls snapshot.Fetch on an interval, diffs the attention
 // set between ticks, and fires osascript display-notification for each
 // new entry.
 func cmdNotify(args []string) int {
@@ -77,11 +78,11 @@ func cmdNotify(args []string) int {
 		return 0
 	}
 
-	return runNotifyLoop(*interval, fetchSnapshot, sendNotification)
+	return runNotifyLoop(*interval, snapshot.Fetch, sendNotification)
 }
 
-// notifyFetcher abstracts fetchSnapshot so tests can inject a stub.
-type notifyFetcher func(ctx context.Context) (*snapshot, error)
+// notifyFetcher abstracts snapshot.Fetch so tests can inject a stub.
+type notifyFetcher func(ctx context.Context) (*snapshot.Snapshot, error)
 
 // notifySender abstracts the macOS notification call so tests can
 // verify without spawning osascript.
