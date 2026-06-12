@@ -20,6 +20,10 @@ type CheckStore struct {
 	mu     sync.RWMutex // protects data
 	saveMu sync.Mutex   // serializes Save calls; two parallel saves can otherwise race on the .tmp -> path rename
 	data   map[string]*Report
+	// loadedSchema is the schema_version read off disk. Save refuses to
+	// rewrite a file stamped newer than this binary writes, so a
+	// downgrade can't strip fields it doesn't understand.
+	loadedSchema int
 }
 
 type checkStoreFile struct {
@@ -60,6 +64,7 @@ func LoadStoreAt(path string) (*CheckStore, error) {
 	if f.Reports != nil {
 		s.data = f.Reports
 	}
+	s.loadedSchema = f.SchemaVersion
 	return s, nil
 }
 
@@ -85,6 +90,11 @@ func (s *CheckStore) Set(name string, report *Report) error {
 func (s *CheckStore) Save() error {
 	s.saveMu.Lock()
 	defer s.saveMu.Unlock()
+
+	if s.loadedSchema > checkStoreSchemaVersion {
+		return fmt.Errorf("check_state.json written by a newer polaris (v%d > v%d); refusing to rewrite (run `polaris update`)",
+			s.loadedSchema, checkStoreSchemaVersion)
+	}
 
 	// Deep-copy under the read lock: json.Marshal must not traverse
 	// the live map / shared *Report pointers (incl. the Results

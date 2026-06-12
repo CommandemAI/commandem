@@ -102,6 +102,21 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 	return nil
 }
 
+// QuarantineCorrupt renames a state file that failed to parse to a
+// sibling `<name>.corrupt` so its bytes survive for recovery instead of
+// being silently overwritten by the next read-modify-write. A reader
+// that swallows a decode error into an empty state and then re-saves
+// would otherwise destroy a corrupt-but-recoverable file within seconds.
+// Returns the quarantine path on success. Best-effort: a second
+// corruption overwrites the prior quarantine (latest wins).
+func QuarantineCorrupt(path string) (string, error) {
+	dst := path + ".corrupt"
+	if err := os.Rename(path, dst); err != nil {
+		return "", fmt.Errorf("store: quarantine %s: %w", path, err)
+	}
+	return dst, nil
+}
+
 // SplitLines returns the non-empty newline-delimited byte slices in b.
 // Useful for parsing JSONL files where each line is one JSON record.
 // Empty lines (consecutive newlines) are skipped; a trailing line

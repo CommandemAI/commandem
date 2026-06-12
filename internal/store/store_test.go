@@ -186,3 +186,32 @@ func TestTryLock(t *testing.T) {
 	}
 	r2()
 }
+
+func TestQuarantineCorrupt(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "state.json")
+	if err := os.WriteFile(p, []byte("{corrupt"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dst, err := QuarantineCorrupt(p)
+	if err != nil {
+		t.Fatalf("QuarantineCorrupt: %v", err)
+	}
+	if dst != p+".corrupt" {
+		t.Errorf("dst = %q, want %q", dst, p+".corrupt")
+	}
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Error("original file should be gone after quarantine")
+	}
+	b, err := os.ReadFile(dst)
+	if err != nil || string(b) != "{corrupt" {
+		t.Errorf("quarantined bytes = %q (err %v), want original preserved", b, err)
+	}
+}
+
+func TestQuarantineCorruptMissingFile(t *testing.T) {
+	// Quarantining a non-existent file is an error (nothing to preserve).
+	if _, err := QuarantineCorrupt(filepath.Join(t.TempDir(), "nope.json")); err == nil {
+		t.Error("expected error quarantining a missing file")
+	}
+}
