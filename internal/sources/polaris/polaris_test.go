@@ -191,6 +191,9 @@ func TestAssemble_NonexistentRegistry(t *testing.T) {
 
 // TestLoadFrom_MalformedTOML: a registry dir with an unparseable TOML
 // file should return an error, not silently skip.
+// A malformed toml is skipped (not fatal): LoadFrom returns no error and
+// no configs; LoadFromCollect reports the file as invalid. One bad
+// registration must not blank every surface that reads the registry.
 func TestLoadFrom_MalformedTOML(t *testing.T) {
 	regDir := filepath.Join(t.TempDir(), "projects")
 	if err := os.MkdirAll(regDir, 0o755); err != nil {
@@ -200,31 +203,42 @@ func TestLoadFrom_MalformedTOML(t *testing.T) {
 		[]byte("this is not valid toml = [[["), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := registry.LoadFrom(regDir)
-	if err == nil {
-		t.Fatal("expected error for malformed TOML, got nil")
+	configs, err := registry.LoadFrom(regDir)
+	if err != nil {
+		t.Fatalf("malformed toml should be skipped, not fatal: %v", err)
+	}
+	if len(configs) != 0 {
+		t.Fatalf("expected 0 configs, got %d", len(configs))
+	}
+	if _, invalid, _ := registry.LoadFromCollect(regDir); len(invalid) != 1 {
+		t.Fatalf("expected 1 invalid file reported, got %d", len(invalid))
 	}
 }
 
-// TestLoadFrom_MissingRequiredFields: a TOML that parses but lacks the
-// required name/working_dir fields should error.
+// A TOML that parses but lacks required name/working_dir is skipped and
+// reported, not fatal.
 func TestLoadFrom_MissingRequiredFields(t *testing.T) {
 	regDir := filepath.Join(t.TempDir(), "projects")
 	if err := os.MkdirAll(regDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// Missing working_dir.
 	if err := os.WriteFile(filepath.Join(regDir, "nowd.toml"),
 		[]byte("name = \"NoWorkDir\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := registry.LoadFrom(regDir)
-	if err == nil {
-		t.Fatal("expected error for missing working_dir, got nil")
+	configs, err := registry.LoadFrom(regDir)
+	if err != nil {
+		t.Fatalf("missing working_dir should be skipped, not fatal: %v", err)
+	}
+	if len(configs) != 0 {
+		t.Fatalf("expected 0 configs, got %d", len(configs))
+	}
+	if _, invalid, _ := registry.LoadFromCollect(regDir); len(invalid) != 1 {
+		t.Fatalf("expected 1 invalid file reported, got %d", len(invalid))
 	}
 }
 
-// TestLoadFrom_MissingName: a TOML with working_dir but no name errors.
+// A TOML with working_dir but no name is skipped and reported.
 func TestLoadFrom_MissingName(t *testing.T) {
 	regDir := filepath.Join(t.TempDir(), "projects")
 	if err := os.MkdirAll(regDir, 0o755); err != nil {
@@ -234,9 +248,15 @@ func TestLoadFrom_MissingName(t *testing.T) {
 		[]byte("working_dir = \"/tmp/x\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := registry.LoadFrom(regDir)
-	if err == nil {
-		t.Fatal("expected error for missing name, got nil")
+	configs, err := registry.LoadFrom(regDir)
+	if err != nil {
+		t.Fatalf("missing name should be skipped, not fatal: %v", err)
+	}
+	if len(configs) != 0 {
+		t.Fatalf("expected 0 configs, got %d", len(configs))
+	}
+	if _, invalid, _ := registry.LoadFromCollect(regDir); len(invalid) != 1 {
+		t.Fatalf("expected 1 invalid file reported, got %d", len(invalid))
 	}
 }
 

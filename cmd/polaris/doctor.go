@@ -87,10 +87,23 @@ func cmdDoctor(args []string) int {
 		return 2
 	}
 
-	projects, err := registry.Load()
+	projects, invalid, err := registry.LoadFromCollect(registry.Dir())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: load registry: %v\n", err)
 		return 1
+	}
+
+	// Undecodable / invalid registry tomls are skipped by every other
+	// surface (so one bad file can't blank them); doctor is where they
+	// get reported. These are user-meaningful registration records, so
+	// they are flagged for a hand-fix, never auto-quarantined.
+	hadInvalid := len(invalid) > 0
+	if hadInvalid {
+		fmt.Printf("polaris: %d unreadable registry file(s) -- skipped everywhere, fix by hand:\n", len(invalid))
+		for _, iv := range invalid {
+			fmt.Printf("  [x]  %s\n       %s\n", iv.Path, iv.Err)
+		}
+		fmt.Println()
 	}
 
 	var (
@@ -170,6 +183,11 @@ func cmdDoctor(args []string) int {
 		fmt.Println("Re-run with --apply to write the suggested fixes.")
 	}
 	if applyFailed > 0 {
+		return 1
+	}
+	if hadInvalid {
+		// Unreadable registry files are a real problem doctor exists to
+		// surface; signal it in the exit code (they need a hand-fix).
 		return 1
 	}
 	if !*apply && len(issues) > 0 {
