@@ -2,12 +2,19 @@ package monitor
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"time"
 
+	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
 )
+
+// CurrentSchemaVersion is the monitor.json schema this binary writes. A
+// loaded file stamped higher was written by a newer polaris; MutateState
+// refuses to rewrite it so a downgrade can't strip its fields.
+const CurrentSchemaVersion = 1
 
 // MonitorState is the persisted monitoring state, written to
 // ~/Library/Application Support/polaris/monitor.json via
@@ -41,21 +48,32 @@ const maxHistory = 100
 // statePath returns the monitor state file location.
 func statePath() string { return support.Path("monitor.json") }
 
+func emptyState() MonitorState {
+	return MonitorState{SchemaVersion: CurrentSchemaVersion, Projects: map[string]ProjectState{}}
+}
+
 // LoadState reads the persisted monitor state from disk. Returns a
 // zero-value state (schema v1, empty projects map) if the file is
-// missing or unreadable.
+// missing or unreadable. A corrupt file is quarantined (not silently
+// returned empty) so MutateState's next save can't destroy the
+// ConsecutiveDown counters that drive the attention bucket.
 func LoadState() MonitorState {
 	p := statePath()
 	if p == "" {
-		return MonitorState{SchemaVersion: 1, Projects: map[string]ProjectState{}}
+		return emptyState()
 	}
 	data, err := os.ReadFile(p)
 	if err != nil {
-		return MonitorState{SchemaVersion: 1, Projects: map[string]ProjectState{}}
+		return emptyState()
 	}
 	var ms MonitorState
 	if err := json.Unmarshal(data, &ms); err != nil {
-		return MonitorState{SchemaVersion: 1, Projects: map[string]ProjectState{}}
+		if q, qerr := store.QuarantineCorrupt(p); qerr == nil {
+			log.Errorf("monitor: corrupt %s quarantined to %s: %v", p, q, err)
+		} else {
+			log.Errorf("monitor: corrupt %s (quarantine failed: %v): %v", p, qerr, err)
+		}
+		return emptyState()
 	}
 	if ms.Projects == nil {
 		ms.Projects = map[string]ProjectState{}
@@ -86,6 +104,10 @@ func SaveState(ms MonitorState) error {
 func MutateState(update func(*MonitorState)) error {
 	return store.WithLock(statePath(), func() error {
 		state := LoadState()
+		if state.SchemaVersion > CurrentSchemaVersion {
+			return fmt.Errorf("monitor.json written by a newer polaris (v%d > v%d); refusing to rewrite (run `polaris update`)",
+				state.SchemaVersion, CurrentSchemaVersion)
+		}
 		update(&state)
 		return SaveState(state)
 	})

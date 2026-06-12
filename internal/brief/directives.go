@@ -11,8 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 
+	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
 )
 
@@ -59,10 +59,10 @@ func LoadOrScaffoldDirectives() (string, bool, error) {
 	} else if !os.IsNotExist(err) {
 		return "", false, fmt.Errorf("read %s: %w", p, err)
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		return "", false, fmt.Errorf("create state dir: %w", err)
-	}
-	if err := os.WriteFile(p, []byte(DirectivesSeed), 0o644); err != nil {
+	// Atomic write (tmp+rename, creates the parent dir): a torn scaffold
+	// would seed partial directives that `brief --apply` then propagates
+	// into every project's CLAUDE.md.
+	if err := store.WriteAtomic(p, []byte(DirectivesSeed), 0o644); err != nil {
 		return "", false, fmt.Errorf("scaffold %s: %w", p, err)
 	}
 	return DirectivesSeed, true, nil

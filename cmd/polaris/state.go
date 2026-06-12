@@ -99,6 +99,10 @@ func mutateState(fn func(*State) error) error {
 		if err != nil {
 			return err
 		}
+		if s.SchemaVersion > stateSchemaVersion {
+			return fmt.Errorf("state.json written by a newer polaris (v%d > v%d); refusing to rewrite (run `polaris update`)",
+				s.SchemaVersion, stateSchemaVersion)
+		}
 		if err := fn(s); err != nil {
 			if errors.Is(err, errStateNoChange) {
 				return nil

@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/polaris/internal/brief"
+	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
@@ -73,18 +74,38 @@ type State struct {
 
 func StatePath() string { return support.Path("health.json") }
 
+// CurrentSchemaVersion is the health.json schema this binary writes. A
+// loaded file stamped higher was written by a newer polaris; the verb's
+// read-modify-write path refuses to rewrite it (see cmdHealth) so a
+// downgrade can't strip fields it doesn't understand.
+const CurrentSchemaVersion = 1
+
+func emptyState() State {
+	return State{SchemaVersion: CurrentSchemaVersion, Projects: map[string]ProjectState{}}
+}
+
 func LoadState() State {
 	p := StatePath()
 	if p == "" {
-		return State{SchemaVersion: 1, Projects: map[string]ProjectState{}}
+		return emptyState()
 	}
 	data, err := os.ReadFile(p)
 	if err != nil {
-		return State{SchemaVersion: 1, Projects: map[string]ProjectState{}}
+		return emptyState()
 	}
 	var hs State
 	if err := json.Unmarshal(data, &hs); err != nil {
-		return State{SchemaVersion: 1, Projects: map[string]ProjectState{}}
+		// Corrupt (e.g. truncated by a crash mid-write). Quarantine the
+		// bytes rather than silently returning empty: the caller's next
+		// save would otherwise overwrite a recoverable file, losing
+		// finding history. Quarantine makes the loss recoverable + the
+		// event observable.
+		if q, qerr := store.QuarantineCorrupt(p); qerr == nil {
+			log.Errorf("health: corrupt %s quarantined to %s: %v", p, q, err)
+		} else {
+			log.Errorf("health: corrupt %s (quarantine failed: %v): %v", p, qerr, err)
+		}
+		return emptyState()
 	}
 	if hs.Projects == nil {
 		hs.Projects = map[string]ProjectState{}

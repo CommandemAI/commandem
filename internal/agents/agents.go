@@ -259,6 +259,14 @@ func (s *Store) reloadFromDisk() error {
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return fmt.Errorf("parse agents store: %w", err)
 	}
+	// Refuse to rewrite a file a newer polaris wrote: this reload feeds a
+	// mutate+save, which would otherwise strip fields this binary doesn't
+	// know (downgrade data loss). Reads elsewhere tolerate a future
+	// version; only the write-back path guards.
+	if f.SchemaVersion > storeSchemaVersion {
+		return fmt.Errorf("agents.json written by a newer polaris (v%d > v%d); refusing to rewrite (run `polaris update`)",
+			f.SchemaVersion, storeSchemaVersion)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if f.Agents != nil {
