@@ -45,6 +45,6 @@ enum PolarisHealth {
         // `polaris health --json` exits 1 when any check fails but
         // still writes valid JSON to stdout. Accept both exit codes.
         guard let data = r.output.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(Report.self, from: data)
+        return decodeJSON(Report.self, from: data, context: "health")
     }
 }

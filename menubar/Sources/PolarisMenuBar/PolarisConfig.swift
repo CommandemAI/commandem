@@ -17,7 +17,7 @@ enum PolarisConfig {
         let r = await PolarisExec.capture(polarisPath: polarisPath,
                                           ["config", "--json", project])
         guard r.ok, let data = r.output.data(using: .utf8),
-              let entries = try? JSONDecoder().decode([Entry].self, from: data)
+              let entries = decodeJSON([Entry].self, from: data, context: "config")
         else { return [] }
         return entries
     }
