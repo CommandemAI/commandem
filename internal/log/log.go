@@ -14,6 +14,7 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"time"
 )
 
 // Level controls verbosity. Default is Info.
@@ -74,7 +75,12 @@ func logf(l Level, tag, format string, args ...any) {
 		return
 	}
 	msg := fmt.Sprintf(format, args...)
-	fmt.Fprintf(os.Stderr, "polaris: [%s] %s\n", tag, msg)
+	// Timestamp every line: the launchd daemon/runner write stderr to a
+	// log file over days, where "when did this happen" is otherwise
+	// unanswerable. Local time, second precision -- enough to correlate
+	// events without sub-second/zone noise.
+	ts := time.Now().Format("2006-01-02 15:04:05")
+	fmt.Fprintf(os.Stderr, "polaris: %s [%s] %s\n", ts, tag, msg)
 }
 
 // Debugf logs at Debug level.
