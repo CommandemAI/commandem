@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/Scarcrux/polaris/internal/brief"
 	"github.com/Scarcrux/polaris/internal/snapshot"
 	"io/fs"
 	"net/http"
@@ -1523,7 +1524,7 @@ func cmdNext(args []string) int {
 		return 0
 	}
 	// Commit the dequeue before starting (atomic tmp+rename).
-	if err := atomicWrite(qpath, []byte(remaining)); err != nil {
+	if err := brief.AtomicWrite(qpath, []byte(remaining)); err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: failed to update queue_file: %v\n", err)
 		return 1
 	}

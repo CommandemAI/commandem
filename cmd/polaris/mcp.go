@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/Scarcrux/polaris/internal/health"
 	"github.com/Scarcrux/polaris/internal/snapshot"
 	"os"
 	"strings"
@@ -285,9 +286,9 @@ func mcpToolHealth(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
 		configs = filtered
 	}
 
-	var projectResults []healthProject
+	var projectResults []health.Project
 	for _, c := range configs {
-		projectResults = append(projectResults, runProjectChecks(c))
+		projectResults = append(projectResults, health.RunProjectChecks(c))
 	}
 
 	out, err := json.MarshalIndent(map[string]any{
