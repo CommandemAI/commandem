@@ -966,9 +966,12 @@ struct ChatPaneView: View {
             }
             Button { findStep(-1) } label: { Image(systemName: "chevron.up") }
                 .disabled(matches.isEmpty)
+                .help("Previous match")
             Button { findStep(1) } label: { Image(systemName: "chevron.down") }
                 .disabled(matches.isEmpty)
+                .help("Next match")
             Button { showFind = false; findQuery = "" } label: { Image(systemName: "xmark") }
+                .help("Close find")
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 10).padding(.vertical, 6)
