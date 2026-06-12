@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/example-org/private-repo/internal/brief"
 	"github.com/example-org/private-repo/internal/registry"
 	"github.com/example-org/private-repo/internal/support"
 )
@@ -66,7 +67,7 @@ func TestBriefGroupComposition(t *testing.T) {
 	if err := os.MkdirAll(support.Dir(), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(directivesPath(), []byte("GLOBAL_DIRECTIVE_XYZ"), 0o644); err != nil {
+	if err := os.WriteFile(brief.DirectivesPath(), []byte("GLOBAL_DIRECTIVE_XYZ"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
