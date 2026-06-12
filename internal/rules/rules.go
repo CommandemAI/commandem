@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/polaris/internal/monitor"
 	"github.com/Scarcrux/polaris/internal/project"
 )
 
@@ -150,22 +152,22 @@ func AgentTag(p project.Project) string {
 	if p.Agent == nil || p.Agent.Phase == "" {
 		return ""
 	}
-	switch p.Agent.Phase {
-	case "running", "planning", "executing":
+	switch agents.Phase(p.Agent.Phase) {
+	case agents.Running, agents.Planning, agents.Executing:
 		ago := "?"
 		if !p.Agent.UpdatedAt.IsZero() {
 			ago = CompactSince(time.Since(p.Agent.UpdatedAt))
 		}
 		return fmt.Sprintf("  <agent: %s %s>", p.Agent.Phase, ago)
-	case "queued":
+	case agents.Queued:
 		return "  <agent: queued>"
-	case "planned", "awaiting-approval":
+	case agents.Planned, agents.AwaitingApproval:
 		return "  <agent: plan awaiting approval>"
-	case "executed", "done":
+	case agents.Executed, agents.Done:
 		return "  <agent: executed>"
-	case "failed":
+	case agents.Failed:
 		return "  <agent: failed>"
-	case "killed":
+	case agents.Killed:
 		return "  <agent: killed>"
 	default:
 		return ""
@@ -199,17 +201,17 @@ func Bucket(p project.Project) string {
 	// Custom attention rules add to (never replace) built-in rules.
 	// If baseBucket already returned "attention", skip the custom
 	// check (it's already in the highest bucket).
-	if b != "attention" && customAttention(p) {
-		return "attention"
+	if b != BucketAttention && customAttention(p) {
+		return BucketAttention
 	}
-	if b == "quiet" && Focus(p, time.Now()) {
-		return "active"
+	if b == BucketQuiet && Focus(p, time.Now()) {
+		return BucketActive
 	}
 	// A live chat waiting for the user to type is "active" (you're
 	// in a conversation), not "quiet". Ambient, like Focus: never
 	// attention, never notifies.
-	if b == "quiet" && p.Claude != nil && p.Claude.WaitingInput {
-		return "active"
+	if b == BucketQuiet && p.Claude != nil && p.Claude.WaitingInput {
+		return BucketActive
 	}
 	return b
 }
@@ -237,60 +239,83 @@ func customAttention(p project.Project) bool {
 	return false
 }
 
+// Bucket values: the attention groups Bucket returns. They are emitted
+// per project on the stream `snapshot` event and rendered by the Swift
+// shell, and they back the MCP/--json surfaces -- a cross-boundary
+// contract. Asserted against contract/vocab.json by both a Go and a
+// Swift test, so a rename can't drift silently.
+const (
+	BucketAttention = "attention"
+	BucketActive    = "active"
+	BucketQuiet     = "quiet"
+)
+
+// phaseIs reports whether the project's agent phase equals one of the
+// given typed agents.Phase consts. Centralizes the string(...) bridge so
+// baseBucket reads against the phase vocabulary's source of truth
+// (internal/agents) rather than re-literaling it.
+func phaseIs(p project.Project, phases ...agents.Phase) bool {
+	if p.Agent == nil {
+		return false
+	}
+	for _, ph := range phases {
+		if p.Agent.Phase == string(ph) {
+			return true
+		}
+	}
+	return false
+}
+
 func baseBucket(p project.Project) string {
 	if p.Error != "" {
-		return "attention"
+		return BucketAttention
 	}
 	// monitor signal: a service that has been down for 3+ consecutive
 	// checks is immediately actionable. Fewer than 3 avoids alerting
 	// on transient blips.
-	if p.Monitor != nil && p.Monitor.Status == "down" && p.Monitor.ConsecutiveDown >= 3 {
-		return "attention"
+	if p.Monitor != nil && p.Monitor.Status == string(monitor.StatusDown) && p.Monitor.ConsecutiveDown >= 3 {
+		return BucketAttention
 	}
 	// gh signal: reviews requested of the user are immediately actionable.
 	// Checked before periodic/long-run state so a quiet beacon project
 	// with a pending review still surfaces.
 	if p.GH != nil && p.GH.AwaitingMyReview > 0 {
-		return "attention"
+		return BucketAttention
 	}
 	// agent signal: a plan you asked for (ask) or the runner produced
 	// is waiting on your approve — among the most actionable states.
 	// A killed run also needs you (review the partial diff).
-	if p.Agent != nil &&
-		(p.Agent.Phase == "planned" || p.Agent.Phase == "awaiting-approval" ||
-			p.Agent.Phase == "killed") {
-		return "attention"
+	if phaseIs(p, agents.Planned, agents.AwaitingApproval, agents.Killed) {
+		return BucketAttention
 	}
 	// queued or in-flight (planning/running/executing) is in motion —
 	// active, not actionable yet.
-	if p.Agent != nil &&
-		(p.Agent.Phase == "running" || p.Agent.Phase == "planning" ||
-			p.Agent.Phase == "executing" || p.Agent.Phase == "queued") {
-		return "active"
+	if phaseIs(p, agents.Running, agents.Planning, agents.Executing, agents.Queued) {
+		return BucketActive
 	}
 	if p.IsPeriodic {
 		if p.CheckOK != nil && !*p.CheckOK {
-			return "attention"
+			return BucketAttention
 		}
-		return "quiet"
+		return BucketQuiet
 	}
 	if p.RunningPID != nil {
-		return "active"
+		return BucketActive
 	}
 	if p.LastCompletion != "" {
-		return "attention"
+		return BucketAttention
 	}
-	return "quiet"
+	return BucketQuiet
 }
 
 func Suggest(p project.Project) string {
-	if p.Monitor != nil && p.Monitor.Status == "down" && p.Monitor.ConsecutiveDown >= 3 {
+	if p.Monitor != nil && p.Monitor.Status == string(monitor.StatusDown) && p.Monitor.ConsecutiveDown >= 3 {
 		return fmt.Sprintf("service is down (check deployment) - `polaris monitor --history %s`", p.Name)
 	}
-	if p.Agent != nil && (p.Agent.Phase == "planned" || p.Agent.Phase == "awaiting-approval") {
+	if phaseIs(p, agents.Planned, agents.AwaitingApproval) {
 		return fmt.Sprintf("review the agent plan, then `polaris approve %s`", p.Name)
 	}
-	if p.Agent != nil && p.Agent.Phase == "killed" {
+	if phaseIs(p, agents.Killed) {
 		return fmt.Sprintf("agent run was killed - review the partial diff in %s", p.Name)
 	}
 	if p.GH != nil && p.GH.AwaitingMyReview > 0 {

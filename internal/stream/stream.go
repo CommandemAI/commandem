@@ -22,14 +22,33 @@ import (
 )
 
 // SchemaVersion is the format version emitted in the hello event.
-// Bump on any breaking change to the event vocabulary or payload shape.
-// Additive events (a new optional event type) do NOT bump it; consumers
-// already tolerate unknown events per the documented contract.
 //
-// v2 added the `approvals` event (the cross-project approval inbox). It
-// is additive (old consumers ignore it), but CLAUDE.md's stream note
-// asks for a bump when a new event lands, so v2 records it.
+// The bump rule (single source of truth -- CLAUDE.md points here):
+// bump ONLY on a BREAKING change -- a renamed/removed event, or a
+// changed payload SHAPE an existing consumer parses. Additive changes
+// (a new event type, a new optional field on an existing event) do NOT
+// bump: consumers ignore unknown events and unknown keys by contract.
+//
+// Changelog (so additive history is visible without a version bump):
+//   - v1: hello, snapshot, attention_enter, attention_leave, error.
+//   - v2: added the `approvals` event. This was additive and under the
+//     rule above would NOT bump today; it bumped under an earlier
+//     "bump when a new event lands" reading and the number stuck.
+//   - (no bump) added the per-project `bucket` field on `snapshot`
+//     (2026-06) -- additive, correctly did not bump.
 const SchemaVersion = 2
+
+// Event names emitted on the stream. Exported as the contract surface a
+// consumer matches against; the literal values are asserted against
+// contract/vocab.json so a rename can't drift from the Swift shell.
+const (
+	EventHello          = "hello"
+	EventSnapshot       = "snapshot"
+	EventAttentionEnter = "attention_enter"
+	EventAttentionLeave = "attention_leave"
+	EventApprovals      = "approvals"
+	EventError          = "error"
+)
 
 // Encoder serializes events to the underlying writer. One Encoder per
 // stream consumer (per stdout, or per TCP conn under --listen) so a
@@ -77,7 +96,7 @@ func (e *Encoder) Emit(event string, payload map[string]any) {
 // was not built against (the contract is forward-compatible only for
 // additive event types, not for payload-shape changes).
 func (e *Encoder) Hello() {
-	e.Emit("hello", map[string]any{"schema_version": SchemaVersion})
+	e.Emit(EventHello, map[string]any{"schema_version": SchemaVersion})
 }
 
 // SnapshotOffline is like Snapshot but includes an "offline" field
@@ -89,19 +108,19 @@ func (e *Encoder) SnapshotOffline(projects any, offline bool) {
 	if offline {
 		payload["offline"] = true
 	}
-	e.Emit("snapshot", payload)
+	e.Emit(EventSnapshot, payload)
 }
 
 // AttentionEnter is emitted when a project enters the attention
 // bucket between two ticks. The consumer is expected to keep its own
 // last-known set; this package's Diff is the canonical helper.
 func (e *Encoder) AttentionEnter(project string) {
-	e.Emit("attention_enter", map[string]any{"project": project})
+	e.Emit(EventAttentionEnter, map[string]any{"project": project})
 }
 
 // AttentionLeave is the symmetric event.
 func (e *Encoder) AttentionLeave(project string) {
-	e.Emit("attention_leave", map[string]any{"project": project})
+	e.Emit(EventAttentionLeave, map[string]any{"project": project})
 }
 
 // Approvals is the full list of pending tool approvals (the
@@ -110,14 +129,14 @@ func (e *Encoder) AttentionLeave(project string) {
 // trivial reconnect). The caller passes whatever the approvals registry
 // produces so this package doesn't import internal/approvals.
 func (e *Encoder) Approvals(items any) {
-	e.Emit("approvals", map[string]any{"items": items})
+	e.Emit(EventApprovals, map[string]any{"items": items})
 }
 
 // Error reports a source-level failure during a tick. The stream
 // continues; the next tick retries. This is NOT for fatal stream
 // errors -- those drop the connection (Err() goes non-nil).
 func (e *Encoder) Error(message string) {
-	e.Emit("error", map[string]any{"message": message})
+	e.Emit(EventError, map[string]any{"message": message})
 }
 
 // IsLoopback reports whether host:port binds only the loopback

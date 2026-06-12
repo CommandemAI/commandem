@@ -33,10 +33,19 @@ import (
 	"github.com/Scarcrux/polaris/internal/support"
 )
 
+// Check status values (the Result.Status field). They cross the
+// --json / MCP boundary into the Swift shell, so the literals are
+// asserted against contract/vocab.json -- a rename can't drift silently.
+const (
+	StatusPass = "pass"
+	StatusFail = "fail"
+	StatusSkip = "skip"
+)
+
 // Result is the outcome of a single check on a single project.
 type Result struct {
 	Name    string `json:"name"`
-	Status  string `json:"status"` // "pass", "fail", "skip"
+	Status  string `json:"status"` // pass / fail / skip
 	Message string `json:"message"`
 	Fixable bool   `json:"fixable,omitempty"`
 	FixHint string `json:"fix_hint,omitempty"`
@@ -145,7 +154,7 @@ func UpdateFindings(prev ProjectState, checks []Result, now time.Time) ProjectSt
 	// Current findings: carry forward first_seen or stamp new.
 	currentHashes := map[string]bool{}
 	for _, c := range checks {
-		if c.Status == "pass" {
+		if c.Status == StatusPass {
 			continue
 		}
 		h := findingHash(c.Name, c.Status, c.Message)
@@ -207,22 +216,22 @@ func checkPreCommitHooks(workingDir string) Result {
 
 	switch {
 	case configErr != nil && hookErr != nil:
-		r.Status = "skip"
+		r.Status = StatusSkip
 		r.Message = "no .pre-commit-config.yaml"
 		return r
 	case configErr == nil && hookErr != nil:
-		r.Status = "fail"
+		r.Status = StatusFail
 		r.Message = "config exists but hooks not installed"
 		r.Fixable = true
 		r.FixHint = "run `pre-commit install` in " + workingDir
 		return r
 	case configErr == nil && hookErr == nil:
-		r.Status = "pass"
+		r.Status = StatusPass
 		r.Message = "installed"
 		return r
 	default:
 		// Hook exists without config -- unusual but not a failure.
-		r.Status = "pass"
+		r.Status = StatusPass
 		r.Message = "hook present (no config file)"
 		return r
 	}
@@ -281,10 +290,10 @@ func checkTestDirectory(workingDir string) Result {
 	}
 
 	if count == 0 {
-		r.Status = "fail"
+		r.Status = StatusFail
 		r.Message = "no test files found"
 	} else {
-		r.Status = "pass"
+		r.Status = StatusPass
 		r.Message = fmt.Sprintf("%d test file(s) found", count)
 	}
 	return r
@@ -350,7 +359,7 @@ func checkLinterConfigured(workingDir string) Result {
 	sort.Strings(deduped)
 
 	if len(deduped) == 0 {
-		r.Status = "fail"
+		r.Status = StatusFail
 		r.Message = "no linter configuration found"
 		// Fixable for Python and JS/TS projects (Go has go vet built-in).
 		lang := detectProjectLang(workingDir)
@@ -359,7 +368,7 @@ func checkLinterConfigured(workingDir string) Result {
 			r.FixHint = "run `polaris health --apply`"
 		}
 	} else {
-		r.Status = "pass"
+		r.Status = StatusPass
 		r.Message = strings.Join(deduped, ", ")
 	}
 	return r
@@ -369,7 +378,7 @@ func checkTrunkBased(workingDir string) Result {
 	r := Result{Name: "trunk_based"}
 
 	if !isGitRepo(workingDir) {
-		r.Status = "skip"
+		r.Status = StatusSkip
 		r.Message = "not a git repo"
 		return r
 	}
@@ -382,7 +391,7 @@ func checkTrunkBased(workingDir string) Result {
 		"rev-parse", "--abbrev-ref", "HEAD")
 	out, err := cmd.Output()
 	if err != nil {
-		r.Status = "skip"
+		r.Status = StatusSkip
 		r.Message = "could not determine branch"
 		return r
 	}
@@ -394,7 +403,7 @@ func checkTrunkBased(workingDir string) Result {
 		"refs/heads/")
 	out, err = cmd.Output()
 	if err != nil {
-		r.Status = "skip"
+		r.Status = StatusSkip
 		r.Message = "could not list branches"
 		return r
 	}
@@ -421,10 +430,10 @@ func checkTrunkBased(workingDir string) Result {
 		}
 	}
 
-	r.Status = "pass"
+	r.Status = StatusPass
 	r.Message = fmt.Sprintf("%s, %d stale branch(es)", primary, stale)
 	if stale > 0 {
-		r.Status = "fail"
+		r.Status = StatusFail
 		r.Message = fmt.Sprintf("%s, %d stale branch(es) (>30 days)", primary, stale)
 	}
 	return r
@@ -434,7 +443,7 @@ func checkGitClean(workingDir string) Result {
 	r := Result{Name: "git_clean"}
 
 	if !isGitRepo(workingDir) {
-		r.Status = "skip"
+		r.Status = StatusSkip
 		r.Message = "not a git repo"
 		return r
 	}
@@ -446,17 +455,17 @@ func checkGitClean(workingDir string) Result {
 		"status", "--porcelain")
 	out, err := cmd.Output()
 	if err != nil {
-		r.Status = "skip"
+		r.Status = StatusSkip
 		r.Message = "could not run git status"
 		return r
 	}
 
 	if strings.TrimSpace(string(out)) == "" {
-		r.Status = "pass"
+		r.Status = StatusPass
 		r.Message = "clean"
 	} else {
 		lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-		r.Status = "fail"
+		r.Status = StatusFail
 		r.Message = fmt.Sprintf("%d uncommitted change(s)", len(lines))
 	}
 	return r
@@ -469,10 +478,10 @@ func checkCLAUDEMDBrief(workingDir string) Result {
 	existing, err := os.ReadFile(claudemd)
 	if err != nil {
 		if os.IsNotExist(err) {
-			r.Status = "skip"
+			r.Status = StatusSkip
 			r.Message = "no CLAUDE.md"
 		} else {
-			r.Status = "skip"
+			r.Status = StatusSkip
 			r.Message = fmt.Sprintf("could not read CLAUDE.md: %v", err)
 		}
 		return r
@@ -481,7 +490,7 @@ func checkCLAUDEMDBrief(workingDir string) Result {
 	// Load directives to render what the block should be.
 	directives, _, loadErr := brief.LoadOrScaffoldDirectives()
 	if loadErr != nil {
-		r.Status = "skip"
+		r.Status = StatusSkip
 		r.Message = "could not load directives"
 		return r
 	}
@@ -490,14 +499,14 @@ func checkCLAUDEMDBrief(workingDir string) Result {
 
 	switch action {
 	case brief.ActionInSync:
-		r.Status = "pass"
+		r.Status = StatusPass
 		r.Message = "brief current"
 	case brief.ActionSkip:
-		r.Status = "fail"
+		r.Status = StatusFail
 		r.Message = "managed block has malformed markers"
 		r.FixHint = "fix the markers manually, then run `polaris brief --apply`"
 	default:
-		r.Status = "fail"
+		r.Status = StatusFail
 		r.Message = fmt.Sprintf("brief out of date (would %s)", action)
 		r.Fixable = true
 		r.FixHint = "run `polaris health --apply`"
@@ -512,10 +521,10 @@ func checkGitignore(workingDir string) Result {
 	data, err := os.ReadFile(gitignorePath)
 	if err != nil {
 		if os.IsNotExist(err) {
-			r.Status = "fail"
+			r.Status = StatusFail
 			r.Message = "no .gitignore"
 		} else {
-			r.Status = "skip"
+			r.Status = StatusSkip
 			r.Message = fmt.Sprintf("could not read .gitignore: %v", err)
 		}
 		return r
@@ -539,12 +548,12 @@ func checkGitignore(workingDir string) Result {
 	}
 
 	if len(missing) > 0 {
-		r.Status = "fail"
+		r.Status = StatusFail
 		r.Message = fmt.Sprintf("missing pattern(s): %s", strings.Join(missing, ", "))
 		r.Fixable = true
 		r.FixHint = "run `polaris health --apply`"
 	} else {
-		r.Status = "pass"
+		r.Status = StatusPass
 		r.Message = "adequate coverage"
 	}
 	return r
@@ -611,7 +620,7 @@ func checkLargeFiles(workingDir string) Result {
 	cmd.Dir = workingDir
 	out, err := cmd.Output()
 	if err != nil {
-		r.Status = "skip"
+		r.Status = StatusSkip
 		r.Message = "not a git repo or git unavailable"
 		return r
 	}
@@ -660,7 +669,7 @@ func checkLargeFiles(workingDir string) Result {
 	}
 
 	if len(large) > 0 {
-		r.Status = "fail"
+		r.Status = StatusFail
 		shown := large
 		if len(shown) > 5 {
 			shown = shown[:5]
@@ -679,7 +688,7 @@ func checkLargeFiles(workingDir string) Result {
 	}
 
 	if len(unlfsExts) > 0 && !hasLFS {
-		r.Status = "fail"
+		r.Status = StatusFail
 		sort.Strings(unlfsExts)
 		r.Message = fmt.Sprintf("large-file extensions present without LFS: %s",
 			strings.Join(unlfsExts, ", "))
@@ -691,10 +700,10 @@ func checkLargeFiles(workingDir string) Result {
 	}
 
 	if hasLFS {
-		r.Status = "pass"
+		r.Status = StatusPass
 		r.Message = "LFS configured"
 	} else {
-		r.Status = "pass"
+		r.Status = StatusPass
 		r.Message = "no large files detected"
 	}
 	return r
@@ -822,12 +831,12 @@ func checkBackupStatus(workingDir string) Result {
 	}
 
 	if len(covered) == 0 {
-		r.Status = "fail"
+		r.Status = StatusFail
 		r.Message = "no backup coverage detected (no iCloud, no Time Machine, no git remote)"
 		return r
 	}
 
-	r.Status = "pass"
+	r.Status = StatusPass
 	r.Message = strings.Join(covered, " + ")
 	return r
 }
@@ -878,7 +887,7 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 	// Skip projects whose working dir is missing.
 	if fi, err := os.Stat(c.WorkingDir); err != nil || !fi.IsDir() {
 		hp.Checks = append(hp.Checks, Result{
-			Name: "working_dir", Status: "skip",
+			Name: "working_dir", Status: StatusSkip,
 			Message: "working directory missing",
 		})
 		hp.Total = 1
@@ -900,7 +909,7 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 	hp.Checks = checks
 	hp.Total = len(checks)
 	for _, ch := range checks {
-		if ch.Status == "pass" {
+		if ch.Status == StatusPass {
 			hp.Passed++
 		}
 	}
@@ -961,7 +970,7 @@ func applyFixPreCommit(workingDir string, c *Result) bool {
 			workingDir, err, out)
 		return false
 	}
-	c.Status = "pass"
+	c.Status = StatusPass
 	c.Message = "installed (applied)"
 	fmt.Printf("    (applied) pre-commit install in %s\n", workingDir)
 	return true
@@ -1037,7 +1046,7 @@ func applyFixGitignore(workingDir string, c *Result) bool {
 		return false
 	}
 
-	c.Status = "pass"
+	c.Status = StatusPass
 	c.Message = "appended missing pattern(s) (applied)"
 	fmt.Printf("    (applied) gitignore: appended %s in %s\n",
 		strings.Join(missing, ", "), workingDir)
@@ -1117,7 +1126,7 @@ func applyFixLargeFiles(workingDir string, c *Result) bool {
 		}
 	}
 
-	c.Status = "pass"
+	c.Status = StatusPass
 	c.Message = fmt.Sprintf("LFS configured for %s (applied)", strings.Join(extsToTrack, ", "))
 	fmt.Printf("    (applied) git lfs track %s in %s\n",
 		strings.Join(extsToTrack, " "), workingDir)
@@ -1155,7 +1164,7 @@ func applyFixBrief(workingDir string, c *Result) bool {
 		return false
 	}
 
-	c.Status = "pass"
+	c.Status = StatusPass
 	c.Message = "brief synced (applied)"
 	fmt.Printf("    (applied) CLAUDE.md brief %s in %s\n", action, workingDir)
 	return true
@@ -1176,7 +1185,7 @@ func applyFixLinter(workingDir string, c *Result) bool {
 				"polaris: write ruff.toml in %s: %v\n", workingDir, err)
 			return false
 		}
-		c.Status = "pass"
+		c.Status = StatusPass
 		c.Message = "ruff (applied)"
 		fmt.Printf("    (applied) created ruff.toml in %s\n", workingDir)
 		return true
@@ -1192,7 +1201,7 @@ func applyFixLinter(workingDir string, c *Result) bool {
 				"polaris: write .eslintrc.json in %s: %v\n", workingDir, err)
 			return false
 		}
-		c.Status = "pass"
+		c.Status = StatusPass
 		c.Message = "eslint (applied)"
 		fmt.Printf("    (applied) created .eslintrc.json in %s\n", workingDir)
 		return true
