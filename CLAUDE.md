@@ -414,6 +414,49 @@ registry all landed as planned or better.
 
 `rules.Suggest(p)` (in `internal/rules/`) decides the one short string shown under each "attention" row; `rules.Bucket` is the attention/active/idle policy (focus-aware: `rules.Focus` promotes a focused project idle→active and `rules.FocusTag` annotates it; ambient only, never attention/notify), `rules.Hash` the ack-invalidation hash, `rules.Tags` the per-source annotations. Edit `internal/rules/` to change attention policy. Heuristic is opinionated — gh review / agent-planned → attention; failing periodic checks → investigate; finished long-run → review + queue; error → debug; open-in-VS-Code or recent Claude/chat → active (not idle). The package exists for cohesion (several sources feed it: git/gh/claude/agent/vscode); a true rules *table* (vs. branches) is still YAGNI until the policy genuinely needs data-driven configurability.
 
+## CLI conventions
+
+The ~80-verb surface stays predictable because these rules hold; a new
+verb should follow them (a CLI/UX review confirmed the surface is internally
+consistent -- keep it that way). Recorded so the next author doesn't flip a
+coin on a choice the surface already made:
+
+- **Dry-run-first has two verbs, by irreversibility:** `--apply` = "write
+  files" (brief, doctor, health); `--execute` = "spend LLM tokens"
+  (brief-me, auto-triage, review, eval, eval-codebase). Both default to
+  dry-run. *Dispatch-shaped* verbs (run, pull, sync) instead act on
+  invocation with an opt-in `--dry-run` -- typing them IS the intent
+  (`pull` mirrors `git pull`). Audit-shaped verbs are dry-run-first.
+- **Project scoping is always a positional `<pattern>`** (exact -> unique
+  prefix -> unique substring, case-insensitive, via the shared
+  `resolveProject`). Never `--project`.
+- **`--json` is always `--json`** (never `--format`), emits a top-level
+  OBJECT with the payload under a named key (never a bare array, so a
+  `schema_version`/metadata field stays additive), and on error prints a
+  `polaris:` stderr line + non-zero exit with clean stdout. Existing
+  `--json` shapes are FROZEN for back-compat (the menubar + user scripts
+  parse them); the object-not-array rule is for NEW verbs.
+- **Shared flag vocabulary:** `--watch` = re-poll a loop (kubectl sense),
+  `--follow` = tail a file (`tail -f` sense); `--interval` = polling
+  cadence, `--period` = lookback window; `--clear` = remove this state;
+  `--yes` = skip a y/N prompt; `-n` = count limit, `-i` = case-insensitive.
+  `--force` overloads (skip failing checks on the agent verbs vs overwrite
+  on init/new) exactly like git's, unambiguous within each verb.
+- **Sub-actions:** positional subcommands (`tag add|rm`, `group ls|...`)
+  ONLY for registry-noun management; everything else uses mode flags
+  (`archive --list`, `focus --status`). Don't add a third idiom.
+- **Promptless destructive verbs are deliberate:** `kill` (the emergency
+  brake must never block), `approve --all` (approve IS the confirmation
+  step; `queue` is the review), `remove` (drops only the registry entry,
+  re-addable). A new destructive verb prompts (`scan`-style y/N for
+  bulk-reversible, literal-"yes" for irreversible like `backup --restore`)
+  unless it fits one of those buckets.
+- **Headless agent verbs default `--mode plan`** (no human in the loop);
+  interactive `chat` defaults `--mode default`.
+- Confusable names cross-reference in their `-h` (brief vs brief-me;
+  doctor vs health vs monitor; run vs runner). `polaris -h` is grouped by
+  category; `rm`->remove and `ls`->projects are aliases.
+
 ## Code style
 
 - Go 1.25+ (the `go.mod` toolchain line is the source of truth), stdlib first (`flag`, `encoding/json`, `os/exec`, `errgroup` from `x/sync` when fan-out lands). Add a dep only when stdlib genuinely doesn't fit; cobra is the obvious candidate once subcommand count outgrows `flag`'s ergonomics.
