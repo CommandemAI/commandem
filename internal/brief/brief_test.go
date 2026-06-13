@@ -149,3 +149,47 @@ func TestMergeMalformedMarkersRefused(t *testing.T) {
 		}
 	}
 }
+
+// C3: prose that QUOTES the literal markers must NOT be treated as the
+// managed block -- blind surgery would delete everything between the
+// prose mention and the real block. Merge refuses (ActionSkip) and
+// returns the input byte-for-byte.
+func TestMergeAdversarialMarkerInProse(t *testing.T) {
+	block := RenderBlock("hello directive")
+
+	// (a) Prose mentions the start marker, plus a real managed block:
+	// two start markers -> ambiguous -> refuse, preserve.
+	existing := "# My notes\n\nI use " + StartMarker + " to delimit the block.\n\n" +
+		StartMarker + "\nold managed body\n" + EndMarker + "\n"
+	got, action := Merge(existing, block)
+	if action != ActionSkip {
+		t.Errorf("prose-quoting-marker + real block: action = %q, want ActionSkip", action)
+	}
+	if got != existing {
+		t.Error("ActionSkip must return the input unchanged (byte-for-byte)")
+	}
+
+	// (b) Prose mentions the start marker only (no end): malformed pair
+	// -> also refuse, never half-write.
+	proseOnly := "See " + StartMarker + " in the polaris docs.\n"
+	got2, action2 := Merge(proseOnly, block)
+	if action2 != ActionSkip || got2 != proseOnly {
+		t.Errorf("lone prose marker: action = %q (want Skip), changed = %v", action2, got2 != proseOnly)
+	}
+}
+
+// C3: a CLAUDE.md with CRLF line endings must round-trip byte-for-byte in
+// the preserved (user-authored) region -- brief --apply writes into real
+// committed files, so it must never silently rewrite line endings.
+func TestMergeCRLFProsePreserved(t *testing.T) {
+	block := RenderBlock("d")
+	existing := "# Title\r\n\r\nLine one.\r\nLine two.\r\n"
+	got, action := Merge(existing, block)
+	if action != ActionAppend {
+		t.Fatalf("action = %q, want ActionAppend", action)
+	}
+	// Every original byte (CRLFs included) must survive as a prefix.
+	if !strings.HasPrefix(got, existing) {
+		t.Errorf("CRLF prose not preserved byte-for-byte:\n got: %q", got)
+	}
+}
