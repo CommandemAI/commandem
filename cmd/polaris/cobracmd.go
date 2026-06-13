@@ -192,8 +192,8 @@ func subcommands() []*cobra.Command {
 			}, cmdLog)),
 		leafWithFlags("stream", "Long-lived NDJSON stream of status snapshots + attention deltas.",
 			func(fs *pflag.FlagSet) {
-				fs.String("interval", "3s", "Polling interval.")
-				fs.String("listen", "", "host:port to serve over TCP (loopback bind only). Empty = stdout.")
+				fs.String("interval", "3s", "Polling interval (floor 250ms).")
+				fs.String("listen", "", "Host:port to serve over TCP (loopback bind only). Empty = stdout.")
 			}, cmdStream),
 		leafWithFlags("ui", "Interactive terminal UI (SSH-friendly); live status + dispatch.",
 			func(fs *pflag.FlagSet) {
@@ -266,15 +266,15 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafWithFlags("ask [flags] <pattern> <task...>", "Run a headless claude agent in --mode plan (dry-run) by default.",
 			func(fs *pflag.FlagSet) {
 				fs.String("mode", "plan", "Claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default).")
-				fs.String("model", "", "claude model (empty = default)")
-				fs.String("effort", "", "claude effort (low|medium|high; empty = default)")
-				fs.Bool("force", false, "dispatch even if the project's checks are failing")
+				fs.String("model", "", "Claude model (empty = default).")
+				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
+				fs.Bool("force", false, "Dispatch even if the project's checks are failing.")
 			}, cmdAsk)),
 		withProjectCompletion(leafWithFlags("approve", "Execute the plan a prior `ask` stored, or runner-awaiting runs.",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("all", false, "execute every awaiting-approval AgentRun")
-				fs.String("run", "", "execute exactly this AgentRun id")
-				fs.Bool("force", false, "execute even if the project's checks are failing")
+				fs.Bool("all", false, "Execute every awaiting-approval AgentRun.")
+				fs.String("run", "", "Execute exactly this AgentRun id.")
+				fs.Bool("force", false, "Execute even if the project's checks are failing.")
 			}, cmdApprove)),
 		leafWithFlags("approvals", "List pending tool approvals across all live chats (cross-project inbox).",
 			func(fs *pflag.FlagSet) {
@@ -289,20 +289,20 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafWithFlags("enqueue [flags] <pattern> <task...>", "Queue a cross-project agent task (state-only; no run).",
 			func(fs *pflag.FlagSet) {
 				fs.String("mode", "plan", "Claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default).")
-				fs.String("model", "", "claude model (empty = default)")
-				fs.String("effort", "", "claude effort (low|medium|high; empty = default)")
-				fs.Bool("force", false, "enqueue even if the project's checks are failing")
+				fs.String("model", "", "Claude model (empty = default).")
+				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
+				fs.Bool("force", false, "Enqueue even if the project's checks are failing.")
 			}, cmdEnqueue)),
 		leafWithFlags("queue", "List queued/in-flight/finished runner runs.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-				fs.Bool("prune", false, "drop terminal runs (done/failed/killed) - in-flight kept - then list")
+				fs.Bool("prune", false, "Drop terminal runs (done/failed/killed) - in-flight kept - then list.")
 			}, cmdQueue),
 		withProjectCompletion(leafWithFlags("kill", "Hard kill the agent runtime + drop a cross-process stop sentinel.",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("all", false, "stop everything (default when no pattern given)")
-				fs.String("run", "", "kill exactly this run id")
-				fs.Bool("clear", false, "remove the stop sentinel (kills nothing)")
+				fs.Bool("all", false, "Stop everything (default when no pattern given).")
+				fs.String("run", "", "Kill exactly this run id.")
+				fs.Bool("clear", false, "Remove the stop sentinel (kills nothing).")
 			}, cmdKill)),
 		leafWithFlags("runner", "Opt-in PLAN-ONLY unattended loop draining the queue.",
 			func(fs *pflag.FlagSet) {
@@ -323,10 +323,10 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafWithFlags("chat [flags] <pattern>", "Live bidirectional Claude proxy as NDJSON.",
 			func(fs *pflag.FlagSet) {
 				fs.String("mode", "default", "Claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default).")
-				fs.String("resume", "", "resume a prior Claude session id")
-				fs.String("model", "", "claude model (empty = default)")
-				fs.String("effort", "", "claude effort (low|medium|high; empty = default)")
-				fs.Bool("approve", false, "enable interactive Allow/Deny PreToolUse approval prompts")
+				fs.String("resume", "", "Resume a prior Claude session id.")
+				fs.String("model", "", "Claude model (empty = default).")
+				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
+				fs.Bool("approve", false, "Enable interactive Allow/Deny PreToolUse approval prompts.")
 			}, cmdChat)),
 		withProjectCompletion(leafWithFlags("config [flags] <pattern>", "List or show a project's claude config files.",
 			func(fs *pflag.FlagSet) {
@@ -376,7 +376,7 @@ func subcommands() []*cobra.Command {
 			}, cmdHistory),
 		leafWithFlags("control", "HTTP control surface (loopback-only, bearer-token, read-only verbs).",
 			func(fs *pflag.FlagSet) {
-				fs.String("listen", controlDefaultListen, "host:port to bind. Must be loopback.")
+				fs.String("listen", controlDefaultListen, "Host:port to bind. Must be loopback.")
 				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
 				fs.String("rate", "60", "Per-IP request budget per minute.")
 			}, cmdControl),
@@ -409,7 +409,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("watch", false, "Continuous monitoring (Ctrl-C to stop).")
-				fs.String("interval", "60s", "Polling interval for --watch.")
+				fs.String("interval", "60s", "Polling interval for --watch (floor 5s).")
 				fs.Bool("history", false, "Show recent check history for the matched project.")
 			}, cmdMonitor)),
 		leafWithFlags("notify", "Watch the attention bucket and send macOS notifications.",
@@ -420,7 +420,7 @@ func subcommands() []*cobra.Command {
 			}, cmdNotify),
 		leafWithFlags("web", "Serve a mobile-responsive web dashboard for project status and dispatch.",
 			func(fs *pflag.FlagSet) {
-				fs.String("listen", webDefaultListen, "host:port to bind.")
+				fs.String("listen", webDefaultListen, "Host:port to bind.")
 				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
 				fs.String("interval", "5s", "Status refresh interval.")
 			}, cmdWeb),
@@ -484,7 +484,7 @@ func subcommands() []*cobra.Command {
 		leafWithFlags("webhook", "Receive GitHub webhook POSTs and invalidate project cache on events.",
 			func(fs *pflag.FlagSet) {
 				fs.String("secret-file", "", "Path to a file containing the GitHub webhook shared secret.")
-				fs.String("listen", webhookDefaultListen, "host:port to bind.")
+				fs.String("listen", webhookDefaultListen, "Host:port to bind.")
 			}, cmdWebhook),
 		leaf("mcp", "Run an MCP (Model Context Protocol) server over stdio for AI agent integration.", cmdMCP),
 		withProjectCompletion(leafWithFlags("stash [flags] [<pattern>]",
