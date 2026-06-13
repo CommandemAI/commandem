@@ -213,7 +213,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("uninstall", false, "Remove the Slack launchd agent.")
 				fs.Bool("test", false, "Send a test message and confirm delivery.")
 			}, cmdSlack),
-		leafWithFlags("brief", "Sync polaris-awareness + standing directives into every project's CLAUDE.md.",
+		leafWithFlags("brief", "Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the changes (default: dry run, writes nothing).")
 				fs.String("group", "", "Scope to one group's projects, and append that group's directives.")
@@ -260,7 +260,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdCheck)),
-		withProjectCompletion(leaf("run", "Start a project's run_command (detached, in its own process group).", cmdRun)),
+		withProjectCompletion(leaf("run", "Start a project's run_command (detached, in its own process group; not `runner`, the agent loop).", cmdRun)),
 		withProjectCompletion(leaf("stop", "Stop a project's running command (by process_pattern).", cmdStop)),
 		withProjectCompletion(leaf("next", "Dequeue + start the next queue_file entry for a project.", cmdNext)),
 		withProjectCompletion(leafWithFlags("ask [flags] <pattern> <task...>", "Run a headless claude agent in --mode plan (dry-run) by default.",
@@ -304,7 +304,7 @@ func subcommands() []*cobra.Command {
 				fs.String("run", "", "Kill exactly this run id.")
 				fs.Bool("clear", false, "Remove the stop sentinel (kills nothing).")
 			}, cmdKill)),
-		leafWithFlags("runner", "Opt-in PLAN-ONLY unattended loop draining the queue.",
+		leafWithFlags("runner", "Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).",
 			func(fs *pflag.FlagSet) {
 				fs.String("interval", "15s", "Tick interval between queue scans.")
 				fs.String("budget-runs", "0", "Stop after this many successful runs (0 = unlimited).")
@@ -526,7 +526,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdChangelog)),
 		leafWithFlags("brief-me",
-			"Generate an AI daily briefing from your project state (dry-run by default).",
+			"Generate an AI daily briefing from your project state (reads state; not `brief`, which writes CLAUDE.md).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("execute", false, "Actually send to model (costs tokens).")
 				fs.String("period", "1d", "Time window for digest data (e.g. 1d, 7d, 12h).")
