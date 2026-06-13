@@ -19,21 +19,39 @@ enum PolarisDispatch {
         run(polarisPath, ["open", project, "--terminal"])
     }
 
+    // The argv for the highest-stakes dispatches are pulled into pure
+    // builders so they're table-tested (PolarisDispatchArgsTests): a
+    // typo'd verb or a reordered flag (snooze's `--for` MUST precede the
+    // positional for the stdlib flag parser; approve-tool's decision
+    // likewise) would otherwise silently no-op or do the wrong thing,
+    // since dispatch is fire-and-forget with no stdout capture.
+    static func ackArgs(project: String, clear: Bool) -> [String] {
+        clear ? ["ack", project, "--clear"] : ["ack", project]
+    }
+    static func snoozeArgs(project: String, duration: String, clear: Bool) -> [String] {
+        clear ? ["snooze", project, "--clear"] : ["snooze", "--for", duration, project]
+    }
+    static func approveToolArgs(id: String, allow: Bool) -> [String] {
+        ["approve-tool", allow ? "--allow" : "--deny", id]
+    }
+    static func groupArgs(add: Bool, group: String, project: String) -> [String] {
+        ["group", add ? "add" : "rm", group, project]
+    }
+
     static func ack(polarisPath: String?, project: String) {
-        run(polarisPath, ["ack", project])
+        run(polarisPath, ackArgs(project: project, clear: false))
     }
 
     static func ackClear(polarisPath: String?, project: String) {
-        run(polarisPath, ["ack", project, "--clear"])
+        run(polarisPath, ackArgs(project: project, clear: true))
     }
 
     static func snooze(polarisPath: String?, project: String, duration: String) {
-        // Stdlib `flag` quirk: --for must precede the positional.
-        run(polarisPath, ["snooze", "--for", duration, project])
+        run(polarisPath, snoozeArgs(project: project, duration: duration, clear: false))
     }
 
     static func snoozeClear(polarisPath: String?, project: String) {
-        run(polarisPath, ["snooze", project, "--clear"])
+        run(polarisPath, snoozeArgs(project: project, duration: "", clear: true))
     }
 
     // approveTool answers a pending tool approval from the cross-project
@@ -41,18 +59,18 @@ enum PolarisDispatch {
     // proxy reflects the result back through the stream's `approvals`
     // event, so no stdout capture is needed.
     static func approveTool(polarisPath: String?, id: String, allow: Bool) {
-        run(polarisPath, ["approve-tool", allow ? "--allow" : "--deny", id])
+        run(polarisPath, approveToolArgs(id: id, allow: allow))
     }
 
     // Group membership edits from the sidebar. The stream re-materializes
     // each project's group on its next tick, so the sidebar regroups
     // shortly after; the flash gives immediate confirmation.
     static func groupAdd(polarisPath: String?, group: String, project: String) {
-        run(polarisPath, ["group", "add", group, project])
+        run(polarisPath, groupArgs(add: true, group: group, project: project))
     }
 
     static func groupRemove(polarisPath: String?, group: String, project: String) {
-        run(polarisPath, ["group", "rm", group, project])
+        run(polarisPath, groupArgs(add: false, group: group, project: project))
     }
 
     // groupAddMany adds several projects to an existing group in ONE

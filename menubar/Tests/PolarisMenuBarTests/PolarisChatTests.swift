@@ -211,4 +211,17 @@ final class PolarisChatTests: XCTestCase {
         XCTAssertFalse(cleaned.contains("opened foo.go"))
         XCTAssertTrue(cleaned.contains("why did it crash?"))
     }
+
+    // C4: an unknown proxy event must neither render a message nor set
+    // lastError -- the forward-compat `default: break` contract, so a new
+    // Go-side ChatEvent can ship without breaking an older shell.
+    func testUnknownEventIsForwardCompatNoOp() {
+        let c = PolarisChat()
+        c.lastError = nil
+        handleJSONHelper(c, #"{"event":"some_future_event","ts":"2026-05-21T00:00:00Z"}"#)
+        XCTAssertEqual(c.messages.count, 0, "unknown event must not render a message")
+        XCTAssertNil(c.lastError, "unknown event must not set lastError")
+        XCTAssertFalse(c.busy, "unknown event must not change busy state")
+    }
+
 }
