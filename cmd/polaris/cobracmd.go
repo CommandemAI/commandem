@@ -78,25 +78,27 @@ func newRootCmd() *cobra.Command {
 	for _, c := range subcommands() {
 		root.AddCommand(c)
 	}
+	// Shell completion (hidden -- plumbing, not a user-browsed verb).
+	root.AddCommand(completionCmd())
+	// Plugin management.
+	root.AddCommand(leaf("plugins", "List installed plugins (executables in ~/.config/polaris/plugins/).", cmdPlugins))
 
-	// Aliases for the two verbs a git/gh-trained hand reaches for by a
-	// different name. Additive (cobra resolves them to the real verb);
-	// the canonical names are unchanged.
-	aliases := map[string][]string{
-		"remove":   {"rm"},
-		"projects": {"ls"},
-	}
+	// Group the ~80-verb surface so `polaris -h` reads as the conceptual
+	// taxonomy (Status / Dispatch / Agent runtime / Registry / Channels /
+	// Self-management) instead of one alphabetized wall. Purely additive:
+	// a verb absent from verbGroupID falls into cobra's "Additional
+	// Commands". Also attach the rm/ls aliases here (cobra resolves them
+	// to the canonical verb; the real names are unchanged).
+	root.AddGroup(verbGroups()...)
+	aliases := map[string][]string{"remove": {"rm"}, "projects": {"ls"}}
 	for _, c := range root.Commands() {
+		if g, ok := verbGroupID[c.Name()]; ok {
+			c.GroupID = g
+		}
 		if a, ok := aliases[c.Name()]; ok {
 			c.Aliases = a
 		}
 	}
-
-	// Shell completion (hidden -- plumbing, not a user-browsed verb).
-	root.AddCommand(completionCmd())
-
-	// Plugin management.
-	root.AddCommand(leaf("plugins", "List installed plugins (executables in ~/.config/polaris/plugins/).", cmdPlugins))
 
 	return root
 }
@@ -110,6 +112,52 @@ func newRootCmd() *cobra.Command {
 // so cmdXxx itself stays unchanged. Flag-less verbs use plain leaf
 // (DisableFlagParsing=true) because the quirk doesn't apply.
 //
+// verbGroups defines the `polaris -h` sections (cobra renders them in
+// this order). IDs are referenced by verbGroupID.
+func verbGroups() []*cobra.Group {
+	return []*cobra.Group{
+		{ID: "status", Title: "Status & observation:"},
+		{ID: "dispatch", Title: "Dispatch:"},
+		{ID: "agent", Title: "Agent runtime:"},
+		{ID: "registry", Title: "Registry & hygiene:"},
+		{ID: "channels", Title: "Channels & servers:"},
+		{ID: "self", Title: "Self-management:"},
+	}
+}
+
+// verbGroupID maps each verb to its help group. A verb omitted here lands
+// in cobra's "Additional Commands" -- safe, never an error. Keep in step
+// with verbGroups (an ID here must exist there or cobra rejects it).
+var verbGroupID = map[string]string{
+	// Status & observation
+	"status": "status", "log": "status", "stream": "status", "ui": "status",
+	"sessions": "status", "config": "status", "stats": "status", "usage": "status",
+	"history": "status", "search": "status", "monitor": "status", "diff": "status",
+	"stash": "status", "reviews": "status", "deps": "status", "time": "status",
+	"digest": "status", "cost": "status", "projects": "status",
+	// Dispatch
+	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
+	"run": "dispatch", "stop": "dispatch", "next": "dispatch", "ask": "dispatch",
+	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch",
+	// Agent runtime
+	"enqueue": "agent", "queue": "agent", "runner": "agent", "kill": "agent",
+	"agents": "agent", "approvals": "agent", "approve-tool": "agent",
+	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
+	"eval": "agent", "eval-codebase": "agent", "changelog": "agent",
+	// Registry & hygiene
+	"add": "registry", "remove": "registry", "scan": "registry", "doctor": "registry",
+	"health": "registry", "brief": "registry", "init": "registry", "new": "registry",
+	"tag": "registry", "tags": "registry", "group": "registry", "migrate": "registry",
+	"archive": "registry", "notes": "registry", "bisect": "registry",
+	// Channels & servers
+	"control": "channels", "web": "channels", "webhook": "channels", "slack": "channels",
+	"notify": "channels", "sync": "channels", "sync-state": "channels", "mcp": "channels",
+	"plugins": "channels",
+	// Self-management
+	"version": "self", "update": "self", "backup": "self", "prefs": "self",
+	"focus": "self", "account": "self", "claude-check": "self", "daemon": "self",
+}
+
 // Type rule for register funcs: pflag.Bool for booleans (so `--clear`
 // with no value works), pflag.String for everything else (duration/
 // int strings re-parse correctly through stdlib on the way through).
