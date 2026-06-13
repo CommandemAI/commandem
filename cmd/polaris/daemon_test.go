@@ -14,7 +14,16 @@ import (
 func TestRunNotifyWatcher_RespectsContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 
+	// started fires when the watcher takes its initial snapshot -- a
+	// deterministic "it's running" signal instead of a fixed sleep that
+	// could pass while masking a synchronous-start regression (or flake
+	// on a loaded machine).
+	started := make(chan struct{}, 1)
 	fetcher := func(ctx context.Context) (*snapshot.Snapshot, error) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
 		return &snapshot.Snapshot{}, nil
 	}
 	sender := func(proj, reason string) error {
@@ -26,8 +35,7 @@ func TestRunNotifyWatcher_RespectsContextCancellation(t *testing.T) {
 		done <- runNotifyWatcher(ctx, 100*time.Millisecond, fetcher, sender)
 	}()
 
-	// Give the watcher time to start and take its initial snapshot.
-	time.Sleep(50 * time.Millisecond)
+	<-started // the watcher has started and taken its initial snapshot
 	cancel()
 
 	select {
