@@ -95,16 +95,25 @@ final class PolarisStream {
         rearmTasks.removeAll()
     }
 
-    private var reconnectDelay: UInt64 = 2_000_000_000  // start at 2s
+    static let initialReconnectDelay: UInt64 = 2_000_000_000  // 2s
+    static let maxReconnectDelay: UInt64 = 30_000_000_000      // 30s cap
+    private var reconnectDelay: UInt64 = PolarisStream.initialReconnectDelay
+
+    // nextReconnectDelay is the bounded exponential backoff, pulled out as
+    // a pure function so the 2s -> x2 -> 30s-cap sequence (and reset on a
+    // successful connect) is unit-tested -- a flipped constant would
+    // otherwise cause a reconnect storm or a too-slow recovery silently.
+    static func nextReconnectDelay(current: UInt64, connected: Bool) -> UInt64 {
+        if connected {
+            return initialReconnectDelay
+        }
+        return min(current * 2, maxReconnectDelay)
+    }
 
     private func runLoop() async {
         while !Task.isCancelled {
             let connected = await runOnce()
-            if connected {
-                reconnectDelay = 2_000_000_000
-            } else {
-                reconnectDelay = min(reconnectDelay * 2, 30_000_000_000)
-            }
+            reconnectDelay = PolarisStream.nextReconnectDelay(current: reconnectDelay, connected: connected)
             try? await Task.sleep(nanoseconds: reconnectDelay)
         }
     }
