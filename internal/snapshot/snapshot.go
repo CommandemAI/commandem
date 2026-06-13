@@ -76,6 +76,33 @@ func Fetch(ctx context.Context) (*Snapshot, error) {
 	return FetchFresh(ctx)
 }
 
+// mergeSourceData folds the working_dir-keyed per-source maps onto each
+// project (git/gh/claude as pointers, vscode as a bool). A project with
+// no data from a source keeps that field nil/false -- degraded, never a
+// crash. The merge is keyed strictly by working_dir, so a project never
+// picks up another's data. Extracted so the fan-out merge is unit-tested
+// without spawning the real sources.
+func (s *Snapshot) mergeSourceData() {
+	for i := range s.Projects {
+		wd := s.Projects[i].WorkingDir
+		if gs, ok := s.GitData[wd]; ok {
+			gs := gs
+			s.Projects[i].Git = &gs
+		}
+		if hs, ok := s.GHData[wd]; ok {
+			hs := hs
+			s.Projects[i].GH = &hs
+		}
+		if cs, ok := s.ClaudeData[wd]; ok {
+			cs := cs
+			s.Projects[i].Claude = &cs
+		}
+		if s.VSCodeData[wd] {
+			s.Projects[i].VSCodeOpen = true
+		}
+	}
+}
+
 // sourceMapsFromProjects rebuilds the working_dir-keyed git/gh maps from
 // the merged project pointers -- the cache stores Projects once, so these
 // are derived on read rather than serialized a second time.
@@ -178,24 +205,7 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 		}
 	}
 
-	for i := range snap.Projects {
-		wd := snap.Projects[i].WorkingDir
-		if gs, ok := snap.GitData[wd]; ok {
-			gs := gs
-			snap.Projects[i].Git = &gs
-		}
-		if hs, ok := snap.GHData[wd]; ok {
-			hs := hs
-			snap.Projects[i].GH = &hs
-		}
-		if cs, ok := snap.ClaudeData[wd]; ok {
-			cs := cs
-			snap.Projects[i].Claude = &cs
-		}
-		if snap.VSCodeData[wd] {
-			snap.Projects[i].VSCodeOpen = true
-		}
-	}
+	snap.mergeSourceData()
 
 	// Merge monitor state from the persisted monitor.json. The
 	// health_url comes from the registry config, the current status from
