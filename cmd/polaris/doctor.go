@@ -24,6 +24,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -57,12 +58,12 @@ func likelyParents() []string {
 var renamePrefixes = []string{"", "scarcrux-", "<redacted>-"}
 
 type doctorIssue struct {
-	Name       string
-	ConfigPath string // the on-disk registry toml; the file we'd write to
-	Current    string // registry's working_dir
-	Suggested  string // proposed new working_dir; "" if no candidate found
-	Kind       string // "missing", "drift", "no-manifest"
-	InRepoWD   string // in-repo polaris.toml's working_dir (for drift)
+	Name       string `json:"name"`
+	ConfigPath string `json:"config_path"`                   // the on-disk registry toml; the file we'd write to
+	Current    string `json:"current"`                       // registry's working_dir
+	Suggested  string `json:"suggested"`                     // proposed new working_dir; "" if no candidate found
+	Kind       string `json:"kind"`                          // "missing", "drift", "no-manifest"
+	InRepoWD   string `json:"in_repo_working_dir,omitempty"` // in-repo polaris.toml's working_dir (for drift)
 }
 
 func cmdDoctor(args []string) int {
@@ -80,6 +81,8 @@ func cmdDoctor(args []string) int {
 	}
 	apply := flagSet.Bool("apply", false,
 		"Write the proposed working_dir fixes to the registry.")
+	asJSON := flagSet.Bool("json", false,
+		"Emit machine-readable JSON (report only; ignores --apply).")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -125,6 +128,22 @@ func cmdDoctor(args []string) int {
 		} else {
 			issues = append(issues, *issue)
 		}
+	}
+
+	if *asJSON {
+		// Report-only (never applies): structured findings for scripts/MCP.
+		out, _ := json.MarshalIndent(map[string]any{
+			"checked":   len(projects),
+			"ok":        okCount,
+			"issues":    issues,
+			"unfixable": unfixable,
+			"invalid":   invalid,
+		}, "", "  ")
+		fmt.Println(string(out))
+		if len(issues) > 0 || len(unfixable) > 0 || hadInvalid {
+			return 1
+		}
+		return 0
 	}
 
 	// Print summary first so the user sees the lay of the land before

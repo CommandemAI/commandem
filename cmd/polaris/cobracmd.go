@@ -221,6 +221,7 @@ func subcommands() []*cobra.Command {
 		leafWithFlags("version", "Print the build-stamped version; --check notifies if newer.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("check", false, "Check GitHub for a newer release (notify only).")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdVersion),
 		leafWithFlags("update", "Explicit self-update via go install @latest (never automatic).",
 			func(fs *pflag.FlagSet) {
@@ -344,7 +345,10 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdUsage),
-		leaf("account", "Show the active claude account / login state.", cmdAccount),
+		leafWithFlags("account [status|login|logout]", "Show the active claude account / login state.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON (status only).")
+			}, cmdAccount),
 		leafWithFlags("claude-check", "Check the claude CLI version vs latest; --install an hourly notifier.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -383,6 +387,7 @@ func subcommands() []*cobra.Command {
 		leafWithFlags("doctor", "Audit the registry for stale working_dirs; --apply writes the fixes.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the proposed working_dir fixes to the registry.")
+				fs.Bool("json", false, "Emit machine-readable JSON (report only).")
 			}, cmdDoctor),
 		withProjectCompletion(leafWithFlags("health [pattern]", "Audit engineering hygiene across registered projects.",
 			func(fs *pflag.FlagSet) {
@@ -464,7 +469,10 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdDeps)),
-		leaf("tags", "List all tags in use across registered projects with counts.", cmdTags),
+		leafWithFlags("tags", "List all tags in use across registered projects with counts.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdTags),
 		withProjectCompletion(leaf("tag [add|rm|set] <project> <tag...>", "Edit a project's tags in the registry index.", cmdTag)),
 		leaf("group [ls|create|add|rm|delete|rename|edit|show] ...", "Manage first-class project groups (named collections of projects).", cmdGroup),
 		leafWithFlags("cost [flags] [<pattern>]",
