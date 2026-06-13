@@ -187,7 +187,7 @@ func subcommands() []*cobra.Command {
 			}, cmdSnooze)),
 		withProjectCompletion(leafWithFlags("log [flags] <pattern>", "Tail the most recent log file for a project.",
 			func(fs *pflag.FlagSet) {
-				fs.String("lines", "50", "Number of trailing lines to show.")
+				fs.StringP("lines", "n", "50", "Number of trailing lines to show.")
 				fs.Bool("follow", false, "Tail live (Ctrl-C to exit).")
 			}, cmdLog)),
 		leafWithFlags("stream", "Long-lived NDJSON stream of status snapshots + attention deltas.",
@@ -316,7 +316,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("view", false, "Show recent conversation turns of a session.")
 				fs.String("session", "", "With --view: target this session id (default: most recent).")
-				fs.String("n", "0", "Limit: sessions listed, or turns shown with --view (0 = sensible default).")
+				fs.StringP("n", "n", "0", "Limit: sessions listed, or turns shown with --view (0 = sensible default).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdSessions)),
 		withProjectCompletion(leafWithFlags("chat [flags] <pattern>", "Live bidirectional Claude proxy as NDJSON.",
@@ -367,7 +367,7 @@ func subcommands() []*cobra.Command {
 			}, cmdDaemon),
 		leafWithFlags("history", "Tail polaris's check transition log (history.jsonl).",
 			func(fs *pflag.FlagSet) {
-				fs.String("n", "20", "Number of trailing entries to show (0 for all).")
+				fs.StringP("n", "n", "20", "Number of trailing entries to show (0 for all).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdHistory),
 		leafWithFlags("control", "HTTP control surface (loopback-only, bearer-token, read-only verbs).",
@@ -396,8 +396,8 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("ext", "", "Restrict to files with this extension (e.g. .go, .swift).")
-				fs.String("max", "50", "Maximum matches per project (0 = unlimited).")
-				fs.Bool("i", false, "Case-insensitive match.")
+				fs.StringP("max", "n", "50", "Maximum matches per project (0 = unlimited).")
+				fs.BoolP("i", "i", false, "Case-insensitive match.")
 			}, cmdSearch),
 		withProjectCompletion(leafWithFlags("monitor [pattern]",
 			"HTTP health checks against projects with health_url configured.",
