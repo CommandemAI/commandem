@@ -14,7 +14,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -27,13 +26,11 @@ import (
 	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/launchd"
 	"github.com/Scarcrux/polaris/internal/log"
-	"github.com/Scarcrux/polaris/internal/match"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/rules"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
 	"github.com/Scarcrux/polaris/internal/sources/gh"
-	polarisSrc "github.com/Scarcrux/polaris/internal/sources/polaris"
 	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
 	notionsink "github.com/Scarcrux/polaris/internal/sync/notion"
@@ -132,63 +129,6 @@ func cmdOpen(args []string) int {
 	default:
 		return actions.OpenClaude(match.WorkingDir, match.Name)
 	}
-}
-
-func matchProject(pattern string, projects []project.Project) *project.Project {
-	if len(projects) == 0 {
-		fmt.Fprintln(os.Stderr, "polaris: no projects known (empty registry).")
-		return nil
-	}
-	names := make([]string, len(projects))
-	for i, p := range projects {
-		names[i] = p.Name
-	}
-	idx, err := match.Match(pattern, names)
-	if err != nil {
-		var ae *match.AmbiguousError
-		if errors.As(err, &ae) {
-			fmt.Fprintf(os.Stderr,
-				"polaris: pattern '%s' matches multiple projects by %s:\n",
-				ae.Pattern, ae.Kind)
-			for _, c := range ae.Candidates {
-				fmt.Fprintf(os.Stderr, "  %s\n", c)
-			}
-			fmt.Fprintln(os.Stderr, "polaris: be more specific.")
-			fmt.Fprintln(os.Stderr, "polaris: patterns match by: exact name, unique prefix, or unique substring (case-insensitive).")
-		} else {
-			sort.Strings(names)
-			fmt.Fprintf(os.Stderr, "polaris: no project matches '%s'.\n", pattern)
-			fmt.Fprintf(os.Stderr, "polaris: known projects: %s\n", strings.Join(names, ", "))
-			fmt.Fprintln(os.Stderr, "polaris: patterns match by: exact name, unique prefix, or unique substring (case-insensitive).")
-		}
-		return nil
-	}
-	return &projects[idx]
-}
-
-// resolveProject resolves a project pattern against the polaris
-// registry (the same source `snapshot.Fetch` uses). Dispatch
-// (open/ack/snooze/log) shares status's source-of-record; the beacon
-// project source is retired (steps 2-4) so there is no fallback -
-// an empty/unavailable registry is a clear error. matchProject
-// prints its own no-match / ambiguity messages, so this stays thin.
-func resolveProject(pattern string) (*project.Project, int) {
-	if !polarisSrc.Available() {
-		fmt.Fprintln(os.Stderr,
-			"polaris: no project source available - populate polaris's "+
-				"registry (`polaris add <path>` or `polaris migrate`).")
-		return nil, 1
-	}
-	projects, err := polarisSrc.Fetch(context.Background())
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
-		return nil, 1
-	}
-	match := matchProject(pattern, projects)
-	if match == nil {
-		return nil, 1
-	}
-	return match, 0
 }
 
 // ----- ack ----------------------------------------------------------
