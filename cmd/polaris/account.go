@@ -1,9 +1,11 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/Scarcrux/polaris/internal/actions"
 	"github.com/Scarcrux/polaris/internal/claudebin"
@@ -20,21 +22,29 @@ import (
 //	polaris account logout     # claude auth logout
 //	polaris account login      # opens Terminal: claude auth login
 func cmdAccount(args []string) int {
+	fs := flag.NewFlagSet("account", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "Emit machine-readable JSON (status only).")
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
 	sub := "status"
-	if len(args) > 0 {
-		sub = args[0]
+	if fs.NArg() > 0 {
+		sub = fs.Arg(0)
 	}
 	switch sub {
 	case "status", "":
-		return claudeAuth("status")
+		return claudeAuth("status", *asJSON)
 	case "logout":
-		return claudeAuth("logout")
+		return claudeAuth("logout", false)
 	case "login":
 		// Interactive (browser / prompts) — needs a real TTY.
 		return actions.ClaudeAuthLogin()
 	default:
 		fmt.Fprintln(os.Stderr,
-			"polaris: usage: polaris account [status|login|logout]")
+			"polaris: usage: polaris account [--json] [status|login|logout]")
 		return 2
 	}
 }
@@ -42,15 +52,29 @@ func cmdAccount(args []string) int {
 // claudeAuth runs a non-interactive `claude auth <verb>` and passes
 // claude's own output straight through (status/logout are safe to
 // capture; login is not — that's handled separately).
-func claudeAuth(verb string) int {
+func claudeAuth(verb string, jsonOut bool) int {
 	claudeBin := claudebin.Path()
 	if claudeBin == "" {
+		if jsonOut {
+			printJSON(map[string]any{"logged_in": false, "detail": claudebin.NotFoundMsg})
+			return 1
+		}
 		fmt.Fprintln(os.Stderr, "polaris: "+claudebin.NotFoundMsg)
 		return 1
 	}
 	cmd := exec.Command(claudeBin, "auth", verb)
 	cmd.Env = claudebin.EnsurePATH(os.Environ())
 	out, err := cmd.CombinedOutput()
+	if jsonOut && verb == "status" {
+		// claude's auth-status output has no stable machine format, so
+		// surface the script-relevant boolean (exit 0 == logged in) plus
+		// the raw detail rather than parse it.
+		printJSON(map[string]any{"logged_in": err == nil, "detail": strings.TrimSpace(string(out))})
+		if err != nil {
+			return 1
+		}
+		return 0
+	}
 	os.Stdout.Write(out)
 	if err != nil {
 		return 1

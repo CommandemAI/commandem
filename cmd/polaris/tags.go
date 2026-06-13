@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"sort"
@@ -94,14 +96,19 @@ type tagCount struct {
 
 // cmdTags lists all tags in use across registered projects with counts.
 func cmdTags(args []string) int {
+	fs := flag.NewFlagSet("tags", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "Emit machine-readable JSON.")
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+
 	configs, err := registry.Load()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
-	}
-	if len(configs) == 0 {
-		fmt.Println("No projects in the polaris registry.")
-		return 0
 	}
 
 	counts := map[string]int{}
@@ -110,10 +117,6 @@ func cmdTags(args []string) int {
 			counts[t]++
 		}
 	}
-	if len(counts) == 0 {
-		fmt.Println("No tags defined. Add `tags = [\"...\"]` to a project's polaris.toml.")
-		return 0
-	}
 
 	// Sort alphabetically by tag name.
 	tags := make([]tagCount, 0, len(counts))
@@ -121,6 +124,21 @@ func cmdTags(args []string) int {
 		tags = append(tags, tagCount{Tag: t, Count: n})
 	}
 	sort.Slice(tags, func(i, j int) bool { return tags[i].Tag < tags[j].Tag })
+
+	if *asJSON {
+		out, _ := json.MarshalIndent(map[string]any{"tags": tags}, "", "  ")
+		fmt.Println(string(out))
+		return 0
+	}
+
+	if len(configs) == 0 {
+		fmt.Println("No projects in the polaris registry.")
+		return 0
+	}
+	if len(tags) == 0 {
+		fmt.Println("No tags defined. Add `tags = [\"...\"]` to a project's polaris.toml.")
+		return 0
+	}
 
 	fmt.Printf("Tags across %d projects:\n\n", len(configs))
 	for _, tc := range tags {

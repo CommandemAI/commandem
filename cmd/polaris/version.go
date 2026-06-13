@@ -82,6 +82,7 @@ func cmdVersion(args []string) int {
 		fs.PrintDefaults()
 	}
 	check := fs.Bool("check", false, "Check GitHub for a newer release (notify only).")
+	asJSON := fs.Bool("json", false, "Emit machine-readable JSON.")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -89,22 +90,52 @@ func cmdVersion(args []string) int {
 		return 2
 	}
 	cur := resolveVersion()
+
+	info := map[string]any{
+		"version": cur,
+		"go":      runtime.Version(),
+		"os":      runtime.GOOS,
+		"arch":    runtime.GOARCH,
+	}
+	updateAvailable := false
+	if *check {
+		latest, err := latestTag(context.Background())
+		if err != nil {
+			if *asJSON {
+				info["check_error"] = err.Error()
+				printJSON(info)
+				return 1
+			}
+			fmt.Fprintf(os.Stderr, "polaris: version check failed: %v\n", err)
+			return 1
+		}
+		updateAvailable = isNewer(latest, cur)
+		info["latest"] = latest
+		info["update_available"] = updateAvailable
+	}
+
+	if *asJSON {
+		printJSON(info)
+		return 0
+	}
+
 	fmt.Printf("polaris %s\n", cur)
 	fmt.Printf("  %s %s/%s\n", runtime.Version(), runtime.GOOS, runtime.GOARCH)
 	if !*check {
 		return 0
 	}
-	latest, err := latestTag(context.Background())
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: version check failed: %v\n", err)
-		return 1
-	}
-	if isNewer(latest, cur) {
-		fmt.Printf("update available: %s -> %s  (run `polaris update`)\n", baseSemver(cur), latest)
+	if updateAvailable {
+		fmt.Printf("update available: %s -> %s  (run `polaris update`)\n", baseSemver(cur), info["latest"])
 		return 0
 	}
 	fmt.Println("up to date.")
 	return 0
+}
+
+// printJSON marshals v with indent and prints it to stdout.
+func printJSON(v any) {
+	out, _ := json.MarshalIndent(v, "", "  ")
+	fmt.Println(string(out))
 }
 
 // cmdUpdate self-updates via `go install ...@latest` - explicit, never
