@@ -385,12 +385,9 @@ struct ChatPaneView: View {
                     Image(systemName: "magnifyingglass")
                 }
                 .help("Find in conversation")
-                if chat.busy {
-                    Button { stopGenerating() } label: {
-                        Label("Stop", systemImage: "stop.fill")
-                    }
-                    .help("Stop generating (keeps the session — the current reply is abandoned)")
-                } else if chat.connected {
+                // Stop-while-busy lives on the composer's send/stop square
+                // now (no duplicate here). End only shows when idle.
+                if chat.connected && !chat.busy {
                     Button("End") { chat.stop() }
                         .help("End this Claude session")
                 }
@@ -962,6 +959,14 @@ struct ChatPaneView: View {
                 Button { attachImage() } label: { Label("Attach image…", systemImage: "paperclip") }
                 Button { pick = .fresh } label: { Label("New conversation", systemImage: "square.and.pencil") }
             }
+            Section("Model") {
+                Picker("Model", selection: $chatModel) {
+                    ForEach(models, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
+                }
+                Picker("Effort", selection: $chatEffort) {
+                    ForEach(efforts, id: \.self) { Text($0).tag($0) }
+                }
+            }
             Section("Project commands") {
                 Button { PolarisDispatch.openCode(polarisPath: model.polarisPath, project: project) } label: {
                     Label("Open in VS Code", systemImage: "chevron.left.forwardslash.chevron.right")
@@ -1046,9 +1051,10 @@ struct ChatPaneView: View {
         return parts.isEmpty ? "Claude usage: no data yet" : parts.joined(separator: "\n")
     }
 
-    // Mode / Model / Effort / session controls, moved here from the old
-    // header row. Compact .menu pickers; the session menu shows the current
-    // pick and lets you start fresh or resume.
+    // Inline composer controls: just Mode (the Edit-automatically analog)
+    // and the session menu. Model + Effort moved into the / command menu's
+    // Model section to keep this right cluster from crowding the send button
+    // on a narrow window.
     private var composerControls: some View {
         HStack(spacing: 6) {
             Picker("Mode", selection: $mode) {
@@ -1056,16 +1062,6 @@ struct ChatPaneView: View {
             }
             .pickerStyle(.menu).fixedSize().labelsHidden()
             .help("claude permission mode (the Edit-automatically analog)")
-            Picker("Model", selection: $chatModel) {
-                ForEach(models, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
-            }
-            .pickerStyle(.menu).fixedSize().labelsHidden()
-            .help("claude --model")
-            Picker("Effort", selection: $chatEffort) {
-                ForEach(efforts, id: \.self) { Text($0).tag($0) }
-            }
-            .pickerStyle(.menu).fixedSize().labelsHidden()
-            .help("claude --effort")
             sessionMenu
         }
         .font(.caption)
