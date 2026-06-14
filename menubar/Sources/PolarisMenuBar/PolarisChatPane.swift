@@ -795,41 +795,55 @@ struct ChatPaneView: View {
             .accessibilityHidden(!(chat.busy && chat.streaming.isEmpty
                                    && chat.thinking.isEmpty))
             .allowsHitTesting(false)
-            // .bottom so the icon buttons sit beside the last line as the
-            // field grows (centered, they floated mid-height and looked
-            // off); .borderless so they read as flat inline icons instead
-            // of chunky default-chrome buttons flanking the field.
-            HStack(alignment: .bottom, spacing: 8) {
+            // One unified input container (Claude-chat style): the attach
+            // and send buttons live INSIDE a single rounded box with the
+            // text field, bottom-aligned so the buttons stay beside the
+            // last line as the field grows. The box (not the field) carries
+            // the border + background, so it reads as one input, not three
+            // separate controls in a row.
+            let canSend = !((draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                             && chat.pendingImages.isEmpty) || !chat.connected
+                            || chat.pendingConfirm != nil)
+            HStack(alignment: .bottom, spacing: 6) {
                 Button {
                     attachImage()
                 } label: {
                     Image(systemName: "paperclip")
-                        .font(.system(size: 15))
-                        .frame(width: 24, height: 24)
+                        .font(.system(size: 16))
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("Attach image")
                 .help("Attach an image — clipboard image if there is one, else pick a file. You can also drag image files onto the chat or paste (⌘V).")
+
                 ComposerField(text: $draft, placeholder: "Message \(project)…  (⏎ send · ⇧⏎ newline)",
                               isEnabled: chat.pendingConfirm == nil, onSend: submit)
-                    .frame(minHeight: 24, maxHeight: 110)
-                    .padding(.vertical, 1)
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.secondary.opacity(0.35)))
-                let canSend = !((draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                 && chat.pendingImages.isEmpty) || !chat.connected
-                                || chat.pendingConfirm != nil)
+                    .frame(minHeight: 26, maxHeight: 110)
+
                 Button(action: submit) {
-                    Image(systemName: "paperplane.fill")
-                        .font(.system(size: 15))
-                        .frame(width: 24, height: 24)
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 22))
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.borderless)
-                .foregroundStyle(canSend ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .buttonStyle(.plain)
+                .foregroundStyle(canSend ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
                 .accessibilityLabel("Send message")
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(!canSend)
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(Color(nsColor: .textBackgroundColor))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .strokeBorder(.secondary.opacity(0.30))
+                    )
+            )
             .padding(8)
         }
         // Finder drag-drop: drop image files anywhere on the chat
