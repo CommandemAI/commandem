@@ -1223,7 +1223,10 @@ func cmdAdd(args []string) int {
 // entry. It deliberately does NOT delete the project's in-repo
 // polaris.toml (the source of truth, SPEC §1) - re-add anytime with
 // `polaris add <path>`. The pattern resolves against the registry
-// like ack/snooze/ask, so a prefix works.
+// like ack/snooze/ask, so a prefix works. Deletion keys off the
+// resolved config's ConfigPath (the exact file it loaded from), not a
+// slug recomputed from the name - the registry filename can drift from
+// Slug(name) and a slug-only remove silently missed those files.
 func cmdRemove(args []string) int {
 	flagSet := flag.NewFlagSet("remove", flag.ContinueOnError)
 	flagSet.Usage = func() {
@@ -1249,7 +1252,17 @@ func cmdRemove(args []string) int {
 	if cfg == nil {
 		return code
 	}
-	out, err := registry.Remove(cfg.Name)
+	// Prefer the exact file the config loaded from; fall back to a
+	// name-based remove only if ConfigPath is somehow unset.
+	var (
+		out string
+		err error
+	)
+	if cfg.ConfigPath != "" {
+		out, err = registry.RemoveByPath(cfg.ConfigPath)
+	} else {
+		out, err = registry.Remove(cfg.Name)
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
