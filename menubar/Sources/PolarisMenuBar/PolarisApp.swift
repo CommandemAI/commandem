@@ -84,12 +84,23 @@ struct PolarisApp: App {
     // the alpha bbox, force RGB to black, scale to ~96px tall, base64).
     @ViewBuilder private var menubarIcon: some View {
         // Tint the glyph by live mood (the bear's "sunglasses" at menubar
-        // scale): mood color when something's up, adaptive B/W when quiet
-        // so it still reads on light/dark menu bars.
+        // scale): a mood color when something's up, otherwise NO tint
+        // override at all when quiet. The override used to be Color.primary,
+        // but that resolves against the APP's color scheme, not the menu
+        // bar's effective appearance -- and the two differ (the menu bar
+        // tracks the desktop/wallpaper, so it's frequently dark even in
+        // light mode). That made the glyph render inverted vs every other
+        // tray icon. Leaving the template image un-tinted lets AppKit color
+        // it to the actual menu bar appearance, exactly like the others.
         let mood = bearMood(model)
-        Image(nsImage: Self.bearGlyph)
-            .renderingMode(.template)
-            .foregroundStyle(mood.isQuiet ? Color.primary : mood.tint)
+        if mood.isQuiet {
+            Image(nsImage: Self.bearGlyph)
+                .renderingMode(.template)
+        } else {
+            Image(nsImage: Self.bearGlyph)
+                .renderingMode(.template)
+                .foregroundStyle(mood.tint)
+        }
     }
 
     private static let bearGlyph: NSImage = {
