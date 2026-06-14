@@ -288,6 +288,10 @@ struct ChatPaneView: View {
     // outlives this view) so an async drop/paste completion can't be
     // lost on a tab switch. Accessed as chat.pendingImages below.
     @State private var sessions: [PolarisSessions.SessionInfo] = []
+    // Subscription usage (polaris usage --json) backing the color-coded
+    // quota ring in the composer bar. Refreshed on project switch and
+    // whenever a rate-limit event arrives mid/post-turn.
+    @State private var usage: PolarisUsage.Report?
     // Which tool rows are expanded (by message id) - collapsed by
     // default so big tool output never floods the transcript.
     @State private var expandedTools: Set<UUID> = []
@@ -359,56 +363,9 @@ struct ChatPaneView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Text("Mode").font(.caption).foregroundStyle(.secondary)
-                Picker("Mode", selection: $mode) {
-                    ForEach(modes, id: \.self) { Text($0).tag($0) }
-                }
-                .pickerStyle(.menu).fixedSize().labelsHidden()
-                .help("claude permission mode")
-                Text("Model").font(.caption).foregroundStyle(.secondary)
-                Picker("Model", selection: $chatModel) {
-                    ForEach(models, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
-                }
-                .pickerStyle(.menu).fixedSize().labelsHidden()
-                .help("claude --model")
-                Text("Effort").font(.caption).foregroundStyle(.secondary)
-                Picker("Effort", selection: $chatEffort) {
-                    ForEach(efforts, id: \.self) { Text($0).tag($0) }
-                }
-                .pickerStyle(.menu).fixedSize().labelsHidden()
-                .help("claude --effort")
-                Menu {
-                    Button("New conversation") {
-                        pick = .fresh
-                    }
-                    if !sessions.isEmpty {
-                        Divider()
-                        Section("Resume a session") {
-                            ForEach(sessions) { s in
-                                Button {
-                                    pick = .resume(s.id)
-                                } label: {
-                                    // displayTitle is the ai-title or
-                                    // first-user-message snippet from
-                                    // claude (falls back to id prefix).
-                                    // Adds the time + msg count below
-                                    // as the disambiguator.
-                                    Text("\(s.displayTitle)  ·  \(s.lastActivity.prefix(16))  ·  \(s.messages) msgs")
-                                }
-                            }
-                        }
-                    }
-                } label: {
-                    Label(sessionLabel, systemImage: "bubble.left.and.bubble.right")
-                }
-                .fixedSize()
-                if let sid = chat.sessionID, !sid.isEmpty {
-                    Text(sid.prefix(8))
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .help("Claude session \(sid)")
-                }
+                // Mode / Model / Effort / session controls moved into the
+                // composer bottom bar (composerControls + the / menu); this
+                // header is now a slim right-aligned status strip.
                 Spacer()
                 if chat.contextWindow > 0 {
                     let pct = Int((Double(chat.promptTokens) / Double(chat.contextWindow) * 100).rounded())
@@ -839,6 +796,18 @@ struct ChatPaneView: View {
             guard !Task.isCancelled else { return }
             sessions = loaded
         }
+        .task(id: project) {
+            // Seed the composer usage ring (estimate). The live color
+            // escalation comes from chat.rateLimit, refreshed below.
+            let report = await PolarisUsage.fetch(polarisPath: model.polarisPath)
+            guard !Task.isCancelled else { return }
+            usage = report
+        }
+        .onChange(of: chat.rateLimit) { _ in
+            // A real rate-limit event just arrived (mid/post-turn) - the
+            // estimate has likely moved too, so re-pull it.
+            Task { usage = await PolarisUsage.fetch(polarisPath: model.polarisPath) }
+        }
         // Persistence of mode/chatModel/chatEffort/chatPick to
         // UserDefaults now lives in ProjectViewState's didSet
         // observers (set there because it co-locates per-project view
@@ -925,12 +894,11 @@ struct ChatPaneView: View {
         findScrollTarget = m[findIndex]
     }
 
-    // Claude-chat composer: ONE clean rounded box, laid out vertically --
-    // the text input spans the full width on top, a hairline divider, then
-    // a bottom action bar with attach on the left and the send button on
-    // the right. Extracted out of `body` (which had grown past the Swift
-    // type-checker's complexity budget) into its own property + a helper
-    // for the morphing action button.
+    // Claude-chat composer: ONE clean rounded box. The text input spans the
+    // full width on top; below a hairline divider sits the action bar --
+    // LEFT: attach (+), the / command menu, and the color-coded usage ring;
+    // RIGHT: the mode/model/effort/session controls (moved down out of the
+    // old header row) and the send/stop button.
     private var composerBox: some View {
         let canSend = !((draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                          && chat.pendingImages.isEmpty) || !chat.connected
@@ -945,22 +913,12 @@ struct ChatPaneView: View {
 
             Divider().opacity(0.6)
 
-            HStack(spacing: 8) {
-                Button {
-                    attachImage()
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 15, weight: .medium))
-                        .frame(width: 26, height: 26)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("Attach image")
-                .help("Attach an image — clipboard image if there is one, else pick a file. You can also drag image files onto the chat or paste (⌘V).")
-
-                Spacer()
-
+            HStack(spacing: 6) {
+                attachButton
+                commandMenu
+                usageRing
+                Spacer(minLength: 8)
+                composerControls
                 composerActionButton(canSend: canSend)
             }
             .padding(.horizontal, 8)
@@ -975,6 +933,165 @@ struct ChatPaneView: View {
                 )
         )
         .padding(8)
+    }
+
+    // The + attach button (clipboard image, else file picker; drag/paste
+    // also work). Extracted so composerBox stays under the type-checker's
+    // complexity budget.
+    private var attachButton: some View {
+        Button {
+            attachImage()
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 15, weight: .medium))
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .accessibilityLabel("Attach image")
+        .help("Attach an image — clipboard image if there is one, else pick a file. You can also drag image files onto the chat or paste (⌘V).")
+    }
+
+    // The / command menu: chat actions on top, then project commands that
+    // dispatch the polaris CLI verbs we already support (open/run/stop/
+    // ack/snooze) against this project. Real actions, no dead buttons.
+    private var commandMenu: some View {
+        Menu {
+            Section("Chat") {
+                Button { attachImage() } label: { Label("Attach image…", systemImage: "paperclip") }
+                Button { pick = .fresh } label: { Label("New conversation", systemImage: "square.and.pencil") }
+            }
+            Section("Project commands") {
+                Button { PolarisDispatch.openCode(polarisPath: model.polarisPath, project: project) } label: {
+                    Label("Open in VS Code", systemImage: "chevron.left.forwardslash.chevron.right")
+                }
+                Button { PolarisDispatch.openTerminal(polarisPath: model.polarisPath, project: project) } label: {
+                    Label("Open in Terminal", systemImage: "terminal")
+                }
+                Button { PolarisDispatch.runJob(polarisPath: model.polarisPath, project: project) } label: {
+                    Label("Run", systemImage: "play")
+                }
+                Button { PolarisDispatch.stopJob(polarisPath: model.polarisPath, project: project) } label: {
+                    Label("Stop", systemImage: "stop")
+                }
+                Button { PolarisDispatch.ack(polarisPath: model.polarisPath, project: project) } label: {
+                    Label("Ack (mute attention)", systemImage: "bell.slash")
+                }
+                Button { PolarisDispatch.snooze(polarisPath: model.polarisPath, project: project, duration: "24h") } label: {
+                    Label("Snooze 24h", systemImage: "moon.zzz")
+                }
+            }
+        } label: {
+            Image(systemName: "slash.circle")
+                .font(.system(size: 15, weight: .medium))
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .foregroundStyle(.secondary)
+        .help("Commands: chat actions + project commands (polaris CLI)")
+        .accessibilityLabel("Command menu")
+    }
+
+    // Color-coded subscription-usage ring. The FILL is polaris's
+    // observed-activity estimate (the only source of a smooth percentage --
+    // claude's real /usage numbers are not exposed to the CLI), while the
+    // COLOR escalates off the AUTHORITATIVE rate_limit_event the claude
+    // stream delivers (chat.rateLimit), so a real warning/overage turns the
+    // ring amber/red even when the estimate lags. The tooltip is explicit
+    // about which number is an estimate.
+    private var usageRing: some View {
+        let pct = usage?.window?.pctUsed ?? 0
+        let frac = min(max(Double(pct) / 100.0, 0), 1)
+        return ZStack {
+            Circle().stroke(Color.secondary.opacity(0.22), lineWidth: 2.5)
+            Circle()
+                .trim(from: 0, to: max(frac, 0.001))
+                .stroke(usageColor, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: 15, height: 15)
+        .opacity(usage?.window == nil && chat.rateLimit == nil ? 0.35 : 1)
+        .help(usageHelp)
+        .accessibilityLabel("Claude usage \(pct) percent")
+    }
+
+    private var usageColor: Color {
+        switch chat.rateLimit?.severity {
+        case .blocked?: return .red
+        case .overage?: return .orange
+        case .warning?: return .yellow
+        case .silent?, .none: break
+        }
+        if usage?.window?.overage == true { return .orange }
+        let pct = usage?.window?.pctUsed ?? 0
+        if pct >= 85 { return .orange }
+        if pct >= 60 { return .yellow }
+        return .green
+    }
+
+    private var usageHelp: String {
+        var parts: [String] = []
+        if let w = usage?.window {
+            let pct = w.pctUsed ?? 0
+            parts.append("Claude usage ~\(pct)% of the current window "
+                         + "(estimate from polaris-observed activity)")
+        }
+        if let rl = chat.rateLimit {
+            parts.append("Live limit: \(rl.status)" + (rl.overage ? " (on overage)" : ""))
+        }
+        return parts.isEmpty ? "Claude usage: no data yet" : parts.joined(separator: "\n")
+    }
+
+    // Mode / Model / Effort / session controls, moved here from the old
+    // header row. Compact .menu pickers; the session menu shows the current
+    // pick and lets you start fresh or resume.
+    private var composerControls: some View {
+        HStack(spacing: 6) {
+            Picker("Mode", selection: $mode) {
+                ForEach(modes, id: \.self) { Text($0).tag($0) }
+            }
+            .pickerStyle(.menu).fixedSize().labelsHidden()
+            .help("claude permission mode (the Edit-automatically analog)")
+            Picker("Model", selection: $chatModel) {
+                ForEach(models, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
+            }
+            .pickerStyle(.menu).fixedSize().labelsHidden()
+            .help("claude --model")
+            Picker("Effort", selection: $chatEffort) {
+                ForEach(efforts, id: \.self) { Text($0).tag($0) }
+            }
+            .pickerStyle(.menu).fixedSize().labelsHidden()
+            .help("claude --effort")
+            sessionMenu
+        }
+        .font(.caption)
+        .controlSize(.small)
+    }
+
+    private var sessionMenu: some View {
+        Menu {
+            Button("New conversation") { pick = .fresh }
+            if !sessions.isEmpty {
+                Divider()
+                Section("Resume a session") {
+                    ForEach(sessions) { s in
+                        Button {
+                            pick = .resume(s.id)
+                        } label: {
+                            Text("\(s.displayTitle)  ·  \(s.lastActivity.prefix(16))  ·  \(s.messages) msgs")
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label(sessionLabel, systemImage: "bubble.left.and.bubble.right")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
     }
 
     // The primary composer button: a filled rounded square that sends when
