@@ -363,9 +363,17 @@ struct ChatPaneView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                // Mode / Model / Effort / session controls moved into the
-                // composer bottom bar (composerControls + the / menu); this
-                // header is now a slim right-aligned status strip.
+                // Upper bar (claude-chat style): the conversation title on
+                // the left, then status + appearance/actions on the right.
+                // Mode/Model/Effort/session live in the composer bar now.
+                Image(systemName: "bubble.left.and.bubble.right")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text(project)
+                    .font(.callout.weight(.semibold))
+                    .lineLimit(1).truncationMode(.tail)
+                Text(sessionLabel)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.tail)
                 Spacer()
                 if chat.contextWindow > 0 {
                     let pct = Int((Double(chat.promptTokens) / Double(chat.contextWindow) * 100).rounded())
@@ -378,6 +386,7 @@ struct ChatPaneView: View {
                     Text(String(format: "$%.4f", chat.costUSD))
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
+                appearanceMenu
                 Button {
                     showFind.toggle()
                     if !showFind { findQuery = "" }
@@ -988,8 +997,16 @@ struct ChatPaneView: View {
                 }
             }
         } label: {
-            Image(systemName: "slash.circle")
-                .font(.system(size: 15, weight: .medium))
+            // A "/" inside a rounded-square outline, matching claude's
+            // command button (the old slash.circle read as a different
+            // shape from everything else in the bar).
+            Text("/")
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 21, height: 21)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5)
+                        .stroke(Color.secondary.opacity(0.5), lineWidth: 1.2)
+                )
                 .frame(width: 26, height: 26)
                 .contentShape(Rectangle())
         }
@@ -1066,6 +1083,27 @@ struct ChatPaneView: View {
         }
         .font(.caption)
         .controlSize(.small)
+    }
+
+    // Upper-bar appearance menu: chat text size + font, surfaced here (the
+    // options already existed but were buried in the menubar Settings).
+    // Bound to the same per-app @AppStorage the Settings sheet uses, so the
+    // two stay in lockstep.
+    private var appearanceMenu: some View {
+        Menu {
+            Picker("Text size", selection: $fontSizeName) {
+                ForEach(ChatAppearancePrefs.fontSizes, id: \.self) { Text($0).tag($0) }
+            }
+            Picker("Font", selection: $fontDesignName) {
+                ForEach(ChatAppearancePrefs.fontDesigns, id: \.self) { Text($0).tag($0) }
+            }
+        } label: {
+            Image(systemName: "textformat.size")
+        }
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Chat text size and font")
+        .accessibilityLabel("Text size and font")
     }
 
     private var sessionMenu: some View {
