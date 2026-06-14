@@ -87,6 +87,32 @@ var controlReadOnlyVerbs = map[string]bool{
 	"version":  true,
 }
 
+// controlVerbArgAllow restricts the ARGS of an allowlisted verb that has
+// mutating sub-actions, so the read-only guarantee covers the verb's
+// arguments too -- not just its name. `account` is on the read-only
+// allowlist for `account status`, but `account login` spawns a Terminal
+// and `account logout` clears the Claude session; only the read-only
+// status sub-action (and its --json flag) is permitted here. A verb
+// absent from this map accepts any args (all its sub-actions are
+// read-only). Default-deny within a restricted verb: every arg must be
+// in the allow-set.
+var controlVerbArgAllow = map[string]map[string]bool{
+	"account": {"status": true, "--json": true},
+}
+
+func controlArgsAllowed(verb string, args []string) bool {
+	allow, restricted := controlVerbArgAllow[verb]
+	if !restricted {
+		return true
+	}
+	for _, a := range args {
+		if !allow[a] {
+			return false
+		}
+	}
+	return true
+}
+
 const (
 	controlDefaultListen = "127.0.0.1:7374"
 	controlDefaultRate   = 60 // requests per minute per remote IP
@@ -371,6 +397,19 @@ func (s *controlServer) handleVerbExec(w http.ResponseWriter, r *http.Request, i
 			http.Error(w, fmt.Sprintf("arg too long (%d bytes, max %d)", len(a), maxArgLen), http.StatusBadRequest)
 			return
 		}
+	}
+
+	// A verb on the allowlist can still have mutating sub-actions
+	// (`account login`/`logout`). Enforce the per-verb arg allow-set so
+	// the read-only contract holds for the args too.
+	if s.cfg.ReadOnlyOnly && !controlArgsAllowed(verb, req.Args) {
+		s.audit(controlAuditEntry{
+			TS: start.UTC().Format(time.RFC3339Nano), Remote: ip,
+			Path: r.URL.Path, Method: r.Method, Verb: verb,
+			Decision: "forbidden", Latency: time.Since(start).String(),
+		})
+		http.Error(w, fmt.Sprintf("verb %q does not permit those arguments on the read-only control surface", verb), http.StatusForbidden)
+		return
 	}
 
 	// Spawn the same binary. Inherit env; the subprocess sees the

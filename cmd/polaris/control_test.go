@@ -193,6 +193,59 @@ func TestVerbsListReturnsAllowlistedRead(t *testing.T) {
 	}
 }
 
+// TestAccountMutatingArgsForbidden pins the read-only-args guard: the
+// `account` verb is allowlisted for `account status`, but `account
+// login` spawns a Terminal and `account logout` clears the Claude
+// session -- those mutating sub-actions must be refused on the control
+// surface even though the verb name is allowlisted.
+func TestAccountMutatingArgsForbidden(t *testing.T) {
+	s, _ := newTestServer(t)
+	post := func(args []string) int {
+		body, _ := json.Marshal(map[string]any{"args": args})
+		req := httptest.NewRequest("POST", "/v1/verbs/account", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer secret-token")
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, req)
+		return w.Code
+	}
+	for _, args := range [][]string{{"logout"}, {"login"}, {"status", "--evil"}, {"nonsense"}} {
+		if code := post(args); code != http.StatusForbidden {
+			t.Errorf("account %v: status = %d, want 403", args, code)
+		}
+	}
+	// Read-only sub-action and its flag stay allowed (BinPath=/usr/bin/true
+	// -> exit 0).
+	for _, args := range [][]string{nil, {"status"}, {"--json"}, {"status", "--json"}} {
+		if code := post(args); code != http.StatusOK {
+			t.Errorf("account %v: status = %d, want 200", args, code)
+		}
+	}
+}
+
+// TestControlArgsAllowed unit-tests the pure guard.
+func TestControlArgsAllowed(t *testing.T) {
+	cases := []struct {
+		verb string
+		args []string
+		want bool
+	}{
+		{"status", []string{"anything"}, true}, // unrestricted verb
+		{"account", nil, true},
+		{"account", []string{"status"}, true},
+		{"account", []string{"--json"}, true},
+		{"account", []string{"status", "--json"}, true},
+		{"account", []string{"logout"}, false},
+		{"account", []string{"login"}, false},
+		{"account", []string{"status", "logout"}, false},
+	}
+	for _, c := range cases {
+		if got := controlArgsAllowed(c.verb, c.args); got != c.want {
+			t.Errorf("controlArgsAllowed(%q, %v) = %v, want %v", c.verb, c.args, got, c.want)
+		}
+	}
+}
+
 func TestVerbsListIsSorted(t *testing.T) {
 	s, _ := newTestServer(t)
 	req := httptest.NewRequest("GET", "/v1/verbs", nil)
