@@ -211,14 +211,21 @@ func Remove(name string) (string, error) {
 		return "", errors.New("could not resolve registry directory")
 	}
 	slugPath := filepath.Join(dir, Slug(name)+".toml")
-	if _, err := os.Stat(slugPath); err == nil {
-		return RemoveByPath(slugPath)
-	} else if !errors.Is(err, os.ErrNotExist) {
+	if st, err := os.Stat(slugPath); err == nil && !st.IsDir() {
+		// Slug() is lossy ("A B", "A-B", "A_B" all -> "a-b"), so the file
+		// at Slug(name).toml could belong to a DIFFERENT project. Verify
+		// its decoded `name` matches before deleting; otherwise fall
+		// through to the authoritative name-match scan below.
+		var tp tomlProject
+		if _, derr := toml.DecodeFile(slugPath, &tp); derr == nil && tp.Name == name {
+			return RemoveByPath(slugPath)
+		}
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
-	// Drift fallback: match on the loaded `name` field and delete that
-	// exact file (its ConfigPath), so a filename != Slug(name) still
-	// removes.
+	// Drift fallback (also reached when the slug file belongs to another
+	// name): match on the loaded `name` field and delete that exact file
+	// (its ConfigPath), so a filename != Slug(name) still removes.
 	configs, err := LoadFrom(dir)
 	if err != nil {
 		return "", err
