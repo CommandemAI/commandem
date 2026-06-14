@@ -83,20 +83,28 @@ struct PolarisApp: App {
     // SF Symbol had. Regenerate from Resources/polar-bear.png (crop to
     // the alpha bbox, force RGB to black, scale to ~96px tall, base64).
     @ViewBuilder private var menubarIcon: some View {
-        // Tint the glyph by live mood (the bear's "sunglasses" at menubar
-        // scale): a mood color when something's up, otherwise NO tint
-        // override at all when quiet. The override used to be Color.primary,
-        // but that resolves against the APP's color scheme, not the menu
-        // bar's effective appearance -- and the two differ (the menu bar
-        // tracks the desktop/wallpaper, so it's frequently dark even in
-        // light mode). That made the glyph render inverted vs every other
-        // tray icon. Leaving the template image un-tinted lets AppKit color
-        // it to the actual menu bar appearance, exactly like the others.
+        // Adaptive, alerts-only. The glyph follows the menu bar (a plain
+        // monochrome template, like every other tray icon) for the ambient
+        // quiet/working states; it takes an intentional color ONLY for the
+        // states that actually want your eyes (attention, approvals, chat
+        // waiting), and dims while offline. "working" (any active project)
+        // used to tint it blue, but that is near-permanently true here, so
+        // the icon was almost never the plain adaptive glyph -- which read
+        // as a colored/inverted blob next to other apps' monochrome icons.
+        // No tint override on the ambient path: a forced color (Color.primary
+        // included) resolves against the APP's scheme, not the menu bar's,
+        // and the two differ (the bar tracks the wallpaper), so only the
+        // un-tinted template adapts correctly.
         let mood = bearMood(model)
-        if mood.isQuiet {
+        switch mood {
+        case .quiet, .working:
             Image(nsImage: Self.bearGlyph)
                 .renderingMode(.template)
-        } else {
+        case .offline:
+            Image(nsImage: Self.bearGlyph)
+                .renderingMode(.template)
+                .opacity(0.5)
+        case .attention, .approvals, .waitingInput:
             Image(nsImage: Self.bearGlyph)
                 .renderingMode(.template)
                 .foregroundStyle(mood.tint)
