@@ -288,10 +288,15 @@ struct ChatPaneView: View {
     // outlives this view) so an async drop/paste completion can't be
     // lost on a tab switch. Accessed as chat.pendingImages below.
     @State private var sessions: [PolarisSessions.SessionInfo] = []
-    // Subscription usage (polaris usage --json) backing the color-coded
-    // quota ring in the composer bar. Refreshed on project switch and
-    // whenever a rate-limit event arrives mid/post-turn.
+    // GLOBAL Claude usage (polaris usage --json sums across all registered
+    // projects -- it takes no project arg) backing the color-coded quota
+    // ring in the composer bar. The ring shows global quota because that is
+    // the only smooth percentage obtainable; refreshed opportunistically on
+    // project switch and whenever a rate-limit event arrives mid/post-turn.
     @State private var usage: PolarisUsage.Report?
+    // In-flight handle for the rate-limit-driven usage refresh, so a new
+    // fetch cancels the previous one (no last-writer-wins on stale data).
+    @State private var usageFetchTask: Task<Void, Never>?
     // Which tool rows are expanded (by message id) - collapsed by
     // default so big tool output never floods the transcript.
     @State private var expandedTools: Set<UUID> = []
@@ -399,6 +404,17 @@ struct ChatPaneView: View {
                 if chat.connected && !chat.busy {
                     Button("End") { chat.stop() }
                         .help("End this Claude session")
+                }
+                // The live resolved Claude session id (authoritative for
+                // --resume), selectable/copyable. sessionLabel reflects the
+                // *pick* (e.g. "Most recent"), not the actual running id, so
+                // without this the default @latest case showed no real id.
+                if let sid = chat.sessionID, !sid.isEmpty {
+                    Text(sid.prefix(8))
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .help("Claude session \(sid)")
                 }
                 Circle()
                     .fill(chat.connected ? Color.green : Color.secondary)
@@ -811,8 +827,15 @@ struct ChatPaneView: View {
         }
         .onChange(of: chat.rateLimit) { _ in
             // A real rate-limit event just arrived (mid/post-turn) - the
-            // estimate has likely moved too, so re-pull it.
-            Task { usage = await PolarisUsage.fetch(polarisPath: model.polarisPath) }
+            // estimate has likely moved too, so re-pull it. Cancel any
+            // in-flight fetch first so two rapid distinct events can't
+            // resolve out of order and write stale data.
+            usageFetchTask?.cancel()
+            usageFetchTask = Task {
+                let report = await PolarisUsage.fetch(polarisPath: model.polarisPath)
+                guard !Task.isCancelled else { return }
+                usage = report
+            }
         }
         // Persistence of mode/chatModel/chatEffort/chatPick to
         // UserDefaults now lives in ProjectViewState's didSet
@@ -1129,9 +1152,10 @@ struct ChatPaneView: View {
     }
 
     // The primary composer button: a filled rounded square that sends when
-    // idle and morphs into a stop square while a turn is in flight (the
-    // header Stop stays too; this is the natural place for the action). The
-    // filled square with a knocked-out glyph mirrors claude's send button.
+    // idle and morphs into a stop square while a turn is in flight. This is
+    // the SOLE stop control while busy (the duplicate header Stop was
+    // removed in c543132; the upper bar only shows "End" when connected and
+    // idle). The filled square with a knocked-out glyph mirrors claude.
     @ViewBuilder
     private func composerActionButton(canSend: Bool) -> some View {
         if chat.busy {

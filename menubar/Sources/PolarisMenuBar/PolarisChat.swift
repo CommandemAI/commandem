@@ -121,6 +121,14 @@ final class PolarisChat: ObservableObject {
     private var streamingBuf = ""
     private var thinkingBuf = ""
     private var renderScheduled = false
+    // Session generation. Task.cancel() is cooperative -- the detached
+    // stdout reader only checks isCancelled at the top of its read loop,
+    // so a line it already split can still be mid-flight in an
+    // `await MainActor.run { handle(line) }` hop when stop() runs. That
+    // stale event would then mutate @Published state belonging to the NEXT
+    // session. Bumping `generation` in start()/stop() and guarding each
+    // main hop on the value captured at spawn makes such late work a no-op.
+    private var generation = 0
     // Replayed transcript is buffered and applied as ONE batch on
     // "ready" (or first live content), so the view scrolls to the
     // bottom once instead of chasing every streamed historical line.
@@ -187,6 +195,7 @@ final class PolarisChat: ObservableObject {
     func start(polarisPath: String?, project: String, mode: String,
                resume: String?, model: String = "", effort: String = "") {
         guard process == nil else { return }
+        generation &+= 1
         everStarted = true
         requestedResume = resume
         startedProject = project
@@ -280,6 +289,11 @@ final class PolarisChat: ObservableObject {
         // timing probe surfaced. Read in pipe-buffer-sized chunks,
         // split on '\n' off-main, hop to main per LINE (where the
         // @Published state writes have to happen anyway).
+        // Captured at spawn; every main-actor hop below no-ops if stop()
+        // (or a fresh start()) has since bumped `generation`, so a line
+        // already split before cancellation can't mutate the next
+        // session's state.
+        let gen = generation
         readTask = Task.detached { [weak self] in
             let handle = outPipe.fileHandleForReading
             var buffer = Data()
@@ -290,7 +304,8 @@ final class PolarisChat: ObservableObject {
                 if !sawFirstByte {
                     sawFirstByte = true
                     await MainActor.run { [weak self] in
-                        self?.timingLogger?("first byte from proxy")
+                        guard let self, self.generation == gen else { return }
+                        self.timingLogger?("first byte from proxy")
                     }
                 }
                 buffer.append(chunk)
@@ -299,14 +314,16 @@ final class PolarisChat: ObservableObject {
                     buffer.removeSubrange(buffer.startIndex...nl)
                     if line.isEmpty { continue }
                     await MainActor.run { [weak self] in
-                        self?.handle(line)
+                        guard let self, self.generation == gen else { return }
+                        self.handle(line)
                     }
                 }
             }
             await MainActor.run { [weak self] in
-                self?.connected = false
-                self?.busy = false
-                self?.loading = false
+                guard let self, self.generation == gen else { return }
+                self.connected = false
+                self.busy = false
+                self.loading = false
             }
         }
         // Resilience against an older `polaris` binary that doesn't
@@ -413,6 +430,10 @@ final class PolarisChat: ObservableObject {
     }
 
     func stop() {
+        // Invalidate any stdout-reader work already dispatched to the main
+        // actor: a line split before this cancel can still be mid-hop, and
+        // would otherwise mutate state belonging to the next session.
+        generation &+= 1
         // Close the stdout pipe BEFORE cancelling the read task so the
         // availableData call sees EOF cleanly instead of racing with
         // task cancellation while the pipe is still open.
