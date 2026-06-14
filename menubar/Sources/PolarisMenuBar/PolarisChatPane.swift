@@ -795,12 +795,20 @@ struct ChatPaneView: View {
             .accessibilityHidden(!(chat.busy && chat.streaming.isEmpty
                                    && chat.thinking.isEmpty))
             .allowsHitTesting(false)
-            HStack(spacing: 8) {
+            // .bottom so the icon buttons sit beside the last line as the
+            // field grows (centered, they floated mid-height and looked
+            // off); .borderless so they read as flat inline icons instead
+            // of chunky default-chrome buttons flanking the field.
+            HStack(alignment: .bottom, spacing: 8) {
                 Button {
                     attachImage()
                 } label: {
                     Image(systemName: "paperclip")
+                        .font(.system(size: 15))
+                        .frame(width: 24, height: 24)
                 }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
                 .accessibilityLabel("Attach image")
                 .help("Attach an image — clipboard image if there is one, else pick a file. You can also drag image files onto the chat or paste (⌘V).")
                 ComposerField(text: $draft, placeholder: "Message \(project)…  (⏎ send · ⇧⏎ newline)",
@@ -808,14 +816,19 @@ struct ChatPaneView: View {
                     .frame(minHeight: 24, maxHeight: 110)
                     .padding(.vertical, 1)
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.secondary.opacity(0.35)))
+                let canSend = !((draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                 && chat.pendingImages.isEmpty) || !chat.connected
+                                || chat.pendingConfirm != nil)
                 Button(action: submit) {
                     Image(systemName: "paperplane.fill")
+                        .font(.system(size: 15))
+                        .frame(width: 24, height: 24)
                 }
+                .buttonStyle(.borderless)
+                .foregroundStyle(canSend ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 .accessibilityLabel("Send message")
                 .keyboardShortcut(.return, modifiers: .command)
-                .disabled((draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                           && chat.pendingImages.isEmpty) || !chat.connected
-                          || chat.pendingConfirm != nil)
+                .disabled(!canSend)
             }
             .padding(8)
         }
