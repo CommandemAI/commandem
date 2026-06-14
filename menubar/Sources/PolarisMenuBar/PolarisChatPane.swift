@@ -795,56 +795,7 @@ struct ChatPaneView: View {
             .accessibilityHidden(!(chat.busy && chat.streaming.isEmpty
                                    && chat.thinking.isEmpty))
             .allowsHitTesting(false)
-            // One unified input container (Claude-chat style): the attach
-            // and send buttons live INSIDE a single rounded box with the
-            // text field, bottom-aligned so the buttons stay beside the
-            // last line as the field grows. The box (not the field) carries
-            // the border + background, so it reads as one input, not three
-            // separate controls in a row.
-            let canSend = !((draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                             && chat.pendingImages.isEmpty) || !chat.connected
-                            || chat.pendingConfirm != nil)
-            HStack(alignment: .bottom, spacing: 6) {
-                Button {
-                    attachImage()
-                } label: {
-                    Image(systemName: "paperclip")
-                        .font(.system(size: 16))
-                        .frame(width: 26, height: 26)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("Attach image")
-                .help("Attach an image — clipboard image if there is one, else pick a file. You can also drag image files onto the chat or paste (⌘V).")
-
-                ComposerField(text: $draft, placeholder: "Message \(project)…  (⏎ send · ⇧⏎ newline)",
-                              isEnabled: chat.pendingConfirm == nil, onSend: submit)
-                    .frame(minHeight: 26, maxHeight: 110)
-
-                Button(action: submit) {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 22))
-                        .frame(width: 26, height: 26)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(canSend ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-                .accessibilityLabel("Send message")
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(!canSend)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(Color(nsColor: .textBackgroundColor))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14)
-                            .strokeBorder(.secondary.opacity(0.30))
-                    )
-            )
-            .padding(8)
+            composerBox
         }
         // Finder drag-drop: drop image files anywhere on the chat
         // pane -> attached (non-image files ignored). Uses AppKit
@@ -972,6 +923,98 @@ struct ChatPaneView: View {
         guard !m.isEmpty else { return }
         findIndex = ((findIndex + delta) % m.count + m.count) % m.count
         findScrollTarget = m[findIndex]
+    }
+
+    // Claude-chat composer: ONE clean rounded box, laid out vertically --
+    // the text input spans the full width on top, a hairline divider, then
+    // a bottom action bar with attach on the left and the send button on
+    // the right. Extracted out of `body` (which had grown past the Swift
+    // type-checker's complexity budget) into its own property + a helper
+    // for the morphing action button.
+    private var composerBox: some View {
+        let canSend = !((draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                         && chat.pendingImages.isEmpty) || !chat.connected
+                        || chat.pendingConfirm != nil)
+        return VStack(spacing: 0) {
+            ComposerField(text: $draft, placeholder: "Message \(project)…  (⏎ send · ⇧⏎ newline)",
+                          isEnabled: chat.pendingConfirm == nil, onSend: submit)
+                .frame(minHeight: 24, maxHeight: 120)
+                .padding(.horizontal, 10)
+                .padding(.top, 8)
+                .padding(.bottom, 4)
+
+            Divider().opacity(0.6)
+
+            HStack(spacing: 8) {
+                Button {
+                    attachImage()
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 15, weight: .medium))
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Attach image")
+                .help("Attach an image — clipboard image if there is one, else pick a file. You can also drag image files onto the chat or paste (⌘V).")
+
+                Spacer()
+
+                composerActionButton(canSend: canSend)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color(nsColor: .textBackgroundColor))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(.secondary.opacity(0.25))
+                )
+        )
+        .padding(8)
+    }
+
+    // The primary composer button: a filled rounded square that sends when
+    // idle and morphs into a stop square while a turn is in flight (the
+    // header Stop stays too; this is the natural place for the action). The
+    // filled square with a knocked-out glyph mirrors claude's send button.
+    @ViewBuilder
+    private func composerActionButton(canSend: Bool) -> some View {
+        if chat.busy {
+            Button {
+                stopGenerating()
+            } label: {
+                Image(systemName: "stop.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color(nsColor: .textBackgroundColor))
+                    .frame(width: 26, height: 26)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary))
+                    .contentShape(RoundedRectangle(cornerRadius: 7))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Stop generating")
+            .help("Stop generating (keeps the session — the current reply is abandoned).")
+        } else {
+            let glyph: Color = canSend ? Color(nsColor: .textBackgroundColor) : Color.secondary
+            let fill: AnyShapeStyle = canSend
+                ? AnyShapeStyle(Color.primary)
+                : AnyShapeStyle(Color.secondary.opacity(0.20))
+            Button(action: submit) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(glyph)
+                    .frame(width: 26, height: 26)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(fill))
+                    .contentShape(RoundedRectangle(cornerRadius: 7))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Send message")
+            .keyboardShortcut(.return, modifiers: .command)
+            .disabled(!canSend)
+        }
     }
 
     // findBar is the in-conversation search strip (toggled by the header
