@@ -53,9 +53,13 @@ struct ComposerField: NSViewRepresentable {
         guard let tv = nsView.documentView as? ComposerTextView else { return }
         if tv.string != text { tv.string = text }
         tv.onSend = onSend
-        tv.placeholderString = placeholder
-        tv.isEditable = isEnabled
-        tv.isSelectable = true
+        // Only assign when actually changed: placeholderString's didSet
+        // marks the view needsDisplay, and updateNSView runs on EVERY
+        // parent re-render -- which is once per streamed delta while a
+        // reply flows. Reassigning the (unchanged) placeholder each time
+        // forced a composer redraw per delta, which is the typing lag.
+        if tv.placeholderString != placeholder { tv.placeholderString = placeholder }
+        if tv.isEditable != isEnabled { tv.isEditable = isEnabled }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
