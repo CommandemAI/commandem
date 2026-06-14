@@ -165,28 +165,71 @@ func Register(c ProjectConfig) (string, error) {
 	return out, nil
 }
 
-// Remove deletes a project's materialized registry entry
-// (<slug>.toml) from the central registry, returning the removed
-// path. It deliberately does NOT touch the project's in-repo
-// polaris.toml — that is the source of truth (SPEC §1); this only
-// un-tracks the project centrally, and `polaris add <path>` re-adds
-// it. Errors if there is no such entry.
+// RemoveByPath deletes one registry entry file and returns the removed
+// path. The path must be a .toml directly inside the registry directory
+// (it is the ConfigPath a loaded ProjectConfig carries); anything else
+// is refused so a malformed/empty ConfigPath can never delete a file
+// outside the registry. This is the primitive deletion keys off: the
+// file the config ACTUALLY loaded from, not a slug recomputed from the
+// name. A registry filename can drift from Slug(name) — a hand-edited
+// name field, or a file kept from before a rename — and slug-only
+// resolution silently missed those (the bug that left `polaris remove
+// "a tester Portfolio 2026"` unable to find tester-portfolio.toml).
+func RemoveByPath(path string) (string, error) {
+	dir := Dir()
+	if dir == "" {
+		return "", errors.New("could not resolve registry directory")
+	}
+	clean := filepath.Clean(path)
+	if clean == "." || filepath.Dir(clean) != filepath.Clean(dir) || filepath.Ext(clean) != ".toml" {
+		return "", fmt.Errorf("refusing to remove %q: not a registry entry under %s", path, dir)
+	}
+	if _, err := os.Stat(clean); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("no registry entry at %s", clean)
+		}
+		return "", err
+	}
+	if err := os.Remove(clean); err != nil {
+		return "", fmt.Errorf("remove registry entry: %w", err)
+	}
+	return clean, nil
+}
+
+// Remove deletes a project's materialized registry entry from the
+// central registry, returning the removed path. It resolves the file
+// the project actually loaded from, not a slug recomputed from the
+// name: the slug fast-path covers the common case (filename ==
+// Slug(name).toml), and a name-match fallback handles a filename that
+// has drifted from the slug. It deliberately does NOT touch the
+// project's in-repo polaris.toml — that is the source of truth (SPEC
+// §1); this only un-tracks the project centrally, and `polaris add
+// <path>` re-adds it. Errors if no entry matches by slug or by name.
 func Remove(name string) (string, error) {
 	dir := Dir()
 	if dir == "" {
 		return "", errors.New("could not resolve registry directory")
 	}
-	out := filepath.Join(dir, Slug(name)+".toml")
-	if _, err := os.Stat(out); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return "", fmt.Errorf("no registry entry for %q (slug %q)", name, Slug(name))
-		}
+	slugPath := filepath.Join(dir, Slug(name)+".toml")
+	if _, err := os.Stat(slugPath); err == nil {
+		return RemoveByPath(slugPath)
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
-	if err := os.Remove(out); err != nil {
-		return "", fmt.Errorf("remove registry entry: %w", err)
+	// Drift fallback: match on the loaded `name` field and delete that
+	// exact file (its ConfigPath), so a filename != Slug(name) still
+	// removes.
+	configs, err := LoadFrom(dir)
+	if err != nil {
+		return "", err
 	}
-	return out, nil
+	for _, c := range configs {
+		if c.Name == name {
+			return RemoveByPath(c.ConfigPath)
+		}
+	}
+	return "", fmt.Errorf("no registry entry for %q (no %s and no registered project named %q)",
+		name, Slug(name)+".toml", name)
 }
 
 // UpdateTags rewrites a registered project's tags in its <slug>.toml,

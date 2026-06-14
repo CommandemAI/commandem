@@ -157,6 +157,75 @@ func TestRemove(t *testing.T) {
 	}
 }
 
+// TestRemoveDriftedFilename pins the bug the ConfigPath rewrite fixed:
+// a registry filename can differ from Slug(name) (hand-edited name, or
+// a file kept from before a rename). The slug-only Remove silently
+// missed those; the name-match fallback must still delete them.
+func TestRemoveDriftedFilename(t *testing.T) {
+	dir := Dir()
+	if dir == "" {
+		t.Skip("no registry dir resolvable")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("mkdir registry: %v", err)
+	}
+	// Name slugs to "drift-test-project-zzz" but we materialize it at a
+	// DIFFERENT basename, so Slug(name).toml does not exist.
+	const name = "Drift Test Project ZZZ"
+	driftPath := filepath.Join(dir, "drift-xyz-basename.toml")
+	body := "name = \"" + name + "\"\n" +
+		"working_dir = \"/tmp/drift-test-project-zzz\"\n" +
+		"check_command = \"true\"\n"
+	if err := os.WriteFile(driftPath, []byte(body), 0o644); err != nil {
+		t.Fatalf("write drifted entry: %v", err)
+	}
+	defer os.Remove(driftPath) // in case an assertion fails before Remove
+
+	if _, err := os.Stat(filepath.Join(dir, Slug(name)+".toml")); !os.IsNotExist(err) {
+		t.Fatalf("precondition: %s.toml should not exist", Slug(name))
+	}
+
+	removed, err := Remove(name)
+	if err != nil {
+		t.Fatalf("Remove(drifted name): %v", err)
+	}
+	if removed != driftPath {
+		t.Errorf("Remove path = %q, want the drifted file %q", removed, driftPath)
+	}
+	if _, statErr := os.Stat(driftPath); !os.IsNotExist(statErr) {
+		t.Error("drifted registry entry should be gone after Remove")
+	}
+}
+
+// TestRemoveByPathGuard pins the safety guard: RemoveByPath only ever
+// deletes a .toml directly inside the registry dir, so a malformed or
+// empty ConfigPath can never delete an arbitrary file.
+func TestRemoveByPathGuard(t *testing.T) {
+	dir := Dir()
+	if dir == "" {
+		t.Skip("no registry dir resolvable")
+	}
+	// A real file OUTSIDE the registry dir must be refused and survive.
+	outside := filepath.Join(t.TempDir(), "not-a-registry-entry.toml")
+	if err := os.WriteFile(outside, []byte("name=\"x\"\n"), 0o644); err != nil {
+		t.Fatalf("write outside file: %v", err)
+	}
+	if _, err := RemoveByPath(outside); err == nil {
+		t.Error("RemoveByPath of a path outside the registry dir should error")
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Errorf("outside file must survive a refused RemoveByPath: %v", err)
+	}
+
+	// Empty path and a non-.toml inside the dir are both refused.
+	if _, err := RemoveByPath(""); err == nil {
+		t.Error("RemoveByPath(\"\") should error")
+	}
+	if _, err := RemoveByPath(filepath.Join(dir, "not-toml.txt")); err == nil {
+		t.Error("RemoveByPath of a non-.toml should error")
+	}
+}
+
 func TestSlug(t *testing.T) {
 	tests := []struct{ in, want string }{
 		{"Berkeley Bot", "berkeley-bot"},
