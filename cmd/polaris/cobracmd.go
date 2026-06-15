@@ -156,6 +156,7 @@ var verbGroupID = map[string]string{
 	// Self-management
 	"version": "self", "update": "self", "backup": "self", "prefs": "self",
 	"focus": "self", "account": "self", "claude-check": "self", "daemon": "self",
+	"statusline": "self",
 }
 
 // Type rule for register funcs: pflag.Bool for booleans (so `--clear`
@@ -349,6 +350,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (status only).")
 			}, cmdAccount),
+		leaf("statusline", "Claude Code statusLine provider: caches REAL subscription usage (rate_limits) + prints a status line. Set in ~/.claude/settings.json.", cmdStatusline),
 		leafWithFlags("claude-check", "Check the claude CLI version vs latest; --install an hourly notifier.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")

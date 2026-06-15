@@ -1076,9 +1076,17 @@ struct ChatPaneView: View {
     // stream delivers (chat.rateLimit), so a real warning/overage turns the
     // ring amber/red even when the estimate lags. The tooltip is explicit
     // about which number is an estimate.
+    // The 5-hour usage % the ring shows: the REAL number from
+    // `polaris statusline` (Claude's own /usage) when present, else
+    // polaris's activity-derived estimate.
+    private var ringPct: Double {
+        if let real = usage?.real?.fiveHour?.usedPercentage { return real }
+        return Double(usage?.window?.pctUsed ?? 0)
+    }
+    private var ringIsReal: Bool { usage?.real?.fiveHour != nil }
+
     private var usageRing: some View {
-        let pct = usage?.window?.pctUsed ?? 0
-        let frac = min(max(Double(pct) / 100.0, 0), 1)
+        let frac = min(max(ringPct / 100.0, 0), 1)
         return ZStack {
             Circle().stroke(Color.secondary.opacity(0.22), lineWidth: 2.5)
             Circle()
@@ -1087,9 +1095,9 @@ struct ChatPaneView: View {
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: 15, height: 15)
-        .opacity(usage?.window == nil && chat.rateLimit == nil ? 0.35 : 1)
+        .opacity(usage?.real == nil && usage?.window == nil && chat.rateLimit == nil ? 0.35 : 1)
         .help(usageHelp)
-        .accessibilityLabel("Claude usage \(pct) percent")
+        .accessibilityLabel("Claude usage \(Int(ringPct)) percent")
     }
 
     private var usageColor: Color {
@@ -1100,7 +1108,7 @@ struct ChatPaneView: View {
         case .silent?, .none: break
         }
         if usage?.window?.overage == true { return .orange }
-        let pct = usage?.window?.pctUsed ?? 0
+        let pct = ringPct
         if pct >= 85 { return .orange }
         if pct >= 60 { return .yellow }
         return .green
@@ -1108,10 +1116,13 @@ struct ChatPaneView: View {
 
     private var usageHelp: String {
         var parts: [String] = []
-        if let w = usage?.window {
+        if let r = usage?.real {
+            if let f = r.fiveHour { parts.append("Claude usage 5h: \(Int(f.usedPercentage))% (live, from /usage)") }
+            if let d = r.sevenDay { parts.append("Claude usage 7d: \(Int(d.usedPercentage))%") }
+        } else if let w = usage?.window {
             let pct = w.pctUsed ?? 0
             parts.append("Claude usage ~\(pct)% of the current window "
-                         + "(estimate from polaris-observed activity)")
+                         + "(estimate; install `polaris statusline` for the real number)")
         }
         if let rl = chat.rateLimit {
             parts.append("Live limit: \(rl.status)" + (rl.overage ? " (on overage)" : ""))

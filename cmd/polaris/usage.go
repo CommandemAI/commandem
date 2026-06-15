@@ -44,6 +44,10 @@ type usageReport struct {
 	Total    claude.Stats  `json:"total"`
 	Window   *windowReport `json:"window,omitempty"`
 	Projects []usageRow    `json:"projects"`
+	// Ground-truth subscription usage harvested by `polaris statusline`
+	// (the REAL Claude /usage numbers). Nil unless the statusline is
+	// installed and has fired; consumers prefer it over the estimate above.
+	Real *claudeRealUsage `json:"claude,omitempty"`
 }
 
 // quotaSample is one persisted ceiling observation: polaris-observed
@@ -252,6 +256,11 @@ func cmdUsage(args []string) int {
 		}
 	}
 
+	// Ground-truth subscription usage (the REAL Claude /usage numbers),
+	// harvested by `polaris statusline` if installed. Preferred over the
+	// estimate above.
+	rep.Real = loadClaudeRealUsage()
+
 	// Busiest first (by output tokens - the work the agent produced).
 	sort.Slice(rep.Projects, func(i, j int) bool {
 		return rep.Projects[i].OutputTokens > rep.Projects[j].OutputTokens
@@ -259,6 +268,19 @@ func cmdUsage(args []string) int {
 
 	if *jsonOut {
 		return emitJSON(rep)
+	}
+	if r := rep.Real; r != nil {
+		fmt.Println("  Claude subscription (live, from /usage)")
+		if w := r.FiveHour; w != nil {
+			fmt.Printf("    5-hour window       %.0f%% used\n", w.UsedPercentage)
+		}
+		if w := r.SevenDay; w != nil {
+			fmt.Printf("    7-day window        %.0f%% used\n", w.UsedPercentage)
+		}
+		if w := r.SevenDayOpus; w != nil {
+			fmt.Printf("    7-day Opus          %.0f%% used\n", w.UsedPercentage)
+		}
+		fmt.Println()
 	}
 	t := rep.Total
 	fmt.Printf("Claude usage across %d projects\n\n", len(rep.Projects))
