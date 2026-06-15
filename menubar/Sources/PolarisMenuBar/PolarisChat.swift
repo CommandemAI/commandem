@@ -73,6 +73,22 @@ final class PolarisChat: ObservableObject {
     // so a staged image also survives a tab/project switch.
     @Published var pendingImages: [String] = []  // base64 PNG
 
+    // Set when the proxy reports the just-finished turn was flagged
+    // (claude stop_reason == "refusal"): the safety system declined it.
+    // Carries the flagged user prompt so the view can offer a one-click
+    // "retry on another model", or auto-switch when that pref is on.
+    // Cleared on the next send()/stop().
+    @Published var flaggedTurn: FlaggedTurn? = nil
+    struct FlaggedTurn: Equatable {
+        let text: String    // the flagged user prompt, to resend
+        let reason: String  // raw stop_reason, for the banner/diagnosis
+    }
+    // A queued resend (the flagged prompt) drained once the chat next
+    // reaches `ready` -- used by the model-switch flow, which restarts the
+    // proxy on the fallback model and then re-asks. Internal (not
+    // @Published): only the ready handler reads it.
+    var pendingResend: String? = nil
+
     struct RateLimit: Equatable {
         let status: String     // e.g. "allowed"
         let type: String       // e.g. "five_hour"
@@ -365,6 +381,7 @@ final class PolarisChat: ObservableObject {
         messages.append(ChatMessage(role: "user", text: label, queued: wasBusy))
         busy = true
         pendingPlan = nil // sending a turn supersedes any pending plan card
+        flaggedTurn = nil // ...and clears a prior flag banner
         thinkingBuf = ""; flushRender()
         var payload: [String: Any] = ["text": trimmed]
         if !images.isEmpty { payload["images"] = images }
@@ -456,6 +473,10 @@ final class PolarisChat: ObservableObject {
         pendingConfirm = nil
         pendingPlan = nil
         rateLimit = nil
+        flaggedTurn = nil
+        // pendingResend is intentionally NOT cleared here: the model-switch
+        // flow sets it and then triggers a stop()+restart, and it must
+        // survive that stop to fire on the new session's `ready`.
         // The proxy is gone, so nothing is holding queued turns
         // anymore; don't leave bubbles stuck looking "queued".
         for i in messages.indices where messages[i].queued {
@@ -552,6 +573,13 @@ final class PolarisChat: ObservableObject {
             timingLogger?("received ready (\(historyBuffer.count) historical messages buffered)")
             flushHistory()  // one batch, one scroll
             timingLogger?("flushed history into messages")
+            // Drain a queued resend from the model-switch-on-flag flow: the
+            // proxy just restarted on the fallback model (resuming the same
+            // session), so re-ask the flagged prompt now that it's ready.
+            if let resend = pendingResend, !resend.isEmpty {
+                pendingResend = nil
+                send(resend)
+            }
         case "thinking":
             loading = false
             flushHistory()
@@ -638,6 +666,13 @@ final class PolarisChat: ObservableObject {
             streamingBuf = ""; thinkingBuf = ""; flushRender()
             busy = false
             pendingConfirm = nil
+            // The safety system flagged/declined this turn. Surface the
+            // flagged prompt (the last user message) so the view can offer
+            // -- or auto-trigger -- a retry on a different model.
+            if ev.flagged == true {
+                let lastUser = messages.last(where: { $0.role == "user" })?.text ?? ""
+                flaggedTurn = FlaggedTurn(text: lastUser, reason: ev.stopReason ?? "refusal")
+            }
             advanceQueue()
         case "error":
             lastError = ev.message ?? "chat error"
@@ -756,10 +791,12 @@ struct ChatEvent: Decodable {
     let rateType: String?    // ratelimit: window type (e.g. "five_hour")
     let resetsAt: String?    // ratelimit: RFC3339 UTC window reset
     let overage: Bool?       // ratelimit: drawing on overage
+    let flagged: Bool?       // result: turn flagged/declined by safety (refusal)
+    let stopReason: String?  // result: raw claude stop_reason
 
     enum CodingKeys: String, CodingKey {
         case event, ts, text, role, tool, message, mode, project, resumed
-        case historical, overage, diff
+        case historical, overage, diff, flagged
         case promptTokens = "prompt_tokens"
         case outputTokens = "output_tokens"
         case contextWindow = "context_window"
@@ -773,6 +810,7 @@ struct ChatEvent: Decodable {
         case rateStatus = "rate_status"
         case rateType = "rate_type"
         case resetsAt = "resets_at"
+        case stopReason = "stop_reason"
     }
 }
 

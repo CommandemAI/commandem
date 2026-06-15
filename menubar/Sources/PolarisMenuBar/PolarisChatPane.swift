@@ -266,6 +266,12 @@ struct ChatPaneView: View {
     @AppStorage(ChatAppearancePrefs.designKey) private var fontDesignName = "System"
     @AppStorage(ChatAppearancePrefs.sizeKey) private var fontSizeName = "Medium"
     @AppStorage(ChatAppearancePrefs.speedKey) private var animationSpeed = "Normal"
+    // Flagged-message handling (global, like claude's "switch models when a
+    // message is flagged"): when on, a turn the safety system declines
+    // auto-retries on the fallback model; when off, the flag banner offers
+    // a one-click retry. The fallback defaults to opus (most capable).
+    @AppStorage("polaris.switchModelOnFlag") private var switchOnFlag = false
+    @AppStorage("polaris.flagFallbackModel") private var flagFallbackModel = "opus"
 
     @State private var draft = ""
     @State private var draftSaveTask: Task<Void, Never>?
@@ -422,6 +428,10 @@ struct ChatPaneView: View {
                     .accessibilityLabel(chat.connected ? "Chat connected" : "Chat disconnected")
             }
             .padding(8)
+
+            if let flagged = chat.flaggedTurn {
+                flaggedBanner(flagged)
+            }
 
             if let err = chat.lastError {
                 Text(err).font(.caption).foregroundStyle(.red)
@@ -837,6 +847,14 @@ struct ChatPaneView: View {
                 usage = report
             }
         }
+        .onChange(of: chat.flaggedTurn) { newValue in
+            // A turn was just flagged. If "switch model when flagged" is on,
+            // auto-retry on the fallback model (mirrors claude). Otherwise
+            // the banner offers a manual retry. retryFlaggedOnFallback() is
+            // a no-op if we're already on the fallback, so it can't loop.
+            guard newValue != nil, switchOnFlag else { return }
+            retryFlaggedOnFallback()
+        }
         // Persistence of mode/chatModel/chatEffort/chatPick to
         // UserDefaults now lives in ProjectViewState's didSet
         // observers (set there because it co-locates per-project view
@@ -999,6 +1017,16 @@ struct ChatPaneView: View {
                     ForEach(efforts, id: \.self) { Text($0).tag($0) }
                 }
             }
+            Section("When flagged") {
+                Toggle("Switch model when flagged", isOn: $switchOnFlag)
+                Picker("Fallback model", selection: $flagFallbackModel) {
+                    // "default" excluded: a flagged turn already ran on the
+                    // session's model, so falling back to "default" is a no-op.
+                    ForEach(models.filter { $0 != "default" }, id: \.self) {
+                        Text(ChatModelPrefs.label($0)).tag($0)
+                    }
+                }
+            }
             Section("Project commands") {
                 Button { PolarisDispatch.openCode(polarisPath: model.polarisPath, project: project) } label: {
                     Label("Open in VS Code", systemImage: "chevron.left.forwardslash.chevron.right")
@@ -1106,6 +1134,43 @@ struct ChatPaneView: View {
         }
         .font(.caption)
         .controlSize(.small)
+    }
+
+    // Banner shown when the safety system flags/declines a turn. Offers a
+    // one-click retry on the fallback model (hidden when already on it).
+    @ViewBuilder
+    private func flaggedBanner(_ flagged: PolarisChat.FlaggedTurn) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.shield.fill").foregroundStyle(.orange)
+            Text("This message was flagged by Claude's safety system.")
+                .font(.caption)
+            Spacer()
+            if flagFallbackModel != chatModel {
+                Button("Retry on \(ChatModelPrefs.label(flagFallbackModel))") {
+                    retryFlaggedOnFallback()
+                }
+                .font(.caption)
+            }
+            Button { chat.flaggedTurn = nil } label: {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.plain).foregroundStyle(.secondary)
+            .accessibilityLabel("Dismiss flag")
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.12))
+    }
+
+    // Switch to the fallback model and re-ask the flagged prompt. Changing
+    // chatModel restarts the proxy on that model (resuming the session);
+    // the chat drains pendingResend on `ready`. No-op when already on the
+    // fallback, so a fallback that also refuses cannot loop.
+    private func retryFlaggedOnFallback() {
+        guard let flagged = chat.flaggedTurn, flagFallbackModel != chatModel else { return }
+        chat.flaggedTurn = nil
+        chat.pendingResend = flagged.text
+        chatModel = flagFallbackModel
     }
 
     // Upper-bar appearance menu: chat text size + font, surfaced here (the
