@@ -97,6 +97,12 @@ const queueStallTimeout = 10 * time.Minute
 // hang.
 const resumePeekTimeout = 3 * time.Second
 
+// claudeStopRefusal is claude's stream-json stop_reason value for a
+// safety-flagged/declined turn. External contract (the claude CLI's wire
+// schema), pinned here; re-verify on a claude upgrade alongside the other
+// stream-json contracts (see the probe note in CLAUDE.md).
+const claudeStopRefusal = "refusal"
+
 // ChatEvent is one polaris-framed line emitted on the proxy stdout.
 // A small, stable surface mapped from claude's stream-json so the
 // Swift side never parses claude's schema directly.
@@ -134,14 +140,22 @@ type ChatEvent struct {
 	// result: token accounting for the context/token meter. PromptTokens
 	// is the full context sent this turn (fresh + cached); ContextWindow
 	// is the model's max. omitempty so non-result events are unchanged.
-	PromptTokens  int    `json:"prompt_tokens,omitempty"`
-	OutputTokens  int    `json:"output_tokens,omitempty"`
-	ContextWindow int    `json:"context_window,omitempty"`
-	Session       string `json:"session_id,omitempty"` // hello/result
-	Schema        int    `json:"schema_version,omitempty"`
-	Mode          string `json:"mode,omitempty"`    // hello
-	Project       string `json:"project,omitempty"` // hello
-	Resumed       string `json:"resumed,omitempty"` // hello (resumed session id)
+	PromptTokens  int `json:"prompt_tokens,omitempty"`
+	OutputTokens  int `json:"output_tokens,omitempty"`
+	ContextWindow int `json:"context_window,omitempty"`
+	// result: stop_reason == "refusal" means Anthropic's safety system
+	// flagged/declined this turn (any assistant text is a refusal, not a
+	// real answer). Flagged is the derived boolean the window acts on;
+	// StopReason rides along raw for diagnosis. Lets the UI surface the
+	// flag and optionally auto-switch models. Additive + omitempty, so a
+	// normal turn is byte-identical and old consumers ignore them.
+	Flagged    bool   `json:"flagged,omitempty"`
+	StopReason string `json:"stop_reason,omitempty"`
+	Session    string `json:"session_id,omitempty"` // hello/result
+	Schema     int    `json:"schema_version,omitempty"`
+	Mode       string `json:"mode,omitempty"`    // hello
+	Project    string `json:"project,omitempty"` // hello
+	Resumed    string `json:"resumed,omitempty"` // hello (resumed session id)
 	// Historical marks a `message` replayed from a resumed session's
 	// transcript (rendered distinctly) vs. a live turn. claude
 	// --resume restores context server-side but never replays prior
@@ -534,7 +548,8 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 			TotalCostUSD float64  `json:"total_cost_usd"`
 			IsError      bool     `json:"is_error"`
 			Result       string   `json:"result"`
-			Errors       []string `json:"errors"` // e.g. ["No conversation found with session ID: ..."]
+			StopReason   string   `json:"stop_reason"` // "end_turn" | "refusal" | ...
+			Errors       []string `json:"errors"`      // e.g. ["No conversation found with session ID: ..."]
 			Usage        struct {
 				Input       int `json:"input_tokens"`
 				Output      int `json:"output_tokens"`
@@ -573,6 +588,9 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 		return []ChatEvent{{
 			Event: "result", Ts: ts, CostUSD: r.TotalCostUSD, Session: head.Session,
 			PromptTokens: promptTokens, OutputTokens: r.Usage.Output, ContextWindow: ctxWindow,
+			// "refusal" is claude's stop_reason for a safety-flagged/declined
+			// turn (external contract, pinned here; re-verify on upgrade).
+			Flagged: r.StopReason == claudeStopRefusal, StopReason: r.StopReason,
 		}}
 
 	case "rate_limit_event":
