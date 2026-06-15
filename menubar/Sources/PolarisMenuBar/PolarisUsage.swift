@@ -74,10 +74,44 @@ enum PolarisUsage {
         }
     }
 
+    // Ground-truth subscription usage harvested by `polaris statusline`
+    // from Claude Code's statusLine rate_limits -- the REAL /usage numbers.
+    // Present only when the statusline is installed and has fired; prefer it
+    // over the activity estimate (Window.pctUsed).
+    struct RealWindow: Decodable {
+        let usedPercentage: Double
+        let status: String?
+        enum CodingKeys: String, CodingKey {
+            case usedPercentage = "used_percentage"
+            case status
+        }
+    }
+    struct Real: Decodable {
+        let capturedAt: String?
+        let model: String?
+        let fiveHour: RealWindow?
+        let sevenDay: RealWindow?
+        let sevenDayOpus: RealWindow?
+        let sevenDaySonnet: RealWindow?
+        enum CodingKeys: String, CodingKey {
+            case capturedAt = "captured_at"
+            case model
+            case fiveHour = "five_hour"
+            case sevenDay = "seven_day"
+            case sevenDayOpus = "seven_day_opus"
+            case sevenDaySonnet = "seven_day_sonnet"
+        }
+    }
+
     struct Report: Decodable {
         let total: Totals
         let window: Window?
         let projects: [Row]
+        let real: Real?   // the REAL Claude numbers (nil unless statusline installed)
+        enum CodingKeys: String, CodingKey {
+            case total, window, projects
+            case real = "claude"
+        }
     }
 
     static func fetch(polarisPath: String?) async -> Report? {
