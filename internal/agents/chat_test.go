@@ -374,6 +374,34 @@ func TestMapClaudeEvent(t *testing.T) {
 			},
 		},
 		{
+			name:      "result end_turn -> not flagged",
+			raw:       `{"type":"result","subtype":"success","stop_reason":"end_turn","session_id":"s1"}`,
+			wantLen:   1,
+			wantEvent: "result",
+			check: func(t *testing.T, e []ChatEvent) {
+				if e[0].Flagged {
+					t.Errorf("end_turn must not be flagged: %+v", e[0])
+				}
+				if e[0].StopReason != "end_turn" {
+					t.Errorf("stop_reason = %q", e[0].StopReason)
+				}
+			},
+		},
+		{
+			name:      "result refusal -> flagged",
+			raw:       `{"type":"result","subtype":"success","stop_reason":"refusal","session_id":"s1"}`,
+			wantLen:   1,
+			wantEvent: "result",
+			check: func(t *testing.T, e []ChatEvent) {
+				if !e[0].Flagged {
+					t.Errorf("refusal must be flagged: %+v", e[0])
+				}
+				if e[0].StopReason != "refusal" {
+					t.Errorf("stop_reason = %q", e[0].StopReason)
+				}
+			},
+		},
+		{
 			name:      "rate_limit_event -> ratelimit (resetsAt -> RFC3339, overage)",
 			raw:       `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1778958000,"rateLimitType":"five_hour","overageStatus":"allowed","isUsingOverage":true}}`,
 			wantLen:   1,
