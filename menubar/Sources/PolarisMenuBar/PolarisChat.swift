@@ -145,6 +145,15 @@ final class PolarisChat: ObservableObject {
     // session. Bumping `generation` in start()/stop() and guarding each
     // main hop on the value captured at spawn makes such late work a no-op.
     private var generation = 0
+    // Serial queue for writes to the proxy's stdin. FileHandle.write is a
+    // BLOCKING write: a small text turn fits the OS pipe buffer and returns
+    // at once, but a multi-MB turn (base64 image attachments) or a proxy
+    // that is momentarily not draining its stdin (mid image-materialize, a
+    // restart window, a full backlog) makes the write block until the proxy
+    // reads it. Doing that on the @MainActor thread froze the whole app
+    // mid-send (the "disappears after sending a message" beachball). Off the
+    // main actor, a slow write can't hang the UI; serial keeps turn order.
+    private let stdinQueue = DispatchQueue(label: "<old-bundle-prefix>.polaris.chat.stdin", qos: .userInitiated)
     // Replayed transcript is buffered and applied as ONE batch on
     // "ready" (or first live content), so the view scrolls to the
     // bottom once instead of chasing every streamed historical line.
@@ -394,11 +403,18 @@ final class PolarisChat: ObservableObject {
             return
         }
         data.append(0x0A)  // newline-delimited
-        do {
-            try stdin.write(contentsOf: data)
-        } catch {
-            lastError = "send failed: \(error.localizedDescription)"
-            busy = false
+        // Off the main actor (see stdinQueue): the write can block on a
+        // multi-MB turn or a stalled proxy, which must never freeze the UI.
+        let fh = stdin  // strong capture keeps the handle alive for the write
+        stdinQueue.async {
+            do {
+                try fh.write(contentsOf: data)
+            } catch {
+                Task { @MainActor [weak self] in
+                    self?.lastError = "send failed: \(error.localizedDescription)"
+                    self?.busy = false
+                }
+            }
         }
     }
 
@@ -421,7 +437,11 @@ final class PolarisChat: ObservableObject {
             return
         }
         data.append(0x0A)
-        try? stdin.write(contentsOf: data)
+        // Off-main like send() (the proxy fails closed on its own timeout if
+        // this write is lost, so a blocked/failed write is safe, never
+        // silent app-freeze).
+        let fh = stdin
+        stdinQueue.async { try? fh.write(contentsOf: data) }
     }
 
     private func scheduleRender() {
