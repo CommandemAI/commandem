@@ -1,0 +1,222 @@
+package main
+
+// `polaris statusline` is a Claude Code statusLine provider. The user sets
+// it in ~/.claude/settings.json:
+//
+//	"statusLine": { "type": "command", "command": "polaris statusline" }
+//
+// Claude Code then invokes it on every status-line render, passing the
+// session context as JSON on stdin. That payload is the ONLY place the
+// real Claude subscription usage is exposed to a program: a `rate_limits`
+// object with five_hour / seven_day used_percentage (present for
+// subscribers after the first API response). The CLI has no `usage`
+// subcommand and headless `/usage` returns only a generic line, so this
+// documented extension point is how polaris gets ground-truth usage rather
+// than its activity-derived estimate.
+//
+// The command does two things: (1) prints a compact status line to stdout
+// (model + 5h/7d usage + cost) so it is worth using AS a status line, and
+// (2) caches the rate_limits to claude_usage.json so the Usage view and
+// the composer ring can show the REAL numbers. It must be fast and never
+// fail the render: any error degrades to a minimal line, exit 0.
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/Scarcrux/polaris/internal/store"
+)
+
+// statusLineInput is the subset of Claude Code's statusLine stdin payload
+// polaris reads. Decoded leniently (all optional); unknown fields ignored.
+type statusLineInput struct {
+	Model struct {
+		ID          string `json:"id"`
+		DisplayName string `json:"display_name"`
+	} `json:"model"`
+	Cost struct {
+		TotalCostUSD float64 `json:"total_cost_usd"`
+	} `json:"cost"`
+	// Kept raw: the sub-shape (five_hour/seven_day/..., used_percentage,
+	// resets_at, status) is an external contract we pass through verbatim so
+	// the cache survives Claude adding window types or fields. nil/absent for
+	// non-subscribers or before the first API response.
+	RateLimits json.RawMessage `json:"rate_limits"`
+}
+
+// ClaudeUsageCacheVersion is the on-disk schema for claude_usage.json.
+const claudeUsageCacheVersion = 1
+
+type claudeUsageCache struct {
+	SchemaVersion int             `json:"schema_version"`
+	CapturedAt    string          `json:"captured_at"` // RFC3339 UTC
+	Model         string          `json:"model,omitempty"`
+	RateLimits    json.RawMessage `json:"rate_limits,omitempty"`
+}
+
+// claudeUsageCachePath is where the real-usage cache lives, next to the
+// other polaris state. The Swift Usage view + composer ring read it.
+func claudeUsageCachePath() string {
+	return filepath.Join(stateDir(), "claude_usage.json")
+}
+
+func cmdStatusline(args []string) int {
+	fs := flag.NewFlagSet("statusline", flag.ContinueOnError)
+	fs.Usage = func() {
+		fmt.Fprintln(fs.Output(), "Usage: polaris statusline")
+		fmt.Fprintln(fs.Output(),
+			"  A Claude Code statusLine provider: reads the session JSON on stdin,")
+		fmt.Fprintln(fs.Output(),
+			"  prints a compact status line, and caches the real subscription usage")
+		fmt.Fprintln(fs.Output(),
+			"  (rate_limits) so polaris can show ground-truth numbers. Set it with:")
+		fmt.Fprintln(fs.Output(),
+			"    \"statusLine\": {\"type\":\"command\",\"command\":\"polaris statusline\"}")
+		fmt.Fprintln(fs.Output(), "  in ~/.claude/settings.json.")
+	}
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+
+	// Never block the render: cap stdin and tolerate any decode failure.
+	raw, _ := io.ReadAll(io.LimitReader(os.Stdin, 1<<20)) // 1 MiB is ample
+	var in statusLineInput
+	_ = json.Unmarshal(raw, &in) // partial decode; zero values are safe
+
+	// Cache the real usage when present (only subscribers, after the first
+	// API response, get rate_limits).
+	if len(in.RateLimits) > 0 && string(in.RateLimits) != "null" {
+		_ = writeClaudeUsageCache(in)
+	}
+
+	fmt.Println(formatStatusLine(in))
+	return 0
+}
+
+// writeClaudeUsageCache persists the real usage atomically. Errors are
+// swallowed by the caller: a failed cache write must never break the render.
+func writeClaudeUsageCache(in statusLineInput) error {
+	model := in.Model.DisplayName
+	if model == "" {
+		model = in.Model.ID
+	}
+	c := claudeUsageCache{
+		SchemaVersion: claudeUsageCacheVersion,
+		CapturedAt:    time.Now().UTC().Format(time.RFC3339),
+		Model:         model,
+		RateLimits:    in.RateLimits,
+	}
+	b, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	return store.WriteAtomic(claudeUsageCachePath(), b, 0o644)
+}
+
+// formatStatusLine renders the compact line shown in Claude Code's status
+// bar: "<model> · 5h:N% · 7d:N% · $cost". Each segment is omitted when its
+// data is absent, so it degrades cleanly for non-subscribers / cold start.
+func formatStatusLine(in statusLineInput) string {
+	out := ""
+	if name := in.Model.DisplayName; name != "" {
+		out = name
+	} else if in.Model.ID != "" {
+		out = in.Model.ID
+	}
+
+	var rl struct {
+		FiveHour struct {
+			UsedPercentage float64 `json:"used_percentage"`
+		} `json:"five_hour"`
+		SevenDay struct {
+			UsedPercentage float64 `json:"used_percentage"`
+		} `json:"seven_day"`
+	}
+	if len(in.RateLimits) > 0 {
+		_ = json.Unmarshal(in.RateLimits, &rl)
+	}
+	if rl.FiveHour.UsedPercentage > 0 {
+		out = appendSeg(out, fmt.Sprintf("5h:%.0f%%", rl.FiveHour.UsedPercentage))
+	}
+	if rl.SevenDay.UsedPercentage > 0 {
+		out = appendSeg(out, fmt.Sprintf("7d:%.0f%%", rl.SevenDay.UsedPercentage))
+	}
+	if in.Cost.TotalCostUSD > 0 {
+		out = appendSeg(out, fmt.Sprintf("$%.2f", in.Cost.TotalCostUSD))
+	}
+	if out == "" {
+		return "polaris"
+	}
+	return out
+}
+
+func appendSeg(base, seg string) string {
+	if base == "" {
+		return seg
+	}
+	return base + " · " + seg
+}
+
+// claudeRealWindow is one ground-truth usage window (5h / 7d / per-model
+// weekly) from Claude Code's statusLine rate_limits payload.
+type claudeRealWindow struct {
+	UsedPercentage float64 `json:"used_percentage"`
+	Status         string  `json:"status,omitempty"`
+}
+
+// claudeRealUsage is the ground-truth subscription usage `polaris
+// statusline` harvested -- the REAL numbers Claude shows in /usage, vs the
+// activity-derived estimate elsewhere in `polaris usage`. Surfaced under
+// the usage report's `claude` key so the menubar (a thin shell that only
+// reads `polaris usage --json`) can prefer it without reading state files.
+type claudeRealUsage struct {
+	CapturedAt     string            `json:"captured_at"`
+	Model          string            `json:"model,omitempty"`
+	FiveHour       *claudeRealWindow `json:"five_hour,omitempty"`
+	SevenDay       *claudeRealWindow `json:"seven_day,omitempty"`
+	SevenDayOpus   *claudeRealWindow `json:"seven_day_opus,omitempty"`
+	SevenDaySonnet *claudeRealWindow `json:"seven_day_sonnet,omitempty"`
+}
+
+// loadClaudeRealUsage reads the rate_limits cached by `polaris statusline`.
+// Returns nil if absent/unreadable/empty -- the statusline isn't installed,
+// hasn't fired since the last Claude Code render, or you're not a
+// subscriber. Callers fall back to the activity estimate.
+func loadClaudeRealUsage() *claudeRealUsage {
+	b, err := os.ReadFile(claudeUsageCachePath())
+	if err != nil {
+		return nil
+	}
+	var c claudeUsageCache
+	if json.Unmarshal(b, &c) != nil || len(c.RateLimits) == 0 {
+		return nil
+	}
+	var rl struct {
+		FiveHour       *claudeRealWindow `json:"five_hour"`
+		SevenDay       *claudeRealWindow `json:"seven_day"`
+		SevenDayOpus   *claudeRealWindow `json:"seven_day_opus"`
+		SevenDaySonnet *claudeRealWindow `json:"seven_day_sonnet"`
+	}
+	if json.Unmarshal(c.RateLimits, &rl) != nil {
+		return nil
+	}
+	if rl.FiveHour == nil && rl.SevenDay == nil {
+		return nil
+	}
+	return &claudeRealUsage{
+		CapturedAt:     c.CapturedAt,
+		Model:          c.Model,
+		FiveHour:       rl.FiveHour,
+		SevenDay:       rl.SevenDay,
+		SevenDayOpus:   rl.SevenDayOpus,
+		SevenDaySonnet: rl.SevenDaySonnet,
+	}
+}

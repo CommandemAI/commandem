@@ -638,6 +638,52 @@ struct AgentsView: View {
     }
 }
 
+// RealUsageBars renders the GROUND-TRUTH subscription windows harvested by
+// `polaris statusline` from Claude Code's statusLine rate_limits -- the same
+// 5h / 7d / per-model numbers Claude's own /usage shows. Standalone so it
+// stays off UsageView's already-large body.
+private struct RealUsageBars: View {
+    let real: PolarisUsage.Real
+    var body: some View {
+        let bars: [(String, Double)] = [
+            ("5-hour", real.fiveHour?.usedPercentage),
+            ("7-day", real.sevenDay?.usedPercentage),
+            ("7-day Opus", real.sevenDayOpus?.usedPercentage),
+            ("7-day Sonnet", real.sevenDaySonnet?.usedPercentage),
+        ].compactMap { label, p in p.map { (label, $0) } }
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 5) {
+                Image(systemName: "checkmark.seal.fill").foregroundStyle(.green).font(.caption2)
+                Text("Claude subscription — live (from /usage)")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(bars, id: \.0) { label, pct in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(label).font(.caption)
+                        Spacer()
+                        Text("\(Int(pct.rounded()))%")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(pct > 80 ? .orange : .secondary)
+                    }
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.15))
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(pct > 80 ? Color.orange : Color.green)
+                                .frame(width: geo.size.width * CGFloat(min(pct, 100)) / 100)
+                        }
+                    }
+                    .frame(height: 8)
+                    .accessibilityLabel("\(label): \(Int(pct.rounded())) percent used")
+                }
+            }
+        }
+        .padding(10)
+        .background(Color.green.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
 // UsageView shows `polaris usage` - Claude usage summed across all
 // projects + a per-project breakdown. Reached from the toolbar; the
 // honest "total usage" (consumption, not subscription headroom).
@@ -908,6 +954,12 @@ struct OverviewView: View {
                     Text("\(dialogsGrouped(u.sessions)) sessions · you \(dialogsGrouped(u.userMessages)) / agent \(dialogsGrouped(u.assistantMessages)) · \(dialogsGrouped(u.outputTokens)) output tokens")
                         .font(.callout).foregroundStyle(.secondary)
 
+                    // REAL subscription usage (from `polaris statusline`), when
+                    // available -- the same numbers Claude's own /usage shows.
+                    if let r = usageReport?.real {
+                        RealUsageBars(real: r)
+                    }
+
                     if let w = usageReport?.window, let pct = w.pctUsed {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
@@ -936,7 +988,7 @@ struct OverviewView: View {
                             .frame(height: 8)
                             .accessibilityLabel("Usage: approximately \(pct) percent of window used")
                             HStack {
-                                Text("~\(pct)% of window used")
+                                Text("~\(pct)% of window used (polaris estimate)")
                                     .font(.caption2)
                                     .foregroundStyle(pct > 80 ? .orange : .secondary)
                                 if w.overage {
