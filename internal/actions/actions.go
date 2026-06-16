@@ -16,6 +16,47 @@ import (
 	"github.com/Scarcrux/polaris/internal/claudebin"
 )
 
+// runCombined is the seam through which dispatch primitives spawn a
+// command and capture its combined output. A package var (not a direct
+// exec call) so tests can capture the argv and stub the result without
+// actually spawning osascript / open -- the dispatch mechanics are then
+// unit-testable (argv + exit-code logic), mirroring the Swift side's
+// PolarisDispatchArgsTests.
+var runCombined = func(name string, args ...string) ([]byte, error) {
+	return exec.Command(name, args...).CombinedOutput()
+}
+
+// terminalScript builds the AppleScript that reuses an existing Terminal
+// tab titled `tag` or, failing that, opens a new tab running `doCmd` and
+// titles it. Both `tag` and `doCmd` are escaped for the AppleScript
+// double-quoted literal, so a project name or path containing `"` / `\`
+// can't break out of the string (the injection surface). Shared by
+// OpenClaude and ClaudeAuthLogin (was duplicated).
+func terminalScript(tag, doCmd string) string {
+	t := escapeForAppleScript(tag)
+	c := escapeForAppleScript(doCmd)
+	return fmt.Sprintf(`tell application "Terminal"
+    set found to false
+    repeat with w in windows
+        repeat with t in tabs of w
+            if custom title of t is "%s" then
+                set selected tab of w to t
+                set index of w to 1
+                set found to true
+                exit repeat
+            end if
+        end repeat
+        if found then exit repeat
+    end repeat
+    activate
+    if not found then
+        do script "%s"
+        set custom title of selected tab of front window to "%s"
+        set title displays custom title of selected tab of front window to true
+    end if
+end tell`, t, c, t)
+}
+
 // OpenClaude spawns a Terminal tab running `claude` in workingDir,
 // or activates an existing tab if one is already open for this
 // project (matched by custom title "polaris: <name>"). osascript
@@ -35,27 +76,8 @@ func OpenClaude(workingDir, name string) int {
 	}
 	tag := "polaris: " + name
 	shellCmd := fmt.Sprintf("cd %s && exec claude", shellQuote(workingDir))
-	script := fmt.Sprintf(`tell application "Terminal"
-    set found to false
-    repeat with w in windows
-        repeat with t in tabs of w
-            if custom title of t is "%s" then
-                set selected tab of w to t
-                set index of w to 1
-                set found to true
-                exit repeat
-            end if
-        end repeat
-        if found then exit repeat
-    end repeat
-    activate
-    if not found then
-        do script "%s"
-        set custom title of selected tab of front window to "%s"
-        set title displays custom title of selected tab of front window to true
-    end if
-end tell`, escapeForAppleScript(tag), escapeForAppleScript(shellCmd), escapeForAppleScript(tag))
-	out, err := exec.Command("osascript", "-e", script).CombinedOutput()
+	script := terminalScript(tag, shellCmd)
+	out, err := runCombined("osascript", "-e", script)
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
 			"polaris: failed to open claude in %s.\nstderr: %s\n",
@@ -75,27 +97,8 @@ func ClaudeAuthLogin() int {
 		return 1
 	}
 	tag := "polaris: auth"
-	script := fmt.Sprintf(`tell application "Terminal"
-    set found to false
-    repeat with w in windows
-        repeat with t in tabs of w
-            if custom title of t is "%s" then
-                set selected tab of w to t
-                set index of w to 1
-                set found to true
-                exit repeat
-            end if
-        end repeat
-        if found then exit repeat
-    end repeat
-    activate
-    if not found then
-        do script "%s"
-        set custom title of selected tab of front window to "%s"
-        set title displays custom title of selected tab of front window to true
-    end if
-end tell`, escapeForAppleScript(tag), escapeForAppleScript("exec claude auth login"), escapeForAppleScript(tag))
-	out, err := exec.Command("osascript", "-e", script).CombinedOutput()
+	script := terminalScript(tag, "exec claude auth login")
+	out, err := runCombined("osascript", "-e", script)
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
 			"polaris: failed to open `claude auth login`.\nstderr: %s\n",
@@ -126,7 +129,7 @@ func OpenCode(workingDir, name string) int {
 
 // OpenTerminal opens a Terminal window at workingDir.
 func OpenTerminal(workingDir, name string) int {
-	out, err := exec.Command("open", "-a", "Terminal", workingDir).CombinedOutput()
+	out, err := runCombined("open", "-a", "Terminal", workingDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
 			"polaris: failed to open Terminal in %s.\nstderr: %s\n",
