@@ -1,10 +1,14 @@
 package snapshot
 
 import (
+	"context"
 	"testing"
+	"time"
 
+	"github.com/Scarcrux/polaris/internal/cache"
 	"github.com/Scarcrux/polaris/internal/monitor"
 	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/polaris/internal/registry"
 )
 
 // --- latencyFromHistory ---
@@ -101,5 +105,155 @@ func TestMergeSourceDataNilMaps(t *testing.T) {
 	s.mergeSourceData() // must not panic
 	if s.Projects[0].Git != nil || s.Projects[0].VSCodeOpen {
 		t.Error("nil source maps should leave fields zero")
+	}
+}
+
+// --- sourceMapsFromProjects (cache-read reconstruction) ---
+
+func TestSourceMapsFromProjects(t *testing.T) {
+	projects := []project.Project{
+		{Name: "a", WorkingDir: "/a",
+			Git: &project.GitStatus{Branch: "main", Dirty: true},
+			GH:  &project.GHStatus{OpenPRs: 2}},
+		{Name: "b", WorkingDir: "/b", Git: &project.GitStatus{Branch: "dev"}}, // git only
+		{Name: "c", WorkingDir: "/c"},                                         // neither pointer set
+	}
+	gitData, ghData := sourceMapsFromProjects(projects)
+
+	if len(gitData) != 2 {
+		t.Errorf("gitData len = %d, want 2", len(gitData))
+	}
+	if gitData["/a"].Branch != "main" || !gitData["/a"].Dirty {
+		t.Errorf("git /a = %+v", gitData["/a"])
+	}
+	if gitData["/b"].Branch != "dev" {
+		t.Errorf("git /b = %+v", gitData["/b"])
+	}
+	if _, ok := gitData["/c"]; ok {
+		t.Error("/c has no Git pointer; must be absent from gitData")
+	}
+	if len(ghData) != 1 || ghData["/a"].OpenPRs != 2 {
+		t.Errorf("ghData = %+v, want only /a with 2 open PRs", ghData)
+	}
+}
+
+// --- mergeMonitorState (populated / unknown / nil branches) ---
+
+func TestMergeMonitorState(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // redirect support.Dir() -> monitor.json fixture
+	now := time.Now().UTC().Truncate(time.Second)
+	if err := monitor.SaveState(monitor.MonitorState{
+		SchemaVersion: 1,
+		Projects: map[string]monitor.ProjectState{
+			"api": {
+				CurrentStatus:   monitor.StatusDown,
+				LastChecked:     now,
+				ConsecutiveDown: 3,
+				History:         []monitor.HistoryEntry{{Status: monitor.StatusDown, Latency: 250}},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("SaveState: %v", err)
+	}
+
+	projects := []project.Project{
+		{Name: "api", WorkingDir: "/api"}, // health_url + state -> populated
+		{Name: "web", WorkingDir: "/web"}, // health_url, no state -> unknown
+		{Name: "cli", WorkingDir: "/cli"}, // no health_url -> nil
+	}
+	configs := []registry.ProjectConfig{
+		{Name: "api", HealthURL: "http://api/health"},
+		{Name: "web", HealthURL: "http://web/health"},
+		{Name: "cli"}, // no health_url
+	}
+	mergeMonitorState(projects, configs)
+
+	m := projects[0].Monitor
+	if m == nil || m.Status != "down" || m.Latency != 250 || m.ConsecutiveDown != 3 {
+		t.Errorf("api monitor = %+v (want down/250/3)", m)
+	}
+	if m != nil && m.LastChecked == "" {
+		t.Error("api monitor.LastChecked should be set")
+	}
+	if w := projects[1].Monitor; w == nil || w.Status != "unknown" {
+		t.Errorf("web monitor = %+v (want unknown)", w)
+	}
+	if projects[2].Monitor != nil {
+		t.Errorf("cli monitor = %+v (want nil; no health_url)", projects[2].Monitor)
+	}
+}
+
+// mergeMonitorState short-circuits when no project has a health_url.
+func TestMergeMonitorStateNoHealthURLs(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	projects := []project.Project{{Name: "a", WorkingDir: "/a"}}
+	mergeMonitorState(projects, []registry.ProjectConfig{{Name: "a"}})
+	if projects[0].Monitor != nil {
+		t.Errorf("no health_url anywhere -> Monitor must stay nil, got %+v", projects[0].Monitor)
+	}
+}
+
+// --- MergeMonitorStateForProject (registry-backed single-project path) ---
+
+func TestMergeMonitorStateForProject(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if _, err := registry.Register(registry.ProjectConfig{
+		Name: "svc", WorkingDir: "/svc", CheckCommand: "true",
+		HealthURL: "http://svc/health",
+	}); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	if err := monitor.SaveState(monitor.MonitorState{
+		SchemaVersion: 1,
+		Projects: map[string]monitor.ProjectState{
+			"svc": {CurrentStatus: monitor.StatusUp,
+				History: []monitor.HistoryEntry{{Status: monitor.StatusUp, Latency: 12}}},
+		},
+	}); err != nil {
+		t.Fatalf("SaveState: %v", err)
+	}
+
+	p := project.Project{Name: "svc", WorkingDir: "/svc"}
+	MergeMonitorStateForProject(&p)
+	if p.Monitor == nil || p.Monitor.Status != "up" || p.Monitor.Latency != 12 {
+		t.Errorf("svc monitor = %+v (want up/12)", p.Monitor)
+	}
+
+	// A project the registry doesn't list (or with no health_url) is left
+	// alone -- Monitor stays nil.
+	q := project.Project{Name: "nope", WorkingDir: "/nope"}
+	MergeMonitorStateForProject(&q)
+	if q.Monitor != nil {
+		t.Errorf("no registered health_url -> Monitor nil, got %+v", q.Monitor)
+	}
+}
+
+// --- Fetch cache-hit path ---
+
+func TestFetchServesCache(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // redirect support.Dir() -> fresh cache file
+	want := []project.Project{
+		{Name: "x", WorkingDir: "/x",
+			Git: &project.GitStatus{Branch: "main"},
+			GH:  &project.GHStatus{OpenPRs: 1}},
+	}
+	if err := cache.Write(&cache.Entry{Projects: want}); err != nil {
+		t.Fatalf("cache.Write: %v", err)
+	}
+
+	snap, err := Fetch(context.Background())
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	if len(snap.Projects) != 1 || snap.Projects[0].Name != "x" {
+		t.Fatalf("Fetch projects = %+v, want the cached [x]", snap.Projects)
+	}
+	// The git/gh maps the --json/MCP path needs are reconstructed from the
+	// cached merged pointers, not re-fetched.
+	if snap.GitData["/x"].Branch != "main" {
+		t.Errorf("GitData not reconstructed from cache: %+v", snap.GitData)
+	}
+	if snap.GHData["/x"].OpenPRs != 1 {
+		t.Errorf("GHData not reconstructed from cache: %+v", snap.GHData)
 	}
 }
