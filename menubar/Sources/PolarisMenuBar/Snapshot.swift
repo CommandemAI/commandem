@@ -173,7 +173,7 @@ enum Snapshot {
                 checkOK: true, checkResults: nil, error: nil, runningPID: nil,
                 runningElapsed: nil, progressDone: nil, progressTotal: nil,
                 lastCompletion: nil, git: nil, gh: nil, agent: nil, claude: nil,
-                vscodeOpen: nil, tags: nil, group: nil, bucket: "quiet")
+                vscodeOpen: nil, tags: nil, group: nil, bucket: "quiet", links: nil)
         let trace = { (name: String) in
             FileHandle.standardError.write(
                 Data("polaris-snapshot: rendering \(name)\n".utf8))
