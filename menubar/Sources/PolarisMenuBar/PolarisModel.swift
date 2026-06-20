@@ -182,11 +182,15 @@ struct PolarisProject: Codable, Identifiable, Hashable {
     // nil from an older Go binary or a non-stream decode path, in which
     // case the project falls into the quiet (idle) group by default.
     let bucket: String?
+    // Cached link-check result (from links.json, merged Go-side). Present
+    // only when the project declares links_check_command. Broken links also
+    // drive the bucket; this carries the detail (count) for the UI.
+    let links: LinksInfo?
 
     var id: String { name }
 
     enum CodingKeys: String, CodingKey {
-        case name, error, git, gh, agent, claude, tags, group, bucket
+        case name, error, git, gh, agent, claude, tags, group, bucket, links
         case vscodeOpen = "vscode_open"
         case workingDir = "working_dir"
         case isPeriodic = "is_periodic"
@@ -214,6 +218,19 @@ struct ApprovalItem: Codable, Identifiable, Hashable {
 struct CheckResult: Codable, Hashable {
     let name: String
     let ok: Bool
+}
+
+// LinksInfo mirrors the Go project.LinksInfo: the last link-check result.
+struct LinksInfo: Codable, Hashable {
+    let ok: Bool
+    let brokenCount: Int?
+    let lastChecked: String?
+    let errored: Bool?   // the hook couldn't run (not a real finding)
+    enum CodingKeys: String, CodingKey {
+        case ok, errored
+        case brokenCount = "broken_count"
+        case lastChecked = "last_checked"
+    }
 }
 
 struct GitStatus: Codable, Hashable {

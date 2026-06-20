@@ -1954,9 +1954,49 @@ struct MonitorView: View {
                     description: "Could not load health check results.")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            linksSection
         }
         .frame(width: 720, height: 480)
         .task { await refresh() }
+    }
+
+    // Projects whose last link-check found broken links (cached from the
+    // stream snapshot; not re-run here -- running the hooks is the job of
+    // `polaris links` / its launchd schedule). Errored runs are excluded.
+    private var brokenLinkProjects: [PolarisProject] {
+        model.projects.filter { $0.links?.ok == false && $0.links?.errored != true }
+    }
+
+    @ViewBuilder
+    private var linksSection: some View {
+        let broken = brokenLinkProjects
+        if !broken.isEmpty {
+            Divider()
+            HStack {
+                Image(systemName: "link").foregroundStyle(.orange)
+                Text("Broken links").font(.headline)
+                Spacer()
+                Text("\(broken.count) project(s)").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 2)
+            ForEach(broken) { p in
+                HStack(spacing: 8) {
+                    Circle().fill(Color.red).frame(width: 9, height: 9).accessibilityHidden(true)
+                    Text(p.name).font(.callout).bold()
+                    Spacer()
+                    if let n = p.links?.brokenCount, n > 0 {
+                        Text("\(n) broken").font(.caption.monospacedDigit()).foregroundStyle(.red)
+                    }
+                    Text("polaris links \(p.name)")
+                        .font(.caption2.monospaced()).foregroundStyle(.tertiary)
+                        .textSelection(.enabled)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 6)
+                .background(Color.red.opacity(0.06))
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(p.name): broken links")
+            }
+        }
     }
 
     @ViewBuilder
@@ -1999,6 +2039,32 @@ struct MonitorView: View {
                     .foregroundStyle(.red)
                     .lineLimit(2)
                     .truncationMode(.tail)
+            }
+            // Per-check breakdown for a multi-endpoint project (status /
+            // body / SSL across each [[check]]), so it's clear which one
+            // failed.
+            if let checks = r.checks, checks.count > 1 {
+                ForEach(checks) { sc in
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(monitorDotColor(sc.status))
+                            .frame(width: 6, height: 6)
+                            .accessibilityHidden(true)
+                        Text(sc.name ?? sc.url)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        if let e = sc.error, !e.isEmpty {
+                            Text(e).font(.caption2).foregroundStyle(.red)
+                                .lineLimit(1).truncationMode(.tail)
+                        } else if let code = sc.statusCode {
+                            Text("\(code)").font(.caption2.monospacedDigit())
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .padding(.leading, 17)
+                }
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
