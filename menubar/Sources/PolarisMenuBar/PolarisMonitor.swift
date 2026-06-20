@@ -5,19 +5,35 @@ import Foundation
 // transport; the Go side owns the checking, state persistence,
 // and attention-policy integration.
 enum PolarisMonitor {
+    // SubResult is one synthetic check within a project's rollup (the
+    // [[check]] breakdown: status / body / SSL per endpoint).
+    struct SubResult: Decodable, Identifiable {
+        let url: String
+        let name: String?
+        let status: String
+        let statusCode: Int?
+        let error: String?
+        var id: String { (name ?? "") + url }
+        enum CodingKeys: String, CodingKey {
+            case url, name, status, error
+            case statusCode = "status_code"
+        }
+    }
+
     struct CheckResult: Decodable, Identifiable {
         let project: String
         let url: String
-        let status: String  // "up", "down", "unknown"
+        let status: String  // "up", "down", "unknown" (aggregate)
         let statusCode: Int?
         let latencyMS: Int64
         let error: String?
         let checkedAt: String  // RFC3339
+        let checks: [SubResult]?  // per-check breakdown (multi-endpoint)
 
         var id: String { project }
 
         enum CodingKeys: String, CodingKey {
-            case project, url, status, error
+            case project, url, status, error, checks
             case statusCode = "status_code"
             case latencyMS = "latency_ms"
             case checkedAt = "checked_at"
