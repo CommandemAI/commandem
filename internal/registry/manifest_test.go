@@ -197,6 +197,78 @@ func TestRemoveDriftedFilename(t *testing.T) {
 	}
 }
 
+// TestLoadManifestChecks pins decoding the [[check]] array from a project
+// manifest into ProjectConfig.Checks (the synthetic-monitoring schema).
+func TestLoadManifestChecks(t *testing.T) {
+	dir := t.TempDir()
+	manifest := `name = "svc"
+working_dir = "/svc"
+check_command = "true"
+
+[[check]]
+url = "https://api.example.com/health"
+expect_status = 200
+expect_body = "ok"
+ssl_expiry_days = 14
+
+[[check]]
+url = "https://example.com/"
+`
+	if err := os.WriteFile(filepath.Join(dir, "polaris.toml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatalf("LoadManifest: %v", err)
+	}
+	if len(cfg.Checks) != 2 {
+		t.Fatalf("checks = %d, want 2", len(cfg.Checks))
+	}
+	c0 := cfg.Checks[0]
+	if c0.URL != "https://api.example.com/health" || c0.ExpectStatus != 200 ||
+		c0.ExpectBody != "ok" || c0.SSLExpiryDays != 14 {
+		t.Errorf("check[0] = %+v", c0)
+	}
+	if cfg.Checks[1].URL != "https://example.com/" || cfg.Checks[1].ExpectStatus != 0 {
+		t.Errorf("check[1] = %+v (defaults expected)", cfg.Checks[1])
+	}
+}
+
+// TestRegisterPreservesChecks pins the ENCODE side: `polaris add` writes
+// the [[check]] array back out and a reload reads it intact.
+func TestRegisterPreservesChecks(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cfg := ProjectConfig{
+		Name: "svc-checks-roundtrip-xyz", WorkingDir: "/tmp/svc", CheckCommand: "true",
+		Checks: []CheckSpec{
+			{URL: "https://x/health", ExpectStatus: 200, SSLExpiryDays: 7, Name: "api"},
+		},
+	}
+	if _, err := Register(cfg); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	got, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	var found *ProjectConfig
+	for i := range got {
+		if got[i].Name == cfg.Name {
+			found = &got[i]
+		}
+	}
+	if found == nil {
+		t.Fatal("registered project not found on reload")
+	}
+	if len(found.Checks) != 1 {
+		t.Fatalf("checks = %d, want 1", len(found.Checks))
+	}
+	if c := found.Checks[0]; c.URL != "https://x/health" || c.ExpectStatus != 200 ||
+		c.SSLExpiryDays != 7 || c.Name != "api" {
+		t.Errorf("check round-trip = %+v", c)
+	}
+}
+
 // TestRemoveByPathGuard pins the safety guard: RemoveByPath only ever
 // deletes a .toml directly inside the registry dir, so a malformed or
 // empty ConfigPath can never delete an arbitrary file.

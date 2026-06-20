@@ -385,15 +385,17 @@ func mcpToolMonitor(ctx context.Context) mcpToolResult {
 
 	var monitored []monitor.ProjectMonitor
 	for _, c := range configs {
-		if c.HealthURL != "" {
+		if c.HealthURL != "" || len(c.Checks) > 0 {
 			monitored = append(monitored, monitor.ProjectMonitor{
-				Name: c.Name, HealthURL: c.HealthURL,
+				Name:      c.Name,
+				HealthURL: c.HealthURL,
+				Checks:    monitorChecks(c.Checks),
 			})
 		}
 	}
 
 	if len(monitored) == 0 {
-		return mcpTextResult(`{"results":[],"message":"no projects with health_url configured"}`)
+		return mcpTextResult(`{"results":[],"message":"no projects with a health check configured"}`)
 	}
 
 	results := monitor.CheckAll(ctx, monitored)
