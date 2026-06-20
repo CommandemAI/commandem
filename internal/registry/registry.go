@@ -30,6 +30,19 @@ type AttentionConfig struct {
 	RequireRecentCommit string `toml:"require_recent_commit"` // Go duration
 }
 
+// CheckSpec is one synthetic HTTP check from the manifest's `[[check]]`
+// array: a GET asserting the status code (expect_status, default any 2xx),
+// optionally a response-body substring (expect_body), and optionally that
+// the TLS cert is not expiring within ssl_expiry_days. Multiple entries =
+// multi-endpoint monitoring. Consumed by the monitor engine.
+type CheckSpec struct {
+	URL           string `toml:"url"`
+	ExpectStatus  int    `toml:"expect_status"`
+	ExpectBody    string `toml:"expect_body"`
+	SSLExpiryDays int    `toml:"ssl_expiry_days"`
+	Name          string `toml:"name"`
+}
+
 // ProjectConfig is the parsed shape of one TOML in the registry dir.
 // Combines the static config with the file's on-disk path so callers
 // can show "edit this" hints.
@@ -47,6 +60,7 @@ type ProjectConfig struct {
 	QueueFile            string
 	RunCommand           string
 	HealthURL            string
+	Checks               []CheckSpec
 	MemLimitMB           int
 	Tags                 []string
 	Attention            AttentionConfig
@@ -78,6 +92,7 @@ type tomlProject struct {
 	QueueFile            string          `toml:"queue_file"`
 	RunCommand           string          `toml:"run_command"`
 	HealthURL            string          `toml:"health_url"`
+	Checks               []CheckSpec     `toml:"check"` // [[check]] array
 	MemLimitMB           int             `toml:"mem_limit_mb"`
 	Tags                 []string        `toml:"tags"`
 	Attention            AttentionConfig `toml:"attention"`
@@ -179,6 +194,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 			QueueFile:            tp.QueueFile,
 			RunCommand:           tp.RunCommand,
 			HealthURL:            tp.HealthURL,
+			Checks:               tp.Checks,
 			MemLimitMB:           tp.MemLimitMB,
 			Tags:                 tp.Tags,
 			Attention:            tp.Attention,

@@ -52,10 +52,11 @@ func cmdMonitor(args []string) int {
 		return 1
 	}
 
-	// Filter to projects with health_url.
+	// Filter to projects with at least one check (legacy health_url or a
+	// [[check]] entry).
 	var monitored []registry.ProjectConfig
 	for _, c := range configs {
-		if c.HealthURL != "" {
+		if c.HealthURL != "" || len(c.Checks) > 0 {
 			monitored = append(monitored, c)
 		}
 	}
@@ -82,7 +83,7 @@ func cmdMonitor(args []string) int {
 				lower := strings.ToLower(c.Name)
 				if lower == pattern || strings.Contains(lower, pattern) {
 					fmt.Fprintf(os.Stderr,
-						"polaris: %s has no health_url configured.\n", c.Name)
+						"polaris: %s has no health_url or [[check]] configured.\n", c.Name)
 					return 1
 				}
 			}
@@ -94,8 +95,8 @@ func cmdMonitor(args []string) int {
 	}
 
 	if len(monitored) == 0 {
-		fmt.Println("polaris: no projects with health_url configured.")
-		fmt.Println("polaris: add `health_url = \"https://...\"` to a project's polaris.toml, then `polaris add <path>`.")
+		fmt.Println("polaris: no projects with a health check configured.")
+		fmt.Println("polaris: add `health_url = \"https://...\"` or a `[[check]]` block to a project's polaris.toml, then `polaris add <path>`.")
 		return 0
 	}
 
@@ -112,7 +113,11 @@ func cmdMonitor(args []string) int {
 	// Build the project list for checking.
 	pms := make([]monitor.ProjectMonitor, len(monitored))
 	for i, c := range monitored {
-		pms[i] = monitor.ProjectMonitor{Name: c.Name, HealthURL: c.HealthURL}
+		pms[i] = monitor.ProjectMonitor{
+			Name:      c.Name,
+			HealthURL: c.HealthURL,
+			Checks:    monitorChecks(c.Checks),
+		}
 	}
 
 	if *watch {
@@ -196,6 +201,23 @@ func printResultsText(results []monitor.CheckResult) {
 		}
 		fmt.Printf("  %-20s %s %-4s  %6s   %s%s\n",
 			r.Project, glyph, string(r.Status), latency, r.URL, suffix)
+		// Per-check breakdown when a project runs more than one check, so
+		// it's clear WHICH endpoint failed.
+		if len(r.Checks) > 1 {
+			for _, sc := range r.Checks {
+				g := glyphUp
+				detail := ""
+				if sc.Status != monitor.StatusUp {
+					g = glyphDown
+					detail = fmt.Sprintf("  (%s)", sc.Error)
+				}
+				label := sc.URL
+				if sc.Name != "" {
+					label = sc.Name + "  " + sc.URL
+				}
+				fmt.Printf("      %s %s%s\n", g, label, detail)
+			}
+		}
 	}
 	fmt.Printf("\n  %d/%d up | checked just now\n",
 		upCount, len(results))
@@ -231,6 +253,25 @@ func printResultsJSON(results []monitor.CheckResult) int {
 		return 1
 	}
 	return 0
+}
+
+// monitorChecks maps the manifest's [[check]] specs to the monitor
+// engine's CheckSpec (the registry type stays free of a monitor import).
+func monitorChecks(cs []registry.CheckSpec) []monitor.CheckSpec {
+	if len(cs) == 0 {
+		return nil
+	}
+	out := make([]monitor.CheckSpec, len(cs))
+	for i, c := range cs {
+		out[i] = monitor.CheckSpec{
+			URL:           c.URL,
+			ExpectStatus:  c.ExpectStatus,
+			ExpectBody:    c.ExpectBody,
+			SSLExpiryDays: c.SSLExpiryDays,
+			Name:          c.Name,
+		}
+	}
+	return out
 }
 
 func watchMonitor(pms []monitor.ProjectMonitor, interval time.Duration, jsonOut bool) int {

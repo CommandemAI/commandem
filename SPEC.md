@@ -42,6 +42,8 @@ old TOMLs bootstrap-import via `polaris migrate`.)
 | `progress_total` | int | no | Denominator for progress display. |
 | `queue_file` | string | no | Path to a queued-runs file (informational today). |
 | `run_command` | string | no (v2) | Shell command `polaris run` starts (detached, in `working_dir`). Enables process control without changing the project's mode. |
+| `health_url` | string | no | Single endpoint `polaris monitor` GETs (up = any 2xx). Shorthand for one `[[check]]`. |
+| `[[check]]` | array of tables | no | Synthetic monitoring checks (see §2.1). Multiple entries = multi-endpoint. Orthogonal to the mode. |
 
 ### Mode is mandatory and exclusive
 
@@ -54,6 +56,31 @@ A project declares **exactly one** mode:
 
 Declaring both, or neither, is a validation error (`polaris add` rejects
 it). This keeps the scheduler/longrun split unambiguous.
+
+### 2.1 Synthetic checks (`[[check]]`)
+
+Orthogonal to the mode: any project can declare HTTP checks that
+`polaris monitor` runs and rolls up (a project is **down** if **any** of
+its checks fails; the legacy `health_url`, if set, is one default check).
+
+| field | type | default | meaning |
+|---|---|---|---|
+| `url` | string | **required** | Endpoint to GET (10s timeout, one redirect followed). |
+| `expect_status` | int | any 2xx | Required exact status code. |
+| `expect_body` | string | — | Substring the response body must contain. |
+| `ssl_expiry_days` | int | off | Fail if the TLS cert expires within this many days. |
+| `name` | string | — | Optional label shown in the per-check breakdown. |
+
+```toml
+[[check]]
+url = "https://api.example.com/health"
+expect_status = 200
+expect_body = "\"ok\":true"
+ssl_expiry_days = 14
+
+[[check]]                       # multi-endpoint: just add more
+url = "https://example.com/"
+```
 
 ## 3. Check output contract (mode A)
 
