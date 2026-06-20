@@ -148,6 +148,17 @@ func MonitorTag(p project.Project) string {
 	return ""
 }
 
+// LinksTag annotates a project whose last link-check found broken links.
+func LinksTag(p project.Project) string {
+	if p.Links == nil || p.Links.OK || p.Links.Errored {
+		return ""
+	}
+	if p.Links.BrokenCount > 0 {
+		return fmt.Sprintf("  [%d broken links]", p.Links.BrokenCount)
+	}
+	return "  [broken links]"
+}
+
 func AgentTag(p project.Project) string {
 	if p.Agent == nil || p.Agent.Phase == "" {
 		return ""
@@ -276,6 +287,11 @@ func baseBucket(p project.Project) string {
 	if p.Monitor != nil && p.Monitor.Status == string(monitor.StatusDown) && p.Monitor.ConsecutiveDown >= 3 {
 		return BucketAttention
 	}
+	// links signal: broken links on the last run are immediately
+	// actionable. Errored runs (the hook couldn't execute) don't alarm.
+	if p.Links != nil && !p.Links.OK && !p.Links.Errored {
+		return BucketAttention
+	}
 	// gh signal: reviews requested of the user are immediately actionable.
 	// Checked before periodic/long-run state so a quiet beacon project
 	// with a pending review still surfaces.
@@ -311,6 +327,9 @@ func baseBucket(p project.Project) string {
 func Suggest(p project.Project) string {
 	if p.Monitor != nil && p.Monitor.Status == string(monitor.StatusDown) && p.Monitor.ConsecutiveDown >= 3 {
 		return fmt.Sprintf("service is down (check deployment) - `polaris monitor --history %s`", p.Name)
+	}
+	if p.Links != nil && !p.Links.OK && !p.Links.Errored {
+		return fmt.Sprintf("broken links found - `polaris links %s`", p.Name)
 	}
 	if phaseIs(p, agents.Planned, agents.AwaitingApproval) {
 		return fmt.Sprintf("review the agent plan, then `polaris approve %s`", p.Name)
@@ -441,5 +460,5 @@ func Tags(p project.Project) string {
 	// this" cue and should precede the source detail tags.
 	// WaitingInputTag follows focus: it's a transient chat-level
 	// signal, more specific than the source-detail tags.
-	return FocusTag(p) + WaitingInputTag(p) + MonitorTag(p) + GitTag(p) + GhTag(p) + ClaudeTag(p) + AgentTag(p)
+	return FocusTag(p) + WaitingInputTag(p) + MonitorTag(p) + LinksTag(p) + GitTag(p) + GhTag(p) + ClaudeTag(p) + AgentTag(p)
 }

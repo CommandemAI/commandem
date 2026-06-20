@@ -52,6 +52,11 @@ type Project struct {
 	// state in fetchSnapshot; nil when monitoring is not configured.
 	Monitor *MonitorInfo `json:"monitor,omitempty"`
 
+	// Links holds the last link-check result when the project declares a
+	// links_check_command. Populated by merging links.json; nil when no
+	// link check is configured. Broken links elevate to attention.
+	Links *LinksInfo `json:"links,omitempty"`
+
 	// VSCodeOpen: this project's working_dir is currently open as a
 	// VS Code window (internal/sources/vscode). One input to
 	// rules.Focus. omitempty keeps the snapshot/JSON unchanged when
@@ -85,6 +90,15 @@ type MonitorInfo struct {
 	Latency         int64  `json:"latency_ms,omitempty"`
 	LastChecked     string `json:"last_checked,omitempty"`
 	ConsecutiveDown int    `json:"consecutive_down,omitempty"`
+}
+
+// LinksInfo is the per-project link-check summary from links.json. A
+// non-OK (and non-errored) result elevates the project to attention.
+type LinksInfo struct {
+	OK          bool   `json:"ok"`
+	BrokenCount int    `json:"broken_count,omitempty"`
+	LastChecked string `json:"last_checked,omitempty"`
+	Errored     bool   `json:"errored,omitempty"` // the hook couldn't run (not a finding)
 }
 
 type CheckResult struct {

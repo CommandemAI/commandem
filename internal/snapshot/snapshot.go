@@ -18,6 +18,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/cache"
+	"github.com/Scarcrux/polaris/internal/links"
 	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/monitor"
 	"github.com/Scarcrux/polaris/internal/project"
@@ -215,6 +216,7 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	// snapshot.
 	if configs != nil {
 		mergeMonitorState(snap.Projects, configs)
+		mergeLinksState(snap.Projects, configs)
 	}
 
 	// Warm the cache so subsequent callers within the TTL skip the full
@@ -266,6 +268,44 @@ func mergeMonitorState(projects []project.Project, configs []registry.ProjectCon
 			mi.LastChecked = ps.LastChecked.Format(time.RFC3339)
 		}
 		projects[i].Monitor = mi
+	}
+}
+
+// mergeLinksState populates project.LinksInfo on each project that has a
+// links_check_command and a recorded link-check result. A configured but
+// never-run project is treated as clean (OK) so it doesn't false-alarm
+// before its first run. Mirrors mergeMonitorState; configs are passed in
+// to avoid a second registry.Load().
+func mergeLinksState(projects []project.Project, configs []registry.ProjectConfig) {
+	hasLinks := make(map[string]bool, len(configs))
+	for _, c := range configs {
+		if c.LinksCheckCommand != "" {
+			hasLinks[c.Name] = true
+		}
+	}
+	if len(hasLinks) == 0 {
+		return
+	}
+	ls := links.LoadState()
+	for i := range projects {
+		if !hasLinks[projects[i].Name] {
+			continue
+		}
+		ps, ok := ls.Projects[projects[i].Name]
+		if !ok {
+			// Configured, not yet run: clean until proven otherwise.
+			projects[i].Links = &project.LinksInfo{OK: true}
+			continue
+		}
+		li := &project.LinksInfo{
+			OK:          ps.OK,
+			BrokenCount: ps.BrokenCount,
+			Errored:     ps.Errored,
+		}
+		if !ps.LastChecked.IsZero() {
+			li.LastChecked = ps.LastChecked.Format(time.RFC3339)
+		}
+		projects[i].Links = li
 	}
 }
 
