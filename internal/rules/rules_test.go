@@ -221,6 +221,26 @@ func TestAttentionHash_LongRunSensitive(t *testing.T) {
 // upgrade -- a fail-safe but invisible regression. If this test fails
 // because of a deliberate format change, update the constant AND note in
 // the commit that existing acks will re-surface once.
+func TestBucket_BrokenLinks(t *testing.T) {
+	// Broken links on the last run -> attention.
+	if got := Bucket(project.Project{Name: "x", Links: &project.LinksInfo{OK: false, BrokenCount: 2}}); got != BucketAttention {
+		t.Errorf("broken links bucket = %q, want %q", got, BucketAttention)
+	}
+	// Clean -> not surfaced by the links signal.
+	if got := Bucket(project.Project{Name: "x", Links: &project.LinksInfo{OK: true}}); got == BucketAttention {
+		t.Errorf("clean links should not be attention, got %q", got)
+	}
+	// Errored hook (couldn't run) is an infra hiccup, not a finding.
+	if got := Bucket(project.Project{Name: "x", Links: &project.LinksInfo{OK: false, Errored: true}}); got == BucketAttention {
+		t.Errorf("errored link-check should not be attention, got %q", got)
+	}
+	// Suggested action points at the verb.
+	want := "broken links found - `polaris links site`"
+	if s := Suggest(project.Project{Name: "site", Links: &project.LinksInfo{OK: false, BrokenCount: 1}}); s != want {
+		t.Errorf("suggest = %q, want %q", s, want)
+	}
+}
+
 func TestAttentionHash_Golden(t *testing.T) {
 	p := project.Project{
 		IsPeriodic:   true,

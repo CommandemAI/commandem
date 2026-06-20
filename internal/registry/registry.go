@@ -61,6 +61,7 @@ type ProjectConfig struct {
 	RunCommand           string
 	HealthURL            string
 	Checks               []CheckSpec
+	LinksCheckCommand    string
 	MemLimitMB           int
 	Tags                 []string
 	Attention            AttentionConfig
@@ -93,6 +94,7 @@ type tomlProject struct {
 	RunCommand           string          `toml:"run_command"`
 	HealthURL            string          `toml:"health_url"`
 	Checks               []CheckSpec     `toml:"check"` // [[check]] array
+	LinksCheckCommand    string          `toml:"links_check_command"`
 	MemLimitMB           int             `toml:"mem_limit_mb"`
 	Tags                 []string        `toml:"tags"`
 	Attention            AttentionConfig `toml:"attention"`
@@ -195,6 +197,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 			RunCommand:           tp.RunCommand,
 			HealthURL:            tp.HealthURL,
 			Checks:               tp.Checks,
+			LinksCheckCommand:    tp.LinksCheckCommand,
 			MemLimitMB:           tp.MemLimitMB,
 			Tags:                 tp.Tags,
 			Attention:            tp.Attention,

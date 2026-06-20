@@ -24,6 +24,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -132,7 +133,7 @@ var verbGroupID = map[string]string{
 	// Status & observation
 	"status": "status", "log": "status", "stream": "status", "ui": "status",
 	"sessions": "status", "config": "status", "stats": "status", "usage": "status",
-	"history": "status", "search": "status", "monitor": "status", "diff": "status",
+	"history": "status", "search": "status", "monitor": "status", "links": "status", "diff": "status",
 	"stash": "status", "reviews": "status", "deps": "status", "time": "status",
 	"digest": "status", "cost": "status", "projects": "status",
 	// Dispatch
@@ -414,6 +415,14 @@ func subcommands() []*cobra.Command {
 				fs.String("interval", "60s", "Polling interval for --watch (floor 5s).")
 				fs.Bool("history", false, "Show recent check history for the matched project.")
 			}, cmdMonitor)),
+		withProjectCompletion(leafWithFlags("links [pattern]",
+			"Run each project's links_check_command + report broken links (--install schedules it).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("install", false, "Install a launchd agent that runs the routine on a schedule.")
+				fs.Bool("uninstall", false, "Remove the link-check launchd agent.")
+				fs.Duration("interval", 24*time.Hour, "Schedule cadence for --install (default 24h).")
+			}, cmdLinks)),
 		leafWithFlags("notify", "Watch the attention bucket and send macOS notifications.",
 			func(fs *pflag.FlagSet) {
 				fs.String("interval", "30s", "Polling interval (floor 5s).")

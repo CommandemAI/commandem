@@ -40,6 +40,10 @@ const SlackLabel = "<old-bundle-prefix>.polaris.slack"
 // watcher (a StartInterval timer, not a loop).
 const ClaudeCheckLabel = "<old-bundle-prefix>.polaris.claude-check"
 
+// LinksLabel is the job id for the periodic link-check routine (a
+// StartInterval one-shot, like the claude-version watcher).
+const LinksLabel = "<old-bundle-prefix>.polaris.links"
+
 // agentSpec parameterizes one launchd job. The daemon and the runner
 // differ only in label, the program args after the binary, and
 // KeepAlive: the daemon is a supervised long-lived loop (respawn on
@@ -119,6 +123,32 @@ func ClaudeCheckInstall(binPath string, intervalSeconds int) error {
 
 // ClaudeCheckUninstall stops + removes the watcher.
 func ClaudeCheckUninstall() error { return uninstallFor(ClaudeCheckLabel) }
+
+// linksSpec is the periodic link-check routine: a one-shot `polaris links`
+// that launchd re-runs every intervalSeconds (RunAtLoad fires it once at
+// install too). One-shot (KeepAlive=false); StartInterval drives cadence.
+func linksSpec(intervalSeconds int, extra []string) agentSpec {
+	if intervalSeconds <= 0 {
+		intervalSeconds = 86400 // daily
+	}
+	return agentSpec{Label: LinksLabel,
+		Args:          append([]string{"links"}, extra...),
+		LogBase:       "polaris-links.log",
+		KeepAlive:     false,
+		StartInterval: intervalSeconds}
+}
+
+// LinksPlistPath returns the link-check LaunchAgent plist location.
+func LinksPlistPath() (string, error) { return plistPathFor(LinksLabel) }
+
+// LinksInstall installs the periodic link-check routine at the given
+// interval (seconds). extra carries the user's flags (e.g. a pattern).
+func LinksInstall(binPath string, intervalSeconds int, extra []string) error {
+	return installSpec(linksSpec(intervalSeconds, extra), binPath)
+}
+
+// LinksUninstall stops + removes the link-check routine.
+func LinksUninstall() error { return uninstallFor(LinksLabel) }
 
 // SlackPlistPath returns the Slack LaunchAgent plist location.
 func SlackPlistPath() (string, error) { return plistPathFor(SlackLabel) }
