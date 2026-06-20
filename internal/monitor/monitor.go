@@ -8,8 +8,10 @@ package monitor
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -24,23 +26,60 @@ const (
 	StatusUnknown Status = "unknown"
 )
 
-// CheckResult is the outcome of one HTTP health check against a
-// project's health_url.
+// CheckResult is the AGGREGATE outcome for one project: the rollup the
+// attention rule + monitor.json record from (a project is down if ANY of
+// its checks is down), plus the per-check breakdown in Checks.
 type CheckResult struct {
 	Project    string        `json:"project"`
-	URL        string        `json:"url"`
+	URL        string        `json:"url"` // the failing (or first) check's URL
 	Status     Status        `json:"status"`
 	StatusCode int           `json:"status_code,omitempty"`
 	Latency    time.Duration `json:"latency_ns"`
 	Error      string        `json:"error,omitempty"`
 	CheckedAt  time.Time     `json:"checked_at"`
+	// Per-check breakdown (status/body/SSL across each [[check]] + the
+	// legacy health_url). One entry per synthetic check.
+	Checks []SubResult `json:"checks,omitempty"`
 }
 
-// ProjectMonitor pairs a project name with its health URL for use
-// with CheckAll.
+// SubResult is one synthetic check's outcome within a project.
+type SubResult struct {
+	URL        string `json:"url"`
+	Name       string `json:"name,omitempty"`
+	Status     Status `json:"status"`
+	StatusCode int    `json:"status_code,omitempty"`
+	Error      string `json:"error,omitempty"`
+}
+
+// CheckSpec is one synthetic HTTP check: a GET against URL asserting the
+// status code, optionally a body substring, and optionally that the TLS
+// cert is not expiring within SSLExpiryDays. The zero value (URL only)
+// reproduces the legacy health_url behaviour (any 2xx is up).
+type CheckSpec struct {
+	URL           string
+	ExpectStatus  int    // 0 => accept any 2xx
+	ExpectBody    string // optional: response body must contain this substring
+	SSLExpiryDays int    // 0 => skip the cert-expiry assertion
+	Name          string // optional label for reporting
+}
+
+// ProjectMonitor pairs a project name with its synthetic checks. HealthURL
+// is the legacy single check (kept for back-compat); Checks are the richer
+// [[check]] entries. A project is checked if it has either.
 type ProjectMonitor struct {
 	Name      string
 	HealthURL string
+	Checks    []CheckSpec
+}
+
+// specs returns the effective check list: the legacy health_url (if set)
+// as a default check, followed by the explicit [[check]] entries.
+func (pm ProjectMonitor) specs() []CheckSpec {
+	var out []CheckSpec
+	if pm.HealthURL != "" {
+		out = append(out, CheckSpec{URL: pm.HealthURL})
+	}
+	return append(out, pm.Checks...)
 }
 
 // checkTimeout is the per-request deadline for health checks.
@@ -58,51 +97,120 @@ var sharedClient = &http.Client{
 	},
 }
 
-// Check performs an HTTP GET to url with a 10-second timeout and
-// returns the result. A 2xx response is "up"; anything else
-// (non-2xx, network error, timeout) is "down".
+// Check runs all of a project's synthetic checks and returns the
+// aggregate result (down if ANY check fails). Back-compat shape:
+// Check(ctx, name, url) still works via the HealthURL field.
 func Check(ctx context.Context, project, url string) CheckResult {
-	r := CheckResult{
-		Project:   project,
-		URL:       url,
-		CheckedAt: time.Now().UTC(),
-	}
+	return CheckProject(ctx, ProjectMonitor{Name: project, HealthURL: url})
+}
 
-	reqCtx, cancel := context.WithTimeout(ctx, checkTimeout)
-	defer cancel()
-
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, url, nil)
-	if err != nil {
-		r.Status = StatusDown
-		r.Error = fmt.Sprintf("invalid url: %v", err)
+// CheckProject runs every synthetic check for one project and rolls them
+// up. The aggregate Status/URL/Error reflect the first failing check (with
+// a "N/M down" prefix when more than one check exists), so the existing
+// attention rule + monitor.json keep working off a single per-project
+// status while Checks carries the detail.
+func CheckProject(ctx context.Context, pm ProjectMonitor) CheckResult {
+	r := CheckResult{Project: pm.Name, CheckedAt: time.Now().UTC()}
+	specs := pm.specs()
+	if len(specs) == 0 {
+		r.Status = StatusUnknown
 		return r
 	}
-	req.Header.Set("User-Agent", "polaris-monitor/1.0")
-
 	start := time.Now()
-	resp, err := sharedClient.Do(req)
-	r.Latency = time.Since(start)
-
-	if err != nil {
-		r.Status = StatusDown
-		r.Error = err.Error()
-		return r
+	downCount := 0
+	firstFail := -1
+	for _, spec := range specs {
+		sr := checkSpec(ctx, spec)
+		r.Checks = append(r.Checks, sr)
+		if sr.Status == StatusDown {
+			downCount++
+			if firstFail < 0 {
+				firstFail = len(r.Checks) - 1
+			}
+		}
 	}
-	defer resp.Body.Close()
-
-	r.StatusCode = resp.StatusCode
-	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		r.Status = StatusUp
-	} else {
+	r.Latency = time.Since(start)
+	if firstFail >= 0 {
+		f := r.Checks[firstFail]
 		r.Status = StatusDown
-		r.Error = fmt.Sprintf("HTTP %d", resp.StatusCode)
+		r.URL = f.URL
+		r.StatusCode = f.StatusCode
+		r.Error = f.Error
+		if len(specs) > 1 {
+			r.Error = fmt.Sprintf("%d/%d checks down: %s", downCount, len(specs), f.Error)
+		}
+	} else {
+		r.Status = StatusUp
+		r.URL = specs[0].URL
+		r.StatusCode = r.Checks[0].StatusCode
 	}
 	return r
 }
 
-// CheckAll runs health checks in parallel for all projects with a
-// health_url configured. Concurrency is capped at 8. Results are
-// returned sorted by project name.
+// checkSpec runs one synthetic check: GET the URL, then assert the status
+// code (exact ExpectStatus, else any 2xx), an optional body substring, and
+// an optional TLS cert-expiry floor. The first failed assertion wins.
+func checkSpec(ctx context.Context, spec CheckSpec) SubResult {
+	sr := SubResult{URL: spec.URL, Name: spec.Name}
+
+	reqCtx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, spec.URL, nil)
+	if err != nil {
+		sr.Status = StatusDown
+		sr.Error = fmt.Sprintf("invalid url: %v", err)
+		return sr
+	}
+	req.Header.Set("User-Agent", "polaris-monitor/1.0")
+
+	resp, err := sharedClient.Do(req)
+	if err != nil {
+		sr.Status = StatusDown
+		sr.Error = err.Error()
+		return sr
+	}
+	defer resp.Body.Close()
+	sr.StatusCode = resp.StatusCode
+
+	// 1. Status code.
+	if spec.ExpectStatus > 0 {
+		if resp.StatusCode != spec.ExpectStatus {
+			sr.Status = StatusDown
+			sr.Error = fmt.Sprintf("status %d, want %d", resp.StatusCode, spec.ExpectStatus)
+			return sr
+		}
+	} else if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		sr.Status = StatusDown
+		sr.Error = fmt.Sprintf("HTTP %d", resp.StatusCode)
+		return sr
+	}
+
+	// 2. Body substring (read capped; only when asserted).
+	if spec.ExpectBody != "" {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		if !strings.Contains(string(body), spec.ExpectBody) {
+			sr.Status = StatusDown
+			sr.Error = fmt.Sprintf("body does not contain %q", spec.ExpectBody)
+			return sr
+		}
+	}
+
+	// 3. TLS cert expiry floor.
+	if spec.SSLExpiryDays > 0 && resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
+		notAfter := resp.TLS.PeerCertificates[0].NotAfter
+		if left := time.Until(notAfter); left < time.Duration(spec.SSLExpiryDays)*24*time.Hour {
+			sr.Status = StatusDown
+			sr.Error = fmt.Sprintf("cert expires in %dd (< %dd)", int(left.Hours()/24), spec.SSLExpiryDays)
+			return sr
+		}
+	}
+
+	sr.Status = StatusUp
+	return sr
+}
+
+// CheckAll runs each project's checks in parallel (cap 8). Results are
+// sorted by project name.
 func CheckAll(ctx context.Context, projects []ProjectMonitor) []CheckResult {
 	if len(projects) == 0 {
 		return nil
@@ -115,7 +223,7 @@ func CheckAll(ctx context.Context, projects []ProjectMonitor) []CheckResult {
 	for i, pm := range projects {
 		i, pm := i, pm
 		g.Go(func() error {
-			results[i] = Check(gctx, pm.Name, pm.HealthURL)
+			results[i] = CheckProject(gctx, pm)
 			return nil
 		})
 	}
