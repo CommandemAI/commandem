@@ -44,6 +44,7 @@ old TOMLs bootstrap-import via `polaris migrate`.)
 | `run_command` | string | no (v2) | Shell command `polaris run` starts (detached, in `working_dir`). Enables process control without changing the project's mode. |
 | `health_url` | string | no | Single endpoint `polaris monitor` GETs (up = any 2xx). Shorthand for one `[[check]]`. |
 | `[[check]]` | array of tables | no | Synthetic monitoring checks (see §2.1). Multiple entries = multi-endpoint. Orthogonal to the mode. |
+| `links_check_command` | string | no | Hook `polaris links` runs (in `working_dir`): exit 0 = clean, non-zero = broken links (output = the list). Polaris owns the schedule + reporting; the repo only exposes the hook. Orthogonal to the mode. |
 
 ### Mode is mandatory and exclusive
 

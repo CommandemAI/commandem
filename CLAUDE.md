@@ -106,12 +106,20 @@ polaris health --apply        # auto-fix fixable checks: install
                               #   (ruff.toml / .eslintrc.json).
                               #   --json for machine output.
                               #   Tracked in health.json.
-polaris monitor [<pat>]       # HTTP health checks on projects with
-                              #   health_url in polaris.toml. --json,
-                              #   --watch (continuous), --interval 60s,
-                              #   --history. Down services (3+
-                              #   consecutive) enter attention bucket.
-                              #   State tracked in monitor.json.
+polaris monitor [<pat>]       # synthetic HTTP checks: a [[check]] array
+                              #   per project (expect_status / expect_body /
+                              #   ssl_expiry_days / multi-endpoint), legacy
+                              #   health_url = one default check. --json,
+                              #   --watch, --interval 60s, --history. Down
+                              #   (3+ consecutive) enters attention.
+                              #   State in monitor.json.
+polaris links [<pat>]         # run each project's links_check_command hook
+                              #   + report broken links. --json, --install
+                              #   (launchd, --interval 24h default),
+                              #   --uninstall. Broken links enter attention
+                              #   (single notification stream). State in
+                              #   links.json. Polaris owns the cron; the
+                              #   repo only exposes the hook.
 polaris agents [<pat>]        # list .claude/agents/*.md per project
                               #   (observation only; --json available).
 polaris search [flags] <query>
@@ -216,7 +224,7 @@ polaris/
     ├── cache/          - file-backed snapshot cache (5s TTL)
     ├── log/            - leveled diagnostic logging (POLARIS_LOG_LEVEL)
     ├── watch/          - .git/index mtime monitor for cache invalidation
-    ├── checks/ longrun/ launchd/ match/ monitor/ registry/ tui/ sync/notion/
+    ├── checks/ longrun/ launchd/ match/ monitor/ links/ registry/ tui/ sync/notion/
     ├── claudebin/      - claude binary location + version detection
     ├── store/          - WriteAtomic + AppendLine durability primitives
     ├── stream/         - NDJSON encoder + schema + diff
