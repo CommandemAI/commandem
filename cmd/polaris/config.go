@@ -2,11 +2,11 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/spf13/cobra"
 )
 
 // claudeConfigFiles are the Claude-related config/instruction files a
@@ -37,37 +37,22 @@ type configEntry struct {
 //	polaris config <pattern>            # human list
 //	polaris config --json <pattern>     # machine list (window)
 //	polaris config --show CLAUDE.md <pattern>  # print one file
-func cmdConfig(args []string) int {
-	fs := flag.NewFlagSet("config", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: polaris config [--json] [--show NAME] <pattern>")
-		fmt.Fprintln(fs.Output(),
-			"  Lists a project's Claude config files (CLAUDE.md, .claude/settings*,")
-		fmt.Fprintln(fs.Output(),
-			"  .mcp.json, polaris.toml). --show NAME prints one. Read-only.")
-		fs.PrintDefaults()
-	}
-	jsonOut := fs.Bool("json", false, "Emit JSON.")
-	show := fs.String("show", "", "Print the named file's contents instead of listing.")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	rest := fs.Args()
-	if len(rest) != 1 {
+func cmdConfig(cmd *cobra.Command, args []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	show, _ := cmd.Flags().GetString("show")
+
+	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris config` requires a single project pattern.")
 		return 2
 	}
-	cfg, code := resolveConfig(rest[0])
+	cfg, code := resolveConfig(args[0])
 	if cfg == nil {
 		return code
 	}
 
-	if *show != "" {
+	if show != "" {
 		for _, f := range claudeConfigFiles {
-			if f.Name == *show {
+			if f.Name == show {
 				p := filepath.Join(cfg.WorkingDir, f.Rel)
 				b, err := os.ReadFile(p)
 				if err != nil {
@@ -78,7 +63,7 @@ func cmdConfig(args []string) int {
 				return 0
 			}
 		}
-		fmt.Fprintf(os.Stderr, "polaris: unknown config file %q.\n", *show)
+		fmt.Fprintf(os.Stderr, "polaris: unknown config file %q.\n", show)
 		return 2
 	}
 
@@ -93,7 +78,7 @@ func cmdConfig(args []string) int {
 		entries = append(entries, e)
 	}
 
-	if *jsonOut {
+	if jsonOut {
 		return emitJSON(entries)
 	}
 	fmt.Printf("Claude config for %s (%s):\n\n", cfg.Name, cfg.WorkingDir)
