@@ -166,7 +166,7 @@ var verbGroupID = map[string]string{
 // int strings re-parse correctly through stdlib on the way through).
 func subcommands() []*cobra.Command {
 	return []*cobra.Command{
-		leafWithFlags("status", "Cross-project status (sources: registry + git + gh + claude).",
+		leafCobra("status", "Cross-project status (sources: registry + git + gh + claude).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("tag", "", "Filter to projects with this tag.")
@@ -193,7 +193,7 @@ func subcommands() []*cobra.Command {
 				fs.StringP("lines", "n", "50", "Number of trailing lines to show.")
 				fs.Bool("follow", false, "Tail live (Ctrl-C to exit).")
 			}, cmdLog)),
-		leafWithFlags("stream", "Long-lived NDJSON stream of status snapshots + attention deltas.",
+		leafCobra("stream", "Long-lived NDJSON stream of status snapshots + attention deltas.",
 			func(fs *pflag.FlagSet) {
 				fs.String("interval", "3s", "Polling interval (floor 250ms).")
 				fs.String("listen", "", "Host:port to serve over TCP (loopback bind only). Empty = stdout.")
@@ -207,7 +207,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("dry-run", false, "Print intended upserts; make no API calls.")
 				fs.String("api-key-file", "", "Path to API key file (linear target).")
 			}, cmdSync),
-		leafWithFlags("slack", "Post attention-bucket changes to Slack via Incoming Webhook.",
+		leafCobra("slack", "Post attention-bucket changes to Slack via Incoming Webhook.",
 			func(fs *pflag.FlagSet) {
 				fs.String("webhook-url", "", "Slack Incoming Webhook URL.")
 				fs.Bool("watch", false, "Continuous: post on attention state changes.")
@@ -248,7 +248,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("list", false, "List available templates and exit.")
 			}, cmdNew),
 		leaf("add", "Add a project to polaris's central registry from its polaris.toml.", cmdAdd),
-		leafWithFlags("scan", "Scan a directory tree for git repos and register them in bulk.",
+		leafCobra("scan", "Scan a directory tree for git repos and register them in bulk.",
 			func(fs *pflag.FlagSet) {
 				fs.String("path", "", "Root directory to scan (default: ~/Code).")
 				fs.String("depth", "2", "Maximum recursion depth.")
@@ -290,14 +290,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("deny", false, "Deny the tool call.")
 				fs.String("reason", "", "Optional reason forwarded to the agent.")
 			}, cmdApproveTool),
-		withProjectCompletion(leafWithFlags("enqueue [flags] <pattern> <task...>", "Queue a cross-project agent task (state-only; no run).",
+		withProjectCompletion(leafCobra("enqueue [flags] <pattern> <task...>", "Queue a cross-project agent task (state-only; no run).",
 			func(fs *pflag.FlagSet) {
 				fs.String("mode", "plan", "Claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default).")
 				fs.String("model", "", "Claude model (empty = default).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("force", false, "Enqueue even if the project's checks are failing.")
 			}, cmdEnqueue)),
-		withProjectCompletion(leafWithFlags("autopilot [flags] <pattern> <goal...>", "Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).",
+		withProjectCompletion(leafCobra("autopilot [flags] <pattern> <goal...>", "Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).",
 			func(fs *pflag.FlagSet) {
 				fs.String("until", "", "Shell goal-check; exit 0 ends the run (e.g. \"go test ./...\").")
 				fs.Int("max-turns", 25, "Hard cap on continuation turns.")
@@ -308,18 +308,18 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Skip the confirmation prompt (it is autonomous + auto-approving).")
 				fs.Bool("force", false, "Run even if the project's checks are failing.")
 			}, cmdAutopilot)),
-		leafWithFlags("queue", "List queued/in-flight/finished runner runs.",
+		leafCobra("queue", "List queued/in-flight/finished runner runs.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("prune", false, "Drop terminal runs (done/failed/killed) - in-flight kept - then list.")
 			}, cmdQueue),
-		withProjectCompletion(leafWithFlags("kill", "Hard kill the agent runtime + drop a cross-process stop sentinel.",
+		withProjectCompletion(leafCobra("kill", "Hard kill the agent runtime + drop a cross-process stop sentinel.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("all", false, "Stop everything (default when no pattern given).")
 				fs.String("run", "", "Kill exactly this run id.")
 				fs.Bool("clear", false, "Remove the stop sentinel (kills nothing).")
 			}, cmdKill)),
-		leafWithFlags("runner", "Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).",
+		leafCobra("runner", "Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).",
 			func(fs *pflag.FlagSet) {
 				fs.String("interval", "15s", "Tick interval between queue scans.")
 				fs.String("budget-runs", "0", "Stop after this many successful runs (0 = unlimited).")
@@ -335,7 +335,7 @@ func subcommands() []*cobra.Command {
 				fs.StringP("n", "n", "0", "Limit: sessions listed, or turns shown with --view (0 = sensible default).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdSessions)),
-		withProjectCompletion(leafWithFlags("chat [flags] <pattern>", "Live bidirectional Claude proxy as NDJSON.",
+		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional Claude proxy as NDJSON.",
 			func(fs *pflag.FlagSet) {
 				fs.String("mode", "default", "Claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default).")
 				fs.String("resume", "", "Resume a prior Claude session id.")
@@ -365,7 +365,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON (status only).")
 			}, cmdAccount),
 		leaf("statusline", "Claude Code statusLine provider: caches REAL subscription usage (rate_limits) + prints a status line. Set in ~/.claude/settings.json.", cmdStatusline),
-		leafWithFlags("claude-check", "Check the claude CLI version vs latest; --install an hourly notifier.",
+		leafCobra("claude-check", "Check the claude CLI version vs latest; --install an hourly notifier.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("notify", false, "Send a macOS notification if a newer version is available.")
@@ -390,7 +390,7 @@ func subcommands() []*cobra.Command {
 				fs.StringP("n", "n", "20", "Number of trailing entries to show (0 for all).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdHistory),
-		leafWithFlags("control", "HTTP control surface (loopback-only, bearer-token, read-only verbs).",
+		leafCobra("control", "HTTP control surface (loopback-only, bearer-token, read-only verbs).",
 			func(fs *pflag.FlagSet) {
 				fs.String("listen", controlDefaultListen, "Host:port to bind. Must be loopback.")
 				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
@@ -400,19 +400,19 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdAgents)),
-		leafWithFlags("doctor", "Audit the registry for stale working_dirs; --apply writes the fixes.",
+		leafCobra("doctor", "Audit the registry for stale working_dirs; --apply writes the fixes.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the proposed working_dir fixes to the registry.")
 				fs.Bool("json", false, "Emit machine-readable JSON (report only).")
 			}, cmdDoctor),
-		withProjectCompletion(leafWithFlags("health [pattern]", "Audit engineering hygiene across registered projects.",
+		withProjectCompletion(leafCobra("health [pattern]", "Audit engineering hygiene across registered projects.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("apply", false, "Auto-fix what's fixable (e.g. install pre-commit hooks).")
 				fs.String("tag", "", "Filter to projects with this tag.")
 				fs.String("group", "", "Filter to projects in this group.")
 			}, cmdHealth)),
-		leafWithFlags("search [flags] <query>",
+		leafCobra("search [flags] <query>",
 			"git grep across every registered project, in parallel.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -420,7 +420,7 @@ func subcommands() []*cobra.Command {
 				fs.StringP("max", "n", "50", "Maximum matches per project (0 = unlimited).")
 				fs.BoolP("i", "i", false, "Case-insensitive match.")
 			}, cmdSearch),
-		withProjectCompletion(leafWithFlags("monitor [pattern]",
+		withProjectCompletion(leafCobra("monitor [pattern]",
 			"HTTP health checks against projects with health_url configured.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -428,7 +428,7 @@ func subcommands() []*cobra.Command {
 				fs.String("interval", "60s", "Polling interval for --watch (floor 5s).")
 				fs.Bool("history", false, "Show recent check history for the matched project.")
 			}, cmdMonitor)),
-		withProjectCompletion(leafWithFlags("links [pattern]",
+		withProjectCompletion(leafCobra("links [pattern]",
 			"Run each project's links_check_command + report broken links (--install schedules it).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -442,13 +442,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("install", false, "Install a launchd agent so the notifier runs at login.")
 				fs.Bool("uninstall", false, "Remove the notifier launchd agent.")
 			}, cmdNotify),
-		leafWithFlags("web", "Serve a mobile-responsive web dashboard for project status and dispatch.",
+		leafCobra("web", "Serve a mobile-responsive web dashboard for project status and dispatch.",
 			func(fs *pflag.FlagSet) {
 				fs.String("listen", webDefaultListen, "Host:port to bind.")
 				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
 				fs.String("interval", "5s", "Status refresh interval.")
+				fs.Bool("allow-dispatch", false, "Enable the mutating dispatch endpoint (ack/snooze/open/run/stop). Off = status-only.")
 			}, cmdWeb),
-		withProjectCompletion(leafWithFlags("diff [flags] [<pattern>]",
+		withProjectCompletion(leafCobra("diff [flags] [<pattern>]",
 			"Show uncommitted changes across all (or one) registered project(s).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -457,7 +458,7 @@ func subcommands() []*cobra.Command {
 				fs.String("tag", "", "Filter to projects with this tag.")
 				fs.String("group", "", "Filter to projects in this group.")
 			}, cmdDiff)),
-		withProjectCompletion(leafWithFlags("pull [flags] [<pattern>]",
+		withProjectCompletion(leafCobra("pull [flags] [<pattern>]",
 			"Run git pull across all (or one) registered project(s).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -466,7 +467,7 @@ func subcommands() []*cobra.Command {
 				fs.String("tag", "", "Filter to projects with this tag.")
 				fs.String("group", "", "Filter to projects in this group.")
 			}, cmdPull)),
-		withProjectCompletion(leafWithFlags("time [flags] [<pattern>]",
+		withProjectCompletion(leafCobra("time [flags] [<pattern>]",
 			"Estimated time per project from git commit clustering.",
 			func(fs *pflag.FlagSet) {
 				fs.String("period", "7d", "Lookback period (e.g. 7d, 30d, 168h).")
@@ -474,7 +475,7 @@ func subcommands() []*cobra.Command {
 				fs.String("tag", "", "Filter to projects with this tag.")
 				fs.String("group", "", "Filter to projects in this group.")
 			}, cmdTime)),
-		leafWithFlags("digest",
+		leafCobra("digest",
 			"Weekly work summary across all registered projects.",
 			func(fs *pflag.FlagSet) {
 				fs.String("period", "7d", "Lookback period (e.g. 7d, 30d, 168h).")
@@ -483,7 +484,7 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Filter to projects in this group.")
 				fs.String("send", "", "Delivery method: ntfy or email.")
 			}, cmdDigest),
-		withProjectCompletion(leafWithFlags("reviews [flags] [<pattern>]",
+		withProjectCompletion(leafCobra("reviews [flags] [<pattern>]",
 			"Show GitHub PRs awaiting your review across all (or one) registered project(s).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -521,7 +522,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("clear", false, "Clear all notes for the matched project.")
 			}, cmdNotes)),
-		leafWithFlags("backup [flags]",
+		leafCobra("backup [flags]",
 			"Export all polaris state to a portable tar.gz archive (or restore from one).",
 			func(fs *pflag.FlagSet) {
 				fs.String("output", "", "Custom output path for the backup archive.")
@@ -549,14 +550,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("unreleased", false, "Show only unreleased commits (since last tag).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdChangelog)),
-		leafWithFlags("brief-me",
+		leafCobra("brief-me",
 			"Generate an AI daily briefing from your project state (reads state; not `brief`, which writes CLAUDE.md).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("execute", false, "Actually send to model (costs tokens).")
 				fs.String("period", "1d", "Time window for digest data (e.g. 1d, 7d, 12h).")
 				fs.String("model", "claude", "LLM provider (claude, gemini, openai).")
 			}, cmdBriefMe),
-		withProjectCompletion(leafWithFlags("auto-triage [flags] [<pattern>]",
+		withProjectCompletion(leafCobra("auto-triage [flags] [<pattern>]",
 			"Run a diagnostic AI session on attention-bucket projects (dry-run by default).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("execute", false, "Actually send to model (costs tokens).")
@@ -580,14 +581,14 @@ func subcommands() []*cobra.Command {
 				fs.String("model", "claude", "LLM provider (claude, gemini, openai).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdReview)),
-		leafWithFlags("eval [flags] \"<prompt>\"",
+		leafCobra("eval [flags] \"<prompt>\"",
 			"Send a prompt to multiple models and compare outputs (dry-run by default).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("execute", false, "Actually send to all models (costs tokens).")
 				fs.String("models", "claude,gemini,openai", "Comma-separated models to query.")
 				fs.Int("max-tokens", 1000, "Maximum output tokens per model.")
 			}, cmdEval),
-		withProjectCompletion(leafWithFlags("eval-codebase [flags] [<pattern>]",
+		withProjectCompletion(leafCobra("eval-codebase [flags] [<pattern>]",
 			"Send a codebase summary to an LLM for independent quality assessment (dry-run by default).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("execute", false, "Actually send to model (costs tokens).")
