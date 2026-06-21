@@ -52,7 +52,7 @@ func TestRunNotifyWatcher_RespectsContextCancellation(t *testing.T) {
 // creates an *http.Server with the expected address and a non-nil
 // handler.
 func TestBuildWebServer_ReturnsValidServer(t *testing.T) {
-	srv, err := buildWebServer("127.0.0.1:0", "test-token", "/usr/bin/true", 5*time.Second)
+	srv, err := buildWebServer("127.0.0.1:0", "test-token", "/usr/bin/true", 5*time.Second, false)
 	if err != nil {
 		t.Fatalf("buildWebServer returned error: %v", err)
 	}
@@ -73,7 +73,7 @@ func TestBuildWebServer_ReturnsValidServer(t *testing.T) {
 // TestBuildWebServer_ServesHealthz verifies that the server returned
 // by buildWebServer responds to /healthz without authentication.
 func TestBuildWebServer_ServesHealthz(t *testing.T) {
-	srv, err := buildWebServer("127.0.0.1:0", "secret", "/usr/bin/true", 5*time.Second)
+	srv, err := buildWebServer("127.0.0.1:0", "secret", "/usr/bin/true", 5*time.Second, false)
 	if err != nil {
 		t.Fatalf("buildWebServer: %v", err)
 	}
