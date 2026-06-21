@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"golang.org/x/sync/errgroup"
+
+	"github.com/Scarcrux/polaris/internal/sources"
 )
 
 // Status is the outcome of a single health check.
@@ -218,7 +220,7 @@ func CheckAll(ctx context.Context, projects []ProjectMonitor) []CheckResult {
 
 	results := make([]CheckResult, len(projects))
 	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(8)
+	g.SetLimit(sources.FanoutLimit)
 
 	for i, pm := range projects {
 		i, pm := i, pm

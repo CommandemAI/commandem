@@ -33,6 +33,7 @@ import (
 
 	"github.com/Scarcrux/polaris/internal/health"
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/sources"
 	"github.com/Scarcrux/polaris/internal/store"
 )
 
@@ -108,7 +109,7 @@ func cmdHealth(args []string) int {
 		results []indexedResult
 	)
 	g, _ := errgroup.WithContext(ctx)
-	g.SetLimit(8)
+	g.SetLimit(sources.FanoutLimit)
 	for i, c := range configs {
 		i, c := i, c
 		g.Go(func() error {

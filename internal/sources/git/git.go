@@ -16,8 +16,11 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/polaris/internal/sources"
 )
 
 // Fetch inspects each working_dir; for those that are git repos, runs
@@ -31,29 +34,30 @@ import (
 func Fetch(ctx context.Context, workingDirs []string) map[string]project.GitStatus {
 	results := make(map[string]project.GitStatus, len(workingDirs))
 	var mu sync.Mutex
-	var wg sync.WaitGroup
-
+	// Bounded fan-out: one `git status` fork + working-tree walk per repo,
+	// capped so a large registry doesn't oversubscribe the hot path (every
+	// status/stream tick runs this). Per-repo errors are swallowed (logged)
+	// so one broken repo never fails the whole fetch.
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(sources.FanoutLimit)
 	for _, dir := range workingDirs {
 		if !isGitRepo(dir) {
 			continue
 		}
-		wg.Add(1)
-		go func(d string) {
-			defer wg.Done()
-			gs, err := inspect(ctx, d)
+		dir := dir
+		g.Go(func() error {
+			gs, err := inspect(gctx, dir)
 			if err != nil {
-				// Per-project degradation, not fatal: log via the leveled
-				// logger (silenceable via POLARIS_LOG_LEVEL) instead of
-				// writing straight to a consumer's stderr.
-				log.Warnf("git source: %s: %v", d, err)
-				return
+				log.Warnf("git source: %s: %v", dir, err)
+				return nil
 			}
 			mu.Lock()
-			results[d] = gs
+			results[dir] = gs
 			mu.Unlock()
-		}(dir)
+			return nil
+		})
 	}
-	wg.Wait()
+	_ = g.Wait()
 	return results
 }
 

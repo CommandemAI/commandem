@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/sources"
 )
 
 type stashEntry struct {
@@ -92,7 +93,7 @@ func cmdStash(args []string) int {
 		results []stashResult
 	)
 	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(8)
+	g.SetLimit(sources.FanoutLimit)
 	for _, pc := range projects {
 		pc := pc
 		g.Go(func() error {

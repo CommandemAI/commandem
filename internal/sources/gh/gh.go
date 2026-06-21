@@ -25,8 +25,11 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/polaris/internal/sources"
 	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
 )
@@ -134,22 +137,24 @@ func Fetch(ctx context.Context, workingDirs []string, currentUser string) map[st
 
 	results := make(map[string]project.GHStatus, len(workingDirs))
 	var mu sync.Mutex
-	var wg sync.WaitGroup
-
+	// Bounded fan-out: one `gh` network call per repo, capped so a large
+	// registry doesn't fire 50+ GitHub API calls at once on the hot path.
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(sources.FanoutLimit)
 	for _, dir := range workingDirs {
-		wg.Add(1)
-		go func(d string) {
-			defer wg.Done()
-			gs, ok := inspect(ctx, d, currentUser)
+		dir := dir
+		g.Go(func() error {
+			gs, ok := inspect(gctx, dir, currentUser)
 			if !ok {
-				return
+				return nil
 			}
 			mu.Lock()
-			results[d] = gs
+			results[dir] = gs
 			mu.Unlock()
-		}(dir)
+			return nil
+		})
 	}
-	wg.Wait()
+	_ = g.Wait()
 
 	writeCache(ghCache{
 		FetchedAt:   now,

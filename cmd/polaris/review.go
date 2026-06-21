@@ -23,6 +23,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/sources"
 )
 
 // reviewFinding holds one project's review result.
@@ -190,7 +191,7 @@ func collectAllDirty() ([]dirtyProject, error) {
 		results []dirtyProject
 	)
 	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(8)
+	g.SetLimit(sources.FanoutLimit)
 	for _, pc := range configs {
 		pc := pc
 		g.Go(func() error {

@@ -24,6 +24,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/sources"
 )
 
 type reviewPR struct {
@@ -112,7 +113,7 @@ func cmdReviews(args []string) int {
 		prs []reviewPR
 	)
 	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(8)
+	g.SetLimit(sources.FanoutLimit)
 	for _, pc := range projects {
 		pc := pc
 		g.Go(func() error {
