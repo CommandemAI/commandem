@@ -753,6 +753,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		c := exec.CommandContext(ctx, claudeBin, chatArgs(opts.Mode, opts.ResumeID, opts.Model, opts.Effort, settingsJSON)...)
 		c.Dir = opts.WorkingDir
 		c.Env = claudeEnv() // strip nested-session markers (see agents.go)
+		reapProcessGroup(c) // group-reap claude + MCP grandchildren on teardown
 		stderr.Reset()
 		c.Stderr = &stderr
 		si, serr := c.StdinPipe()
