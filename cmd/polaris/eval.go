@@ -85,7 +85,7 @@ func cmdEval(args []string) int {
 			tokens := estimateTokens(prompt)
 			cost := float64(tokens) * p.CostPerMillionTokens() / 1_000_000
 			fmt.Printf("  %-8s  %s  (estimated cost: ~$%.4f for %d input tokens)\n",
-				p.Name, avail, cost, tokens)
+				p.Name(), avail, cost, tokens)
 		}
 		fmt.Printf("\nPrompt (%d chars, ~%d tokens):\n", len(prompt), estimateTokens(prompt))
 		if len(prompt) > 200 {
@@ -101,7 +101,7 @@ func cmdEval(args []string) int {
 	var available []llm.Provider
 	for _, p := range providers {
 		if !p.Available() {
-			fmt.Fprintf(os.Stderr, "polaris: skipping %s (not configured)\n", p.Name)
+			fmt.Fprintf(os.Stderr, "polaris: skipping %s (not configured)\n", p.Name())
 			continue
 		}
 		available = append(available, p)
@@ -120,7 +120,7 @@ func cmdEval(args []string) int {
 		go func() {
 			defer wg.Done()
 			resp, err := p.Query(prompt, *maxTokens)
-			results[i] = evalResult{Model: p.Name, Response: resp, Err: err}
+			results[i] = evalResult{Model: p.Name(), Response: resp, Err: err}
 		}()
 	}
 	wg.Wait()
