@@ -194,6 +194,49 @@ func TestRestoreBackupRoundTrip(t *testing.T) {
 	}
 }
 
+// TestRestoreBackupRejectsPathTraversal drives the REAL restoreBackup with
+// a crafted archive containing a "../escape" entry and asserts the entry is
+// rejected (withinDir) end-to-end, not just in the withinDir unit test --
+// a zip-slip via restoreBackup would write outside the support dir.
+func TestRestoreBackupRejectsPathTraversal(t *testing.T) {
+	dir := t.TempDir()
+	archivePath := filepath.Join(dir, "evil.tar.gz")
+	f, err := os.Create(archivePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gw := gzip.NewWriter(f)
+	tw := tar.NewWriter(gw)
+	writeEntry := func(name, body string) {
+		if err := tw.WriteHeader(&tar.Header{
+			Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeEntry("state.json", `{"ok":true}`) // safe
+	writeEntry("../escape.txt", "pwned")    // malicious: must be skipped
+	tw.Close()
+	gw.Close()
+	f.Close()
+
+	supportDir := t.TempDir()
+	restoreBackup(archivePath, supportDir, true)
+
+	// The safe entry landed inside supportDir.
+	if _, err := os.Stat(filepath.Join(supportDir, "state.json")); err != nil {
+		t.Errorf("safe entry should have been restored: %v", err)
+	}
+	// The malicious entry must NOT have escaped to supportDir's parent.
+	escaped := filepath.Join(filepath.Dir(supportDir), "escape.txt")
+	if _, err := os.Stat(escaped); err == nil {
+		t.Fatalf("path-traversal entry escaped to %s -- withinDir guard failed end-to-end", escaped)
+	}
+}
+
 func TestFormatBytes(t *testing.T) {
 	cases := []struct {
 		in   int64
