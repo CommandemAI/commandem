@@ -1,0 +1,11 @@
+Queue a cross-project agent task (state-only; no run).
+
+Usage:
+  polaris enqueue [flags] <pattern> <task...>
+
+Flags:
+      --effort string   Claude effort (low|medium|high; empty = default).
+      --force           Enqueue even if the project's checks are failing.
+  -h, --help            help for enqueue
+      --mode string     Claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default). (default "plan")
+      --model string    Claude model (empty = default).

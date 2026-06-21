@@ -1,0 +1,108 @@
+polaris is a Go single-binary cross-project command center.
+Sources fan out in parallel (git/gh/claude/vscode/registry),
+the attention bucket surfaces what actually needs you, and
+dispatch verbs (open/run/ask/approve/chat/...) act on it.
+
+See `polaris <verb> -h` for per-verb help.
+
+Usage:
+  polaris [command]
+
+Status & observation:
+  config                 List or show a project's claude config files.
+  cost                   Estimated Claude cost per project from transcript token counts.
+  deps                   Show which registered projects depend on each other.
+  diff                   Show uncommitted changes across all (or one) registered project(s).
+  digest                 Weekly work summary across all registered projects.
+  history                Tail polaris's check transition log (history.jsonl).
+  links                  Run each project's links_check_command + report broken links (--install schedules it).
+  log                    Tail the most recent log file for a project.
+  monitor                HTTP health checks against projects with health_url configured.
+  projects               List all projects in polaris's registry.
+  reviews                Show GitHub PRs awaiting your review across all (or one) registered project(s).
+  search                 git grep across every registered project, in parallel.
+  sessions               List claude sessions for a project; --view tails one.
+  stash                  Show git stashes across all (or one) registered project(s).
+  stats                  Per-project stats: messages, tokens, git commits/files.
+  status                 Cross-project status (sources: registry + git + gh + claude).
+  stream                 Long-lived NDJSON stream of status snapshots + attention deltas.
+  time                   Estimated time per project from git commit clustering.
+  ui                     Interactive terminal UI (SSH-friendly); live status + dispatch.
+  usage                  Aggregate Claude usage across projects.
+
+Dispatch:
+  ack                    Mute a project from the attention bucket until its state changes.
+  approve                Execute the plan a prior `ask` stored, or runner-awaiting runs.
+  ask                    Run a headless claude agent in --mode plan (dry-run) by default.
+  chat                   Live bidirectional Claude proxy as NDJSON.
+  check                  Run a project's check_command on demand.
+  next                   Dequeue + start the next queue_file entry for a project.
+  open                   Open a project in claude (default), VS Code, or Terminal.
+  pull                   Run git pull across all (or one) registered project(s).
+  run                    Start a project's run_command (detached, in its own process group; not `runner`, the agent loop).
+  snooze                 Defer a project from the attention bucket for a duration.
+  stop                   Stop a project's running command (by process_pattern).
+
+Agent runtime:
+  agents                 List .claude/agents/*.md across registered projects (observation only).
+  approvals              List pending tool approvals across all live chats (cross-project inbox).
+  approve-tool           Allow or deny a pending tool approval (from `polaris approvals`).
+  auto-triage            Run a diagnostic AI session on attention-bucket projects (dry-run by default).
+  autopilot              Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
+  brief-me               Generate an AI daily briefing from your project state (reads state; not `brief`, which writes CLAUDE.md).
+  changelog              Generate a changelog from conventional commits.
+  enqueue                Queue a cross-project agent task (state-only; no run).
+  eval                   Send a prompt to multiple models and compare outputs (dry-run by default).
+  eval-codebase          Send a codebase summary to an LLM for independent quality assessment (dry-run by default).
+  kill                   Hard kill the agent runtime + drop a cross-process stop sentinel.
+  queue                  List queued/in-flight/finished runner runs.
+  review                 AI code review on uncommitted changes (dry-run by default).
+  runner                 Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).
+
+Registry & hygiene:
+  add                    Add a project to polaris's central registry from its polaris.toml.
+  archive                Archive a project (hide from status); --restore to un-archive; --list to show archived.
+  bisect                 Automated git bisect run for a registered project.
+  brief                  Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).
+  doctor                 Audit the registry for stale working_dirs; --apply writes the fixes.
+  group                  Manage first-class project groups (named collections of projects).
+  health                 Audit engineering hygiene across registered projects.
+  init                   Scaffold a polaris.toml manifest in the current dir.
+  migrate                Import beacon's project registry into polaris's.
+  new                    Bootstrap a new project directory with best-practice configuration.
+  notes                  Per-project scratchpad: append, show, or clear timestamped notes.
+  remove                 Un-track a project from polaris's registry (in-repo polaris.toml kept).
+  scan                   Scan a directory tree for git repos and register them in bulk.
+  tag                    Edit a project's tags in the registry index.
+  tags                   List all tags in use across registered projects with counts.
+
+Channels & servers:
+  control                HTTP control surface (loopback-only, bearer-token, read-only verbs).
+  mcp                    Run an MCP (Model Context Protocol) server over stdio for AI agent integration.
+  notify                 Watch the attention bucket and send macOS notifications.
+  plugins                List installed plugins (executables in ~/.config/polaris/plugins/).
+  slack                  Post attention-bucket changes to Slack via Incoming Webhook.
+  sync                   One-way push of current status to a sink (notion, linear). --dry-run.
+  sync-state             Sync polaris state across machines via iCloud Drive.
+  web                    Serve a mobile-responsive web dashboard for project status and dispatch.
+  webhook                Receive GitHub webhook POSTs and invalidate project cache on events.
+
+Self-management:
+  account                Show the active claude account / login state.
+  backup                 Export all polaris state to a portable tar.gz archive (or restore from one).
+  claude-check           Check the claude CLI version vs latest; --install an hourly notifier.
+  daemon                 Foreground check-runner loop (launchd-managed in production).
+  focus                  Start a focus session on a project (default 25m Pomodoro).
+  prefs                  Get or set global polaris preferences (e.g. default_mode).
+  statusline             Claude Code statusLine provider: caches REAL subscription usage (rate_limits) + prints a status line. Set in ~/.claude/settings.json.
+  update                 Explicit self-update via go install @latest (never automatic).
+  version                Print the build-stamped version; --check notifies if newer.
+
+Additional Commands:
+  help                   Help about any command
+
+Flags:
+  -h, --help      help for polaris
+  -v, --version   version for polaris
+
+Use "polaris [command] --help" for more information about a command.
