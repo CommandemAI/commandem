@@ -234,7 +234,8 @@ section above or in `polaris <verb> -h`.
   polaris.toml; `new` bootstrap a project; `tag`/`tags` manage tags;
   `group` manage project groups; `migrate` import from beacon; `archive`
   hide/restore a project; `notes` per-project scratchpad; `bisect`
-  automated git bisect.
+  automated git bisect; `vscode` scaffold .vscode/tasks.json with
+  polaris/claude tasks.
 - **Channels & servers:** `control` loopback read-only HTTP; `web` mobile
   dashboard (status-only unless `--allow-dispatch`); `webhook` GitHub
   webhook receiver; `slack` post attention to Slack; `notify` macOS
