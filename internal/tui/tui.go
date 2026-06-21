@@ -12,6 +12,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/Scarcrux/polaris/internal/rules"
 )
 
 // Row is one project as the TUI needs it — pre-rendered by the caller
@@ -358,7 +360,7 @@ func (m Model) viewList(w, h int) string {
 		line := fmt.Sprintf("  %-*s %s", minInt(26, w-8), name, r.Summary)
 		if i == m.sel {
 			b.WriteString(selS.Render("> "+strings.TrimPrefix(line, "  ")) + "\n")
-			if r.Bucket == "attention" && r.Action != "" {
+			if r.Bucket == rules.BucketAttention && r.Action != "" {
 				b.WriteString(dim.Render("    -> "+r.Action) + "\n")
 			}
 		} else {
