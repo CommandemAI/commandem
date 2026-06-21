@@ -490,40 +490,10 @@ func effortArgs(effort string) []string {
 	}
 }
 
-// nestedSessionVars are the env markers Claude Code sets to detect a
-// genuinely nested interactive session (which would share runtime
-// resources). polaris may itself be launched from inside one — the
-// menubar app opened from a dev terminal, `polaris chat`/`ask` run
-// from within Claude Code — but a headless `claude -p` is a separate
-// process tree, not a nested session, so the guard is a false
-// positive here. Stripping CLAUDECODE is exactly the escape hatch
-// claude's own error message documents.
-var nestedSessionVars = []string{"CLAUDECODE", "CLAUDE_CODE_SSE_PORT"}
-
-// claudeEnv returns the parent environment minus the nested-session
-// markers, so every claude polaris spawns runs cleanly regardless of
-// how polaris was launched. A no-op when the vars are unset (polaris
-// run normally), strictly a false-positive fix — never widens what an
-// agent may do (that is governed by mode + the denylist).
-func claudeEnv() []string {
-	src := os.Environ()
-	out := make([]string, 0, len(src))
-	for _, kv := range src {
-		drop := false
-		for _, v := range nestedSessionVars {
-			if strings.HasPrefix(kv, v+"=") {
-				drop = true
-				break
-			}
-		}
-		if !drop {
-			out = append(out, kv)
-		}
-	}
-	// Ensure node/claude resolve even under a minimal GUI PATH (the
-	// menubar spawns polaris with /usr/bin:/bin:/usr/sbin:/sbin).
-	return claudebin.EnsurePATH(out)
-}
+// claudeEnv is the per-spawn environment for a headless claude. The strip
+// + PATH logic now lives once in claudebin.CleanEnv (it was hand-copied
+// four times); this thin alias keeps the local call sites readable.
+func claudeEnv() []string { return claudebin.CleanEnv() }
 
 // withStreamJSON splices --output-format stream-json --verbose into
 // argv ahead of the trailing positional task. claudeArgs is documented
