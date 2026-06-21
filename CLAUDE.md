@@ -265,7 +265,7 @@ polaris/
 │   ├── state.go                        ack/snooze state persistence
 │   ├── verbs.go                        dispatch/observation verbs
 │   ├── chat.go chathook.go             chat proxy + permission hook
-│   ├── cobracmd.go                     cobra wiring + leafWithFlags
+│   ├── cobracmd.go                     cobra wiring + leafCobra
 │   ├── control.go web.go httpauth.go   control + web servers, shared
 │   │                                    bearer-auth + per-IP rate limiter
 │   ├── doctor.go                        registry audit
@@ -360,7 +360,7 @@ Pattern resolution is shared between `ack`, `snooze`, and `open` via `resolvePro
 
 Migration trigger: when state grows beyond ack+snooze (history, configuration, multiple registries, claude session tracking), extract into `internal/store/` with a small Store interface. **(Trigger fired and was honored: `internal/store/` shipped as two narrow primitives -- WriteAtomic + AppendLine -- not a Store interface. See "Migration trigger status" for the rationale on rejecting the interface.)**
 
-**Stdlib `flag` quirk worth knowing (historical):** flags used to need to precede positional arguments — `polaris snooze --for 1h foo` worked; `polaris snooze foo --for 1h` did not. This stdlib limitation was fixed by the cobra migration in two stages: dispatch in `abe1392`, then per-verb native flags via `leafWithFlags`. Both orderings work now for every migrated verb. The note is kept as the record of why the doctrine carried this caveat for so long.
+**Stdlib `flag` quirk worth knowing (historical):** flags used to need to precede positional arguments — `polaris snooze --for 1h foo` worked; `polaris snooze foo --for 1h` did not. This stdlib limitation was fixed by the cobra migration: dispatch in `abe1392`, then per-verb native cobra/pflag flags (`leafCobra`, completed `92057f2`). Both orderings now work for every verb. The note is kept as the record of why the doctrine carried this caveat for so long.
 
 ## How `polaris stream` works
 
@@ -740,8 +740,8 @@ old claim was wrong):
 
 Direct deps added since: `github.com/spf13/cobra` (verb dispatch,
 shipped `abe1392`) and `github.com/spf13/pflag` (cobra's flag
-library, listed as a direct dep because `leafWithFlags` uses it
-for per-verb native flags). Still NOT taken: `anthropics/anthropic-sdk-go`
+library, listed as a direct dep because `leafCobra` uses it for
+per-verb native flags). Still NOT taken: `anthropics/anthropic-sdk-go`
 (the chat proxy shells the `claude` CLI + a documented PreToolUse
 hook instead — Commercial ToS bars reverse-engineering its internal
 protocol, so no SDK).
@@ -751,18 +751,27 @@ protocol, so no SDK).
 Triggers this doc set, and where they actually stand (kept honest so
 they're not silently overshot):
 
-- **cobra @ ~6 subcommands** - **SHIPPED (`abe1392` + native-flag
-  follow-up).** The thin wrapper landed first (cobra owns dispatch +
+- **cobra @ ~6 subcommands** - **SHIPPED + COMPLETED (`abe1392` ->
+  `92057f2`).** The thin wrapper landed first (cobra owns dispatch +
   auto-generated `-h` per verb + the alphabetized index, while each
   verb's stdlib-flag parsing inside `cmdXxx` ran unchanged via
   DisableFlagParsing). The per-verb native-flag migration then
-  followed: `leafWithFlags` registers each verb's flags on the
-  cobra/pflag FlagSet, reconstructs `--name=value` argv from the
-  user's set flags, and hands that to cmdXxx's existing stdlib
-  FlagSet -- two parses, but cmdXxx stays unchanged AND the
-  flag-before-positional stdlib quirk is FIXED for every migrated
-  verb (`polaris snooze foo --for 1h` now works). Exit codes flow
-  through via the `*exitErr` sentinel; `polaris bogus` still exits 2.
+  followed in two stages. Stage one (`leafWithFlags`) had cobra parse
+  flags then reconstruct `--name=value` argv for cmdXxx's existing
+  stdlib FlagSet -- two parses, but cmdXxx stayed unchanged AND the
+  flag-before-positional quirk was fixed. Stage two (`leafCobra`,
+  done across four waves `f83a9e6`/`382d7f1`/`ba2e2da`/`92057f2`)
+  finished the job for all 67 flag-carrying verbs: each `cmdXxx` now
+  takes `(*cobra.Command, []string)` and reads its flags off the
+  command (the typed getter matching the registered pflag type), so
+  the second FlagSet + the argv reconstruction are GONE -- one flag
+  declaration per verb, no drift surface. `leafWithFlags` is deleted.
+  The migration also surfaced + fixed three latent flag bugs
+  (`web`/`daemon` `--allow-dispatch` never registered; autopilot/eval
+  `--max-turns`/`--max-tokens` read as the wrong type). Flag-less
+  verbs (run/next/add/remove/migrate) stay on plain `leaf` with their
+  own stdlib parsing. Exit codes flow through the `*exitErr` sentinel;
+  `polaris bogus` still exits 2.
 - **`internal/store/`** - **SHIPPED (`c2df16a` + `bf280bc`).**
   `WriteAtomic` + `AppendLine` are the entire surface; thirteen call
   sites migrated (state.json, agents.json, lock.json,
