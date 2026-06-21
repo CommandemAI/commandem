@@ -356,6 +356,7 @@ func subcommands() []*cobra.Command {
 		leafCobra("usage", "Aggregate Claude usage across projects.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("analysis", false, "Show the weekly claude activity breakdown (from stats-cache.json).")
 			}, cmdUsage),
 		leafCobra("account [status|login|logout]", "Show the active claude account / login state.",
 			func(fs *pflag.FlagSet) {
