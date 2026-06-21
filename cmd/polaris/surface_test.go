@@ -1,0 +1,144 @@
+package main
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+)
+
+// walkCommands visits every command in the tree rooted at c (c included),
+// so the surface contracts below cover sub-commands (tag add/rm, group ls,
+// ...) as well as the top-level verbs.
+func walkCommands(c *cobra.Command, fn func(*cobra.Command)) {
+	fn(c)
+	for _, sub := range c.Commands() {
+		walkCommands(sub, fn)
+	}
+}
+
+// plumbingVerb is the small set of non-user-facing commands exempt from the
+// human-facing contracts (a Short, help groups): cobra's built-ins and the
+// internal hook/completion plumbing.
+func plumbingVerb(name string) bool {
+	switch name {
+	case "help", "completion", "polaris":
+		return true
+	}
+	return strings.HasPrefix(name, "__")
+}
+
+// TestEveryVerbHasShort: every user-facing verb (and sub-verb) carries a
+// one-line Short, so `polaris -h` and `polaris <verb> -h` never render a
+// blank description. The migration touched every registration; this keeps
+// a future addition from shipping undescribed.
+func TestEveryVerbHasShort(t *testing.T) {
+	var bad []string
+	walkCommands(newRootCmd(), func(c *cobra.Command) {
+		if plumbingVerb(c.Name()) || c.Hidden {
+			return
+		}
+		// A pure grouping parent (has sub-commands, no RunE) is allowed a
+		// terse Short, but it must still have one.
+		if strings.TrimSpace(c.Short) == "" {
+			bad = append(bad, c.CommandPath())
+		}
+	})
+	if len(bad) > 0 {
+		t.Errorf("%d verb(s) missing a Short description: %s",
+			len(bad), strings.Join(bad, ", "))
+	}
+}
+
+// TestEveryFlagHasUsage: every flag on every verb has non-empty usage text,
+// so `-h` is self-documenting. A registration that adds a flag without a
+// description fails here.
+func TestEveryFlagHasUsage(t *testing.T) {
+	var bad []string
+	walkCommands(newRootCmd(), func(c *cobra.Command) {
+		c.Flags().VisitAll(func(f *pflag.Flag) {
+			if strings.TrimSpace(f.Usage) == "" {
+				bad = append(bad, c.CommandPath()+" --"+f.Name)
+			}
+		})
+	})
+	if len(bad) > 0 {
+		t.Errorf("%d flag(s) missing usage text: %s", len(bad), strings.Join(bad, ", "))
+	}
+}
+
+// TestFlagNamingConventions enforces two CLAUDE.md CLI rules across the
+// whole surface, so they can't silently erode:
+//   - machine output is always --json, never --format.
+//   - project scoping is a positional <pattern>, never a --project flag.
+func TestFlagNamingConventions(t *testing.T) {
+	var violations []string
+	walkCommands(newRootCmd(), func(c *cobra.Command) {
+		c.Flags().VisitAll(func(f *pflag.Flag) {
+			switch f.Name {
+			case "format":
+				violations = append(violations, c.CommandPath()+" uses --format (must be --json)")
+			case "project":
+				violations = append(violations, c.CommandPath()+" uses --project (scope by positional <pattern>)")
+			}
+		})
+	})
+	if len(violations) > 0 {
+		t.Errorf("CLI-convention violations:\n  %s", strings.Join(violations, "\n  "))
+	}
+}
+
+// TestJSONFlagIsBool: where a verb exposes --json it must be a boolean
+// (the convention is a bare --json toggle, not --json=<value>).
+func TestJSONFlagIsBool(t *testing.T) {
+	var bad []string
+	walkCommands(newRootCmd(), func(c *cobra.Command) {
+		if f := c.Flags().Lookup("json"); f != nil && f.Value.Type() != "bool" {
+			bad = append(bad, c.CommandPath()+" --json is "+f.Value.Type())
+		}
+	})
+	if len(bad) > 0 {
+		t.Errorf("--json must be a bool flag: %s", strings.Join(bad, ", "))
+	}
+}
+
+// TestEveryVerbHelpRenders: `<verb> -h` produces non-empty output and no
+// error for every command -- a blunt smoke test that the whole tree is
+// wired up (no nil RunE on a leaf, no panic building usage).
+func TestEveryVerbHelpRenders(t *testing.T) {
+	walkCommands(newRootCmd(), func(c *cobra.Command) {
+		if plumbingVerb(c.Name()) {
+			return
+		}
+		var buf bytes.Buffer
+		c.SetOut(&buf)
+		c.SetErr(&buf)
+		if err := c.Usage(); err != nil {
+			t.Errorf("%s: usage render error: %v", c.CommandPath(), err)
+		}
+		if strings.TrimSpace(buf.String()) == "" {
+			t.Errorf("%s: empty help output", c.CommandPath())
+		}
+	})
+}
+
+// TestTopLevelVerbsAreGrouped: every flag-carrying / user-facing top-level
+// verb belongs to a `polaris -h` group (verbGroupID), so the grouped help
+// never leaves a verb stranded under "Additional Commands". Aliases and
+// plumbing are exempt.
+func TestTopLevelVerbsAreGrouped(t *testing.T) {
+	var ungrouped []string
+	for _, c := range newRootCmd().Commands() {
+		name := c.Name()
+		if plumbingVerb(name) || c.Hidden || c.GroupID != "" {
+			continue
+		}
+		ungrouped = append(ungrouped, name)
+	}
+	if len(ungrouped) > 0 {
+		t.Errorf("%d top-level verb(s) not in a help group (add to verbGroupID): %s",
+			len(ungrouped), strings.Join(ungrouped, ", "))
+	}
+}
