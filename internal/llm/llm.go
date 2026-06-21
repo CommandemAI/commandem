@@ -26,9 +26,19 @@ import (
 	"github.com/Scarcrux/polaris/internal/claudebin"
 )
 
-// Provider is a configured AI model backend.
-type Provider struct {
-	Name string // "claude", "gemini", "openai"
+// Provider is an AI model backend. It is an INTERFACE (not a struct +
+// switch) so verbs depend on the capability, and so a test can inject a fake
+// provider to exercise the eval/review/--execute paths without shelling a
+// real CLI or spending tokens. The concrete impls below are the built-ins.
+type Provider interface {
+	// Name is the provider id ("claude", "gemini", "openai").
+	Name() string
+	// Available reports whether the provider's CLI/credentials are configured.
+	Available() bool
+	// CostPerMillionTokens is the approximate USD cost per 1M input tokens.
+	CostPerMillionTokens() float64
+	// Query sends a prompt and returns the response text.
+	Query(prompt string, maxTokens int) (string, error)
 }
 
 // Resolve parses a --model flag value into a Provider. Valid values:
@@ -36,57 +46,45 @@ type Provider struct {
 func Resolve(model string) (Provider, error) {
 	switch strings.ToLower(model) {
 	case "", "claude":
-		return Provider{Name: "claude"}, nil
+		return claudeProvider{}, nil
 	case "gemini":
-		return Provider{Name: "gemini"}, nil
+		return geminiProvider{}, nil
 	case "openai":
-		return Provider{Name: "openai"}, nil
+		return openaiProvider{}, nil
 	default:
-		return Provider{}, fmt.Errorf("unsupported model: %q (valid: claude, gemini, openai)", model)
+		return nil, fmt.Errorf("unsupported model: %q (valid: claude, gemini, openai)", model)
 	}
 }
 
-// Query sends a prompt to the provider's model and returns the response text.
-func (p Provider) Query(prompt string, maxTokens int) (string, error) {
-	switch p.Name {
-	case "claude":
-		return queryClaude(prompt, maxTokens)
-	case "gemini":
-		return queryGemini(prompt, maxTokens)
-	case "openai":
-		return queryOpenAI(prompt, maxTokens)
-	default:
-		return "", fmt.Errorf("unknown LLM provider: %s", p.Name)
-	}
+type claudeProvider struct{}
+
+func (claudeProvider) Name() string                  { return "claude" }
+func (claudeProvider) Available() bool               { return claudebin.Path() != "" }
+func (claudeProvider) CostPerMillionTokens() float64 { return 3.0 } // Sonnet pricing
+func (claudeProvider) Query(prompt string, maxTokens int) (string, error) {
+	return queryClaude(prompt, maxTokens)
 }
 
-// Available reports whether the provider's credentials/CLI are configured.
-func (p Provider) Available() bool {
-	switch p.Name {
-	case "claude":
-		return claudebin.Path() != ""
-	case "gemini":
-		return geminiCLIPath() != "" || os.Getenv("GOOGLE_AI_STUDIO_API_KEY") != ""
-	case "openai":
-		return codexCLIPath() != "" || os.Getenv("OPENAI_API_KEY") != ""
-	default:
-		return false
-	}
+type geminiProvider struct{}
+
+func (geminiProvider) Name() string { return "gemini" }
+func (geminiProvider) Available() bool {
+	return geminiCLIPath() != "" || os.Getenv("GOOGLE_AI_STUDIO_API_KEY") != ""
+}
+func (geminiProvider) CostPerMillionTokens() float64 { return 0.10 } // Flash pricing
+func (geminiProvider) Query(prompt string, maxTokens int) (string, error) {
+	return queryGemini(prompt, maxTokens)
 }
 
-// CostPerMillionTokens returns the approximate USD cost per 1M input tokens
-// for this provider (used in dry-run estimates).
-func (p Provider) CostPerMillionTokens() float64 {
-	switch p.Name {
-	case "claude":
-		return 3.0 // Sonnet pricing
-	case "gemini":
-		return 0.10 // Flash pricing
-	case "openai":
-		return 2.50 // GPT-4o pricing
-	default:
-		return 3.0
-	}
+type openaiProvider struct{}
+
+func (openaiProvider) Name() string { return "openai" }
+func (openaiProvider) Available() bool {
+	return codexCLIPath() != "" || os.Getenv("OPENAI_API_KEY") != ""
+}
+func (openaiProvider) CostPerMillionTokens() float64 { return 2.50 } // GPT-4o pricing
+func (openaiProvider) Query(prompt string, maxTokens int) (string, error) {
+	return queryOpenAI(prompt, maxTokens)
 }
 
 func geminiCLIPath() string {

@@ -21,17 +21,55 @@ func TestResolve(t *testing.T) {
 			t.Errorf("Resolve(%q) err=%v, wantErr=%v", c.model, err, c.wantErr)
 			continue
 		}
-		if !c.wantErr && p.Name != c.want {
-			t.Errorf("Resolve(%q).Name = %q, want %q", c.model, p.Name, c.want)
+		if !c.wantErr && p.Name() != c.want {
+			t.Errorf("Resolve(%q).Name = %q, want %q", c.model, p.Name(), c.want)
 		}
 	}
 }
 
 func TestCostPerMillionTokens(t *testing.T) {
-	for _, name := range []string{"claude", "gemini", "openai", "unknown"} {
-		if c := (Provider{Name: name}).CostPerMillionTokens(); c <= 0 {
+	for _, name := range []string{"claude", "gemini", "openai"} {
+		p, err := Resolve(name)
+		if err != nil {
+			t.Fatalf("Resolve(%q): %v", name, err)
+		}
+		if c := p.CostPerMillionTokens(); c <= 0 {
 			t.Errorf("%s cost should be positive, got %v", name, c)
 		}
+	}
+}
+
+// fakeProvider demonstrates the payoff of Provider being an interface: a
+// verb's --execute path can be exercised against a canned response with no
+// CLI/API/token spend. Pin that a fake satisfies the interface.
+type fakeProvider struct {
+	name      string
+	avail     bool
+	cost      float64
+	resp      string
+	queryErr  error
+	gotPrompt string
+}
+
+func (f *fakeProvider) Name() string                  { return f.name }
+func (f *fakeProvider) Available() bool               { return f.avail }
+func (f *fakeProvider) CostPerMillionTokens() float64 { return f.cost }
+func (f *fakeProvider) Query(prompt string, _ int) (string, error) {
+	f.gotPrompt = prompt
+	return f.resp, f.queryErr
+}
+
+func TestProviderInterfaceIsFakeable(t *testing.T) {
+	var p Provider = &fakeProvider{name: "fake", avail: true, cost: 1.0, resp: "canned review"}
+	if !p.Available() || p.Name() != "fake" {
+		t.Fatal("fake provider should satisfy the interface")
+	}
+	out, err := p.Query("review this", 100)
+	if err != nil || out != "canned review" {
+		t.Errorf("fake Query = %q, %v", out, err)
+	}
+	if got := p.(*fakeProvider).gotPrompt; got != "review this" {
+		t.Errorf("fake should capture the prompt, got %q", got)
 	}
 }
 
