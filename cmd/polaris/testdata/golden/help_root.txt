@@ -20,6 +20,7 @@ Status & observation:
   monitor                HTTP health checks against projects with health_url configured.
   projects               List all projects in polaris's registry.
   reviews                Show GitHub PRs awaiting your review across all (or one) registered project(s).
+  screenshots            List recent screenshots, or --watch for new ones to analyze.
   search                 git grep across every registered project, in parallel.
   sessions               List claude sessions for a project; --view tails one.
   stash                  Show git stashes across all (or one) registered project(s).
@@ -45,6 +46,7 @@ Dispatch:
 
 Agent runtime:
   agents                 List .claude/agents/*.md across registered projects (observation only).
+  analyze                Analyze an image (e.g. a screenshot) with claude.
   approvals              List pending tool approvals across all live chats (cross-project inbox).
   approve-tool           Allow or deny a pending tool approval (from `polaris approvals`).
   auto-triage            Run a diagnostic AI session on attention-bucket projects (dry-run by default).
