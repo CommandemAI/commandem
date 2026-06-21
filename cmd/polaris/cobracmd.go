@@ -142,7 +142,8 @@ var verbGroupID = map[string]string{
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch",
 	// Agent runtime
 	"enqueue": "agent", "queue": "agent", "runner": "agent", "kill": "agent",
-	"agents": "agent", "approvals": "agent", "approve-tool": "agent",
+	"autopilot": "agent",
+	"agents":    "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
 	"eval": "agent", "eval-codebase": "agent", "changelog": "agent",
 	// Registry & hygiene
@@ -295,6 +296,17 @@ func subcommands() []*cobra.Command {
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("force", false, "Enqueue even if the project's checks are failing.")
 			}, cmdEnqueue)),
+		withProjectCompletion(leafWithFlags("autopilot [flags] <pattern> <goal...>", "Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).",
+			func(fs *pflag.FlagSet) {
+				fs.String("until", "", "Shell goal-check; exit 0 ends the run (e.g. \"go test ./...\").")
+				fs.Int("max-turns", 25, "Hard cap on continuation turns.")
+				fs.Float64("max-budget-usd", 10.0, "Cumulative cost cap across turns (0 = no cap).")
+				fs.String("model", "", "Claude model (empty = default).")
+				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
+				fs.String("continue", "", "Custom continuation prompt (default nudges toward the goal).")
+				fs.Bool("yes", false, "Skip the confirmation prompt (it is autonomous + auto-approving).")
+				fs.Bool("force", false, "Run even if the project's checks are failing.")
+			}, cmdAutopilot)),
 		leafWithFlags("queue", "List queued/in-flight/finished runner runs.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")

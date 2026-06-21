@@ -84,7 +84,16 @@ polaris runner                  # opt-in PLAN-ONLY unattended loop draining
                                 #   the queue (single-flight, quota-gated)
 polaris runner --auto-execute   # also execute (opt-in; denylist-confined)
 polaris approve --all|--run ID  # execute awaiting-approval runner output
+polaris autopilot <pat> "<goal>"  # run claude toward a goal UNATTENDED:
+                                #   auto-approve tools (bypassPermissions,
+                                #   under the egress denylist floor) +
+                                #   auto-continue each pause. Stops on the
+                                #   AUTOPILOT_DONE sentinel, --until <cmd>
+                                #   (exit 0), --max-turns (25), --max-
+                                #   budget-usd (10), or `polaris kill`.
+                                #   Confirms once unless --yes.
 polaris kill [--all|<pat>|--run ID|--clear]  # hard-stop the runtime
+                                #   (also halts autopilot between turns)
 polaris brief                 # dry-run: sync polaris-awareness + standing
                               #   directives into every project's CLAUDE.md
 polaris brief --apply         # write the managed block (idempotent; your
@@ -217,7 +226,9 @@ polaris/
     ├── actions/        - dispatch primitives (open/run/stop/...)
     ├── agents/         - chat proxy, interactive-approval gate,
     │                     per-project concurrency lock, rate-limit +
-    │                     quota model, agent State store
+    │                     quota model, agent State store, RunTurn
+    ├── autopilot/      - run-to-goal loop (auto-approve + auto-continue);
+    │                     pure + injectable, drives agents.RunTurn
     ├── brief/          - CLAUDE.md managed-block writer + the directives
     │                     source (Load/ScaffoldDirectives) and AtomicWrite
     ├── health/         - engineering-hygiene checks + auto-fix + finding
@@ -560,6 +571,18 @@ and **no silent execution**:
 - Crash-safe: phase transitions commit *before* claude spawns (the
   `polaris next` discipline); a crash reconciler marks runs whose
   worker pid is gone as failed.
+- `polaris autopilot` (`internal/autopilot`) is the run-to-goal
+  extension: it auto-approves tools (`--mode bypassPermissions`, under
+  the SAME RiskyToolDenylist floor) and auto-sends a continuation prompt
+  each time the model pauses, chaining turns via `--resume` (the
+  `agents.RunTurn` session-aware primitive). It is the most autonomous
+  verb, so it holds the doctrine hardest: it confirms once (unless
+  `--yes`), stops on ANY of the AUTOPILOT_DONE sentinel / an `--until`
+  goal-check / a turn cap / a cumulative budget cap / the `polaris kill`
+  stop sentinel (polled via `agents.StopRequested` between turns), and
+  logs every turn. The loop (`autopilot.Run`) is pure -- claude
+  execution, the goal-check, and the stop signal are injected -- so it
+  is unit-tested without spawning claude.
 
 State lives in `agents.json` (schema v2: per-project `State`
 unchanged for back-compat + a `runs` array).

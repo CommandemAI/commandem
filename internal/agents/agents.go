@@ -536,7 +536,7 @@ func withStreamJSON(args []string) []string {
 // error event (which the caller surfaces as a runClaude error).
 func parseAgentRun(r io.Reader, projectName string,
 	record func(project, session string, ev ChatEvent),
-) (resultText, sessionID, errMsg string, scanErr error) {
+) (resultText, sessionID, errMsg string, costUSD float64, scanErr error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 	now := time.Now()
@@ -574,11 +574,20 @@ func parseAgentRun(r io.Reader, projectName string,
 			continue
 		}
 		var rr struct {
-			Result  string `json:"result"`
-			IsError bool   `json:"is_error"`
+			Result   string  `json:"result"`
+			IsError  bool    `json:"is_error"`
+			CostUSD  float64 `json:"total_cost_usd"`
+			NumTurns int     `json:"num_turns"`
 		}
-		if json.Unmarshal(line, &rr) == nil && !rr.IsError {
-			resultText = rr.Result
+		if json.Unmarshal(line, &rr) == nil {
+			if !rr.IsError {
+				resultText = rr.Result
+			}
+			// total_cost_usd is reported on the result event; capture it for
+			// the autopilot budget cap (callers that don't need it ignore it).
+			if rr.CostUSD > 0 {
+				costUSD = rr.CostUSD
+			}
 		}
 	}
 	if scanErr = sc.Err(); scanErr != nil {
@@ -590,13 +599,32 @@ func parseAgentRun(r io.Reader, projectName string,
 		// the single-flight lock until `polaris kill`).
 		_, _ = io.Copy(io.Discard, r)
 	}
-	return resultText, sessionID, errMsg, scanErr
+	return resultText, sessionID, errMsg, costUSD, scanErr
 }
 
 func runClaude(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int) (string, error) {
+	result, _, _, err := runClaudeTurn(ctx, workingDir, task, mode, model, effort, "", memLimitMB)
+	return result, err
+}
+
+// RunTurn runs ONE headless claude turn and returns its result text, the
+// session id (for chaining a follow-up via resumeID), and the run cost.
+// Pass an empty resumeID for the first turn and the returned sessionID for
+// each subsequent one. This is the session-aware primitive the autopilot
+// loop drives; the RiskyToolDenylist applies on every turn exactly as for
+// any other agent run (claudeArgs).
+func RunTurn(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int) (result, session string, costUSD float64, err error) {
+	return runClaudeTurn(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB)
+}
+
+// runClaudeTurn is the core single-turn run: spawn one headless claude
+// (optionally resuming `resumeID`), parse its stream-json, and return the
+// result text + session id + cost. runClaude wraps it for the plain
+// (string, error) callers; RunTurn exposes it for the autopilot loop.
+func runClaudeTurn(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int) (result, session string, costUSD float64, err error) {
 	claudeBin := claudebin.Path()
 	if claudeBin == "" {
-		return "", errors.New(claudebin.NotFoundMsg)
+		return "", "", 0, errors.New(claudebin.NotFoundMsg)
 	}
 	// Single-flight: agents share the user's Claude quota, so a second
 	// concurrent run (another terminal, a script, the menubar) is
@@ -604,23 +632,34 @@ func runClaude(ctx context.Context, workingDir, task, mode, model, effort string
 	// quota draw and risking rate-limit spillover into interactive use.
 	release, lerr := Acquire(workingDir, filepath.Base(workingDir), task)
 	if lerr != nil {
-		return "", lerr
+		return "", "", 0, lerr
 	}
 	defer release()
 
-	args := withStreamJSON(claudeArgs(task, mode, model, effort))
+	// Splice --resume <id> before the positional task (claudeArgs puts the
+	// task last; flags must precede it).
+	base := claudeArgs(task, mode, model, effort)
+	n := len(base)
+	withResume := make([]string, 0, n+2)
+	withResume = append(withResume, base[:n-1]...)
+	if resumeID != "" {
+		withResume = append(withResume, "--resume", resumeID)
+	}
+	withResume = append(withResume, base[n-1])
+	args := withStreamJSON(withResume)
+
 	cmd := exec.CommandContext(ctx, claudeBin, args...)
 	cmd.Dir = workingDir
 	cmd.Env = claudeEnv()
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return "", fmt.Errorf("claude (%s) stdout pipe: %w", mode, err)
+	stdout, perr := cmd.StdoutPipe()
+	if perr != nil {
+		return "", "", 0, fmt.Errorf("claude (%s) stdout pipe: %w", mode, perr)
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Start(); err != nil {
+	if serr := cmd.Start(); serr != nil {
 		stdout.Close()
-		return "", fmt.Errorf("claude (%s) start: %w", mode, err)
+		return "", "", 0, fmt.Errorf("claude (%s) start: %w", mode, serr)
 	}
 
 	// Start the memory watchdog if a limit is configured.
@@ -628,7 +667,7 @@ func runClaude(ctx context.Context, workingDir, task, mode, model, effort string
 		go WatchMemory(ctx, cmd.Process.Pid, memLimitMB, nil)
 	}
 
-	resultText, _, errMsg, scanErr := parseAgentRun(stdout, filepath.Base(workingDir), recordRateLimitEvent)
+	resultText, sessionID, errMsg, cost, scanErr := parseAgentRun(stdout, filepath.Base(workingDir), recordRateLimitEvent)
 
 	waitErr := cmd.Wait()
 	if waitErr != nil {
@@ -637,19 +676,19 @@ func runClaude(ctx context.Context, workingDir, task, mode, model, effort string
 		// reports the failure; fall back to stderr for OS-level or
 		// claude-startup failures.
 		if errMsg != "" {
-			return "", fmt.Errorf("claude (%s) failed: %s", mode, errMsg)
+			return "", "", 0, fmt.Errorf("claude (%s) failed: %s", mode, errMsg)
 		}
-		return "", fmt.Errorf("claude (%s) failed: %s",
+		return "", "", 0, fmt.Errorf("claude (%s) failed: %s",
 			mode, strings.TrimSpace(stderr.String()))
 	}
 	if errMsg != "" {
-		return "", fmt.Errorf("claude (%s) failed: %s", mode, errMsg)
+		return "", "", 0, fmt.Errorf("claude (%s) failed: %s", mode, errMsg)
 	}
 	// claude exited cleanly but we couldn't read its whole stream (e.g. a
 	// line past the 8MB cap): the result is incomplete, so fail loudly
 	// rather than returning a silently-truncated plan/output.
 	if scanErr != nil {
-		return "", fmt.Errorf("claude (%s) output unreadable: %w", mode, scanErr)
+		return "", "", 0, fmt.Errorf("claude (%s) output unreadable: %w", mode, scanErr)
 	}
-	return strings.TrimSpace(resultText), nil
+	return strings.TrimSpace(resultText), sessionID, cost, nil
 }
