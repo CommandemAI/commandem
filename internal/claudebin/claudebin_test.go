@@ -102,3 +102,39 @@ func TestPathFallbackAndEmpty(t *testing.T) {
 		t.Errorf("Path() = %q, want the $PATH fallback %q", got, filepath.Join(pdir, "claude"))
 	}
 }
+
+// CleanEnv strips the nested-session markers (a false positive for a
+// headless `claude -p`) and prepends the claude search dirs to PATH. It is
+// the single definition four call sites used to hand-copy.
+func TestCleanEnv(t *testing.T) {
+	t.Setenv("CLAUDECODE", "1")
+	t.Setenv("CLAUDE_CODE_SSE_PORT", "8080")
+	t.Setenv("KEEP_ME", "yes")
+
+	env := CleanEnv()
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "CLAUDECODE=") || strings.HasPrefix(kv, "CLAUDE_CODE_SSE_PORT=") {
+			t.Errorf("nested-session marker not stripped: %q", kv)
+		}
+	}
+	var keptFound, pathFound bool
+	for _, kv := range env {
+		if kv == "KEEP_ME=yes" {
+			keptFound = true
+		}
+		if strings.HasPrefix(kv, "PATH=") {
+			pathFound = true
+			for _, d := range PathDirs() {
+				if !strings.Contains(kv, d) {
+					t.Errorf("PATH missing claude dir %q: %q", d, kv)
+				}
+			}
+		}
+	}
+	if !keptFound {
+		t.Error("CleanEnv dropped an unrelated var (KEEP_ME)")
+	}
+	if !pathFound {
+		t.Error("CleanEnv produced no PATH entry")
+	}
+}
