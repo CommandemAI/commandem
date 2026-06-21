@@ -154,7 +154,7 @@ struct HealthView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            if c.status == "fail", let hint = c.fixHint, !hint.isEmpty {
+            if c.status == CheckStatus.fail.rawValue, let hint = c.fixHint, !hint.isEmpty {
                 Text(hint)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -167,20 +167,20 @@ struct HealthView: View {
     }
 
     private func checkIcon(_ status: String) -> String {
-        switch status {
-        case "pass": return "checkmark.circle.fill"
-        case "fail": return "xmark.circle.fill"
-        case "skip": return "minus.circle"
-        default:     return "questionmark.circle"
+        switch CheckStatus(rawValue: status) {
+        case .pass: return "checkmark.circle.fill"
+        case .fail: return "xmark.circle.fill"
+        case .skip: return "minus.circle"
+        case .none: return "questionmark.circle"  // unrecognized wire string
         }
     }
 
     private func checkColor(_ status: String) -> Color {
-        switch status {
-        case "pass": return .green
-        case "fail": return .red
-        case "skip": return .secondary
-        default:     return .secondary
+        switch CheckStatus(rawValue: status) {
+        case .pass: return .green
+        case .fail: return .red
+        case .skip: return .secondary
+        case .none: return .secondary  // unrecognized wire string
         }
     }
 

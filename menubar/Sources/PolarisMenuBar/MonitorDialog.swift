@@ -14,7 +14,7 @@ struct MonitorView: View {
     @State private var lastUpdated: Date?
 
     private var upCount: Int {
-        (report?.results ?? []).filter { $0.status == "up" }.count
+        (report?.results ?? []).filter { $0.status == MonitorStatus.up.rawValue }.count
     }
     private var totalCount: Int {
         (report?.results ?? []).count
@@ -140,7 +140,7 @@ struct MonitorView: View {
 
     @ViewBuilder
     private func monitorRow(_ r: PolarisMonitor.CheckResult) -> some View {
-        let isDown = r.status == "down"
+        let isDown = r.status == MonitorStatus.down.rawValue
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Circle()
@@ -155,7 +155,7 @@ struct MonitorView: View {
                     .background(monitorDotColor(r.status).opacity(0.18),
                                 in: Capsule())
                     .foregroundStyle(monitorDotColor(r.status))
-                if r.status == "up" {
+                if r.status == MonitorStatus.up.rawValue {
                     Text("\(r.latencyMS)ms")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
@@ -213,10 +213,10 @@ struct MonitorView: View {
     }
 
     private func monitorDotColor(_ status: String) -> Color {
-        switch status {
-        case "up":   return .green
-        case "down": return .red
-        default:     return .secondary
+        switch MonitorStatus(rawValue: status) {
+        case .up:   return .green
+        case .down: return .red
+        default:    return .secondary  // .unknown / nil (unrecognized wire string)
         }
     }
 
