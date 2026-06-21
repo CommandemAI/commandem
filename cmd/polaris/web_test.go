@@ -16,6 +16,9 @@ func newTestWebServer(t *testing.T, opts ...func(*webConfig)) *webServer {
 		BinPath:  "/usr/bin/true",
 		Interval: 5 * time.Second,
 		Rate:     600,
+		// Default-on so the existing dispatch-behavior tests exercise the
+		// endpoint; the gating itself is covered by TestWebDispatchGated.
+		AllowDispatch: true,
 	}
 	for _, o := range opts {
 		o(&cfg)
@@ -127,6 +130,44 @@ func TestWebDispatchRejectsFlagLikeProject(t *testing.T) {
 			`{"action":"ack","project":"`+proj+`"}`)
 		if w.Code != http.StatusBadRequest {
 			t.Errorf("project %q: status = %d, want 400 (flag-like rejected)", proj, w.Code)
+		}
+	}
+}
+
+// Dispatch is opt-in: with AllowDispatch off, every mutating action is
+// rejected with 403 before any argv is built, so the default LAN surface
+// is status-only.
+func TestWebDispatchGated(t *testing.T) {
+	s := newTestWebServer(t, func(c *webConfig) { c.AllowDispatch = false })
+	for _, action := range []string{"ack", "snooze", "open", "run", "stop"} {
+		w := webReq(t, s, "POST", "/api/dispatch", "test-web-token",
+			`{"action":"`+action+`","project":"foo"}`)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("action %q: status = %d, want 403 (dispatch disabled)", action, w.Code)
+		}
+	}
+}
+
+// The bearer-token length floor: a hard minimum always, a stronger one
+// when dispatch is enabled.
+func TestValidateWebToken(t *testing.T) {
+	cases := []struct {
+		name          string
+		token         string
+		allowDispatch bool
+		wantErr       bool
+	}{
+		{"too short", "short", false, true},
+		{"ok status-only", "0123456789abcdef0123", false, false},  // 20 chars >= 16
+		{"weak for dispatch", "0123456789abcdef0123", true, true}, // 20 < 32
+		{"strong for dispatch", strings.Repeat("a", 32), true, false},
+		{"empty", "", false, true},
+	}
+	for _, c := range cases {
+		err := validateWebToken(c.token, c.allowDispatch)
+		if (err != nil) != c.wantErr {
+			t.Errorf("%s: validateWebToken(%q, %v) err=%v, wantErr=%v",
+				c.name, c.token, c.allowDispatch, err, c.wantErr)
 		}
 	}
 }

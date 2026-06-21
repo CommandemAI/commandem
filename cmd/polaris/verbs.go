@@ -733,6 +733,7 @@ func cmdDaemon(args []string) int {
 	web := flagSet.Bool("web", false, "Also serve the web dashboard in-process (requires --web-token-file).")
 	webListen := flagSet.String("web-listen", webDefaultListen, "Web dashboard listen address (host:port).")
 	webTokenFile := flagSet.String("web-token-file", "", "Path to the bearer-token file for the web dashboard.")
+	webAllowDispatch := flagSet.Bool("web-allow-dispatch", false, "Enable the dashboard's mutating dispatch endpoint (default status-only).")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -777,6 +778,10 @@ func cmdDaemon(args []string) int {
 		webToken, err = readControlToken(*webTokenFile)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+			return 2
+		}
+		if verr := validateWebToken(webToken, *webAllowDispatch); verr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", verr)
 			return 2
 		}
 	}
@@ -852,7 +857,7 @@ func cmdDaemon(args []string) int {
 			return 1
 		}
 		var buildErr error
-		httpSrv, buildErr = buildWebServer(*webListen, webToken, binPath, 5*time.Second)
+		httpSrv, buildErr = buildWebServer(*webListen, webToken, binPath, 5*time.Second, *webAllowDispatch)
 		if buildErr != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", buildErr)
 			return 1

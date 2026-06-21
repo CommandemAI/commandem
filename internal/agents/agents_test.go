@@ -459,6 +459,7 @@ func TestClaudeArgs(t *testing.T) {
 	// --auto-execute agent able to push / rewrite history / repoint
 	// remotes / move tags, with the test still green.
 	for _, must := range []string{
+		// Git history/remote.
 		"Bash(git push:*)",
 		"Bash(git reset:*)",
 		"Bash(git rebase:*)",
@@ -466,6 +467,19 @@ func TestClaudeArgs(t *testing.T) {
 		"Bash(git filter-branch:*)",
 		"Bash(git remote:*)",
 		"Bash(git tag:*)",
+		// Network egress clients.
+		"Bash(gh:*)",
+		"Bash(curl:*)",
+		"Bash(wget:*)",
+		"Bash(rsync:*)",
+		"Bash(scp:*)",
+		"Bash(ssh:*)",
+		// Publishing + cloud + the built-in web tool.
+		"Bash(npm publish:*)",
+		"Bash(cargo publish:*)",
+		"Bash(aws:*)",
+		"Bash(gcloud:*)",
+		"WebFetch",
 	} {
 		if !strings.Contains(dis, must) {
 			t.Errorf("denylist missing %q (got %q)", must, dis)
