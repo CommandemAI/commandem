@@ -1,125 +1,91 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/Scarcrux/polaris/internal/registry"
 )
 
-const testTOML = `name = "test-project"
-working_dir = "/tmp/test-project"
-`
-
-func writeTestTOML(t *testing.T, dir, filename string) string {
+// registerForTest writes a real registry TOML under the (HOME-redirected)
+// registry dir so resolveConfig/cmdArchive operate on actual state, not a
+// stand-in. Returns the active TOML path.
+func registerForTest(t *testing.T, name, workingDir string) string {
 	t.Helper()
-	path := filepath.Join(dir, filename)
-	if err := os.WriteFile(path, []byte(testTOML), 0o644); err != nil {
+	regDir := registry.Dir()
+	if regDir == "" {
+		t.Fatal("registry.Dir() empty (HOME not redirected?)")
+	}
+	if err := os.MkdirAll(regDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(regDir, registry.Slug(name)+".toml")
+	toml := fmt.Sprintf("name = %q\nworking_dir = %q\n", name, workingDir)
+	if err := os.WriteFile(path, []byte(toml), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return path
 }
 
-func TestArchiveMovesToArchivedDir(t *testing.T) {
-	dir := t.TempDir()
-	archDir := filepath.Join(dir, "archived")
+// TestArchiveRoundTrip drives the REAL cmdArchive: archive moves the active
+// TOML into projects/archived/, --restore moves it back. (The prior tests
+// only exercised os.Rename and would pass even if cmdArchive were broken.)
+func TestArchiveRoundTrip(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	wd := t.TempDir()
+	active := registerForTest(t, "archtest", wd)
 
-	src := writeTestTOML(t, dir, "test-project.toml")
+	if code := cmdArchive([]string{"archtest"}); code != 0 {
+		t.Fatalf("archive returned exit %d, want 0", code)
+	}
+	if _, err := os.Stat(active); !os.IsNotExist(err) {
+		t.Error("active TOML should be gone after archive")
+	}
+	archived := filepath.Join(registry.ArchiveDir(), registry.Slug("archtest")+".toml")
+	if _, err := os.Stat(archived); err != nil {
+		t.Fatalf("archived TOML should exist: %v", err)
+	}
 
-	// Move to archived.
-	if err := os.MkdirAll(archDir, 0o755); err != nil {
-		t.Fatal(err)
+	// Restore (flags BEFORE the positional: cmdArchive's inner stdlib flag
+	// parser stops at the first non-flag).
+	if code := cmdArchive([]string{"--restore", "archtest"}); code != 0 {
+		t.Fatalf("restore returned exit %d, want 0", code)
 	}
-	dst := filepath.Join(archDir, "test-project.toml")
-	if err := os.Rename(src, dst); err != nil {
-		t.Fatal(err)
+	if _, err := os.Stat(active); err != nil {
+		t.Errorf("active TOML should be restored: %v", err)
 	}
-
-	// Source should be gone, dest should exist.
-	if _, err := os.Stat(src); !os.IsNotExist(err) {
-		t.Error("source TOML should not exist after archive")
-	}
-	if _, err := os.Stat(dst); err != nil {
-		t.Errorf("archived TOML should exist: %v", err)
+	if _, err := os.Stat(archived); !os.IsNotExist(err) {
+		t.Error("archived TOML should be gone after restore")
 	}
 }
 
-func TestRestoreMovesBackFromArchived(t *testing.T) {
-	dir := t.TempDir()
-	archDir := filepath.Join(dir, "archived")
-	if err := os.MkdirAll(archDir, 0o755); err != nil {
-		t.Fatal(err)
+// Archiving an already-archived project is a no-op (exit 0, archived copy
+// untouched), not an error.
+func TestArchiveAlreadyArchivedNoop(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	wd := t.TempDir()
+	registerForTest(t, "dup", wd)
+	if code := cmdArchive([]string{"dup"}); code != 0 {
+		t.Fatalf("first archive returned %d", code)
 	}
-
-	// Start with the TOML in the archived dir.
-	src := writeTestTOML(t, archDir, "test-project.toml")
-	dst := filepath.Join(dir, "test-project.toml")
-
-	if err := os.Rename(src, dst); err != nil {
-		t.Fatal(err)
+	// Re-create the active TOML, then archive again -> should report
+	// already-archived (0) and leave the archived copy in place.
+	registerForTest(t, "dup", wd)
+	if code := cmdArchive([]string{"dup"}); code != 0 {
+		t.Fatalf("second archive returned %d, want 0 (already archived)", code)
 	}
-
-	// Archived copy should be gone, active copy should exist.
-	if _, err := os.Stat(src); !os.IsNotExist(err) {
-		t.Error("archived TOML should not exist after restore")
-	}
-	if _, err := os.Stat(dst); err != nil {
-		t.Errorf("restored TOML should exist: %v", err)
+	archived := filepath.Join(registry.ArchiveDir(), registry.Slug("dup")+".toml")
+	if _, err := os.Stat(archived); err != nil {
+		t.Errorf("archived copy should still exist: %v", err)
 	}
 }
 
-func TestArchiveListScansArchivedDir(t *testing.T) {
-	dir := t.TempDir()
-	archDir := filepath.Join(dir, "archived")
-	if err := os.MkdirAll(archDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	writeTestTOML(t, archDir, "alpha.toml")
-	writeTestTOML(t, archDir, "beta.toml")
-
-	entries, err := os.ReadDir(archDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	count := 0
-	for _, e := range entries {
-		if !e.IsDir() && filepath.Ext(e.Name()) == ".toml" {
-			count++
-		}
-	}
-	if count != 2 {
-		t.Errorf("expected 2 archived TOMLs, got %d", count)
-	}
-}
-
-func TestArchiveAlreadyArchivedIsNoop(t *testing.T) {
-	dir := t.TempDir()
-	archDir := filepath.Join(dir, "archived")
-	if err := os.MkdirAll(archDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	// TOML exists in both (simulating already-archived).
-	writeTestTOML(t, dir, "test-project.toml")
-	writeTestTOML(t, archDir, "test-project.toml")
-
-	// The archived copy already exists, so a second archive should be
-	// a no-op. Verify the archived copy is still there and unchanged.
-	info, err := os.Stat(filepath.Join(archDir, "test-project.toml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Size() == 0 {
-		t.Error("archived TOML should not be empty")
-	}
-}
-
-func TestArchiveListEmptyDir(t *testing.T) {
-	dir := t.TempDir()
-	archDir := filepath.Join(dir, "archived")
-	// Dir does not exist yet. ReadDir should fail with ErrNotExist.
-	_, err := os.ReadDir(archDir)
-	if err == nil {
-		t.Error("expected error reading nonexistent archive dir")
+// --list returns 0 and doesn't error on an empty/missing archive dir.
+func TestArchiveListEmpty(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if code := cmdArchive([]string{"--list"}); code != 0 {
+		t.Errorf("archive --list on empty archive returned %d, want 0", code)
 	}
 }
