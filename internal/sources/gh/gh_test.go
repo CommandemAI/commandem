@@ -3,6 +3,7 @@ package gh
 import (
 	"context"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,8 +21,16 @@ func TestFetchAgainstPolarisRepo(t *testing.T) {
 		t.Skip("gh CurrentUser returned empty")
 	}
 	t.Logf("authenticated as %s", me)
-	dir := "/Users/scarcrux/Code/<old-repo-name>"
-	results := Fetch(context.Background(), []string{dir, "/tmp/definitely-not-a-repo"}, me)
+	// Use the current working directory (the package dir, a real checkout
+	// when tests run from a clone) rather than a hardcoded author path, so
+	// `go test ./...` passes on any machine. The deterministic invariant
+	// below (a non-repo path never appears) holds regardless of gh state.
+	dir, _ := exec.Command("git", "rev-parse", "--show-toplevel").Output()
+	repoDir := strings.TrimSpace(string(dir))
+	if repoDir == "" {
+		repoDir = "." // degrade gracefully if not in a checkout
+	}
+	results := Fetch(context.Background(), []string{repoDir, "/tmp/definitely-not-a-repo"}, me)
 
 	// Deterministic invariant: a non-repo path is never in results,
 	// regardless of network/gh state. This is the assertion that
@@ -35,12 +44,12 @@ func TestFetchAgainstPolarisRepo(t *testing.T) {
 	// that's not a deterministic property, so it's informational, not
 	// a hard failure. Hard-asserting it made this test flaky and
 	// violated the local-only-tests principle.
-	if gs, ok := results[dir]; ok {
-		t.Logf("polaris repo: %d open, %d mine, %d awaiting review",
+	if gs, ok := results[repoDir]; ok {
+		t.Logf("repo: %d open, %d mine, %d awaiting review",
 			gs.OpenPRs, gs.MyOpenPRs, gs.AwaitingMyReview)
 	} else {
-		t.Logf("polaris repo not in results (gh pr list did not succeed " +
-			"for it this run — acceptable, source degrades gracefully)")
+		t.Logf("repo not in results (gh pr list did not succeed for it " +
+			"this run — acceptable, source degrades gracefully)")
 	}
 }
 

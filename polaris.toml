@@ -3,7 +3,9 @@
 # self-description. Re-run `polaris add .` after editing.
 
 name = "Polaris"
-working_dir = "/Users/scarcrux/Code/<old-repo-name>"
+# working_dir is intentionally omitted: it defaults to this manifest's own
+# directory (the checkout path), so the committed manifest is portable
+# across machines/clones instead of pinning one author's absolute path.
 icon_emoji = "⭐"
 
 # --- Mode A: periodic checks -------------------------------------
