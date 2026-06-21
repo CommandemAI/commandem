@@ -1,0 +1,294 @@
+import SwiftUI
+
+// AgentsView is the cross-project agent runtime surface (#3 of the
+// "main goal" punch-list): one place to see every queued / in-flight
+// / awaiting-approval / terminal AgentRun across all projects and
+// act on them without dropping to `polaris queue` / `polaris approve
+// --all` / `polaris kill --all` in the terminal. The Go CLI owns
+// state; this is a pure renderer + action dispatcher.
+//
+// Polls `polaris queue --json` every 3s while the sheet is open
+// (cheap; reads agents.json), so completed runs appear and approved
+// ones transition without manual refresh.
+struct AgentsView: View {
+    @ObservedObject var model: PolarisModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var runs: [PolarisAgentRuns.Run] = []
+    @State private var loading = true
+    @State private var working = false   // a bulk action (approve --all / kill) is in flight
+    @State private var lastError: String?
+
+    private var awaiting: [PolarisAgentRuns.Run] {
+        runs.filter { $0.isAwaitingApproval }
+    }
+    private var live: [PolarisAgentRuns.Run] {
+        runs.filter { $0.isInFlight }
+    }
+    private var queued: [PolarisAgentRuns.Run] {
+        runs.filter { AgentPhase(rawValue: $0.phase) == .queued }
+    }
+    private var terminal: [PolarisAgentRuns.Run] {
+        runs.filter { $0.isTerminal }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "brain").font(.title2)
+                Text("Agent runs").font(.title2).bold()
+                Spacer()
+                if loading || working {
+                    ProgressView().controlSize(.small)
+                }
+                Button {
+                    Task { await refresh() }
+                } label: { Image(systemName: "arrow.clockwise") }
+                .buttonStyle(.borderless).help("Refresh")
+                .accessibilityLabel("Refresh agent runs")
+                .keyboardShortcut("r", modifiers: .command)
+                Button("Close") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+
+            // Summary row: counts per phase so the user has a one-line read.
+            HStack(spacing: 14) {
+                summaryChip("Awaiting", awaiting.count, .orange)
+                summaryChip("Live", live.count, .blue)
+                summaryChip("Queued", queued.count, .secondary)
+                summaryChip("Terminal", terminal.count, .secondary)
+            }
+            .font(.caption)
+
+            // Pipeline visualization: at-a-glance flow from queued to done.
+            pipelineView
+
+            // Bulk action bar.
+            HStack {
+                Button {
+                    Task { await runVerb(["approve", "--all"], "Approving all awaiting-approval runs") }
+                } label: {
+                    Label("Approve all awaiting", systemImage: "checkmark.circle")
+                }
+                .disabled(awaiting.isEmpty || working)
+                Button(role: .destructive) {
+                    Task { await runVerb(["kill", "--all"], "Killing all runs + dropping stop sentinel") }
+                } label: {
+                    Label("Kill all", systemImage: "stop.fill")
+                }
+                .disabled(working)
+                Button {
+                    Task { await runVerb(["kill", "--clear"], "Cleared stop sentinel") }
+                } label: {
+                    Label("Clear sentinel", systemImage: "arrow.uturn.left")
+                }
+                .disabled(working)
+                .help("Lifts a prior kill sentinel so the runner can drain again.")
+                Spacer()
+            }
+
+            if let err = lastError {
+                Text(err).font(.caption).foregroundStyle(.red)
+            }
+
+            // Live runs feed.
+            if runs.isEmpty && !loading {
+                ContentUnavailableCompat(
+                    title: "No agent runs",
+                    systemImage: "tray",
+                    description: "Enqueue work with `polaris enqueue <project> \"<task>\"` to populate this view.")
+                    .frame(maxHeight: .infinity)
+            } else {
+                List {
+                    section("Awaiting your approval", awaiting)
+                    section("In flight", live)
+                    section("Queued", queued)
+                    section("Recent (terminal)", terminal)
+                }
+                .frame(minHeight: 320)
+            }
+        }
+        .padding(18)
+        .frame(width: 760, height: 560)
+        .task {
+            await refresh()
+            // Poll every 10s while the sheet is open. refresh() shells
+            // `polaris queue --json` (a subprocess, not just an
+            // agents.json read), so 3s was ~200 spawns per 10 min the
+            // sheet sat open; 10s is plenty for a run-status view.
+            // Cancels when the .task is torn down on sheet dismiss.
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                if Task.isCancelled { break }
+                await refresh()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func summaryChip(_ title: String, _ n: Int, _ color: Color) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 6, height: 6)
+                .accessibilityHidden(true)
+            Text("\(title): \(n)")
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(title): \(n)")
+    }
+
+    @ViewBuilder
+    private func section(_ title: String,
+                         _ items: [PolarisAgentRuns.Run]) -> some View {
+        if !items.isEmpty {
+            Section(title) {
+                ForEach(items) { r in
+                    runRow(r)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func runRow(_ r: PolarisAgentRuns.Run) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(r.project).font(.callout).bold()
+                Text("·").foregroundStyle(.secondary)
+                Text(r.phase).font(.caption.monospaced())
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(phaseColor(r.phase).opacity(0.18),
+                                in: Capsule())
+                    .foregroundStyle(phaseColor(r.phase))
+                if let m = r.mode, !m.isEmpty {
+                    Text("mode=\(m)").font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                if r.unattended == true {
+                    Image(systemName: "bolt").font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .help("Started by the runner (unattended).")
+                        .accessibilityLabel("Unattended run")
+                }
+                Spacer()
+                if r.isAwaitingApproval {
+                    Button("Approve") {
+                        Task { await runVerb(["approve", "--run", r.runID],
+                            "Approved \(r.project) (\(r.runID.prefix(8)))") }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(working)
+                }
+                if r.isInFlight {
+                    Button("Kill") {
+                        Task { await runVerb(["kill", "--run", r.runID],
+                            "Killed \(r.project) (\(r.runID.prefix(8)))") }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(working)
+                    .foregroundStyle(.red)
+                }
+            }
+            Text(r.task).font(.callout).lineLimit(2).truncationMode(.tail)
+                .foregroundStyle(.secondary)
+            if let ts = r.enqueuedAt, !ts.isEmpty {
+                Text(ts).font(.caption2).foregroundStyle(.tertiary)
+            }
+            if let err = r.err, !err.isEmpty {
+                Text(err).font(.caption).foregroundStyle(.red)
+                    .lineLimit(2).truncationMode(.tail)
+            }
+            if r.isAwaitingApproval, let plan = r.plan, !plan.isEmpty {
+                DisclosureGroup("Plan preview") {
+                    Text(plan)
+                        .font(.system(.caption2, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(6)
+                }
+                .font(.caption)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func phaseColor(_ phase: String) -> Color {
+        agentPhaseColor(phase)
+    }
+
+    // Pipeline stages for the flow visualization.
+    private var pipelineStages: [(label: String, count: Int, color: Color)] {
+        let planning = runs.filter { AgentPhase(rawValue: $0.phase) == .planning }
+        let awaitingApproval = runs.filter {
+            AgentPhase.matches($0.phase, AgentPhase.needsApproval)
+        }
+        let executing = runs.filter {
+            AgentPhase.matches($0.phase, [.executing, .running])
+        }
+        let done = runs.filter {
+            AgentPhase.matches($0.phase, AgentPhase.terminal)
+        }
+        return [
+            ("Queued", queued.count, phaseColor("queued")),
+            ("Planning", planning.count, phaseColor("planning")),
+            ("Awaiting", awaitingApproval.count, phaseColor("awaiting-approval")),
+            ("Executing", executing.count, phaseColor("executing")),
+            ("Done", done.count, phaseColor("done")),
+        ]
+    }
+
+    @ViewBuilder
+    private var pipelineView: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(pipelineStages.enumerated()), id: \.offset) { idx, stage in
+                if idx > 0 {
+                    Image(systemName: "arrow.right")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 4)
+                        .accessibilityHidden(true)
+                }
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(stage.color)
+                        .frame(width: 7, height: 7)
+                        .accessibilityHidden(true)
+                    Text(stage.label)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Text("(\(stage.count))")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(stage.count > 0 ? stage.color : .secondary)
+                }
+                .padding(.horizontal, 6).padding(.vertical, 4)
+                .background(stage.count > 0 ? stage.color.opacity(0.08) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 4))
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(stage.label): \(stage.count)")
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func refresh() async {
+        loading = true
+        runs = await PolarisAgentRuns.list(polarisPath: model.polarisPath)
+        loading = false
+    }
+
+    // runVerb shells a polaris verb (approve / kill ...) and toasts
+    // the outcome. Refreshes the list immediately so the UI reflects
+    // the new state without waiting for the next poll tick.
+    private func runVerb(_ args: [String], _ successMsg: String) async {
+        working = true
+        lastError = nil
+        defer { working = false }
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath, args)
+        if !r.ok {
+            lastError = "polaris \(args.joined(separator: " ")) failed: \(r.output)"
+            return
+        }
+        model.flash(successMsg)
+        await refresh()
+    }
+}

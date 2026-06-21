@@ -1,0 +1,155 @@
+import SwiftUI
+
+// RunnerPanelView is the runner daemon control surface.
+// Start/stop the runner, view its status, configure options.
+struct RunnerPanelView: View {
+    @ObservedObject var model: PolarisModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var status = ""
+    @State private var loading = false
+    @State private var autoExecute = false
+    @State private var budgetRuns = "10"
+    @State private var maxBudget = ""
+    @State private var lastOutput = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Runner Control").font(.title2).bold()
+                Spacer()
+                Button("Close") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding()
+
+            Text("The runner drains the agent queue unattended. PLAN-ONLY by default; --auto-execute is opt-in.")
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(.horizontal)
+
+            Divider().padding(.top, 8)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Group {
+                        Text("Status").font(.headline)
+                        if loading {
+                            ProgressView().controlSize(.small)
+                        } else if status.isEmpty {
+                            Text("No status loaded yet.")
+                                .font(.callout).foregroundStyle(.secondary)
+                        } else {
+                            Text(status)
+                                .font(.system(.callout, design: .monospaced))
+                                .textSelection(.enabled)
+                        }
+                    }
+
+                    Divider()
+
+                    Group {
+                        Text("Configuration").font(.headline)
+                        Toggle("Auto-execute (write permission)", isOn: $autoExecute)
+                            .toggleStyle(.checkbox)
+                        HStack {
+                            Text("Budget runs:")
+                            TextField("runs", text: $budgetRuns)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 80)
+                            Text("Max budget USD:")
+                            TextField("e.g. 5.00", text: $maxBudget)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 80)
+                        }
+                    }
+
+                    Divider()
+
+                    Group {
+                        Text("Actions").font(.headline)
+                        HStack(spacing: 12) {
+                            Button("Start Runner") {
+                                Task { await startRunner() }
+                            }
+                            Button("Kill All") {
+                                Task { await kill() }
+                            }
+                            Button("Approve All") {
+                                Task { await approveAll() }
+                            }
+                            Button("Install launchd") {
+                                Task { await install() }
+                            }
+                        }
+                    }
+
+                    if !lastOutput.isEmpty {
+                        Divider()
+                        Text("Output").font(.headline)
+                        Text(lastOutput)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                            .background(Color.secondary.opacity(0.08),
+                                        in: RoundedRectangle(cornerRadius: 6))
+                    }
+                }
+                .padding()
+            }
+        }
+        .frame(width: 680, height: 520)
+        .task { await loadStatus() }
+    }
+
+    private func loadStatus() async {
+        loading = true
+        let r = await PolarisExec.capture(
+            polarisPath: model.polarisPath, ["queue", "--json"])
+        status = r.output
+        loading = false
+    }
+
+    private func startRunner() async {
+        loading = true
+        var args = ["runner"]
+        if autoExecute { args.append("--auto-execute") }
+        if let n = Int(budgetRuns), n > 0 { args += ["--budget-runs", "\(n)"] }
+        if !maxBudget.isEmpty { args += ["--max-budget-usd", maxBudget] }
+        let r = await PolarisExec.capture(
+            polarisPath: model.polarisPath, args)
+        lastOutput = r.output
+        if r.ok { model.flash("Runner started") }
+        loading = false
+    }
+
+    private func kill() async {
+        loading = true
+        let r = await PolarisExec.capture(
+            polarisPath: model.polarisPath, ["kill", "--all"])
+        lastOutput = r.output
+        if r.ok { model.flash("Kill signal sent") }
+        loading = false
+        await loadStatus()
+    }
+
+    private func approveAll() async {
+        loading = true
+        let r = await PolarisExec.capture(
+            polarisPath: model.polarisPath, ["approve", "--all"])
+        lastOutput = r.output
+        if r.ok { model.flash("All plans approved") }
+        loading = false
+        await loadStatus()
+    }
+
+    private func install() async {
+        loading = true
+        var args = ["runner", "--install"]
+        if autoExecute { args.append("--auto-execute") }
+        let r = await PolarisExec.capture(
+            polarisPath: model.polarisPath, args)
+        lastOutput = r.output
+        if r.ok { model.flash("Runner launchd agent installed") }
+        loading = false
+    }
+}
