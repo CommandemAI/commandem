@@ -1067,7 +1067,7 @@ func pumpOutput(stdout io.Reader, project string, emit func(ChatEvent), pending 
 	var liveSessionID string
 	unknownReported := false // emit the drift warning at most once per session
 	sc := bufio.NewScanner(stdout)
-	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	sc.Buffer(make([]byte, 0, 64*1024), maxStreamLineBytes)
 	for sc.Scan() {
 		raw := sc.Bytes()
 		// Drift telemetry: a top-level type mapClaudeEvent doesn't know

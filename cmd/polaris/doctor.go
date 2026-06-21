@@ -23,13 +23,13 @@ package main
 // writes are to ~/Library/Application Support/polaris/projects/*.toml.
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -43,20 +43,45 @@ import (
 // likelyParents are the directories `polaris doctor` searches for a
 // missing project. Ordered by likelihood for the conventional polaris
 // user; expanding this list is harmless beyond a small CPU cost.
+// POLARIS_DOCTOR_PARENTS (a `:`-separated list of absolute dirs) PREPENDS
+// to the defaults, so the recovery search isn't hardcoded to one machine's
+// layout (Gemini-audit portability note).
 func likelyParents() []string {
 	home, _ := os.UserHomeDir()
-	return []string{
+	defaults := []string{
 		filepath.Join(home, "Code"),
 		filepath.Join(home, "Documents", "Shared"),
 		filepath.Join(home, "Library", "Mobile Documents",
 			"com~apple~CloudDocs", "Code"),
 	}
+	if env := os.Getenv("POLARIS_DOCTOR_PARENTS"); env != "" {
+		var extra []string
+		for _, p := range strings.Split(env, ":") {
+			if p = strings.TrimSpace(p); p != "" {
+				extra = append(extra, p)
+			}
+		}
+		return append(extra, defaults...)
+	}
+	return defaults
 }
 
-// renamePrefixes are the per-user conventional prefixes a moved
-// project may have picked up. polaris uses scarcrux- and <redacted>-
-// in practice; an empty prefix matches the bare basename.
-var renamePrefixes = []string{"", "scarcrux-", "<redacted>-"}
+// renamePrefixes are the conventional prefixes a moved project may have
+// picked up; "" matches the bare basename. The defaults are this user's
+// (scarcrux-/<redacted>-); POLARIS_PROJECT_PREFIXES (comma-separated)
+// overrides them so the heuristic isn't pinned to one identity.
+func renamePrefixesList() []string {
+	if env := os.Getenv("POLARIS_PROJECT_PREFIXES"); env != "" {
+		out := []string{""}
+		for _, p := range strings.Split(env, ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
+	return []string{"", "scarcrux-", "<redacted>-"}
+}
 
 type doctorIssue struct {
 	Name       string `json:"name"`
@@ -367,10 +392,11 @@ func findCandidate(name string) string {
 // user has made in practice (scarcrux-, <redacted>-).
 func candidateNames(name, slug string) []string {
 	base := []string{name, slug}
-	out := make([]string, 0, len(base)*len(renamePrefixes))
+	prefixes := renamePrefixesList()
+	out := make([]string, 0, len(base)*len(prefixes))
 	seen := map[string]bool{}
 	for _, b := range base {
-		for _, p := range renamePrefixes {
+		for _, p := range prefixes {
 			n := p + b
 			if !seen[strings.ToLower(n)] {
 				seen[strings.ToLower(n)] = true
@@ -420,24 +446,29 @@ func patchWorkingDir(path, newWD string) error {
 	return store.WriteAtomic(path, out, 0o644)
 }
 
-// replaceWorkingDir swaps the first `working_dir = "..."` line in
-// data with `working_dir = "<newWD>"`. Pure for unit tests.
+// workingDirLineRe matches a `working_dir = "..."` assignment tolerant of
+// formatting: leading indentation, any spacing/tabs around `=`, and the
+// quoted value. Group 1 is everything up to and including the opening
+// quote; group 2 is the current value. A full TOML parse + re-marshal
+// would discard the file's comments and formatting, so a targeted
+// line-rewrite (value only) is deliberately preferred here.
+var workingDirLineRe = regexp.MustCompile(`(?m)^(\s*working_dir\s*=\s*")([^"]*)"`)
+
+// replaceWorkingDir swaps the value of the first working_dir assignment in
+// data with newWD, preserving the line's surrounding formatting. Pure for
+// unit tests.
 func replaceWorkingDir(data []byte, newWD string) ([]byte, bool) {
-	prefix := []byte("working_dir = \"")
-	idx := bytes.Index(data, prefix)
-	if idx < 0 {
+	loc := workingDirLineRe.FindSubmatchIndex(data)
+	if loc == nil {
 		return data, false
 	}
-	// Find the closing quote on that line.
-	rest := data[idx+len(prefix):]
-	end := bytes.IndexByte(rest, '"')
-	if end < 0 {
-		return data, false
-	}
+	// loc[2:4] is group 1 (prefix incl. opening quote); loc[4:6] is the
+	// value to replace. Rebuild: data[:valueStart] + newWD + data[valueEnd:].
+	valStart, valEnd := loc[4], loc[5]
 	out := make([]byte, 0, len(data)+len(newWD))
-	out = append(out, data[:idx+len(prefix)]...)
+	out = append(out, data[:valStart]...)
 	out = append(out, []byte(newWD)...)
-	out = append(out, rest[end:]...)
+	out = append(out, data[valEnd:]...)
 	return out, true
 }
 
