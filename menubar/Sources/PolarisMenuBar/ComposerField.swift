@@ -86,7 +86,7 @@ struct ComposerField: NSViewRepresentable {
             // view is still processing the keystroke -- a re-entrancy that
             // can crash. Async lets the event finish first.
             let send = (tv as? ComposerTextView)?.onSend
-            DispatchQueue.main.async { send?() }
+            Task { @MainActor in send?() }
             return true
         }
     }
