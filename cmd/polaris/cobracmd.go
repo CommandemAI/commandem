@@ -28,6 +28,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/log"
 )
 
@@ -265,7 +266,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leaf("next", "Dequeue + start the next queue_file entry for a project.", cmdNext)),
 		withProjectCompletion(leafCobra("ask [flags] <pattern> <task...>", "Run a headless claude agent in --mode plan (dry-run) by default.",
 			func(fs *pflag.FlagSet) {
-				fs.String("mode", "plan", "Claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default).")
+				fs.String("mode", "plan", "Claude permission mode ("+agents.ModesHelp()+").")
 				fs.String("model", "", "Claude model (empty = default).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("force", false, "Dispatch even if the project's checks are failing.")
@@ -288,7 +289,7 @@ func subcommands() []*cobra.Command {
 			}, cmdApproveTool),
 		withProjectCompletion(leafCobra("enqueue [flags] <pattern> <task...>", "Queue a cross-project agent task (state-only; no run).",
 			func(fs *pflag.FlagSet) {
-				fs.String("mode", "plan", "Claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default).")
+				fs.String("mode", "plan", "Claude permission mode ("+agents.ModesHelp()+").")
 				fs.String("model", "", "Claude model (empty = default).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("force", false, "Enqueue even if the project's checks are failing.")
@@ -333,7 +334,7 @@ func subcommands() []*cobra.Command {
 			}, cmdSessions)),
 		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional Claude proxy as NDJSON.",
 			func(fs *pflag.FlagSet) {
-				fs.String("mode", "default", "Claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default).")
+				fs.String("mode", "default", "Claude permission mode ("+agents.ModesHelp()+").")
 				fs.String("resume", "", "Resume a prior Claude session id.")
 				fs.String("model", "", "Claude model (empty = default).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")

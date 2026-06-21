@@ -218,15 +218,26 @@ func TestParseAgentRunNilRecorder(t *testing.T) {
 }
 
 func TestValidModes(t *testing.T) {
-	for _, m := range []string{"plan", "acceptEdits", "dontAsk", "bypassPermissions", "default"} {
+	// ValidModes is derived from ModeNames; it must contain exactly that set.
+	if len(ValidModes) != len(ModeNames) {
+		t.Errorf("ValidModes has %d entries, ModeNames has %d", len(ValidModes), len(ModeNames))
+	}
+	for _, m := range ModeNames {
 		if !ValidModes[m] {
 			t.Errorf("%q should be a valid mode", m)
 		}
 	}
-	for _, m := range []string{"", "yolo", "auto", "write"} {
+	// auto is the claude permission mode added alongside dontAsk.
+	if !ValidModes["auto"] {
+		t.Error("auto should be a valid mode")
+	}
+	for _, m := range []string{"", "yolo", "write"} {
 		if ValidModes[m] {
 			t.Errorf("%q should NOT be a valid mode", m)
 		}
+	}
+	if h := ModesHelp(); !strings.Contains(h, "auto") || !strings.Contains(h, "plan") {
+		t.Errorf("ModesHelp() = %q, want it to list every mode", h)
 	}
 }
 

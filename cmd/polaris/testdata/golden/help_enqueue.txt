@@ -7,5 +7,5 @@ Flags:
       --effort string   Claude effort (low|medium|high; empty = default).
       --force           Enqueue even if the project's checks are failing.
   -h, --help            help for enqueue
-      --mode string     Claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default). (default "plan")
+      --mode string     Claude permission mode (plan|default|acceptEdits|dontAsk|auto|bypassPermissions). (default "plan")
       --model string    Claude model (empty = default).
