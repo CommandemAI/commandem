@@ -630,7 +630,14 @@ and **no silent execution**:
   (so a wedged loop still halts); `--clear` lifts it.
 - Crash-safe: phase transitions commit *before* claude spawns (the
   `polaris next` discipline); a crash reconciler marks runs whose
-  worker pid is gone as failed.
+  worker pid is gone as failed. Phase writes also can't resurrect a
+  finished run: `Store.mutate` runs its closure against the
+  freshly-reloaded-under-flock state, and `PutRun` refuses
+  (`ErrTerminalRun`) to overwrite a run another process already moved
+  to a terminal phase (done/failed/killed) -- so in the kill/runner
+  race, a worker's late `Executing->Done` write loses to `kill`'s
+  `Killed` instead of clobbering it. `kill` treats that refusal as a
+  benign "already finished" race, not an error.
 - `polaris autopilot` (`internal/autopilot`) is the run-to-goal
   extension: it auto-approves tools (`--mode bypassPermissions`, under
   the SAME RiskyToolDenylist floor) and auto-sends a continuation prompt

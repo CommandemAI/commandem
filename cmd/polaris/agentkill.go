@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"syscall"
@@ -113,6 +114,12 @@ func cmdKill(cmd *cobra.Command, args []string) int {
 		r.Err = "killed via polaris kill"
 		r.EndedAt = now
 		if err := store.PutRun(r); err != nil {
+			if errors.Is(err, agents.ErrTerminalRun) {
+				// Raced: the run reached a terminal phase (e.g. its worker
+				// finished Done) between our ListRuns snapshot and the
+				// locked write. Nothing left to kill; not a failure.
+				continue
+			}
 			fmt.Fprintf(os.Stderr, "polaris: persist kill of %s: %v\n", r.RunID, err)
 			return 1
 		}

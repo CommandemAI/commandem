@@ -183,9 +183,10 @@ func (s *Store) Get(project string) *State {
 }
 
 func (s *Store) Set(st *State) error {
-	return s.mutate(func() {
+	return s.mutate(func() error {
 		st.UpdatedAt = time.Now().UTC()
 		s.data[st.Project] = st
+		return nil
 	})
 }
 
@@ -193,13 +194,14 @@ func (s *Store) Set(st *State) error {
 // If no State exists for the project, SetWaitingInput is a no-op (the
 // flag only makes sense alongside an existing agent/chat record).
 func (s *Store) SetWaitingInput(project string, waiting bool) error {
-	return s.mutate(func() {
+	return s.mutate(func() error {
 		st := s.data[project]
 		if st == nil {
-			return
+			return nil
 		}
 		st.WaitingInput = waiting
 		st.UpdatedAt = time.Now().UTC()
+		return nil
 	})
 }
 
@@ -222,7 +224,7 @@ func (s *Store) LastChatSession(project string) (string, bool) {
 // the first agent activity a project ever sees, so a missing State is
 // created (not a no-op). Pass "" to clear.
 func (s *Store) SetLastChatSession(project, id string) error {
-	return s.mutate(func() {
+	return s.mutate(func() error {
 		st := s.data[project]
 		if st == nil {
 			now := time.Now().UTC()
@@ -231,6 +233,7 @@ func (s *Store) SetLastChatSession(project, id string) error {
 		}
 		st.LastChatSession = id
 		st.UpdatedAt = time.Now().UTC()
+		return nil
 	})
 }
 
@@ -244,11 +247,20 @@ func (s *Store) SetLastChatSession(project, id string) error {
 // plain locked mutate+save. fn must not call another mutating method
 // (it already holds the file flock; a nested flock on a new fd would
 // self-deadlock).
-func (s *Store) mutate(fn func()) error {
+//
+// fn returns an error to REFUSE the write: because fn runs against the
+// freshly-reloaded on-disk state, it can reject an illegal change (e.g.
+// PutRun resurrecting a run another process already marked terminal) and
+// the store is left untouched — mutate skips the save and returns fn's
+// error. A nil return commits as before.
+func (s *Store) mutate(fn func() error) error {
 	if s.path == "" {
 		s.mu.Lock()
-		fn()
+		ferr := fn()
 		s.mu.Unlock()
+		if ferr != nil {
+			return ferr
+		}
 		return s.save()
 	}
 	var opErr error
@@ -258,8 +270,12 @@ func (s *Store) mutate(fn func()) error {
 			return
 		}
 		s.mu.Lock()
-		fn()
+		ferr := fn()
 		s.mu.Unlock()
+		if ferr != nil {
+			opErr = ferr // fn refused the write; leave the store as reloaded
+			return
+		}
 		opErr = s.save()
 	})
 	return opErr

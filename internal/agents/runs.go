@@ -3,9 +3,17 @@ package agents
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"time"
 )
+
+// ErrTerminalRun is returned by PutRun when it refuses to overwrite a run
+// that is already in a terminal phase (done/failed/killed) with a
+// different phase. Callers can errors.Is this to tell "the run finished /
+// was killed under me" apart from a real persistence failure (the late
+// write lost a race, which is usually fine to ignore).
+var ErrTerminalRun = errors.New("run is in a terminal phase")
 
 // ReconcileStaleRuns marks any run stuck in an in-flight phase
 // (planning/executing) whose worker pid is gone as failed. Called at
@@ -34,7 +42,7 @@ func ReconcileStaleRuns(s *Store) error {
 // call PutRun -- that nests mutate -> nested flock -> self-deadlock; it
 // mutates s.runs directly, which mutate then saves.)
 func reconcileStale(s *Store, alive func(int) bool, lstart func(int) string, now time.Time) error {
-	return s.mutate(func() {
+	return s.mutate(func() error {
 		for _, r := range s.runs {
 			inFlight := r.Phase == Planning || r.Phase == Executing
 			if !inFlight || r.PID <= 0 {
@@ -55,6 +63,7 @@ func reconcileStale(s *Store, alive func(int) bool, lstart func(int) string, now
 				r.EndedAt = now
 			}
 		}
+		return nil
 	})
 }
 
@@ -109,12 +118,25 @@ func NewRunID() string {
 // PutRun upserts r by RunID and persists. Takes ownership of r (the
 // store may hand the same pointer back via GetRun/ListRuns - same
 // read-only-alias caveat as State's Get/All; mutate only via PutRun).
+//
+// The write is REFUSED (ErrTerminalRun) if the freshly-reloaded on-disk
+// run is already in a terminal phase (done/failed/killed) and r would move
+// it elsewhere. That is the kill/runner race: `polaris kill` marks a run
+// Killed while its worker is mid-flight, then the worker's late
+// Executing->Done PutRun would otherwise resurrect it. Because mutate
+// reloads under the file flock before fn runs, the guard sees kill's write
+// and rejects the stale one. An idempotent same-phase rewrite is allowed.
 func (s *Store) PutRun(r *AgentRun) error {
-	return s.mutate(func() {
+	return s.mutate(func() error {
 		if s.runs == nil {
 			s.runs = map[string]*AgentRun{}
 		}
+		if cur := s.runs[r.RunID]; cur != nil && isTerminalPhase(cur.Phase) && cur.Phase != r.Phase {
+			return fmt.Errorf("%w: run %s is %s; refusing to overwrite with %s",
+				ErrTerminalRun, r.RunID, cur.Phase, r.Phase)
+		}
 		s.runs[r.RunID] = r
+		return nil
 	})
 }
 
@@ -150,7 +172,7 @@ func isTerminalPhase(p Phase) bool {
 // A no-op (0 removed) does not rewrite the store.
 func (s *Store) PruneTerminalRuns() (int, error) {
 	removed := 0
-	err := s.mutate(func() {
+	err := s.mutate(func() error {
 		removed = 0 // recount against the freshly-reloaded set
 		for id, r := range s.runs {
 			if isTerminalPhase(r.Phase) {
@@ -158,6 +180,7 @@ func (s *Store) PruneTerminalRuns() (int, error) {
 				removed++
 			}
 		}
+		return nil
 	})
 	if err != nil {
 		return 0, err
@@ -174,7 +197,7 @@ func (s *Store) PruneTerminalRuns() (int, error) {
 // no-op does not rewrite the store.
 func (s *Store) PruneTerminalRunsOlderThan(cutoff time.Time) (int, error) {
 	removed := 0
-	err := s.mutate(func() {
+	err := s.mutate(func() error {
 		removed = 0
 		for id, r := range s.runs {
 			if !isTerminalPhase(r.Phase) {
@@ -189,6 +212,7 @@ func (s *Store) PruneTerminalRunsOlderThan(cutoff time.Time) (int, error) {
 				removed++
 			}
 		}
+		return nil
 	})
 	if err != nil {
 		return 0, err

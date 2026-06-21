@@ -1,11 +1,74 @@
 package agents
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
+
+// TestPutRunRefusesTerminalResurrection is the kill/runner race: one
+// process marks a run Killed while another holds a stale in-flight copy
+// and tries to write Done over it. Because PutRun reloads under the file
+// flock before writing, the second write sees Killed and is refused with
+// ErrTerminalRun -- kill wins, the run is not resurrected.
+func TestPutRunRefusesTerminalResurrection(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+
+	// Process A: a run in flight (Executing), persisted.
+	a, _ := LoadStoreAt(path)
+	id := NewRunID()
+	worker := &AgentRun{RunID: id, Project: "P", Phase: Executing,
+		EnqueuedAt: time.Now().UTC()}
+	if err := a.PutRun(worker); err != nil {
+		t.Fatalf("seed Executing: %v", err)
+	}
+
+	// Process B: `polaris kill` marks it Killed (sees Executing, terminal
+	// is a legal forward move).
+	b, _ := LoadStoreAt(path)
+	killed := b.GetRun(id)
+	killed.Phase = Killed
+	if err := b.PutRun(killed); err != nil {
+		t.Fatalf("kill -> Killed should succeed: %v", err)
+	}
+
+	// Process A's worker now finishes and tries Done over its stale copy.
+	worker.Phase = Done
+	err := a.PutRun(worker)
+	if !errors.Is(err, ErrTerminalRun) {
+		t.Fatalf("Done over Killed: got %v, want ErrTerminalRun", err)
+	}
+
+	// On disk the run is still Killed -- the late write changed nothing.
+	fresh, _ := LoadStoreAt(path)
+	if got := fresh.GetRun(id); got == nil || got.Phase != Killed {
+		t.Errorf("phase = %v, want Killed (resurrection refused)", got.Phase)
+	}
+}
+
+// TestPutRunAllowsIdempotentTerminalAndForward: an idempotent same-phase
+// rewrite of a terminal run is fine (e.g. reconcile re-marking Failed),
+// and normal forward transitions on a non-terminal run are unaffected.
+func TestPutRunAllowsIdempotentTerminalAndForward(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+	s, _ := LoadStoreAt(path)
+	id := NewRunID()
+
+	r := &AgentRun{RunID: id, Project: "P", Phase: Queued, EnqueuedAt: time.Now().UTC()}
+	for _, ph := range []Phase{Queued, Planning, AwaitingApproval, Executing, Done} {
+		r.Phase = ph
+		if err := s.PutRun(r); err != nil {
+			t.Fatalf("forward transition to %s: %v", ph, err)
+		}
+	}
+	// Done -> Done (idempotent terminal rewrite) is allowed.
+	r.Phase = Done
+	if err := s.PutRun(r); err != nil {
+		t.Errorf("idempotent Done rewrite: %v", err)
+	}
+}
 
 func TestNewRunIDUniqueSortable(t *testing.T) {
 	a, b := NewRunID(), NewRunID()
