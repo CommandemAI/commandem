@@ -1,0 +1,2 @@
+No projects in polaris registry ($POLARIS_SUPPORT/projects).
+Run `polaris migrate` to copy beacon's projects, or drop TOMLs there yourself.
