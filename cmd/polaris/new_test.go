@@ -11,7 +11,7 @@ func TestNewBareCreatesExpectedFiles(t *testing.T) {
 	dir := t.TempDir()
 	projDir := filepath.Join(dir, "testproj")
 
-	code := cmdNew([]string{"--template=bare", projDir})
+	code, _ := execVerb(t, "new", "--template=bare", projDir)
 	if code != 0 {
 		t.Fatalf("cmdNew returned %d, want 0", code)
 	}
@@ -45,7 +45,7 @@ func TestNewGoTemplateHasGoPatterns(t *testing.T) {
 	dir := t.TempDir()
 	projDir := filepath.Join(dir, "goproj")
 
-	code := cmdNew([]string{"--template=go", projDir})
+	code, _ := execVerb(t, "new", "--template=go", projDir)
 	if code != 0 {
 		t.Fatalf("cmdNew returned %d, want 0", code)
 	}
@@ -103,7 +103,7 @@ func TestNewExistingDirWithForce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	code := cmdNew([]string{"--force", "--template=bare", projDir})
+	code, _ := execVerb(t, "new", "--force", "--template=bare", projDir)
 	if code != 0 {
 		t.Fatalf("cmdNew --force returned %d, want 0", code)
 	}
@@ -120,7 +120,7 @@ func TestNewExistingDirWithoutForceErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	code := cmdNew([]string{"--template=bare", projDir})
+	code, _ := execVerb(t, "new", "--template=bare", projDir)
 	if code != 1 {
 		t.Fatalf("cmdNew without --force returned %d, want 1", code)
 	}
