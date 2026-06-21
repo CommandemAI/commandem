@@ -199,7 +199,7 @@ func cmdHealth(args []string) int {
 	for _, hp := range projectResults {
 		fmt.Printf("  %-28s %d/%d pass\n", hp.ProjectName, hp.Passed, hp.Total)
 		for _, c := range hp.Checks {
-			glyph := glyphFor(c.Status)
+			glyph := glyphFor(string(c.Status))
 			fmt.Printf("    %s %s\n", glyph, checkLabel(c))
 		}
 		fmt.Println()

@@ -33,19 +33,25 @@ import (
 	"github.com/Scarcrux/polaris/internal/support"
 )
 
+// Status is a check outcome. A named type (not a bare string) so the
+// compiler catches a mistyped status at the assignment/compare sites, not
+// just the contract test. It marshals to JSON as its underlying string, so
+// the wire format is unchanged.
+type Status string
+
 // Check status values (the Result.Status field). They cross the
 // --json / MCP boundary into the Swift shell, so the literals are
 // asserted against contract/vocab.json -- a rename can't drift silently.
 const (
-	StatusPass = "pass"
-	StatusFail = "fail"
-	StatusSkip = "skip"
+	StatusPass Status = "pass"
+	StatusFail Status = "fail"
+	StatusSkip Status = "skip"
 )
 
 // Result is the outcome of a single check on a single project.
 type Result struct {
 	Name    string `json:"name"`
-	Status  string `json:"status"` // pass / fail / skip
+	Status  Status `json:"status"` // pass / fail / skip
 	Message string `json:"message"`
 	Fixable bool   `json:"fixable,omitempty"`
 	FixHint string `json:"fix_hint,omitempty"`
@@ -64,7 +70,7 @@ type Project struct {
 
 type Finding struct {
 	Check      string     `json:"check"`
-	Status     string     `json:"status"`
+	Status     Status     `json:"status"`
 	Message    string     `json:"message"`
 	Hash       string     `json:"hash"`
 	FirstSeen  time.Time  `json:"first_seen"`
@@ -134,8 +140,8 @@ func SaveState(hs State) error {
 	return store.WriteAtomic(p, data, 0o644)
 }
 
-func findingHash(name, status, message string) string {
-	h := sha256.Sum256([]byte(name + "\x00" + status + "\x00" + message))
+func findingHash(name string, status Status, message string) string {
+	h := sha256.Sum256([]byte(name + "\x00" + string(status) + "\x00" + message))
 	return fmt.Sprintf("%x", h[:8])
 }
 

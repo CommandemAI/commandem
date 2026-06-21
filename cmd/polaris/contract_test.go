@@ -78,7 +78,7 @@ func TestGoVocabMatchesContract(t *testing.T) {
 	}, v.AgentPhases)
 
 	assertSetEqual(t, "check_statuses",
-		[]string{health.StatusPass, health.StatusFail, health.StatusSkip},
+		[]string{string(health.StatusPass), string(health.StatusFail), string(health.StatusSkip)},
 		v.CheckStatuses)
 
 	assertSetEqual(t, "monitor_statuses",
