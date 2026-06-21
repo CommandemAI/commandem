@@ -149,6 +149,7 @@ var verbGroupID = map[string]string{
 	"health": "registry", "brief": "registry", "init": "registry", "new": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry",
+	"vscode": "registry",
 	// Channels & servers
 	"control": "channels", "web": "channels", "webhook": "channels", "slack": "channels",
 	"notify": "channels", "sync": "channels", "sync-state": "channels", "mcp": "channels",
@@ -373,6 +374,11 @@ func subcommands() []*cobra.Command {
 				fs.String("model", "", "Claude model for --analyze (default: claude's own).")
 				fs.String("interval", "3s", "Poll cadence for --watch (floor 1s).")
 			}, cmdScreenshots),
+		leafCobra("vscode [<pattern>]", "Scaffold .vscode/tasks.json with polaris/claude tasks.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("force", false, "Replace an existing .vscode/tasks.json (default: print, don't clobber).")
+				fs.Bool("print", false, "Print the tasks.json to stdout; do not write any file.")
+			}, cmdVSCode),
 		leafCobra("account [status|login|logout]", "Show the active claude account / login state.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (status only).")
