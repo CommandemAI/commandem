@@ -123,23 +123,12 @@ enum PolarisDispatch {
         var createArgs = ["group", "create", name]
         if !emoji.isEmpty { createArgs += ["--emoji", emoji] }
         if !desc.isEmpty { createArgs += ["--desc", desc] }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: polarisPath)
-        p.arguments = createArgs
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        p.terminationHandler = { _ in
+        // A silent spawn failure here also means onExit never fires, so
+        // the chained `group add` is silently lost too. runAsync logs it.
+        runAsync(path: polarisPath, args: createArgs) {
             if !projects.isEmpty {
                 run(polarisPath, ["group", "add", name] + projects)
             }
-        }
-        do {
-            try p.run()
-        } catch {
-            // A silent spawn failure here also means terminationHandler
-            // never fires, so the chained `group add` is silently lost
-            // too. Log it like the run()/setup() siblings.
-            NSLog("polaris menubar: group create '\(name)' failed to spawn: \(error.localizedDescription)")
         }
     }
 
@@ -154,20 +143,10 @@ enum PolarisDispatch {
             NSLog("polaris menubar: setup skipped - polaris path not resolved yet")
             return
         }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: polarisPath)
-        p.arguments = ["init", workingDir]
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
         // Reap asynchronously (same pattern as the other dispatch methods)
         // to avoid blocking the calling thread (SwiftUI button action on
         // MainActor).
-        p.terminationHandler = { _ in }
-        do {
-            try p.run()
-        } catch {
-            NSLog("polaris menubar: setup init failed: \(error.localizedDescription)")
-        }
+        runAsync(path: polarisPath, args: ["init", workingDir])
     }
 
     // register validates + registers the (now filled-in) in-repo
@@ -213,6 +192,16 @@ enum PolarisDispatch {
             NSLog("polaris menubar: dispatch \(args.joined(separator: " ")) skipped - polaris path not resolved yet")
             return
         }
+        runAsync(path: path, args: args)
+    }
+
+    // runAsync is the single Process-construction + launch + error-logging
+    // primitive. Every dispatch path funnels through here so the boilerplate
+    // (executableURL, null stdio, async reap, NSLog on failure) has one home.
+    // onExit is called by Foundation on a background queue when the process
+    // exits; default is a no-op (fire-and-forget). Callers that chain a
+    // second dispatch (e.g. groupCreateWith) supply a real closure.
+    private static func runAsync(path: String, args: [String], onExit: @escaping () -> Void = {}) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = args
@@ -222,7 +211,7 @@ enum PolarisDispatch {
         // A no-op terminationHandler is sufficient: Foundation calls it
         // on a background queue when the process exits, which collects
         // the exit status and releases the pid entry.
-        process.terminationHandler = { _ in }
+        process.terminationHandler = { _ in onExit() }
         do {
             try process.run()
             // Fire and forget - stream events will reflect any state
