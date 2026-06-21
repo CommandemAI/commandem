@@ -33,11 +33,19 @@ No CI -- tests run locally via pre-commit hooks and manual invocation.
 
 ## Adding a new CLI command
 
-1. Create `cmd/polaris/<verb>.go` with a `cmdXxx(args []string) int` function (returns exit code).
-2. Register it in the `subcommands()` map in `cmd/polaris/cobracmd.go`.
-3. Use `leafWithFlags` if the verb takes flags (registers them on cobra's pflag set).
-4. Add tests in `cmd/polaris/<verb>_test.go` or the appropriate `internal/` package.
-5. Update `polaris --help` output if the verb belongs in a new group.
+1. Create `cmd/polaris/<verb>.go` with a handler. If the verb takes flags,
+   its signature is `cmdXxx(cmd *cobra.Command, args []string) int`; read
+   each flag off `cmd.Flags()` with the typed getter matching how it was
+   registered (`GetBool`/`GetString`/`GetInt`/`GetFloat64`/`GetDuration`).
+   A flag-less verb uses `cmdXxx(args []string) int`.
+2. Register it in the `subcommands()` list in `cmd/polaris/cobracmd.go`:
+   `leafCobra` for a flag-carrying verb (declare its flags in the register
+   func), or plain `leaf` for a flag-less one.
+3. Add the verb to its `polaris -h` group in `verbGroupID`.
+4. Add tests in `cmd/polaris/<verb>_test.go` (drive the verb through the
+   real tree via the `execVerb` helper) or the appropriate `internal/`
+   package.
+5. Keep the CLAUDE.md verb index in step (`TestEveryVerbDocumented` guards it).
 
 ## Commit conventions
 
