@@ -2,11 +2,12 @@ package main
 
 import (
 	"encoding/json"
-	"flag"
 	"fmt"
 	"os"
 	"sort"
 	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
@@ -95,15 +96,8 @@ type tagCount struct {
 }
 
 // cmdTags lists all tags in use across registered projects with counts.
-func cmdTags(args []string) int {
-	fs := flag.NewFlagSet("tags", flag.ContinueOnError)
-	asJSON := fs.Bool("json", false, "Emit machine-readable JSON.")
-	if err := fs.Parse(args); err != nil {
-		if err == flag.ErrHelp {
-			return 0
-		}
-		return 2
-	}
+func cmdTags(cmd *cobra.Command, _ []string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
 
 	configs, err := registry.Load()
 	if err != nil {
@@ -125,7 +119,7 @@ func cmdTags(args []string) int {
 	}
 	sort.Slice(tags, func(i, j int) bool { return tags[i].Tag < tags[j].Tag })
 
-	if *asJSON {
+	if asJSON {
 		out, _ := json.MarshalIndent(map[string]any{"tags": tags}, "", "  ")
 		fmt.Println(string(out))
 		return 0

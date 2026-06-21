@@ -1,11 +1,12 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/actions"
 	"github.com/Scarcrux/polaris/internal/claudebin"
@@ -21,22 +22,15 @@ import (
 //	polaris account status     # claude auth status
 //	polaris account logout     # claude auth logout
 //	polaris account login      # opens Terminal: claude auth login
-func cmdAccount(args []string) int {
-	fs := flag.NewFlagSet("account", flag.ContinueOnError)
-	asJSON := fs.Bool("json", false, "Emit machine-readable JSON (status only).")
-	if err := fs.Parse(args); err != nil {
-		if err == flag.ErrHelp {
-			return 0
-		}
-		return 2
-	}
+func cmdAccount(cmd *cobra.Command, args []string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
 	sub := "status"
-	if fs.NArg() > 0 {
-		sub = fs.Arg(0)
+	if len(args) > 0 {
+		sub = args[0]
 	}
 	switch sub {
 	case "status", "":
-		return claudeAuth("status", *asJSON)
+		return claudeAuth("status", asJSON)
 	case "logout":
 		return claudeAuth("logout", false)
 	case "login":
