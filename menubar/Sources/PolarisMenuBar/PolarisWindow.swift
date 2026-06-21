@@ -1132,6 +1132,19 @@ struct ProjectDetailView: View {
                         .foregroundStyle(.secondary).textSelection(.enabled)
                 }
                 Spacer()
+                // All-passing checks are non-actionable status, so they ride
+                // in the header's empty right side rather than burning a row
+                // above the tabs. Failing checks get their own row below.
+                if let checks = project.checkResults, !checks.isEmpty,
+                   checks.allSatisfy({ $0.ok }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+                        Text("\(checks.count) passing").foregroundStyle(.secondary)
+                    }
+                    .font(.caption)
+                    .help("All \(checks.count) checks passing")
+                    .accessibilityLabel("\(checks.count) checks passing")
+                }
             }
             .padding()
 
@@ -1162,19 +1175,12 @@ struct ProjectDetailView: View {
                 .padding(.horizontal).padding(.bottom, 8)
             }
 
-            if let checks = project.checkResults, !checks.isEmpty {
+            // Only FAILING checks take a row (they're what you act on); the
+            // all-passing case is summarized in the header above.
+            if let checks = project.checkResults {
                 let failing = checks.filter { !$0.ok }
-                HStack(spacing: 10) {
-                    if failing.isEmpty {
-                        // All passing is not actionable, so keep it calm: one
-                        // labeled line, not a row of green chips above the tabs.
-                        Image(systemName: "checkmark.seal.fill")
-                            .font(.caption).foregroundStyle(.green)
-                            .accessibilityHidden(true)
-                        Text("\(checks.count) check\(checks.count == 1 ? "" : "s") passing")
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        // Failing checks are what you act on -- name them in red.
+                if !failing.isEmpty {
+                    HStack(spacing: 10) {
                         ForEach(failing, id: \.name) { c in
                             HStack(spacing: 4) {
                                 Image(systemName: "xmark.circle.fill")
@@ -1189,10 +1195,10 @@ struct ProjectDetailView: View {
                             Text("· \(checks.count - failing.count) passing")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
+                        Spacer()
                     }
-                    Spacer()
+                    .padding(.horizontal).padding(.bottom, 4)
                 }
-                .padding(.horizontal).padding(.bottom, 4)
             }
 
             ChatTabPicker(chat: chat, tab: $state.tab)
