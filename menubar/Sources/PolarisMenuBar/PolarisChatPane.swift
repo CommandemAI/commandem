@@ -1248,17 +1248,23 @@ struct ChatPaneView: View {
             .accessibilityLabel("Stop generating")
             .help("Stop generating (keeps the session — the current reply is abandoned).")
         } else {
-            let glyph: Color = canSend ? Color(nsColor: .textBackgroundColor) : Color.secondary
+            // A clearly-labeled "Send" button (not a bare icon): always
+            // visible, dimmed until there's something to send so the affordance
+            // is obvious even on an empty composer.
+            let glyph: Color = canSend ? Color.white : Color.secondary
             let fill: AnyShapeStyle = canSend
-                ? AnyShapeStyle(Color.primary)
+                ? AnyShapeStyle(Color.accentColor)
                 : AnyShapeStyle(Color.secondary.opacity(0.20))
             Button(action: submit) {
-                Image(systemName: "arrow.up")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(glyph)
-                    .frame(width: 26, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(fill))
-                    .contentShape(RoundedRectangle(cornerRadius: 7))
+                HStack(spacing: 4) {
+                    Text("Send").font(.system(size: 12, weight: .semibold))
+                    Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold))
+                }
+                .foregroundStyle(glyph)
+                .frame(height: 26)
+                .padding(.horizontal, 10)
+                .background(RoundedRectangle(cornerRadius: 7).fill(fill))
+                .contentShape(RoundedRectangle(cornerRadius: 7))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Send message")
