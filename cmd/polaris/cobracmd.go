@@ -360,7 +360,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdUsage),
-		leafWithFlags("account [status|login|logout]", "Show the active claude account / login state.",
+		leafCobra("account [status|login|logout]", "Show the active claude account / login state.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (status only).")
 			}, cmdAccount),
@@ -493,7 +493,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdDeps)),
-		leafWithFlags("tags", "List all tags in use across registered projects with counts.",
+		leafCobra("tags", "List all tags in use across registered projects with counts.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdTags),
