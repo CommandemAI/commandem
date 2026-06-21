@@ -45,6 +45,23 @@ func attentionSet(projects []project.Project, state *State, now time.Time) map[s
 
 // ----- status -------------------------------------------------------
 
+// warnInvalidConfigs prints a footer listing registry .toml files that
+// failed to decode/validate. Without it a broken project silently vanishes
+// from status (it only surfaced under `polaris doctor`); now it's visible
+// wherever the user actually looks. Best-effort: any error loading the
+// registry dir is swallowed (status already rendered what it could).
+func warnInvalidConfigs() {
+	_, invalid, err := registry.LoadFromCollect(registry.Dir())
+	if err != nil || len(invalid) == 0 {
+		return
+	}
+	fmt.Println()
+	fmt.Printf("Invalid (%d hidden -- fix the polaris.toml, then `polaris doctor`):\n", len(invalid))
+	for _, iv := range invalid {
+		fmt.Printf("  %s\n     %s\n", iv.Path, iv.Err)
+	}
+}
+
 func cmdStatus(args []string) int {
 	flagSet := flag.NewFlagSet("status", flag.ContinueOnError)
 	flagSet.Usage = func() {
@@ -178,6 +195,7 @@ func cmdStatus(args []string) int {
 		fmt.Println()
 		fmt.Println("(offline: gh data unavailable, showing cached data where possible)")
 	}
+	warnInvalidConfigs()
 	return 0
 }
 
