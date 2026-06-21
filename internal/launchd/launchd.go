@@ -18,31 +18,43 @@ import (
 	"strings"
 )
 
-// Label is the daemon launchd job identifier. Matches the Bundle ID
-// convention even though polaris isn't a bundled app; launchctl
-// doesn't care.
-const Label = "<old-bundle-prefix>.polaris.daemon"
+// defaultLabelPrefix is the reverse-DNS namespace for every polaris
+// launchd job. It is the single source the six job labels derive from,
+// overridable via POLARIS_LABEL_PREFIX so a fork/contributor (or a future
+// release under a different identity) isn't pinned to one author's brand.
+// Kept as the default here (rather than something neutral) so an existing
+// install keeps matching its already-registered jobs; change it in one
+// place, or set the env var, to re-namespace.
+const defaultLabelPrefix = "<old-bundle-prefix>.polaris"
 
-// RunnerLabel is the SEPARATE job id for the phase-15b agent runner.
-// Distinct label + plist + log so installing/uninstalling the runner
-// never touches the daemon agent.
-const RunnerLabel = "<old-bundle-prefix>.polaris.runner"
+// LabelPrefix returns the active reverse-DNS prefix for launchd job ids:
+// POLARIS_LABEL_PREFIX if set, else defaultLabelPrefix.
+func LabelPrefix() string {
+	if p := strings.TrimSpace(os.Getenv("POLARIS_LABEL_PREFIX")); p != "" {
+		return p
+	}
+	return defaultLabelPrefix
+}
 
-// NotifyLabel is the job id for the standalone notification watcher.
-// Distinct from daemon + runner so each can be installed/uninstalled
-// independently.
-const NotifyLabel = "<old-bundle-prefix>.polaris.notify"
-
-// SlackLabel is the job id for the Slack webhook poster.
-const SlackLabel = "<old-bundle-prefix>.polaris.slack"
-
-// ClaudeCheckLabel is the job id for the periodic claude-CLI version
-// watcher (a StartInterval timer, not a loop).
-const ClaudeCheckLabel = "<old-bundle-prefix>.polaris.claude-check"
-
-// LinksLabel is the job id for the periodic link-check routine (a
-// StartInterval one-shot, like the claude-version watcher).
-const LinksLabel = "<old-bundle-prefix>.polaris.links"
+// The six launchd job identifiers, each derived from LabelPrefix() so the
+// namespace lives in exactly one place. Distinct labels (+ plist + log)
+// per job so installing/uninstalling one never touches another. Computed
+// once at package init (the env doesn't change within a CLI process).
+var (
+	// Label is the daemon job. (Matches the Bundle ID convention even
+	// though polaris isn't a bundled app; launchctl doesn't care.)
+	Label = LabelPrefix() + ".daemon"
+	// RunnerLabel is the phase-15b agent runner.
+	RunnerLabel = LabelPrefix() + ".runner"
+	// NotifyLabel is the standalone notification watcher.
+	NotifyLabel = LabelPrefix() + ".notify"
+	// SlackLabel is the Slack webhook poster.
+	SlackLabel = LabelPrefix() + ".slack"
+	// ClaudeCheckLabel is the periodic claude-CLI version watcher.
+	ClaudeCheckLabel = LabelPrefix() + ".claude-check"
+	// LinksLabel is the periodic link-check routine.
+	LinksLabel = LabelPrefix() + ".links"
+)
 
 // agentSpec parameterizes one launchd job. The daemon and the runner
 // differ only in label, the program args after the binary, and

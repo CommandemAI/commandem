@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Scarcrux/polaris/internal/launchd"
 )
 
 // version is injected at build time via -ldflags "-X main.version=...".
@@ -171,7 +173,7 @@ func cmdUpdate(args []string) int {
 		return 1
 	}
 	fmt.Printf("polaris: installed (was %s). New binary is on GOBIN.\n", before)
-	label := "<old-bundle-prefix>.polaris.daemon"
+	label := launchd.Label // single source of truth; never re-type the literal
 	kick := fmt.Sprintf("launchctl kickstart -k gui/%d/%s", os.Getuid(), label)
 	if *restart {
 		if err := exec.Command("launchctl", "kickstart", "-k",
