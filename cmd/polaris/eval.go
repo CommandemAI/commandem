@@ -5,12 +5,12 @@ package main
 // --execute). Useful for comparing model quality on a specific task.
 
 import (
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"strings"
 	"sync"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/llm"
 )
@@ -22,37 +22,22 @@ type evalResult struct {
 	Err      error
 }
 
-func cmdEval(args []string) int {
-	fs := flag.NewFlagSet("eval", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(),
-			"Usage: polaris eval [--execute] [--models claude,gemini,openai] [--max-tokens N] \"<prompt>\"")
-		fmt.Fprintln(fs.Output(),
-			"  Send a prompt to multiple models and compare outputs.")
-		fmt.Fprintln(fs.Output(),
-			"  Default: dry-run (shows which models are available).")
-		fs.PrintDefaults()
-	}
-	execute := fs.Bool("execute", false, "Actually send the prompt to all models.")
-	models := fs.String("models", "claude,gemini,openai", "Comma-separated list of models to query.")
-	maxTokens := fs.Int("max-tokens", 1000, "Maximum output tokens per model.")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
+func cmdEval(cmd *cobra.Command, args []string) int {
+	execute, _ := cmd.Flags().GetBool("execute")
+	modelsStr, _ := cmd.Flags().GetString("models")
+	maxTokens, _ := cmd.Flags().GetInt("max-tokens") // registered as fs.Int
+	if maxTokens == 0 {
+		maxTokens = 1000
 	}
 
-	positional := fs.Args()
-	if len(positional) == 0 {
+	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr, "polaris: eval requires a prompt argument.")
-		fs.Usage()
 		return 2
 	}
-	prompt := strings.Join(positional, " ")
+	prompt := strings.Join(args, " ")
 
 	// Parse model list.
-	modelNames := strings.Split(*models, ",")
+	modelNames := strings.Split(modelsStr, ",")
 	var providers []llm.Provider
 	for _, name := range modelNames {
 		name = strings.TrimSpace(name)
@@ -72,7 +57,7 @@ func cmdEval(args []string) int {
 		return 2
 	}
 
-	if !*execute {
+	if !execute {
 		// Dry-run: show availability and cost estimates.
 		fmt.Println("Models:")
 		availCount := 0
@@ -119,7 +104,7 @@ func cmdEval(args []string) int {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			resp, err := p.Query(prompt, *maxTokens)
+			resp, err := p.Query(prompt, maxTokens)
 			results[i] = evalResult{Model: p.Name(), Response: resp, Err: err}
 		}()
 	}
@@ -143,6 +128,6 @@ func cmdEval(args []string) int {
 		}
 	}
 	fmt.Printf("Models: %d queried, %d succeeded. Max tokens: %d per model.\n",
-		len(results), successCount, *maxTokens)
+		len(results), successCount, maxTokens)
 	return 0
 }

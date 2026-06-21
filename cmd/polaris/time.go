@@ -1,14 +1,14 @@
 package main
 
 import (
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/registry"
 )
@@ -131,40 +131,23 @@ type timeReport struct {
 	Projects []projectTime `json:"projects"`
 }
 
-func cmdTime(args []string) int {
-	fs := flag.NewFlagSet("time", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: polaris time [--period <duration>] [--json] [<pattern>]")
-		fmt.Fprintln(fs.Output(),
-			"  Estimated time per project from git commit clustering.")
-		fmt.Fprintln(fs.Output(),
-			"  Default period: 7d. Accepts Nd shorthand or Go durations (168h).")
-		fs.PrintDefaults()
-	}
-	period := fs.String("period", "7d", "Lookback period (e.g. 7d, 30d, 168h).")
-	jsonOut := fs.Bool("json", false, "Emit machine-readable JSON.")
-	tag := fs.String("tag", "", "Filter to projects with this tag.")
-	group := fs.String("group", "", "Filter to projects in this group.")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdTime(cmd *cobra.Command, args []string) int {
+	period, _ := cmd.Flags().GetString("period")
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	tag, _ := cmd.Flags().GetString("tag")
+	group, _ := cmd.Flags().GetString("group")
 
-	since, err := parsePeriod(*period)
+	since, err := parsePeriod(period)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 2
 	}
 
-	rest := fs.Args()
-
 	// Single project mode.
-	if len(rest) == 1 {
-		return cmdTimeSingle(rest[0], since, *period, *jsonOut)
+	if len(args) == 1 {
+		return cmdTimeSingle(args[0], since, period, jsonOut)
 	}
-	if len(rest) > 1 {
+	if len(args) > 1 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris time` accepts zero or one project pattern.")
 		return 2
 	}
@@ -175,9 +158,9 @@ func cmdTime(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
-	configs = filterConfigsByGroup(filterConfigsByTag(configs, *tag), *group)
+	configs = filterConfigsByGroup(filterConfigsByTag(configs, tag), group)
 
-	rep := timeReport{Period: *period, Since: since}
+	rep := timeReport{Period: period, Since: since}
 	for _, c := range configs {
 		pt := buildProjectTime(c.Name, c.WorkingDir, since)
 		rep.Projects = append(rep.Projects, pt)
@@ -186,7 +169,7 @@ func cmdTime(args []string) int {
 		return rep.Projects[i].Hours > rep.Projects[j].Hours
 	})
 
-	if *jsonOut {
+	if jsonOut {
 		return emitJSON(rep)
 	}
 

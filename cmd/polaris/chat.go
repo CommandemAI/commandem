@@ -2,14 +2,15 @@ package main
 
 import (
 	"context"
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
 
+	"github.com/spf13/cobra"
+
 	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/polaris/internal/support"
 )
 
 // cmdChat is the thin CLI wrapper around agents.Chat — the live,
@@ -22,48 +23,36 @@ import (
 // emits ChatEvent NDJSON on stdout (hello -> session -> delta/message/
 // tool/result, error on failure). Schema-versioned in the hello event,
 // the same discipline as `polaris stream`.
-func cmdChat(args []string) int {
-	fs := flag.NewFlagSet("chat", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(),
-			"Usage: polaris chat [--mode M] [--resume SESSION_ID] <pattern>")
-		fmt.Fprintln(fs.Output(),
-			"  Live bidirectional Claude proxy for the matched project.")
-		fmt.Fprintln(fs.Output(),
-			"  stdin:  {\"text\":\"...\"} lines (one user turn per line)")
-		fmt.Fprintln(fs.Output(),
-			"  stdout: ChatEvent NDJSON (hello|session|delta|message|tool|result|error)")
-		fmt.Fprintln(fs.Output(),
-			"  --resume continues a prior Claude session (from `polaris sessions`).")
-		fs.PrintDefaults()
-	}
-	fs.String("mode", "default",
-		"claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default)")
-	resume := fs.String("resume", "", "resume a prior Claude session id")
-	model := fs.String("model", "", "claude model (e.g. sonnet, opus, haiku, claude-fable-5, or a full id; empty = claude default)")
-	effort := fs.String("effort", "", "claude effort level (low|medium|high; empty = default)")
-	approve := fs.Bool("approve", false,
-		"interactive per-tool Allow/Deny prompts (default mode only; the caller must render `confirm` events)")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdChat(cmd *cobra.Command, args []string) int {
+	modeFlag, _ := cmd.Flags().GetString("mode")
+	resume, _ := cmd.Flags().GetString("resume")
+	model, _ := cmd.Flags().GetString("model")
+	effort, _ := cmd.Flags().GetString("effort")
+	approve, _ := cmd.Flags().GetBool("approve")
+
 	// Three-tier: explicit --mode > preference > hardcoded "default".
-	mode := resolveMode(fs, "default")
+	mode := func() string {
+		if cmd.Flags().Changed("mode") {
+			return modeFlag
+		}
+		prefs, err := support.LoadPreferences()
+		if err == nil && prefs.DefaultMode != "" {
+			return prefs.DefaultMode
+		}
+		return "default"
+	}()
+
 	if !agents.ValidModes[mode] {
 		fmt.Fprintf(os.Stderr,
 			"polaris: invalid --mode %q (plan|acceptEdits|dontAsk|bypassPermissions|default).\n",
 			mode)
 		return 2
 	}
-	rest := fs.Args()
-	if len(rest) != 1 {
+	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr, "polaris: usage: polaris chat [--mode M] [--resume ID] <pattern>")
 		return 2
 	}
-	cfg, code := resolveConfig(rest[0])
+	cfg, code := resolveConfig(args[0])
 	if cfg == nil {
 		return code
 	}
@@ -79,16 +68,16 @@ func cmdChat(args []string) int {
 		Project:    cfg.Name,
 		WorkingDir: cfg.WorkingDir,
 		Mode:       mode,
-		ResumeID:   *resume,
-		Model:      *model,
-		Effort:     *effort,
+		ResumeID:   resume,
+		Model:      model,
+		Effort:     effort,
 		// Either the flag (explicit CLI use) or the env var. The
 		// desktop client uses the ENV var deliberately: an older
 		// polaris binary errors on an unknown --flag (Go's flag pkg
 		// doesn't ignore it) but silently ignores an unknown env var,
 		// so new-app/old-binary skew degrades to prior behavior
 		// instead of breaking chat entirely.
-		InteractiveApproval: *approve || os.Getenv("POLARIS_CHAT_APPROVE") == "1",
+		InteractiveApproval: approve || os.Getenv("POLARIS_CHAT_APPROVE") == "1",
 		MemLimitMB:          resolveMemLimit(cfg),
 	}, os.Stdin, os.Stdout)
 	if err != nil && ctx.Err() == nil {

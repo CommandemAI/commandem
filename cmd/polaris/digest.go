@@ -1,8 +1,6 @@
 package main
 
 import (
-	"errors"
-	"flag"
 	"fmt"
 	"net/http"
 	"net/smtp"
@@ -10,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/registry"
@@ -127,42 +127,24 @@ func countAttentionHits(projectName string, since time.Time) int {
 	return count
 }
 
-func cmdDigest(args []string) int {
-	fs := flag.NewFlagSet("digest", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: polaris digest [--period <duration>] [--json] [--send ntfy|email]")
-		fmt.Fprintln(fs.Output(),
-			"  Weekly work summary across all registered projects.")
-		fmt.Fprintln(fs.Output(),
-			"  Default period: 7d. Accepts Nd shorthand or Go durations (168h).")
-		fmt.Fprintln(fs.Output(),
-			"  --send ntfy: POST to ntfy.sh (env POLARIS_NTFY_TOPIC or pref ntfy_topic)")
-		fmt.Fprintln(fs.Output(),
-			"  --send email: send via SMTP (env POLARIS_SMTP_HOST, _PORT, _USER, _PASS, _TO)")
-		fs.PrintDefaults()
-	}
-	period := fs.String("period", "7d", "Lookback period (e.g. 7d, 30d, 168h).")
-	jsonOut := fs.Bool("json", false, "Emit machine-readable JSON.")
-	tag := fs.String("tag", "", "Filter to projects with this tag.")
-	group := fs.String("group", "", "Filter to projects in this group.")
-	send := fs.String("send", "", "Delivery method: ntfy or email.")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	if len(fs.Args()) > 0 {
+func cmdDigest(cmd *cobra.Command, args []string) int {
+	period, _ := cmd.Flags().GetString("period")
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	tag, _ := cmd.Flags().GetString("tag")
+	group, _ := cmd.Flags().GetString("group")
+	send, _ := cmd.Flags().GetString("send")
+
+	if len(args) > 0 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris digest` takes no positional arguments.")
 		return 2
 	}
 
-	if *send != "" && *send != "ntfy" && *send != "email" {
-		fmt.Fprintf(os.Stderr, "polaris: --send must be \"ntfy\" or \"email\", got %q.\n", *send)
+	if send != "" && send != "ntfy" && send != "email" {
+		fmt.Fprintf(os.Stderr, "polaris: --send must be \"ntfy\" or \"email\", got %q.\n", send)
 		return 2
 	}
 
-	since, err := parsePeriod(*period)
+	since, err := parsePeriod(period)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 2
@@ -173,11 +155,11 @@ func cmdDigest(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
-	configs = filterConfigsByGroup(filterConfigsByTag(configs, *tag), *group)
+	configs = filterConfigsByGroup(filterConfigsByTag(configs, tag), group)
 
 	now := time.Now()
 	rep := digestReport{
-		Period: *period,
+		Period: period,
 		Since:  since,
 		Until:  now,
 	}
@@ -220,7 +202,7 @@ func cmdDigest(args []string) int {
 	}
 	rep.IdleCount = idle
 
-	if *jsonOut {
+	if jsonOut {
 		return emitJSON(rep)
 	}
 
@@ -228,8 +210,8 @@ func cmdDigest(args []string) int {
 	digestText := renderDigestText(rep, since, now)
 
 	// If --send is specified, deliver and exit.
-	if *send != "" {
-		if err := digestSend(*send, digestText, since, now); err != nil {
+	if send != "" {
+		if err := digestSend(send, digestText, since, now); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 			return 1
 		}

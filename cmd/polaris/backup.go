@@ -9,8 +9,6 @@ import (
 	"archive/tar"
 	"bufio"
 	"compress/gzip"
-	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -18,6 +16,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/support"
 )
@@ -28,24 +28,10 @@ var backupExcludes = map[string]bool{
 	"snapshot-cache.json": true,
 }
 
-func cmdBackup(args []string) int {
-	flagSet := flag.NewFlagSet("backup", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris backup [--output <path>] [--restore <archive>]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Creates a tar.gz backup of polaris state, or restores from one.")
-		flagSet.PrintDefaults()
-	}
-	output := flagSet.String("output", "", "Custom output path for the backup archive.")
-	restore := flagSet.String("restore", "", "Restore from this archive (with confirmation).")
-	yes := flagSet.Bool("yes", false, "Skip the restore confirmation prompt (for scripts).")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdBackup(cmd *cobra.Command, _ []string) int {
+	output, _ := cmd.Flags().GetString("output")
+	restore, _ := cmd.Flags().GetString("restore")
+	yes, _ := cmd.Flags().GetBool("yes")
 
 	supportDir := support.Dir()
 	if supportDir == "" {
@@ -53,10 +39,10 @@ func cmdBackup(args []string) int {
 		return 1
 	}
 
-	if *restore != "" {
-		return restoreBackup(*restore, supportDir, *yes)
+	if restore != "" {
+		return restoreBackup(restore, supportDir, yes)
 	}
-	return createBackup(*output, supportDir)
+	return createBackup(output, supportDir)
 }
 
 func createBackup(output, supportDir string) int {

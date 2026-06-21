@@ -2,13 +2,14 @@ package main
 
 import (
 	"context"
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/launchd"
@@ -44,47 +45,30 @@ const runnerRunRetention = 7 * 24 * time.Hour
 //     atomically BEFORE claude is spawned (the `polaris next`
 //     discipline): a crash abandons one run in a non-terminal phase
 //     for the reconciler, never double-runs.
-func cmdRunner(args []string) int {
-	flagSet := flag.NewFlagSet("runner", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris runner [--interval D] [--budget-runs N]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Opt-in unattended loop draining the `polaris enqueue` queue.")
-		fmt.Fprintln(flagSet.Output(),
-			"  Plan-only by default; --auto-execute also executes (denylist-")
-		fmt.Fprintln(flagSet.Output(),
-			"  confined). `polaris kill` stops it.")
-		flagSet.PrintDefaults()
-	}
-	interval := flagSet.Duration("interval", 15*time.Second,
-		"poll cadence for new queued runs (floor 5s)")
-	budgetRuns := flagSet.Int("budget-runs", 0,
-		"stop after N runs this session (0 = unlimited; quota gate + lock still apply)")
-	autoExec := flagSet.Bool("auto-execute", false,
-		"AFTER planning, also EXECUTE unattended (acceptEdits). Off by default. "+
-			"RiskyToolDenylist still confines it to locally-reversible diffs - "+
-			"it physically cannot push/reset/rebase/remote/tag; you review the "+
-			"commits and push yourself.")
-	install := flagSet.Bool("install", false,
-		"install a launchd agent that runs the runner at login, then exit")
-	uninstall := flagSet.Bool("uninstall", false,
-		"remove the runner launchd agent, then exit")
-	fromLaunchd := flagSet.Bool("from-launchd", false,
-		"set by the installed launchd job: HONOR a prior `polaris kill` "+
-			"stop sentinel (exit) instead of clearing it - an automatic "+
-			"start is not the explicit intent a manual `polaris runner` is")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
+func cmdRunner(cmd *cobra.Command, _ []string) int {
+	intervalStr, _ := cmd.Flags().GetString("interval")
+	budgetRunsStr, _ := cmd.Flags().GetString("budget-runs")
+	autoExec, _ := cmd.Flags().GetBool("auto-execute")
+	install, _ := cmd.Flags().GetBool("install")
+	uninstall, _ := cmd.Flags().GetBool("uninstall")
+	fromLaunchd, _ := cmd.Flags().GetBool("from-launchd")
+
+	interval, err := time.ParseDuration(intervalStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: invalid --interval %q: %v\n", intervalStr, err)
 		return 2
 	}
-	if *interval < 5*time.Second {
-		*interval = 5 * time.Second
+	budgetRuns, err := strconv.Atoi(budgetRunsStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: invalid --budget-runs %q: %v\n", budgetRunsStr, err)
+		return 2
 	}
 
-	if *uninstall {
+	if interval < 5*time.Second {
+		interval = 5 * time.Second
+	}
+
+	if uninstall {
 		if err := launchd.RunnerUninstall(); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: runner launchd uninstall failed: %v\n", err)
 			return 1
@@ -92,7 +76,7 @@ func cmdRunner(args []string) int {
 		fmt.Println("polaris: runner launchd agent removed.")
 		return 0
 	}
-	if *install {
+	if install {
 		bin, err := os.Executable()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: cannot resolve own path: %v\n", err)
@@ -101,10 +85,10 @@ func cmdRunner(args []string) int {
 		// Embed the chosen flags so the installed job is
 		// self-describing. --from-launchd is added by runnerSpec.
 		extra := []string{"--interval", interval.String()}
-		if *budgetRuns > 0 {
-			extra = append(extra, "--budget-runs", fmt.Sprintf("%d", *budgetRuns))
+		if budgetRuns > 0 {
+			extra = append(extra, "--budget-runs", fmt.Sprintf("%d", budgetRuns))
 		}
-		if *autoExec {
+		if autoExec {
 			extra = append(extra, "--auto-execute")
 		}
 		if err := launchd.RunnerInstall(bin, extra); err != nil {
@@ -115,7 +99,7 @@ func cmdRunner(args []string) int {
 		fmt.Printf("polaris: runner launchd agent installed (%s).\n", plist)
 		fmt.Println("polaris: it starts at login (RunAtLoad, KeepAlive=false:")
 		fmt.Println("polaris: a `polaris kill` stays in effect until the next login).")
-		if *autoExec {
+		if autoExec {
 			fmt.Println("polaris: WARNING - installed with --auto-execute: it will")
 			fmt.Println("polaris: execute unattended at login (denylist-confined).")
 		}
@@ -126,7 +110,7 @@ func cmdRunner(args []string) int {
 	// Stop-sentinel handling differs by how we were started (see
 	// runnerStartDecision, which is the testable seam for this kill-switch
 	// safety property).
-	proceed, clearSentinel := runnerStartDecision(*fromLaunchd, agents.StopRequested())
+	proceed, clearSentinel := runnerStartDecision(fromLaunchd, agents.StopRequested())
 	if !proceed {
 		fmt.Fprintln(os.Stderr,
 			"polaris-runner: stop sentinel present - launchd start declined. "+
@@ -147,17 +131,17 @@ func cmdRunner(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: "+format+"\n", a...)
 	}
 	mode := "plan-only"
-	if *autoExec {
+	if autoExec {
 		mode = "AUTO-EXECUTE (denylist-confined to local reversible diffs)"
 	}
 	logf("started (%s); interval=%s budget-runs=%d. `polaris kill` stops.",
-		mode, *interval, *budgetRuns)
+		mode, interval, budgetRuns)
 
 	done := 0
-	ticker := time.NewTicker(*interval)
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
-		if stop := runnerStep(ctx, logf, &done, *budgetRuns, *autoExec); stop {
+		if stop := runnerStep(ctx, logf, &done, budgetRuns, autoExec); stop {
 			return 0
 		}
 		select {

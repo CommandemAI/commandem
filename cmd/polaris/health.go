@@ -20,8 +20,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"sort"
@@ -29,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/health"
@@ -37,43 +36,25 @@ import (
 	"github.com/Scarcrux/polaris/internal/store"
 )
 
-func cmdHealth(args []string) int {
-	flagSet := flag.NewFlagSet("health", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris health [pattern] [--json] [--apply]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Audits engineering hygiene across registered projects.")
-		fmt.Fprintln(flagSet.Output(),
-			"  Default: dry-run. --apply auto-fixes what's fixable.")
-		flagSet.PrintDefaults()
-	}
-	asJSON := flagSet.Bool("json", false,
-		"Machine-readable JSON output.")
-	apply := flagSet.Bool("apply", false,
-		"Auto-fix what's fixable (e.g. install pre-commit hooks).")
-	tag := flagSet.String("tag", "", "Filter to projects with this tag.")
-	group := flagSet.String("group", "", "Filter to projects in this group.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdHealth(cmd *cobra.Command, args []string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
+	apply, _ := cmd.Flags().GetBool("apply")
+	tag, _ := cmd.Flags().GetString("tag")
+	group, _ := cmd.Flags().GetString("group")
 
 	configs, err := registry.Load()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: load registry: %v\n", err)
 		return 1
 	}
-	configs = filterConfigsByGroup(filterConfigsByTag(configs, *tag), *group)
+	configs = filterConfigsByGroup(filterConfigsByTag(configs, tag), group)
 	if len(configs) == 0 {
 		fmt.Println("polaris: no registered projects (`polaris add <path>`).")
 		return 0
 	}
 
 	// Optional pattern filter.
-	positional := flagSet.Args()
+	positional := args
 	if len(positional) > 1 {
 		fmt.Fprintln(os.Stderr,
 			"polaris: `polaris health` takes at most one pattern argument.")
@@ -133,7 +114,7 @@ func cmdHealth(args []string) int {
 
 	// Apply fixes if requested.
 	fixCount := 0
-	if *apply {
+	if apply {
 		for i := range projectResults {
 			for j := range projectResults[i].Checks {
 				c := &projectResults[i].Checks[j]
@@ -179,7 +160,7 @@ func cmdHealth(args []string) int {
 	}
 
 	// Output.
-	if *asJSON {
+	if asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(map[string]any{
@@ -207,7 +188,7 @@ func cmdHealth(args []string) int {
 
 	if fixCount > 0 {
 		fmt.Printf("polaris: applied %d fix(es). Re-run `polaris health` to confirm.\n", fixCount)
-	} else if *apply {
+	} else if apply {
 		fmt.Println("polaris: --apply: nothing fixable to apply.")
 	}
 

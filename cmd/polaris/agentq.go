@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/signal"
@@ -13,7 +11,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/polaris/internal/support"
 )
 
 // approveRuns is the aggregated-approval surface for runner-produced
@@ -119,57 +120,49 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 // foundation of the 15b runtime. `polaris runner` (a later, opt-in
 // verb) is what actually executes queued runs; until then this is a
 // durable cross-project agent todo and nothing autonomous happens.
-func cmdEnqueue(args []string) int {
-	flagSet := flag.NewFlagSet("enqueue", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris enqueue [--mode M] [--model M] [--effort E] <pattern> <task...>")
-		fmt.Fprintln(flagSet.Output(),
-			"  Records a queued agent task. Does NOT run it - `polaris runner` does.")
-		flagSet.PrintDefaults()
-	}
-	flagSet.String("mode", "plan",
-		"claude --mode the runner will use (plan|acceptEdits|dontAsk|bypassPermissions|default)")
-	model := flagSet.String("model", "", "claude model (empty = default)")
-	effort := flagSet.String("effort", "", "claude effort (low|medium|high; empty = default)")
-	force := flagSet.Bool("force", false,
-		"enqueue even if the project's checks are failing")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdEnqueue(cmd *cobra.Command, args []string) int {
+	modeStr, _ := cmd.Flags().GetString("mode")
+	model, _ := cmd.Flags().GetString("model")
+	effort, _ := cmd.Flags().GetString("effort")
+	force, _ := cmd.Flags().GetBool("force")
+
 	// Three-tier: explicit --mode > preference > hardcoded "plan".
-	mode := resolveMode(flagSet, "plan")
+	mode := modeStr
+	if !cmd.Flags().Changed("mode") {
+		prefs, err := support.LoadPreferences()
+		if err == nil && prefs.DefaultMode != "" {
+			mode = prefs.DefaultMode
+		} else {
+			mode = "plan"
+		}
+	}
 	if !agents.ValidModes[mode] {
 		fmt.Fprintf(os.Stderr,
 			"polaris: invalid --mode %q (plan|acceptEdits|dontAsk|bypassPermissions|default).\n", mode)
 		return 2
 	}
-	rest := flagSet.Args()
-	if len(rest) < 2 {
+	if len(args) < 2 {
 		fmt.Fprintln(os.Stderr, "polaris: usage: polaris enqueue [--mode M] <pattern> <task...>")
 		return 2
 	}
-	cfg, code := resolveConfig(rest[0])
+	cfg, code := resolveConfig(args[0])
 	if cfg == nil {
 		return code
 	}
-	if err := checkHealthy(cfg.Name, *force); err != nil {
+	if err := checkHealthy(cfg.Name, force); err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
 		return 1
 	}
-	task := strings.Join(rest[1:], " ")
+	task := strings.Join(args[1:], " ")
 
-	store, err := agents.LoadStore()
+	agentStore, err := agents.LoadStore()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
 	// Self-heal: a worker that crashed/was killed mid-run can't leave
 	// a run wedged in-flight - reconcile before we read or mutate.
-	if rerr := agents.ReconcileStaleRuns(store); rerr != nil {
+	if rerr := agents.ReconcileStaleRuns(agentStore); rerr != nil {
 		fmt.Fprintf(os.Stderr, "polaris: reconcile warning: %v\n", rerr)
 	}
 	r := &agents.AgentRun{
@@ -177,13 +170,13 @@ func cmdEnqueue(args []string) int {
 		Project:    cfg.Name,
 		Task:       task,
 		Mode:       mode,
-		Model:      *model,
-		Effort:     *effort,
+		Model:      model,
+		Effort:     effort,
 		Phase:      agents.Queued,
 		Unattended: true,
 		EnqueuedAt: time.Now().UTC(),
 	}
-	if err := store.PutRun(r); err != nil {
+	if err := agentStore.PutRun(r); err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: enqueue failed: %v\n", err)
 		return 1
 	}
@@ -195,35 +188,24 @@ func cmdEnqueue(args []string) int {
 
 // cmdQueue lists every AgentRun across projects, grouped by phase
 // (the aggregated review surface). Read-only.
-func cmdQueue(args []string) int {
-	flagSet := flag.NewFlagSet("queue", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris queue [--json] [--prune]")
-		flagSet.PrintDefaults()
-	}
-	jsonOut := flagSet.Bool("json", false, "machine-readable JSON")
-	prune := flagSet.Bool("prune", false,
-		"drop terminal runs (done/failed/killed) - in-flight kept - then list")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	store, err := agents.LoadStore()
+func cmdQueue(cmd *cobra.Command, _ []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	prune, _ := cmd.Flags().GetBool("prune")
+
+	agentStore, err := agents.LoadStore()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
 	// Self-heal: a worker that crashed/was killed mid-run can't leave
 	// a run wedged in-flight - reconcile before we read or mutate.
-	if rerr := agents.ReconcileStaleRuns(store); rerr != nil {
+	if rerr := agents.ReconcileStaleRuns(agentStore); rerr != nil {
 		fmt.Fprintf(os.Stderr, "polaris: reconcile warning: %v\n", rerr)
 	}
-	if *prune {
+	if prune {
 		// Reconcile ran first, so a crashed in-flight run is already
 		// failed and thus prunable here.
-		n, perr := store.PruneTerminalRuns()
+		n, perr := agentStore.PruneTerminalRuns()
 		if perr != nil {
 			fmt.Fprintf(os.Stderr, "polaris: prune failed: %v\n", perr)
 			return 1
@@ -231,12 +213,12 @@ func cmdQueue(args []string) int {
 		fmt.Printf("polaris: pruned %d terminal run(s) (done/failed/killed).\n", n)
 		// fall through to list what remains
 	}
-	runs := store.ListRuns()
+	runs := agentStore.ListRuns()
 	sort.Slice(runs, func(i, j int) bool {
 		return runs[i].EnqueuedAt.Before(runs[j].EnqueuedAt)
 	})
 
-	if *jsonOut {
+	if jsonOut {
 		out, err := json.MarshalIndent(runs, "", "  ")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)

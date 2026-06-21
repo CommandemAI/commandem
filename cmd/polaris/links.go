@@ -2,12 +2,11 @@ package main
 
 import (
 	"context"
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"strings"
-	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/launchd"
 	"github.com/Scarcrux/polaris/internal/links"
@@ -19,28 +18,13 @@ import (
 // repo only exposes the hook. New breakage flows into the attention bucket
 // (via snapshot's links merge) and thus the single notification stream --
 // `polaris links` itself does NOT notify, so there is one path.
-func cmdLinks(args []string) int {
-	flagSet := flag.NewFlagSet("links", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris links [--json] [--install [--interval 24h]] [--uninstall] [<pattern>]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Runs each project's links_check_command (exit 0 = clean, non-zero = broken")
-		fmt.Fprintln(flagSet.Output(),
-			"  links, output = the list) and reports the rollup. --install schedules it.")
-	}
-	jsonOut := flagSet.Bool("json", false, "Emit machine-readable JSON.")
-	install := flagSet.Bool("install", false, "Install a launchd agent that runs the routine on a schedule, then exit.")
-	uninstall := flagSet.Bool("uninstall", false, "Remove the link-check launchd agent, then exit.")
-	interval := flagSet.Duration("interval", 24*time.Hour, "Schedule cadence for --install (default 24h).")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdLinks(cmd *cobra.Command, args []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	install, _ := cmd.Flags().GetBool("install")
+	uninstall, _ := cmd.Flags().GetBool("uninstall")
+	interval, _ := cmd.Flags().GetDuration("interval")
 
-	if *uninstall {
+	if uninstall {
 		if err := launchd.LinksUninstall(); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: links launchd uninstall failed: %v\n", err)
 			return 1
@@ -48,22 +32,22 @@ func cmdLinks(args []string) int {
 		fmt.Println("polaris: link-check launchd agent removed.")
 		return 0
 	}
-	if *install {
+	if install {
 		bin, err := os.Executable()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: resolve binary: %v\n", err)
 			return 1
 		}
 		var extra []string
-		if rest := flagSet.Args(); len(rest) == 1 {
-			extra = append(extra, rest[0]) // schedule a single-project routine
+		if len(args) == 1 {
+			extra = append(extra, args[0]) // schedule a single-project routine
 		}
 		if err := launchd.LinksInstall(bin, int(interval.Seconds()), extra); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: links launchd install failed: %v\n", err)
 			return 1
 		}
 		plist, _ := launchd.LinksPlistPath()
-		fmt.Printf("polaris: link-check routine installed (%s), every %s.\n", plist, *interval)
+		fmt.Printf("polaris: link-check routine installed (%s), every %s.\n", plist, interval)
 		fmt.Println("polaris: undo with `polaris links --uninstall`.")
 		return 0
 	}
@@ -82,7 +66,7 @@ func cmdLinks(args []string) int {
 		}
 	}
 
-	rest := flagSet.Args()
+	rest := args
 	if len(rest) > 1 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris links` takes at most one pattern argument.")
 		return 2
@@ -117,7 +101,7 @@ func cmdLinks(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: save links state: %v\n", err)
 	}
 
-	if *jsonOut {
+	if jsonOut {
 		return emitJSON(map[string]any{"results": results, "newly_broken": newlyBroken})
 	}
 	printLinksText(results, newlyBroken)

@@ -15,17 +15,17 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/registry"
@@ -45,36 +45,19 @@ type searchResult struct {
 	Truncated  bool          `json:"truncated,omitempty"`
 }
 
-func cmdSearch(args []string) int {
-	flagSet := flag.NewFlagSet("search", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris search [flags] <query>")
-		fmt.Fprintln(flagSet.Output(),
-			"  Runs `git grep` in parallel across every registered project's working_dir.")
-		fmt.Fprintln(flagSet.Output(),
-			"  Untracked files are NOT searched (git grep respects .gitignore).")
-		flagSet.PrintDefaults()
-	}
-	asJSON := flagSet.Bool("json", false, "Emit machine-readable JSON.")
-	ext := flagSet.String("ext", "",
-		"Restrict to files with this extension (e.g. .go, .swift, .md).")
-	maxPerProject := flagSet.Int("max", 50,
-		"Maximum matches per project (0 = unlimited).")
-	ignoreCase := flagSet.Bool("i", false, "Case-insensitive match.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	positional := flagSet.Args()
-	if len(positional) == 0 {
+func cmdSearch(cmd *cobra.Command, args []string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
+	ext, _ := cmd.Flags().GetString("ext")
+	maxStr, _ := cmd.Flags().GetString("max")
+	maxPerProject, _ := strconv.Atoi(maxStr)
+	ignoreCase, _ := cmd.Flags().GetBool("i")
+
+	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr,
 			"polaris: usage: polaris search [flags] <query>")
 		return 2
 	}
-	query := strings.Join(positional, " ")
+	query := strings.Join(args, " ")
 
 	projects, err := registry.Load()
 	if err != nil {
@@ -101,8 +84,8 @@ func cmdSearch(args []string) int {
 				mu.Unlock()
 				return nil
 			}
-			matches, trunc := gitGrep(gctx, p.WorkingDir, query, *ext,
-				*maxPerProject, *ignoreCase)
+			matches, trunc := gitGrep(gctx, p.WorkingDir, query, ext,
+				maxPerProject, ignoreCase)
 			if len(matches) > 0 {
 				mu.Lock()
 				results = append(results, searchResult{
@@ -119,7 +102,7 @@ func cmdSearch(args []string) int {
 	sort.Slice(results, func(i, j int) bool { return results[i].Project < results[j].Project })
 	sort.Strings(skipped)
 
-	if *asJSON {
+	if asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(map[string]any{
@@ -152,7 +135,7 @@ func cmdSearch(args []string) int {
 		}
 		if r.Truncated {
 			fmt.Printf("  ... (truncated at --max=%d; pass --max=0 for all)\n",
-				*maxPerProject)
+				maxPerProject)
 		}
 		fmt.Println()
 	}

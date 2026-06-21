@@ -25,7 +25,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -34,6 +33,7 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/icloud"
 	"github.com/Scarcrux/polaris/internal/registry"
@@ -92,29 +92,9 @@ type doctorIssue struct {
 	InRepoWD   string `json:"in_repo_working_dir,omitempty"` // in-repo polaris.toml's working_dir (for drift)
 }
 
-func cmdDoctor(args []string) int {
-	flagSet := flag.NewFlagSet("doctor", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris doctor [--apply]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Audits the registry for stale paths (renamed / moved projects)")
-		fmt.Fprintln(flagSet.Output(),
-			"  and proposes fixes. Default: dry-run. --apply writes the")
-		fmt.Fprintln(flagSet.Output(),
-			"  registry; nothing in your repos is ever modified.")
-		flagSet.PrintDefaults()
-	}
-	apply := flagSet.Bool("apply", false,
-		"Write the proposed working_dir fixes to the registry.")
-	asJSON := flagSet.Bool("json", false,
-		"Emit machine-readable JSON (report only; ignores --apply).")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdDoctor(cmd *cobra.Command, _ []string) int {
+	apply, _ := cmd.Flags().GetBool("apply")
+	asJSON, _ := cmd.Flags().GetBool("json")
 
 	projects, invalid, err := registry.LoadFromCollect(registry.Dir())
 	if err != nil {
@@ -156,7 +136,7 @@ func cmdDoctor(args []string) int {
 		}
 	}
 
-	if *asJSON {
+	if asJSON {
 		// Report-only (never applies): structured findings for scripts/MCP.
 		out, _ := json.MarshalIndent(map[string]any{
 			"checked":   len(projects),
@@ -185,7 +165,7 @@ func cmdDoctor(args []string) int {
 		if i.Kind == "drift" {
 			fmt.Printf("   reason:     in-repo polaris.toml carries the new working_dir\n")
 		}
-		if !*apply {
+		if !apply {
 			continue
 		}
 		if err := patchWorkingDir(i.ConfigPath, i.Suggested); err != nil {
@@ -226,9 +206,9 @@ func cmdDoctor(args []string) int {
 	// iCloud conflicted-copy sweep: the standing iCloud-hygiene directive
 	// calls for removing "<base> <N>.<ext>" duplicates iCloud leaves behind.
 	// Dry-run lists them; --apply removes (the real file is in git).
-	conflicts := sweepConflicts(projects, *apply)
+	conflicts := sweepConflicts(projects, apply)
 
-	if !*apply && (len(issues) > 0 || len(conflicts) > 0) {
+	if !apply && (len(issues) > 0 || len(conflicts) > 0) {
 		fmt.Println()
 		fmt.Println("Re-run with --apply to write the suggested fixes.")
 	}
@@ -240,7 +220,7 @@ func cmdDoctor(args []string) int {
 		// surface; signal it in the exit code (they need a hand-fix).
 		return 1
 	}
-	if !*apply && len(issues) > 0 {
+	if !apply && len(issues) > 0 {
 		return 1
 	}
 	if applied > 0 {

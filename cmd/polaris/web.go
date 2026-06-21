@@ -26,9 +26,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
-	"github.com/Scarcrux/polaris/internal/snapshot"
 	"io"
 	"net"
 	"net/http"
@@ -39,8 +37,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/rules"
+	"github.com/Scarcrux/polaris/internal/snapshot"
 )
 
 const (
@@ -53,43 +54,30 @@ const (
 	webDispatchTokenLen = 32
 )
 
-func cmdWeb(args []string) int {
-	flagSet := flag.NewFlagSet("web", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris web --token-file <path> [--listen 0.0.0.0:7375] [--interval 5s]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Serves a mobile-responsive web dashboard for project status")
-		fmt.Fprintln(flagSet.Output(),
-			"  and dispatch, authenticated by bearer token.")
-		flagSet.PrintDefaults()
-	}
-	listen := flagSet.String("listen", webDefaultListen,
-		"host:port to bind.")
-	tokenFile := flagSet.String("token-file", "",
-		"Path to a file whose contents are the required bearer token.")
-	interval := flagSet.Duration("interval", 5*time.Second,
-		"Status refresh interval for the dashboard.")
-	allowDispatch := flagSet.Bool("allow-dispatch", false,
-		"Enable the mutating dispatch endpoint (ack/snooze/open/run/stop). Off = status-only.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
+func cmdWeb(cmd *cobra.Command, _ []string) int {
+	listen, _ := cmd.Flags().GetString("listen")
+	tokenFile, _ := cmd.Flags().GetString("token-file")
+	intervalStr, _ := cmd.Flags().GetString("interval")
+
+	interval, err := time.ParseDuration(intervalStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: invalid --interval %q: %v\n", intervalStr, err)
 		return 2
 	}
 
-	if *tokenFile == "" {
+	allowDispatch, _ := cmd.Flags().GetBool("allow-dispatch")
+
+	if tokenFile == "" {
 		fmt.Fprintln(os.Stderr,
 			"polaris: --token-file is required (path to a file whose contents are the bearer token).")
 		return 2
 	}
-	token, err := readControlToken(*tokenFile)
+	token, err := readControlToken(tokenFile)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 2
 	}
-	if verr := validateWebToken(token, *allowDispatch); verr != nil {
+	if verr := validateWebToken(token, allowDispatch); verr != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", verr)
 		return 2
 	}
@@ -100,7 +88,7 @@ func cmdWeb(args []string) int {
 		return 1
 	}
 
-	httpSrv, startErr := buildWebServer(*listen, token, binPath, *interval, *allowDispatch)
+	httpSrv, startErr := buildWebServer(listen, token, binPath, interval, allowDispatch)
 	if startErr != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", startErr)
 		return 1
@@ -118,13 +106,13 @@ func cmdWeb(args []string) int {
 	}()
 
 	dispatchState := "status-only (dispatch disabled)"
-	if *allowDispatch {
+	if allowDispatch {
 		dispatchState = "DISPATCH ENABLED (ack/snooze/open/run/stop)"
 	}
 	fmt.Fprintf(os.Stderr,
 		"polaris: web dashboard listening on %s (bearer-token auth; refresh %s; %s)\n",
-		*listen, *interval, dispatchState)
-	if *allowDispatch && strings.HasPrefix(*listen, "0.0.0.0") {
+		listen, interval, dispatchState)
+	if allowDispatch && strings.HasPrefix(listen, "0.0.0.0") {
 		fmt.Fprintln(os.Stderr,
 			"polaris: warning: dispatch is exposed over plaintext HTTP on the LAN. Prefer a Tailscale-serve HTTPS front or a TLS reverse proxy; the bearer token is the only barrier.")
 	}

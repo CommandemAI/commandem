@@ -11,9 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
-	"github.com/Scarcrux/polaris/internal/snapshot"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -21,9 +19,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/Scarcrux/polaris/internal/claudebin"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/rules"
+	"github.com/Scarcrux/polaris/internal/snapshot"
 )
 
 // briefMeContext is the assembled context that feeds the Claude prompt.
@@ -47,38 +48,25 @@ const briefMeSystemPrompt = "You are a developer productivity assistant. " +
 	"should focus on today. Be specific and actionable. Prioritize " +
 	"attention-bucket projects, then pending reviews, then active work."
 
-func cmdBriefMe(args []string) int {
-	fs := flag.NewFlagSet("brief-me", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: polaris brief-me [--execute] [--period <duration>]")
-		fmt.Fprintln(fs.Output(),
-			"  Generate an AI daily briefing from your project state.")
-		fmt.Fprintln(fs.Output(),
-			"  Default: dry-run (shows the prompt without calling Claude).")
-		fs.PrintDefaults()
-	}
-	execute := fs.Bool("execute", false, "Actually call Claude (costs quota).")
-	period := fs.String("period", "1d", "Time window for digest data (e.g. 1d, 7d, 12h).")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	if len(fs.Args()) > 0 {
+func cmdBriefMe(cmd *cobra.Command, args []string) int {
+	execute, _ := cmd.Flags().GetBool("execute")
+	period, _ := cmd.Flags().GetString("period")
+	_, _ = cmd.Flags().GetString("model") // declared in register; not yet used in body
+
+	if len(args) > 0 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris brief-me` takes no positional arguments.")
 		return 2
 	}
 
 	// Validate claude is available before gathering context.
-	if *execute {
+	if execute {
 		if claudebin.Path() == "" {
 			fmt.Fprintln(os.Stderr, "polaris: "+claudebin.NotFoundMsg)
 			return 1
 		}
 	}
 
-	bctx, err := gatherBriefMeContext(*period)
+	bctx, err := gatherBriefMeContext(period)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
@@ -87,7 +75,7 @@ func cmdBriefMe(args []string) int {
 	prompt := buildBriefMePrompt(bctx)
 	tokens := estimateTokens(prompt)
 
-	if !*execute {
+	if !execute {
 		fmt.Println("--- prompt (dry-run) ---")
 		fmt.Println(prompt)
 		fmt.Println("--- end prompt ---")

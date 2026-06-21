@@ -8,8 +8,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/signal"
@@ -17,32 +15,22 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/Scarcrux/polaris/internal/monitor"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/rules"
 )
 
-func cmdMonitor(args []string) int {
-	flagSet := flag.NewFlagSet("monitor", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris monitor [pattern] [--json] [--watch] [--interval 60s] [--history]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Checks the health_url of registered projects via HTTP GET.")
-		fmt.Fprintln(flagSet.Output(),
-			"  A 2xx response = up; anything else = down. Results persist to")
-		fmt.Fprintln(flagSet.Output(),
-			"  monitor.json and feed into `polaris status`.")
-		flagSet.PrintDefaults()
-	}
-	jsonOut := flagSet.Bool("json", false, "Machine-readable JSON output.")
-	watch := flagSet.Bool("watch", false, "Continuous monitoring (Ctrl-C to stop).")
-	interval := flagSet.Duration("interval", 60*time.Second, "Polling interval for --watch.")
-	history := flagSet.Bool("history", false, "Show recent check history for the matched project.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
+func cmdMonitor(cmd *cobra.Command, args []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	watch, _ := cmd.Flags().GetBool("watch")
+	intervalStr, _ := cmd.Flags().GetString("interval")
+	history, _ := cmd.Flags().GetBool("history")
+
+	interval, err := time.ParseDuration(intervalStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: invalid --interval %q: %v\n", intervalStr, err)
 		return 2
 	}
 
@@ -62,7 +50,7 @@ func cmdMonitor(args []string) int {
 	}
 
 	// Optional pattern filter.
-	positional := flagSet.Args()
+	positional := args
 	if len(positional) > 1 {
 		fmt.Fprintln(os.Stderr,
 			"polaris: `polaris monitor` takes at most one pattern argument.")
@@ -101,7 +89,7 @@ func cmdMonitor(args []string) int {
 	}
 
 	// History mode: show recent checks for a single project.
-	if *history {
+	if history {
 		if len(monitored) != 1 {
 			fmt.Fprintln(os.Stderr,
 				"polaris: --history requires a single project pattern.")
@@ -120,8 +108,8 @@ func cmdMonitor(args []string) int {
 		}
 	}
 
-	if *watch {
-		return watchMonitor(pms, *interval, *jsonOut)
+	if watch {
+		return watchMonitor(pms, interval, jsonOut)
 	}
 
 	// One-shot check.
@@ -135,7 +123,7 @@ func cmdMonitor(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: save monitor state: %v\n", err)
 	}
 
-	if *jsonOut {
+	if jsonOut {
 		return printResultsJSON(results)
 	}
 	printResultsText(results)

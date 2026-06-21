@@ -18,44 +18,37 @@ package main
 
 import (
 	"bufio"
-	"flag"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/store"
 )
 
-func cmdScan(args []string) int {
-	flagSet := flag.NewFlagSet("scan", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris scan [--path DIR] [--depth N] [--yes]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Scans a directory tree for git repos and registers them.")
-		fmt.Fprintln(flagSet.Output(),
-			"  Default scan root: ~/Code")
-		flagSet.PrintDefaults()
-	}
-	scanPath := flagSet.String("path", "", "Root directory to scan (default: ~/Code).")
-	maxDepth := flagSet.Int("depth", 2, "Maximum recursion depth.")
-	autoYes := flagSet.Bool("yes", false, "Register all discovered repos without prompting.")
-	if err := flagSet.Parse(args); err != nil {
-		if err == flag.ErrHelp {
-			return 0
-		}
+func cmdScan(cmd *cobra.Command, args []string) int {
+	scanPath, _ := cmd.Flags().GetString("path")
+	depthStr, _ := cmd.Flags().GetString("depth")
+	autoYes, _ := cmd.Flags().GetBool("yes")
+
+	maxDepth, err := strconv.Atoi(depthStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: invalid --depth %q: %v\n", depthStr, err)
 		return 2
 	}
-	if rest := flagSet.Args(); len(rest) > 0 {
+
+	if len(args) > 0 {
 		fmt.Fprintln(os.Stderr,
 			"polaris: `polaris scan` takes no positional arguments (use --path).")
 		return 2
 	}
 
-	root := *scanPath
+	root := scanPath
 	if root == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -93,8 +86,8 @@ func cmdScan(args []string) int {
 	}
 
 	// Discover repos.
-	fmt.Fprintf(os.Stderr, "polaris: scanning %s (depth %d)...\n", root, *maxDepth)
-	repos := discoverRepos(root, *maxDepth)
+	fmt.Fprintf(os.Stderr, "polaris: scanning %s (depth %d)...\n", root, maxDepth)
+	repos := discoverRepos(root, maxDepth)
 	if len(repos) == 0 {
 		fmt.Fprintln(os.Stderr, "polaris: no git repositories found.")
 		fmt.Fprintln(os.Stderr, "polaris: try: polaris scan --path <dir> --depth 3")
@@ -126,7 +119,7 @@ func cmdScan(args []string) int {
 	}
 	fmt.Fprintln(os.Stderr, "")
 
-	if !*autoYes {
+	if !autoYes {
 		fmt.Fprintf(os.Stderr, "Register %d project(s)? [y/N] ", len(newRepos))
 		scanner := bufio.NewScanner(os.Stdin)
 		if !scanner.Scan() {

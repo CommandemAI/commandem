@@ -2,13 +2,14 @@ package main
 
 import (
 	"encoding/json"
-	"flag"
 	"fmt"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/claudebin"
 	"github.com/Scarcrux/polaris/internal/launchd"
@@ -24,18 +25,14 @@ const claudeNPMLatestURL = "https://registry.npmjs.org/@anthropic-ai/claude-code
 // launchd timer. polaris pins which claude it runs (claudebin), and the
 // PreToolUse hook + stream-json contract are version-sensitive, so
 // knowing when claude moves is genuinely useful.
-func cmdClaudeCheck(args []string) int {
-	fs := flag.NewFlagSet("claude-check", flag.ContinueOnError)
-	jsonOut := fs.Bool("json", false, "Emit machine-readable JSON.")
-	notify := fs.Bool("notify", false, "Send a macOS notification if a newer version is available.")
-	install := fs.Bool("install", false, "Install a launchd timer that checks on an interval and notifies.")
-	uninstall := fs.Bool("uninstall", false, "Remove the launchd version-check timer.")
-	interval := fs.String("interval", "1h", "Check interval for --install (Go duration; floor 15m).")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
+func cmdClaudeCheck(cmd *cobra.Command, _ []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	notify, _ := cmd.Flags().GetBool("notify")
+	install, _ := cmd.Flags().GetBool("install")
+	uninstall, _ := cmd.Flags().GetBool("uninstall")
+	intervalStr, _ := cmd.Flags().GetString("interval")
 
-	if *uninstall {
+	if uninstall {
 		if err := launchd.ClaudeCheckUninstall(); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 			return 1
@@ -43,10 +40,10 @@ func cmdClaudeCheck(args []string) int {
 		fmt.Println("polaris: claude-version watcher removed.")
 		return 0
 	}
-	if *install {
-		d, err := time.ParseDuration(*interval)
+	if install {
+		d, err := time.ParseDuration(intervalStr)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "polaris: bad --interval %q: %v\n", *interval, err)
+			fmt.Fprintf(os.Stderr, "polaris: bad --interval %q: %v\n", intervalStr, err)
 			return 2
 		}
 		if d < 15*time.Minute {
@@ -74,7 +71,7 @@ func cmdClaudeCheck(args []string) int {
 	}
 	newer := installed != "" && compareSemver(latest, installed) > 0
 
-	if *jsonOut {
+	if jsonOut {
 		out, _ := json.MarshalIndent(map[string]any{
 			"installed": installed, "latest": latest, "update_available": newer,
 		}, "", "  ")
@@ -87,7 +84,7 @@ func cmdClaudeCheck(args []string) int {
 		fmt.Printf("claude: %s (up to date).\n", installed)
 	}
 
-	if *notify && newer {
+	if notify && newer {
 		_ = sendNotification("Claude CLI",
 			fmt.Sprintf("v%s available (you have %s). Run: claude update", latest, installed))
 	}

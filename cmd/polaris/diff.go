@@ -8,8 +8,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/registry"
@@ -32,34 +31,16 @@ type diffResult struct {
 	Dirty      bool   `json:"dirty"`
 }
 
-func cmdDiff(args []string) int {
-	flagSet := flag.NewFlagSet("diff", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris diff [flags] [<pattern>]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Shows uncommitted changes across all registered projects.")
-		fmt.Fprintln(flagSet.Output(),
-			"  With <pattern>, shows only the matched project.")
-		flagSet.PrintDefaults()
-	}
-	asJSON := flagSet.Bool("json", false, "Emit machine-readable JSON.")
-	statOnly := flagSet.Bool("stat", false, "Show diffstat summary only (files changed, insertions, deletions).")
-	showAll := flagSet.Bool("all", false, "Include clean projects in the output.")
-	tag := flagSet.String("tag", "", "Filter to projects with this tag.")
-	group := flagSet.String("group", "", "Filter to projects in this group.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-
-	positional := flagSet.Args()
+func cmdDiff(cmd *cobra.Command, args []string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
+	statOnly, _ := cmd.Flags().GetBool("stat")
+	showAll, _ := cmd.Flags().GetBool("all")
+	tag, _ := cmd.Flags().GetString("tag")
+	group, _ := cmd.Flags().GetString("group")
 
 	// Single-project mode: resolve pattern and show that project only.
-	if len(positional) > 0 {
-		pattern := strings.Join(positional, " ")
+	if len(args) > 0 {
+		pattern := strings.Join(args, " ")
 		p, code := resolveProject(pattern)
 		if p == nil {
 			return code
@@ -68,11 +49,11 @@ func cmdDiff(args []string) int {
 			fmt.Fprintf(os.Stderr, "polaris: %s is not a git repository.\n", p.Name)
 			return 1
 		}
-		r := collectDiff(context.Background(), p.Name, p.WorkingDir, *statOnly)
-		if *asJSON {
+		r := collectDiff(context.Background(), p.Name, p.WorkingDir, statOnly)
+		if asJSON {
 			return diffPrintJSON([]diffResult{r}, nil)
 		}
-		diffPrintHuman([]diffResult{r}, nil, *showAll)
+		diffPrintHuman([]diffResult{r}, nil, showAll)
 		return 0
 	}
 
@@ -82,7 +63,7 @@ func cmdDiff(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: load registry: %v\n", err)
 		return 1
 	}
-	projects = filterConfigsByGroup(filterConfigsByTag(projects, *tag), *group)
+	projects = filterConfigsByGroup(filterConfigsByTag(projects, tag), group)
 	if len(projects) == 0 {
 		fmt.Println("No projects in the polaris registry.")
 		return 0
@@ -107,7 +88,7 @@ func cmdDiff(args []string) int {
 				mu.Unlock()
 				return nil
 			}
-			r := collectDiff(gctx, pc.Name, pc.WorkingDir, *statOnly)
+			r := collectDiff(gctx, pc.Name, pc.WorkingDir, statOnly)
 			mu.Lock()
 			results = append(results, r)
 			mu.Unlock()
@@ -119,10 +100,10 @@ func cmdDiff(args []string) int {
 	sort.Slice(results, func(i, j int) bool { return results[i].Project < results[j].Project })
 	sort.Strings(skipped)
 
-	if *asJSON {
+	if asJSON {
 		return diffPrintJSON(results, skipped)
 	}
-	diffPrintHuman(results, skipped, *showAll)
+	diffPrintHuman(results, skipped, showAll)
 	return 0
 }
 

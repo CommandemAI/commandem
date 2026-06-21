@@ -1,12 +1,12 @@
 package main
 
 import (
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"syscall"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/agents"
 )
@@ -29,26 +29,12 @@ import (
 // is mid-task and unreachable by signal still halts because it checks
 // the sentinel each tick. Queued runs are NOT discarded by a kill -
 // the queue is the user's; the sentinel just stops it being drained.
-func cmdKill(args []string) int {
-	flagSet := flag.NewFlagSet("kill", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris kill [--all | <pattern> | --run <id> | --clear]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Emergency-stop the agent runtime. No arg = stop everything.")
-		flagSet.PrintDefaults()
-	}
-	all := flagSet.Bool("all", false, "stop everything (default when no pattern given)")
-	runID := flagSet.String("run", "", "kill exactly this run id")
-	clear := flagSet.Bool("clear", false, "remove the stop sentinel (kills nothing)")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdKill(cmd *cobra.Command, args []string) int {
+	all, _ := cmd.Flags().GetBool("all")
+	runID, _ := cmd.Flags().GetString("run")
+	clear, _ := cmd.Flags().GetBool("clear")
 
-	if *clear {
+	if clear {
 		if err := agents.ClearStop(); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: clear stop sentinel: %v\n", err)
 			return 1
@@ -57,8 +43,7 @@ func cmdKill(args []string) int {
 		return 0
 	}
 
-	rest := flagSet.Args()
-	targeted := *runID != "" || len(rest) == 1
+	targeted := runID != "" || len(args) == 1
 
 	// Engage the brake FIRST for an emergency (non-targeted) stop, BEFORE
 	// loading or reaping anything. The stop sentinel is the load-bearing
@@ -98,16 +83,16 @@ func cmdKill(args []string) int {
 	// Selector for which runs this invocation kills.
 	var sel func(r *agents.AgentRun) bool
 	switch {
-	case *runID != "":
-		sel = func(r *agents.AgentRun) bool { return r.RunID == *runID }
-	case len(rest) == 1:
-		cfg, code := resolveConfig(rest[0])
+	case runID != "":
+		sel = func(r *agents.AgentRun) bool { return r.RunID == runID }
+	case len(args) == 1:
+		cfg, code := resolveConfig(args[0])
 		if cfg == nil {
 			return code
 		}
 		sel = func(r *agents.AgentRun) bool { return r.Project == cfg.Name }
 	default: // no arg or --all: everything in-flight
-		_ = *all
+		_ = all
 		sel = func(r *agents.AgentRun) bool { return true }
 	}
 

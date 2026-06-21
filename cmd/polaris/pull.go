@@ -8,8 +8,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/registry"
@@ -32,32 +31,16 @@ type pullResult struct {
 	Skipped    string `json:"skipped,omitempty"`
 }
 
-func cmdPull(args []string) int {
-	flagSet := flag.NewFlagSet("pull", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris pull [flags] [<pattern>]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Runs `git pull` across all registered projects (or one matched project).")
-		flagSet.PrintDefaults()
-	}
-	rebase := flagSet.Bool("rebase", false, "Use git pull --rebase.")
-	dryRun := flagSet.Bool("dry-run", false, "Fetch and show incoming commits without merging.")
-	asJSON := flagSet.Bool("json", false, "Emit machine-readable JSON.")
-	tag := flagSet.String("tag", "", "Filter to projects with this tag.")
-	group := flagSet.String("group", "", "Filter to projects in this group.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-
-	positional := flagSet.Args()
+func cmdPull(cmd *cobra.Command, args []string) int {
+	rebase, _ := cmd.Flags().GetBool("rebase")
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	asJSON, _ := cmd.Flags().GetBool("json")
+	tag, _ := cmd.Flags().GetString("tag")
+	group, _ := cmd.Flags().GetString("group")
 
 	// Single-project mode.
-	if len(positional) > 0 {
-		pattern := strings.Join(positional, " ")
+	if len(args) > 0 {
+		pattern := strings.Join(args, " ")
 		p, code := resolveProject(pattern)
 		if p == nil {
 			return code
@@ -66,8 +49,8 @@ func cmdPull(args []string) int {
 			fmt.Fprintf(os.Stderr, "polaris: %s is not a git repository.\n", p.Name)
 			return 1
 		}
-		r := executePull(context.Background(), p.Name, p.WorkingDir, *rebase, *dryRun)
-		if *asJSON {
+		r := executePull(context.Background(), p.Name, p.WorkingDir, rebase, dryRun)
+		if asJSON {
 			return pullPrintJSON([]pullResult{r})
 		}
 		pullPrintHuman([]pullResult{r})
@@ -83,7 +66,7 @@ func cmdPull(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: load registry: %v\n", err)
 		return 1
 	}
-	projects = filterConfigsByGroup(filterConfigsByTag(projects, *tag), *group)
+	projects = filterConfigsByGroup(filterConfigsByTag(projects, tag), group)
 	if len(projects) == 0 {
 		fmt.Println("No projects in the polaris registry.")
 		return 0
@@ -121,7 +104,7 @@ func cmdPull(args []string) int {
 				mu.Unlock()
 				return nil
 			}
-			r := executePull(gctx, pc.Name, pc.WorkingDir, *rebase, *dryRun)
+			r := executePull(gctx, pc.Name, pc.WorkingDir, rebase, dryRun)
 			mu.Lock()
 			results = append(results, r)
 			mu.Unlock()
@@ -132,7 +115,7 @@ func cmdPull(args []string) int {
 
 	sort.Slice(results, func(i, j int) bool { return results[i].Project < results[j].Project })
 
-	if *asJSON {
+	if asJSON {
 		return pullPrintJSON(results)
 	}
 	pullPrintHuman(results)

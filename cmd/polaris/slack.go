@@ -2,68 +2,47 @@ package main
 
 import (
 	"context"
-	"errors"
-	"flag"
 	"fmt"
-	"github.com/Scarcrux/polaris/internal/snapshot"
 	"net/http"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/Scarcrux/polaris/internal/launchd"
+	"github.com/Scarcrux/polaris/internal/snapshot"
 )
 
 // cmdSlack posts attention-bucket state changes to a Slack channel via
 // Incoming Webhook. One-shot by default; --watch runs a continuous
 // polling loop (same pattern as notify.go). --install/--uninstall
 // manage a launchd agent for persistent delivery.
-func cmdSlack(args []string) int {
-	flagSet := flag.NewFlagSet("slack", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris slack --webhook-url <URL> [--watch] [--install] [--uninstall] [--test]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Post attention-bucket changes to a Slack channel via Incoming Webhook.")
-		fmt.Fprintln(flagSet.Output(),
-			"  --watch: continuous polling (same interval logic as notify).")
-		fmt.Fprintln(flagSet.Output(),
-			"  --install/--uninstall: launchd agent for persistent delivery.")
-		fmt.Fprintln(flagSet.Output(),
-			"  --test: send a test message and exit.")
-		flagSet.PrintDefaults()
-	}
-	webhookURL := flagSet.String("webhook-url", "",
-		"Slack Incoming Webhook URL (required unless stored in prefs: slack_webhook_url).")
-	watch := flagSet.Bool("watch", false,
-		"Continuous: post on attention state changes.")
-	interval := flagSet.Duration("interval", 30*time.Second,
-		"Polling interval for --watch (floor 5s).")
-	install := flagSet.Bool("install", false,
-		"Install a launchd agent for persistent Slack delivery.")
-	uninstall := flagSet.Bool("uninstall", false,
-		"Remove the Slack launchd agent.")
-	test := flagSet.Bool("test", false,
-		"Send a test message and confirm delivery.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
+func cmdSlack(cmd *cobra.Command, _ []string) int {
+	webhookURL, _ := cmd.Flags().GetString("webhook-url")
+	watch, _ := cmd.Flags().GetBool("watch")
+	intervalStr, _ := cmd.Flags().GetString("interval")
+	install, _ := cmd.Flags().GetBool("install")
+	uninstall, _ := cmd.Flags().GetBool("uninstall")
+	test, _ := cmd.Flags().GetBool("test")
+
+	interval, err := time.ParseDuration(intervalStr)
+	if err != nil {
+		interval = 30 * time.Second
 	}
 
-	url := resolveSlackWebhookURL(*webhookURL)
-	if url == "" && !*uninstall {
+	url := resolveSlackWebhookURL(webhookURL)
+	if url == "" && !uninstall {
 		fmt.Fprintln(os.Stderr,
 			"polaris: --webhook-url is required (or set via `polaris prefs set slack_webhook_url <URL>`).")
 		return 2
 	}
 
-	if *interval < 5*time.Second {
-		*interval = 5 * time.Second
+	if interval < 5*time.Second {
+		interval = 5 * time.Second
 	}
 
-	if *uninstall {
+	if uninstall {
 		if err := launchd.SlackUninstall(); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: slack launchd uninstall failed: %v\n", err)
 			return 1
@@ -71,7 +50,7 @@ func cmdSlack(args []string) int {
 		fmt.Println("polaris: slack launchd agent removed.")
 		return 0
 	}
-	if *install {
+	if install {
 		bin, err := os.Executable()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: cannot resolve own path: %v\n", err)
@@ -89,7 +68,7 @@ func cmdSlack(args []string) int {
 		return 0
 	}
 
-	if *test {
+	if test {
 		if err := slackPost(url, "Polaris: test notification"); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: test message failed: %v\n", err)
 			return 1
@@ -98,12 +77,12 @@ func cmdSlack(args []string) int {
 		return 0
 	}
 
-	if *watch {
+	if watch {
 		sender := func(project, reason string) error {
 			msg := slackFormatMessage(project, reason)
 			return slackPost(url, msg)
 		}
-		return runNotifyLoop(*interval, snapshot.Fetch, sender)
+		return runNotifyLoop(interval, snapshot.Fetch, sender)
 	}
 
 	// One-shot: post current attention bucket.

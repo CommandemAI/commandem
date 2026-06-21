@@ -50,7 +50,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -60,9 +59,12 @@ import (
 	"os/signal"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/stream"
@@ -122,52 +124,35 @@ func controlAuditPath() string {
 	return filepath.Join(support.Dir(), "control-audit.jsonl")
 }
 
-func cmdControl(args []string) int {
-	flagSet := flag.NewFlagSet("control", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris control --token-file <path> [--listen 127.0.0.1:7374] [--rate 60]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Starts an HTTP control surface that exposes read-only polaris")
-		fmt.Fprintln(flagSet.Output(),
-			"  verbs over the loopback interface, authenticated by bearer token.")
-		fmt.Fprintln(flagSet.Output(),
-			"  Mutating verbs are NOT exposed. Mandatory loopback bind; any")
-		fmt.Fprintln(flagSet.Output(),
-			"  non-loopback --listen is refused on start.")
-		flagSet.PrintDefaults()
-	}
-	listen := flagSet.String("listen", controlDefaultListen,
-		"host:port to bind. Must be loopback.")
-	tokenFile := flagSet.String("token-file", "",
-		"Path to a file whose contents are the required bearer token.")
-	rate := flagSet.Int("rate", controlDefaultRate,
-		"Per-IP request budget per minute.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
+func cmdControl(cmd *cobra.Command, _ []string) int {
+	listen, _ := cmd.Flags().GetString("listen")
+	tokenFile, _ := cmd.Flags().GetString("token-file")
+	rateStr, _ := cmd.Flags().GetString("rate")
+
+	rate, err := strconv.Atoi(rateStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: invalid --rate %q: %v\n", rateStr, err)
 		return 2
 	}
 
-	if !stream.IsLoopback(*listen) {
+	if !stream.IsLoopback(listen) {
 		fmt.Fprintf(os.Stderr,
 			"polaris: refusing to bind %s (only loopback addresses accepted).\n"+
 				"  For remote access, run `polaris control` locally and ssh-tunnel to it.\n",
-			*listen)
+			listen)
 		return 2
 	}
-	if *tokenFile == "" {
+	if tokenFile == "" {
 		fmt.Fprintln(os.Stderr,
 			"polaris: --token-file is required (path to a file whose contents are the bearer token).")
 		return 2
 	}
-	token, err := readControlToken(*tokenFile)
+	token, err := readControlToken(tokenFile)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 2
 	}
-	if *rate <= 0 {
+	if rate <= 0 {
 		fmt.Fprintln(os.Stderr,
 			"polaris: --rate must be > 0.")
 		return 2
@@ -183,7 +168,7 @@ func cmdControl(args []string) int {
 		Token:        token,
 		BinPath:      binPath,
 		AuditPath:    controlAuditPath(),
-		RatePerMin:   *rate,
+		RatePerMin:   rate,
 		ReadOnlyOnly: true,
 	})
 
@@ -192,7 +177,7 @@ func cmdControl(args []string) int {
 	defer cancel()
 
 	httpSrv := &http.Server{
-		Addr:              *listen,
+		Addr:              listen,
 		Handler:           srv,
 		ReadHeaderTimeout: 5 * time.Second,
 		// Bound the other phases too, so a stalled/idle peer on a days-up
@@ -212,7 +197,7 @@ func cmdControl(args []string) int {
 	fmt.Fprintf(os.Stderr,
 		"polaris: listening on %s (loopback; bearer-token auth; "+
 			"read-only verbs; audit -> %s)\n",
-		*listen, srv.cfg.AuditPath)
+		listen, srv.cfg.AuditPath)
 	if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintf(os.Stderr, "polaris: server error: %v\n", err)
 		return 1

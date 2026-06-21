@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -14,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/approvals"
 	"github.com/Scarcrux/polaris/internal/cache"
@@ -62,22 +62,11 @@ func warnInvalidConfigs() {
 	}
 }
 
-func cmdStatus(args []string) int {
-	flagSet := flag.NewFlagSet("status", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris status [--json] [--tag TAG] [--group GROUP]")
-		flagSet.PrintDefaults()
-	}
-	jsonOut := flagSet.Bool("json", false, "Emit machine-readable JSON instead of a human summary.")
-	tag := flagSet.String("tag", "", "Filter to projects with this tag.")
-	group := flagSet.String("group", "", "Filter to projects in this group.")
-	byGroup := flagSet.Bool("by-group", false, "Section the output by project group instead of by attention bucket.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdStatus(cmd *cobra.Command, _ []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	tag, _ := cmd.Flags().GetString("tag")
+	group, _ := cmd.Flags().GetString("group")
+	byGroup, _ := cmd.Flags().GetBool("by-group")
 
 	ctx := context.Background()
 
@@ -88,7 +77,7 @@ func cmdStatus(args []string) int {
 	}
 
 	if len(snap.Projects) == 0 {
-		if *jsonOut {
+		if jsonOut {
 			out, err := wrapSourcesJSON(nil, nil, nil)
 			if err == nil {
 				fmt.Println(string(out))
@@ -99,9 +88,9 @@ func cmdStatus(args []string) int {
 		return 0
 	}
 
-	projects := filterByGroup(filterByTag(snap.Projects, *tag), *group)
+	projects := filterByGroup(filterByTag(snap.Projects, tag), group)
 
-	if *jsonOut {
+	if jsonOut {
 		out, err := wrapSourcesJSON(projects, snap.GitData, snap.GHData)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
@@ -137,7 +126,7 @@ func cmdStatus(args []string) int {
 		}
 	}
 
-	if *byGroup {
+	if byGroup {
 		code := printByGroup(projects, state)
 		persistDecay()
 		return code
@@ -469,33 +458,19 @@ func projectStateSummary(p project.Project) string {
 //
 // Polls snapshot.Fetch at --interval (default 3s) and diffs the attention
 // set between ticks. SIGINT/SIGTERM exit cleanly with status 0.
-func cmdStream(args []string) int {
-	flagSet := flag.NewFlagSet("stream", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris stream [--interval 3s] [--listen 127.0.0.1:7373]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Default: NDJSON to stdout. --listen serves the same stream")
-		fmt.Fprintln(flagSet.Output(),
-			"  over TCP (one independent stream per connection) for a")
-		fmt.Fprintln(flagSet.Output(),
-			"  remote consumer via SSH tunnel. Loopback bind; non-loopback")
-		fmt.Fprintln(flagSet.Output(),
-			"  warns. SIGINT/SIGTERM exit cleanly.")
-		flagSet.PrintDefaults()
-	}
-	interval := flagSet.Duration("interval", 3*time.Second, "Polling interval.")
-	listen := flagSet.String("listen", "", "host:port to serve over TCP (e.g. 127.0.0.1:7373). Empty = stdout.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
+func cmdStream(cmd *cobra.Command, _ []string) int {
+	intervalStr, _ := cmd.Flags().GetString("interval")
+	listen, _ := cmd.Flags().GetString("listen")
+
+	interval, err := time.ParseDuration(intervalStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: invalid --interval %q: %v\n", intervalStr, err)
 		return 2
 	}
-	if *interval < 250*time.Millisecond {
+	if interval < 250*time.Millisecond {
 		fmt.Fprintln(os.Stderr,
 			"polaris: --interval below 250ms is too aggressive for the source fan-out; clamping to 250ms.")
-		*interval = 250 * time.Millisecond
+		interval = 250 * time.Millisecond
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -529,20 +504,20 @@ func cmdStream(args []string) int {
 		}()
 	}
 
-	if *listen == "" {
-		_ = streamConn(ctx, os.Stdout, *interval)
+	if listen == "" {
+		_ = streamConn(ctx, os.Stdout, interval)
 		return 0
 	}
 
-	if !stream.IsLoopback(*listen) {
+	if !stream.IsLoopback(listen) {
 		fmt.Fprintf(os.Stderr,
 			"polaris: warning: --listen %s is not loopback - this exposes the "+
 				"stream to the network. The intended model is a loopback bind + "+
-				"your own SSH tunnel, not polaris listening publicly.\n", *listen)
+				"your own SSH tunnel, not polaris listening publicly.\n", listen)
 	}
-	ln, err := net.Listen("tcp", *listen)
+	ln, err := net.Listen("tcp", listen)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: cannot listen on %s: %v\n", *listen, err)
+		fmt.Fprintf(os.Stderr, "polaris: cannot listen on %s: %v\n", listen, err)
 		return 1
 	}
 	fmt.Fprintf(os.Stderr, "polaris: streaming on %s (Ctrl-C to stop)\n", ln.Addr())
@@ -568,7 +543,7 @@ func cmdStream(args []string) int {
 			// and block the write forever -- pinning this goroutine, its
 			// watcher, and the fd until restart. A write timeout instead
 			// ends streamConn, firing the defers (c.Close + watcher.Close).
-			_ = streamConn(ctx, &deadlineConnWriter{c: c, timeout: 30 * time.Second}, *interval)
+			_ = streamConn(ctx, &deadlineConnWriter{c: c, timeout: 30 * time.Second}, interval)
 		}(conn)
 	}
 }

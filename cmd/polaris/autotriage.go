@@ -8,18 +8,20 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
-	"github.com/Scarcrux/polaris/internal/snapshot"
 	"os"
 	"os/exec"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/Scarcrux/polaris/internal/claudebin"
 	"github.com/Scarcrux/polaris/internal/rules"
+	"github.com/Scarcrux/polaris/internal/snapshot"
 	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
 )
@@ -31,43 +33,27 @@ type triageCandidate struct {
 	Reason     string // why it's in the attention bucket
 }
 
-func cmdAutoTriage(args []string) int {
-	fs := flag.NewFlagSet("auto-triage", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(),
-			"Usage: polaris auto-triage [--execute] [--budget N] [<pattern>]")
-		fmt.Fprintln(fs.Output(),
-			"  Run a diagnostic Claude session on attention-bucket projects.")
-		fmt.Fprintln(fs.Output(),
-			"  Default: dry-run (shows which projects would be triaged).")
-		fs.PrintDefaults()
+func cmdAutoTriage(cmd *cobra.Command, args []string) int {
+	execute, _ := cmd.Flags().GetBool("execute")
+	budgetStr, _ := cmd.Flags().GetString("budget")
+	budget, _ := strconv.Atoi(budgetStr)
+	if budget < 1 {
+		budget = 1
 	}
-	execute := fs.Bool("execute", false, "Actually call Claude for diagnosis (costs quota).")
-	budget := fs.Int("budget", 3, "Maximum number of projects to triage per run.")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-
-	if *budget < 1 {
-		*budget = 1
-	}
+	_, _ = cmd.Flags().GetString("model") // declared in register; not yet used in body
 
 	// Validate claude is available before gathering candidates.
-	if *execute {
+	if execute {
 		if claudebin.Path() == "" {
 			fmt.Fprintln(os.Stderr, "polaris: "+claudebin.NotFoundMsg)
 			return 1
 		}
 	}
 
-	positional := fs.Args()
 	var pattern string
-	if len(positional) == 1 {
-		pattern = positional[0]
-	} else if len(positional) > 1 {
+	if len(args) == 1 {
+		pattern = args[0]
+	} else if len(args) > 1 {
 		fmt.Fprintln(os.Stderr,
 			"polaris: `polaris auto-triage` takes at most one pattern argument.")
 		return 2
@@ -85,11 +71,11 @@ func cmdAutoTriage(args []string) int {
 	}
 
 	// Apply budget cap.
-	if len(candidates) > *budget {
-		candidates = candidates[:*budget]
+	if len(candidates) > budget {
+		candidates = candidates[:budget]
 	}
 
-	if !*execute {
+	if !execute {
 		fmt.Printf("Projects to triage (%d):\n\n", len(candidates))
 		for _, c := range candidates {
 			fmt.Printf("  %s\n", c.Name)

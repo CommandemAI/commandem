@@ -10,8 +10,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"flag"
 	"fmt"
 	"math"
 	"os"
@@ -21,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/registry"
@@ -46,24 +45,8 @@ type reviewPRKey struct {
 	number int
 }
 
-func cmdReviews(args []string) int {
-	flagSet := flag.NewFlagSet("reviews", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris reviews [flags] [<pattern>]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Shows GitHub PRs awaiting your review across all registered projects.")
-		fmt.Fprintln(flagSet.Output(),
-			"  With <pattern>, shows only PRs for the matched project.")
-		flagSet.PrintDefaults()
-	}
-	asJSON := flagSet.Bool("json", false, "Emit machine-readable JSON.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdReviews(cmd *cobra.Command, args []string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
 
 	if _, err := exec.LookPath("gh"); err != nil {
 		fmt.Fprintln(os.Stderr,
@@ -71,11 +54,9 @@ func cmdReviews(args []string) int {
 		return 1
 	}
 
-	positional := flagSet.Args()
-
 	// Single-project mode.
-	if len(positional) > 0 {
-		pattern := strings.Join(positional, " ")
+	if len(args) > 0 {
+		pattern := strings.Join(args, " ")
 		p, code := resolveProject(pattern)
 		if p == nil {
 			return code
@@ -87,7 +68,7 @@ func cmdReviews(args []string) int {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		prs := fetchReviewPRs(ctx, p.Name, p.WorkingDir)
-		if *asJSON {
+		if asJSON {
 			return reviewsPrintJSON(prs)
 		}
 		reviewsPrintHuman(prs)
@@ -131,7 +112,7 @@ func cmdReviews(args []string) int {
 	}
 	_ = g.Wait()
 
-	if *asJSON {
+	if asJSON {
 		return reviewsPrintJSON(prs)
 	}
 	reviewsPrintHuman(prs)

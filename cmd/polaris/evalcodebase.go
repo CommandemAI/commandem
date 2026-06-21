@@ -6,47 +6,30 @@ package main
 // code quality, and completeness from a model that didn't write the code.
 
 import (
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
+	"github.com/spf13/cobra"
+
 	"github.com/Scarcrux/polaris/internal/llm"
 )
 
-func cmdEvalCodebase(args []string) int {
-	fs := flag.NewFlagSet("eval-codebase", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(),
-			"Usage: polaris eval-codebase [--execute] [--model gemini|openai|claude] [<pattern>]")
-		fmt.Fprintln(fs.Output(),
-			"  Send a codebase summary to an LLM for independent quality assessment.")
-		fmt.Fprintln(fs.Output(),
-			"  Default: dry-run (shows the summary that would be sent).")
-		fmt.Fprintln(fs.Output())
-		fmt.Fprintln(fs.Output(), "  Without <pattern>: evaluates the current directory.")
-		fmt.Fprintln(fs.Output(), "  With <pattern>: evaluates that registered project.")
-		fs.PrintDefaults()
+func cmdEvalCodebase(cmd *cobra.Command, args []string) int {
+	execute, _ := cmd.Flags().GetBool("execute")
+	model, _ := cmd.Flags().GetString("model")
+	maxTokens, _ := cmd.Flags().GetInt("max-tokens") // registered as fs.Int
+	if maxTokens == 0 {
+		maxTokens = 2000
 	}
-	execute := fs.Bool("execute", false, "Actually send to the model (costs tokens).")
-	model := fs.String("model", "gemini", "LLM provider (gemini, openai, claude).")
-	maxTokens := fs.Int("max-tokens", 2000, "Maximum output tokens.")
-	focus := fs.String("focus", "quality",
-		"Evaluation focus: quality, architecture, security, completeness, all.")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+	focus, _ := cmd.Flags().GetString("focus")
 
 	// Resolve working directory.
 	var workDir string
-	if rest := fs.Args(); len(rest) > 0 {
-		cfg, code := resolveProject(rest[0])
+	if len(args) > 0 {
+		cfg, code := resolveProject(args[0])
 		if code != 0 {
 			return code
 		}
@@ -67,17 +50,17 @@ func cmdEvalCodebase(args []string) int {
 		return 1
 	}
 
-	prompt := buildEvalPrompt(summary, *focus)
+	prompt := buildEvalPrompt(summary, focus)
 	tokens := len(prompt) / 4
 
-	if !*execute {
+	if !execute {
 		fmt.Println("polaris eval-codebase: DRY-RUN (add --execute to send)")
 		fmt.Println()
 		fmt.Printf("Target: %s\n", workDir)
-		fmt.Printf("Model:  %s\n", *model)
-		fmt.Printf("Focus:  %s\n", *focus)
+		fmt.Printf("Model:  %s\n", model)
+		fmt.Printf("Focus:  %s\n", focus)
 		fmt.Printf("Estimated input tokens: ~%d\n", tokens)
-		fmt.Printf("Estimated cost: ~$%.4f\n", estimateEvalCost(*model, tokens))
+		fmt.Printf("Estimated cost: ~$%.4f\n", estimateEvalCost(model, tokens))
 		fmt.Println()
 		fmt.Println("--- PROMPT PREVIEW (first 2000 chars) ---")
 		if len(prompt) > 2000 {
@@ -90,24 +73,24 @@ func cmdEvalCodebase(args []string) int {
 	}
 
 	// Resolve provider.
-	provider, err := llm.Resolve(*model)
+	provider, err := llm.Resolve(model)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
 	if !provider.Available() {
-		fmt.Fprintf(os.Stderr, "polaris: %s is not configured (missing API key or binary).\n", *model)
+		fmt.Fprintf(os.Stderr, "polaris: %s is not configured (missing API key or binary).\n", model)
 		return 1
 	}
 
-	fmt.Printf("polaris eval-codebase: sending to %s (~%d tokens)...\n", *model, tokens)
-	response, err := provider.Query(prompt, *maxTokens)
+	fmt.Printf("polaris eval-codebase: sending to %s (~%d tokens)...\n", model, tokens)
+	response, err := provider.Query(prompt, maxTokens)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: %s query failed: %v\n", *model, err)
+		fmt.Fprintf(os.Stderr, "polaris: %s query failed: %v\n", model, err)
 		return 1
 	}
 
-	fmt.Printf("\n=== %s evaluation ===\n\n", *model)
+	fmt.Printf("\n=== %s evaluation ===\n\n", model)
 	fmt.Println(response)
 	return 0
 }

@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,6 +10,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/autopilot"
@@ -23,49 +24,31 @@ import (
 // is met. It is the most autonomous verb, so it follows the runtime
 // doctrine hardest: explicit opt-in confirmation, always-on turn + budget
 // backstops, honors `polaris kill`, and logs every turn (no silent run).
-func cmdAutopilot(args []string) int {
-	flagSet := flag.NewFlagSet("autopilot", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris autopilot [flags] <pattern> <goal...>")
-		fmt.Fprintln(flagSet.Output(),
-			"  Run claude toward a goal unattended: auto-approve tools + auto-continue")
-		fmt.Fprintln(flagSet.Output(),
-			"  until done. Stops on AUTOPILOT_DONE, --until, --max-turns, --max-budget-usd,")
-		fmt.Fprintln(flagSet.Output(),
-			"  or `polaris kill`. Auto-approve stays under the egress denylist (no push/curl).")
-		flagSet.PrintDefaults()
-	}
-	until := flagSet.String("until", "",
-		"shell command treated as the goal-check; exit 0 ends the run (e.g. \"go test ./...\").")
-	maxTurns := flagSet.Int("max-turns", 25, "hard cap on continuation turns.")
-	maxBudget := flagSet.Float64("max-budget-usd", 10.0, "cumulative cost cap across turns (0 = no cap).")
-	model := flagSet.String("model", "", "claude model (sonnet|opus|haiku or a full id; empty = default).")
-	effort := flagSet.String("effort", "", "claude effort (low|medium|high; empty = default).")
-	continuePrompt := flagSet.String("continue", "", "custom continuation prompt (default nudges toward the goal).")
-	yes := flagSet.Bool("yes", false, "skip the confirmation prompt (it is autonomous + auto-approving).")
-	force := flagSet.Bool("force", false, "run even if the project's checks are failing.")
-	if err := flagSet.Parse(args); err != nil {
-		if err == flag.ErrHelp {
-			return 0
-		}
-		return 2
-	}
+func cmdAutopilot(cmd *cobra.Command, args []string) int {
+	untilStr, _ := cmd.Flags().GetString("until")
+	// max-turns / max-budget-usd are registered as pflag Int/Float64 (not
+	// String), so read them with the typed getters.
+	maxTurns, _ := cmd.Flags().GetInt("max-turns")
+	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
+	model, _ := cmd.Flags().GetString("model")
+	effort, _ := cmd.Flags().GetString("effort")
+	continuePrompt, _ := cmd.Flags().GetString("continue")
+	yes, _ := cmd.Flags().GetBool("yes")
+	force, _ := cmd.Flags().GetBool("force")
 
-	rest := flagSet.Args()
-	if len(rest) < 2 {
+	if len(args) < 2 {
 		fmt.Fprintln(os.Stderr, "polaris: usage: polaris autopilot [flags] <pattern> <goal...>")
 		return 2
 	}
-	cfg, code := resolveConfig(rest[0])
+	cfg, code := resolveConfig(args[0])
 	if cfg == nil {
 		return code
 	}
-	if err := checkHealthy(cfg.Name, *force); err != nil {
+	if err := checkHealthy(cfg.Name, force); err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
 		return 1
 	}
-	goal := strings.Join(rest[1:], " ")
+	goal := strings.Join(args[1:], " ")
 
 	// A kill sentinel left over from a prior `polaris kill` would stop the
 	// run on turn 1. Surface that rather than silently doing nothing.
@@ -77,15 +60,15 @@ func cmdAutopilot(args []string) int {
 
 	// Confirmation: autopilot is the most autonomous path, so it asks once
 	// unless --yes. No silent execution.
-	stopList := fmt.Sprintf("AUTOPILOT_DONE | %d turns", *maxTurns)
-	if *until != "" {
-		stopList = "AUTOPILOT_DONE | until:" + *until + fmt.Sprintf(" | %d turns", *maxTurns)
+	stopList := fmt.Sprintf("AUTOPILOT_DONE | %d turns", maxTurns)
+	if untilStr != "" {
+		stopList = "AUTOPILOT_DONE | until:" + untilStr + fmt.Sprintf(" | %d turns", maxTurns)
 	}
-	if *maxBudget > 0 {
-		stopList += fmt.Sprintf(" | $%.2f", *maxBudget)
+	if maxBudget > 0 {
+		stopList += fmt.Sprintf(" | $%.2f", maxBudget)
 	}
 	stopList += " | polaris kill"
-	if !*yes {
+	if !yes {
 		fmt.Printf("polaris: AUTOPILOT on %s will run claude unattended, AUTO-APPROVING every tool\n", cfg.Name)
 		fmt.Println("  use (bypassPermissions) under the egress denylist floor (no push/curl/publish).")
 		fmt.Printf("  Goal:     %s\n", goal)
@@ -106,7 +89,7 @@ func cmdAutopilot(args []string) int {
 
 	memLimit := resolveMemLimit(cfg)
 	turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
-		return agents.RunTurn(ctx, cfg.WorkingDir, task, "bypassPermissions", *model, *effort, resumeID, memLimit)
+		return agents.RunTurn(ctx, cfg.WorkingDir, task, "bypassPermissions", model, effort, resumeID, memLimit)
 	}
 	hooks := autopilot.Hooks{
 		Log: func(msg string) { fmt.Printf("polaris: autopilot: %s\n", msg) },
@@ -114,11 +97,11 @@ func cmdAutopilot(args []string) int {
 		// so the emergency brake halts autopilot between turns.
 		ShouldStop: agents.StopRequested,
 	}
-	if *until != "" {
+	if untilStr != "" {
 		hooks.GoalMet = func() bool {
-			c := exec.CommandContext(ctx, "sh", "-c", *until)
-			c.Dir = cfg.WorkingDir
-			return c.Run() == nil // exit 0 == goal satisfied
+			execCmd := exec.CommandContext(ctx, "sh", "-c", untilStr)
+			execCmd.Dir = cfg.WorkingDir
+			return execCmd.Run() == nil // exit 0 == goal satisfied
 		}
 	}
 
@@ -127,16 +110,16 @@ func cmdAutopilot(args []string) int {
 	if agentStore != nil {
 		_ = agentStore.Set(&agents.State{
 			Project: cfg.Name, Task: "autopilot: " + goal,
-			Model: *model, Effort: *effort, Phase: agents.Running, CreatedAt: time.Now().UTC(),
+			Model: model, Effort: effort, Phase: agents.Running, CreatedAt: time.Now().UTC(),
 		})
 	}
 
-	fmt.Printf("polaris: autopilot started on %s (max %d turns)...\n", cfg.Name, *maxTurns)
+	fmt.Printf("polaris: autopilot started on %s (max %d turns)...\n", cfg.Name, maxTurns)
 	out := autopilot.Run(ctx, autopilot.Config{
 		Goal:           goal,
-		ContinuePrompt: *continuePrompt,
-		MaxTurns:       *maxTurns,
-		MaxBudgetUSD:   *maxBudget,
+		ContinuePrompt: continuePrompt,
+		MaxTurns:       maxTurns,
+		MaxBudgetUSD:   maxBudget,
 	}, turn, hooks)
 
 	if agentStore != nil {
@@ -146,7 +129,7 @@ func cmdAutopilot(args []string) int {
 		}
 		_ = agentStore.Set(&agents.State{
 			Project: cfg.Name, Task: "autopilot: " + goal,
-			Model: *model, Effort: *effort, Phase: phase, CreatedAt: time.Now().UTC(),
+			Model: model, Effort: effort, Phase: phase, CreatedAt: time.Now().UTC(),
 		})
 	}
 
