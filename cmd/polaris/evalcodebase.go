@@ -128,6 +128,25 @@ func gatherCodebaseSummary(dir string) (string, error) {
 		b.WriteString(content + "\n\n")
 	}
 
+	// Agent context + conventions. CLAUDE.md (and AGENTS.md / a project
+	// MEMORY.md) carry the standing directives + project-specific guidance
+	// claude loads NATIVELY -- feeding them here means a non-claude model
+	// (gemini/openai via --model) gets the SAME context instead of a
+	// generic summary, so model-switching isn't lossy. First 4000 chars
+	// each; missing files are simply skipped.
+	for _, name := range []string{"CLAUDE.md", "AGENTS.md", "MEMORY.md"} {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			continue
+		}
+		content := string(data)
+		if len(content) > 4000 {
+			content = content[:4000] + "\n...(truncated)"
+		}
+		b.WriteString("=== " + name + " (project context/conventions) ===\n")
+		b.WriteString(content + "\n\n")
+	}
+
 	// File tree (top 2 levels).
 	tree := runCmd(dir, "find", ".", "-maxdepth", "2", "-type", "f",
 		"-not", "-path", "./.git/*", "-not", "-path", "./.build/*",

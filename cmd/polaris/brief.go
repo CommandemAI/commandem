@@ -19,6 +19,40 @@ import (
 // (it writes into N committed repos - the blast radius must be
 // visible first); `--apply` performs the writes. Mirrors the
 // ask/approve dry-run-first safety posture.
+// briefSyncOne merges the managed directives block into one agent-context
+// file (CLAUDE.md / AGENTS.md / GEMINI.md), preserving any user prose, and
+// prints the per-file status line. It honors dry-run (apply=false writes
+// nothing). Returns whether the file changed and whether it errored. label
+// is the display name (the project, plus the filename for mirrors).
+func briefSyncOne(label, path, composed string, apply bool) (changed, errored bool) {
+	existing := ""
+	if b, e := os.ReadFile(path); e == nil {
+		existing = string(b)
+	} else if !os.IsNotExist(e) {
+		fmt.Printf("  error     %s  (%v)\n", label, e)
+		return false, true
+	}
+	next, action := brief.Merge(existing, brief.RenderBlock(composed))
+	switch action {
+	case brief.ActionInSync:
+		fmt.Printf("  in-sync   %s\n", label)
+		return false, false
+	case brief.ActionSkip:
+		fmt.Printf("  skip      %s  (hand-edited markers - fix manually)\n", label)
+		return false, false
+	}
+	if !apply {
+		fmt.Printf("  %-9s %s  (would write %s)\n", action, label, path)
+		return true, false
+	}
+	if e := brief.AtomicWrite(path, []byte(next)); e != nil {
+		fmt.Printf("  error     %s  (%v)\n", label, e)
+		return true, true
+	}
+	fmt.Printf("  %-9s %s\n", action, label)
+	return true, false
+}
+
 func cmdBrief(args []string) int {
 	fs := flag.NewFlagSet("brief", flag.ContinueOnError)
 	fs.Usage = func() {
@@ -35,6 +69,7 @@ func cmdBrief(args []string) int {
 	}
 	apply := fs.Bool("apply", false, "Write the changes (default: dry run, writes nothing).")
 	group := fs.String("group", "", "Scope to one group's projects, and append that group's directives.")
+	mirrors := fs.Bool("mirrors", false, "Also write AGENTS.md + GEMINI.md mirrors so non-claude models load the same directives.")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -94,17 +129,8 @@ func cmdBrief(args []string) int {
 
 	var changed, errs int
 	for _, c := range configs {
-		claudemd := filepath.Join(c.WorkingDir, "CLAUDE.md")
 		if fi, e := os.Stat(c.WorkingDir); e != nil || !fi.IsDir() {
 			fmt.Printf("  skip      %s  (working dir missing)\n", c.Name)
-			continue
-		}
-		existing := ""
-		if b, e := os.ReadFile(claudemd); e == nil {
-			existing = string(b)
-		} else if !os.IsNotExist(e) {
-			fmt.Printf("  error     %s  (%v)\n", c.Name, e)
-			errs++
 			continue
 		}
 		// Compose this project's directives: the global set, plus its
@@ -123,26 +149,27 @@ func cmdBrief(args []string) int {
 					"\n\n## Group: " + gname + "\n\n" + gd
 			}
 		}
-		next, action := brief.Merge(existing, brief.RenderBlock(composed))
-		switch action {
-		case brief.ActionInSync:
-			fmt.Printf("  in-sync   %s\n", c.Name)
-			continue
-		case brief.ActionSkip:
-			fmt.Printf("  skip      %s  (hand-edited markers - fix manually)\n", c.Name)
-			continue
+		// CLAUDE.md always; the AGENTS.md/GEMINI.md mirrors only with
+		// --mirrors so non-claude models (codex/gemini) load the same
+		// directives natively from their own context files.
+		targets := []struct{ label, path string }{
+			{c.Name, filepath.Join(c.WorkingDir, "CLAUDE.md")},
 		}
-		changed++
-		if !*apply {
-			fmt.Printf("  %-9s %s  (would write %s)\n", action, c.Name, claudemd)
-			continue
+		if *mirrors {
+			targets = append(targets,
+				struct{ label, path string }{c.Name + " (AGENTS.md)", filepath.Join(c.WorkingDir, "AGENTS.md")},
+				struct{ label, path string }{c.Name + " (GEMINI.md)", filepath.Join(c.WorkingDir, "GEMINI.md")},
+			)
 		}
-		if e := brief.AtomicWrite(claudemd, []byte(next)); e != nil {
-			fmt.Printf("  error     %s  (%v)\n", c.Name, e)
-			errs++
-			continue
+		for _, t := range targets {
+			ch, er := briefSyncOne(t.label, t.path, composed, *apply)
+			if ch {
+				changed++
+			}
+			if er {
+				errs++
+			}
 		}
-		fmt.Printf("  %-9s %s\n", action, c.Name)
 	}
 
 	fmt.Println()

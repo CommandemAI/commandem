@@ -99,6 +99,9 @@ polaris brief                 # dry-run: sync polaris-awareness + standing
 polaris brief --apply         # write the managed block (idempotent; your
                               #   prose untouched). Source: ~/Library/
                               #   Application Support/polaris/directives.md
+polaris brief --mirrors       # also write AGENTS.md + GEMINI.md mirrors so
+                              #   codex/gemini load the same directives
+                              #   natively (managed block, prose preserved)
 
 # Registry hygiene + observation
 polaris doctor                # audit registry for stale working_dirs,
@@ -640,7 +643,12 @@ standard `brief` was held to):
   are shelled CLIs + stdlib http fallbacks (no provider SDKs), and the
   surface stays "evaluate/compare for a coding decision." If it ever
   grows toward a hosted LLM proxy or non-coding generation, that's the
-  line to stop at.
+  line to stop at. Cross-model context parity: `gatherCodebaseSummary`
+  feeds CLAUDE.md / AGENTS.md / MEMORY.md into the prompt for EVERY
+  provider, and `polaris brief --mirrors` writes AGENTS.md + GEMINI.md
+  mirrors of the managed directives -- so switching `--model` to
+  gemini/openai isn't lossy (they get the same standing context claude
+  loads natively), CLAUDE.md staying the canonical source.
 - **`auto-triage` / `brief-me` / `review`** are AI-analysis sessions over
   project state (dry-run by default, budget-capped -- the guardrail
   doctrine holds). In scope as coding-coordination; they moved polaris

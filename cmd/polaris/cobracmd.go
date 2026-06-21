@@ -220,6 +220,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the changes (default: dry run, writes nothing).")
 				fs.String("group", "", "Scope to one group's projects, and append that group's directives.")
+				fs.Bool("mirrors", false, "Also write AGENTS.md + GEMINI.md mirrors (non-claude models load the same directives).")
 			}, cmdBrief),
 		leafWithFlags("version", "Print the build-stamped version; --check notifies if newer.",
 			func(fs *pflag.FlagSet) {
