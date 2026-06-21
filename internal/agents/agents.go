@@ -163,13 +163,22 @@ func LoadStoreAt(path string) (*Store, error) {
 	return s, nil
 }
 
-// Get returns the shared *State for project (nil if absent). The
-// pointer aliases the store's live entry - treat it as read-only;
-// mutating it races a concurrent Set/save (see save's deep copy).
+// Get returns a COPY of the State for project (nil if absent). Returning
+// a copy (not the live entry) means a caller can freely read or mutate it
+// without racing a concurrent Set/save -- the prior contract relied on
+// callers honoring a "treat as read-only" comment, which is not
+// enforceable. State has only value fields (no slices/maps), so a shallow
+// copy is a full deep copy. The mutate-then-Set pattern still works (Set
+// persists whatever copy you hand it).
 func (s *Store) Get(project string) *State {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.data[project]
+	st := s.data[project]
+	if st == nil {
+		return nil
+	}
+	cp := *st
+	return &cp
 }
 
 func (s *Store) Set(st *State) error {
@@ -534,11 +543,17 @@ func withStreamJSON(args []string) []string {
 // resultText is the assistant's final answer (mirrors the prior plain-
 // text runClaude return). errMsg is non-empty iff claude reported an
 // error event (which the caller surfaces as a runClaude error).
+// maxStreamLineBytes caps a single claude stream-json line. One event (a
+// result with a large file-context dump) can be big, so the cap is
+// generous; a line past it stops the scan and is surfaced as a loud error
+// (never a silent truncation). Shared by parseAgentRun and the chat reader.
+const maxStreamLineBytes = 64 * 1024 * 1024
+
 func parseAgentRun(r io.Reader, projectName string,
 	record func(project, session string, ev ChatEvent),
 ) (resultText, sessionID, errMsg string, costUSD float64, scanErr error) {
 	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	sc.Buffer(make([]byte, 0, 64*1024), maxStreamLineBytes)
 	now := time.Now()
 	for sc.Scan() {
 		line := sc.Bytes()

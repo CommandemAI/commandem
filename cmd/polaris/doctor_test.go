@@ -41,6 +41,27 @@ func TestReplaceWorkingDir_NoMatch(t *testing.T) {
 	}
 }
 
+// The regex form tolerates spacing/indentation/tab variations the old
+// byte-literal `working_dir = "` match would have missed entirely.
+func TestReplaceWorkingDir_FormattingVariations(t *testing.T) {
+	cases := []string{
+		"working_dir=\"/old\"\n",       // no spaces around =
+		"working_dir   =   \"/old\"\n", // extra spaces
+		"\tworking_dir = \"/old\"\n",   // leading tab (indented table)
+		"name = \"x\"\nworking_dir = \"/old\"\nmode = \"check\"\n",
+	}
+	for _, src := range cases {
+		out, ok := replaceWorkingDir([]byte(src), "/new")
+		if !ok {
+			t.Errorf("no match for %q (regex should tolerate spacing)", src)
+			continue
+		}
+		if !strings.Contains(string(out), "\"/new\"") || strings.Contains(string(out), "/old") {
+			t.Errorf("value not replaced in %q -> %q", src, out)
+		}
+	}
+}
+
 func TestReplaceWorkingDir_PathWithSpaces(t *testing.T) {
 	// iCloud paths contain spaces (~/Library/Mobile Documents/...).
 	// Spaces in the replacement value must land verbatim.

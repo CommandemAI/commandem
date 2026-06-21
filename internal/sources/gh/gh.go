@@ -19,13 +19,13 @@ package gh
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
@@ -238,8 +238,7 @@ func inspect(ctx context.Context, dir, me string) (project.GHStatus, bool) {
 	}
 	var rows []prRow
 	if err := json.Unmarshal(out, &rows); err != nil {
-		fmt.Fprintf(os.Stderr,
-			"polaris: gh source: %s: parse error: %v\n", dir, err)
+		log.Warnf("gh source: %s: parse error: %v", dir, err)
 		return project.GHStatus{}, false
 	}
 	gs := project.GHStatus{FetchedAt: time.Now()}

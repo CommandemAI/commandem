@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/project"
 )
 
@@ -41,8 +42,10 @@ func Fetch(ctx context.Context, workingDirs []string) map[string]project.GitStat
 			defer wg.Done()
 			gs, err := inspect(ctx, d)
 			if err != nil {
-				fmt.Fprintf(os.Stderr,
-					"polaris: git source: %s: %v\n", d, err)
+				// Per-project degradation, not fatal: log via the leveled
+				// logger (silenceable via POLARIS_LOG_LEVEL) instead of
+				// writing straight to a consumer's stderr.
+				log.Warnf("git source: %s: %v", d, err)
 				return
 			}
 			mu.Lock()
