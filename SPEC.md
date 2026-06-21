@@ -46,17 +46,23 @@ old TOMLs bootstrap-import via `polaris migrate`.)
 | `[[check]]` | array of tables | no | Synthetic monitoring checks (see §2.1). Multiple entries = multi-endpoint. Orthogonal to the mode. |
 | `links_check_command` | string | no | Hook `polaris links` runs (in `working_dir`): exit 0 = clean, non-zero = broken links (output = the list). Polaris owns the schedule + reporting; the repo only exposes the hook. Orthogonal to the mode. |
 
-### Mode is mandatory and exclusive
+### Mode is optional and exclusive
 
-A project declares **exactly one** mode:
+A project declares **at most one** mode:
 
 - **Mode A — periodic** (`check_command` set): polaris's daemon runs the
   command every `check_interval_minutes`.
 - **Mode B — long-running** (`process_pattern` set): polaris tracks the
   process via pgrep + log inspection.
+- **Observe-only** (neither set): polaris still tracks the project via its
+  other sources (git, gh PRs, claude sessions, VS Code focus) -- it just
+  runs no checks and tracks no long-run. This is the "watch git/PRs until
+  it declares itself" state, and the shape `polaris init` scaffolds, so the
+  init -> add flow works without first hand-editing a mode in.
 
-Declaring both, or neither, is a validation error (`polaris add` rejects
-it). This keeps the scheduler/longrun split unambiguous.
+Declaring **both** modes is a validation error (`polaris add` rejects it):
+the scheduler/longrun split must stay unambiguous. Declaring neither is
+fine.
 
 ### 2.1 Synthetic checks (`[[check]]`)
 

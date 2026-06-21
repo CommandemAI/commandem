@@ -17,7 +17,7 @@ func TestValidate(t *testing.T) {
 		{"ok long-running", ProjectConfig{Name: "P", WorkingDir: "/p", ProcessPattern: "x"}, false},
 		{"missing name", ProjectConfig{WorkingDir: "/p", CheckCommand: "true"}, true},
 		{"missing working_dir", ProjectConfig{Name: "P", CheckCommand: "true"}, true},
-		{"no mode", ProjectConfig{Name: "P", WorkingDir: "/p"}, true},
+		{"ok observe-only (no mode)", ProjectConfig{Name: "P", WorkingDir: "/p"}, false},
 		{"both modes", ProjectConfig{Name: "P", WorkingDir: "/p", CheckCommand: "t", ProcessPattern: "x"}, true},
 	}
 	for _, tc := range tests {
@@ -63,13 +63,25 @@ func TestLoadManifest(t *testing.T) {
 	})
 
 	t.Run("invalid manifest rejected", func(t *testing.T) {
-		// name present but no mode -> Validate fails through LoadManifest.
+		// Declaring BOTH modes is ambiguous -> Validate fails through
+		// LoadManifest. (A no-mode manifest is now valid: observe-only.)
 		if err := os.WriteFile(manifest,
-			[]byte("name = \"NoMode\"\n"), 0o644); err != nil {
+			[]byte("name = \"Both\"\ncheck_command = \"true\"\nprocess_pattern = \"x\"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := LoadManifest(dir); err == nil {
-			t.Error("expected validation error for manifest with no mode")
+			t.Error("expected validation error for manifest declaring both modes")
+		}
+	})
+
+	t.Run("observe-only manifest accepted", func(t *testing.T) {
+		// name + working_dir, no mode -> valid (tracked via git/gh/etc.).
+		if err := os.WriteFile(manifest,
+			[]byte("name = \"Watch\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadManifest(dir); err != nil {
+			t.Errorf("observe-only manifest should load: %v", err)
 		}
 	})
 }
