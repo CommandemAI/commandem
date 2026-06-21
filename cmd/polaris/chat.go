@@ -31,8 +31,8 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	mode := resolveModeCobra(cmd, "default")
 	if !agents.ValidModes[mode] {
 		fmt.Fprintf(os.Stderr,
-			"polaris: invalid --mode %q (plan|acceptEdits|dontAsk|bypassPermissions|default).\n",
-			mode)
+			"polaris: invalid --mode %q (%s).\n",
+			mode, agents.ModesHelp())
 		return 2
 	}
 	if len(args) != 1 {
