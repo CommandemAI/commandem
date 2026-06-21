@@ -105,9 +105,12 @@ polaris brief --mirrors       # also write AGENTS.md + GEMINI.md mirrors so
 
 # Registry hygiene + observation
 polaris doctor                # audit registry for stale working_dirs,
-                              #   in-repo polaris.toml drift, AND stale
-                              #   log_glob (matches zero files); dry-run.
-polaris doctor --apply        # write the proposed working_dir fixes.
+                              #   in-repo polaris.toml drift, stale
+                              #   log_glob (matches zero files), AND iCloud
+                              #   conflicted-copy files ("<base> <N>.<ext>"
+                              #   whose real file exists); dry-run.
+polaris doctor --apply        # write working_dir fixes + remove the
+                              #   iCloud conflicted copies (real file kept).
 polaris health [<pat>]        # audit engineering hygiene (pre-commit,
                               #   tests, linting, trunk-based, gitignore,
                               #   CLAUDE.md brief currency); dry-run.
@@ -189,8 +192,57 @@ first-byte / flush). Cheap when off (one env lookup at start).
 
 Polaris is **Go** (one binary). `cmd/polaris/*.go` is the verb surface;
 `internal/` is the logic. The cobra command tree (cmd/polaris/cobracmd.go)
-and the verb files are the source of truth for the command set -- this
-doc summarizes, it does not enumerate.
+and the verb files are the source of truth for the command set; the
+**Verb index** below mirrors it (every verb is listed there, guarded by
+`TestEveryVerbDocumented` so the doc can't silently drift behind the
+surface). The detailed sections above are selective; the index is complete.
+
+### Verb index (complete)
+
+Terse, authoritative enumeration. Detailed behavior lives in the relevant
+section above or in `polaris <verb> -h`.
+
+- **Status & observation:** `status` cross-project attention view; `log`
+  tail a project's log; `stream` NDJSON status feed; `ui` terminal TUI;
+  `sessions` list/tail claude sessions; `config` a project's claude config;
+  `stats` per-project messages/tokens/commits; `usage` aggregate Claude
+  usage; `history` check-transition log; `search` parallel git grep;
+  `monitor` HTTP health checks; `links` run link-check hooks; `diff`
+  uncommitted changes; `stash` git stashes; `reviews` PRs awaiting review;
+  `deps` inter-project dependencies; `time` est. time from commits;
+  `digest` weekly work summary; `cost` est. Claude cost; `projects` list
+  the registry.
+- **Dispatch:** `open` open in claude/VS Code/Terminal; `ack` mute;
+  `snooze` defer; `check` run check_command; `run` start run_command;
+  `stop` stop it; `next` dequeue queue_file; `ask` headless plan agent;
+  `approve` execute a stored plan; `chat` live claude proxy; `pull` git
+  pull across projects.
+- **Agent runtime:** `enqueue` queue a task; `queue` list runs; `runner`
+  plan-only queue drainer; `kill` hard-stop the runtime; `autopilot`
+  unattended run-to-goal; `agents` list .claude/agents; `approvals`
+  cross-project approval inbox; `approve-tool` allow/deny one; `review` AI
+  review of a diff; `auto-triage` AI session on attention projects;
+  `brief-me` AI daily briefing (reads state); `eval` multi-model compare;
+  `eval-codebase` LLM codebase assessment; `changelog` from conventional
+  commits.
+- **Registry & hygiene:** `add` register; `remove` un-track; `scan` bulk-
+  register a tree; `doctor` registry audit + iCloud conflicted-copy sweep;
+  `health` engineering-hygiene audit; `brief` write standing directives
+  into CLAUDE.md (+ `--mirrors` for AGENTS.md/GEMINI.md); `init` scaffold
+  polaris.toml; `new` bootstrap a project; `tag`/`tags` manage tags;
+  `group` manage project groups; `migrate` import from beacon; `archive`
+  hide/restore a project; `notes` per-project scratchpad; `bisect`
+  automated git bisect.
+- **Channels & servers:** `control` loopback read-only HTTP; `web` mobile
+  dashboard (status-only unless `--allow-dispatch`); `webhook` GitHub
+  webhook receiver; `slack` post attention to Slack; `notify` macOS
+  notifications; `sync` push status to notion/linear; `sync-state` iCloud
+  state sync; `mcp` MCP server over stdio; `plugins` list user plugins.
+- **Self-management:** `version`; `update` self-update; `backup`
+  export/restore state; `prefs` global preferences; `focus` Pomodoro
+  timer; `account` claude login state; `claude-check` claude-version
+  watcher; `daemon` foreground check-runner loop; `statusline` Claude Code
+  statusLine provider (real subscription usage).
 
 Scale check (kept honest): the verb surface is now ~80 registered
 subcommands across ~50 verb files, well past what this doc enumerates.
@@ -242,6 +294,7 @@ polaris/
     ├── log/            - leveled diagnostic logging (POLARIS_LOG_LEVEL)
     ├── watch/          - .git/index mtime monitor for cache invalidation
     ├── checks/ longrun/ launchd/ match/ monitor/ links/ registry/ tui/ sync/notion/
+    ├── icloud/         - iCloud conflicted-copy finder (backs doctor's sweep)
     ├── claudebin/      - claude binary location + version detection
     ├── store/          - WriteAtomic + AppendLine durability primitives
     ├── stream/         - NDJSON encoder + schema + diff
@@ -389,20 +442,24 @@ contract has a drift surface. The doctrine, so future changes keep it:
   rewrite a file stamped newer than the binary's own `CurrentSchemaVersion`
   (state.json, agents.json, health.json, monitor.json, check_state.json).
   Reads still tolerate a future version; only write-back guards.
-- **Corruption is quarantined OR fails loudly -- never returned as empty
-  and then overwritten.** Two mechanisms satisfy the same goal (no silent
-  wipe): monitor.json and health.json (whose loads return a value, not an
-  error) rename a corrupt file to `<name>.corrupt`
-  (`store.QuarantineCorrupt`) and log; state.json, agents.json, and
-  check_state.json instead **return the parse error** so their
-  read-modify-write aborts before any save (mutateState / the agents+checks
-  mutate paths). The one place this was violated -- `bucket()`'s direct
-  `saveState` on a status/web render -- was fixed by routing it through
-  `mutateState` and quarantining on the status load-failure branch (so
-  state.json now also quarantines). The rule for any NEW state read:
-  a corrupt file must block the next write, never seed an empty one that
-  overwrites it. `store.WriteAtomic` (tmp+rename) keeps writes torn-free;
-  the `.jsonl` readers skip torn trailing lines.
+- **Corruption is quarantined, never returned as empty and then
+  overwritten.** Every state-file READ path now renames a corrupt file to
+  `<name>.corrupt` (`store.QuarantineCorrupt`), logs, and self-heals with an
+  empty value -- monitor.json, health.json, state.json, agents.json, AND
+  check_state.json. (The committee-audit fix unified this: check_state.json
+  formerly returned a fatal parse error that crash-looped the KeepAlive
+  daemon, and state.json/agents.json reads aborted every status/ack/queue
+  until a manual repair; all three now quarantine like the rest.) The
+  corrupt bytes survive in `<name>.corrupt` for recovery, so self-heal is
+  not a silent wipe. The WRITE-BACK paths still guard separately: the
+  schema-version ceiling in mutateState / reloadFromDisk / CheckStore.Save
+  refuses to rewrite a file a NEWER binary wrote (a future-schema file
+  parses fine -- unknown keys ignored -- so it never reaches the quarantine
+  branch, only the ceiling). The rule for any NEW state read: quarantine a
+  corrupt file and continue empty; never seed an empty one that silently
+  overwrites recoverable bytes. `store.WriteAtomic` (fsync + tmp+rename)
+  keeps writes torn-free AND crash-durable; the `.jsonl` readers skip torn
+  trailing lines.
 - **The wire vocabulary has one source of truth: `contract/vocab.json`.**
   The enum-like strings that cross the boundary -- agent phase, attention
   bucket, check status, monitor status, stream event names -- are typed
