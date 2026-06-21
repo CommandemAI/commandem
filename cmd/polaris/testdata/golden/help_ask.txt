@@ -1,0 +1,11 @@
+Run a headless claude agent in --mode plan (dry-run) by default.
+
+Usage:
+  polaris ask [flags] <pattern> <task...>
+
+Flags:
+      --effort string   Claude effort (low|medium|high; empty = default).
+      --force           Dispatch even if the project's checks are failing.
+  -h, --help            help for ask
+      --mode string     Claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default). (default "plan")
+      --model string    Claude model (empty = default).

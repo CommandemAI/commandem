@@ -1,0 +1,9 @@
+List queued/in-flight/finished runner runs.
+
+Usage:
+  polaris queue [flags]
+
+Flags:
+  -h, --help    help for queue
+      --json    Emit machine-readable JSON.
+      --prune   Drop terminal runs (done/failed/killed) - in-flight kept - then list.

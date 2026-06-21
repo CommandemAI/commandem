@@ -1,0 +1,10 @@
+Open a project in claude (default), VS Code, or Terminal.
+
+Usage:
+  polaris open [flags] <pattern>
+
+Flags:
+      --claude     Open a claude session in the project working_dir (default).
+      --code       Open the project in VS Code.
+  -h, --help       help for open
+      --terminal   Open a Terminal window in the project working_dir.

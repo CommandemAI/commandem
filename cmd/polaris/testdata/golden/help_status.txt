@@ -1,0 +1,11 @@
+Cross-project status (sources: registry + git + gh + claude).
+
+Usage:
+  polaris status [flags]
+
+Flags:
+      --by-group       Section the output by project group.
+      --group string   Filter to projects in this group.
+  -h, --help           help for status
+      --json           Emit machine-readable JSON.
+      --tag string     Filter to projects with this tag.

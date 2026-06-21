@@ -1,0 +1,11 @@
+Audit engineering hygiene across registered projects.
+
+Usage:
+  polaris health [pattern] [flags]
+
+Flags:
+      --apply          Auto-fix what's fixable (e.g. install pre-commit hooks).
+      --group string   Filter to projects in this group.
+  -h, --help           help for health
+      --json           Emit machine-readable JSON.
+      --tag string     Filter to projects with this tag.

@@ -1,0 +1,15 @@
+Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
+
+Usage:
+  polaris autopilot [flags] <pattern> <goal...>
+
+Flags:
+      --continue string        Custom continuation prompt (default nudges toward the goal).
+      --effort string          Claude effort (low|medium|high; empty = default).
+      --force                  Run even if the project's checks are failing.
+  -h, --help                   help for autopilot
+      --max-budget-usd float   Cumulative cost cap across turns (0 = no cap). (default 10)
+      --max-turns int          Hard cap on continuation turns. (default 25)
+      --model string           Claude model (empty = default).
+      --until string           Shell goal-check; exit 0 ends the run (e.g. "go test ./...").
+      --yes                    Skip the confirmation prompt (it is autonomous + auto-approving).
