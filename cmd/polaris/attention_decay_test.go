@@ -15,11 +15,13 @@ func attentionProject(name string) project.Project {
 	return project.Project{Name: name, WorkingDir: "/tmp/" + name, Error: "boom"}
 }
 
-// F1 regression: persistAttentionDecay must NOT overwrite a corrupt
-// state.json. It goes through mutateState, whose loadState errors on a
-// parse failure and aborts the write -- so the corrupt bytes survive
-// (the old direct-saveState path destroyed them).
-func TestPersistAttentionDecayDoesNotOverwriteCorrupt(t *testing.T) {
+// F1 regression: persistAttentionDecay must NOT DESTROY a corrupt
+// state.json. It goes through mutateState -> loadState, which now
+// QUARANTINES a corrupt file (renames it to state.json.corrupt) and
+// self-heals on empty state rather than aborting. The corrupt bytes
+// survive in the quarantine sibling -- the regression's real intent --
+// even though the operation now succeeds instead of erroring.
+func TestPersistAttentionDecayQuarantinesCorrupt(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	dir := filepath.Join(home, "Library", "Application Support", "polaris")
@@ -32,13 +34,16 @@ func TestPersistAttentionDecayDoesNotOverwriteCorrupt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := persistAttentionDecay([]project.Project{attentionProject("x")}, time.Now())
-	if err == nil {
-		t.Fatal("persistAttentionDecay should error on a corrupt state.json, not write over it")
+	if err := persistAttentionDecay([]project.Project{attentionProject("x")}, time.Now()); err != nil {
+		t.Fatalf("persistAttentionDecay should self-heal a corrupt state.json, not error: %v", err)
 	}
-	got, _ := os.ReadFile(p)
+	// The corrupt bytes survive in the quarantine sibling (not destroyed).
+	got, rerr := os.ReadFile(p + ".corrupt")
+	if rerr != nil {
+		t.Fatalf("corrupt state.json was not quarantined: %v", rerr)
+	}
 	if string(got) != string(corrupt) {
-		t.Errorf("corrupt state.json was overwritten:\n got: %s\nwant: %s", got, corrupt)
+		t.Errorf("quarantined bytes differ:\n got: %s\nwant: %s", got, corrupt)
 	}
 }
 

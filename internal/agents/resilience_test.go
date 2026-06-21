@@ -57,3 +57,29 @@ func TestStoreCorruptBlocksWrite(t *testing.T) {
 		t.Errorf("corrupt agents.json was overwritten:\n got: %s", got)
 	}
 }
+
+// The READ path (LoadStoreAt) QUARANTINES a corrupt agents.json and
+// self-heals with an empty store rather than returning an error, so a
+// `polaris kill`/queue/runner doesn't fail outright on a damaged store.
+// The corrupt bytes survive as agents.json.corrupt for recovery.
+func TestStoreCorruptReadQuarantines(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+	corrupt := []byte("{ not json")
+	if err := os.WriteFile(path, corrupt, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatalf("LoadStoreAt should self-heal a corrupt store, not error: %v", err)
+	}
+	if s == nil || len(s.ListRuns()) != 0 {
+		t.Fatalf("expected an empty store after quarantine, got %+v", s)
+	}
+	got, rerr := os.ReadFile(path + ".corrupt")
+	if rerr != nil {
+		t.Fatalf("corrupt agents.json was not quarantined: %v", rerr)
+	}
+	if string(got) != string(corrupt) {
+		t.Errorf("quarantined bytes differ:\n got: %s", got)
+	}
+}
