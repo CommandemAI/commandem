@@ -279,7 +279,23 @@ func (s *Store) reloadFromDisk() error {
 	}
 	var f storeFile
 	if err := json.Unmarshal(raw, &f); err != nil {
-		return fmt.Errorf("parse agents store: %w", err)
+		// Corrupt agents.json on the WRITE path: quarantine + self-heal
+		// empty, exactly as LoadStoreAt does on the read path, so a
+		// mutating verb (enqueue/queue/runner/kill) tolerates a damaged
+		// store instead of hard-failing until manual repair. This is what
+		// makes the quarantine invariant truly unified (read AND write);
+		// the corrupt bytes survive as agents.json.corrupt. A future-schema
+		// file parses fine and is caught by the ceiling below, never here.
+		if dst, qerr := store.QuarantineCorrupt(s.path); qerr == nil {
+			log.Warnf("agents: corrupt %s quarantined to %s (write path); continuing empty (parse: %v)", s.path, dst, err)
+		} else {
+			log.Warnf("agents: corrupt %s could not be quarantined (%v); continuing empty (parse: %v)", s.path, qerr, err)
+		}
+		s.mu.Lock()
+		s.data = map[string]*State{}
+		s.runs = map[string]*AgentRun{}
+		s.mu.Unlock()
+		return nil
 	}
 	// Refuse to rewrite a file a newer polaris wrote: this reload feeds a
 	// mutate+save, which would otherwise strip fields this binary doesn't

@@ -34,10 +34,11 @@ func TestStoreRefusesNewerSchema(t *testing.T) {
 	}
 }
 
-// A corrupt agents.json must block the write-back (mutate reloads, the
-// parse fails, save is skipped) so the corrupt bytes survive for recovery
-// instead of being overwritten with the in-memory state.
-func TestStoreCorruptBlocksWrite(t *testing.T) {
+// A corrupt agents.json on the WRITE path (mutate -> reloadFromDisk) is
+// quarantined and self-heals empty, exactly like the read path -- the
+// mutating verb succeeds instead of hard-failing, and the corrupt bytes
+// survive in agents.json.corrupt rather than being destroyed.
+func TestStoreCorruptWritePathQuarantines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agents.json")
 	// Start from a missing file (empty store, no error), then corrupt the
 	// file behind it -- the scenario a crash mid-write produces.
@@ -49,12 +50,24 @@ func TestStoreCorruptBlocksWrite(t *testing.T) {
 	if err := os.WriteFile(path, corrupt, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Set(&State{Project: "x", Phase: Planned}); err == nil {
-		t.Fatal("Set should fail when the on-disk agents.json is corrupt, not overwrite it")
+	if err := s.Set(&State{Project: "x", Phase: Planned}); err != nil {
+		t.Fatalf("Set should self-heal a corrupt agents.json, not error: %v", err)
 	}
-	got, _ := os.ReadFile(path)
-	if string(got) != string(corrupt) {
-		t.Errorf("corrupt agents.json was overwritten:\n got: %s", got)
+	// The corrupt bytes were preserved in the quarantine sibling...
+	q, qerr := os.ReadFile(path + ".corrupt")
+	if qerr != nil {
+		t.Fatalf("corrupt bytes not quarantined: %v", qerr)
+	}
+	if string(q) != string(corrupt) {
+		t.Errorf("quarantined bytes differ:\n got: %s", q)
+	}
+	// ...and the mutation landed in a fresh, valid store.
+	reloaded, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.Get("x") == nil {
+		t.Error("the mutation should have been written after self-heal")
 	}
 }
 
