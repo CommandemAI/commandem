@@ -48,6 +48,56 @@ type usageReport struct {
 	// (the REAL Claude /usage numbers). Nil unless the statusline is
 	// installed and has fired; consumers prefer it over the estimate above.
 	Real *claudeRealUsage `json:"claude,omitempty"`
+	// Weekly activity analysis from claude's own stats-cache.json (the data
+	// behind its in-app /usage). Nil when the cache is absent/unreadable.
+	Activity *activityReport `json:"activity,omitempty"`
+}
+
+// activityReport is the weekly-usage-with-analysis derived from claude's
+// stats-cache.json: the recent per-day activity, week-over-week totals, the
+// per-model token split, and the hour/weekday patterns. Anchored to AsOf
+// (the cache's lastComputedDate), NOT the wall clock -- the cache only
+// recomputes on interactive claude use and can lag.
+type activityReport struct {
+	AsOf           string                 `json:"as_of"`
+	RecentDays     []claude.DailyActivity `json:"recent_days"`
+	Week           claude.DailyTotals     `json:"week"`
+	PriorWeek      claude.DailyTotals     `json:"prior_week"`
+	Models         []claude.ModelStat     `json:"models"`
+	BusiestHour    int                    `json:"busiest_hour"`    // 0-23, -1 if unknown
+	BusiestWeekday string                 `json:"busiest_weekday"` // "" if unknown
+	LifetimeSess   int                    `json:"lifetime_sessions"`
+	LifetimeMsgs   int                    `json:"lifetime_messages"`
+	Since          string                 `json:"since"` // first session date (date only)
+}
+
+// buildActivityReport derives the analysis from the stats cache (nil in ->
+// nil out, so the caller can attach it unconditionally).
+func buildActivityReport(sc *claude.StatsCache) *activityReport {
+	if sc == nil {
+		return nil
+	}
+	week, prior := sc.WindowVsPrior(7)
+	a := &activityReport{
+		AsOf:         sc.LastComputedDate,
+		RecentDays:   sc.Recent(7),
+		Week:         week,
+		PriorWeek:    prior,
+		Models:       sc.TopModelsByOutput(),
+		BusiestHour:  -1,
+		LifetimeSess: sc.TotalSessions,
+		LifetimeMsgs: sc.TotalMessages,
+	}
+	if h, _, ok := sc.BusiestHour(); ok {
+		a.BusiestHour = h
+	}
+	if wd, _, ok := sc.BusiestWeekday(); ok {
+		a.BusiestWeekday = wd.String()
+	}
+	if t, err := time.Parse(time.RFC3339, sc.FirstSessionDate); err == nil {
+		a.Since = t.Format("2006-01-02")
+	}
+	return a
 }
 
 // quotaSample is one persisted ceiling observation: polaris-observed
@@ -175,6 +225,7 @@ func saveQuotaSamples(m map[string]quotaSample) {
 // remaining allowance.) Read-only; reuses claude.Aggregate.
 func cmdUsage(cmd *cobra.Command, _ []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	analysis, _ := cmd.Flags().GetBool("analysis")
 
 	configs, err := registry.Load()
 	if err != nil {
@@ -245,6 +296,16 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	// harvested by `polaris statusline` if installed. Preferred over the
 	// estimate above.
 	rep.Real = loadClaudeRealUsage()
+
+	// Weekly activity analysis from claude's own stats-cache.json (the data
+	// behind its in-app /usage). Always attached for --json; printed in text
+	// mode only with --analysis. A missing cache is silent; a real read
+	// error is surfaced but non-fatal.
+	if sc, scErr := claude.LoadStatsCache(); scErr != nil {
+		fmt.Fprintf(os.Stderr, "polaris: warning: could not read claude stats-cache (%v)\n", scErr)
+	} else {
+		rep.Activity = buildActivityReport(sc)
+	}
 
 	// Busiest first (by output tokens - the work the agent produced).
 	sort.Slice(rep.Projects, func(i, j int) bool {
@@ -318,5 +379,86 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 			commifyInt64(int64(p.AssistantMessages)),
 			commifyInt64(p.OutputTokens))
 	}
+
+	if analysis {
+		printActivityAnalysis(rep.Activity)
+	} else if rep.Activity != nil {
+		fmt.Println("\n  (run `polaris usage --analysis` for the weekly claude activity breakdown)")
+	}
 	return 0
+}
+
+// printActivityAnalysis renders the weekly-usage-with-analysis section
+// (the claude /usage equivalent) from the stats cache.
+func printActivityAnalysis(a *activityReport) {
+	if a == nil {
+		fmt.Println("\n  Claude activity analysis: no stats-cache.json found (run claude interactively once).")
+		return
+	}
+	fmt.Printf("\n  Claude activity analysis (from stats-cache, as of %s)\n", a.AsOf)
+
+	if len(a.RecentDays) > 0 {
+		fmt.Println("    Recent days")
+		for _, d := range a.RecentDays {
+			label := d.Date
+			if t, err := time.Parse("2006-01-02", d.Date); err == nil {
+				label = t.Format("Mon 01-02")
+			}
+			fmt.Printf("      %-10s %5s msg  %3d sess  %5s tools\n",
+				label, commifyInt64(int64(d.MessageCount)), d.SessionCount,
+				commifyInt64(int64(d.ToolCallCount)))
+		}
+		w := a.Week
+		trend := ""
+		if a.PriorWeek.Messages > 0 {
+			delta := (a.Week.Messages - a.PriorWeek.Messages) * 100 / a.PriorWeek.Messages
+			sign := "+"
+			if delta < 0 {
+				sign = ""
+			}
+			trend = fmt.Sprintf("  (vs prior %dd: %s%d%% msgs)", a.PriorWeek.Days, sign, delta)
+		}
+		fmt.Printf("      %-10s %5s msg  %3d sess  %5s tools%s\n",
+			fmt.Sprintf("%dd total", w.Days), commifyInt64(int64(w.Messages)),
+			w.Sessions, commifyInt64(int64(w.Tools)), trend)
+	}
+
+	if len(a.Models) > 0 {
+		fmt.Println("    By model (lifetime)")
+		for _, m := range a.Models {
+			fmt.Printf("      %-26s out %6s | in %6s | cache-read %7s\n",
+				shorten(m.Model, 26),
+				humanCount(m.Usage.OutputTokens), humanCount(m.Usage.InputTokens),
+				humanCount(m.Usage.CacheReadInputTokens))
+		}
+	}
+
+	fmt.Println("    Patterns")
+	if a.BusiestHour >= 0 {
+		fmt.Printf("      busiest hour     %02d:00\n", a.BusiestHour)
+	}
+	if a.BusiestWeekday != "" {
+		fmt.Printf("      busiest weekday  %s\n", a.BusiestWeekday)
+	}
+	since := a.Since
+	if since == "" {
+		since = "unknown"
+	}
+	fmt.Printf("      lifetime         %s sessions, %s messages since %s\n",
+		commifyInt64(int64(a.LifetimeSess)), commifyInt64(int64(a.LifetimeMsgs)), since)
+}
+
+// humanCount renders a token count compactly (1.2K, 3.4M, 5.6B) for the
+// dense per-model table; the precise values stay in --json.
+func humanCount(n int64) string {
+	switch {
+	case n >= 1_000_000_000:
+		return fmt.Sprintf("%.1fB", float64(n)/1e9)
+	case n >= 1_000_000:
+		return fmt.Sprintf("%.1fM", float64(n)/1e6)
+	case n >= 1_000:
+		return fmt.Sprintf("%.1fK", float64(n)/1e3)
+	default:
+		return commifyInt64(n)
+	}
 }
