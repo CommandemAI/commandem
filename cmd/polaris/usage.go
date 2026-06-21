@@ -2,13 +2,13 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/registry"
@@ -173,23 +173,8 @@ func saveQuotaSamples(m map[string]quotaSample) {
 // the closest obtainable thing to "total current usage." (Anthropic
 // exposes no subscription-quota/headroom API; this is consumption, not
 // remaining allowance.) Read-only; reuses claude.Aggregate.
-func cmdUsage(args []string) int {
-	fs := flag.NewFlagSet("usage", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: polaris usage [--json]")
-		fmt.Fprintln(fs.Output(),
-			"  Claude usage (your vs agent messages, tokens, sessions)")
-		fmt.Fprintln(fs.Output(),
-			"  summed across all registered projects, plus a per-project breakdown.")
-		fs.PrintDefaults()
-	}
-	jsonOut := fs.Bool("json", false, "Emit JSON.")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdUsage(cmd *cobra.Command, _ []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
 
 	configs, err := registry.Load()
 	if err != nil {
@@ -266,7 +251,7 @@ func cmdUsage(args []string) int {
 		return rep.Projects[i].OutputTokens > rep.Projects[j].OutputTokens
 	})
 
-	if *jsonOut {
+	if jsonOut {
 		return emitJSON(rep)
 	}
 	if r := rep.Real; r != nil {

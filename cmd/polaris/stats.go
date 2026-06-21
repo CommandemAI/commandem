@@ -1,13 +1,13 @@
 package main
 
 import (
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/sources/claude"
 )
@@ -30,27 +30,13 @@ type projectStats struct {
 // git facts (commits, tracked files). Read-only. LOC is deliberately
 // omitted — an accurate count is language-dependent and expensive
 // (cloc-class); commits + tracked files are O(1)-ish and honest.
-func cmdStats(args []string) int {
-	fs := flag.NewFlagSet("stats", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: polaris stats [--json] <pattern>")
-		fmt.Fprintln(fs.Output(),
-			"  Claude usage (your vs agent messages, tokens) + git commits/files.")
-		fs.PrintDefaults()
-	}
-	jsonOut := fs.Bool("json", false, "Emit JSON.")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	rest := fs.Args()
-	if len(rest) != 1 {
+func cmdStats(cmd *cobra.Command, args []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris stats` requires a single project pattern.")
 		return 2
 	}
-	cfg, code := resolveConfig(rest[0])
+	cfg, code := resolveConfig(args[0])
 	if cfg == nil {
 		return code
 	}
@@ -74,7 +60,7 @@ func cmdStats(args []string) int {
 		}
 	}
 
-	if *jsonOut {
+	if jsonOut {
 		return emitJSON(st)
 	}
 	c := st.Claude

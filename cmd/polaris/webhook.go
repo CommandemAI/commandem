@@ -20,7 +20,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -31,6 +30,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/Scarcrux/polaris/internal/cache"
 	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/registry"
@@ -38,34 +39,16 @@ import (
 
 const webhookDefaultListen = "127.0.0.1:7376"
 
-func cmdWebhook(args []string) int {
-	flagSet := flag.NewFlagSet("webhook", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris webhook --secret-file <path> [--listen 127.0.0.1:7376]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Receives GitHub webhook POSTs, verifies the HMAC-SHA256 signature,")
-		fmt.Fprintln(flagSet.Output(),
-			"  and invalidates the snapshot cache for the matching project.")
-		flagSet.PrintDefaults()
-	}
-	listen := flagSet.String("listen", webhookDefaultListen,
-		"host:port to bind.")
-	secretFile := flagSet.String("secret-file", "",
-		"Path to a file whose contents are the GitHub webhook shared secret.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdWebhook(cmd *cobra.Command, _ []string) int {
+	listen, _ := cmd.Flags().GetString("listen")
+	secretFile, _ := cmd.Flags().GetString("secret-file")
 
-	if *secretFile == "" {
+	if secretFile == "" {
 		fmt.Fprintln(os.Stderr,
 			"polaris: --secret-file is required (path to a file containing the GitHub webhook secret).")
 		return 2
 	}
-	secret, err := readControlToken(*secretFile)
+	secret, err := readControlToken(secretFile)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 2
@@ -81,7 +64,7 @@ func cmdWebhook(args []string) int {
 	mux.HandleFunc("/webhook", webhookHandler(secret, remoteMap))
 
 	httpSrv := &http.Server{
-		Addr:              *listen,
+		Addr:              listen,
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 		// Bound idle/read/write so a stalled peer can't pin a handler or
@@ -104,7 +87,7 @@ func cmdWebhook(args []string) int {
 
 	fmt.Fprintf(os.Stderr,
 		"polaris: webhook receiver listening on %s (%d project remote(s) mapped)\n",
-		*listen, len(remoteMap))
+		listen, len(remoteMap))
 	if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintf(os.Stderr, "polaris: server error: %v\n", err)
 		return 1

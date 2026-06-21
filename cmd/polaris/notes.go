@@ -7,7 +7,6 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"io/fs"
 	"os"
@@ -15,32 +14,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
 )
 
-func cmdNotes(args []string) int {
-	flagSet := flag.NewFlagSet("notes", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris notes [<pattern> [\"text\"]] [--clear]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Per-project scratchpad. Append timestamped notes, show them, or clear.")
-		fmt.Fprintln(flagSet.Output())
-		fmt.Fprintln(flagSet.Output(), "  polaris notes                  list projects with notes")
-		fmt.Fprintln(flagSet.Output(), "  polaris notes <pat>            show notes for a project")
-		fmt.Fprintln(flagSet.Output(), "  polaris notes <pat> \"text\"     append a timestamped note")
-		fmt.Fprintln(flagSet.Output(), "  polaris notes <pat> --clear    clear notes for a project")
-		flagSet.PrintDefaults()
-	}
-	clear := flagSet.Bool("clear", false, "Clear all notes for the matched project.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	positional := flagSet.Args()
+func cmdNotes(cmd *cobra.Command, args []string) int {
+	clear, _ := cmd.Flags().GetBool("clear")
+	positional := args
 
 	notesDir := support.Path("notes")
 	if notesDir == "" {
@@ -63,7 +45,7 @@ func cmdNotes(args []string) int {
 	path := filepath.Join(notesDir, slug+".md")
 
 	// Clear mode.
-	if *clear {
+	if clear {
 		if err := os.Remove(path); err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				fmt.Printf("No notes for %s (nothing to clear).\n", p.Name)

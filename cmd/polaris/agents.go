@@ -18,13 +18,13 @@ package main
 // and the contract is author-to-shared-core.
 
 import (
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/registry"
 )
@@ -42,24 +42,8 @@ type agentsProject struct {
 	Agents  []agentFile `json:"agents"`
 }
 
-func cmdAgents(args []string) int {
-	flagSet := flag.NewFlagSet("agents", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris agents [<pattern>] [--json]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Lists `.claude/agents/*.md` files across polaris-tracked projects.")
-		fmt.Fprintln(flagSet.Output(),
-			"  No <pattern>: every registered project; with <pattern>: that one.")
-		flagSet.PrintDefaults()
-	}
-	asJSON := flagSet.Bool("json", false, "Emit machine-readable JSON.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdAgents(cmd *cobra.Command, args []string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
 
 	projects, err := registry.Load()
 	if err != nil {
@@ -70,11 +54,11 @@ func cmdAgents(args []string) int {
 	// Filter to one project if a pattern was supplied. matchProject
 	// is the shared resolver in main.go; reuse so `polaris agents`
 	// and `polaris open` agree on the same fuzzy lookup rules.
-	if rest := flagSet.Args(); len(rest) > 0 {
+	if len(args) > 0 {
 		ps := registry.ToProjects(projects)
-		hit := matchProject(rest[0], ps)
+		hit := matchProject(args[0], ps)
 		if hit == nil {
-			fmt.Fprintf(os.Stderr, "polaris: no project matched %q\n", rest[0])
+			fmt.Fprintf(os.Stderr, "polaris: no project matched %q\n", args[0])
 			return 1
 		}
 		one := []registry.ProjectConfig{}
@@ -100,7 +84,7 @@ func cmdAgents(args []string) int {
 		})
 	}
 
-	if *asJSON {
+	if asJSON {
 		return emitJSON(out)
 	}
 	return writeAgentsTable(out)

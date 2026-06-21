@@ -1,13 +1,13 @@
 package main
 
 import (
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/support"
 )
@@ -45,34 +45,9 @@ var knownPrefs = []struct {
 //	polaris prefs default_mode            # show one
 //	polaris prefs default_mode plan       # set one
 //	polaris prefs default_mode --clear    # reset to built-in default
-func cmdPrefs(args []string) int {
-	fs := flag.NewFlagSet("prefs", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: polaris prefs [<key> [<value>]] [--clear]")
-		fmt.Fprintln(fs.Output(), "  Get or set global polaris preferences.")
-		fmt.Fprintln(fs.Output())
-		fmt.Fprintln(fs.Output(), "  polaris prefs                   list all preferences")
-		fmt.Fprintln(fs.Output(), "  polaris prefs <key>             show current value")
-		fmt.Fprintln(fs.Output(), "  polaris prefs <key> <value>     set value")
-		fmt.Fprintln(fs.Output(), "  polaris prefs <key> --clear     reset to built-in default")
-		fmt.Fprintln(fs.Output())
-		fmt.Fprintln(fs.Output(), "Keys:")
-		for _, kp := range knownPrefs {
-			fmt.Fprintf(fs.Output(), "  %-20s %s\n", kp.Key, kp.Desc)
-			if len(kp.Valid) > 0 {
-				fmt.Fprintf(fs.Output(), "  %-20s valid: %s\n", "", strings.Join(kp.Valid, ", "))
-			}
-		}
-		fs.PrintDefaults()
-	}
-	clear := fs.Bool("clear", false, "Reset the named preference to its built-in default.")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	rest := fs.Args()
+func cmdPrefs(cmd *cobra.Command, args []string) int {
+	clear, _ := cmd.Flags().GetBool("clear")
+	rest := args
 
 	prefs, err := support.LoadPreferences()
 	if err != nil {
@@ -81,11 +56,11 @@ func cmdPrefs(args []string) int {
 	}
 
 	// No args: list all preferences.
-	if len(rest) == 0 && !*clear {
+	if len(rest) == 0 && !clear {
 		return prefsListAll(prefs)
 	}
 
-	if len(rest) == 0 && *clear {
+	if len(rest) == 0 && clear {
 		fmt.Fprintln(os.Stderr, "polaris: --clear requires a preference key.")
 		return 2
 	}
@@ -101,7 +76,7 @@ func cmdPrefs(args []string) int {
 	}
 
 	// Clear: reset to built-in default.
-	if *clear {
+	if clear {
 		if err := prefsClear(&prefs, key); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 			return 1

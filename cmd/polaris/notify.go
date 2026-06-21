@@ -2,10 +2,7 @@ package main
 
 import (
 	"context"
-	"errors"
-	"flag"
 	"fmt"
-	"github.com/Scarcrux/polaris/internal/snapshot"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -13,10 +10,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/Scarcrux/polaris/internal/launchd"
 	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/rules"
+	"github.com/Scarcrux/polaris/internal/snapshot"
 )
 
 // cmdNotify watches the attention bucket and sends macOS notifications
@@ -25,34 +25,21 @@ import (
 // Linux use). Polls snapshot.Fetch on an interval, diffs the attention
 // set between ticks, and fires osascript display-notification for each
 // new entry.
-func cmdNotify(args []string) int {
-	flagSet := flag.NewFlagSet("notify", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris notify [--interval 30s] [--install] [--uninstall]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Watch the attention bucket and send macOS notifications when")
-		fmt.Fprintln(flagSet.Output(),
-			"  projects enter it. Runs until SIGINT/SIGTERM.")
-		flagSet.PrintDefaults()
-	}
-	interval := flagSet.Duration("interval", 30*time.Second,
-		"Polling interval (floor 5s).")
-	install := flagSet.Bool("install", false,
-		"Install a launchd agent so the notifier runs at login, then exit.")
-	uninstall := flagSet.Bool("uninstall", false,
-		"Remove the notifier launchd agent, then exit.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
+func cmdNotify(cmd *cobra.Command, _ []string) int {
+	intervalStr, _ := cmd.Flags().GetString("interval")
+	install, _ := cmd.Flags().GetBool("install")
+	uninstall, _ := cmd.Flags().GetBool("uninstall")
+
+	interval, err := time.ParseDuration(intervalStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: invalid --interval %q: %v\n", intervalStr, err)
 		return 2
 	}
-	if *interval < 5*time.Second {
-		*interval = 5 * time.Second
+	if interval < 5*time.Second {
+		interval = 5 * time.Second
 	}
 
-	if *uninstall {
+	if uninstall {
 		if err := launchd.NotifyUninstall(); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: notify launchd uninstall failed: %v\n", err)
 			return 1
@@ -60,7 +47,7 @@ func cmdNotify(args []string) int {
 		fmt.Println("polaris: notify launchd agent removed.")
 		return 0
 	}
-	if *install {
+	if install {
 		bin, err := os.Executable()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: cannot resolve own path: %v\n", err)
@@ -78,7 +65,7 @@ func cmdNotify(args []string) int {
 		return 0
 	}
 
-	return runNotifyLoop(*interval, snapshot.Fetch, sendNotification)
+	return runNotifyLoop(interval, snapshot.Fetch, sendNotification)
 }
 
 // notifyFetcher abstracts snapshot.Fetch so tests can inject a stub.

@@ -7,8 +7,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,6 +16,8 @@ import (
 	"time"
 
 	"golang.org/x/sync/errgroup"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/sources"
@@ -35,23 +35,8 @@ type stashResult struct {
 	Stashes    []stashEntry `json:"stashes"`
 }
 
-func cmdStash(args []string) int {
-	flagSet := flag.NewFlagSet("stash", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris stash [flags] [<pattern>]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Lists git stashes across all registered projects (or one).")
-		flagSet.PrintDefaults()
-	}
-	asJSON := flagSet.Bool("json", false, "Emit machine-readable JSON.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	positional := flagSet.Args()
+func cmdStash(cmd *cobra.Command, args []string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
 
 	projects, err := registry.Load()
 	if err != nil {
@@ -60,8 +45,8 @@ func cmdStash(args []string) int {
 	}
 
 	// Single-project mode.
-	if len(positional) > 0 {
-		pattern := positional[0]
+	if len(args) > 0 {
+		pattern := args[0]
 		p, code := resolveProject(pattern)
 		if p == nil {
 			return code
@@ -72,7 +57,7 @@ func cmdStash(args []string) int {
 			WorkingDir: p.WorkingDir,
 			Stashes:    entries,
 		}
-		if *asJSON {
+		if asJSON {
 			return stashJSON([]stashResult{result})
 		}
 		if len(entries) == 0 {
@@ -118,7 +103,7 @@ func cmdStash(args []string) int {
 
 	sort.Slice(results, func(i, j int) bool { return results[i].Project < results[j].Project })
 
-	if *asJSON {
+	if asJSON {
 		return stashJSON(results)
 	}
 

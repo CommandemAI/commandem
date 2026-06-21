@@ -8,13 +8,14 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/support"
 )
@@ -39,37 +40,20 @@ func iCloudSyncDir() string {
 		"com~apple~CloudDocs", "polaris-state")
 }
 
-func cmdSyncState(args []string) int {
-	fs := flag.NewFlagSet("sync-state", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: polaris sync-state [--setup | --status | --unlink]")
-		fmt.Fprintln(fs.Output(),
-			"  Syncs polaris state across machines via iCloud Drive.")
-		fmt.Fprintln(fs.Output())
-		fmt.Fprintln(fs.Output(), "  --setup    Move state to iCloud and create symlinks.")
-		fmt.Fprintln(fs.Output(), "  --status   Show current sync status (linked or not).")
-		fmt.Fprintln(fs.Output(), "  --unlink   Revert to local-only (copy back from iCloud).")
-		fs.PrintDefaults()
-	}
-	setup := fs.Bool("setup", false, "Move state to iCloud, create symlinks.")
-	status := fs.Bool("status", false, "Show sync status (linked or not).")
-	unlink := fs.Bool("unlink", false, "Revert to local-only (move back).")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdSyncState(cmd *cobra.Command, _ []string) int {
+	setup, _ := cmd.Flags().GetBool("setup")
+	status, _ := cmd.Flags().GetBool("status")
+	unlink, _ := cmd.Flags().GetBool("unlink")
 
 	// Exactly one flag required.
 	set := 0
-	if *setup {
+	if setup {
 		set++
 	}
-	if *status {
+	if status {
 		set++
 	}
-	if *unlink {
+	if unlink {
 		set++
 	}
 	if set != 1 {
@@ -89,11 +73,11 @@ func cmdSyncState(args []string) int {
 	}
 
 	switch {
-	case *setup:
+	case setup:
 		return syncSetup(supportDir, icloudDir)
-	case *status:
+	case status:
 		return syncStatus(supportDir, icloudDir)
-	case *unlink:
+	case unlink:
 		return syncUnlink(supportDir, icloudDir)
 	}
 	return 0

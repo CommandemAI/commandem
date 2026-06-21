@@ -10,13 +10,13 @@ package main
 import (
 	"bufio"
 	"encoding/json"
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/registry"
 )
@@ -27,27 +27,9 @@ type depsEntry struct {
 	UsedBy    []string `json:"used_by"`
 }
 
-func cmdDeps(args []string) int {
-	flagSet := flag.NewFlagSet("deps", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris deps [flags] [<pattern>]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Show which registered projects depend on each other.")
-		fmt.Fprintln(flagSet.Output(),
-			"  Without a pattern, shows the full dependency graph.")
-		fmt.Fprintln(flagSet.Output(),
-			"  With a pattern, shows one project's deps and reverse deps.")
-		flagSet.PrintDefaults()
-	}
-	asJSON := flagSet.Bool("json", false, "Emit machine-readable JSON.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	positional := flagSet.Args()
+func cmdDeps(cmd *cobra.Command, args []string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
+	positional := args
 
 	projects, err := registry.Load()
 	if err != nil {
@@ -95,7 +77,7 @@ func cmdDeps(args []string) int {
 			fmt.Fprintf(os.Stderr, "polaris: no project matches '%s'\n", pattern)
 			return 1
 		}
-		if *asJSON {
+		if asJSON {
 			enc := json.NewEncoder(os.Stdout)
 			enc.SetIndent("", "  ")
 			_ = enc.Encode(found)
@@ -107,7 +89,7 @@ func cmdDeps(args []string) int {
 		return 0
 	}
 
-	if *asJSON {
+	if asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(map[string]any{"graph": graph})

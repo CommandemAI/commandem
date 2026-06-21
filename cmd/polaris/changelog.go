@@ -1,13 +1,13 @@
 package main
 
 import (
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/spf13/cobra"
 )
 
 // parsedCommit is one conventional-commit entry from git log.
@@ -78,36 +78,20 @@ type changelogReport struct {
 	Breaking []parsedCommit            `json:"breaking"`
 }
 
-func cmdChangelog(args []string) int {
-	fs := flag.NewFlagSet("changelog", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: polaris changelog [<pattern>] [--since <tag>] [--unreleased] [--json]")
-		fmt.Fprintln(fs.Output(),
-			"  Generate a changelog from conventional commits.")
-		fmt.Fprintln(fs.Output(),
-			"  Without a pattern, uses the current working directory.")
-		fs.PrintDefaults()
-	}
-	since := fs.String("since", "", "Show commits since this tag.")
-	unreleased := fs.Bool("unreleased", false, "Show only unreleased commits (since last tag).")
-	jsonOut := fs.Bool("json", false, "Emit machine-readable JSON.")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdChangelog(cmd *cobra.Command, args []string) int {
+	since, _ := cmd.Flags().GetString("since")
+	unreleased, _ := cmd.Flags().GetBool("unreleased")
+	jsonOut, _ := cmd.Flags().GetBool("json")
 
 	// Determine working directory: pattern arg -> registered project,
 	// no arg -> cwd.
 	var dir string
-	positional := fs.Args()
-	if len(positional) > 1 {
+	if len(args) > 1 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris changelog` accepts at most one positional argument (project pattern).")
 		return 2
 	}
-	if len(positional) == 1 {
-		proj, code := resolveProject(positional[0])
+	if len(args) == 1 {
+		proj, code := resolveProject(args[0])
 		if proj == nil {
 			return code
 		}
@@ -125,15 +109,15 @@ func cmdChangelog(args []string) int {
 	var rangeSpec string
 	heading := "Unreleased"
 
-	if *since != "" && *unreleased {
+	if since != "" && unreleased {
 		fmt.Fprintln(os.Stderr, "polaris: --since and --unreleased are mutually exclusive.")
 		return 2
 	}
 
-	if *since != "" {
-		rangeSpec = *since + "..HEAD"
-		heading = "Changes since " + *since
-	} else if *unreleased {
+	if since != "" {
+		rangeSpec = since + "..HEAD"
+		heading = "Changes since " + since
+	} else if unreleased {
 		// Find the last tag.
 		lastTag := gitOut(dir, "describe", "--tags", "--abbrev=0")
 		if lastTag == "" {
@@ -153,7 +137,7 @@ func cmdChangelog(args []string) int {
 	}
 	raw := gitOut(dir, gitArgs...)
 	if raw == "" {
-		if *jsonOut {
+		if jsonOut {
 			return emitJSON(changelogReport{
 				Heading:  heading,
 				Sections: map[string][]parsedCommit{},
@@ -204,7 +188,7 @@ func cmdChangelog(args []string) int {
 
 	groups := groupCommits(commits)
 
-	if *jsonOut {
+	if jsonOut {
 		return emitJSON(changelogReport{
 			Heading:  heading,
 			Sections: groups,

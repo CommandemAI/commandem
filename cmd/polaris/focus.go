@@ -11,13 +11,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
 	"strings"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
@@ -90,50 +91,31 @@ func ActiveFocus() string {
 	return f.Project
 }
 
-func cmdFocus(args []string) int {
-	fs := flag.NewFlagSet("focus", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: polaris focus [<pattern>] [--duration <dur>] [--stop] [--status]")
-		fmt.Fprintln(fs.Output(),
-			"  Start a focus session on a project (default 25m Pomodoro).")
-		fmt.Fprintln(fs.Output())
-		fmt.Fprintln(fs.Output(), "  polaris focus <project>              start 25m focus")
-		fmt.Fprintln(fs.Output(), "  polaris focus <project> --duration 45m  custom duration")
-		fmt.Fprintln(fs.Output(), "  polaris focus --stop                 stop current focus early")
-		fmt.Fprintln(fs.Output(), "  polaris focus --status               show current focus state")
-		fs.PrintDefaults()
-	}
-	duration := fs.String("duration", "25m", "Focus session duration (Go syntax: 25m, 1h, 45m).")
-	stop := fs.Bool("stop", false, "Stop the current focus session early.")
-	status := fs.Bool("status", false, "Show current focus state.")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdFocus(cmd *cobra.Command, args []string) int {
+	duration, _ := cmd.Flags().GetString("duration")
+	stop, _ := cmd.Flags().GetBool("stop")
+	status, _ := cmd.Flags().GetBool("status")
 
-	if *status {
+	if status {
 		return focusStatus()
 	}
-	if *stop {
+	if stop {
 		return focusStop()
 	}
 
-	positional := fs.Args()
-	if len(positional) == 0 {
+	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr, "polaris: focus requires a project pattern (or --stop/--status).")
 		return 2
 	}
-	if len(positional) > 1 {
+	if len(args) > 1 {
 		fmt.Fprintln(os.Stderr, "polaris: focus accepts one project pattern.")
 		return 2
 	}
 
 	// Parse duration.
-	dur, err := time.ParseDuration(*duration)
+	dur, err := time.ParseDuration(duration)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: invalid duration %q (examples: 25m, 1h, 45m)\n", *duration)
+		fmt.Fprintf(os.Stderr, "polaris: invalid duration %q (examples: 25m, 1h, 45m)\n", duration)
 		return 2
 	}
 	if dur <= 0 {
@@ -146,7 +128,7 @@ func cmdFocus(args []string) int {
 	}
 
 	// Resolve project.
-	p, code := resolveProject(positional[0])
+	p, code := resolveProject(args[0])
 	if p == nil {
 		return code
 	}

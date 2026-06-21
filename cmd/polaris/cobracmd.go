@@ -343,20 +343,20 @@ func subcommands() []*cobra.Command {
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("approve", false, "Enable interactive Allow/Deny PreToolUse approval prompts.")
 			}, cmdChat)),
-		withProjectCompletion(leafWithFlags("config [flags] <pattern>", "List or show a project's claude config files.",
+		withProjectCompletion(leafCobra("config [flags] <pattern>", "List or show a project's claude config files.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("show", "", "Print the named file's contents instead of listing.")
 			}, cmdConfig)),
-		leafWithFlags("prefs [<key> [<value>]]", "Get or set global polaris preferences (e.g. default_mode).",
+		leafCobra("prefs [<key> [<value>]]", "Get or set global polaris preferences (e.g. default_mode).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("clear", false, "Reset the named preference to its built-in default.")
 			}, cmdPrefs),
-		withProjectCompletion(leafWithFlags("stats [flags] <pattern>", "Per-project stats: messages, tokens, git commits/files.",
+		withProjectCompletion(leafCobra("stats [flags] <pattern>", "Per-project stats: messages, tokens, git commits/files.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdStats)),
-		leafWithFlags("usage", "Aggregate Claude usage across projects.",
+		leafCobra("usage", "Aggregate Claude usage across projects.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdUsage),
@@ -396,7 +396,7 @@ func subcommands() []*cobra.Command {
 				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
 				fs.String("rate", "60", "Per-IP request budget per minute.")
 			}, cmdControl),
-		withProjectCompletion(leafWithFlags("agents [<pattern>]", "List .claude/agents/*.md across registered projects (observation only).",
+		withProjectCompletion(leafCobra("agents [<pattern>]", "List .claude/agents/*.md across registered projects (observation only).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdAgents)),
@@ -436,7 +436,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("uninstall", false, "Remove the link-check launchd agent.")
 				fs.Duration("interval", 24*time.Hour, "Schedule cadence for --install (default 24h).")
 			}, cmdLinks)),
-		leafWithFlags("notify", "Watch the attention bucket and send macOS notifications.",
+		leafCobra("notify", "Watch the attention bucket and send macOS notifications.",
 			func(fs *pflag.FlagSet) {
 				fs.String("interval", "30s", "Polling interval (floor 5s).")
 				fs.Bool("install", false, "Install a launchd agent so the notifier runs at login.")
@@ -488,7 +488,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdReviews)),
-		withProjectCompletion(leafWithFlags("deps [flags] [<pattern>]",
+		withProjectCompletion(leafCobra("deps [flags] [<pattern>]",
 			"Show which registered projects depend on each other.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -499,24 +499,24 @@ func subcommands() []*cobra.Command {
 			}, cmdTags),
 		withProjectCompletion(leaf("tag [add|rm|set] <project> <tag...>", "Edit a project's tags in the registry index.", cmdTag)),
 		leaf("group [ls|create|add|rm|delete|rename|edit|show] ...", "Manage first-class project groups (named collections of projects).", cmdGroup),
-		leafWithFlags("cost [flags] [<pattern>]",
+		leafCobra("cost [flags] [<pattern>]",
 			"Estimated Claude cost per project from transcript token counts.",
 			func(fs *pflag.FlagSet) {
 				fs.String("period", "", "Lookback period (e.g. 7d, 30d, 168h). Empty = all time.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdCost),
-		leafWithFlags("webhook", "Receive GitHub webhook POSTs and invalidate project cache on events.",
+		leafCobra("webhook", "Receive GitHub webhook POSTs and invalidate project cache on events.",
 			func(fs *pflag.FlagSet) {
 				fs.String("secret-file", "", "Path to a file containing the GitHub webhook shared secret.")
 				fs.String("listen", webhookDefaultListen, "Host:port to bind.")
 			}, cmdWebhook),
 		leaf("mcp", "Run an MCP (Model Context Protocol) server over stdio for AI agent integration.", cmdMCP),
-		withProjectCompletion(leafWithFlags("stash [flags] [<pattern>]",
+		withProjectCompletion(leafCobra("stash [flags] [<pattern>]",
 			"Show git stashes across all (or one) registered project(s).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdStash)),
-		withProjectCompletion(leafWithFlags("notes [flags] [<pattern> [text...]]",
+		withProjectCompletion(leafCobra("notes [flags] [<pattern> [text...]]",
 			"Per-project scratchpad: append, show, or clear timestamped notes.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("clear", false, "Clear all notes for the matched project.")
@@ -528,21 +528,21 @@ func subcommands() []*cobra.Command {
 				fs.String("restore", "", "Restore from this archive (with confirmation).")
 				fs.Bool("yes", false, "Skip the restore confirmation prompt (for scripts).")
 			}, cmdBackup),
-		leafWithFlags("sync-state [flags]",
+		leafCobra("sync-state [flags]",
 			"Sync polaris state across machines via iCloud Drive.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("setup", false, "Move state to iCloud, create symlinks.")
 				fs.Bool("status", false, "Show sync status (linked or not).")
 				fs.Bool("unlink", false, "Revert to local-only (move back from iCloud).")
 			}, cmdSyncState),
-		withProjectCompletion(leafWithFlags("focus [flags] [<pattern>]",
+		withProjectCompletion(leafCobra("focus [flags] [<pattern>]",
 			"Start a focus session on a project (default 25m Pomodoro).",
 			func(fs *pflag.FlagSet) {
 				fs.String("duration", "25m", "Focus session duration (Go syntax: 25m, 1h, 45m).")
 				fs.Bool("stop", false, "Stop the current focus session early.")
 				fs.Bool("status", false, "Show current focus state.")
 			}, cmdFocus)),
-		withProjectCompletion(leafWithFlags("changelog [flags] [<pattern>]",
+		withProjectCompletion(leafCobra("changelog [flags] [<pattern>]",
 			"Generate a changelog from conventional commits.",
 			func(fs *pflag.FlagSet) {
 				fs.String("since", "", "Show commits since this tag.")
