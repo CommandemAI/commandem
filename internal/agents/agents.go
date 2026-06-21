@@ -375,11 +375,23 @@ func Execute(ctx context.Context, workingDir, task, model, effort string, memLim
 // an unattended agent may do anything locally reversible — edit, add,
 // rm a file, commit — because that all resolves to a reviewable diff
 // you can revert. It may NOT do anything that escapes a reviewable
-// local diff: push outward, rewrite/destroy history, or repoint
-// remotes/tags. You review the agent's commits and push yourself.
-// This is the safety floor that makes `--mode bypassPermissions`
-// tolerable; it is not user-overridable by design.
+// local diff: push outward, rewrite/destroy history, repoint
+// remotes/tags, or exfiltrate over the network. You review the agent's
+// commits and push yourself. This is the safety floor that makes
+// `--mode bypassPermissions` (and autopilot) tolerable; it is not
+// user-overridable by design.
+//
+// HONEST SCOPE (do not overstate this as "physically cannot push"): it is
+// a best-effort DENY-BY-NAME floor. It blocks the common DIRECT egress and
+// history vectors below, but claude's --disallowedTools matches on the
+// command prefix, so a determined agent in bypass mode can still wrap a
+// denied command to evade the matcher (e.g. `git -C <dir> push`, or
+// `sh -c "curl ..."`). Closing those wrapper/flag permutations needs a
+// real sandbox or network isolation, not more name patterns. The denylist
+// raises the floor; it is not an airtight guarantee. For fully-unattended
+// runs where that gap matters, run the agent network-isolated.
 var RiskyToolDenylist = []string{
+	// Git history/remote operations (escape a reviewable local diff).
 	"Bash(git push:*)",
 	"Bash(git reset:*)",
 	"Bash(git rebase:*)",
@@ -387,6 +399,32 @@ var RiskyToolDenylist = []string{
 	"Bash(git filter-branch:*)",
 	"Bash(git remote:*)",
 	"Bash(git tag:*)",
+	// Network clients: an agent may edit locally but must not move data
+	// outward or open outbound connections.
+	"Bash(gh:*)",
+	"Bash(curl:*)",
+	"Bash(wget:*)",
+	"Bash(rsync:*)",
+	"Bash(scp:*)",
+	"Bash(sftp:*)",
+	"Bash(ssh:*)",
+	"Bash(nc:*)",
+	"Bash(ncat:*)",
+	"Bash(telnet:*)",
+	// Package/artifact publishing (escapes the local repo entirely).
+	"Bash(npm publish:*)",
+	"Bash(pnpm publish:*)",
+	"Bash(yarn publish:*)",
+	"Bash(twine:*)",
+	"Bash(cargo publish:*)",
+	"Bash(gem push:*)",
+	// Cloud CLIs (object stores, deploys, secret stores).
+	"Bash(aws:*)",
+	"Bash(gcloud:*)",
+	"Bash(az:*)",
+	// claude's built-in web tool is a direct exfiltration path (a URL
+	// carries the payload), so it is denied alongside the shell clients.
+	"WebFetch",
 }
 
 // claudeArgs builds the argv for a headless agent run. Pure + exported-

@@ -46,6 +46,11 @@ import (
 const (
 	webDefaultListen = "0.0.0.0:7375"
 	webDefaultRate   = 60 // requests per minute per remote IP
+	// webMinTokenLen is the hard floor for the bearer token on the
+	// LAN-exposed dashboard; webDispatchTokenLen is the stronger floor
+	// required to enable mutating dispatch (run/stop over plaintext LAN).
+	webMinTokenLen      = 16
+	webDispatchTokenLen = 32
 )
 
 func cmdWeb(args []string) int {
@@ -65,6 +70,8 @@ func cmdWeb(args []string) int {
 		"Path to a file whose contents are the required bearer token.")
 	interval := flagSet.Duration("interval", 5*time.Second,
 		"Status refresh interval for the dashboard.")
+	allowDispatch := flagSet.Bool("allow-dispatch", false,
+		"Enable the mutating dispatch endpoint (ack/snooze/open/run/stop). Off = status-only.")
 	if err := flagSet.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -82,6 +89,10 @@ func cmdWeb(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 2
 	}
+	if verr := validateWebToken(token, *allowDispatch); verr != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", verr)
+		return 2
+	}
 
 	binPath, err := os.Executable()
 	if err != nil {
@@ -89,7 +100,7 @@ func cmdWeb(args []string) int {
 		return 1
 	}
 
-	httpSrv, startErr := buildWebServer(*listen, token, binPath, *interval)
+	httpSrv, startErr := buildWebServer(*listen, token, binPath, *interval, *allowDispatch)
 	if startErr != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", startErr)
 		return 1
@@ -106,9 +117,17 @@ func cmdWeb(args []string) int {
 		_ = httpSrv.Shutdown(shutdownCtx)
 	}()
 
+	dispatchState := "status-only (dispatch disabled)"
+	if *allowDispatch {
+		dispatchState = "DISPATCH ENABLED (ack/snooze/open/run/stop)"
+	}
 	fmt.Fprintf(os.Stderr,
-		"polaris: web dashboard listening on %s (bearer-token auth; refresh %s)\n",
-		*listen, *interval)
+		"polaris: web dashboard listening on %s (bearer-token auth; refresh %s; %s)\n",
+		*listen, *interval, dispatchState)
+	if *allowDispatch && strings.HasPrefix(*listen, "0.0.0.0") {
+		fmt.Fprintln(os.Stderr,
+			"polaris: warning: dispatch is exposed over plaintext HTTP on the LAN. Prefer a Tailscale-serve HTTPS front or a TLS reverse proxy; the bearer token is the only barrier.")
+	}
 	if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintf(os.Stderr, "polaris: server error: %v\n", err)
 		return 1
@@ -116,17 +135,34 @@ func cmdWeb(args []string) int {
 	return 0
 }
 
+// validateWebToken enforces the bearer-token length floor for the
+// LAN-exposed dashboard: a hard minimum always, and a stronger one when
+// mutating dispatch is enabled (a weak token + LAN dispatch is the
+// dangerous combination). Shared by the standalone `web` verb and the
+// daemon's in-process web subsystem so the floor can't drift between them.
+func validateWebToken(token string, allowDispatch bool) error {
+	n := len(strings.TrimSpace(token))
+	if n < webMinTokenLen {
+		return fmt.Errorf("bearer token is too short (%d chars; need >= %d); generate one with `openssl rand -hex 32`", n, webMinTokenLen)
+	}
+	if allowDispatch && n < webDispatchTokenLen {
+		return fmt.Errorf("--allow-dispatch requires a strong token (%d chars; need >= %d) since it exposes run/stop over the LAN; generate one with `openssl rand -hex 32`", n, webDispatchTokenLen)
+	}
+	return nil
+}
+
 // buildWebServer creates an *http.Server for the web dashboard,
 // configured with the given listen address, bearer token, binary path
 // for dispatch subprocesses, and status refresh interval. The server
 // is ready to serve but not yet started (caller calls ListenAndServe).
 // Used by both the standalone cmdWeb and the consolidated daemon.
-func buildWebServer(listen, token, binPath string, interval time.Duration) (*http.Server, error) {
+func buildWebServer(listen, token, binPath string, interval time.Duration, allowDispatch bool) (*http.Server, error) {
 	srv := newWebServer(webConfig{
-		Token:    token,
-		BinPath:  binPath,
-		Interval: interval,
-		Rate:     webDefaultRate,
+		Token:         token,
+		BinPath:       binPath,
+		Interval:      interval,
+		Rate:          webDefaultRate,
+		AllowDispatch: allowDispatch,
 	})
 	return &http.Server{
 		Addr:              listen,
@@ -147,6 +183,12 @@ type webConfig struct {
 	BinPath  string
 	Interval time.Duration
 	Rate     int
+	// AllowDispatch gates the mutating /api/dispatch endpoint
+	// (ack/snooze/open/run/stop, which spawn `polaris <verb>`
+	// subprocesses). Default false: the LAN-exposed dashboard is
+	// status-only unless the operator explicitly opts in, so a stray
+	// network peer with the token still cannot run/stop processes.
+	AllowDispatch bool
 }
 
 type webServer struct {
@@ -318,6 +360,14 @@ func (s *webServer) handleDispatch(w http.ResponseWriter, r *http.Request) {
 	var req webDispatchRequest
 	if err := json.Unmarshal(body, &req); err != nil {
 		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: "invalid JSON"})
+		return
+	}
+	// Dispatch is opt-in: the default LAN surface is status-only. Reject
+	// every mutating action unless the operator started with
+	// --allow-dispatch.
+	if !s.cfg.AllowDispatch {
+		webJSON(w, http.StatusForbidden,
+			webDispatchResponse{Error: "dispatch is disabled; start `polaris web` with --allow-dispatch to enable it"})
 		return
 	}
 	if req.Action == "" {

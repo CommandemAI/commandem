@@ -152,10 +152,13 @@ polaris notify                # standalone attention-bucket watcher; sends
                               #   attention. --interval 30s, --install /
                               #   --uninstall for launchd persistence.
 polaris web --token-file F    # mobile web dashboard: status + dispatch
-                              #   over HTTP. Bearer-token auth, rate
-                              #   limiting, dark theme. Binds 0.0.0.0:7375
-                              #   (LAN/Tailscale access). Dispatch: ack,
-                              #   snooze, open, run, stop via subprocess.
+                              #   over HTTP. Bearer-token auth (min length
+                              #   enforced), rate limiting, dark theme.
+                              #   Binds 0.0.0.0:7375 (LAN/Tailscale).
+                              #   STATUS-ONLY by default; mutating dispatch
+                              #   (ack/snooze/open/run/stop) requires the
+                              #   opt-in --allow-dispatch (+ a >=32-char
+                              #   token). Prefer a Tailscale/TLS front.
 ```
 
 Diagnostic env var: **POLARIS_CHAT_TIMING=1** turns on per-phase
@@ -537,8 +540,16 @@ and **no silent execution**:
   default) is the explicit opt-in to also execute.
 - The non-overridable `agents.RiskyToolDenylist` applies on every
   run, every mode: an unattended agent may do anything locally
-  reversible (edit/add/rm/commit) but physically cannot
-  push/reset/rebase/filter/remote/tag. You review the diff and push.
+  reversible (edit/add/rm/commit) but is denied the egress + history
+  CATEGORY -- git push/reset/rebase/filter/remote/tag, the network
+  clients (gh/curl/wget/rsync/scp/ssh/nc), package publishers, the
+  cloud CLIs, and claude's WebFetch. HONEST SCOPE (do not overstate as
+  "physically cannot push"): it is a best-effort DENY-BY-NAME floor.
+  claude's `--disallowedTools` matches the command prefix, so a
+  determined agent in bypass mode can still wrap a denied command
+  (`git -C <dir> push`, `sh -c "curl ..."`). Closing that needs a real
+  sandbox / network isolation, not more patterns; the denylist raises
+  the floor, it is not an airtight guarantee. You review the diff and push.
 - Single-flight: the existing cross-process quota `flock` serializes
   runner work against interactive `chat`/`ask`. `RunnerShouldPause`
   holds the loop off while Claude quota is in overage; `--budget-runs`
