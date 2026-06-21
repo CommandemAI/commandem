@@ -1,0 +1,139 @@
+import SwiftUI
+
+// GlobalActivityView shows `polaris history --json --n 100` across all
+// projects, grouped by day. Reached from the toolbar clock icon; the
+// cross-project activity timeline that ActivityPaneView (per-project)
+// doesn't cover.
+struct GlobalActivityView: View {
+    @ObservedObject var model: PolarisModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var entries: [PolarisHistory.Entry] = []
+    @State private var loading = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Image(systemName: "clock.arrow.circlepath").font(.title2)
+                Text("Activity timeline").font(.title2).bold()
+                Spacer()
+                if loading {
+                    ProgressView().controlSize(.small)
+                }
+                Button {
+                    Task { await load() }
+                } label: { Image(systemName: "arrow.clockwise") }
+                .buttonStyle(.borderless).help("Refresh")
+                .accessibilityLabel("Refresh activity")
+                .keyboardShortcut("r", modifiers: .command)
+                Button("Close") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding()
+
+            Divider()
+
+            if !loading && entries.isEmpty {
+                ContentUnavailableCompat(
+                    title: "No activity",
+                    systemImage: "clock.arrow.circlepath",
+                    description: "No recorded state transitions across any project yet.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(groupedEntries, id: \.label) { group in
+                            Text(group.label)
+                                .font(.caption).bold()
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 12)
+                                .padding(.top, 10).padding(.bottom, 4)
+                            ForEach(group.entries) { e in
+                                let (col, icon) = eventTone(e)
+                                HStack(spacing: 10) {
+                                    Image(systemName: icon)
+                                        .foregroundStyle(col).font(.caption)
+                                        .accessibilityHidden(true)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        HStack(spacing: 6) {
+                                            Text(e.project).font(.callout).bold()
+                                            Text(e.event.replacingOccurrences(
+                                                of: "_", with: " "))
+                                                .font(.callout)
+                                        }
+                                        Text(shortTime(e.ts)).font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .accessibilityElement(children: .combine)
+                                Divider()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .frame(width: 680, height: 520)
+        .task { await load() }
+    }
+
+    private func eventTone(_ e: PolarisHistory.Entry) -> (Color, String) {
+        activityEventTone(event: e.event, detailOK: e.detail?.ok)
+    }
+
+    private struct DayGroup {
+        let label: String
+        let entries: [PolarisHistory.Entry]
+    }
+
+    private var groupedEntries: [DayGroup] {
+        let cal = Calendar.current
+        var groups: [(String, [PolarisHistory.Entry])] = []
+        var currentLabel = ""
+        var currentBatch: [PolarisHistory.Entry] = []
+        for e in entries {
+            let date = dialogsParseISO(e.ts)
+            let label: String
+            if let d = date {
+                if cal.isDateInToday(d) { label = "Today" }
+                else if cal.isDateInYesterday(d) { label = "Yesterday" }
+                else {
+                    label = dialogsMediumDateFmt.string(from: d)
+                }
+            } else {
+                label = String(e.ts.prefix(10))
+            }
+            if label != currentLabel {
+                if !currentBatch.isEmpty {
+                    groups.append((currentLabel, currentBatch))
+                }
+                currentLabel = label
+                currentBatch = [e]
+            } else {
+                currentBatch.append(e)
+            }
+        }
+        if !currentBatch.isEmpty {
+            groups.append((currentLabel, currentBatch))
+        }
+        return groups.map { DayGroup(label: $0.0, entries: $0.1) }
+    }
+
+    private func shortTime(_ ts: String) -> String {
+        guard let d = dialogsParseISO(ts) else {
+            return String(ts.prefix(16))
+        }
+        return dialogsShortTimeFmt.string(from: d)
+    }
+
+    private func load() async {
+        loading = true
+        entries = await PolarisHistory.recent(
+            polarisPath: model.polarisPath,
+            project: nil,
+            limit: 100)
+        loading = false
+    }
+}

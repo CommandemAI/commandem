@@ -1,0 +1,134 @@
+import SwiftUI
+
+// BriefEditorView edits the standing directives file that
+// `polaris brief --apply` propagates into every project's CLAUDE.md.
+struct BriefEditorView: View {
+    @ObservedObject var model: PolarisModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var content = ""
+    @State private var loaded = false
+    @State private var saving = false
+    @State private var dryRunOutput = ""
+    @State private var lastError = ""
+
+    private var directivesPath: String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return "\(home)/Library/Application Support/polaris/directives.md"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Standing Directives").font(.title2).bold()
+                Spacer()
+                Button("Close") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding()
+
+            Text("Edited here, propagated by `polaris brief --apply` into every project's CLAUDE.md.")
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(.horizontal)
+
+            Divider().padding(.top, 8)
+
+            if !loaded {
+                HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }
+                    .padding()
+            } else {
+                CodeEditor(text: $content)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+
+            if !lastError.isEmpty {
+                Text(lastError).font(.caption).foregroundStyle(.red)
+                    .padding(.horizontal)
+            }
+
+            Divider()
+
+            HStack(spacing: 12) {
+                Button("Dry-run (polaris brief)") {
+                    Task { await dryRun() }
+                }
+                .disabled(saving)
+                Button("Save & Apply") {
+                    Task { await saveAndApply() }
+                }
+                .disabled(saving)
+                if saving {
+                    ProgressView().controlSize(.small)
+                }
+                Spacer()
+            }
+            .padding()
+
+            if !dryRunOutput.isEmpty {
+                ScrollView {
+                    Text(dryRunOutput)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                }
+                .frame(maxHeight: 200)
+                .background(Color.secondary.opacity(0.08),
+                            in: RoundedRectangle(cornerRadius: 6))
+                .padding(.horizontal)
+                .padding(.bottom)
+            }
+        }
+        .frame(width: 700, height: 600)
+        .task { loadDirectives() }
+    }
+
+    private func loadDirectives() {
+        if let data = FileManager.default.contents(atPath: directivesPath),
+           let str = String(data: data, encoding: .utf8) {
+            content = str
+        } else {
+            content = "# Standing directives\n\n(Write your directives here. They will be propagated to every project's CLAUDE.md by `polaris brief --apply`.)\n"
+        }
+        loaded = true
+    }
+
+    private func dryRun() async {
+        saving = true
+        lastError = ""
+        do {
+            try content.write(toFile: directivesPath, atomically: true,
+                              encoding: .utf8)
+        } catch {
+            lastError = "write failed: \(error.localizedDescription)"
+            saving = false
+            return
+        }
+        let r = await PolarisExec.capture(
+            polarisPath: model.polarisPath, ["brief"])
+        dryRunOutput = r.output
+        if !r.ok { lastError = "brief exited \(r.exitCode)" }
+        saving = false
+    }
+
+    private func saveAndApply() async {
+        saving = true
+        lastError = ""
+        do {
+            try content.write(toFile: directivesPath, atomically: true,
+                              encoding: .utf8)
+        } catch {
+            lastError = "write failed: \(error.localizedDescription)"
+            saving = false
+            return
+        }
+        let r = await PolarisExec.capture(
+            polarisPath: model.polarisPath, ["brief", "--apply"])
+        dryRunOutput = r.output
+        if r.ok {
+            model.flash("Directives applied to all projects")
+        } else {
+            lastError = "brief --apply exited \(r.exitCode)"
+        }
+        saving = false
+    }
+}
