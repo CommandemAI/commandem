@@ -807,3 +807,28 @@ func TestCustomAttention_Suggest(t *testing.T) {
 		t.Errorf("Suggest(no recent commit) = %q, want no commit message", s)
 	}
 }
+
+// The shared attention predicates must keep baseBucket and Suggest in
+// agreement: a project matching a predicate is in the attention bucket AND
+// its suggestion reflects that signal. Pins that the extraction didn't let
+// the two ladders drift.
+func TestSharedPredicatesConsistency(t *testing.T) {
+	down := func() project.Project {
+		return project.Project{Name: "svc", Monitor: &project.MonitorInfo{Status: "down", ConsecutiveDown: 3}}
+	}()
+	if !monitorDown(down) {
+		t.Fatal("monitorDown should fire for status=down, 3 consecutive")
+	}
+	if Bucket(down) != BucketAttention {
+		t.Errorf("monitor-down project should be attention, got %q", Bucket(down))
+	}
+	if got := Suggest(down); !strings.Contains(got, "down") {
+		t.Errorf("Suggest should mention the service is down, got %q", got)
+	}
+
+	// Below the 3-consecutive threshold: not actionable.
+	blip := project.Project{Name: "svc", Monitor: &project.MonitorInfo{Status: "down", ConsecutiveDown: 1}}
+	if monitorDown(blip) {
+		t.Error("monitorDown must not fire on a transient blip (<3 consecutive)")
+	}
+}
