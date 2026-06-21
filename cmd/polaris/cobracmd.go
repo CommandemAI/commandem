@@ -2,19 +2,18 @@ package main
 
 // Cobra dispatch tree. Polaris's verb count overshot the original
 // stdlib-flag trigger (run() once held a ~30-case switch); this
-// migration replaces that switch + printRootHelp with a cobra
+// migration replaced that switch + printRootHelp with a cobra
 // command tree.
 //
-// Doctrine in CLAUDE.md noted the deferral on cobra was principled
-// ("the flat switch is still readable and the flag-before-positional
-// quirk is documented; revisit if subcommand structure (nested/
-// grouped) is needed"). This first cut KEEPS each verb's existing
-// stdlib-flag parsing inside its cmdXxx() function, with
-// DisableFlagParsing forwarding raw argv. That preserves behavior
-// byte-for-byte across all 31 verbs, gives `polaris -h` and
-// `polaris <verb> -h` automatic help, and unblocks a later per-verb
-// migration to native cobra flags (which is what fixes the
-// flag-before-positional quirk).
+// The migration landed in two stages. Stage one kept each verb's
+// existing stdlib-flag parsing inside cmdXxx and had cobra forward raw
+// argv (a thin wrapper) -- behavior-preserving, but it carried the
+// stdlib `flag` flag-before-positional quirk per verb. Stage two (now
+// complete) moved every flag-carrying verb to native cobra/pflag flags
+// via leafCobra: the verb's flags are declared ONCE on the cobra set and
+// the handler reads them off the *cobra.Command. That fixed the quirk
+// (flags parse in any position) and removed the second FlagSet + the
+// argv reconstruction entirely. Flag-less verbs use plain leaf.
 //
 // Exit codes are preserved via a sentinel error type: each cmdXxx
 // returns int; non-zero codes flow up as *exitErr; main()
@@ -104,13 +103,10 @@ func newRootCmd() *cobra.Command {
 	return root
 }
 
-// subcommands returns each verb as a cobra.Command delegating to the
-// existing cmdXxx function. Verbs with flags use leafWithFlags so
-// cobra parses them in any position on the command line (fixing the
-// stdlib `flag` flag-before-positional quirk that the prior thin
-// wrapper inherited per-verb); the parsed flags are then re-emitted
-// as --name=value and consumed by cmdXxx's existing stdlib FlagSet,
-// so cmdXxx itself stays unchanged. Flag-less verbs use plain leaf
+// subcommands returns each verb as a cobra.Command delegating to its
+// cmdXxx function. Flag-carrying verbs use leafCobra: cobra parses their
+// flags (in any position on the command line) and the handler reads them
+// off the *cobra.Command. Flag-less verbs use plain leaf
 // (DisableFlagParsing=true) because the quirk doesn't apply.
 //
 // verbGroups defines the `polaris -h` sections (cobra renders them in
@@ -621,27 +617,17 @@ func leaf(use, short string, fn func([]string) int) *cobra.Command {
 	}
 }
 
-// leafWithFlags is the migrated-verb shape: cobra parses flags (and
-// allows them anywhere on the command line -- fixing the stdlib
-// `flag` flag-before-positional quirk the prior thin-wrapper carried
-// per-verb), then we rebuild the argv with --name=value pairs the
-// existing cmdXxx's stdlib FlagSet parses verbatim. Two parses
-// instead of one, but cmdXxx stays unchanged.
-//
-// register declares the verb's flags on the pflag.FlagSet; the body
-// of register should mirror exactly what cmdXxx's flag.NewFlagSet
-// declares, so cobra knows how to consume the user's argv. Use Bool
-// for bool flags (so `--clear` with no value works), String for
-// everything else (the stdlib FlagSet inside cmdXxx does the typed
-// reparse on the way through).
-// leafCobra is the COMPLETED form of leafWithFlags: the verb's flags are
-// declared ONCE (the register func, on the cobra/pflag set) and the handler
-// reads them straight off the *cobra.Command -- there is no second stdlib
-// FlagSet to keep in sync and no argv reconstruction. New verbs use this;
-// existing verbs migrate from leafWithFlags to leafCobra one batch at a
-// time (each: delete the inner FlagSet, read flags from the command). When
-// the last leafWithFlags caller is gone, leafWithFlags + the reconstruction
-// are deleted.
+// leafCobra is the native-flag verb shape: the verb's flags are declared
+// ONCE (the register func, on the cobra/pflag set) and the handler reads
+// them straight off the *cobra.Command. cobra parses flags in any position
+// on the command line (so `polaris snooze foo --for 1h` works -- the stdlib
+// `flag` flag-before-positional quirk the original wrapper carried is gone),
+// and there is no second stdlib FlagSet to keep in sync nor any argv
+// reconstruction. Every flag-carrying verb uses this; flag-less verbs use
+// plain leaf. register declares the flags: Bool for booleans (so `--clear`
+// with no value works), and the typed getter the handler uses (GetBool /
+// GetInt / GetFloat64 / GetDuration / GetString) must match the registered
+// type.
 func leafCobra(use, short string,
 	register func(*pflag.FlagSet),
 	fn func(*cobra.Command, []string) int,
@@ -653,36 +639,6 @@ func leafCobra(use, short string,
 		SilenceErrors: true,
 		RunE: func(c *cobra.Command, posArgs []string) error {
 			if code := fn(c, posArgs); code != 0 {
-				return &exitErr{code: code}
-			}
-			return nil
-		},
-	}
-	register(cmd.Flags())
-	return cmd
-}
-
-func leafWithFlags(use, short string,
-	register func(*pflag.FlagSet),
-	fn func([]string) int,
-) *cobra.Command {
-	cmd := &cobra.Command{
-		Use:           use,
-		Short:         short,
-		SilenceUsage:  true,
-		SilenceErrors: true,
-		RunE: func(c *cobra.Command, posArgs []string) error {
-			// Rebuild raw argv from the flags the user actually set
-			// (Visit, not VisitAll, so defaults aren't re-emitted --
-			// cmdXxx's own FlagSet carries the same defaults). Use
-			// --name=value so bool flags don't accidentally consume
-			// the next argument as their value when stdlib re-parses.
-			var args []string
-			c.Flags().Visit(func(f *pflag.Flag) {
-				args = append(args, "--"+f.Name+"="+f.Value.String())
-			})
-			args = append(args, posArgs...)
-			if code := fn(args); code != 0 {
 				return &exitErr{code: code}
 			}
 			return nil

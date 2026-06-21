@@ -14,7 +14,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/agents"
-	"github.com/Scarcrux/polaris/internal/support"
 )
 
 // approveRuns is the aggregated-approval surface for runner-produced
@@ -121,21 +120,11 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 // verb) is what actually executes queued runs; until then this is a
 // durable cross-project agent todo and nothing autonomous happens.
 func cmdEnqueue(cmd *cobra.Command, args []string) int {
-	modeStr, _ := cmd.Flags().GetString("mode")
 	model, _ := cmd.Flags().GetString("model")
 	effort, _ := cmd.Flags().GetString("effort")
 	force, _ := cmd.Flags().GetBool("force")
 
-	// Three-tier: explicit --mode > preference > hardcoded "plan".
-	mode := modeStr
-	if !cmd.Flags().Changed("mode") {
-		prefs, err := support.LoadPreferences()
-		if err == nil && prefs.DefaultMode != "" {
-			mode = prefs.DefaultMode
-		} else {
-			mode = "plan"
-		}
-	}
+	mode := resolveModeCobra(cmd, "plan")
 	if !agents.ValidModes[mode] {
 		fmt.Fprintf(os.Stderr,
 			"polaris: invalid --mode %q (plan|acceptEdits|dontAsk|bypassPermissions|default).\n", mode)

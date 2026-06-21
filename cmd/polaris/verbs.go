@@ -39,24 +39,17 @@ import (
 	"github.com/Scarcrux/polaris/internal/tui"
 )
 
-// resolveMode returns the effective --mode value using three-tier
+// resolveModeCobra returns the effective --mode value using three-tier
 // precedence: explicit flag > global preference > hardcoded default.
-// flagSet must be the parsed FlagSet; hardcoded is the verb's own
-// built-in default (e.g. "plan" for ask, "default" for chat).
-func resolveMode(flagSet *flag.FlagSet, hardcoded string) string {
-	// Check whether the user explicitly set --mode on this invocation.
-	explicit := false
-	flagSet.Visit(func(f *flag.Flag) {
-		if f.Name == "mode" {
-			explicit = true
-		}
-	})
-	if explicit {
-		return flagSet.Lookup("mode").Value.String()
+// Shared by the ask/enqueue/chat handlers now that they read flags off
+// the *cobra.Command; hardcoded is the verb's own built-in default
+// (e.g. "plan" for ask/enqueue, "default" for chat).
+func resolveModeCobra(cmd *cobra.Command, hardcoded string) string {
+	if cmd.Flags().Changed("mode") {
+		m, _ := cmd.Flags().GetString("mode")
+		return m
 	}
-	// Fall back to the global preference.
-	prefs, err := support.LoadPreferences()
-	if err == nil && prefs.DefaultMode != "" {
+	if prefs, err := support.LoadPreferences(); err == nil && prefs.DefaultMode != "" {
 		return prefs.DefaultMode
 	}
 	return hardcoded
@@ -1483,21 +1476,11 @@ func checkHealthy(name string, force bool) error {
 // immediately with no approve step. Flags precede positionals
 // (stdlib flag): polaris ask --mode plan <pattern> <task...>
 func cmdAsk(cmd *cobra.Command, args []string) int {
-	modeStr, _ := cmd.Flags().GetString("mode")
 	model, _ := cmd.Flags().GetString("model")
 	effort, _ := cmd.Flags().GetString("effort")
 	force, _ := cmd.Flags().GetBool("force")
 
-	// Three-tier: explicit --mode > preference > hardcoded "plan".
-	mode := modeStr
-	if !cmd.Flags().Changed("mode") {
-		prefs, err := support.LoadPreferences()
-		if err == nil && prefs.DefaultMode != "" {
-			mode = prefs.DefaultMode
-		} else {
-			mode = "plan"
-		}
-	}
+	mode := resolveModeCobra(cmd, "plan")
 	if !agents.ValidModes[mode] {
 		fmt.Fprintf(os.Stderr,
 			"polaris: invalid --mode %q (plan|acceptEdits|dontAsk|bypassPermissions|default).\n", mode)

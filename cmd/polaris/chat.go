@@ -10,7 +10,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/agents"
-	"github.com/Scarcrux/polaris/internal/support"
 )
 
 // cmdChat is the thin CLI wrapper around agents.Chat — the live,
@@ -24,24 +23,12 @@ import (
 // tool/result, error on failure). Schema-versioned in the hello event,
 // the same discipline as `polaris stream`.
 func cmdChat(cmd *cobra.Command, args []string) int {
-	modeFlag, _ := cmd.Flags().GetString("mode")
 	resume, _ := cmd.Flags().GetString("resume")
 	model, _ := cmd.Flags().GetString("model")
 	effort, _ := cmd.Flags().GetString("effort")
 	approve, _ := cmd.Flags().GetBool("approve")
 
-	// Three-tier: explicit --mode > preference > hardcoded "default".
-	mode := func() string {
-		if cmd.Flags().Changed("mode") {
-			return modeFlag
-		}
-		prefs, err := support.LoadPreferences()
-		if err == nil && prefs.DefaultMode != "" {
-			return prefs.DefaultMode
-		}
-		return "default"
-	}()
-
+	mode := resolveModeCobra(cmd, "default")
 	if !agents.ValidModes[mode] {
 		fmt.Fprintf(os.Stderr,
 			"polaris: invalid --mode %q (plan|acceptEdits|dontAsk|bypassPermissions|default).\n",
