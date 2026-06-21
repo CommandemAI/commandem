@@ -277,25 +277,48 @@ func phaseIs(p project.Project, phases ...agents.Phase) bool {
 	return false
 }
 
+// The attention-condition predicates. Each was inlined (identically) in
+// BOTH baseBucket and Suggest -- the "decide-and-explain computed twice"
+// smell. Named here once so the (error-prone) multi-clause checks live in a
+// single place and read as the signal they represent. baseBucket and
+// Suggest still walk their OWN orders (baseBucket is an order-independent
+// OR; Suggest is an intentional message priority), so behavior is unchanged.
+
+// monitorDown: a service down for 3+ consecutive checks is actionable.
+// Fewer than 3 avoids alerting on transient blips.
+func monitorDown(p project.Project) bool {
+	return p.Monitor != nil && p.Monitor.Status == string(monitor.StatusDown) && p.Monitor.ConsecutiveDown >= 3
+}
+
+// linksBroken: broken links on the last run are actionable. Errored runs
+// (the hook couldn't execute) don't alarm.
+func linksBroken(p project.Project) bool {
+	return p.Links != nil && !p.Links.OK && !p.Links.Errored
+}
+
+// reviewRequested: a PR awaiting the user's review is actionable.
+func reviewRequested(p project.Project) bool {
+	return p.GH != nil && p.GH.AwaitingMyReview > 0
+}
+
+// failingChecks: a periodic project whose last check run failed.
+func failingChecks(p project.Project) bool {
+	return p.IsPeriodic && p.CheckOK != nil && !*p.CheckOK
+}
+
 func baseBucket(p project.Project) string {
 	if p.Error != "" {
 		return BucketAttention
 	}
-	// monitor signal: a service that has been down for 3+ consecutive
-	// checks is immediately actionable. Fewer than 3 avoids alerting
-	// on transient blips.
-	if p.Monitor != nil && p.Monitor.Status == string(monitor.StatusDown) && p.Monitor.ConsecutiveDown >= 3 {
+	if monitorDown(p) {
 		return BucketAttention
 	}
-	// links signal: broken links on the last run are immediately
-	// actionable. Errored runs (the hook couldn't execute) don't alarm.
-	if p.Links != nil && !p.Links.OK && !p.Links.Errored {
+	if linksBroken(p) {
 		return BucketAttention
 	}
-	// gh signal: reviews requested of the user are immediately actionable.
-	// Checked before periodic/long-run state so a quiet beacon project
-	// with a pending review still surfaces.
-	if p.GH != nil && p.GH.AwaitingMyReview > 0 {
+	// Checked before periodic/long-run state so a quiet project with a
+	// pending review still surfaces.
+	if reviewRequested(p) {
 		return BucketAttention
 	}
 	// agent signal: a plan you asked for (ask) or the runner produced
@@ -324,11 +347,16 @@ func baseBucket(p project.Project) string {
 	return BucketQuiet
 }
 
+// Suggest returns the one opinionated next-step string for an attention
+// project. It walks its OWN priority order -- which is a deliberate MESSAGE
+// ranking (e.g. "service is down" outranks "debug the error" when both
+// hold), distinct from baseBucket's order-independent OR -- using the same
+// shared condition predicates so the checks can't drift from the bucket's.
 func Suggest(p project.Project) string {
-	if p.Monitor != nil && p.Monitor.Status == string(monitor.StatusDown) && p.Monitor.ConsecutiveDown >= 3 {
+	if monitorDown(p) {
 		return fmt.Sprintf("service is down (check deployment) - `polaris monitor --history %s`", p.Name)
 	}
-	if p.Links != nil && !p.Links.OK && !p.Links.Errored {
+	if linksBroken(p) {
 		return fmt.Sprintf("broken links found - `polaris links %s`", p.Name)
 	}
 	if phaseIs(p, agents.Planned, agents.AwaitingApproval) {
@@ -337,7 +365,7 @@ func Suggest(p project.Project) string {
 	if phaseIs(p, agents.Killed) {
 		return fmt.Sprintf("agent run was killed - review the partial diff in %s", p.Name)
 	}
-	if p.GH != nil && p.GH.AwaitingMyReview > 0 {
+	if reviewRequested(p) {
 		noun := "PRs"
 		if p.GH.AwaitingMyReview == 1 {
 			noun = "PR"
@@ -348,7 +376,7 @@ func Suggest(p project.Project) string {
 	if p.Error != "" {
 		return fmt.Sprintf("debug the error in %s", p.Name)
 	}
-	if p.IsPeriodic && p.CheckOK != nil && !*p.CheckOK {
+	if failingChecks(p) {
 		fails := 0
 		for _, c := range p.CheckResults {
 			if !c.OK {
