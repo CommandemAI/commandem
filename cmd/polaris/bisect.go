@@ -8,48 +8,28 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
 	"strings"
 	"syscall"
+
+	"github.com/spf13/cobra"
 )
 
-func cmdBisect(args []string) int {
-	fs := flag.NewFlagSet("bisect", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(),
-			"Usage: polaris bisect <project> --good <sha> --bad <sha> --test <cmd>")
-		fmt.Fprintln(fs.Output(),
-			"       polaris bisect --status <project>")
-		fmt.Fprintln(fs.Output(),
-			"       polaris bisect --reset <project>")
-		fmt.Fprintln(fs.Output(),
-			"  Automated git bisect run for a registered project.")
-		fs.PrintDefaults()
-	}
-	good := fs.String("good", "", "Known-good commit (SHA or tag).")
-	bad := fs.String("bad", "", "Known-bad commit (SHA or tag, often HEAD).")
-	test := fs.String("test", "", "Test command to run at each bisect step (via sh -c).")
-	status := fs.Bool("status", false, "Show bisect state (git bisect log) if in progress.")
-	reset := fs.Bool("reset", false, "Abort a bisect in progress (git bisect reset).")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdBisect(cmd *cobra.Command, args []string) int {
+	good, _ := cmd.Flags().GetString("good")
+	bad, _ := cmd.Flags().GetString("bad")
+	test, _ := cmd.Flags().GetString("test")
+	status, _ := cmd.Flags().GetBool("status")
+	reset, _ := cmd.Flags().GetBool("reset")
 
-	positional := fs.Args()
-	if len(positional) == 0 {
+	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr, "polaris: bisect requires a project pattern.")
-		fs.Usage()
 		return 2
 	}
-	pattern := strings.Join(positional, " ")
+	pattern := strings.Join(args, " ")
 
 	p, code := resolveProject(pattern)
 	if p == nil {
@@ -66,22 +46,22 @@ func cmdBisect(args []string) int {
 	defer cancel()
 
 	// --status: show bisect log.
-	if *status {
+	if status {
 		return bisectStatus(ctx, p.WorkingDir, p.Name)
 	}
 
 	// --reset: abort bisect.
-	if *reset {
+	if reset {
 		return bisectReset(ctx, p.WorkingDir, p.Name)
 	}
 
 	// Normal bisect: validate required flags.
-	if *good == "" || *bad == "" {
+	if good == "" || bad == "" {
 		fmt.Fprintln(os.Stderr,
 			"polaris: --good and --bad are required for bisect.")
 		return 2
 	}
-	if *test == "" {
+	if test == "" {
 		fmt.Fprintln(os.Stderr,
 			"polaris: --test is required (the command to validate each commit).")
 		return 2
@@ -95,7 +75,7 @@ func cmdBisect(args []string) int {
 		return 1
 	}
 
-	return bisectRun(ctx, p.WorkingDir, p.Name, *good, *bad, *test)
+	return bisectRun(ctx, p.WorkingDir, p.Name, good, bad, test)
 }
 
 // bisectInProgress returns true if .git/BISECT_START exists.

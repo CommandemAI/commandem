@@ -15,7 +15,7 @@ import (
 func TestCmdApprovalsListExit(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	// Empty -> exit 0.
-	if code := cmdApprovals(nil); code != 0 {
+	if code, _ := execVerb(t, "approvals"); code != 0 {
 		t.Errorf("cmdApprovals (empty) exit = %d", code)
 	}
 	// With an entry -> still exit 0; --json emits a parseable array.
@@ -23,7 +23,7 @@ func TestCmdApprovalsListExit(t *testing.T) {
 		Preview: "go test", Socket: "/tmp/x.sock", OwnerPID: os.Getpid()}); err != nil {
 		t.Fatal(err)
 	}
-	if code := cmdApprovals([]string{"--json"}); code != 0 {
+	if code, _ := execVerb(t, "approvals", "--json"); code != 0 {
 		t.Errorf("cmdApprovals --json exit = %d", code)
 	}
 }
@@ -64,7 +64,7 @@ func TestCmdApproveToolDeliversDecision(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if code := cmdApproveTool([]string{"--allow", "tu9"}); code != 0 {
+	if code, _ := execVerb(t, "approve-tool", "--allow", "tu9"); code != 0 {
 		t.Fatalf("cmdApproveTool exit = %d", code)
 	}
 	select {
@@ -77,11 +77,11 @@ func TestCmdApproveToolDeliversDecision(t *testing.T) {
 	}
 
 	// Unknown id -> error exit.
-	if code := cmdApproveTool([]string{"--deny", "nope"}); code != 1 {
+	if code, _ := execVerb(t, "approve-tool", "--deny", "nope"); code != 1 {
 		t.Errorf("cmdApproveTool(unknown) exit = %d, want 1", code)
 	}
 	// Both/neither --allow/--deny -> usage error.
-	if code := cmdApproveTool([]string{"tu9"}); code != 2 {
+	if code, _ := execVerb(t, "approve-tool", "tu9"); code != 2 {
 		t.Errorf("cmdApproveTool(no decision flag) exit = %d, want 2", code)
 	}
 }
