@@ -29,6 +29,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/Scarcrux/polaris/internal/claudebin"
@@ -666,6 +667,7 @@ func runClaudeTurn(ctx context.Context, workingDir, task, mode, model, effort, r
 	cmd := exec.CommandContext(ctx, claudeBin, args...)
 	cmd.Dir = workingDir
 	cmd.Env = claudeEnv()
+	reapProcessGroup(cmd)
 	stdout, perr := cmd.StdoutPipe()
 	if perr != nil {
 		return "", "", 0, fmt.Errorf("claude (%s) stdout pipe: %w", mode, perr)
@@ -706,4 +708,22 @@ func runClaudeTurn(ctx context.Context, workingDir, task, mode, model, effort, r
 		return "", "", 0, fmt.Errorf("claude (%s) output unreadable: %w", mode, scanErr)
 	}
 	return strings.TrimSpace(resultText), sessionID, cost, nil
+}
+
+// reapProcessGroup configures cmd so a spawned claude AND any grandchildren
+// it starts (e.g. MCP servers) are reaped together rather than leaked on
+// teardown. The child gets its own process group (Setpgid); on ctx
+// cancellation Cancel SIGTERMs the WHOLE group (negative pid) so the
+// grandchildren get the signal too; WaitDelay force-kills a child that
+// ignores it (or holds a pipe open) within a bounded window, so cmd.Wait
+// can't block forever waiting on a wedged descendant.
+func reapProcessGroup(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		if cmd.Process == nil {
+			return nil
+		}
+		return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+	}
+	cmd.WaitDelay = 5 * time.Second
 }

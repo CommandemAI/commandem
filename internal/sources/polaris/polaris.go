@@ -47,6 +47,14 @@ func FetchWithConfigs(ctx context.Context) ([]project.Project, []registry.Projec
 	// Agent enrichment is done here, not in assemble, so the assemble
 	// integration tests stay hermetic (no real agents.json read).
 	if as, aerr := agents.LoadStore(); aerr == nil {
+		// Hoist ListRuns() out of the per-project loop and bucket by project
+		// ONCE: O(P + R) instead of O(P x R) (the prior code re-fetched the
+		// full run list and re-scanned it for every project, on every
+		// snapshot tick -- a latency tax that grows with run history).
+		runsByProject := map[string][]*agents.AgentRun{}
+		for _, r := range as.ListRuns() {
+			runsByProject[r.Project] = append(runsByProject[r.Project], r)
+		}
 		for i := range ps {
 			if st := as.Get(ps[i].Name); st != nil {
 				ps[i].Agent = &project.AgentStatus{
@@ -68,7 +76,7 @@ func FetchWithConfigs(ctx context.Context) ([]project.Project, []registry.Projec
 			// the legacy State pointer when the project has a more
 			// actionable run - so an awaiting-approval run surfaces
 			// even if a stale `ask` State lingers.
-			if r := mostActionableRun(as.ListRuns(), ps[i].Name); r != nil {
+			if r := mostActionableRun(runsByProject[ps[i].Name], ps[i].Name); r != nil {
 				ps[i].Agent = &project.AgentStatus{
 					Task:      r.Task,
 					Phase:     string(r.Phase),
