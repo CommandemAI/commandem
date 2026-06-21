@@ -35,6 +35,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/Scarcrux/polaris/internal/icloud"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/store"
 )
@@ -197,7 +198,12 @@ func cmdDoctor(args []string) int {
 		}
 	}
 
-	if !*apply && len(issues) > 0 {
+	// iCloud conflicted-copy sweep: the standing iCloud-hygiene directive
+	// calls for removing "<base> <N>.<ext>" duplicates iCloud leaves behind.
+	// Dry-run lists them; --apply removes (the real file is in git).
+	conflicts := sweepConflicts(projects, *apply)
+
+	if !*apply && (len(issues) > 0 || len(conflicts) > 0) {
 		fmt.Println()
 		fmt.Println("Re-run with --apply to write the suggested fixes.")
 	}
@@ -216,6 +222,41 @@ func cmdDoctor(args []string) int {
 		fmt.Printf("\napplied %d fix(es). Re-run `polaris doctor` to confirm.\n", applied)
 	}
 	return 0
+}
+
+// sweepConflicts scans every registered project's working dir for iCloud
+// conflicted-copy files and lists them; with apply=true it removes them
+// (the real, un-numbered file stays). Returns the conflicts found (for the
+// caller's exit/summary logic). Safe by construction: icloud.FindConflicts
+// only reports a duplicate whose real counterpart exists alongside it.
+func sweepConflicts(projects []registry.ProjectConfig, apply bool) []icloud.Conflict {
+	var all []icloud.Conflict
+	for _, p := range projects {
+		if p.WorkingDir == "" {
+			continue
+		}
+		found, err := icloud.FindConflicts(p.WorkingDir)
+		if err != nil || len(found) == 0 {
+			continue
+		}
+		all = append(all, found...)
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	fmt.Println()
+	fmt.Printf("iCloud conflicted copies (%d):\n", len(all))
+	for _, c := range all {
+		fmt.Printf("~  %s\n", c.Path)
+		if apply {
+			if err := icloud.Remove(c); err != nil {
+				fmt.Fprintf(os.Stderr, "   remove FAILED: %v\n", err)
+			} else {
+				fmt.Println("   removed.")
+			}
+		}
+	}
+	return all
 }
 
 // classify inspects one project and returns a doctorIssue if it has
