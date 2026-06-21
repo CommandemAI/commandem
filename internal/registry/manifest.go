@@ -104,9 +104,14 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 	return cfg, nil
 }
 
-// Validate enforces the SPEC contract: name + working_dir required,
-// and the project must declare exactly one mode (periodic OR
-// long-running) so the scheduler/longrun split is unambiguous.
+// Validate enforces the SPEC contract: name + working_dir required, and a
+// project declares AT MOST one mode. check_command (periodic) and
+// process_pattern (long-running) are mutually exclusive -- declaring BOTH
+// is ambiguous and rejected. Declaring NEITHER is allowed: an observe-only
+// project that polaris still tracks via git/gh/claude/vscode (the "watch
+// git/PRs until it declares itself" state the UI promises), it just runs no
+// checks and tracks no long-run. The check runner and longrun tracker skip
+// a mode-less project by construction.
 func Validate(c ProjectConfig) error {
 	if strings.TrimSpace(c.Name) == "" {
 		return errors.New("`name` is required")
@@ -115,10 +120,7 @@ func Validate(c ProjectConfig) error {
 		return errors.New("`working_dir` is required")
 	}
 	if c.IsPeriodic() && c.IsLongRunning() {
-		return errors.New("declare exactly one mode: check_command (periodic) OR process_pattern (long-running), not both")
-	}
-	if !c.IsPeriodic() && !c.IsLongRunning() {
-		return errors.New("declare a mode: check_command (periodic) or process_pattern (long-running)")
+		return errors.New("declare at most one mode: check_command (periodic) OR process_pattern (long-running), not both")
 	}
 	return nil
 }
