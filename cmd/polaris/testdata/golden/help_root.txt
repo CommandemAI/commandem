@@ -77,6 +77,7 @@ Registry & hygiene:
   scan                   Scan a directory tree for git repos and register them in bulk.
   tag                    Edit a project's tags in the registry index.
   tags                   List all tags in use across registered projects with counts.
+  vscode                 Scaffold .vscode/tasks.json with polaris/claude tasks.
 
 Channels & servers:
   control                HTTP control surface (loopback-only, bearer-token, read-only verbs).
