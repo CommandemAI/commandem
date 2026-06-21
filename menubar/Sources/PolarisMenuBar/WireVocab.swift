@@ -32,6 +32,9 @@ enum AgentPhase: String, CaseIterable {
     /// happens automatically).
     static let terminal: Set<AgentPhase> = [.done, .failed, .killed]
 
+    /// In-flight phases: a worker is actively running this run.
+    static let inFlight: Set<AgentPhase> = [.planning, .executing, .running]
+
     /// True when a raw phase string (from the wire) is in `set`. Unknown
     /// or nil phases match nothing.
     static func matches(_ raw: String?, _ set: Set<AgentPhase>) -> Bool {

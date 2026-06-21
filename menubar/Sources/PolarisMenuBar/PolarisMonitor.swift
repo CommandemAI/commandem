@@ -64,10 +64,10 @@ func monitorShortTime(_ ts: String) -> String {
 
 /// Map a monitor status string to its display color.
 func monitorStatusColor(_ status: String) -> MonitorColor {
-    switch status {
-    case "up":   return .up
-    case "down": return .down
-    default:     return .unknown
+    switch MonitorStatus(rawValue: status) {
+    case .up:   return .up
+    case .down: return .down
+    default:    return .unknown  // .unknown / nil (unrecognized wire string)
     }
 }
 

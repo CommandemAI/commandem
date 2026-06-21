@@ -25,8 +25,8 @@ final class PolarisModel: ObservableObject {
         var act = Set<String>()
         for p in projects {
             switch p.bucket {
-            case "attention": att.insert(p.name)
-            case "active": act.insert(p.name)
+            case AttentionBucket.attention.rawValue: att.insert(p.name)
+            case AttentionBucket.active.rawValue: act.insert(p.name)
             default: break // quiet / nil -> neither set
             }
         }
@@ -146,15 +146,18 @@ final class PolarisModel: ObservableObject {
     // binary / non-stream decode) falls into quiet. The three groups
     // partition the project list exactly.
     var attentionProjects: [PolarisProject] {
-        projects.filter { $0.bucket == "attention" }
+        projects.filter { $0.bucket == AttentionBucket.attention.rawValue }
     }
 
     var activeProjects: [PolarisProject] {
-        projects.filter { $0.bucket == "active" }
+        projects.filter { $0.bucket == AttentionBucket.active.rawValue }
     }
 
     var quietProjects: [PolarisProject] {
-        projects.filter { $0.bucket != "attention" && $0.bucket != "active" }
+        projects.filter {
+            $0.bucket != AttentionBucket.attention.rawValue
+                && $0.bucket != AttentionBucket.active.rawValue
+        }
     }
 }
 

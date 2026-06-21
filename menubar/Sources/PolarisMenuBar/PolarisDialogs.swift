@@ -27,15 +27,17 @@ func paletteMatch(title: String, query: String) -> Bool {
     return toks.allSatisfy { t.contains($0) }
 }
 
-/// Map an agent-run phase string to its display color.
+/// Map an agent-run phase string to its display color. Routes through the
+/// typed AgentPhase so a wire-string rename is caught by WireVocabTests
+/// rather than silently falling through to .secondary.
 func agentPhaseColor(_ phase: String) -> Color {
-    switch phase {
-    case "queued": return .secondary
-    case "planning", "executing", "running": return .blue
-    case "awaiting-approval", "planned": return .orange
-    case "done": return .green
-    case "failed", "killed": return .red
-    default: return .secondary
+    switch AgentPhase(rawValue: phase) {
+    case .planning, .executing, .running: return .blue
+    case .awaitingApproval, .planned: return .orange
+    case .done: return .green
+    case .failed, .killed: return .red
+    // queued / executed / unrecognized keep the prior default tone.
+    case .queued, .executed, .none: return .secondary
     }
 }
 
@@ -56,6 +58,9 @@ func projectStatusLabel(_ p: PolarisProject) -> String {
 
 /// Event color-coding for the activity timeline: check_failed=red,
 /// recovered/finished=green/orange, agent phases=blue, fallback=secondary.
+/// UI-only heuristic over a free-form event string -- the `event` field is
+/// not a typed wire enum, so these substring checks are deliberately raw
+/// (not a WireVocab comparison).
 func activityEventTone(event: String,
                        detailOK: Bool?) -> (Color, String) {
     if let ok = detailOK {

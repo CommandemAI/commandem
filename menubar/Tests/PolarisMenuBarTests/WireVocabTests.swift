@@ -43,6 +43,31 @@ final class WireVocabTests: XCTestCase {
             "PolarisStream.handledEvents drifted from contract/vocab.json")
     }
 
+    // The phase membership sets back the menubar's Approve/Kill gating and
+    // terminal-run sorting. Pin their contents so a future edit can't widen
+    // or narrow a set silently.
+    func testAgentPhaseSets() {
+        XCTAssertEqual(AgentPhase.inFlight, [.planning, .executing, .running])
+        XCTAssertTrue(AgentPhase.inFlight.isDisjoint(with: AgentPhase.terminal),
+            "in-flight and terminal phases must not overlap")
+        XCTAssertFalse(AgentPhase.inFlight.contains(.queued),
+            "a queued run isn't in-flight (no worker running it yet)")
+    }
+
+    // AgentPhase.matches routes a raw wire string through the enum, so an
+    // unknown or mistyped phase matches nothing rather than a dead branch.
+    func testAgentPhaseMatches() {
+        XCTAssertTrue(AgentPhase.matches("executing", AgentPhase.inFlight))
+        XCTAssertFalse(AgentPhase.matches("done", AgentPhase.inFlight))
+        XCTAssertTrue(AgentPhase.matches("done", AgentPhase.terminal))
+        XCTAssertTrue(AgentPhase.matches("awaiting-approval", AgentPhase.needsApproval))
+        // The underscore-typo regression: an unknown raw string (here the
+        // wrong "awaiting_approval" spelling) decodes to no case, so it
+        // matches nothing instead of silently passing.
+        XCTAssertFalse(AgentPhase.matches("awaiting_approval", AgentPhase.needsApproval))
+        XCTAssertFalse(AgentPhase.matches(nil, AgentPhase.inFlight))
+    }
+
     // Regression for the exact drift this work fixed: the awaiting-approval
     // notification-reason branch was dead because it compared the wire's
     // "awaiting-approval" against a "awaiting_approval" literal.

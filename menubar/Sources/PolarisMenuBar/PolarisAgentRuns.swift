@@ -38,11 +38,11 @@ enum PolarisAgentRuns {
         // are actively doing work can be killed (queued ones get
         // cancelled implicitly when the runner stops).
         var isInFlight: Bool {
-            phase == "planning" || phase == "executing" || phase == "running"
+            AgentPhase.matches(phase, AgentPhase.inFlight)
         }
         // isTerminal sorts terminal runs below live ones in the UI.
         var isTerminal: Bool {
-            phase == "done" || phase == "failed" || phase == "killed"
+            AgentPhase.matches(phase, AgentPhase.terminal)
         }
     }
 
