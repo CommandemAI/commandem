@@ -829,13 +829,28 @@ they're not silently overshot):
   health). `control.go`/`web.go`'s byte-identical bearer-auth +
   token-bucket were deduped into `cmd/polaris/httpauth.go`.
 - **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (~13.5 kLOC across
-  40 files). The monolith (PolarisWindow.swift, once 4,235 LOC) was
-  extracted into four files (Window/ChatPane/Panes/Dialogs);
-  PolarisDialogs.swift is now the largest at ~2,000 LOC (7 dialogs),
-  PolarisChatPane at ~1,300. Deferred to Xcode: SwiftPM still builds
-  hermetically + git-friendly; migrate only if the `.app` wrapping
-  in `build.sh` actually breaks. Splitting the two largest files is a
-  mechanical no-risk option held in reserve.
+  50+ files). The monolith (PolarisWindow.swift, once 4,235 LOC) was
+  extracted into four files (Window/ChatPane/Panes/Dialogs); the
+  Dialogs file (~2,165 LOC, ~16 dialogs) was then split one-file-per-
+  dialog (`a6fa9ec`) into 13 files + PolarisDialogsShared.swift, leaving
+  PolarisDialogs.swift an 80-line logic hub. PolarisChatPane (~1,600) is
+  now the largest and the next split candidate when it grows. Deferred
+  to Xcode: SwiftPM still builds hermetically + git-friendly; migrate
+  only if the `.app` wrapping in `build.sh` actually breaks.
+- **cmd env seam (clock/exec/exit injection) @ golden-test demand** -
+  **DEFERRED, on purpose.** The golden-output test harness
+  (`golden_test.go` + `testdata/golden/`) and the structural
+  surface-contract harness (`surface_test.go`) both ship and cover the
+  verb surface WITHOUT a seam: `execVerb` (the cobra-tree test driver)
+  already captures output, help text is cobra-deterministic, and the
+  empty-state `--json` shapes are stable under a seeded HOME. A full
+  Clock/Exec/Exit dependency-injection seam across ~80 handlers was
+  scoped (a 6-agent pass) at ~2,000 LOC to make ~5 more inherently
+  non-deterministic verbs (status/health/version-check) golden-able --
+  it buys little and has no second consumer, so it stays deferred per
+  the extract-on-proven-reuse rule. Trigger to revisit: a SECOND
+  consumer needs injected time/exec (e.g. the TUI state machine or an
+  agent planner), not just "more golden coverage".
 
 ## Beacon-source retirement (EXECUTED 2026-05)
 
