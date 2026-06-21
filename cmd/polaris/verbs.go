@@ -1090,8 +1090,11 @@ func cmdAdd(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
-	mode := "periodic"
-	if cfg.IsLongRunning() {
+	mode := "observe-only"
+	switch {
+	case cfg.IsPeriodic():
+		mode = "periodic"
+	case cfg.IsLongRunning():
 		mode = "long-running"
 	}
 	fmt.Printf("polaris: registered %q (%s) -> %s\n", cfg.Name, mode, out)
