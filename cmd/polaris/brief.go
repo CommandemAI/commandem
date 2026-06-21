@@ -2,11 +2,12 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/brief"
 	"github.com/Scarcrux/polaris/internal/registry"
@@ -53,29 +54,10 @@ func briefSyncOne(label, path, composed string, apply bool) (changed, errored bo
 	return true, false
 }
 
-func cmdBrief(args []string) int {
-	fs := flag.NewFlagSet("brief", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(),
-			"Usage: polaris brief [--apply]")
-		fmt.Fprintln(fs.Output(),
-			"  Sync polaris-awareness + standing directives into every")
-		fmt.Fprintln(fs.Output(),
-			"  registered project's CLAUDE.md (managed block; your prose")
-		fmt.Fprintln(fs.Output(),
-			"  is untouched). Default: dry run. Directives source:")
-		fmt.Fprintln(fs.Output(), "  "+brief.DirectivesPath())
-		fs.PrintDefaults()
-	}
-	apply := fs.Bool("apply", false, "Write the changes (default: dry run, writes nothing).")
-	group := fs.String("group", "", "Scope to one group's projects, and append that group's directives.")
-	mirrors := fs.Bool("mirrors", false, "Also write AGENTS.md + GEMINI.md mirrors so non-claude models load the same directives.")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdBrief(cmd *cobra.Command, _ []string) int {
+	apply, _ := cmd.Flags().GetBool("apply")
+	group, _ := cmd.Flags().GetString("group")
+	mirrors, _ := cmd.Flags().GetBool("mirrors")
 
 	directives, scaffolded, err := brief.LoadOrScaffoldDirectives()
 	if err != nil {
@@ -101,12 +83,12 @@ func cmdBrief(args []string) int {
 	// --group scopes the write set to that group's members and ensures
 	// the group's directives file exists (scaffolded on first use) so
 	// there's a place to put group-specific standing directives.
-	if *group != "" {
-		gname, ok, code := resolveGroupName(*group)
+	if group != "" {
+		gname, ok, code := resolveGroupName(group)
 		if !ok {
 			return code
 		}
-		*group = gname
+		group = gname
 		configs = filterConfigsByGroup(configs, gname)
 		if len(configs) == 0 {
 			fmt.Printf("polaris: group %q has no members.\n", gname)
@@ -155,14 +137,14 @@ func cmdBrief(args []string) int {
 		targets := []struct{ label, path string }{
 			{c.Name, filepath.Join(c.WorkingDir, "CLAUDE.md")},
 		}
-		if *mirrors {
+		if mirrors {
 			targets = append(targets,
 				struct{ label, path string }{c.Name + " (AGENTS.md)", filepath.Join(c.WorkingDir, "AGENTS.md")},
 				struct{ label, path string }{c.Name + " (GEMINI.md)", filepath.Join(c.WorkingDir, "GEMINI.md")},
 			)
 		}
 		for _, t := range targets {
-			ch, er := briefSyncOne(t.label, t.path, composed, *apply)
+			ch, er := briefSyncOne(t.label, t.path, composed, apply)
 			if ch {
 				changed++
 			}
@@ -176,7 +158,7 @@ func cmdBrief(args []string) int {
 	if errs > 0 {
 		fmt.Fprintf(os.Stderr, "polaris: %d project(s) errored.\n", errs)
 	}
-	if !*apply {
+	if !apply {
 		fmt.Printf("polaris: dry run - %d project(s) would change. "+
 			"Re-run `polaris brief --apply` to write.\n", changed)
 	} else {

@@ -2,11 +2,12 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/registry"
 )
@@ -20,39 +21,22 @@ import (
 //	polaris archive <pattern>            # archive (hide from status)
 //	polaris archive <pattern> --restore  # restore (un-archive)
 //	polaris archive --list               # list archived projects
-func cmdArchive(args []string) int {
-	flagSet := flag.NewFlagSet("archive", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris archive <pattern> [--restore] | polaris archive --list")
-		fmt.Fprintln(flagSet.Output(),
-			"  Archive hides a project from status by moving its registry")
-		fmt.Fprintln(flagSet.Output(),
-			"  TOML into projects/archived/. --restore moves it back.")
-		flagSet.PrintDefaults()
-	}
-	restore := flagSet.Bool("restore", false, "Restore an archived project (move back to active registry).")
-	list := flagSet.Bool("list", false, "List archived projects.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdArchive(cmd *cobra.Command, args []string) int {
+	list, _ := cmd.Flags().GetBool("list")
+	restore, _ := cmd.Flags().GetBool("restore")
 
-	if *list {
+	if list {
 		return archiveList()
 	}
 
-	positional := flagSet.Args()
-	if len(positional) != 1 {
+	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr,
 			"polaris: `polaris archive` requires a single project pattern (or --list).")
 		return 2
 	}
-	pattern := positional[0]
+	pattern := args[0]
 
-	if *restore {
+	if restore {
 		return archiveRestore(pattern)
 	}
 	return archiveProject(pattern)

@@ -121,7 +121,7 @@ func TestCountLines(t *testing.T) {
 func TestReviewDryRunOutput(t *testing.T) {
 	// Without --execute and with a bogus project, should get an error
 	// (no registry match). This confirms dry-run path is hit.
-	code := cmdReview([]string{"nonexistent-project-xyz-123"})
+	code, _ := execVerb(t, "review", "nonexistent-project-xyz-123")
 	// Will fail at resolveProject (exit 1).
 	if code == 0 {
 		t.Error("expected non-zero exit for nonexistent project in dry-run")

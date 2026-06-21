@@ -93,7 +93,7 @@ func TestBriefGroupComposition(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if code := cmdBrief([]string{"--group", "<redacted>", "--apply"}); code != 0 {
+	if code, _ := execVerb(t, "brief", "--group", "<redacted>", "--apply"); code != 0 {
 		t.Fatalf("cmdBrief --group exit = %d", code)
 	}
 

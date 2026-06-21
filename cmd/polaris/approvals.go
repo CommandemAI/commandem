@@ -3,11 +3,12 @@ package main
 import (
 	"bufio"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"net"
 	"os"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/approvals"
 )
@@ -15,18 +16,14 @@ import (
 // cmdApprovals lists pending tool approvals across every live chat
 // proxy (the cross-project inbox). Reconciles away any whose owning
 // proxy has died before printing.
-func cmdApprovals(args []string) int {
-	fs := flag.NewFlagSet("approvals", flag.ContinueOnError)
-	jsonOut := fs.Bool("json", false, "Emit machine-readable JSON.")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
+func cmdApprovals(cmd *cobra.Command, _ []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
 	list, err := approvals.List()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
-	if *jsonOut {
+	if jsonOut {
 		if list == nil {
 			list = []approvals.Entry{} // emit [] not null
 		}
@@ -53,24 +50,19 @@ func cmdApprovals(args []string) int {
 // process, so the inbox (or a terminal) can answer a prompt the chat
 // pane raised. resolve on the proxy side is idempotent, so racing the
 // in-pane button is safe.
-func cmdApproveTool(args []string) int {
-	fs := flag.NewFlagSet("approve-tool", flag.ContinueOnError)
-	allow := fs.Bool("allow", false, "Allow the tool call.")
-	deny := fs.Bool("deny", false, "Deny the tool call.")
-	reason := fs.String("reason", "", "Optional reason forwarded to the agent.")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	rest := fs.Args()
-	if len(rest) != 1 {
+func cmdApproveTool(cmd *cobra.Command, args []string) int {
+	allow, _ := cmd.Flags().GetBool("allow")
+	deny, _ := cmd.Flags().GetBool("deny")
+	reason, _ := cmd.Flags().GetString("reason")
+	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr, "polaris: usage: polaris approve-tool <id> --allow | --deny [--reason \"...\"]")
 		return 2
 	}
-	if *allow == *deny { // both set or neither
+	if allow == deny { // both set or neither
 		fmt.Fprintln(os.Stderr, "polaris: specify exactly one of --allow or --deny.")
 		return 2
 	}
-	id := rest[0]
+	id := args[0]
 	e, ok, err := approvals.Get(id)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
@@ -81,10 +73,10 @@ func cmdApproveTool(args []string) int {
 		return 1
 	}
 	decision := "deny"
-	if *allow {
+	if allow {
 		decision = "allow"
 	}
-	if err := deliverDecision(e.Socket, id, decision, *reason); err != nil {
+	if err := deliverDecision(e.Socket, id, decision, reason); err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: deliver decision: %v\n", err)
 		return 1
 	}

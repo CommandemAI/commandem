@@ -173,22 +173,22 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Filter to projects in this group.")
 				fs.Bool("by-group", false, "Section the output by project group.")
 			}, cmdStatus),
-		withProjectCompletion(leafWithFlags("open [flags] <pattern>", "Open a project in claude (default), VS Code, or Terminal.",
+		withProjectCompletion(leafCobra("open [flags] <pattern>", "Open a project in claude (default), VS Code, or Terminal.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("claude", false, "Open a claude session in the project working_dir (default).")
 				fs.Bool("code", false, "Open the project in VS Code.")
 				fs.Bool("terminal", false, "Open a Terminal window in the project working_dir.")
 			}, cmdOpen)),
-		withProjectCompletion(leafWithFlags("ack [flags] <pattern>", "Mute a project from the attention bucket until its state changes.",
+		withProjectCompletion(leafCobra("ack [flags] <pattern>", "Mute a project from the attention bucket until its state changes.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("clear", false, "Remove existing ack instead of adding one.")
 			}, cmdAck)),
-		withProjectCompletion(leafWithFlags("snooze [flags] <pattern>", "Defer a project from the attention bucket for a duration.",
+		withProjectCompletion(leafCobra("snooze [flags] <pattern>", "Defer a project from the attention bucket for a duration.",
 			func(fs *pflag.FlagSet) {
 				fs.String("for", "24h", "Snooze duration (Go syntax: 1h, 30m, 24h).")
 				fs.Bool("clear", false, "Remove existing snooze instead of adding one.")
 			}, cmdSnooze)),
-		withProjectCompletion(leafWithFlags("log [flags] <pattern>", "Tail the most recent log file for a project.",
+		withProjectCompletion(leafCobra("log [flags] <pattern>", "Tail the most recent log file for a project.",
 			func(fs *pflag.FlagSet) {
 				fs.StringP("lines", "n", "50", "Number of trailing lines to show.")
 				fs.Bool("follow", false, "Tail live (Ctrl-C to exit).")
@@ -198,11 +198,11 @@ func subcommands() []*cobra.Command {
 				fs.String("interval", "3s", "Polling interval (floor 250ms).")
 				fs.String("listen", "", "Host:port to serve over TCP (loopback bind only). Empty = stdout.")
 			}, cmdStream),
-		leafWithFlags("ui", "Interactive terminal UI (SSH-friendly); live status + dispatch.",
+		leafCobra("ui", "Interactive terminal UI (SSH-friendly); live status + dispatch.",
 			func(fs *pflag.FlagSet) {
 				fs.String("interval", "3s", "Live refresh interval.")
 			}, cmdUI),
-		leafWithFlags("sync", "One-way push of current status to a sink (notion, linear). --dry-run.",
+		leafCobra("sync", "One-way push of current status to a sink (notion, linear). --dry-run.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("dry-run", false, "Print intended upserts; make no API calls.")
 				fs.String("api-key-file", "", "Path to API key file (linear target).")
@@ -216,7 +216,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("uninstall", false, "Remove the Slack launchd agent.")
 				fs.Bool("test", false, "Send a test message and confirm delivery.")
 			}, cmdSlack),
-		leafWithFlags("brief", "Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
+		leafCobra("brief", "Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the changes (default: dry run, writes nothing).")
 				fs.String("group", "", "Scope to one group's projects, and append that group's directives.")
@@ -231,17 +231,17 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("restart-daemon", false, "Also `launchctl kickstart -k` the polaris daemon.")
 			}, cmdUpdate),
-		leafWithFlags("projects", "List all projects in polaris's registry.",
+		leafCobra("projects", "List all projects in polaris's registry.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdProjects),
 		leaf("migrate", "Import beacon's project registry into polaris's.", cmdMigrate),
-		leafWithFlags("init", "Scaffold a polaris.toml manifest in the current dir.",
+		leafCobra("init", "Scaffold a polaris.toml manifest in the current dir.",
 			func(fs *pflag.FlagSet) {
 				fs.String("name", "", "Project name (default: basename of the target dir).")
 				fs.Bool("force", false, "Overwrite an existing polaris.toml.")
 			}, cmdInit),
-		leafWithFlags("new", "Bootstrap a new project directory with best-practice configuration.",
+		leafCobra("new", "Bootstrap a new project directory with best-practice configuration.",
 			func(fs *pflag.FlagSet) {
 				fs.String("template", "bare", "Language template (bare|go|python|node|swift).")
 				fs.Bool("force", false, "Proceed even if the directory already exists.")
@@ -255,36 +255,36 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Register all discovered repos without prompting.")
 			}, cmdScan),
 		withProjectCompletion(leaf("remove", "Un-track a project from polaris's registry (in-repo polaris.toml kept).", cmdRemove)),
-		withProjectCompletion(leafWithFlags("archive [flags] <pattern>", "Archive a project (hide from status); --restore to un-archive; --list to show archived.",
+		withProjectCompletion(leafCobra("archive [flags] <pattern>", "Archive a project (hide from status); --restore to un-archive; --list to show archived.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("restore", false, "Restore an archived project (move back to active registry).")
 				fs.Bool("list", false, "List archived projects.")
 			}, cmdArchive)),
-		withProjectCompletion(leafWithFlags("check [flags] <pattern>", "Run a project's check_command on demand.",
+		withProjectCompletion(leafCobra("check [flags] <pattern>", "Run a project's check_command on demand.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdCheck)),
 		withProjectCompletion(leaf("run", "Start a project's run_command (detached, in its own process group; not `runner`, the agent loop).", cmdRun)),
 		withProjectCompletion(leaf("stop", "Stop a project's running command (by process_pattern).", cmdStop)),
 		withProjectCompletion(leaf("next", "Dequeue + start the next queue_file entry for a project.", cmdNext)),
-		withProjectCompletion(leafWithFlags("ask [flags] <pattern> <task...>", "Run a headless claude agent in --mode plan (dry-run) by default.",
+		withProjectCompletion(leafCobra("ask [flags] <pattern> <task...>", "Run a headless claude agent in --mode plan (dry-run) by default.",
 			func(fs *pflag.FlagSet) {
 				fs.String("mode", "plan", "Claude permission mode (plan|acceptEdits|dontAsk|bypassPermissions|default).")
 				fs.String("model", "", "Claude model (empty = default).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("force", false, "Dispatch even if the project's checks are failing.")
 			}, cmdAsk)),
-		withProjectCompletion(leafWithFlags("approve", "Execute the plan a prior `ask` stored, or runner-awaiting runs.",
+		withProjectCompletion(leafCobra("approve", "Execute the plan a prior `ask` stored, or runner-awaiting runs.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("all", false, "Execute every awaiting-approval AgentRun.")
 				fs.String("run", "", "Execute exactly this AgentRun id.")
 				fs.Bool("force", false, "Execute even if the project's checks are failing.")
 			}, cmdApprove)),
-		leafWithFlags("approvals", "List pending tool approvals across all live chats (cross-project inbox).",
+		leafCobra("approvals", "List pending tool approvals across all live chats (cross-project inbox).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdApprovals),
-		leafWithFlags("approve-tool <id>", "Allow or deny a pending tool approval (from `polaris approvals`).",
+		leafCobra("approve-tool <id>", "Allow or deny a pending tool approval (from `polaris approvals`).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("allow", false, "Allow the tool call.")
 				fs.Bool("deny", false, "Deny the tool call.")
@@ -328,7 +328,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("uninstall", false, "Unload + remove the launchd agent, then exit.")
 				fs.Bool("from-launchd", false, "Honor a polaris kill stop sentinel by exiting (used by launchd).")
 			}, cmdRunner),
-		withProjectCompletion(leafWithFlags("sessions [flags] <pattern>", "List claude sessions for a project; --view tails one.",
+		withProjectCompletion(leafCobra("sessions [flags] <pattern>", "List claude sessions for a project; --view tails one.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("view", false, "Show recent conversation turns of a session.")
 				fs.String("session", "", "With --view: target this session id (default: most recent).")
@@ -373,7 +373,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("uninstall", false, "Remove the launchd version-check timer.")
 				fs.String("interval", "1h", "Check interval for --install (Go duration; floor 15m).")
 			}, cmdClaudeCheck),
-		leafWithFlags("daemon", "Foreground check-runner loop (launchd-managed in production).",
+		leafCobra("daemon", "Foreground check-runner loop (launchd-managed in production).",
 			func(fs *pflag.FlagSet) {
 				fs.String("tick", "30s", "Scheduler tick interval.")
 				fs.String("concurrency", "4", "Maximum concurrent check executions.")
@@ -384,8 +384,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("web", false, "Also serve the web dashboard in-process (requires --web-token-file).")
 				fs.String("web-listen", webDefaultListen, "Web dashboard listen address (host:port).")
 				fs.String("web-token-file", "", "Path to the bearer-token file for the web dashboard.")
+				fs.Bool("web-allow-dispatch", false, "Enable the dashboard's mutating dispatch endpoint (default status-only).")
 			}, cmdDaemon),
-		leafWithFlags("history", "Tail polaris's check transition log (history.jsonl).",
+		leafCobra("history", "Tail polaris's check transition log (history.jsonl).",
 			func(fs *pflag.FlagSet) {
 				fs.StringP("n", "n", "20", "Number of trailing entries to show (0 for all).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -564,7 +565,7 @@ func subcommands() []*cobra.Command {
 				fs.String("budget", "3", "Maximum projects to triage per run.")
 				fs.String("model", "claude", "LLM provider (claude, gemini, openai).")
 			}, cmdAutoTriage)),
-		withProjectCompletion(leafWithFlags("bisect [flags] <pattern>",
+		withProjectCompletion(leafCobra("bisect [flags] <pattern>",
 			"Automated git bisect run for a registered project.",
 			func(fs *pflag.FlagSet) {
 				fs.String("good", "", "Known-good commit (SHA or tag).")
@@ -573,7 +574,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("status", false, "Show bisect state if in progress.")
 				fs.Bool("reset", false, "Abort a bisect in progress.")
 			}, cmdBisect)),
-		withProjectCompletion(leafWithFlags("review [flags] [<pattern>]",
+		withProjectCompletion(leafCobra("review [flags] [<pattern>]",
 			"AI code review on uncommitted changes (dry-run by default).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("execute", false, "Actually send to model (costs tokens).")

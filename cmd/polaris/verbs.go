@@ -6,29 +6,31 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/Scarcrux/polaris/internal/brief"
-	"github.com/Scarcrux/polaris/internal/snapshot"
 	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
+	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/actions"
 	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/polaris/internal/brief"
 	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/launchd"
 	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/rules"
+	"github.com/Scarcrux/polaris/internal/snapshot"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
 	"github.com/Scarcrux/polaris/internal/sources/gh"
 	"github.com/Scarcrux/polaris/internal/store"
@@ -79,24 +81,13 @@ func resolveMemLimit(cfg *registry.ProjectConfig) int {
 
 // ----- open ---------------------------------------------------------
 
-func cmdOpen(args []string) int {
-	flagSet := flag.NewFlagSet("open", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris open <pattern> [--claude | --code | --terminal]")
-		flagSet.PrintDefaults()
-	}
-	useClaude := flagSet.Bool("claude", false, "Open a claude session in the project working_dir (default).")
-	useCode := flagSet.Bool("code", false, "Open the project in VS Code.")
-	useTerminal := flagSet.Bool("terminal", false, "Open a Terminal window in the project working_dir.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdOpen(cmd *cobra.Command, args []string) int {
+	useClaude, _ := cmd.Flags().GetBool("claude")
+	useCode, _ := cmd.Flags().GetBool("code")
+	useTerminal, _ := cmd.Flags().GetBool("terminal")
+
 	count := 0
-	for _, b := range []bool{*useClaude, *useCode, *useTerminal} {
+	for _, b := range []bool{useClaude, useCode, useTerminal} {
 		if b {
 			count++
 		}
@@ -105,16 +96,15 @@ func cmdOpen(args []string) int {
 		fmt.Fprintln(os.Stderr, "polaris: --claude, --code, --terminal are mutually exclusive.")
 		return 2
 	}
-	positional := flagSet.Args()
-	if len(positional) < 1 {
+	if len(args) < 1 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris open` requires a project pattern.")
 		return 2
 	}
-	if len(positional) > 1 {
+	if len(args) > 1 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris open` takes a single pattern argument.")
 		return 2
 	}
-	pattern := positional[0]
+	pattern := args[0]
 
 	match, code := resolveProject(pattern)
 	if match == nil {
@@ -122,9 +112,9 @@ func cmdOpen(args []string) int {
 	}
 
 	switch {
-	case *useCode:
+	case useCode:
 		return actions.OpenCode(match.WorkingDir, match.Name)
-	case *useTerminal:
+	case useTerminal:
 		return actions.OpenTerminal(match.WorkingDir, match.Name)
 	default:
 		return actions.OpenClaude(match.WorkingDir, match.Name)
@@ -133,29 +123,14 @@ func cmdOpen(args []string) int {
 
 // ----- ack ----------------------------------------------------------
 
-func cmdAck(args []string) int {
-	flagSet := flag.NewFlagSet("ack", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris ack <pattern> [--clear]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Marks the matched project as acked. It will not appear in the")
-		fmt.Fprintln(flagSet.Output(),
-			"  attention bucket until its underlying state changes.")
-		flagSet.PrintDefaults()
-	}
-	clear := flagSet.Bool("clear", false, "Remove existing ack instead of adding one.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	positional := flagSet.Args()
-	if len(positional) != 1 {
+func cmdAck(cmd *cobra.Command, args []string) int {
+	clear, _ := cmd.Flags().GetBool("clear")
+
+	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris ack` requires a single project pattern.")
 		return 2
 	}
-	pattern := positional[0]
+	pattern := args[0]
 
 	match, code := resolveProject(pattern)
 	if match == nil {
@@ -182,7 +157,7 @@ func cmdAck(args []string) int {
 	}
 	snapshot.MergeMonitorStateForProject(match)
 
-	if *clear {
+	if clear {
 		var existed bool
 		if err := mutateState(func(s *State) error {
 			if _, ok := s.Acked[match.Name]; !ok {
@@ -219,36 +194,22 @@ func cmdAck(args []string) int {
 
 // ----- snooze -------------------------------------------------------
 
-func cmdSnooze(args []string) int {
-	flagSet := flag.NewFlagSet("snooze", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris snooze <pattern> [--for <duration>] [--clear]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Duration uses Go syntax: 1h, 30m, 24h, etc. Default 24h.")
-		flagSet.PrintDefaults()
-	}
-	forStr := flagSet.String("for", "24h", "Snooze duration (Go syntax: 1h, 30m, 24h).")
-	clear := flagSet.Bool("clear", false, "Remove existing snooze instead of adding one.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	positional := flagSet.Args()
-	if len(positional) != 1 {
+func cmdSnooze(cmd *cobra.Command, args []string) int {
+	forStr, _ := cmd.Flags().GetString("for")
+	clear, _ := cmd.Flags().GetBool("clear")
+
+	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris snooze` requires a single project pattern.")
 		return 2
 	}
-	pattern := positional[0]
+	pattern := args[0]
 
 	match, code := resolveProject(pattern)
 	if match == nil {
 		return code
 	}
 
-	if *clear {
+	if clear {
 		var existed bool
 		if err := mutateState(func(s *State) error {
 			if _, ok := s.Snoozed[match.Name]; !ok {
@@ -268,9 +229,9 @@ func cmdSnooze(args []string) int {
 		}
 		return 0
 	}
-	dur, err := time.ParseDuration(*forStr)
+	dur, err := time.ParseDuration(forStr)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: invalid duration '%s': %v\n", *forStr, err)
+		fmt.Fprintf(os.Stderr, "polaris: invalid duration '%s': %v\n", forStr, err)
 		return 2
 	}
 	until := time.Now().Add(dur).UTC()
@@ -288,34 +249,22 @@ func cmdSnooze(args []string) int {
 
 // ----- log ----------------------------------------------------------
 
-func cmdLog(args []string) int {
-	flagSet := flag.NewFlagSet("log", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris log <pattern> [--lines N] [--follow]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Tails the most recent log file for the matched project.")
-		fmt.Fprintln(flagSet.Output(),
-			"  Resolution order: project's last_completion -> log_glob")
-		fmt.Fprintln(flagSet.Output(),
-			"  (newest match) -> error with what was tried.")
-		flagSet.PrintDefaults()
-	}
-	lines := flagSet.Int("lines", 50, "Number of trailing lines to show.")
-	follow := flagSet.Bool("follow", false, "Tail live (Ctrl-C to exit).")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
+func cmdLog(cmd *cobra.Command, args []string) int {
+	linesStr, _ := cmd.Flags().GetString("lines")
+	follow, _ := cmd.Flags().GetBool("follow")
+
+	lines, err := strconv.Atoi(linesStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: invalid --lines %q: %v\n", linesStr, err)
 		return 2
 	}
-	positional := flagSet.Args()
-	if len(positional) != 1 {
+
+	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr,
 			"polaris: `polaris log` requires a single project pattern.")
 		return 2
 	}
-	pattern := positional[0]
+	pattern := args[0]
 
 	match, code := resolveProject(pattern)
 	if match == nil {
@@ -358,15 +307,15 @@ func cmdLog(args []string) int {
 
 	fmt.Fprintf(os.Stderr, "polaris: tailing %s\n", logPath)
 
-	tailArgs := []string{"-n", fmt.Sprintf("%d", *lines)}
-	if *follow {
+	tailArgs := []string{"-n", fmt.Sprintf("%d", lines)}
+	if follow {
 		tailArgs = append(tailArgs, "-f")
 	}
 	tailArgs = append(tailArgs, logPath)
-	cmd := exec.Command("tail", tailArgs...)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
+	execCmd := exec.Command("tail", tailArgs...)
+	execCmd.Stdout = os.Stdout
+	execCmd.Stderr = os.Stderr
+	if err := execCmd.Run(); err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
 			return exitErr.ExitCode()
@@ -503,22 +452,8 @@ func findLogFile(workingDir, basename string) (string, error) {
 
 // ----- projects (registry listing) ----------------------------------
 
-func cmdProjects(args []string) int {
-	flagSet := flag.NewFlagSet("projects", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris projects [--json]")
-		fmt.Fprintln(flagSet.Output(),
-			"  List projects in polaris's own registry (independent of beacon).")
-		flagSet.PrintDefaults()
-	}
-	jsonOut := flagSet.Bool("json", false, "Emit machine-readable JSON.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdProjects(cmd *cobra.Command, _ []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
 
 	configs, err := registry.Load()
 	if err != nil {
@@ -526,7 +461,7 @@ func cmdProjects(args []string) int {
 		return 1
 	}
 
-	if *jsonOut {
+	if jsonOut {
 		out, err := json.MarshalIndent(map[string]any{
 			"registry_dir": registry.Dir(),
 			"projects":     configs,
@@ -600,33 +535,15 @@ func cmdMigrate(args []string) int {
 // phase 11b (eventually polaris runs check schedules itself instead
 // of relying on beacon). Resolves the pattern against polaris's own
 // registry; falls back gracefully when the registry is empty.
-func cmdCheck(args []string) int {
-	flagSet := flag.NewFlagSet("check", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris check <pattern> [--json]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Runs the matched project's check_command in its working_dir.")
-		fmt.Fprintln(flagSet.Output(),
-			"  Project list comes from polaris's own registry; run")
-		fmt.Fprintln(flagSet.Output(),
-			"  `polaris migrate` once to import beacon's TOMLs.")
-		flagSet.PrintDefaults()
-	}
-	jsonOut := flagSet.Bool("json", false, "Emit the full Report as JSON.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	positional := flagSet.Args()
-	if len(positional) != 1 {
+func cmdCheck(cmd *cobra.Command, args []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+
+	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr,
 			"polaris: `polaris check` requires a single project pattern.")
 		return 2
 	}
-	pattern := positional[0]
+	pattern := args[0]
 
 	configs, err := registry.Load()
 	if err != nil {
@@ -660,7 +577,7 @@ func cmdCheck(args []string) int {
 		return 1
 	}
 
-	if *jsonOut {
+	if jsonOut {
 		data, err := json.MarshalIndent(report, "", "  ")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: marshal report: %v\n", err)
@@ -708,40 +625,35 @@ func cmdCheck(args []string) int {
 //
 // Foreground-only today; launchd or `polaris daemon &` is the path
 // for keeping it alive across terminal sessions.
-func cmdDaemon(args []string) int {
-	flagSet := flag.NewFlagSet("daemon", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris daemon [--tick 30s] [--concurrency 4] [--notify] [--web --web-token-file F]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Runs periodic checks on each project's check_interval_minutes.")
-		fmt.Fprintln(flagSet.Output(),
-			"  Results land in check_state.json; transitions in history.jsonl.")
-		fmt.Fprintln(flagSet.Output())
-		fmt.Fprintln(flagSet.Output(),
-			"  --notify also watches the attention bucket and sends macOS notifications.")
-		fmt.Fprintln(flagSet.Output(),
-			"  --web also serves the mobile web dashboard (requires --web-token-file).")
-		flagSet.PrintDefaults()
+func cmdDaemon(cmd *cobra.Command, _ []string) int {
+	tickStr, _ := cmd.Flags().GetString("tick")
+	concurrencyStr, _ := cmd.Flags().GetString("concurrency")
+	install, _ := cmd.Flags().GetBool("install")
+	uninstall, _ := cmd.Flags().GetBool("uninstall")
+	notify, _ := cmd.Flags().GetBool("notify")
+	notifyIntervalStr, _ := cmd.Flags().GetString("notify-interval")
+	web, _ := cmd.Flags().GetBool("web")
+	webListen, _ := cmd.Flags().GetString("web-listen")
+	webTokenFile, _ := cmd.Flags().GetString("web-token-file")
+	webAllowDispatch, _ := cmd.Flags().GetBool("web-allow-dispatch")
+
+	tick, err := time.ParseDuration(tickStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: invalid --tick %q: %v\n", tickStr, err)
+		return 2
 	}
-	tick := flagSet.Duration("tick", 30*time.Second, "Scheduler tick interval (how often we look for due checks).")
-	concurrency := flagSet.Int("concurrency", 4, "Maximum concurrent check executions.")
-	install := flagSet.Bool("install", false, "Install + load the launchd agent so the daemon survives logout, then exit.")
-	uninstall := flagSet.Bool("uninstall", false, "Unload + remove the launchd agent, then exit.")
-	notify := flagSet.Bool("notify", false, "Also run the attention notification watcher in-process.")
-	notifyInterval := flagSet.Duration("notify-interval", 30*time.Second, "Notification watcher polling interval (floor 5s).")
-	web := flagSet.Bool("web", false, "Also serve the web dashboard in-process (requires --web-token-file).")
-	webListen := flagSet.String("web-listen", webDefaultListen, "Web dashboard listen address (host:port).")
-	webTokenFile := flagSet.String("web-token-file", "", "Path to the bearer-token file for the web dashboard.")
-	webAllowDispatch := flagSet.Bool("web-allow-dispatch", false, "Enable the dashboard's mutating dispatch endpoint (default status-only).")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
+	concurrency, err := strconv.Atoi(concurrencyStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: invalid --concurrency %q: %v\n", concurrencyStr, err)
+		return 2
+	}
+	notifyInterval, err := time.ParseDuration(notifyIntervalStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: invalid --notify-interval %q: %v\n", notifyIntervalStr, err)
 		return 2
 	}
 
-	if *install {
+	if install {
 		bin, err := os.Executable()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: cannot resolve own path: %v\n", err)
@@ -757,7 +669,7 @@ func cmdDaemon(args []string) int {
 		fmt.Println("polaris: undo with `polaris daemon --uninstall`.")
 		return 0
 	}
-	if *uninstall {
+	if uninstall {
 		if err := launchd.Uninstall(); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: launchd uninstall failed: %v\n", err)
 			return 1
@@ -767,27 +679,27 @@ func cmdDaemon(args []string) int {
 	}
 
 	// Validate web flags early.
-	if *web && *webTokenFile == "" {
+	if web && webTokenFile == "" {
 		fmt.Fprintln(os.Stderr,
 			"polaris: --web-token-file is required when --web is set.")
 		return 2
 	}
 	var webToken string
-	if *web {
+	if web {
 		var err error
-		webToken, err = readControlToken(*webTokenFile)
+		webToken, err = readControlToken(webTokenFile)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 			return 2
 		}
-		if verr := validateWebToken(webToken, *webAllowDispatch); verr != nil {
+		if verr := validateWebToken(webToken, webAllowDispatch); verr != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", verr)
 			return 2
 		}
 	}
 
-	if *notifyInterval < 5*time.Second {
-		*notifyInterval = 5 * time.Second
+	if notifyInterval < 5*time.Second {
+		notifyInterval = 5 * time.Second
 	}
 
 	// Single-instance guard: a launchd-installed daemon plus a manual
@@ -821,8 +733,8 @@ func cmdDaemon(args []string) int {
 	sched := &checks.Scheduler{
 		Store:       store,
 		History:     history,
-		TickEvery:   *tick,
-		Concurrency: *concurrency,
+		TickEvery:   tick,
+		Concurrency: concurrency,
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -836,8 +748,8 @@ func cmdDaemon(args []string) int {
 	})
 
 	// Subsystem 2: notification watcher (opt-in via --notify).
-	if *notify {
-		interval := *notifyInterval
+	if notify {
+		interval := notifyInterval
 		g.Go(func() error {
 			log.Infof("daemon: notification watcher started (interval=%s)", interval)
 			code := runNotifyWatcher(gctx, interval, snapshot.Fetch, sendNotification)
@@ -850,14 +762,14 @@ func cmdDaemon(args []string) int {
 
 	// Subsystem 3: web dashboard (opt-in via --web).
 	var httpSrv *http.Server
-	if *web {
+	if web {
 		binPath, binErr := os.Executable()
 		if binErr != nil {
 			fmt.Fprintf(os.Stderr, "polaris: locate self: %v\n", binErr)
 			return 1
 		}
 		var buildErr error
-		httpSrv, buildErr = buildWebServer(*webListen, webToken, binPath, 5*time.Second, *webAllowDispatch)
+		httpSrv, buildErr = buildWebServer(webListen, webToken, binPath, 5*time.Second, webAllowDispatch)
 		if buildErr != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", buildErr)
 			return 1
@@ -871,7 +783,7 @@ func cmdDaemon(args []string) int {
 			return httpSrv.Shutdown(shutdownCtx)
 		})
 
-		listen := *webListen
+		listen := webListen
 		g.Go(func() error {
 			log.Infof("daemon: web dashboard started on %s", listen)
 			if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -882,11 +794,11 @@ func cmdDaemon(args []string) int {
 	}
 
 	// Log the consolidated mode summary.
-	if *notify && *web {
+	if notify && web {
 		log.Infof("daemon: consolidated mode (checks + notify + web)")
-	} else if *notify {
+	} else if notify {
 		log.Infof("daemon: checks + notify")
-	} else if *web {
+	} else if web {
 		log.Infof("daemon: checks + web")
 	}
 
@@ -906,22 +818,13 @@ func cmdDaemon(args []string) int {
 // cmdHistory prints the most recent state-transition events from
 // history.jsonl. Useful as a post-mortem ("what happened overnight")
 // without needing to keep the menubar open.
-func cmdHistory(args []string) int {
-	flagSet := flag.NewFlagSet("history", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris history [--n N] [--json]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Reads polaris's history.jsonl. Each line is one transition")
-		fmt.Fprintln(flagSet.Output(),
-			"  (check_failed, check_recovered, first_check, etc.).")
-		flagSet.PrintDefaults()
-	}
-	n := flagSet.Int("n", 20, "Number of trailing entries to show (0 for all).")
-	jsonOut := flagSet.Bool("json", false, "Emit raw NDJSON instead of formatted lines.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
+func cmdHistory(cmd *cobra.Command, _ []string) int {
+	nStr, _ := cmd.Flags().GetString("n")
+	jsonOut, _ := cmd.Flags().GetBool("json")
+
+	n, err := strconv.Atoi(nStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: invalid --n %q: %v\n", nStr, err)
 		return 2
 	}
 
@@ -930,7 +833,7 @@ func cmdHistory(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
-	entries, err := history.Tail(*n)
+	entries, err := history.Tail(n)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
@@ -939,7 +842,7 @@ func cmdHistory(args []string) int {
 		fmt.Println("No history yet (run `polaris daemon` to start recording).")
 		return 0
 	}
-	if *jsonOut {
+	if jsonOut {
 		enc := json.NewEncoder(os.Stdout)
 		for _, e := range entries {
 			_ = enc.Encode(e)
@@ -965,34 +868,24 @@ func cmdHistory(args []string) int {
 // cmdSessions lists a project's Claude Code sessions, or with --view
 // tails the most recent transcript. Project pattern resolves against
 // polaris's own registry (same path as `polaris check`).
-func cmdSessions(args []string) int {
-	flagSet := flag.NewFlagSet("sessions", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris sessions <pattern> [--view] [--n N] [--json]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Lists Claude sessions for the matched project (newest first).")
-		fmt.Fprintln(flagSet.Output(),
-			"  --view shows a session's recent turns (most recent, or --session ID).")
-		flagSet.PrintDefaults()
-	}
-	view := flagSet.Bool("view", false, "Show recent conversation turns of a session.")
-	session := flagSet.String("session", "", "With --view: target this session id (default: most recent).")
-	n := flagSet.Int("n", 0, "Limit: sessions listed, or turns shown with --view (0 = sensible default).")
-	jsonOut := flagSet.Bool("json", false, "Emit JSON.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
+func cmdSessions(cmd *cobra.Command, args []string) int {
+	view, _ := cmd.Flags().GetBool("view")
+	sessionID, _ := cmd.Flags().GetString("session")
+	nStr, _ := cmd.Flags().GetString("n")
+	jsonOut, _ := cmd.Flags().GetBool("json")
+
+	n, err := strconv.Atoi(nStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: invalid --n %q: %v\n", nStr, err)
 		return 2
 	}
-	positional := flagSet.Args()
-	if len(positional) != 1 {
+
+	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr,
 			"polaris: `polaris sessions` requires a single project pattern.")
 		return 2
 	}
-	pattern := positional[0]
+	pattern := args[0]
 
 	configs, err := registry.Load()
 	if err != nil {
@@ -1022,16 +915,16 @@ func cmdSessions(args []string) int {
 		return 0
 	}
 
-	if *view {
-		turns := *n
+	if view {
+		turns := n
 		if turns == 0 {
 			turns = 20
 		}
 		latest := sessions[0]
-		if *session != "" {
+		if sessionID != "" {
 			found := false
 			for _, s := range sessions {
-				if s.ID == *session {
+				if s.ID == sessionID {
 					latest = s
 					found = true
 					break
@@ -1039,7 +932,7 @@ func cmdSessions(args []string) int {
 			}
 			if !found {
 				fmt.Fprintf(os.Stderr,
-					"polaris: no session %q for %s.\n", *session, cfg.Name)
+					"polaris: no session %q for %s.\n", sessionID, cfg.Name)
 				return 1
 			}
 		}
@@ -1048,11 +941,11 @@ func cmdSessions(args []string) int {
 			fmt.Fprintf(os.Stderr, "polaris: reading transcript: %v\n", err)
 			return 1
 		}
-		printSessionTranscript(cfg.Name, latest, tr, *jsonOut)
+		printSessionTranscript(cfg.Name, latest, tr, jsonOut)
 		return 0
 	}
 
-	printSessionsList(cfg.Name, pattern, sessions, *n, *jsonOut)
+	printSessionsList(cfg.Name, pattern, sessions, n, jsonOut)
 	return 0
 }
 
@@ -1128,25 +1021,14 @@ func shortID(id string) string {
 // existing manifest unless --force. The manifest is the authoritative
 // self-description (see SPEC.md); `polaris add` materializes it into
 // the central registry.
-func cmdInit(args []string) int {
-	flagSet := flag.NewFlagSet("init", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris init [path] [--name NAME] [--force]")
-		fmt.Fprintln(flagSet.Output(), "  Writes polaris.toml (default: current dir). See SPEC.md.")
-		flagSet.PrintDefaults()
-	}
-	nameFlag := flagSet.String("name", "", "Project name (default: basename of the target dir).")
-	force := flagSet.Bool("force", false, "Overwrite an existing polaris.toml.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdInit(cmd *cobra.Command, args []string) int {
+	nameFlag, _ := cmd.Flags().GetString("name")
+	force, _ := cmd.Flags().GetBool("force")
+
 	target := "."
-	if rest := flagSet.Args(); len(rest) == 1 {
-		target = rest[0]
-	} else if len(rest) > 1 {
+	if len(args) == 1 {
+		target = args[0]
+	} else if len(args) > 1 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris init` takes at most one path.")
 		return 2
 	}
@@ -1156,12 +1038,12 @@ func cmdInit(args []string) int {
 		return 1
 	}
 	manifestPath := registry.ManifestPath(abs)
-	if _, err := os.Stat(manifestPath); err == nil && !*force {
+	if _, err := os.Stat(manifestPath); err == nil && !force {
 		fmt.Fprintf(os.Stderr,
 			"polaris: %s already exists (use --force to overwrite).\n", manifestPath)
 		return 1
 	}
-	projName := *nameFlag
+	projName := nameFlag
 	if projName == "" {
 		projName = filepath.Base(abs)
 	}
@@ -1600,51 +1482,40 @@ func checkHealthy(name string, force bool) error {
 // are the user's explicit "approve in advance" path - they execute
 // immediately with no approve step. Flags precede positionals
 // (stdlib flag): polaris ask --mode plan <pattern> <task...>
-func cmdAsk(args []string) int {
-	flagSet := flag.NewFlagSet("ask", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris ask [--mode plan|acceptEdits|dontAsk|bypassPermissions] <pattern> <task...>")
-		fmt.Fprintln(flagSet.Output(),
-			"  Default --mode plan: read-only; stores a plan for `polaris approve`.")
-		fmt.Fprintln(flagSet.Output(),
-			"  Non-plan modes execute immediately (approve-in-advance / auto).")
-		flagSet.PrintDefaults()
-	}
-	flagSet.String("mode", "plan", "claude permission mode")
-	model := flagSet.String("model", "",
-		"claude model (sonnet|opus|haiku|claude-fable-5 or a full id; empty = claude default)")
-	effort := flagSet.String("effort", "",
-		"claude effort level (low|medium|high; empty = default)")
-	force := flagSet.Bool("force", false,
-		"dispatch even if the project's checks are failing (read the failure first)")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdAsk(cmd *cobra.Command, args []string) int {
+	modeStr, _ := cmd.Flags().GetString("mode")
+	model, _ := cmd.Flags().GetString("model")
+	effort, _ := cmd.Flags().GetString("effort")
+	force, _ := cmd.Flags().GetBool("force")
+
 	// Three-tier: explicit --mode > preference > hardcoded "plan".
-	mode := resolveMode(flagSet, "plan")
+	mode := modeStr
+	if !cmd.Flags().Changed("mode") {
+		prefs, err := support.LoadPreferences()
+		if err == nil && prefs.DefaultMode != "" {
+			mode = prefs.DefaultMode
+		} else {
+			mode = "plan"
+		}
+	}
 	if !agents.ValidModes[mode] {
 		fmt.Fprintf(os.Stderr,
 			"polaris: invalid --mode %q (plan|acceptEdits|dontAsk|bypassPermissions|default).\n", mode)
 		return 2
 	}
-	rest := flagSet.Args()
-	if len(rest) < 2 {
+	if len(args) < 2 {
 		fmt.Fprintln(os.Stderr, "polaris: usage: polaris ask [--mode M] <pattern> <task...>")
 		return 2
 	}
-	cfg, code := resolveConfig(rest[0])
+	cfg, code := resolveConfig(args[0])
 	if cfg == nil {
 		return code
 	}
-	if err := checkHealthy(cfg.Name, *force); err != nil {
+	if err := checkHealthy(cfg.Name, force); err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
 		return 1
 	}
-	task := strings.Join(rest[1:], " ")
+	task := strings.Join(args[1:], " ")
 
 	agentStore, err := agents.LoadStore()
 	if err != nil {
@@ -1652,7 +1523,7 @@ func cmdAsk(args []string) int {
 		return 1
 	}
 	now := time.Now().UTC()
-	st := &agents.State{Project: cfg.Name, Task: task, Model: *model, Effort: *effort, CreatedAt: now}
+	st := &agents.State{Project: cfg.Name, Task: task, Model: model, Effort: effort, CreatedAt: now}
 	// Record Running before the (blocking) subprocess so a concurrent
 	// `polaris status` in another terminal sees the agent in flight.
 	st.Phase = agents.Running
@@ -1667,7 +1538,7 @@ func cmdAsk(args []string) int {
 	// instead of orphaning it (the old context.Background() couldn't).
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	out, runErr := agents.Run(ctx, cfg.WorkingDir, task, mode, *model, *effort, resolveMemLimit(cfg))
+	out, runErr := agents.Run(ctx, cfg.WorkingDir, task, mode, model, effort, resolveMemLimit(cfg))
 	if runErr != nil {
 		st.Phase = agents.Failed
 		st.Err = runErr.Error()
@@ -1680,7 +1551,7 @@ func cmdAsk(args []string) int {
 		st.Phase = agents.Planned
 		_ = agentStore.Set(st)
 		fmt.Printf("\n--- proposed plan (%s) ---\n%s\n\n", cfg.Name, out)
-		fmt.Printf("polaris: review above, then `polaris approve %s` to execute.\n", rest[0])
+		fmt.Printf("polaris: review above, then `polaris approve %s` to execute.\n", args[0])
 		return 0
 	}
 	st.Plan = out
@@ -1695,43 +1566,25 @@ func cmdAsk(args []string) int {
 // project whose recorded agent task is still in the Planned phase -
 // the dry-run-first gate: nothing executes that wasn't planned and
 // explicitly approved.
-func cmdApprove(args []string) int {
-	flagSet := flag.NewFlagSet("approve", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris approve <pattern> | --run <id> | --all")
-		fmt.Fprintln(flagSet.Output(),
-			"  Executes a planned task with write permission (acceptEdits).")
-		fmt.Fprintln(flagSet.Output(),
-			"  <pattern>: a prior `polaris ask`. --run/--all: runner-produced")
-		fmt.Fprintln(flagSet.Output(),
-			"  awaiting-approval AgentRuns (the aggregated review surface).")
-		flagSet.PrintDefaults()
-	}
-	allRuns := flagSet.Bool("all", false, "execute every awaiting-approval AgentRun")
-	runID := flagSet.String("run", "", "execute exactly this AgentRun id")
-	force := flagSet.Bool("force", false,
-		"execute even if the project's checks are failing")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdApprove(cmd *cobra.Command, args []string) int {
+	allRuns, _ := cmd.Flags().GetBool("all")
+	runID, _ := cmd.Flags().GetString("run")
+	force, _ := cmd.Flags().GetBool("force")
+
 	// AgentRun aggregated-approval path (runner output). The legacy
 	// single-pattern State path below is byte-unchanged.
-	if *allRuns || *runID != "" {
-		return approveRuns(*allRuns, *runID)
+	if allRuns || runID != "" {
+		return approveRuns(allRuns, runID)
 	}
-	rest := flagSet.Args()
-	if len(rest) != 1 {
+	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris approve` requires a single project pattern (or --run/--all).")
 		return 2
 	}
-	cfg, code := resolveConfig(rest[0])
+	cfg, code := resolveConfig(args[0])
 	if cfg == nil {
 		return code
 	}
-	if err := checkHealthy(cfg.Name, *force); err != nil {
+	if err := checkHealthy(cfg.Name, force); err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
 		return 1
 	}
@@ -1779,20 +1632,15 @@ func cmdApprove(args []string) int {
 // not import internal/actions. Refuses non-TTY stdout so
 // `polaris ui | cat` / non-interactive ssh degrades cleanly to a
 // message instead of a crash.
-func cmdUI(args []string) int {
-	flagSet := flag.NewFlagSet("ui", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris ui [--interval 3s]")
-		fmt.Fprintln(flagSet.Output(), "  Interactive status + dispatch. Keyboard only (SSH-safe).")
-		flagSet.PrintDefaults()
-	}
-	interval := flagSet.Duration("interval", 3*time.Second, "Live refresh interval.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
+func cmdUI(cmd *cobra.Command, _ []string) int {
+	intervalStr, _ := cmd.Flags().GetString("interval")
+
+	interval, err := time.ParseDuration(intervalStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: invalid --interval %q: %v\n", intervalStr, err)
 		return 2
 	}
+
 	if fi, _ := os.Stdout.Stat(); fi == nil || fi.Mode()&os.ModeCharDevice == 0 {
 		fmt.Fprintln(os.Stderr,
 			"polaris: `polaris ui` needs an interactive terminal. Use `polaris status` for non-interactive output.")
@@ -1857,7 +1705,7 @@ func cmdUI(args []string) int {
 		return nil
 	}
 
-	if err := tui.Run(tui.New(fetch, dispatch, *interval)); err != nil {
+	if err := tui.Run(tui.New(fetch, dispatch, interval)); err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: tui: %v\n", err)
 		return 1
 	}
@@ -1870,7 +1718,9 @@ func cmdUI(args []string) int {
 // sink. STRICTLY ONE-WAY and contractual (SPEC §6): the sink is never
 // read back into polaris state. Only target today: notion. Flags
 // follow the target (stdlib flag quirk): polaris sync notion --dry-run
-func cmdSync(args []string) int {
+func cmdSync(cmd *cobra.Command, args []string) int {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+
 	if len(args) < 1 {
 		fmt.Fprintln(os.Stderr, "polaris: usage: polaris sync <notion|linear> [flags]")
 		return 2
@@ -1885,24 +1735,9 @@ func cmdSync(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: unknown sync target %q (supported: notion, linear)\n", target)
 		return 2
 	}
-	flagSet := flag.NewFlagSet("sync notion", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris sync notion [--dry-run]")
-		fmt.Fprintln(flagSet.Output(), "  One-way push of current status to a Notion DB. Notion is a")
-		fmt.Fprintln(flagSet.Output(), "  sink, never read back. Config: POLARIS_NOTION_TOKEN +")
-		fmt.Fprintln(flagSet.Output(), "  POLARIS_NOTION_DB, or notion.toml in the support dir.")
-		flagSet.PrintDefaults()
-	}
-	dryRun := flagSet.Bool("dry-run", false, "Print intended upserts; make no Notion API calls.")
-	if err := flagSet.Parse(args[1:]); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
 
 	var cfg notionsink.Config
-	if !*dryRun {
+	if !dryRun {
 		c, err := notionsink.LoadConfig()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
@@ -1942,12 +1777,12 @@ func cmdSync(args []string) int {
 	logf := func(format string, a ...any) {
 		fmt.Fprintf(os.Stderr, "polaris: notion: "+format+"\n", a...)
 	}
-	r, err := notionsink.Push(ctx, cfg, rows, *dryRun, logf)
+	r, err := notionsink.Push(ctx, cfg, rows, dryRun, logf)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
-	if *dryRun {
+	if dryRun {
 		fmt.Printf("polaris: dry-run - %d project(s) would be upserted to Notion.\n", len(rows))
 		return 0
 	}

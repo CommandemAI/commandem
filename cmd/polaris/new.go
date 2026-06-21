@@ -7,13 +7,13 @@ package main
 // `polaris add` so the project appears in `polaris status` immediately.
 
 import (
-	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/store"
 )
@@ -30,30 +30,12 @@ var templates = map[string]func(dir, name string) error{
 	"swift":  scaffoldSwift,
 }
 
-func cmdNew(args []string) int {
-	flagSet := flag.NewFlagSet("new", flag.ContinueOnError)
-	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris new <name> [--template go|python|node|swift|bare] [--force]")
-		fmt.Fprintln(flagSet.Output(),
-			"  Scaffolds a new project directory with polaris.toml, CLAUDE.md,")
-		fmt.Fprintln(flagSet.Output(),
-			"  .gitignore, and .pre-commit-config.yaml for the chosen template.")
-		fmt.Fprintln(flagSet.Output(),
-			"  --list shows available templates.")
-		flagSet.PrintDefaults()
-	}
-	tmpl := flagSet.String("template", "bare", "Language template (bare|go|python|node|swift).")
-	force := flagSet.Bool("force", false, "Proceed even if the directory already exists.")
-	list := flagSet.Bool("list", false, "List available templates and exit.")
-	if err := flagSet.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdNew(cmd *cobra.Command, args []string) int {
+	tmpl, _ := cmd.Flags().GetString("template")
+	force, _ := cmd.Flags().GetBool("force")
+	list, _ := cmd.Flags().GetBool("list")
 
-	if *list {
+	if list {
 		fmt.Println("Available templates:")
 		for _, n := range templateNames {
 			desc := templateDesc(n)
@@ -62,18 +44,17 @@ func cmdNew(args []string) int {
 		return 0
 	}
 
-	positional := flagSet.Args()
-	if len(positional) != 1 {
+	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr,
 			"polaris: `polaris new` requires a project name.")
 		return 2
 	}
-	name := positional[0]
+	name := args[0]
 
-	if _, ok := templates[*tmpl]; !ok {
+	if _, ok := templates[tmpl]; !ok {
 		fmt.Fprintf(os.Stderr,
 			"polaris: unknown template %q (available: %s).\n",
-			*tmpl, strings.Join(templateNames, ", "))
+			tmpl, strings.Join(templateNames, ", "))
 		return 2
 	}
 
@@ -91,7 +72,7 @@ func cmdNew(args []string) int {
 				"polaris: %s exists and is not a directory.\n", dir)
 			return 1
 		}
-		if !*force {
+		if !force {
 			fmt.Fprintf(os.Stderr,
 				"polaris: %s already exists (use --force to proceed).\n", dir)
 			return 1
@@ -107,17 +88,17 @@ func cmdNew(args []string) int {
 	// Git init (skip if .git already exists).
 	gitPath := filepath.Join(dir, ".git")
 	if _, err := os.Stat(gitPath); err != nil {
-		cmd := exec.Command("git", "init", dir)
-		cmd.Stdout = os.Stderr
-		cmd.Stderr = os.Stderr
-		if err := cmd.Run(); err != nil {
+		execCmd := exec.Command("git", "init", dir)
+		execCmd.Stdout = os.Stderr
+		execCmd.Stderr = os.Stderr
+		if err := execCmd.Run(); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: git init failed: %v\n", err)
 			return 1
 		}
 	}
 
 	// Run the template scaffold.
-	if err := templates[*tmpl](dir, projName); err != nil {
+	if err := templates[tmpl](dir, projName); err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: scaffold failed: %v\n", err)
 		return 1
 	}
@@ -132,7 +113,7 @@ func cmdNew(args []string) int {
 	}
 
 	// Summary.
-	fmt.Printf("\npolaris: created %s (template: %s)\n", dir, *tmpl)
+	fmt.Printf("\npolaris: created %s (template: %s)\n", dir, tmpl)
 	fmt.Println("  Files:")
 	for _, f := range filesCreated(dir) {
 		rel, _ := filepath.Rel(dir, f)

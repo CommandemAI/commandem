@@ -37,7 +37,7 @@ func TestArchiveRoundTrip(t *testing.T) {
 	wd := t.TempDir()
 	active := registerForTest(t, "archtest", wd)
 
-	if code := cmdArchive([]string{"archtest"}); code != 0 {
+	if code, _ := execVerb(t, "archive", "archtest"); code != 0 {
 		t.Fatalf("archive returned exit %d, want 0", code)
 	}
 	if _, err := os.Stat(active); !os.IsNotExist(err) {
@@ -48,9 +48,8 @@ func TestArchiveRoundTrip(t *testing.T) {
 		t.Fatalf("archived TOML should exist: %v", err)
 	}
 
-	// Restore (flags BEFORE the positional: cmdArchive's inner stdlib flag
-	// parser stops at the first non-flag).
-	if code := cmdArchive([]string{"--restore", "archtest"}); code != 0 {
+	// Restore (flags and positional in any order via cobra).
+	if code, _ := execVerb(t, "archive", "--restore", "archtest"); code != 0 {
 		t.Fatalf("restore returned exit %d, want 0", code)
 	}
 	if _, err := os.Stat(active); err != nil {
@@ -67,13 +66,13 @@ func TestArchiveAlreadyArchivedNoop(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	wd := t.TempDir()
 	registerForTest(t, "dup", wd)
-	if code := cmdArchive([]string{"dup"}); code != 0 {
+	if code, _ := execVerb(t, "archive", "dup"); code != 0 {
 		t.Fatalf("first archive returned %d", code)
 	}
 	// Re-create the active TOML, then archive again -> should report
 	// already-archived (0) and leave the archived copy in place.
 	registerForTest(t, "dup", wd)
-	if code := cmdArchive([]string{"dup"}); code != 0 {
+	if code, _ := execVerb(t, "archive", "dup"); code != 0 {
 		t.Fatalf("second archive returned %d, want 0 (already archived)", code)
 	}
 	archived := filepath.Join(registry.ArchiveDir(), registry.Slug("dup")+".toml")
@@ -85,7 +84,7 @@ func TestArchiveAlreadyArchivedNoop(t *testing.T) {
 // --list returns 0 and doesn't error on an empty/missing archive dir.
 func TestArchiveListEmpty(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	if code := cmdArchive([]string{"--list"}); code != 0 {
+	if code, _ := execVerb(t, "archive", "--list"); code != 0 {
 		t.Errorf("archive --list on empty archive returned %d, want 0", code)
 	}
 }
