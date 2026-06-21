@@ -397,7 +397,6 @@ struct ChatPaneView: View {
                     Text(String(format: "$%.4f", chat.costUSD))
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
-                appearanceMenu
                 Button {
                     showFind.toggle()
                     if !showFind { findQuery = "" }
@@ -405,6 +404,9 @@ struct ChatPaneView: View {
                     Image(systemName: "magnifyingglass")
                 }
                 .help("Find in conversation")
+                // Grouped with the search tool (both icon controls), out of
+                // the metrics cluster where it used to sit between cost and find.
+                appearanceMenu
                 // Stop-while-busy lives on the composer's send/stop square
                 // now (no duplicate here). End only shows when idle.
                 if chat.connected && !chat.busy {
@@ -1198,7 +1200,6 @@ struct ChatPaneView: View {
             Image(systemName: "textformat.size")
         }
         .menuIndicator(.hidden)
-        .fixedSize()
         .help("Chat text size and font")
         .accessibilityLabel("Text size and font")
     }
