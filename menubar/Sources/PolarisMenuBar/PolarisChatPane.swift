@@ -951,7 +951,7 @@ struct ChatPaneView: View {
                          && chat.pendingImages.isEmpty) || !chat.connected
                         || chat.pendingConfirm != nil)
         return VStack(spacing: 0) {
-            ComposerField(text: $draft, placeholder: "Message \(project)…  (⏎ send · ⇧⏎ newline)",
+            ComposerField(text: $draft, placeholder: "Message \(project)…",
                           isEnabled: chat.pendingConfirm == nil, onSend: submit)
                 .frame(minHeight: 24, maxHeight: 120)
                 .padding(.horizontal, 10)
@@ -1268,6 +1268,7 @@ struct ChatPaneView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Send message")
+            .help("⏎ send · ⇧⏎ newline")
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(!canSend)
         }
