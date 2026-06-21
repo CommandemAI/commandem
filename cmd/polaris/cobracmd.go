@@ -130,7 +130,7 @@ var verbGroupID = map[string]string{
 	// Status & observation
 	"status": "status", "log": "status", "stream": "status", "ui": "status",
 	"sessions": "status", "config": "status", "stats": "status", "usage": "status",
-	"history": "status", "search": "status", "monitor": "status", "links": "status", "diff": "status",
+	"history": "status", "search": "status", "monitor": "status", "links": "status", "diff": "status", "screenshots": "status",
 	"stash": "status", "reviews": "status", "deps": "status", "time": "status",
 	"digest": "status", "cost": "status", "projects": "status",
 	// Dispatch
@@ -143,6 +143,7 @@ var verbGroupID = map[string]string{
 	"agents":    "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
 	"eval": "agent", "eval-codebase": "agent", "changelog": "agent",
+	"analyze": "agent",
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "scan": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "init": "registry", "new": "registry",
@@ -358,6 +359,20 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("analysis", false, "Show the weekly claude activity breakdown (from stats-cache.json).")
 			}, cmdUsage),
+		leafCobra("analyze [flags] <image> [prompt...]", "Analyze an image (e.g. a screenshot) with claude.",
+			func(fs *pflag.FlagSet) {
+				fs.String("model", "", "Claude model (default: claude's own).")
+				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
+				fs.Bool("print", false, "Print the prompt that would be sent; do not call claude.")
+			}, cmdAnalyze),
+		leafCobra("screenshots", "List recent screenshots, or --watch for new ones to analyze.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("watch", false, "Watch the screenshot dir; notify on each new screenshot.")
+				fs.Bool("analyze", false, "With --watch, auto-analyze each new screenshot (spends quota).")
+				fs.String("model", "", "Claude model for --analyze (default: claude's own).")
+				fs.String("interval", "3s", "Poll cadence for --watch (floor 1s).")
+			}, cmdScreenshots),
 		leafCobra("account [status|login|logout]", "Show the active claude account / login state.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (status only).")

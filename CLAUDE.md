@@ -211,7 +211,8 @@ section above or in `polaris <verb> -h`.
   uncommitted changes; `stash` git stashes; `reviews` PRs awaiting review;
   `deps` inter-project dependencies; `time` est. time from commits;
   `digest` weekly work summary; `cost` est. Claude cost; `projects` list
-  the registry.
+  the registry; `screenshots` list recent screenshots / `--watch` for new
+  ones to analyze.
 - **Dispatch:** `open` open in claude/VS Code/Terminal; `ack` mute;
   `snooze` defer; `check` run check_command; `run` start run_command;
   `stop` stop it; `next` dequeue queue_file; `ask` headless plan agent;
@@ -224,7 +225,8 @@ section above or in `polaris <verb> -h`.
   review of a diff; `auto-triage` AI session on attention projects;
   `brief-me` AI daily briefing (reads state); `eval` multi-model compare;
   `eval-codebase` LLM codebase assessment; `changelog` from conventional
-  commits.
+  commits; `analyze` send an image (e.g. a screenshot) to claude for
+  coding-relevant analysis.
 - **Registry & hygiene:** `add` register; `remove` un-track; `scan` bulk-
   register a tree; `doctor` registry audit + iCloud conflicted-copy sweep;
   `health` engineering-hygiene audit; `brief` write standing directives
