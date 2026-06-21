@@ -1163,19 +1163,32 @@ struct ProjectDetailView: View {
             }
 
             if let checks = project.checkResults, !checks.isEmpty {
+                let failing = checks.filter { !$0.ok }
                 HStack(spacing: 10) {
-                    ForEach(checks, id: \.name) { c in
-                        HStack(spacing: 4) {
-                            Image(systemName: c.ok
-                                  ? "checkmark.circle.fill"
-                                  : "xmark.circle.fill")
-                                .font(.caption)
-                                .foregroundStyle(c.ok ? .green : .red)
-                                .accessibilityHidden(true)
-                            Text(c.name).font(.caption)
+                    if failing.isEmpty {
+                        // All passing is not actionable, so keep it calm: one
+                        // labeled line, not a row of green chips above the tabs.
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.caption).foregroundStyle(.green)
+                            .accessibilityHidden(true)
+                        Text("\(checks.count) check\(checks.count == 1 ? "" : "s") passing")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        // Failing checks are what you act on -- name them in red.
+                        ForEach(failing, id: \.name) { c in
+                            HStack(spacing: 4) {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.caption).foregroundStyle(.red)
+                                    .accessibilityHidden(true)
+                                Text(c.name).font(.caption)
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityLabel("\(c.name): failing")
                         }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel("\(c.name): \(c.ok ? "passing" : "failing")")
+                        if failing.count < checks.count {
+                            Text("· \(checks.count - failing.count) passing")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     Spacer()
                 }
