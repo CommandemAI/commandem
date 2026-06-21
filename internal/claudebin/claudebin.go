@@ -21,8 +21,38 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
+
+// nestedSessionVars are the env markers Claude Code sets to detect a
+// genuinely nested interactive session (which would share runtime
+// resources). polaris may itself be launched from inside one -- the
+// menubar app opened from a dev terminal, `polaris chat`/`ask` run from
+// within Claude Code -- but a headless `claude -p` is a separate process
+// tree, not a nested session, so the guard is a false positive here.
+// Stripping CLAUDECODE is exactly the escape hatch claude's own error
+// message documents.
+var nestedSessionVars = []string{"CLAUDECODE", "CLAUDE_CODE_SSE_PORT"}
+
+// CleanEnv returns the parent environment prepared for spawning a headless
+// `claude`: the nested-session markers are stripped (a no-op when unset;
+// strictly a false-positive fix that never widens what an agent may do),
+// and PathDirs() is prepended to PATH so node/claude resolve even under a
+// minimal GUI PATH. This is the SINGLE definition every claude spawn shares
+// (agent runs, the chat proxy, the llm providers, auto-triage, brief-me) so
+// the load-bearing strip cannot drift between hand-copied versions.
+func CleanEnv() []string {
+	env := slices.DeleteFunc(slices.Clone(os.Environ()), func(kv string) bool {
+		for _, v := range nestedSessionVars {
+			if strings.HasPrefix(kv, v+"=") {
+				return true
+			}
+		}
+		return false
+	})
+	return EnsurePATH(env)
+}
 
 // candidates is the ordered search list, mirroring a typical login
 // shell's precedence: Apple-silicon homebrew first (the user's

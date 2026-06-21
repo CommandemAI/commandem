@@ -236,20 +236,4 @@ func appendTriageNote(projectName, result string) error {
 }
 
 // claudeEnvForTriage strips nested-session markers (same as agents).
-func claudeEnvForTriage() []string {
-	src := os.Environ()
-	out := make([]string, 0, len(src))
-	for _, kv := range src {
-		drop := false
-		for _, v := range []string{"CLAUDECODE", "CLAUDE_CODE_SSE_PORT"} {
-			if strings.HasPrefix(kv, v+"=") {
-				drop = true
-				break
-			}
-		}
-		if !drop {
-			out = append(out, kv)
-		}
-	}
-	return claudebin.EnsurePATH(out)
-}
+func claudeEnvForTriage() []string { return claudebin.CleanEnv() }
