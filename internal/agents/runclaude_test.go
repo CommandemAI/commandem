@@ -28,7 +28,7 @@ func TestParseAgentRun_Success(t *testing.T) {
 			ev               ChatEvent
 		}{project, session, ev})
 	}
-	resultText, sessionID, errMsg, _ := parseAgentRun(
+	resultText, sessionID, errMsg, _, _ := parseAgentRun(
 		strings.NewReader(parseAgentRunTranscript), "claimer", rec)
 
 	if resultText != "OK" {
@@ -72,7 +72,7 @@ func TestParseAgentRun_ErrorResult(t *testing.T) {
 	transcript := `{"type":"system","subtype":"init","session_id":"sess-err"}
 {"type":"result","subtype":"error","is_error":true,"result":"out of context","session_id":"sess-err"}
 `
-	_, sessionID, errMsg, _ := parseAgentRun(
+	_, sessionID, errMsg, _, _ := parseAgentRun(
 		strings.NewReader(transcript), "p", nil)
 	if errMsg == "" {
 		t.Errorf("errMsg empty on is_error result")
@@ -91,7 +91,7 @@ func TestParseAgentRun_UnknownLinesSkipped(t *testing.T) {
 {"type":"result","is_error":false,"result":"final"}
 also-not-json
 `
-	resultText, _, errMsg, _ := parseAgentRun(
+	resultText, _, errMsg, _, _ := parseAgentRun(
 		strings.NewReader(transcript), "p", nil)
 	if resultText != "final" {
 		t.Errorf("resultText = %q, want final", resultText)
@@ -113,7 +113,7 @@ func TestParseAgentRun_MultipleRateLimitEvents(t *testing.T) {
 `
 	var n int
 	rec := func(_, _ string, _ ChatEvent) { n++ }
-	resultText, _, _, _ := parseAgentRun(
+	resultText, _, _, _, _ := parseAgentRun(
 		strings.NewReader(transcript), "p", rec)
 	if resultText != "done" {
 		t.Errorf("resultText = %q, want done", resultText)
@@ -127,7 +127,7 @@ func TestParseAgentRun_NilRecorderIsSafe(t *testing.T) {
 	// runClaude could in principle pass a nil recorder for paths
 	// that explicitly opt out of telemetry. nil must be a no-op,
 	// not a panic.
-	resultText, _, _, _ := parseAgentRun(
+	resultText, _, _, _, _ := parseAgentRun(
 		strings.NewReader(parseAgentRunTranscript), "p", nil)
 	if resultText != "OK" {
 		t.Errorf("resultText = %q with nil recorder", resultText)
