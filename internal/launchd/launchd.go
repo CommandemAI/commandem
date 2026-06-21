@@ -59,11 +59,19 @@ type agentSpec struct {
 	// re-spawns it every N seconds), instead of a supervised loop. Used
 	// by the claude-version watcher; 0 = the existing RunAtLoad behavior.
 	StartInterval int
+	// ThrottleInterval is launchd's minimum seconds between respawns of a
+	// KeepAlive job. Without it, a job that exits fatally at startup (e.g.
+	// a corrupt state file the process can't get past) busy-loops as fast
+	// as launchd can fork it, pegging a core and flooding the log. Set on
+	// every KeepAlive=true job as a backstop; 0 omits the key (launchd's
+	// default 10s applies, but we set it explicitly to be safe). Ignored
+	// by launchd for one-shot (StartInterval) jobs.
+	ThrottleInterval int
 }
 
 func daemonSpec() agentSpec {
 	return agentSpec{Label: Label, Args: []string{"daemon"},
-		LogBase: "polaris-daemon.log", KeepAlive: true}
+		LogBase: "polaris-daemon.log", KeepAlive: true, ThrottleInterval: 30}
 }
 
 // runnerSpec is the installed runner job. It passes --from-launchd so
@@ -84,7 +92,7 @@ func runnerSpec(extra []string) agentSpec {
 func notifySpec(extra []string) agentSpec {
 	return agentSpec{Label: NotifyLabel,
 		Args:    append([]string{"notify"}, extra...),
-		LogBase: "polaris-notify.log", KeepAlive: true}
+		LogBase: "polaris-notify.log", KeepAlive: true, ThrottleInterval: 30}
 }
 
 // slackSpec is the installed Slack webhook job. extra carries the
@@ -94,7 +102,7 @@ func notifySpec(extra []string) agentSpec {
 func slackSpec(extra []string) agentSpec {
 	return agentSpec{Label: SlackLabel,
 		Args:    append([]string{"slack"}, extra...),
-		LogBase: "polaris-slack.log", KeepAlive: true}
+		LogBase: "polaris-slack.log", KeepAlive: true, ThrottleInterval: 30}
 }
 
 // claudeCheckSpec is the periodic claude-version watcher: a one-shot
@@ -218,6 +226,8 @@ const plistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
     {{if .KeepAlive}}<true/>{{else}}<false/>{{end}}
 {{if gt .StartInterval 0}}    <key>StartInterval</key>
     <integer>{{.StartInterval}}</integer>
+{{end}}{{if gt .ThrottleInterval 0}}    <key>ThrottleInterval</key>
+    <integer>{{.ThrottleInterval}}</integer>
 {{end}}
     <key>StandardOutPath</key>
     <string>{{.LogPath}}</string>
@@ -244,13 +254,15 @@ func renderPlistAgent(spec agentSpec, binPath, logPath string) ([]byte, error) {
 		Args                    []string
 		KeepAlive               bool
 		StartInterval           int
+		ThrottleInterval        int
 	}{
-		Label:         spec.Label,
-		BinPath:       binPath,
-		LogPath:       logPath,
-		Args:          spec.Args,
-		KeepAlive:     spec.KeepAlive,
-		StartInterval: spec.StartInterval,
+		Label:            spec.Label,
+		BinPath:          binPath,
+		LogPath:          logPath,
+		Args:             spec.Args,
+		KeepAlive:        spec.KeepAlive,
+		StartInterval:    spec.StartInterval,
+		ThrottleInterval: spec.ThrottleInterval,
 	})
 	if err != nil {
 		return nil, err

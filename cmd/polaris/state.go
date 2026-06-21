@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/rules"
 	"github.com/Scarcrux/polaris/internal/store"
@@ -68,7 +69,21 @@ func loadState() (*State, error) {
 		return nil, fmt.Errorf("read state: %w", err)
 	}
 	if err := json.Unmarshal(data, s); err != nil {
-		return nil, fmt.Errorf("parse state: %w", err)
+		// Corrupt state.json: quarantine the bytes (so they survive for
+		// recovery) and self-heal with an empty state rather than
+		// failing every `status`/`ack`/`snooze` until a manual repair.
+		// The corrupt file is preserved as state.json.corrupt, so this
+		// is not a silent overwrite -- it matches monitor.json/links.json
+		// and (now) check_state.json. A FUTURE-schema file parses fine
+		// (unknown keys ignored) and is caught by the mutateState ceiling
+		// instead, so only genuinely-corrupt files land here.
+		s.SchemaVersion = stateSchemaVersion
+		if dst, qerr := store.QuarantineCorrupt(statePath()); qerr == nil {
+			log.Warnf("state: corrupt %s quarantined to %s; starting empty (parse: %v)", statePath(), dst, err)
+		} else {
+			log.Warnf("state: corrupt %s could not be quarantined (%v); starting empty (parse: %v)", statePath(), qerr, err)
+		}
+		return s, nil
 	}
 	if s.Acked == nil {
 		s.Acked = map[string]AckEntry{}

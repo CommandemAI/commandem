@@ -7,6 +7,7 @@ import (
 	"os"
 	"sync"
 
+	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
 )
@@ -59,7 +60,19 @@ func LoadStoreAt(path string) (*CheckStore, error) {
 	}
 	var f checkStoreFile
 	if err := json.Unmarshal(raw, &f); err != nil {
-		return nil, fmt.Errorf("parse check store: %w", err)
+		// Corrupt check_state.json: quarantine it and self-heal with an
+		// empty store rather than returning an error. This file is a
+		// regenerable CACHE of check results (the next scheduler tick
+		// repopulates it), and it is loaded by the KeepAlive daemon at
+		// startup -- a returned error there is fatal and crash-loops the
+		// daemon forever on one corrupt file. Quarantine + empty matches
+		// monitor.json / links.json (the regenerable-state policy).
+		if dst, qerr := store.QuarantineCorrupt(s.path); qerr == nil {
+			log.Warnf("checks: corrupt %s quarantined to %s; starting empty (parse: %v)", s.path, dst, err)
+		} else {
+			log.Warnf("checks: corrupt %s could not be quarantined (%v); starting empty (parse: %v)", s.path, qerr, err)
+		}
+		return s, nil
 	}
 	if f.Reports != nil {
 		s.data = f.Reports

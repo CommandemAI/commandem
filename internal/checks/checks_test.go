@@ -319,14 +319,35 @@ func TestCheckStoreEmptyPathErrors(t *testing.T) {
 	}
 }
 
-func TestCheckStoreCorruptFileErrors(t *testing.T) {
+// A corrupt check_state.json is QUARANTINED and the load self-heals with
+// an empty store rather than returning an error: the file is a regenerable
+// cache and is loaded by the KeepAlive daemon at startup, where a returned
+// error would crash-loop the daemon forever. The corrupt bytes survive as
+// check_state.json.corrupt for recovery (not a silent overwrite).
+func TestCheckStoreCorruptFileQuarantines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "check_state.json")
-	if err := os.WriteFile(path, []byte("{invalid json"), 0o644); err != nil {
+	corrupt := []byte("{invalid json")
+	if err := os.WriteFile(path, corrupt, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := LoadStoreAt(path)
-	if err == nil {
-		t.Error("expected error for corrupt JSON")
+	s, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatalf("corrupt check_state.json should self-heal, not error: %v", err)
+	}
+	if s == nil || len(s.data) != 0 {
+		t.Fatalf("expected an empty store after quarantine, got %+v", s)
+	}
+	// The corrupt bytes must be preserved in the quarantine sibling.
+	got, rerr := os.ReadFile(path + ".corrupt")
+	if rerr != nil {
+		t.Fatalf("corrupt file was not quarantined to %s.corrupt: %v", path, rerr)
+	}
+	if string(got) != string(corrupt) {
+		t.Errorf("quarantined bytes differ:\n got: %s\nwant: %s", got, corrupt)
+	}
+	// The original path must be gone (renamed), so the next Save writes fresh.
+	if _, serr := os.Stat(path); !os.IsNotExist(serr) {
+		t.Errorf("corrupt file should have been renamed away from %s", path)
 	}
 }
 

@@ -57,9 +57,34 @@ func cmdKill(args []string) int {
 		return 0
 	}
 
+	rest := flagSet.Args()
+	targeted := *runID != "" || len(rest) == 1
+
+	// Engage the brake FIRST for an emergency (non-targeted) stop, BEFORE
+	// loading or reaping anything. The stop sentinel is the load-bearing
+	// brake (a looping runner checks it each tick); writing it before
+	// LoadStore means a corrupt agents.json -- or any failure in the
+	// reaping path below -- cannot prevent the runner from halting. The
+	// sentinel is a bare file write with no dependency on store
+	// parseability. A targeted kill (--run / <pattern>) is a surgical
+	// stop, not an emergency, so it does not set the global sentinel.
+	if !targeted {
+		if err := agents.RequestStop(); err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: write stop sentinel: %v\n", err)
+			return 1
+		}
+	}
+
 	store, err := agents.LoadStore()
 	if err != nil {
+		// For a non-targeted kill the sentinel is already set, so the
+		// runner WILL halt; we just couldn't load the store to reap
+		// in-flight worker pids. Report and exit non-zero, but the brake
+		// is engaged.
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		if !targeted {
+			fmt.Fprintln(os.Stderr, "polaris: stop sentinel is set; the runner will halt even though reaping failed.")
+		}
 		return 1
 	}
 	// Reconcile first so a run whose worker is already gone is shown
@@ -68,8 +93,6 @@ func cmdKill(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: reconcile warning: %v\n", rerr)
 	}
 
-	rest := flagSet.Args()
-	targeted := *runID != "" || len(rest) == 1
 	now := time.Now().UTC()
 
 	// Selector for which runs this invocation kills.
@@ -111,14 +134,9 @@ func cmdKill(args []string) int {
 		killed++
 	}
 
-	// A non-targeted kill also brakes a looping runner via the
-	// sentinel. A targeted (--run / <pattern>) kill does not - it's a
-	// surgical stop, not an emergency stop.
+	// The non-targeted stop sentinel was already written up front (the
+	// brake engages before any reaping). Here we just report the result.
 	if !targeted {
-		if err := agents.RequestStop(); err != nil {
-			fmt.Fprintf(os.Stderr, "polaris: write stop sentinel: %v\n", err)
-			return 1
-		}
 		fmt.Printf("polaris: stop sentinel set; killed %d in-flight run(s). "+
 			"`polaris kill --clear` to allow the runner again.\n", killed)
 		return 0

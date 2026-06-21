@@ -26,6 +26,8 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+
+	"github.com/Scarcrux/polaris/internal/log"
 )
 
 // WithLock runs fn while holding an exclusive cross-process advisory
@@ -39,7 +41,11 @@ import (
 // Best-effort, matching the rest of the package: if the lock file can't
 // be opened or the flock can't be taken, fn still runs -- a single-user
 // CLI action must not be blocked just because locking is unavailable; it
-// only forfeits the cross-process guarantee in that rare case.
+// only forfeits the cross-process guarantee in that rare case. The
+// degradation is LOGGED loudly (not silent): a forfeited lock means a
+// concurrent writer could lose this update, so it must be diagnosable in
+// the log rather than vanishing. LOCK_EX blocks until acquired, so this
+// path fires only on a genuine flock/open error, never on contention.
 // TryLock takes a NON-blocking exclusive lock on path+".lck" and returns
 // a release func to drop it. ok is false when another process already
 // holds the lock -- the single-instance guard use (a second `polaris
@@ -66,10 +72,12 @@ func TryLock(path string) (release func(), ok bool, err error) {
 func WithLock(path string, fn func() error) error {
 	lf, err := os.OpenFile(path+".lck", os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
+		log.Warnf("store: cannot open lock %s.lck (%v); proceeding UNLOCKED -- a concurrent writer could lose this update", path, err)
 		return fn()
 	}
 	defer lf.Close()
 	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX); err != nil {
+		log.Warnf("store: cannot lock %s.lck (%v); proceeding UNLOCKED -- a concurrent writer could lose this update", path, err)
 		return fn()
 	}
 	defer syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
@@ -85,19 +93,46 @@ func WithLock(path string, fn func() error) error {
 // perm applies to the new file; it does NOT change the permission of
 // an existing file at path (POSIX rename semantics: the existing
 // inode is replaced wholesale).
+//
+// Crash-durable: the tmp file is fsync'd before the rename (so a crash
+// can't leave the renamed file pointing at unflushed/zero blocks), and
+// the parent directory is fsync'd after (so the rename itself survives
+// power loss). Without these, rename is only atomic against concurrent
+// READERS, not against a crash. The cost is one fsync per write; the
+// state files here are small and written infrequently, so it's paid
+// where durability matters and is negligible in the hot path.
 func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("store: mkdir parent of %s: %w", path, err)
 	}
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, perm); err != nil {
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
+	if err != nil {
 		return fmt.Errorf("store: write tmp for %s: %w", path, err)
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return fmt.Errorf("store: write tmp for %s: %w", path, err)
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return fmt.Errorf("store: fsync tmp for %s: %w", path, err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("store: close tmp for %s: %w", path, err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		// Best effort: leave the tmp behind so the cause is visible
 		// from a filesystem listing; the next successful write will
 		// overwrite it.
 		return fmt.Errorf("store: rename to %s: %w", path, err)
+	}
+	// fsync the parent directory so the rename (a directory-entry
+	// change) is durable across power loss. Best-effort: some
+	// filesystems don't require it and the open can harmlessly fail.
+	if d, err := os.Open(filepath.Dir(path)); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
 	}
 	return nil
 }

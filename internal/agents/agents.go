@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/polaris/internal/claudebin"
+	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
 )
@@ -138,7 +139,18 @@ func LoadStoreAt(path string) (*Store, error) {
 	}
 	var f storeFile
 	if err := json.Unmarshal(raw, &f); err != nil {
-		return nil, fmt.Errorf("parse agents store: %w", err)
+		// Corrupt agents.json: quarantine the bytes and self-heal with an
+		// empty store rather than failing every agent verb (queue, enqueue,
+		// runner, kill) until manual repair. The run history is preserved in
+		// agents.json.corrupt for recovery -- not a silent overwrite. A
+		// FUTURE-schema file parses fine and is caught by reloadFromDisk's
+		// write-back ceiling instead.
+		if dst, qerr := store.QuarantineCorrupt(path); qerr == nil {
+			log.Warnf("agents: corrupt %s quarantined to %s; starting empty (parse: %v)", path, dst, err)
+		} else {
+			log.Warnf("agents: corrupt %s could not be quarantined (%v); starting empty (parse: %v)", path, qerr, err)
+		}
+		return s, nil
 	}
 	if f.Agents != nil {
 		s.data = f.Agents
