@@ -375,17 +375,36 @@ func (s *Store) save() error {
 // the plan included in the 20x subscription lands.
 const MaxBudgetUSD = "5"
 
-// ValidModes are the claude --permission-mode values polaris exposes
-// via `polaris ask --mode`. "plan" is read-only (dry-run-first
-// default); the others execute with escalating autonomy. dontAsk and
-// bypassPermissions are the "approve in advance" / full-auto options.
-var ValidModes = map[string]bool{
-	"plan":              true,
-	"acceptEdits":       true,
-	"dontAsk":           true,
-	"bypassPermissions": true,
-	"default":           true,
-}
+// ModeNames are the claude --permission-mode values polaris exposes via
+// `polaris ask/chat/enqueue --mode`, in rough escalating-autonomy order.
+// polaris forwards the value verbatim to `claude --permission-mode`, so
+// this set tracks claude's own choices (re-check `claude --help` on a
+// claude upgrade and add any new ones here -- this is the single source
+// the validation set + the --mode help/error text both derive from):
+//   - plan: read-only, no execution (the dry-run-first default for ask)
+//   - default: prompt for each tool that needs permission (the chat default)
+//   - acceptEdits: auto-accept file edits, prompt for the rest
+//   - dontAsk: auto-approve prompts but still honor deny rules + the hook
+//   - auto: claude decides per tool (its automatic mode)
+//   - bypassPermissions: skip the permission system entirely (full auto)
+//
+// Every mode still runs under the non-overridable RiskyToolDenylist floor
+// (applied via --disallowedTools regardless of mode), so even
+// bypassPermissions/auto cannot reach the egress category by name.
+var ModeNames = []string{"plan", "default", "acceptEdits", "dontAsk", "auto", "bypassPermissions"}
+
+// ValidModes is ModeNames as a set for O(1) --mode validation.
+var ValidModes = func() map[string]bool {
+	m := make(map[string]bool, len(ModeNames))
+	for _, n := range ModeNames {
+		m[n] = true
+	}
+	return m
+}()
+
+// ModesHelp renders the mode list for --mode flag help and invalid-mode
+// errors, so there is exactly one place to update when claude adds a mode.
+func ModesHelp() string { return strings.Join(ModeNames, "|") }
 
 // Run drives the agent in an explicit permission mode. Plan/Execute
 // are the named convenience paths; Run backs `polaris ask --mode`,
