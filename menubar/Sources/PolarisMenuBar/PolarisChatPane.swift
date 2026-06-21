@@ -581,9 +581,7 @@ struct ChatPaneView: View {
                     // laid out the new rows - otherwise it lands short
                     // and visibly corrects (the "awkward jump").
                     let id = chat.messages.last?.id
-                    DispatchQueue.main.async {
-                        proxy.scrollTo(id, anchor: .bottom)
-                    }
+                    Task { @MainActor in proxy.scrollTo(id, anchor: .bottom) }
                 }
                 .onChange(of: chat.streaming) { _ in
                     throttledScroll(proxy, "streaming")
