@@ -73,7 +73,7 @@ func cmdReview(args []string) int {
 	// Validate provider is available before gathering diffs.
 	if *execute {
 		if !provider.Available() {
-			fmt.Fprintf(os.Stderr, "polaris: %s is not configured (missing credentials)\n", provider.Name)
+			fmt.Fprintf(os.Stderr, "polaris: %s is not configured (missing credentials)\n", provider.Name())
 			return 1
 		}
 	}
@@ -121,7 +121,7 @@ func cmdReview(args []string) int {
 		}
 		tokens := estimateTokens(reviewPromptTemplate) + estimateTokens(concatDiffs(dirty))
 		cost := float64(tokens) * provider.CostPerMillionTokens() / 1_000_000
-		fmt.Printf("\nModel: %s. Estimated cost: ~$%.4f (%d input tokens)\n", provider.Name, cost, tokens)
+		fmt.Printf("\nModel: %s. Estimated cost: ~$%.4f (%d input tokens)\n", provider.Name(), cost, tokens)
 		fmt.Println("Add --execute to run review.")
 		return 0
 	}
