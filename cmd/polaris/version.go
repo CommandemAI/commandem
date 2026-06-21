@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/launchd"
 )
@@ -76,21 +76,9 @@ func resolveVersion() string {
 // cmdVersion prints the resolved version (+ build env). With --check
 // it queries GitHub tags and reports whether a newer release exists -
 // it NEVER applies anything (notify, don't auto-update).
-func cmdVersion(args []string) int {
-	fs := flag.NewFlagSet("version", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: polaris version [--check]")
-		fmt.Fprintln(fs.Output(), "  --check: query GitHub tags; report if a newer release exists (no apply).")
-		fs.PrintDefaults()
-	}
-	check := fs.Bool("check", false, "Check GitHub for a newer release (notify only).")
-	asJSON := fs.Bool("json", false, "Emit machine-readable JSON.")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdVersion(cmd *cobra.Command, _ []string) int {
+	check, _ := cmd.Flags().GetBool("check")
+	asJSON, _ := cmd.Flags().GetBool("json")
 	cur := resolveVersion()
 
 	info := map[string]any{
@@ -100,10 +88,10 @@ func cmdVersion(args []string) int {
 		"arch":    runtime.GOARCH,
 	}
 	updateAvailable := false
-	if *check {
+	if check {
 		latest, err := latestTag(context.Background())
 		if err != nil {
-			if *asJSON {
+			if asJSON {
 				info["check_error"] = err.Error()
 				printJSON(info)
 				return 1
@@ -116,14 +104,14 @@ func cmdVersion(args []string) int {
 		info["update_available"] = updateAvailable
 	}
 
-	if *asJSON {
+	if asJSON {
 		printJSON(info)
 		return 0
 	}
 
 	fmt.Printf("polaris %s\n", cur)
 	fmt.Printf("  %s %s/%s\n", runtime.Version(), runtime.GOOS, runtime.GOARCH)
-	if !*check {
+	if !check {
 		return 0
 	}
 	if updateAvailable {
@@ -145,20 +133,8 @@ func printJSON(v any) {
 // iterate with `go install ./cmd/polaris` from the repo instead (this
 // installs the released module version, by design). Prints the
 // daemon-restart command; --restart-daemon runs it.
-func cmdUpdate(args []string) int {
-	fs := flag.NewFlagSet("update", flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: polaris update [--restart-daemon]")
-		fmt.Fprintln(fs.Output(), "  go install <module>@latest, then surface the daemon-restart step.")
-		fs.PrintDefaults()
-	}
-	restart := fs.Bool("restart-daemon", false, "Also `launchctl kickstart -k` the polaris daemon.")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
+func cmdUpdate(cmd *cobra.Command, _ []string) int {
+	restart, _ := cmd.Flags().GetBool("restart-daemon")
 	if _, err := exec.LookPath("go"); err != nil {
 		fmt.Fprintln(os.Stderr, "polaris: `go` toolchain not on PATH - cannot self-update.")
 		return 1
@@ -166,16 +142,16 @@ func cmdUpdate(args []string) int {
 	before := resolveVersion()
 	const mod = "github.com/Scarcrux/polaris/cmd/polaris@latest"
 	fmt.Printf("polaris: go install %s ...\n", mod)
-	cmd := exec.Command("go", "install", mod)
-	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-	if err := cmd.Run(); err != nil {
+	goCmd := exec.Command("go", "install", mod)
+	goCmd.Stdout, goCmd.Stderr = os.Stderr, os.Stderr
+	if err := goCmd.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: update failed: %v\n", err)
 		return 1
 	}
 	fmt.Printf("polaris: installed (was %s). New binary is on GOBIN.\n", before)
 	label := launchd.Label // single source of truth; never re-type the literal
 	kick := fmt.Sprintf("launchctl kickstart -k gui/%d/%s", os.Getuid(), label)
-	if *restart {
+	if restart {
 		if err := exec.Command("launchctl", "kickstart", "-k",
 			fmt.Sprintf("gui/%d/%s", os.Getuid(), label)).Run(); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: daemon restart failed: %v\n  run manually: %s\n", err, kick)

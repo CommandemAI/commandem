@@ -222,12 +222,12 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Scope to one group's projects, and append that group's directives.")
 				fs.Bool("mirrors", false, "Also write AGENTS.md + GEMINI.md mirrors (non-claude models load the same directives).")
 			}, cmdBrief),
-		leafWithFlags("version", "Print the build-stamped version; --check notifies if newer.",
+		leafCobra("version", "Print the build-stamped version; --check notifies if newer.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("check", false, "Check GitHub for a newer release (notify only).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdVersion),
-		leafWithFlags("update", "Explicit self-update via go install @latest (never automatic).",
+		leafCobra("update", "Explicit self-update via go install @latest (never automatic).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("restart-daemon", false, "Also `launchctl kickstart -k` the polaris daemon.")
 			}, cmdUpdate),
@@ -632,6 +632,34 @@ func leaf(use, short string, fn func([]string) int) *cobra.Command {
 // for bool flags (so `--clear` with no value works), String for
 // everything else (the stdlib FlagSet inside cmdXxx does the typed
 // reparse on the way through).
+// leafCobra is the COMPLETED form of leafWithFlags: the verb's flags are
+// declared ONCE (the register func, on the cobra/pflag set) and the handler
+// reads them straight off the *cobra.Command -- there is no second stdlib
+// FlagSet to keep in sync and no argv reconstruction. New verbs use this;
+// existing verbs migrate from leafWithFlags to leafCobra one batch at a
+// time (each: delete the inner FlagSet, read flags from the command). When
+// the last leafWithFlags caller is gone, leafWithFlags + the reconstruction
+// are deleted.
+func leafCobra(use, short string,
+	register func(*pflag.FlagSet),
+	fn func(*cobra.Command, []string) int,
+) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:           use,
+		Short:         short,
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE: func(c *cobra.Command, posArgs []string) error {
+			if code := fn(c, posArgs); code != 0 {
+				return &exitErr{code: code}
+			}
+			return nil
+		},
+	}
+	register(cmd.Flags())
+	return cmd
+}
+
 func leafWithFlags(use, short string,
 	register func(*pflag.FlagSet),
 	fn func([]string) int,
