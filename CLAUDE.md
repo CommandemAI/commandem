@@ -690,7 +690,7 @@ standard `brief` was held to):
   it's the platform-ambition direction (other Claude projects driving
   polaris) and it stays read-only/dispatch, no new authority. Hand-rolled
   on stdlib (no MCP SDK), consistent with the dep discipline.
-- **Multi-provider LLM layer (`cmd/polaris/llm.go` + `eval` /
+- **Multi-provider LLM layer (`internal/llm` + `eval` /
   `eval-codebase`)** — SANCTIONED. polaris can call claude (via CLI),
   gemini, or openai/codex, and run a model-comparison harness over a
   codebase. This is the one feature family that reads as "consuming AI

@@ -11,6 +11,8 @@ import (
 	"os"
 	"strings"
 	"sync"
+
+	"github.com/Scarcrux/polaris/internal/llm"
 )
 
 // evalResult holds one model's response.
@@ -51,13 +53,13 @@ func cmdEval(args []string) int {
 
 	// Parse model list.
 	modelNames := strings.Split(*models, ",")
-	var providers []LLMProvider
+	var providers []llm.Provider
 	for _, name := range modelNames {
 		name = strings.TrimSpace(name)
 		if name == "" {
 			continue
 		}
-		p, err := ResolveProvider(name)
+		p, err := llm.Resolve(name)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 			return 2
@@ -96,7 +98,7 @@ func cmdEval(args []string) int {
 	}
 
 	// Execute: query all available models in parallel.
-	var available []LLMProvider
+	var available []llm.Provider
 	for _, p := range providers {
 		if !p.Available() {
 			fmt.Fprintf(os.Stderr, "polaris: skipping %s (not configured)\n", p.Name)

@@ -1,7 +1,15 @@
-package main
-
-// LLM provider abstraction for polaris AI features.
-// Supports: claude (via CLI), gemini (via CLI, fallback API), openai (via codex CLI, fallback API).
+// Package llm is polaris's multi-provider model abstraction for the AI
+// features (eval, eval-codebase, review). It can drive claude (via the
+// claude CLI), gemini (gemini CLI, with an HTTP-API fallback), and openai
+// (codex CLI, with an HTTP-API fallback). Providers are shelled CLIs +
+// stdlib http fallbacks -- no provider SDKs -- consistent with the project's
+// dependency discipline.
+//
+// This was extracted from package main (cmd/polaris/llm.go): a self-
+// contained provider abstraction consumed by several verb files, it is
+// domain logic that belongs in internal/, matching internal/agents and
+// internal/autopilot. The verb files keep flags + printing.
+package llm
 
 import (
 	"bytes"
@@ -18,13 +26,28 @@ import (
 	"github.com/Scarcrux/polaris/internal/claudebin"
 )
 
-// LLMProvider represents a configured AI model backend.
-type LLMProvider struct {
+// Provider is a configured AI model backend.
+type Provider struct {
 	Name string // "claude", "gemini", "openai"
 }
 
-// Query sends a prompt to the specified model and returns the response text.
-func (p LLMProvider) Query(prompt string, maxTokens int) (string, error) {
+// Resolve parses a --model flag value into a Provider. Valid values:
+// "" / "claude" (default), "gemini", "openai".
+func Resolve(model string) (Provider, error) {
+	switch strings.ToLower(model) {
+	case "", "claude":
+		return Provider{Name: "claude"}, nil
+	case "gemini":
+		return Provider{Name: "gemini"}, nil
+	case "openai":
+		return Provider{Name: "openai"}, nil
+	default:
+		return Provider{}, fmt.Errorf("unsupported model: %q (valid: claude, gemini, openai)", model)
+	}
+}
+
+// Query sends a prompt to the provider's model and returns the response text.
+func (p Provider) Query(prompt string, maxTokens int) (string, error) {
 	switch p.Name {
 	case "claude":
 		return queryClaude(prompt, maxTokens)
@@ -37,8 +60,8 @@ func (p LLMProvider) Query(prompt string, maxTokens int) (string, error) {
 	}
 }
 
-// Available returns true if the provider's credentials are configured.
-func (p LLMProvider) Available() bool {
+// Available reports whether the provider's credentials/CLI are configured.
+func (p Provider) Available() bool {
 	switch p.Name {
 	case "claude":
 		return claudebin.Path() != ""
@@ -48,6 +71,21 @@ func (p LLMProvider) Available() bool {
 		return codexCLIPath() != "" || os.Getenv("OPENAI_API_KEY") != ""
 	default:
 		return false
+	}
+}
+
+// CostPerMillionTokens returns the approximate USD cost per 1M input tokens
+// for this provider (used in dry-run estimates).
+func (p Provider) CostPerMillionTokens() float64 {
+	switch p.Name {
+	case "claude":
+		return 3.0 // Sonnet pricing
+	case "gemini":
+		return 0.10 // Flash pricing
+	case "openai":
+		return 2.50 // GPT-4o pricing
+	default:
+		return 3.0
 	}
 }
 
@@ -67,36 +105,6 @@ func codexCLIPath() string {
 	return p
 }
 
-// CostPerMillionTokens returns the approximate USD cost per 1M input tokens
-// for this provider (used in dry-run estimates).
-func (p LLMProvider) CostPerMillionTokens() float64 {
-	switch p.Name {
-	case "claude":
-		return 3.0 // Sonnet pricing
-	case "gemini":
-		return 0.10 // Flash pricing
-	case "openai":
-		return 2.50 // GPT-4o pricing
-	default:
-		return 3.0
-	}
-}
-
-// ResolveProvider parses a --model flag value and returns the provider.
-// Valid values: "claude" (default), "gemini", "openai".
-func ResolveProvider(model string) (LLMProvider, error) {
-	switch strings.ToLower(model) {
-	case "", "claude":
-		return LLMProvider{Name: "claude"}, nil
-	case "gemini":
-		return LLMProvider{Name: "gemini"}, nil
-	case "openai":
-		return LLMProvider{Name: "openai"}, nil
-	default:
-		return LLMProvider{}, fmt.Errorf("unsupported model: %q (valid: claude, gemini, openai)", model)
-	}
-}
-
 // queryClaude spawns `claude -p` with the given prompt and max tokens.
 func queryClaude(prompt string, maxTokens int) (string, error) {
 	bin := claudebin.Path()
@@ -109,7 +117,7 @@ func queryClaude(prompt string, maxTokens int) (string, error) {
 		"--max-tokens", fmt.Sprintf("%d", maxTokens),
 		prompt,
 	)
-	cmd.Env = llmClaudeEnv()
+	cmd.Env = claudebin.CleanEnv()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -296,9 +304,6 @@ func parseOpenAIResponse(body []byte) (string, error) {
 	}
 	return strings.TrimSpace(result.Choices[0].Message.Content), nil
 }
-
-// llmClaudeEnv strips nested-session markers (same pattern as agents/review).
-func llmClaudeEnv() []string { return claudebin.CleanEnv() }
 
 // truncate cuts a string to at most n characters (for error messages).
 func truncate(s string, n int) string {

@@ -22,6 +22,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/polaris/internal/llm"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/sources"
 )
@@ -63,7 +64,7 @@ func cmdReview(args []string) int {
 	}
 
 	// Resolve the LLM provider.
-	provider, err := ResolveProvider(*model)
+	provider, err := llm.Resolve(*model)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 2
@@ -241,7 +242,7 @@ func buildReviewPrompt(diff string) string {
 }
 
 // runReviewWithProvider queries the LLM provider with the review prompt.
-func runReviewWithProvider(provider LLMProvider, name, diff string) reviewFinding {
+func runReviewWithProvider(provider llm.Provider, name, diff string) reviewFinding {
 	prompt := buildReviewPrompt(diff)
 	result, err := provider.Query(prompt, 1000)
 	if err != nil {

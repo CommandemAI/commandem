@@ -13,6 +13,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/Scarcrux/polaris/internal/llm"
 )
 
 func cmdEvalCodebase(args []string) int {
@@ -88,7 +90,7 @@ func cmdEvalCodebase(args []string) int {
 	}
 
 	// Resolve provider.
-	provider, err := ResolveProvider(*model)
+	provider, err := llm.Resolve(*model)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
