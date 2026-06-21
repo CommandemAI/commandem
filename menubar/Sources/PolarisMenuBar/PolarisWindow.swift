@@ -1142,8 +1142,10 @@ struct ProjectDetailView: View {
                         Text("\(checks.count) passing").foregroundStyle(.secondary)
                     }
                     .font(.caption)
-                    .help("All \(checks.count) checks passing")
-                    .accessibilityLabel("\(checks.count) checks passing")
+                    // Hover restores the per-check detail the old chips row showed.
+                    .help("Passing: " + checks.map(\.name).joined(separator: ", "))
+                    .accessibilityLabel("\(checks.count) checks passing: "
+                        + checks.map(\.name).joined(separator: ", "))
                 }
             }
             .padding()
