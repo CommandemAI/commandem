@@ -42,6 +42,14 @@ import (
 var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
 
 // EncodePath maps a working_dir to its ~/.claude/projects subdir name.
+//
+// EXTERNAL CONTRACT, not a polaris choice: claude itself names the session
+// directories with this lossy scheme, so polaris must reproduce it BYTE-FOR-
+// BYTE to find them. It is therefore intentionally NOT "fixed" to avoid the
+// theoretical collision (e.g. `/foo_bar` and `/foo.bar` both -> `-foo-bar`):
+// a hash or smarter escaping would no longer match the directories claude
+// creates, breaking session lookup entirely. Any collision here is claude's,
+// and polaris inherits it by necessity. Re-verify on a claude upgrade.
 func EncodePath(workingDir string) string {
 	return nonAlnum.ReplaceAllString(workingDir, "-")
 }
