@@ -184,6 +184,15 @@ struct MenuContent: View {
         }
         .keyboardShortcut("o")
 
+        Button {
+            openWindow(id: PolarisApp.windowID)
+            NSApp.activate(ignoringOtherApps: true)
+            model.pendingMonitor = true
+        } label: {
+            Label("Monitor & Links", systemImage: "antenna.radiowaves.left.and.right")
+        }
+        .keyboardShortcut("m")
+
         Divider()
 
         // The dashboard content: what needs attention / is active.
