@@ -36,7 +36,7 @@ func attentionSet(projects []project.Project, state *State, now time.Time) map[s
 		if muted, _ := isMuted(p, state, now); muted {
 			continue
 		}
-		if rules.Bucket(p) == "attention" {
+		if rules.Bucket(p) == rules.BucketAttention {
 			set[p.Name] = struct{}{}
 		}
 	}
@@ -348,7 +348,7 @@ func applyAttentionDecay(state *State, projects []project.Project, now time.Time
 			}
 			continue
 		}
-		if rules.Bucket(p) != "attention" {
+		if rules.Bucket(p) != rules.BucketAttention {
 			// Left attention; clear its timestamp.
 			if _, tracked := state.AttentionTimestamps[p.Name]; tracked {
 				delete(state.AttentionTimestamps, p.Name)

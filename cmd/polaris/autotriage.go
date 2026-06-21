@@ -142,7 +142,7 @@ func gatherSingleCandidate(pattern string) ([]triageCandidate, error) {
 		return nil, fmt.Errorf("resolve failed (exit %d)", code)
 	}
 	bucket := rules.Bucket(*p)
-	if bucket != "attention" {
+	if bucket != rules.BucketAttention {
 		return nil, fmt.Errorf("%s is not in the attention bucket (bucket: %s)",
 			p.Name, bucket)
 	}
@@ -174,7 +174,7 @@ func gatherAllCandidates() ([]triageCandidate, error) {
 		if muted, _ := isMuted(p, st, now); muted {
 			continue
 		}
-		if rules.Bucket(p) != "attention" {
+		if rules.Bucket(p) != rules.BucketAttention {
 			continue
 		}
 		candidates = append(candidates, triageCandidate{
