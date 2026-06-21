@@ -685,6 +685,13 @@ struct PolarisWindowView: View {
                 selection = match.name
             }
         }
+        .onChange(of: model.pendingMonitor) { want in
+            // The menu-bar "Monitor & Links" item opened the window; present
+            // the Monitor pane and clear the one-shot signal.
+            guard want else { return }
+            model.pendingMonitor = false
+            showMonitor = true
+        }
         .onChange(of: model.attentionProjects.count) { n in
             // Dock badge mirrors the menubar's attention count, so
             // the user can see at-a-glance "I have N projects

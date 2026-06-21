@@ -40,6 +40,9 @@ final class PolarisModel: ObservableObject {
     // Transient, auto-clearing status line for fire-and-forget actions.
     @Published var toast: String? = nil
     @Published var pendingNavigation: String? = nil
+    // Set by the menu-bar dropdown's "Monitor" item: the window opens and
+    // auto-presents the Monitor pane. Auto-clears once the window acts on it.
+    @Published var pendingMonitor = false
     // Cross-project approval inbox: pending tool approvals from every
     // live chat, fed by the stream's `approvals` event (replaced
     // wholesale each time it changes).
