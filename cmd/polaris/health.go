@@ -33,6 +33,7 @@ import (
 
 	"github.com/example-org/private-repo/internal/health"
 	"github.com/example-org/private-repo/internal/registry"
+	"github.com/example-org/private-repo/internal/sources"
 	"github.com/example-org/private-repo/internal/store"
 )
 
@@ -108,7 +109,7 @@ func cmdHealth(args []string) int {
 		results []indexedResult
 	)
 	g, _ := errgroup.WithContext(ctx)
-	g.SetLimit(8)
+	g.SetLimit(sources.FanoutLimit)
 	for i, c := range configs {
 		i, c := i, c
 		g.Go(func() error {

@@ -29,6 +29,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/example-org/private-repo/internal/registry"
+	"github.com/example-org/private-repo/internal/sources"
 )
 
 type searchMatch struct {
@@ -90,7 +91,7 @@ func cmdSearch(args []string) int {
 		skipped []string
 	)
 	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(8) // parallelism cap (matches the rest of the source fan-out)
+	g.SetLimit(sources.FanoutLimit) // parallelism cap (matches the rest of the source fan-out)
 	for _, p := range projects {
 		p := p
 		g.Go(func() error {
