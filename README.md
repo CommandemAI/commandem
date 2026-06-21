@@ -49,6 +49,21 @@ The macOS menubar app builds separately (Swift, no Xcode required):
 ./menubar/build.sh release install   # builds + copies to /Applications
 ```
 
+## Platform support
+
+Polaris is **macOS-first**. The full experience (the menubar app, plus the
+dispatch / notification / launchd / VS Code / statusline verbs) is
+macOS 13+.
+
+- **macOS 13+** — everything.
+- **Linux** — the CLI core cross-compiles and runs: `status`, the registry
+  verbs, `search`, `health`, `stream`, the agent runtime, and the
+  read-only servers. The macOS-only verbs (`open`, `notify`, the launchd
+  `--install` flows, the VS Code source, `statusline`) degrade rather than
+  drive their integrations; the menubar app is macOS-only.
+- **Windows** — not supported (the durability layer uses `syscall.Flock`
+  and POSIX process groups, which don't compile on Windows).
+
 ## Quick start
 
 ```bash
