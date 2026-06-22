@@ -197,6 +197,11 @@ enum Snapshot {
                 .tint(Color(hex: "D55E00"))
                 .preferredColorScheme(.light)
         }
+        // Shell tab: the mode toggle + the themed (processless under the
+        // harness) SwiftTerm terminal frame. Confirms layout + no crash.
+        shot("19-terminal", into: dir, size: CGSize(width: 720, height: 560)) {
+            ShellTab(project: "API Server", workingDir: "/Users/dev/api-server", model: m)
+        }
         // The composed PolarisWindowView (NavigationSplitView with
         // a sidebar + per-project detail) aborts under the
         // off-screen NSHostingView render in newer macOS SDKs --

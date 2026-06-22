@@ -1257,8 +1257,8 @@ struct ProjectDetailView: View {
                              workingDir: project.workingDir, model: model)
                     .id(project.name)
             case .shell:
-                ShellPaneView(project: project.name,
-                              workingDir: project.workingDir, model: model)
+                ShellTab(project: project.name,
+                         workingDir: project.workingDir, model: model)
                     .id(project.name)
             case .actions:
                 ActionsPaneView(project: project.name,
