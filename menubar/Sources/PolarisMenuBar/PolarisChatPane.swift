@@ -994,7 +994,7 @@ struct ChatPaneView: View {
                 .frame(width: 26, height: 26)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(HoverFillButtonStyle())
         .foregroundStyle(.secondary)
         .accessibilityLabel("Attach image")
         .help("Attach an image — clipboard image if there is one, else pick a file. You can also drag image files onto the chat or paste (⌘V).")
@@ -1165,7 +1165,8 @@ struct ChatPaneView: View {
             Button { chat.flaggedTurn = nil } label: {
                 Image(systemName: "xmark")
             }
-            .buttonStyle(.plain).foregroundStyle(.secondary)
+            .buttonStyle(HoverFillButtonStyle())
+            .foregroundStyle(.secondary)
             .accessibilityLabel("Dismiss flag")
         }
         .padding(8)
