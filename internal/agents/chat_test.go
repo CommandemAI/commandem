@@ -128,6 +128,37 @@ func TestClaudeEnvStripsNestedSessionMarkers(t *testing.T) {
 	}
 }
 
+func TestCombineUserTurns(t *testing.T) {
+	mk := func(s string) []byte {
+		b, _ := claudeUserMessage(s, nil)
+		return b
+	}
+	// A single turn is returned byte-for-byte unchanged (no behavior change
+	// for the common case).
+	one := mk("just one")
+	if got, err := combineUserTurns([][]byte{one}); err != nil || string(got) != string(one) {
+		t.Errorf("single turn changed: err=%v got=%s", err, got)
+	}
+	// Several queued turns fold into one whose text carries all, in order.
+	combined, err := combineUserTurns([][]byte{mk("first"), mk("second"), mk("third")})
+	if err != nil {
+		t.Fatalf("combine: %v", err)
+	}
+	text := extractUserText(combined)
+	for _, want := range []string{"first", "second", "third"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("combined text missing %q: %q", want, text)
+		}
+	}
+	if strings.Index(text, "first") > strings.Index(text, "second") ||
+		strings.Index(text, "second") > strings.Index(text, "third") {
+		t.Errorf("combined turns out of order: %q", text)
+	}
+	if got := extractUserText(mk("round trip")); got != "round trip" {
+		t.Errorf("extractUserText = %q, want round trip", got)
+	}
+}
+
 func TestClaudeUserMessage(t *testing.T) {
 	b, err := claudeUserMessage("hello there", nil)
 	if err != nil {
