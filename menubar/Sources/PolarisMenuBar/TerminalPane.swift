@@ -33,7 +33,61 @@ private func ansiPalette(cbSafe: Bool) -> [SwiftTerm.Color] {
     ]
 }
 
+// TerminalRegistry is the app-lifetime owner of live terminal sessions, keyed
+// by project, so a PTY survives project switches (mirrors ChatRegistry). It
+// owns the LocalProcessTerminalView NSViews; the SwiftUI layer borrows + re-
+// parents them. Theming stays in PolarisTerminal -- the registry only owns
+// process lifecycle, so switching away and back returns the SAME live shell
+// (scrollback, running program, and cwd intact) instead of a fresh one.
+final class TerminalRegistry {
+    static let shared = TerminalRegistry()
+    private init() {}
+
+    private var views: [String: LocalProcessTerminalView] = [:]
+
+    // Borrow (or lazily spawn) a project's terminal. The returned view is
+    // detached from any prior SwiftUI host first so it can be re-parented.
+    func view(for project: String, workingDir: String) -> LocalProcessTerminalView {
+        if let v = views[project] {
+            v.removeFromSuperview()
+            return v
+        }
+        let tv = LocalProcessTerminalView(frame: CGRect(x: 0, y: 0, width: 640, height: 420))
+        views[project] = tv
+        // Never spawn a shell under the snapshot harness (render-then-exit).
+        if !isSnapshotting {
+            let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+            var env = ProcessInfo.processInfo.environment
+            env["TERM"] = "xterm-256color"
+            // -l (login) so the user's full PATH/env loads, like Terminal.app.
+            tv.startProcess(executable: shell, args: ["-l"],
+                            environment: env.map { "\($0.key)=\($0.value)" },
+                            execName: nil,
+                            currentDirectory: workingDir.isEmpty ? nil : workingDir)
+        }
+        return tv
+    }
+
+    // Whether a live terminal exists for a project (drives the "running" dot).
+    func isLive(_ project: String) -> Bool { views[project] != nil }
+
+    // Kill + drop a project's terminal; the next view(for:) respawns it.
+    func restart(project: String) {
+        guard let v = views[project] else { return }
+        v.terminate()
+        v.removeFromSuperview()
+        views[project] = nil
+    }
+
+    // App teardown: terminate every shell so none orphan past quit. Idempotent.
+    func stopAll() {
+        for v in views.values { v.terminate() }
+        views.removeAll()
+    }
+}
+
 struct PolarisTerminal: NSViewRepresentable {
+    let project: String
     let workingDir: String
     let isDark: Bool
     let accent: NSColor
@@ -41,25 +95,15 @@ struct PolarisTerminal: NSViewRepresentable {
     let fontSize: CGFloat
 
     func makeNSView(context: Context) -> LocalProcessTerminalView {
-        let tv = LocalProcessTerminalView(frame: CGRect(x: 0, y: 0, width: 640, height: 420))
+        // Borrow the registry-owned, persistent terminal for this project.
+        let tv = TerminalRegistry.shared.view(for: project, workingDir: workingDir)
         applyTheme(to: tv)
-        // Never spawn a shell under the snapshot harness (render-then-exit).
-        if !isSnapshotting {
-            let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
-            var env = ProcessInfo.processInfo.environment
-            env["TERM"] = "xterm-256color"
-            let envArray = env.map { "\($0.key)=\($0.value)" }
-            // -l (login) so the user's full PATH/env loads, like Terminal.app.
-            tv.startProcess(executable: shell, args: ["-l"], environment: envArray,
-                            execName: nil,
-                            currentDirectory: workingDir.isEmpty ? nil : workingDir)
-        }
         return tv
     }
 
     func updateNSView(_ tv: LocalProcessTerminalView, context: Context) {
         // Re-apply on any theme change (mode/accent/cbSafe/font). The process
-        // is NOT respawned here -- only makeNSView spawns, so a theme tweak
+        // is NOT respawned here -- only the registry spawns, so a theme tweak
         // recolors the live shell in place.
         applyTheme(to: tv)
     }
@@ -78,6 +122,7 @@ struct PolarisTerminal: NSViewRepresentable {
 // resolves them to concrete values, and feeds PolarisTerminal. A header shows
 // the working dir + a Restart button (bumps an id so the PTY is recreated).
 struct TerminalTabView: View {
+    let project: String
     let workingDir: String
 
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
@@ -114,7 +159,12 @@ struct TerminalTabView: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle)
                 Spacer()
-                Button { restartToken += 1 } label: {
+                Button {
+                    // Kill + drop the persistent session, then force a rebuild
+                    // (the id bump) so the registry respawns a fresh shell.
+                    TerminalRegistry.shared.restart(project: project)
+                    restartToken += 1
+                } label: {
                     Image(systemName: "arrow.clockwise")
                 }
                 .buttonStyle(.borderless)
@@ -123,7 +173,7 @@ struct TerminalTabView: View {
             }
             .padding(.horizontal).padding(.top, 8)
 
-            PolarisTerminal(workingDir: workingDir, isDark: isDark,
+            PolarisTerminal(project: project, workingDir: workingDir, isDark: isDark,
                             accent: accentNS, cbSafe: colorBlindSafe, fontSize: fontSize)
                 .id(restartToken)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -153,7 +203,7 @@ struct ShellTab: View {
             .padding(.horizontal).padding(.top, 8)
 
             if mode == "terminal" {
-                TerminalTabView(workingDir: workingDir)
+                TerminalTabView(project: project, workingDir: workingDir)
             } else {
                 ShellPaneView(project: project, workingDir: workingDir, model: model)
             }
