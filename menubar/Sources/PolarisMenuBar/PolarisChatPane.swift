@@ -1325,9 +1325,18 @@ struct ChatPaneView: View {
     // restarts resuming this project's own last session (@latest). A
     // brief delay lets the stopped session flush so the resume succeeds.
     private func stopGenerating() {
-        chat.stop()
+        // Fast path: cancel the turn in-band, keeping the session alive (no
+        // kill + respawn). The terminal event clears `busy`.
+        chat.interrupt()
+        // Fallback: if claude doesn't terminate the turn shortly (interrupt
+        // ignored / older CLI), hard-stop the old way so stop is never a
+        // no-op. When the interrupt worked, busy has cleared and this is a
+        // no-op -- so the common case pays no respawn cost at all.
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 500_000_000)
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            guard chat.busy else { return }
+            chat.stop()
+            try? await Task.sleep(nanoseconds: 300_000_000)
             chat.start(polarisPath: model.polarisPath, project: project,
                        mode: mode, resume: "@latest",
                        model: chatModel, effort: chatEffort)

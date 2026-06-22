@@ -1,7 +1,9 @@
 package agents
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -543,7 +545,7 @@ func TestClassifyInputSurfacesOversizedLine(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		classifyInput(strings.NewReader(line), nil, emit, &pending, turns, nil, "P", make(chan struct{}))
+		classifyInput(strings.NewReader(line), nil, emit, &pending, turns, nil, "P", make(chan struct{}), io.Discard, &sync.Mutex{})
 		close(done)
 	}()
 	for range turns { // drain until classifyInput's defer closes it
@@ -560,6 +562,36 @@ func TestClassifyInputSurfacesOversizedLine(t *testing.T) {
 	}
 	if !sawErr {
 		t.Fatalf("oversized line must emit an error event; got %+v", evs)
+	}
+}
+
+// TestClassifyInputInterrupt: an {"interrupt":true} control line is NOT
+// enqueued as a turn; it is forwarded to claude's stdin as
+// {"type":"interrupt"} (the in-band cancel) under the shared write lock.
+func TestClassifyInputInterrupt(t *testing.T) {
+	line := `{"interrupt":true}` + "\n"
+	var buf bytes.Buffer
+	var stdinMu sync.Mutex
+	turns := make(chan []byte, 4)
+	var pending atomic.Int32
+
+	done := make(chan struct{})
+	go func() {
+		classifyInput(strings.NewReader(line), nil, func(ChatEvent) {}, &pending, turns,
+			nil, "P", make(chan struct{}), &buf, &stdinMu)
+		close(done)
+	}()
+	var enqueued int
+	for range turns { // an interrupt is a control line, so nothing is enqueued
+		enqueued++
+	}
+	<-done
+
+	if enqueued != 0 {
+		t.Errorf("interrupt line was enqueued as %d turn(s), want 0", enqueued)
+	}
+	if got := buf.String(); !strings.Contains(got, `"type":"interrupt"`) {
+		t.Errorf("interrupt not forwarded to claude stdin: %q", got)
 	}
 }
 
