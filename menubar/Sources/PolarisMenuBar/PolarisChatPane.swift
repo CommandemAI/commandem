@@ -1028,6 +1028,13 @@ struct ChatPaneView: View {
                     Label("Compact conversation", systemImage: "arrow.down.right.and.arrow.up.left")
                 }
                 .disabled(!chat.connected || chat.busy)
+                // Branch the current conversation into a new session, leaving
+                // the original intact (claude --fork-session). Explore a
+                // different direction without losing where you were.
+                Button { forkConversation() } label: {
+                    Label("Fork conversation", systemImage: "arrow.triangle.branch")
+                }
+                .disabled((chat.sessionID ?? "").isEmpty || chat.busy)
             }
             Section("Model") {
                 Picker("Model", selection: $chatModel) {
@@ -1340,6 +1347,22 @@ struct ChatPaneView: View {
             chat.start(polarisPath: model.polarisPath, project: project,
                        mode: mode, resume: "@latest",
                        model: chatModel, effort: chatEffort)
+        }
+    }
+
+    // forkConversation branches the live session into a new one
+    // (claude --fork-session): stop the current proxy, then restart resumed
+    // from this session's id with fork=true. The original session is left on
+    // disk untouched; the chat continues in the new branch.
+    private func forkConversation() {
+        guard let sid = chat.sessionID, !sid.isEmpty else { return }
+        chat.stop()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            chat.start(polarisPath: model.polarisPath, project: project,
+                       mode: mode, resume: sid, fork: true,
+                       model: chatModel, effort: chatEffort)
+            model.flash("Forked conversation — original kept")
         }
     }
 

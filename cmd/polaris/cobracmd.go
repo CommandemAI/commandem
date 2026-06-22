@@ -338,6 +338,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("mode", "default", "Claude permission mode ("+agents.ModesHelp()+").")
 				fs.String("resume", "", "Resume a prior Claude session id.")
+				fs.Bool("fork", false, "With --resume: branch into a NEW session (leaves the original).")
 				fs.String("model", "", "Claude model (empty = default).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("approve", false, "Enable interactive Allow/Deny PreToolUse approval prompts.")

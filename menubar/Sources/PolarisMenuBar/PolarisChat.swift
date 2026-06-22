@@ -218,7 +218,7 @@ final class PolarisChat: ObservableObject {
     // prior claude session id (the History -> Chat bridge). Safe to
     // call again after stop(); a no-op if already running.
     func start(polarisPath: String?, project: String, mode: String,
-               resume: String?, model: String = "", effort: String = "") {
+               resume: String?, fork: Bool = false, model: String = "", effort: String = "") {
         guard process == nil else { return }
         generation &+= 1
         everStarted = true
@@ -263,7 +263,10 @@ final class PolarisChat: ObservableObject {
         if ["low", "medium", "high"].contains(effort) {
             args += ["--effort", effort]
         }
-        if let resume, !resume.isEmpty { args += ["--resume", resume] }
+        if let resume, !resume.isEmpty {
+            args += ["--resume", resume]
+            if fork { args.append("--fork") } // branch into a new session id
+        }
         args.append(project)
         p.arguments = args
         // Opt into interactive per-tool approval via the environment,

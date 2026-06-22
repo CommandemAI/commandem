@@ -24,6 +24,7 @@ import (
 // the same discipline as `polaris stream`.
 func cmdChat(cmd *cobra.Command, args []string) int {
 	resume, _ := cmd.Flags().GetString("resume")
+	fork, _ := cmd.Flags().GetBool("fork")
 	model, _ := cmd.Flags().GetString("model")
 	effort, _ := cmd.Flags().GetString("effort")
 	approve, _ := cmd.Flags().GetBool("approve")
@@ -56,6 +57,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		WorkingDir: cfg.WorkingDir,
 		Mode:       mode,
 		ResumeID:   resume,
+		Fork:       fork,
 		Model:      model,
 		Effort:     effort,
 		// Either the flag (explicit CLI use) or the env var. The

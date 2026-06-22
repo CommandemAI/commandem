@@ -173,6 +173,7 @@ type ChatOpts struct {
 	WorkingDir string // claude runs here
 	Mode       string // claude permission mode; "" -> "default"
 	ResumeID   string // optional: resume a prior claude session id
+	Fork       bool   // with ResumeID: branch into a NEW session (--fork-session)
 	Model      string // claude --model; "" / "default" -> claude default
 	Effort     string // claude --effort low|medium|high; "" -> default
 	// InteractiveApproval opts this session into per-tool Allow/Deny
@@ -201,7 +202,7 @@ type ChatOpts struct {
 // the denylist, and server-side quota -- not dollars. The unattended
 // agent runtime (claudeArgs) keeps the $5 backstop, where a runaway
 // loop genuinely needs one.
-func chatArgs(mode, resumeID, model, effort, settingsJSON string) []string {
+func chatArgs(mode, resumeID string, fork bool, model, effort, settingsJSON string) []string {
 	if mode == "" {
 		mode = "default"
 	}
@@ -224,6 +225,12 @@ func chatArgs(mode, resumeID, model, effort, settingsJSON string) []string {
 	}
 	if resumeID != "" {
 		a = append(a, "--resume", resumeID)
+		// Fork: resume the prior conversation but branch it into a NEW
+		// session id, leaving the original untouched (claude's documented
+		// --fork-session). Only meaningful alongside --resume.
+		if fork {
+			a = append(a, "--fork-session")
+		}
 	}
 	return a
 }
@@ -795,7 +802,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	var stderr strings.Builder
 	resumeFellBack := false
 	for attempt := 0; ; attempt++ {
-		c := exec.CommandContext(ctx, claudeBin, chatArgs(opts.Mode, opts.ResumeID, opts.Model, opts.Effort, settingsJSON)...)
+		c := exec.CommandContext(ctx, claudeBin, chatArgs(opts.Mode, opts.ResumeID, opts.Fork, opts.Model, opts.Effort, settingsJSON)...)
 		c.Dir = opts.WorkingDir
 		c.Env = claudeEnv() // strip nested-session markers (see agents.go)
 		reapProcessGroup(c) // group-reap claude + MCP grandchildren on teardown
