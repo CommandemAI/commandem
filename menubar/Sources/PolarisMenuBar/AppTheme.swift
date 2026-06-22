@@ -1,0 +1,159 @@
+import SwiftUI
+
+// AppTheme is polaris's app-wide theming: an appearance mode (force
+// light/dark or follow the system) + an accent color, both applied at the
+// window root (.preferredColorScheme / .tint) so they reach every view.
+// Theme PRESETS are one-click shortcuts that set the mode + accent + chat
+// bubble color together; accessibility presets (high-contrast, color-blind-
+// safe accents) live in their own catalog, surfaced in an Accessibility
+// section rather than mixed with the aesthetic ones.
+
+enum AppearanceMode: String, CaseIterable {
+    case system, light, dark
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+    var label: String {
+        switch self {
+        case .system: return "Auto (System)"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        }
+    }
+}
+
+// A named accent. "System" means "don't tint -- inherit the macOS accent";
+// every other case is an explicit color. The color-blind-safe entries use
+// the Okabe-Ito palette (distinguishable across the common CVD types).
+enum AccentChoice: String, CaseIterable {
+    case system, blue, indigo, purple, pink, red, orange, yellow, green, teal, graphite
+    // Okabe-Ito color-blind-safe accents.
+    case cbBlue, cbSky, cbGreen, cbVermilion, cbPurple
+
+    var label: String {
+        switch self {
+        case .system: return "System"
+        case .blue: return "Blue"
+        case .indigo: return "Indigo"
+        case .purple: return "Purple"
+        case .pink: return "Pink"
+        case .red: return "Red"
+        case .orange: return "Orange"
+        case .yellow: return "Yellow"
+        case .green: return "Green"
+        case .teal: return "Teal"
+        case .graphite: return "Graphite"
+        case .cbBlue: return "CB Blue"
+        case .cbSky: return "CB Sky"
+        case .cbGreen: return "CB Green"
+        case .cbVermilion: return "CB Vermilion"
+        case .cbPurple: return "CB Purple"
+        }
+    }
+
+    // nil = inherit the system accent (no .tint).
+    var color: Color? {
+        switch self {
+        case .system: return nil
+        case .blue: return Color(hex: "0A84FF")
+        case .indigo: return Color(hex: "5E5CE6")
+        case .purple: return Color(hex: "BF5AF2")
+        case .pink: return Color(hex: "FF375F")
+        case .red: return Color(hex: "FF453A")
+        case .orange: return Color(hex: "FF9F0A")
+        case .yellow: return Color(hex: "FFD60A")
+        case .green: return Color(hex: "30D158")
+        case .teal: return Color(hex: "40C8E0")
+        case .graphite: return Color(hex: "98989D")
+        case .cbBlue: return Color(hex: "0072B2")
+        case .cbSky: return Color(hex: "56B4E9")
+        case .cbGreen: return Color(hex: "009E73")
+        case .cbVermilion: return Color(hex: "D55E00")
+        case .cbPurple: return Color(hex: "CC79A7")
+        }
+    }
+}
+
+// A preset bundles an appearance mode + accent + chat bubble color under a
+// name. Selecting one just writes those three prefs (they remain
+// independently adjustable afterward).
+struct ThemePreset: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let mode: AppearanceMode
+    let accent: AccentChoice
+    let bubble: String // a ChatAppearancePrefs.bubbleColors value
+    let note: String
+}
+
+enum ThemeCatalog {
+    static let aesthetic: [ThemePreset] = [
+        ThemePreset(id: "system", name: "System Default", mode: .system, accent: .system, bubble: "Blue",
+                    note: "Follows macOS appearance + the system accent."),
+        ThemePreset(id: "midnight", name: "Midnight", mode: .dark, accent: .indigo, bubble: "Indigo",
+                    note: "Dark, indigo accent."),
+        ThemePreset(id: "forest", name: "Forest", mode: .dark, accent: .green, bubble: "Green",
+                    note: "Dark, green accent."),
+        ThemePreset(id: "sunset", name: "Sunset", mode: .dark, accent: .orange, bubble: "Orange",
+                    note: "Dark, warm orange accent."),
+        ThemePreset(id: "rose", name: "Rose", mode: .light, accent: .pink, bubble: "Pink",
+                    note: "Light, pink accent."),
+        ThemePreset(id: "graphite", name: "Graphite", mode: .system, accent: .graphite, bubble: "Gray",
+                    note: "Neutral graphite accent."),
+    ]
+    // Accessibility presets: maximum-contrast + color-blind-safe accents.
+    static let accessibility: [ThemePreset] = [
+        ThemePreset(id: "hc-dark", name: "High Contrast (Dark)", mode: .dark, accent: .yellow, bubble: "Orange",
+                    note: "Dark with a high-luminance yellow accent."),
+        ThemePreset(id: "hc-light", name: "High Contrast (Light)", mode: .light, accent: .cbBlue, bubble: "Blue",
+                    note: "Light with a strong blue accent."),
+        ThemePreset(id: "cb-deuter", name: "Color-blind: Deuteranopia", mode: .system, accent: .cbBlue, bubble: "Blue",
+                    note: "Okabe-Ito blue accent, safe for red-green (deuteranopia)."),
+        ThemePreset(id: "cb-protan", name: "Color-blind: Protanopia", mode: .system, accent: .cbSky, bubble: "Teal",
+                    note: "Okabe-Ito sky-blue accent, safe for red-green (protanopia)."),
+        ThemePreset(id: "cb-tritan", name: "Color-blind: Tritanopia", mode: .system, accent: .cbVermilion, bubble: "Orange",
+                    note: "Okabe-Ito vermilion accent, safe for blue-yellow (tritanopia)."),
+    ]
+    static let all = aesthetic + accessibility
+    static func byID(_ id: String) -> ThemePreset? { all.first { $0.id == id } }
+}
+
+// ThemePrefs are the @AppStorage keys the whole app reads. The mode + accent
+// are the independent knobs; presetID records which preset was last applied
+// (for the Settings checkmark). High-contrast/CVD are functional toggles for
+// the Accessibility section.
+enum ThemePrefs {
+    static let modeKey = "polaris.appearanceMode"
+    static let accentKey = "polaris.accent"
+    static let presetKey = "polaris.themePreset"
+
+    static func apply(_ preset: ThemePreset) {
+        let d = UserDefaults.standard
+        d.set(preset.mode.rawValue, forKey: modeKey)
+        d.set(preset.accent.rawValue, forKey: accentKey)
+        d.set(preset.bubble, forKey: ChatAppearancePrefs.colorKey)
+        d.set(preset.id, forKey: presetKey)
+    }
+}
+
+extension Color {
+    // 6-hex-digit ("RRGGBB") init. Invalid input falls back to gray rather
+    // than crashing, so a bad pref can never take the app down.
+    init(hex: String) {
+        let s = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        var v: UInt64 = 0
+        guard s.count == 6, Scanner(string: s).scanHexInt64(&v) else {
+            self = .gray
+            return
+        }
+        self = Color(.sRGB,
+                     red: Double((v >> 16) & 0xFF) / 255,
+                     green: Double((v >> 8) & 0xFF) / 255,
+                     blue: Double(v & 0xFF) / 255)
+    }
+}

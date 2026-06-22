@@ -187,6 +187,16 @@ enum Snapshot {
                          onSelect: { _ in }, onAdd: {}, onPalette: {}, onUsage: {},
                          onHealth: {}, onMonitor: {})
         }
+        // Themed variant: light mode + a CB-vermilion accent, to verify the
+        // app-wide theme modifiers (.preferredColorScheme / .tint) take effect.
+        shot("18-theme-light-accent", into: dir, size: CGSize(width: 720, height: 760)) {
+            OverviewView(model: m, chatRegistry: ChatRegistry.shared,
+                         connection: "connected · updated 11:00:00",
+                         onSelect: { _ in }, onAdd: {}, onPalette: {}, onUsage: {},
+                         onHealth: {}, onMonitor: {})
+                .tint(Color(hex: "D55E00"))
+                .preferredColorScheme(.light)
+        }
         // The composed PolarisWindowView (NavigationSplitView with
         // a sidebar + per-project detail) aborts under the
         // off-screen NSHostingView render in newer macOS SDKs --
