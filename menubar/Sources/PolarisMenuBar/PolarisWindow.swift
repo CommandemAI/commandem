@@ -1155,27 +1155,27 @@ struct ProjectDetailView: View {
 
             if !hasManifest {
                 HStack(spacing: 10) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                    Image(systemName: "eye")
+                        .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("No polaris.toml in this project")
+                        Text("Observe-only — no polaris.toml")
                             .font(.callout).bold()
-                        Text("Polaris can watch git/PRs but can't run its checks, longruns, or agents until it declares itself.")
+                        Text("Polaris is watching git, PRs, claude, and VS Code. Add a polaris.toml to also run checks, long-runs, or agents.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Set up polaris.toml…") {
+                    Button("Add polaris.toml…") {
                         PolarisDispatch.setup(polarisPath: model.polarisPath,
                                               workingDir: project.workingDir)
                         model.flash("Scaffolded polaris.toml for \(project.name)")
                         manifestRefresh += 1
                         state.tab = .actions
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.bordered)
                 }
                 .padding(10)
-                .background(Color.orange.opacity(0.12),
+                .background(Color.secondary.opacity(0.08),
                             in: RoundedRectangle(cornerRadius: 8))
                 .padding(.horizontal).padding(.bottom, 8)
             }

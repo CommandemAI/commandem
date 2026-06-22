@@ -103,13 +103,52 @@ enum PolarisUsage {
         }
     }
 
+    // Weekly activity analysis from claude's stats-cache.json (the data
+    // behind its in-app /usage), added to `usage --json` by `--analysis`.
+    struct DailyTotals: Decodable {
+        let messages: Int
+        let sessions: Int
+        let tools: Int
+        let days: Int
+    }
+    struct ModelUsageStat: Decodable {
+        let inputTokens: Int64
+        let outputTokens: Int64
+        let cacheReadInputTokens: Int64
+    }
+    struct ModelStat: Decodable {
+        let model: String
+        let usage: ModelUsageStat
+    }
+    struct Activity: Decodable {
+        let asOf: String
+        let week: DailyTotals
+        let priorWeek: DailyTotals
+        let models: [ModelStat]
+        let busiestHour: Int        // 0-23, -1 if unknown
+        let busiestWeekday: String  // "" if unknown
+        let lifetimeSessions: Int
+        let lifetimeMessages: Int
+        let since: String
+        enum CodingKeys: String, CodingKey {
+            case asOf = "as_of"
+            case week, models, since
+            case priorWeek = "prior_week"
+            case busiestHour = "busiest_hour"
+            case busiestWeekday = "busiest_weekday"
+            case lifetimeSessions = "lifetime_sessions"
+            case lifetimeMessages = "lifetime_messages"
+        }
+    }
+
     struct Report: Decodable {
         let total: Totals
         let window: Window?
         let projects: [Row]
         let real: Real?   // the REAL Claude numbers (nil unless statusline installed)
+        let activity: Activity?  // weekly analysis (nil unless stats-cache present)
         enum CodingKeys: String, CodingKey {
-            case total, window, projects
+            case total, window, projects, activity
             case real = "claude"
         }
     }
