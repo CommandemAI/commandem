@@ -391,7 +391,7 @@ struct ChatPaneView: View {
                     Text("\(fmtTokens(chat.promptTokens))/\(fmtTokens(chat.contextWindow)) · \(pct)%")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(pct >= 80 ? .orange : .secondary)
-                        .help("Context: \(chat.promptTokens) of \(chat.contextWindow) tokens used. Last turn ↑\(chat.promptTokens) in, ↓\(chat.outputTokens) out.")
+                        .help("Context: \(chat.promptTokens) of \(chat.contextWindow) tokens used. Last turn ↑\(chat.promptTokens) in, ↓\(chat.outputTokens) out.\nCondense it via the / menu → Compact conversation (or send /compact).")
                 }
                 if chat.costUSD > 0 {
                     Text(String(format: "$%.4f", chat.costUSD))
@@ -1008,6 +1008,13 @@ struct ChatPaneView: View {
             Section("Chat") {
                 Button { attachImage() } label: { Label("Attach image…", systemImage: "paperclip") }
                 Button { pick = .fresh } label: { Label("New conversation", systemImage: "square.and.pencil") }
+                // claude's /compact: condense the running conversation to free
+                // context. Sends the slash command on the live session (same as
+                // typing /compact); only when connected + idle.
+                Button { chat.send("/compact") } label: {
+                    Label("Compact conversation", systemImage: "arrow.down.right.and.arrow.up.left")
+                }
+                .disabled(!chat.connected || chat.busy)
             }
             Section("Model") {
                 Picker("Model", selection: $chatModel) {
