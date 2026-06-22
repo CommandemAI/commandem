@@ -1061,6 +1061,7 @@ struct ChatPaneView: View {
             Text("/")
                 .font(.system(size: 13, weight: .semibold))
                 .frame(width: 21, height: 21)
+                .hoverFill(cornerRadius: 5) // fill the rounded square on hover
                 .overlay(
                     RoundedRectangle(cornerRadius: 5)
                         .stroke(Color.secondary.opacity(0.5), lineWidth: 1.2)
