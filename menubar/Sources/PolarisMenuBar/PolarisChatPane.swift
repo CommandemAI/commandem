@@ -1122,7 +1122,9 @@ struct ChatPaneView: View {
     }
 
     private var usageHelp: String {
-        var parts: [String] = []
+        // Lead by disambiguating from claude's VS Code ring (which is the
+        // conversation-context/compact meter). This ring is subscription quota.
+        var parts: [String] = ["Subscription quota — NOT the conversation context (that's the token meter, top-right)."]
         if let r = usage?.real {
             if let f = r.fiveHour { parts.append("Claude usage 5h: \(Int(f.usedPercentage))% (live, from /usage)") }
             if let d = r.sevenDay { parts.append("Claude usage 7d: \(Int(d.usedPercentage))%") }
