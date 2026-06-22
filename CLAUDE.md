@@ -422,7 +422,23 @@ menubar/
 
 Build: `./menubar/build.sh release` → produces `menubar/.build/Polaris.app` (run with `open menubar/.build/Polaris.app`). For daily use, `./menubar/build.sh release install` also copies it to `/Applications/Polaris.app` — the durable location, so the Launch-at-Login registration and Dock icon survive rebuilds (the `.build/` dir is wiped each build). `LoginItem` self-heals: if the bundle moves, it re-points the SMAppService registration on next launch.
 
-The shell is deliberately a separate target from the Go binary: distinct toolchains, distinct languages. The primary contact surface is the `polaris stream` subprocess (one direction) and `polaris <verb>` subprocess calls (the other direction). There are a few sanctioned non-polaris side-channels too, all dispatch/render conveniences that carry no business logic: it spawns `git` (read-only file/diff reads, plus `git add/restore/reset` for the staging pane), `/bin/zsh` (the Shell tab), `osascript` (notifications), and `code --goto` (open-in-VS-Code). No claude-protocol, attention policy, or safety-policy knowledge lives Swift-side: the attention `bucket` is computed Go-side (rules.Bucket) and emitted in the stream snapshot, so the shell renders the grouping rather than re-deriving it. This means a Swift refresh, an alternative shell (Raycast plugin, web view), or a complete swap doesn't affect the Go core at all.
+The shell is deliberately a separate target from the Go binary: distinct toolchains, distinct languages. The primary contact surface is the `polaris stream` subprocess (one direction) and `polaris <verb>` subprocess calls (the other direction). There are a few sanctioned non-polaris side-channels too, all dispatch/render conveniences that carry no business logic: it spawns `git` (read-only file/diff reads, plus `git add/restore/reset` for the staging pane), `/bin/zsh` (the Shell tab's quick-command runner), `osascript` (notifications), and `code --goto` (open-in-VS-Code). No claude-protocol, attention policy, or safety-policy knowledge lives Swift-side: the attention `bucket` is computed Go-side (rules.Bucket) and emitted in the stream snapshot, so the shell renders the grouping rather than re-deriving it. This means a Swift refresh, an alternative shell (Raycast plugin, web view), or a complete swap doesn't affect the Go core at all.
+
+**Swift dependency (the menubar's first): `SwiftTerm`.** The Shell tab now
+offers a *real* interactive terminal (a PTY running `$SHELL` via SwiftTerm's
+`LocalProcessTerminalView` — `TerminalPane.swift`) alongside the original fast
+quick-command runner (`PolarisShell.swift`, kept as a mode). A PTY + VT100/ANSI
+emulator is exactly the "don't hand-roll it" case the dependency doctrine
+allows — the same reasoning that took `bubbletea` for the Go TUI — so this is
+a deliberate, recorded first Swift dep, pinned in `Package.resolved`. It also
+earns its keep against the theme system: the terminal honors `AppTheme` /
+`StatusPalette` (background/foreground follow the appearance mode, caret +
+selection follow the accent, font follows the chat font-size pref, and the
+16-color ANSI palette swaps to a color-blind-safe variant under the same
+`polaris.colorBlindSafe` toggle), so it's a themed surface, not a foreign
+black box. The terminal is per-project and resets on project switch (matching
+the old shell); a persistent terminal registry (à la `ChatRegistry`) is the
+follow-up if that becomes annoying.
 
 Migration trigger: **OVERSHOT** (~13.5 kLOC, 40 files; PolarisDialogs.swift
 holds 7 unrelated dialog sheets at ~2,000 LOC, PolarisChatPane.swift ~1,300).
