@@ -436,9 +436,15 @@ earns its keep against the theme system: the terminal honors `AppTheme` /
 selection follow the accent, font follows the chat font-size pref, and the
 16-color ANSI palette swaps to a color-blind-safe variant under the same
 `polaris.colorBlindSafe` toggle), so it's a themed surface, not a foreign
-black box. The terminal is per-project and resets on project switch (matching
-the old shell); a persistent terminal registry (à la `ChatRegistry`) is the
-follow-up if that becomes annoying.
+black box. Terminals PERSIST across project switches via `TerminalRegistry`
+(an app-lifetime singleton mirroring `ChatRegistry`): it owns the
+`LocalProcessTerminalView` NSViews keyed by project, so switching away and
+back returns the SAME live shell -- scrollback, running program, and cwd
+intact -- rather than a fresh one. The SwiftUI layer borrows + re-parents the
+registry-owned view; theming stays in `PolarisTerminal` (the registry owns
+only process lifecycle). Sessions are torn down on window close + app quit
+(`stopAll`, alongside the chat one), NOT on switch -- an invisible background
+shell the user can't see would be a surprise.
 
 Migration trigger: **OVERSHOT** (~13.5 kLOC, 40 files; PolarisDialogs.swift
 holds 7 unrelated dialog sheets at ~2,000 LOC, PolarisChatPane.swift ~1,300).
