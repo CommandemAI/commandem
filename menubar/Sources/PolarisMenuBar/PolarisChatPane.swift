@@ -1040,6 +1040,17 @@ struct ChatPaneView: View {
                 }
                 .disabled((chat.sessionID ?? "").isEmpty || chat.busy)
             }
+            // The live slash commands claude advertises (built-in + this
+            // project's custom .claude/commands), in a submenu so the list
+            // doesn't crowd the menu. Sends the command as a turn.
+            if !chat.slashCommands.isEmpty {
+                Menu("Slash commands") {
+                    ForEach(chat.slashCommands.sorted(), id: \.self) { cmd in
+                        Button("/\(cmd)") { chat.send("/\(cmd)") }
+                            .disabled(!chat.connected || chat.busy)
+                    }
+                }
+            }
             Section("Model") {
                 Picker("Model", selection: $chatModel) {
                     ForEach(models, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }

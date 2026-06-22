@@ -41,6 +41,9 @@ final class PolarisChat: ObservableObject {
     @Published var promptTokens: Int = 0
     @Published var outputTokens: Int = 0
     @Published var contextWindow: Int = 0
+    // Slash commands claude's system/init advertises (built-in + the
+    // project's custom .claude/commands), surfaced in the / menu.
+    @Published var slashCommands: [String] = []
     @Published private(set) var sessionID: String? = nil
     // A gated tool is awaiting the user's Allow/Deny. Non-nil drives
     // the inline approval card; cleared the instant a decision is sent
@@ -602,6 +605,7 @@ final class PolarisChat: ObservableObject {
             timingLogger?("received hello")
         case "session":
             if let s = ev.sessionID, !s.isEmpty { sessionID = s }
+            if let sc = ev.slashCommands, !sc.isEmpty { slashCommands = sc }
             timingLogger?("received session id")
         case "ready":
             loading = false  // initial load done (deterministic boundary)
@@ -828,6 +832,7 @@ struct ChatEvent: Decodable {
     let overage: Bool?       // ratelimit: drawing on overage
     let flagged: Bool?       // result: turn flagged/declined by safety (refusal)
     let stopReason: String?  // result: raw claude stop_reason
+    let slashCommands: [String]?  // session: claude's advertised slash commands
 
     enum CodingKeys: String, CodingKey {
         case event, ts, text, role, tool, message, mode, project, resumed
@@ -846,6 +851,7 @@ struct ChatEvent: Decodable {
         case rateType = "rate_type"
         case resetsAt = "resets_at"
         case stopReason = "stop_reason"
+        case slashCommands = "slash_commands"
     }
 }
 

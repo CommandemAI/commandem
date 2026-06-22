@@ -165,6 +165,10 @@ type ChatEvent struct {
 	// queued: this user turn was accepted but is held behind an
 	// in-flight turn; Pending is how many turns are ahead of it.
 	Pending int `json:"pending,omitempty"`
+	// session: the slash commands claude's system/init advertises (built-in
+	// + project custom commands from .claude/commands). Lets the window
+	// surface the live set instead of a hard-coded guess.
+	SlashCommands []string `json:"slash_commands,omitempty"`
 }
 
 // ChatOpts configures one proxy session.
@@ -458,6 +462,31 @@ func claudeEventType(raw []byte) string {
 	return head.Type
 }
 
+// compactBoundaryNote renders the inline note for a compact_boundary event.
+func compactBoundaryNote(pre, post int, trigger string) string {
+	trig := ""
+	switch trigger {
+	case "auto", "":
+		trig = ""
+	default:
+		trig = " (" + trigger + ")"
+	}
+	kt := func(n int) string {
+		if n >= 1000 {
+			return fmt.Sprintf("%.1fk", float64(n)/1000)
+		}
+		return fmt.Sprintf("%d", n)
+	}
+	switch {
+	case pre > 0 && post > 0:
+		return fmt.Sprintf("Conversation compacted%s: %s -> %s tokens.", trig, kt(pre), kt(post))
+	case pre > 0:
+		return fmt.Sprintf("Conversation compacted%s (was %s tokens).", trig, kt(pre))
+	default:
+		return "Conversation compacted to free context" + trig + "."
+	}
+}
+
 func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 	ts := now.UTC().Format(time.RFC3339)
 	var head struct {
@@ -473,7 +502,31 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 		// init carries the session id; surface it so the window can
 		// label / later resume the conversation.
 		if head.Subtype == "init" && head.Session != "" {
-			return []ChatEvent{{Event: "session", Ts: ts, Session: head.Session}}
+			// Also surface the slash commands init advertises (built-in +
+			// project custom), so the window can offer the live set.
+			var sc struct {
+				SlashCommands []string `json:"slash_commands"`
+			}
+			_ = json.Unmarshal(raw, &sc)
+			return []ChatEvent{{Event: "session", Ts: ts, Session: head.Session,
+				SlashCommands: sc.SlashCommands}}
+		}
+		// compact_boundary: claude (auto-)compacted the conversation to free
+		// context. Surface it as an inline system note so the user SEES it
+		// happen (it's otherwise invisible) -- the parity gap vs the TUI's
+		// compaction marker.
+		if head.Subtype == "compact_boundary" {
+			var cb struct {
+				CompactMetadata struct {
+					PreTokens  int    `json:"pre_tokens"`
+					PostTokens int    `json:"post_tokens"`
+					Trigger    string `json:"trigger"`
+				} `json:"compact_metadata"`
+			}
+			_ = json.Unmarshal(raw, &cb)
+			m := cb.CompactMetadata
+			return []ChatEvent{{Event: "message", Role: "system", Ts: ts,
+				Text: compactBoundaryNote(m.PreTokens, m.PostTokens, m.Trigger)}}
 		}
 		return nil
 
