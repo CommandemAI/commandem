@@ -141,6 +141,27 @@ func TestClaudeEnvStripsNestedSessionMarkers(t *testing.T) {
 	}
 }
 
+func TestCompactBoundaryEvent(t *testing.T) {
+	raw := []byte(`{"type":"system","subtype":"compact_boundary","compact_metadata":{"pre_tokens":120000,"post_tokens":30000,"trigger":"auto"}}`)
+	evs := mapClaudeEvent(raw, time.Now())
+	if len(evs) != 1 {
+		t.Fatalf("compact_boundary -> %d events, want 1", len(evs))
+	}
+	if evs[0].Event != "message" || evs[0].Role != "system" {
+		t.Errorf("compact_boundary mapped to %q/%q, want message/system", evs[0].Event, evs[0].Role)
+	}
+	for _, want := range []string{"compacted", "120.0k", "30.0k"} {
+		if !strings.Contains(evs[0].Text, want) {
+			t.Errorf("compact note %q missing %q", evs[0].Text, want)
+		}
+	}
+	// init still yields the session id (regression guard for the shared case).
+	got := mapClaudeEvent([]byte(`{"type":"system","subtype":"init","session_id":"abc"}`), time.Now())
+	if len(got) != 1 || got[0].Event != "session" || got[0].Session != "abc" {
+		t.Errorf("system/init mapping regressed: %+v", got)
+	}
+}
+
 func TestCombineUserTurns(t *testing.T) {
 	mk := func(s string) []byte {
 		b, _ := claudeUserMessage(s, nil)
