@@ -145,6 +145,7 @@ enum Snapshot {
            "progress_done":7,"progress_total":20},
           {"name":"Design System","working_dir":"/Users/dev/design-system",
            "is_periodic":true,"check_ok":true,"bucket":"attention",
+           "check_results":[{"name":"lint","ok":true},{"name":"test","ok":true},{"name":"build","ok":true}],
            "git":{"branch":"master","dirty":false,"ahead":0,"behind":0},
            "agent":{"task":"add a usage section to the README","phase":"planned"},
            "claude":{"session_count":3,"last_activity":"2026-05-16T11:00:00Z"}},
@@ -198,6 +199,21 @@ enum Snapshot {
         shot("03-detail", into: dir, size: CGSize(width: 860, height: 720)) {
             ProjectDetailView(project: attn, model: m, chat: PolarisChat(),
                               state: ProjectViewState(project: attn.name))
+        }
+        // Detail variants that EXERCISE the check-result header: all-passing
+        // (the collapsed "N passing" badge in the header) and a failing one
+        // (the red named-checks row above the tabs).
+        if let allPass = m.projects.first(where: { $0.name == "Design System" }) {
+            shot("03b-detail-checks-pass", into: dir, size: CGSize(width: 860, height: 720)) {
+                ProjectDetailView(project: allPass, model: m, chat: PolarisChat(),
+                                  state: ProjectViewState(project: allPass.name))
+            }
+        }
+        if let failing = m.projects.first(where: { $0.name == "API Server" }) {
+            shot("03c-detail-checks-fail", into: dir, size: CGSize(width: 860, height: 720)) {
+                ProjectDetailView(project: failing, model: m, chat: PolarisChat(),
+                                  state: ProjectViewState(project: failing.name))
+            }
         }
         shot("04-command-palette", into: dir, size: CGSize(width: 560, height: 460)) {
             CommandPaletteView(model: m, selection: .constant(nil))
