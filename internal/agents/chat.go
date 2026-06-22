@@ -934,13 +934,18 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// `turns` after the sender is gone (claude died, ctx cancel).
 	senderDone := make(chan struct{})
 
+	// stdinMu serializes the two writers to claude's stdin: sendTurns (user
+	// turns) and classifyInput (an out-of-band {"type":"interrupt"} written
+	// the moment the user hits stop, even while a turn is in flight).
+	var stdinMu sync.Mutex
+
 	// agentStore (loaded above) also backs WaitingInput: the chat
 	// session signals "waiting for user input" when Claude finishes a
 	// turn (result/error) and clears it on a user turn or session end.
 
-	go classifyInput(in, gate, emit, &pending, turns, agentStore, opts.Project, senderDone)
+	go classifyInput(in, gate, emit, &pending, turns, agentStore, opts.Project, senderDone, stdin, &stdinMu)
 
-	go sendTurns(ctx, stdin, turns, ready, emit, &sentUserTurn, &pending, senderDone)
+	go sendTurns(ctx, stdin, turns, ready, emit, &sentUserTurn, &pending, &stdinMu, senderDone)
 
 	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.Project, emit, &pending, ready, agentStore)
 
@@ -998,7 +1003,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 // lines (Allow/Deny answers) to the gate immediately, and enqueues
 // user turns on the turns channel. Closing turns on EOF lets the
 // sender drain then close claude's stdin for a clean exit.
-func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, project string, senderDone <-chan struct{}) {
+func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, project string, senderDone <-chan struct{}, claudeIn io.Writer, stdinMu *sync.Mutex) {
 	defer close(turns)
 	sc := bufio.NewScanner(in)
 	// One user turn (text + base64 image attachments) rides a single JSON
@@ -1018,6 +1023,19 @@ func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *
 			if gate != nil {
 				gate.resolve(d.ConfirmID, d.Decision, d.Reason)
 			}
+			continue
+		}
+		// Out-of-band interrupt: the user hit stop. Forward claude's stdin
+		// {"type":"interrupt"} immediately (under the shared write lock, so
+		// it can land mid-turn while sendTurns is parked on `ready`) to
+		// cancel the in-flight turn WITHOUT killing + respawning the session.
+		var ctl struct {
+			Interrupt bool `json:"interrupt"`
+		}
+		if json.Unmarshal([]byte(line), &ctl) == nil && ctl.Interrupt {
+			stdinMu.Lock()
+			_, _ = claudeIn.Write([]byte("{\"type\":\"interrupt\"}\n"))
+			stdinMu.Unlock()
 			continue
 		}
 		var t userTurn
@@ -1080,7 +1098,7 @@ func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *
 // coarse backstop: if claude's output schema drifts so mapClaudeEvent stops
 // recognizing the per-turn terminator, the queue would otherwise wedge
 // permanently; on timeout we release the next turn and surface it.
-func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, ready <-chan struct{}, emit func(ChatEvent), sentUserTurn *atomic.Bool, pending *atomic.Int32, senderDone chan<- struct{}) {
+func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, ready <-chan struct{}, emit func(ChatEvent), sentUserTurn *atomic.Bool, pending *atomic.Int32, stdinMu *sync.Mutex, senderDone chan<- struct{}) {
 	defer close(senderDone) // signal classifyInput to stop enqueuing on any exit path
 	for msg := range turns {
 		t := time.NewTimer(queueStallTimeout)
@@ -1124,7 +1142,10 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, r
 				pending.Add(int32(-(len(batch) - 1)))
 			}
 		}
-		if _, err := stdin.Write(append(out, '\n')); err != nil {
+		stdinMu.Lock()
+		_, werr := stdin.Write(append(out, '\n'))
+		stdinMu.Unlock()
+		if werr != nil {
 			return
 		}
 		sentUserTurn.Store(true)

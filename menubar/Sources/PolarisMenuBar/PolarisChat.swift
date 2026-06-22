@@ -444,6 +444,18 @@ final class PolarisChat: ObservableObject {
         stdinQueue.async { try? fh.write(contentsOf: data) }
     }
 
+    // interrupt cancels the in-flight turn IN-BAND: it writes a control line
+    // the proxy forwards as claude's {"type":"interrupt"}, which stops the
+    // current turn WITHOUT killing + respawning the session. The terminal
+    // event that follows (result/error) clears `busy` the usual way; the
+    // session stays alive and resumable. A no-op if nothing is running.
+    func interrupt() {
+        guard let stdin, process?.isRunning == true else { return }
+        let line = Data("{\"interrupt\":true}\n".utf8)
+        let fh = stdin
+        stdinQueue.async { try? fh.write(contentsOf: line) }
+    }
+
     private func scheduleRender() {
         guard !renderScheduled else { return }
         let nanos = ChatAppearancePrefs.renderNanos(
