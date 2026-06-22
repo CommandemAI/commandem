@@ -416,9 +416,6 @@ struct ChatPaneView: View {
                     Image(systemName: "magnifyingglass")
                 }
                 .help("Find in conversation")
-                // Grouped with the search tool (both icon controls), out of
-                // the metrics cluster where it used to sit between cost and find.
-                appearanceMenu
                 // Stop-while-busy lives on the composer's send/stop square
                 // now (no duplicate here). End only shows when idle.
                 if chat.connected && !chat.busy {
@@ -977,6 +974,10 @@ struct ChatPaneView: View {
                 commandMenu
                 usageRing
                 Spacer(minLength: 8)
+                // The text-size (zoom) control lives with the bottom-bar
+                // controls (where utility buttons belong), left of mode/
+                // session; Send stays in the actual bottom-right corner.
+                appearanceMenu
                 composerControls
                 composerActionButton(canSend: canSend)
             }
