@@ -18,7 +18,7 @@ struct RealUsageBars: View {
         ].compactMap { label, p in p.map { (label, $0) } }
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
-                Image(systemName: "checkmark.seal.fill").foregroundStyle(.green).font(.caption2)
+                Image(systemName: "checkmark.seal.fill").foregroundStyle(StatusPalette.good).font(.caption2)
                 Text("Claude subscription — live (from /usage)")
                     .font(.caption).foregroundStyle(.secondary)
             }
