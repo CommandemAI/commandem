@@ -1142,6 +1142,9 @@ struct ProjectDetailView: View {
                         Text("\(checks.count) passing").foregroundStyle(.secondary)
                     }
                     .font(.caption)
+                    // contentShape makes the whole badge frame the hover target
+                    // (not just the glyph/text), so the tooltip reliably fires.
+                    .contentShape(Rectangle())
                     // Hover restores the per-check detail the old chips row showed.
                     .help("Passing: " + checks.map(\.name).joined(separator: ", "))
                     .accessibilityLabel("\(checks.count) checks passing: "
