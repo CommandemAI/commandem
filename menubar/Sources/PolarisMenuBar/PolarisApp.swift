@@ -20,6 +20,12 @@ struct PolarisApp: App {
         // error instead of killing the whole app. Set before anything can
         // spawn a subprocess.
         signal(SIGPIPE, SIG_IGN)
+
+        // Make .help() tooltips appear near-instantly instead of after
+        // AppKit's ~1.5s default. AppKit reads NSInitialToolTipDelay
+        // (milliseconds) from the defaults; registering keeps it per-launch
+        // without persisting to the user's global domain.
+        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 150])
     }
 
     // No-op unless POLARIS_SNAPSHOT is set, in which case it renders
