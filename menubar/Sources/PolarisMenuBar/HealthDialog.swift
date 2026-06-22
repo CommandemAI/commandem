@@ -51,7 +51,7 @@ struct HealthView: View {
                     Text("\(r.projects.count) project(s)")
                     Text("\(totalChecks) checks")
                     Text("\(totalPassed) passed")
-                        .foregroundStyle(totalPassed == totalChecks ? .green : .orange)
+                        .foregroundStyle(totalPassed == totalChecks ? StatusPalette.good : StatusPalette.warn)
                 }
                 .font(.caption)
                 .padding(.horizontal)
@@ -120,7 +120,7 @@ struct HealthView: View {
                     Spacer()
                     Text("\(p.passed)/\(p.total)")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(p.passed == p.total ? .green : .orange)
+                        .foregroundStyle(p.passed == p.total ? StatusPalette.good : StatusPalette.warn)
                 }
                 .contentShape(Rectangle())
                 .padding(.horizontal, 14).padding(.vertical, 8)
@@ -177,8 +177,8 @@ struct HealthView: View {
 
     private func checkColor(_ status: String) -> Color {
         switch CheckStatus(rawValue: status) {
-        case .pass: return .green
-        case .fail: return .red
+        case .pass: return StatusPalette.good
+        case .fail: return StatusPalette.bad
         case .skip: return .secondary
         case .none: return .secondary  // unrecognized wire string
         }

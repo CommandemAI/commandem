@@ -1138,7 +1138,7 @@ struct ProjectDetailView: View {
                 if let checks = project.checkResults, !checks.isEmpty,
                    checks.allSatisfy({ $0.ok }) {
                     HStack(spacing: 4) {
-                        Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+                        Image(systemName: "checkmark.seal.fill").foregroundStyle(StatusPalette.good)
                         Text("\(checks.count) passing").foregroundStyle(.secondary)
                     }
                     .font(.caption)
@@ -1189,7 +1189,7 @@ struct ProjectDetailView: View {
                         ForEach(failing, id: \.name) { c in
                             HStack(spacing: 4) {
                                 Image(systemName: "xmark.circle.fill")
-                                    .font(.caption).foregroundStyle(.red)
+                                    .font(.caption).foregroundStyle(StatusPalette.bad)
                                     .accessibilityHidden(true)
                                 Text(c.name).font(.caption)
                             }

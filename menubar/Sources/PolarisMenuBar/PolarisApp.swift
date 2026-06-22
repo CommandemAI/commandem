@@ -177,6 +177,7 @@ struct MenuContent: View {
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @AppStorage(ThemePrefs.presetKey) private var themePreset = "system"
+    @AppStorage(StatusPalette.cbSafeKey) private var colorBlindSafe = false
 
     var body: some View {
         // Status header - Docker's "● Docker Desktop is running": a
@@ -357,6 +358,11 @@ struct MenuContent: View {
             // separate from aesthetic themes (the Appearance/Accessibility
             // split macOS itself uses).
             Menu {
+                // Swaps the green/red status colors (pass/fail, up/down,
+                // done/failed) for the Okabe-Ito blue/vermilion pair across
+                // the app -- the real color-blindness fix, beyond accents.
+                Toggle("Color-blind-safe status colors", isOn: $colorBlindSafe)
+                Divider()
                 Text("Higher contrast and color-blind-safe (Okabe-Ito) presets.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                 ForEach(ThemeCatalog.accessibility) { p in

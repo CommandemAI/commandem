@@ -127,6 +127,20 @@ enum ThemeCatalog {
 // are the independent knobs; presetID records which preset was last applied
 // (for the Settings checkmark). High-contrast/CVD are functional toggles for
 // the Accessibility section.
+// StatusPalette is the semantic good/bad/warn status colors (check
+// pass/fail, monitor up/down, agent done/failed). When the color-blind-safe
+// toggle is on it swaps green/red -- which red-green CVD confuses -- for the
+// Okabe-Ito blue/vermilion pair, which is distinguishable across CVD types
+// (the pass/fail glyphs, checkmark vs xmark, already help too).
+enum StatusPalette {
+    static let cbSafeKey = "polaris.colorBlindSafe"
+    static var cbSafe: Bool { UserDefaults.standard.bool(forKey: cbSafeKey) }
+
+    static var good: Color { cbSafe ? Color(hex: "0072B2") : .green }   // pass / up / done
+    static var bad: Color { cbSafe ? Color(hex: "D55E00") : .red }      // fail / down
+    static var warn: Color { cbSafe ? Color(hex: "E69F00") : .orange }  // mixed / warning
+}
+
 enum ThemePrefs {
     static let modeKey = "polaris.appearanceMode"
     static let accentKey = "polaris.accent"

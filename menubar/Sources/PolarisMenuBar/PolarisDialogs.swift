@@ -34,8 +34,8 @@ func agentPhaseColor(_ phase: String) -> Color {
     switch AgentPhase(rawValue: phase) {
     case .planning, .executing, .running: return .blue
     case .awaitingApproval, .planned: return .orange
-    case .done: return .green
-    case .failed, .killed: return .red
+    case .done: return StatusPalette.good
+    case .failed, .killed: return StatusPalette.bad
     // queued / executed / unrecognized keep the prior default tone.
     case .queued, .executed, .none: return .secondary
     }

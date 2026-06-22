@@ -49,7 +49,7 @@ struct MonitorView: View {
                 HStack(spacing: 14) {
                     Text("\(r.results.count) endpoint(s)")
                     Text("\(upCount)/\(totalCount) up")
-                        .foregroundStyle(upCount == totalCount ? .green : .orange)
+                        .foregroundStyle(upCount == totalCount ? StatusPalette.good : StatusPalette.warn)
                 }
                 .font(.caption)
                 .padding(.horizontal)
@@ -214,8 +214,8 @@ struct MonitorView: View {
 
     private func monitorDotColor(_ status: String) -> Color {
         switch MonitorStatus(rawValue: status) {
-        case .up:   return .green
-        case .down: return .red
+        case .up:   return StatusPalette.good
+        case .down: return StatusPalette.bad
         default:    return .secondary  // .unknown / nil (unrecognized wire string)
         }
     }
