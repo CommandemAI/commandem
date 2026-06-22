@@ -40,6 +40,7 @@ Dispatch:
   next                   Dequeue + start the next queue_file entry for a project.
   open                   Open a project in claude (default), VS Code, or Terminal.
   pull                   Run git pull across all (or one) registered project(s).
+  rewind                 Branch a chat session rewound to before message N (edit/rewind engine).
   run                    Start a project's run_command (detached, in its own process group; not `runner`, the agent loop).
   snooze                 Defer a project from the attention bucket for a duration.
   stop                   Stop a project's running command (by process_pattern).

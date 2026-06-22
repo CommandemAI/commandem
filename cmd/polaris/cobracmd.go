@@ -136,7 +136,7 @@ var verbGroupID = map[string]string{
 	// Dispatch
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
 	"run": "dispatch", "stop": "dispatch", "next": "dispatch", "ask": "dispatch",
-	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch",
+	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
 	"enqueue": "agent", "queue": "agent", "runner": "agent", "kill": "agent",
 	"autopilot": "agent",
@@ -343,6 +343,12 @@ func subcommands() []*cobra.Command {
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("approve", false, "Enable interactive Allow/Deny PreToolUse approval prompts.")
 			}, cmdChat)),
+		withProjectCompletion(leafCobra("rewind [flags] <pattern>", "Branch a chat session rewound to before message N (edit/rewind engine).",
+			func(fs *pflag.FlagSet) {
+				fs.String("session", "", "The claude session id to rewind (see `polaris sessions`).")
+				fs.Int("before", 0, "Rewind to before this user-message index (1-based).")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdRewind)),
 		withProjectCompletion(leafCobra("config [flags] <pattern>", "List or show a project's claude config files.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
