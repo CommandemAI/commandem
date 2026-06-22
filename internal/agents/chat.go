@@ -322,6 +322,51 @@ func claudeUserMessage(text string, imagePaths []string) ([]byte, error) {
 	})
 }
 
+// combineUserTurns merges several queued claudeUserMessage lines into ONE
+// (their texts joined), so a burst of rapid follow-ups is delivered to
+// claude as a single turn instead of one slow serialized turn each -- the
+// "I sent another message to update the previous one" case. A single-element
+// input is returned unchanged. Image references are already folded into each
+// turn's text by claudeUserMessage, so joining texts preserves them.
+func combineUserTurns(msgs [][]byte) ([]byte, error) {
+	if len(msgs) == 1 {
+		return msgs[0], nil
+	}
+	texts := make([]string, 0, len(msgs))
+	for _, m := range msgs {
+		if t := extractUserText(m); t != "" {
+			texts = append(texts, t)
+		}
+	}
+	return claudeUserMessage(strings.Join(texts, "\n\n"), nil)
+}
+
+// extractUserText pulls the concatenated text blocks out of a
+// claudeUserMessage line (best-effort; "" on a shape it can't parse).
+func extractUserText(msg []byte) string {
+	var u struct {
+		Message struct {
+			Content []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(msg, &u) != nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, c := range u.Message.Content {
+		if c.Type == "text" {
+			if b.Len() > 0 {
+				b.WriteByte('\n')
+			}
+			b.WriteString(c.Text)
+		}
+	}
+	return b.String()
+}
+
 // capText bounds a tool result to toolResultCap bytes, rune-safe (a
 // multibyte char is never split). Single O(n) pass — walk the string
 // by rune and cut at the last rune boundary within budget; the old
@@ -895,7 +940,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 
 	go classifyInput(in, gate, emit, &pending, turns, agentStore, opts.Project, senderDone)
 
-	go sendTurns(ctx, stdin, turns, ready, emit, &sentUserTurn, senderDone)
+	go sendTurns(ctx, stdin, turns, ready, emit, &sentUserTurn, &pending, senderDone)
 
 	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.Project, emit, &pending, ready, agentStore)
 
@@ -1025,14 +1070,17 @@ func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *
 	}
 }
 
-// sendTurns dispatches exactly one queued turn per available ready
-// token, in order. ctx.Done unblocks a sender stuck waiting on a turn
-// whose result will never come (claude died mid-turn) so shutdown
-// cannot hang. The stall timer is a coarse backstop: if claude's
-// output schema drifts so mapClaudeEvent stops recognizing the
-// per-turn terminator, the queue would otherwise wedge permanently.
-// On timeout we release the next turn and surface it (not silent).
-func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, ready <-chan struct{}, emit func(ChatEvent), sentUserTurn *atomic.Bool, senderDone chan<- struct{}) {
+// sendTurns dispatches one turn per available ready token, in order, but
+// BATCHES: when a turn-slot opens it also drains any other turns already
+// queued behind it and combines them into a single turn. So a burst of
+// rapid follow-ups (sent while the prior turn was in flight) is delivered
+// to claude as ONE turn, not one slow serialized turn each. ctx.Done
+// unblocks a sender stuck waiting on a turn whose result will never come
+// (claude died mid-turn) so shutdown cannot hang. The stall timer is a
+// coarse backstop: if claude's output schema drifts so mapClaudeEvent stops
+// recognizing the per-turn terminator, the queue would otherwise wedge
+// permanently; on timeout we release the next turn and surface it.
+func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, ready <-chan struct{}, emit func(ChatEvent), sentUserTurn *atomic.Bool, pending *atomic.Int32, senderDone chan<- struct{}) {
 	defer close(senderDone) // signal classifyInput to stop enqueuing on any exit path
 	for msg := range turns {
 		t := time.NewTimer(queueStallTimeout)
@@ -1051,7 +1099,32 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, r
 					queueStallTimeout),
 			})
 		}
-		if _, err := stdin.Write(append(msg, '\n')); err != nil {
+		// Drain any turns already waiting behind this one (non-blocking) and
+		// fold them into a single turn. One combined turn yields one result
+		// (one `ready`, one pending decrement), so the folded turns -- which
+		// classifyInput already counted in `pending` -- are subtracted here
+		// to keep the queued-depth honest.
+		batch := [][]byte{msg}
+	drain:
+		for {
+			select {
+			case more, ok := <-turns:
+				if !ok {
+					break drain
+				}
+				batch = append(batch, more)
+			default:
+				break drain
+			}
+		}
+		out := msg
+		if len(batch) > 1 {
+			if combined, err := combineUserTurns(batch); err == nil {
+				out = combined
+				pending.Add(int32(-(len(batch) - 1)))
+			}
+		}
+		if _, err := stdin.Write(append(out, '\n')); err != nil {
 			return
 		}
 		sentUserTurn.Store(true)
