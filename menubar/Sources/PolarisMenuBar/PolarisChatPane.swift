@@ -287,6 +287,10 @@ struct ChatPaneView: View {
 
     @State private var draft = ""
     @State private var draftSaveTask: Task<Void, Never>?
+    // Set when the user picks "Edit & rewind to here" on a message: the
+    // 1-based user-message index to rewind the session to BEFORE on the next
+    // send. Cleared after that send (or a fresh compose).
+    @State private var rewindBeforeIndex: Int?
     // Find-in-chat state: the visible find bar, the query, the current
     // match index, and the message id to scroll to (watched inside the
     // ScrollViewReader so navigation re-centers the match).
@@ -540,7 +544,7 @@ struct ChatPaneView: View {
                                 bubble(role: m.role, text: m.text,
                                        historical: m.historical,
                                        timestamp: m.timestamp,
-                                       queued: m.queued).id(m.id)
+                                       queued: m.queued, message: m).id(m.id)
                             }
                             if m.historical,
                                idx + 1 < displayedMessages.count,
@@ -1369,13 +1373,60 @@ struct ChatPaneView: View {
     private func submit() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !chat.pendingImages.isEmpty else { return }
-        chat.send(text, images: chat.pendingImages)
+        if let n = rewindBeforeIndex {
+            rewindBeforeIndex = nil
+            editAndRewind(text: text, beforeUserIndex: n)
+        } else {
+            chat.send(text, images: chat.pendingImages)
+        }
         draft = ""
         // Clear the persisted draft synchronously: a crash/quit right
         // after sending must not resurrect the just-sent text.
         draftSaveTask?.cancel()
         ChatDraftPrefs.setDraft("", for: project)
         chat.pendingImages.removeAll()
+    }
+
+    // userIndex returns the 1-based position of `message` among the user
+    // messages in the full conversation (the order the session's user records
+    // are in), or nil if it isn't a user message. This is the index the
+    // rewind engine truncates BEFORE.
+    private func userIndex(of message: PolarisChat.ChatMessage) -> Int? {
+        guard message.role == "user" else { return nil }
+        var n = 0
+        for m in chat.messages {
+            if m.role == "user" { n += 1 }
+            if m.id == message.id { return n }
+        }
+        return nil
+    }
+
+    // editAndRewind rewinds the live session to before the edited message,
+    // then resumes the branched session and re-sends the edited text. The
+    // original session is untouched; on any failure it degrades to a normal
+    // send so the message is never lost.
+    private func editAndRewind(text: String, beforeUserIndex: Int) {
+        guard let sid = chat.sessionID, !sid.isEmpty else {
+            chat.send(text); return
+        }
+        let polarisPath = model.polarisPath
+        Task { @MainActor in
+            guard let newID = await PolarisRewind.rewind(
+                polarisPath: polarisPath, project: project,
+                session: sid, before: beforeUserIndex) else {
+                model.flash("Couldn't rewind — sent as a new message instead")
+                chat.send(text)
+                return
+            }
+            chat.stop()
+            // pendingResend is drained once the resumed session is ready.
+            chat.pendingResend = text
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            chat.start(polarisPath: polarisPath, project: project,
+                       mode: mode, resume: newID,
+                       model: chatModel, effort: chatEffort)
+            model.flash("Rewound to message \(beforeUserIndex) — original kept")
+        }
     }
 
     // handleChatDrop is the Finder/app drop entry point. NSItemProvider
@@ -1560,7 +1611,8 @@ struct ChatPaneView: View {
     // under each, aligned to its side. timestamp == nil for the
     // in-progress streaming bubble (no time until it lands).
     private func bubble(role: String, text: String, historical: Bool,
-                        timestamp: Date?, queued: Bool) -> some View {
+                        timestamp: Date?, queued: Bool,
+                        message: PolarisChat.ChatMessage? = nil) -> some View {
         let isUser = role == "user"
         let isSystem = role == "system"
         // Prefs-driven look: solid blue by default; font design/size
@@ -1602,7 +1654,17 @@ struct ChatPaneView: View {
                         NSPasteboard.general.setString(text, forType: .string)
                     }
                     if isUser {
-                        Button("Edit in composer") { draft = text }
+                        // True edit + rewind: load the text to edit, mark this
+                        // message as the rewind point; the next send branches
+                        // the session to before here and re-sends the edit.
+                        if let m = message, let n = userIndex(of: m), !chat.busy {
+                            Button("Edit & rewind to here") {
+                                draft = text
+                                rewindBeforeIndex = n
+                                model.flash("Editing message \(n) — send to rewind the conversation to here")
+                            }
+                        }
+                        Button("Copy to composer") { draft = text }
                         Button("Resend") { chat.send(text) }
                     } else if !isSystem {
                         Button("Retry") {
