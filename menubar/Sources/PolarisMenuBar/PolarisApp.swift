@@ -34,9 +34,23 @@ struct PolarisApp: App {
     @StateObject private var model = PolarisModel()
     @State private var stream: PolarisStream?
 
+    // App-wide theme: appearance mode + accent, applied at the window root so
+    // they reach every view. Read here in the @main App so a change re-themes
+    // the whole app live.
+    @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
+    @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
+
+    private var themeColorScheme: ColorScheme? {
+        AppearanceMode(rawValue: appearanceMode)?.colorScheme
+    }
+    private var themeAccent: Color? {
+        AccentChoice(rawValue: accentName)?.color
+    }
+
     var body: some Scene {
         MenuBarExtra {
             MenuContent(model: model)
+                .tint(themeAccent)
         } label: {
             // The stream MUST start from the label, not the menu
             // content: with `.menu` style SwiftUI builds the menu
@@ -69,6 +83,8 @@ struct PolarisApp: App {
         Window("Polaris", id: PolarisApp.windowID) {
             PolarisWindowView(model: model)
                 .frame(minWidth: 900, minHeight: 560)
+                .tint(themeAccent)
+                .preferredColorScheme(themeColorScheme)
                 .onOpenURL { url in
                     handlePolarisURL(url)
                 }
@@ -157,6 +173,10 @@ struct MenuContent: View {
     @AppStorage(ChatAppearancePrefs.designKey) private var chatFontDesign = "System"
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "Medium"
     @AppStorage(ChatAppearancePrefs.speedKey) private var animationSpeed = "Normal"
+    // App-wide theme prefs (also read in the @main App to re-theme live).
+    @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
+    @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
+    @AppStorage(ThemePrefs.presetKey) private var themePreset = "system"
 
     var body: some View {
         // Status header - Docker's "● Docker Desktop is running": a
@@ -299,19 +319,51 @@ struct MenuContent: View {
                 ForEach(ChatEffortPrefs.all, id: \.self) { Text($0).tag($0) }
             }
             Divider()
-            // Advanced chat appearance - default stays simple (Blue);
-            // these are here for users who want to change it.
-            Picker("Chat bubble color", selection: $bubbleColor) {
-                ForEach(ChatAppearancePrefs.bubbleColors, id: \.self) { Text($0).tag($0) }
+            // Appearance: the aesthetic theme controls. Mode + accent apply
+            // app-wide; presets set mode/accent/bubble in one click.
+            Menu {
+                Picker("Mode", selection: $appearanceMode) {
+                    ForEach(AppearanceMode.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
+                }
+                Picker("Accent", selection: $accentName) {
+                    // Aesthetic accents here; the CB-safe ones live in Accessibility.
+                    ForEach(AccentChoice.allCases.filter { !$0.rawValue.hasPrefix("cb") }, id: \.self) {
+                        Text($0.label).tag($0.rawValue)
+                    }
+                }
+                Divider()
+                Menu("Theme presets") {
+                    ForEach(ThemeCatalog.aesthetic) { p in
+                        Button("\(themePreset == p.id ? "✔︎ " : "")\(p.name)") { ThemePrefs.apply(p) }
+                    }
+                }
+                Divider()
+                Picker("Chat bubble color", selection: $bubbleColor) {
+                    ForEach(ChatAppearancePrefs.bubbleColors, id: \.self) { Text($0).tag($0) }
+                }
+                Picker("Chat font", selection: $chatFontDesign) {
+                    ForEach(ChatAppearancePrefs.fontDesigns, id: \.self) { Text($0).tag($0) }
+                }
+                Picker("Chat text size", selection: $chatFontSize) {
+                    ForEach(ChatAppearancePrefs.fontSizes, id: \.self) { Text($0).tag($0) }
+                }
+                Picker("Text animation", selection: $animationSpeed) {
+                    ForEach(ChatAppearancePrefs.animationSpeeds, id: \.self) { Text($0).tag($0) }
+                }
+            } label: {
+                Label("Appearance", systemImage: "paintbrush")
             }
-            Picker("Chat font", selection: $chatFontDesign) {
-                ForEach(ChatAppearancePrefs.fontDesigns, id: \.self) { Text($0).tag($0) }
-            }
-            Picker("Chat text size", selection: $chatFontSize) {
-                ForEach(ChatAppearancePrefs.fontSizes, id: \.self) { Text($0).tag($0) }
-            }
-            Picker("Text animation", selection: $animationSpeed) {
-                ForEach(ChatAppearancePrefs.animationSpeeds, id: \.self) { Text($0).tag($0) }
+            // Accessibility: high-contrast + color-blind-safe presets, kept
+            // separate from aesthetic themes (the Appearance/Accessibility
+            // split macOS itself uses).
+            Menu {
+                Text("Higher contrast and color-blind-safe (Okabe-Ito) presets.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                ForEach(ThemeCatalog.accessibility) { p in
+                    Button("\(themePreset == p.id ? "✔︎ " : "")\(p.name)") { ThemePrefs.apply(p) }
+                }
+            } label: {
+                Label("Accessibility", systemImage: "accessibility")
             }
         } label: {
             Label("Settings", systemImage: "gearshape")
