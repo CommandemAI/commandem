@@ -11,9 +11,21 @@ private let chatShortTimeFmt: DateFormatter = {
 }()
 
 enum ChatModePrefs {
-    static let all = ["default", "plan", "acceptEdits", "dontAsk", "bypassPermissions"]
+    static let all = ["default", "plan", "acceptEdits", "dontAsk", "auto", "bypassPermissions"]
     static let defaultKey = "polaris.defaultChatMode"
     private static func key(_ p: String) -> String { "polaris.chatMode.\(p)" }
+
+    // Short display label so the composer pill doesn't show the full
+    // "bypassPermissions" / "acceptEdits" words (which dominate the bar).
+    // The selection value stays the raw claude --permission-mode string.
+    static func label(_ m: String) -> String {
+        switch m {
+        case "acceptEdits": return "accept-edits"
+        case "dontAsk": return "don't-ask"
+        case "bypassPermissions": return "bypass"
+        default: return m // default, plan, auto
+        }
+    }
 
     static var defaultMode: String {
         let m = UserDefaults.standard.string(forKey: defaultKey) ?? "default"
@@ -1147,10 +1159,10 @@ struct ChatPaneView: View {
     private var composerControls: some View {
         HStack(spacing: 6) {
             Picker("Mode", selection: $mode) {
-                ForEach(modes, id: \.self) { Text($0).tag($0) }
+                ForEach(modes, id: \.self) { Text(ChatModePrefs.label($0)).tag($0) }
             }
             .pickerStyle(.menu).fixedSize().labelsHidden()
-            .help("claude permission mode (the Edit-automatically analog)")
+            .help("claude permission mode")
             sessionMenu
         }
         .font(.caption)
@@ -1195,24 +1207,15 @@ struct ChatPaneView: View {
         chatModel = flagFallbackModel
     }
 
-    // Upper-bar appearance menu: chat text size + font, surfaced here (the
-    // options already existed but were buried in the menubar Settings).
-    // Bound to the same per-app @AppStorage the Settings sheet uses, so the
-    // two stay in lockstep.
+    // Upper-bar text-size (zoom) control: shows the current size, scroll
+    // over it to step, click to pick. Bound to the same per-app @AppStorage
+    // the Settings sheet uses, so the two stay in lockstep. (Font DESIGN
+    // stays in Settings -- the composer control is just the zoom the user
+    // reaches for.)
     private var appearanceMenu: some View {
-        Menu {
-            Picker("Text size", selection: $fontSizeName) {
-                ForEach(ChatAppearancePrefs.fontSizes, id: \.self) { Text($0).tag($0) }
-            }
-            Picker("Font", selection: $fontDesignName) {
-                ForEach(ChatAppearancePrefs.fontDesigns, id: \.self) { Text($0).tag($0) }
-            }
-        } label: {
-            Image(systemName: "textformat.size")
-        }
-        .menuIndicator(.hidden)
-        .help("Chat text size and font")
-        .accessibilityLabel("Text size and font")
+        ZoomControl(sizeName: $fontSizeName, sizes: ChatAppearancePrefs.fontSizes)
+            .fixedSize()
+            .accessibilityLabel("Chat text size")
     }
 
     private var sessionMenu: some View {

@@ -138,6 +138,27 @@ struct UsageView: View {
                         }
                         Text("Consumption across all registered projects. Anthropic exposes no subscription-quota/headroom API - this is what's used, not what's left.")
                             .font(.caption2).foregroundStyle(.secondary)
+
+                        if let a = r.activity {
+                            Divider()
+                            Text("Claude activity · as of \(a.asOf)").font(.headline)
+                            VStack(alignment: .leading, spacing: 5) {
+                                row("This week", weekLine(a))
+                                if a.busiestHour >= 0 {
+                                    row("Busiest hour", String(format: "%02d:00", a.busiestHour))
+                                }
+                                if !a.busiestWeekday.isEmpty {
+                                    row("Busiest day", a.busiestWeekday)
+                                }
+                                if let top = a.models.first {
+                                    row("Top model", "\(shortModelName(top.model)) · \(humanTokens(top.usage.outputTokens)) out")
+                                }
+                                row("Lifetime", "\(dialogsGrouped(a.lifetimeSessions)) sessions · \(dialogsGrouped(a.lifetimeMessages)) messages")
+                            }
+                            Text("From claude's own usage history (stats-cache.json) — the data behind its in-app /usage.")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+
                         Divider()
                         Text("By project (busiest first)").font(.headline)
                         ForEach(r.projects) { p in
@@ -176,5 +197,31 @@ struct UsageView: View {
             Text(value).font(.body.monospacedDigit())
         }
         .frame(maxWidth: 380)
+    }
+
+    // weekLine: the week's message/session totals + a week-over-week trend.
+    private func weekLine(_ a: PolarisUsage.Activity) -> String {
+        var s = "\(dialogsGrouped(a.week.messages)) msgs · \(a.week.sessions) sessions"
+        if a.priorWeek.messages > 0 {
+            let delta = (a.week.messages - a.priorWeek.messages) * 100 / a.priorWeek.messages
+            s += "  (\(delta >= 0 ? "+" : "")\(delta)% vs prior)"
+        }
+        return s
+    }
+
+    // shortModelName: claude-opus-4-6-20251101 -> opus-4-6.
+    private func shortModelName(_ m: String) -> String {
+        var s = m.replacingOccurrences(of: "claude-", with: "")
+        if let r = s.range(of: "-2025") ?? s.range(of: "-2026") {
+            s = String(s[..<r.lowerBound])
+        }
+        return s
+    }
+
+    private func humanTokens(_ n: Int64) -> String {
+        if n >= 1_000_000_000 { return String(format: "%.1fB", Double(n) / 1e9) }
+        if n >= 1_000_000 { return String(format: "%.1fM", Double(n) / 1e6) }
+        if n >= 1_000 { return String(format: "%.1fK", Double(n) / 1e3) }
+        return "\(n)"
     }
 }
