@@ -710,9 +710,13 @@ struct PolarisWindowView: View {
                 NSApp.setActivationPolicy(.accessory)
                 NSApp.dockTile.badgeLabel = nil
             }
-            // Window closed: stop every live chat so no orphan
-            // `polaris chat` / claude processes outlive the window.
+            // Window closed: stop every live chat + terminal so no orphan
+            // `polaris chat` / claude / shell processes outlive the window.
+            // Sessions persist across PROJECT switches (the registries), but
+            // not across an explicit window close -- an invisible background
+            // shell the user can't see would be a surprise.
             chatRegistry.stopAll()
+            TerminalRegistry.shared.stopAll()
         }
         .overlay(alignment: .bottom) {
             if let b = model.undoBanner {

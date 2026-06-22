@@ -79,6 +79,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ note: Notification) {
         MainActor.assumeIsolated {
             ChatRegistry.shared.stopAll()
+            TerminalRegistry.shared.stopAll()
             PolarisStream.active?.stop()
             PolarisStream.active = nil
         }
