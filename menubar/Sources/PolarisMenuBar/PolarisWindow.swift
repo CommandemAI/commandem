@@ -772,7 +772,8 @@ struct PolarisWindowView: View {
                     Image(systemName: on ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(on ? Color.accentColor : .secondary)
                     ProjectRow(name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
-                               group: model.effectiveGroup(p))
+                               group: model.effectiveGroup(p),
+                               terminalLive: TerminalRegistry.shared.isLive(p.name))
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
@@ -782,6 +783,7 @@ struct PolarisWindowView: View {
             ProjectRow(
                 name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
                 group: model.effectiveGroup(p),
+                terminalLive: TerminalRegistry.shared.isLive(p.name),
                 onOpen: {
                     PolarisDispatch.open(polarisPath: model.polarisPath, project: p.name)
                     model.flash("Opening \(p.name)")
@@ -1024,6 +1026,12 @@ struct ProjectRow: View {
     // sidebar modes), so adding a project to a group gives instant,
     // visible feedback even in the Status view. nil/"" = ungrouped.
     var group: String? = nil
+    // True when a persistent terminal session is live for this project
+    // (TerminalRegistry). Shows a small terminal glyph so a background shell
+    // running in another project is visible at a glance -- the payoff of
+    // terminal persistence. Default false keeps existing call sites + tests
+    // valid.
+    var terminalLive: Bool = false
     // Optional hover quick-actions. nil-default so call sites that don't
     // wire them (and tests) stay valid; when set, the icons reveal on
     // row hover so the common verbs are one click away (no right-click).
@@ -1048,6 +1056,13 @@ struct ProjectRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
                     Text(name)
+                    if terminalLive {
+                        Image(systemName: "terminal.fill")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.secondary)
+                            .help("Live terminal session")
+                            .accessibilityLabel("live terminal")
+                    }
                     if let group, !group.isEmpty {
                         Text(group)
                             .font(.caption2)

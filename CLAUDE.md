@@ -395,7 +395,7 @@ menubar/
 ├── Package.swift                               - SwiftPM manifest (macOS 13+)
 ├── build.sh                                     - swift build + .app wrap
 ├── Resources/Info.plist                         - LSUIElement=true (no Dock icon)
-├── Sources/PolarisMenuBar/                      - 40 files, ~13.5 kLOC
+├── Sources/PolarisMenuBar/                      - 60 files, ~15.4 kLOC
 │   ├── PolarisApp.swift                          - @main App + MenuBarExtra
 │   ├── PolarisWindow.swift                       - main window + sidebar + detail nav (1,250 LOC)
 │   ├── PolarisChatPane.swift                     - chat prefs, session state, ChatPaneView
@@ -416,8 +416,8 @@ menubar/
 │   ├── PolarisHealth.swift / PolarisMonitor.swift - health + monitor pane models
 │   ├── PolarisStreamTestShim.swift                - test-support stream shim
 │   ├── FSEventsWatcher.swift / LoginItem.swift    - fs watcher + launch-at-login
-│   └── Snapshot.swift                             - UI-audit harness (13 views)
-└── Tests/PolarisMenuBarTests/                    - 183 tests, 22 test files
+│   └── Snapshot.swift                             - UI-audit harness (21 views)
+└── Tests/PolarisMenuBarTests/                    - ~340 tests, 33 test files
 ```
 
 Build: `./menubar/build.sh release` → produces `menubar/.build/Polaris.app` (run with `open menubar/.build/Polaris.app`). For daily use, `./menubar/build.sh release install` also copies it to `/Applications/Polaris.app` — the durable location, so the Launch-at-Login registration and Dock icon survive rebuilds (the `.build/` dir is wiped each build). `LoginItem` self-heals: if the bundle moves, it re-points the SMAppService registration on next launch.
@@ -446,12 +446,12 @@ only process lifecycle). Sessions are torn down on window close + app quit
 (`stopAll`, alongside the chat one), NOT on switch -- an invisible background
 shell the user can't see would be a surprise.
 
-Migration trigger: **OVERSHOT** (~13.5 kLOC, 40 files; PolarisDialogs.swift
-holds 7 unrelated dialog sheets at ~2,000 LOC, PolarisChatPane.swift ~1,300).
-SwiftPM still builds hermetically + git-friendly. Migrate to Xcode only if
-the `.app` wrapping in `build.sh` actually breaks; splitting the two
-largest files into per-dialog/per-pane files is a mechanical, no-risk
-option available when either grows further.
+Migration trigger: **OVERSHOT** (~15.4 kLOC, 60 files; PolarisChatPane.swift
+is now the largest at ~1,730 LOC, then PolarisWindow.swift ~1,300 -- the old
+PolarisDialogs monolith was already split per-dialog). SwiftPM still builds
+hermetically + git-friendly. Migrate to Xcode only if the `.app` wrapping in
+`build.sh` actually breaks; splitting the largest files into per-pane files
+is a mechanical, no-risk option available when either grows further.
 
 ## Contract resilience (cross-boundary + cross-version)
 
@@ -854,12 +854,12 @@ they're not silently overshot):
   moved to `internal/brief` in the same pass (shared by brief/queue/
   health). `control.go`/`web.go`'s byte-identical bearer-auth +
   token-bucket were deduped into `cmd/polaris/httpauth.go`.
-- **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (~13.5 kLOC across
-  50+ files). The monolith (PolarisWindow.swift, once 4,235 LOC) was
+- **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (~15.4 kLOC across
+  60 files). The monolith (PolarisWindow.swift, once 4,235 LOC) was
   extracted into four files (Window/ChatPane/Panes/Dialogs); the
   Dialogs file (~2,165 LOC, ~16 dialogs) was then split one-file-per-
   dialog (`a6fa9ec`) into 13 files + PolarisDialogsShared.swift, leaving
-  PolarisDialogs.swift an 80-line logic hub. PolarisChatPane (~1,600) is
+  PolarisDialogs.swift an 80-line logic hub. PolarisChatPane (~1,730) is
   now the largest and the next split candidate when it grows. Deferred
   to Xcode: SwiftPM still builds hermetically + git-friendly; migrate
   only if the `.app` wrapping in `build.sh` actually breaks.
