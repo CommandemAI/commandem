@@ -33,27 +33,40 @@ private func ansiPalette(cbSafe: Bool) -> [SwiftTerm.Color] {
     ]
 }
 
-// TerminalRegistry is the app-lifetime owner of live terminal sessions, keyed
-// by project, so a PTY survives project switches (mirrors ChatRegistry). It
+// TerminalRegistry is the app-lifetime owner of live terminal sessions, so a
+// PTY survives project switches (mirrors ChatRegistry). A project can hold
+// MULTIPLE sessions (run a server in one, a shell in another). The registry
 // owns the LocalProcessTerminalView NSViews; the SwiftUI layer borrows + re-
-// parents them. Theming stays in PolarisTerminal -- the registry only owns
-// process lifecycle, so switching away and back returns the SAME live shell
-// (scrollback, running program, and cwd intact) instead of a fresh one.
+// parents them. Theming stays in PolarisTerminal -- the registry owns only
+// process lifecycle, so switching away and back returns the SAME live shells
+// (scrollback, running program, cwd intact) instead of fresh ones.
 final class TerminalRegistry {
     static let shared = TerminalRegistry()
     private init() {}
 
-    private var views: [String: LocalProcessTerminalView] = [:]
+    private struct Session {
+        let id: Int
+        let view: LocalProcessTerminalView
+    }
+    private var store: [String: [Session]] = [:]
+    private var nextID: [String: Int] = [:]
+    private var selectedByProject: [String: Int] = [:]
 
-    // Borrow (or lazily spawn) a project's terminal. The returned view is
-    // detached from any prior SwiftUI host first so it can be re-parented.
-    func view(for project: String, workingDir: String) -> LocalProcessTerminalView {
-        if let v = views[project] {
-            v.removeFromSuperview()
-            return v
-        }
+    // Read-only: the ordered session ids for a project (no creation, safe to
+    // call during a SwiftUI body).
+    func ids(for project: String) -> [Int] { (store[project] ?? []).map(\.id) }
+
+    // The currently-selected session id (persists across switches), or nil.
+    func selectedSession(for project: String) -> Int? { selectedByProject[project] }
+    func select(_ id: Int, for project: String) { selectedByProject[project] = id }
+
+    // Create + spawn a new session; returns its id. Spawning is the legitimate
+    // side effect (called from a button action / onAppear, not a body).
+    @discardableResult
+    func newSession(for project: String, workingDir: String) -> Int {
+        let id = nextID[project] ?? 0
+        nextID[project] = id + 1
         let tv = LocalProcessTerminalView(frame: CGRect(x: 0, y: 0, width: 640, height: 420))
-        views[project] = tv
         // Never spawn a shell under the snapshot harness (render-then-exit).
         if !isSnapshotting {
             let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
@@ -65,38 +78,55 @@ final class TerminalRegistry {
                             execName: nil,
                             currentDirectory: workingDir.isEmpty ? nil : workingDir)
         }
-        return tv
+        store[project, default: []].append(Session(id: id, view: tv))
+        selectedByProject[project] = id
+        return id
     }
 
-    // Whether a live terminal exists for a project (drives the "running" dot).
-    func isLive(_ project: String) -> Bool { views[project] != nil }
-
-    // Kill + drop a project's terminal; the next view(for:) respawns it.
-    func restart(project: String) {
-        guard let v = views[project] else { return }
-        v.terminate()
-        v.removeFromSuperview()
-        views[project] = nil
+    // Borrow a session's view (detached from any prior SwiftUI host so it can
+    // be re-parented). nil if the id no longer exists.
+    func view(project: String, session id: Int) -> LocalProcessTerminalView? {
+        guard let s = store[project]?.first(where: { $0.id == id }) else { return nil }
+        s.view.removeFromSuperview()
+        return s.view
     }
 
-    // App teardown: terminate every shell so none orphan past quit. Idempotent.
+    // Kill + drop one session. The selection falls back to a neighbor.
+    func close(project: String, session id: Int) {
+        guard var list = store[project], let idx = list.firstIndex(where: { $0.id == id }) else { return }
+        list[idx].view.terminate()
+        list[idx].view.removeFromSuperview()
+        list.remove(at: idx)
+        store[project] = list
+        if selectedByProject[project] == id {
+            selectedByProject[project] = list.indices.contains(idx) ? list[idx].id : list.last?.id
+        }
+    }
+
+    // Whether a project has any live terminal (drives the sidebar glyph).
+    func isLive(_ project: String) -> Bool { !(store[project]?.isEmpty ?? true) }
+
+    // App / window teardown: terminate every shell so none orphan. Idempotent.
     func stopAll() {
-        for v in views.values { v.terminate() }
-        views.removeAll()
+        for list in store.values { for s in list { s.view.terminate() } }
+        store.removeAll()
+        nextID.removeAll()
+        selectedByProject.removeAll()
     }
 }
 
 struct PolarisTerminal: NSViewRepresentable {
     let project: String
-    let workingDir: String
+    let sessionID: Int
     let isDark: Bool
     let accent: NSColor
     let cbSafe: Bool
     let fontSize: CGFloat
 
     func makeNSView(context: Context) -> LocalProcessTerminalView {
-        // Borrow the registry-owned, persistent terminal for this project.
-        let tv = TerminalRegistry.shared.view(for: project, workingDir: workingDir)
+        // Borrow the registry-owned, persistent terminal for this session.
+        let tv = TerminalRegistry.shared.view(project: project, session: sessionID)
+            ?? LocalProcessTerminalView(frame: CGRect(x: 0, y: 0, width: 640, height: 420))
         applyTheme(to: tv)
         return tv
     }
@@ -118,9 +148,11 @@ struct PolarisTerminal: NSViewRepresentable {
     }
 }
 
-// TerminalTabView is the themed SwiftUI wrapper: it reads the app theme prefs,
-// resolves them to concrete values, and feeds PolarisTerminal. A header shows
-// the working dir + a Restart button (bumps an id so the PTY is recreated).
+// TerminalTabView is the themed SwiftUI wrapper. It shows a session bar (one
+// pill per terminal + a "+" to add) and the selected session's terminal.
+// Sessions live in TerminalRegistry, so they + the selection persist across
+// project switches; this view's @State is just a local mirror synced on
+// appear.
 struct TerminalTabView: View {
     let project: String
     let workingDir: String
@@ -129,14 +161,14 @@ struct TerminalTabView: View {
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @AppStorage(StatusPalette.cbSafeKey) private var colorBlindSafe = false
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "Medium"
-    @State private var restartToken = 0
+    @State private var sessionIDs: [Int] = []
+    @State private var selected: Int?
 
     private var isDark: Bool {
         switch AppearanceMode(rawValue: appearanceMode) {
         case .dark: return true
         case .light: return false
-        default:
-            return NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        default: return NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         }
     }
     private var accentNS: NSColor {
@@ -153,32 +185,78 @@ struct TerminalTabView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Image(systemName: "terminal").foregroundStyle(.secondary).accessibilityHidden(true)
-                Text(workingDir.isEmpty ? "(no working dir)" : workingDir)
-                    .font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Button {
-                    // Kill + drop the persistent session, then force a rebuild
-                    // (the id bump) so the registry respawns a fresh shell.
-                    TerminalRegistry.shared.restart(project: project)
-                    restartToken += 1
-                } label: {
-                    Image(systemName: "arrow.clockwise")
+            sessionBar
+            if let sel = selected {
+                PolarisTerminal(project: project, sessionID: sel, isDark: isDark,
+                                accent: accentNS, cbSafe: colorBlindSafe, fontSize: fontSize)
+                    .id(sel)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VStack(spacing: 8) {
+                    Image(systemName: "terminal").font(.largeTitle).foregroundStyle(.secondary)
+                    Button("New Terminal") { addSession() }
                 }
-                .buttonStyle(.borderless)
-                .help("Restart the terminal (new shell)")
-                .accessibilityLabel("Restart terminal")
-            }
-            .padding(.horizontal).padding(.top, 8)
-
-            PolarisTerminal(project: project, workingDir: workingDir, isDark: isDark,
-                            accent: accentNS, cbSafe: colorBlindSafe, fontSize: fontSize)
-                .id(restartToken)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear(perform: sync)
+    }
+
+    private var sessionBar: some View {
+        HStack(spacing: 6) {
+            ForEach(Array(sessionIDs.enumerated()), id: \.element) { idx, sid in
+                HStack(spacing: 4) {
+                    Image(systemName: "terminal").font(.system(size: 9))
+                    Text("\(idx + 1)").font(.caption.monospacedDigit())
+                    Button { close(sid) } label: {
+                        Image(systemName: "xmark").font(.system(size: 8))
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .help("Close terminal \(idx + 1)")
+                }
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(sid == selected ? Color.accentColor.opacity(0.20)
+                                            : Color.secondary.opacity(0.10),
+                            in: Capsule())
+                .contentShape(Capsule())
+                .onTapGesture { selected = sid; TerminalRegistry.shared.select(sid, for: project) }
+            }
+            Button { addSession() } label: { Image(systemName: "plus") }
+                .buttonStyle(.borderless)
+                .help("New terminal")
+                .accessibilityLabel("New terminal")
+            Spacer()
+            Text(workingDir.isEmpty ? "(no working dir)" : workingDir)
+                .font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1).truncationMode(.middle)
+        }
+        .padding(.horizontal).padding(.top, 8)
+    }
+
+    // Mirror the registry's sessions into local state on appear. Restores
+    // persisted sessions + selection after a project switch; creates the first
+    // session lazily the very first time.
+    private func sync() {
+        var ids = TerminalRegistry.shared.ids(for: project)
+        if ids.isEmpty {
+            ids = [TerminalRegistry.shared.newSession(for: project, workingDir: workingDir)]
+        }
+        sessionIDs = ids
+        let restored = TerminalRegistry.shared.selectedSession(for: project)
+        selected = (restored.map(ids.contains) == true) ? restored : ids.first
+    }
+
+    private func addSession() {
+        let id = TerminalRegistry.shared.newSession(for: project, workingDir: workingDir)
+        sessionIDs = TerminalRegistry.shared.ids(for: project)
+        selected = id
+    }
+
+    private func close(_ id: Int) {
+        TerminalRegistry.shared.close(project: project, session: id)
+        sessionIDs = TerminalRegistry.shared.ids(for: project)
+        selected = TerminalRegistry.shared.selectedSession(for: project) ?? sessionIDs.first
     }
 }
 
