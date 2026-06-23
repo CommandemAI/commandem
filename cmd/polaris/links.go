@@ -87,6 +87,11 @@ func cmdLinks(cmd *cobra.Command, args []string) int {
 	}
 
 	if len(projects) == 0 {
+		// --json must keep stdout clean (object, not human text): emit the
+		// same empty shape so a consumer parses it instead of `polaris:` lines.
+		if jsonOut {
+			return emitJSON(map[string]any{"results": []links.Result{}, "newly_broken": []string{}})
+		}
 		fmt.Println("polaris: no projects with links_check_command configured.")
 		fmt.Println("polaris: add `links_check_command = \"npm run links:check\"` to a project's polaris.toml, then `polaris add <path>`.")
 		return 0
