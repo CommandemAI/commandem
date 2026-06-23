@@ -11,21 +11,20 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"html/template"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"text/template"
 )
 
-// defaultLabelPrefix is the reverse-DNS namespace for every polaris
-// launchd job. It is the single source the six job labels derive from,
-// overridable via POLARIS_LABEL_PREFIX so a fork/contributor (or a future
-// release under a different identity) isn't pinned to one author's brand.
-// Kept as the default here (rather than something neutral) so an existing
-// install keeps matching its already-registered jobs; change it in one
-// place, or set the env var, to re-namespace.
-const defaultLabelPrefix = "<old-bundle-prefix>.polaris"
+// defaultLabelPrefix is the reverse-DNS namespace (scarcrux.com) for every
+// polaris launchd job. It is the single source the six job labels derive
+// from, overridable via POLARIS_LABEL_PREFIX so a fork/contributor isn't
+// pinned to one brand. Changing it orphans any jobs already installed under
+// the old prefix -- bootout + reinstall to migrate (or set the env var to
+// keep an existing namespace).
+const defaultLabelPrefix = "com.scarcrux.polaris"
 
 // LabelPrefix returns the active reverse-DNS prefix for launchd job ids:
 // POLARIS_LABEL_PREFIX if set, else defaultLabelPrefix.
