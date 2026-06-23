@@ -100,3 +100,57 @@ func TestTruncate(t *testing.T) {
 		t.Errorf("truncate long = %q", got)
 	}
 }
+
+func TestResolveLocal(t *testing.T) {
+	p, err := Resolve("local")
+	if err != nil || p.Name() != "local" {
+		t.Fatalf("Resolve(local) = %v, %v; want a local provider", p, err)
+	}
+}
+
+// The local provider is the round-trip leg ("...to a local model then back to
+// claude") -- it must be in Models() and gate on POLARIS_LOCAL_LLM_URL.
+func TestLocalProviderAvailability(t *testing.T) {
+	t.Setenv("POLARIS_LOCAL_LLM_URL", "")
+	if (localProvider{}).Available() {
+		t.Error("local should be unavailable with no POLARIS_LOCAL_LLM_URL")
+	}
+	t.Setenv("POLARIS_LOCAL_LLM_URL", "http://localhost:11434/v1")
+	if !(localProvider{}).Available() {
+		t.Error("local should be available once POLARIS_LOCAL_LLM_URL is set")
+	}
+}
+
+func TestModelsAllResolve(t *testing.T) {
+	var hasLocal bool
+	for _, m := range Models() {
+		if _, err := Resolve(m); err != nil {
+			t.Errorf("Models() entry %q does not Resolve: %v", m, err)
+		}
+		if m == "local" {
+			hasLocal = true
+		}
+	}
+	if !hasLocal {
+		t.Error("Models() must include the local provider")
+	}
+}
+
+// SelfCheck(false) is the no-spend availability scan: one status per provider,
+// never live, and honoring config (local off without a URL). It must not make
+// any network/CLI call -- only Available() checks.
+func TestSelfCheckAvailabilityOnly(t *testing.T) {
+	t.Setenv("POLARIS_LOCAL_LLM_URL", "")
+	st := SelfCheck(false)
+	if len(st) != len(Models()) {
+		t.Fatalf("SelfCheck returned %d statuses, want %d", len(st), len(Models()))
+	}
+	for _, s := range st {
+		if s.Live {
+			t.Errorf("%s: live must be false in availability-only mode", s.Name)
+		}
+		if s.Name == "local" && s.Available {
+			t.Error("local must be unavailable with no POLARIS_LOCAL_LLM_URL")
+		}
+	}
+}

@@ -22,12 +22,60 @@ type evalResult struct {
 	Err      error
 }
 
+// runProviderCheck reports each LLM provider's readiness (the switch-safety
+// check). Availability-only by default; --live sends a canary round-trip to
+// every available provider and fails (exit 1) if any available one can't reply.
+func runProviderCheck(live, jsonOut bool) int {
+	statuses := llm.SelfCheck(live)
+	if jsonOut {
+		return emitJSON(map[string]any{"providers": statuses, "live": live})
+	}
+	fmt.Println("Provider switch-safety check:")
+	allLiveOK := true
+	for _, s := range statuses {
+		avail := "not configured"
+		if s.Available {
+			avail = "available"
+		}
+		line := fmt.Sprintf("  %-8s  %s", s.Name, avail)
+		if s.Live {
+			if s.OK {
+				line += fmt.Sprintf("  -> OK (%dms): %q", s.LatencyMS, s.Sample)
+			} else {
+				allLiveOK = false
+				line += fmt.Sprintf("  -> FAILED: %s", s.Err)
+			}
+		}
+		fmt.Println(line)
+	}
+	switch {
+	case !live:
+		fmt.Println("\nAvailability only. Add --live to send a canary round-trip to each available provider.")
+	case !allLiveOK:
+		fmt.Println("\nSome available providers failed the live round-trip (see above).")
+		return 1
+	default:
+		fmt.Println("\nEvery available provider round-trips cleanly -- switching between them (and back) is safe.")
+	}
+	return 0
+}
+
 func cmdEval(cmd *cobra.Command, args []string) int {
 	execute, _ := cmd.Flags().GetBool("execute")
+	check, _ := cmd.Flags().GetBool("check")
+	live, _ := cmd.Flags().GetBool("live")
+	jsonOut, _ := cmd.Flags().GetBool("json")
 	modelsStr, _ := cmd.Flags().GetString("models")
 	maxTokens, _ := cmd.Flags().GetInt("max-tokens") // registered as fs.Int
 	if maxTokens == 0 {
 		maxTokens = 1000
+	}
+
+	// --check verifies each provider is ready so a model switch (claude ->
+	// openai -> gemini -> local -> claude) is known-safe before you rely on
+	// it. No prompt needed; --live also sends a canary round-trip.
+	if check {
+		return runProviderCheck(live, jsonOut)
 	}
 
 	if len(args) == 0 {

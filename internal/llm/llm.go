@@ -42,7 +42,7 @@ type Provider interface {
 }
 
 // Resolve parses a --model flag value into a Provider. Valid values:
-// "" / "claude" (default), "gemini", "openai".
+// "" / "claude" (default), "gemini", "openai", "local".
 func Resolve(model string) (Provider, error) {
 	switch strings.ToLower(model) {
 	case "", "claude":
@@ -51,10 +51,16 @@ func Resolve(model string) (Provider, error) {
 		return geminiProvider{}, nil
 	case "openai":
 		return openaiProvider{}, nil
+	case "local":
+		return localProvider{}, nil
 	default:
-		return nil, fmt.Errorf("unsupported model: %q (valid: claude, gemini, openai)", model)
+		return nil, fmt.Errorf("unsupported model: %q (valid: claude, gemini, openai, local)", model)
 	}
 }
+
+// Models lists the provider ids Resolve understands, in a stable order. Used
+// by the switch-safety self-check (SelfCheck) so every backend is exercised.
+func Models() []string { return []string{"claude", "gemini", "openai", "local"} }
 
 type claudeProvider struct{}
 
@@ -85,6 +91,44 @@ func (openaiProvider) Available() bool {
 func (openaiProvider) CostPerMillionTokens() float64 { return 2.50 } // GPT-4o pricing
 func (openaiProvider) Query(prompt string, maxTokens int) (string, error) {
 	return queryOpenAI(prompt, maxTokens)
+}
+
+// localProvider talks to a local model server over the OpenAI-compatible
+// /chat/completions API -- ollama, LM Studio, llama.cpp, and vLLM all expose
+// it, so a single provider covers every common local runtime. Point
+// POLARIS_LOCAL_LLM_URL at the server's base (e.g. http://localhost:11434/v1
+// for ollama, http://localhost:1234/v1 for LM Studio); POLARIS_LOCAL_LLM_MODEL
+// names the model; POLARIS_LOCAL_LLM_KEY is the bearer token if the server
+// requires one (most local servers don't).
+type localProvider struct{}
+
+func (localProvider) Name() string                  { return "local" }
+func (localProvider) Available() bool               { return localBaseURL() != "" }
+func (localProvider) CostPerMillionTokens() float64 { return 0 } // local = no API cost
+func (localProvider) Query(prompt string, maxTokens int) (string, error) {
+	return queryLocal(prompt, maxTokens)
+}
+
+func localBaseURL() string {
+	return strings.TrimRight(os.Getenv("POLARIS_LOCAL_LLM_URL"), "/")
+}
+
+func localModel() string {
+	if m := os.Getenv("POLARIS_LOCAL_LLM_MODEL"); m != "" {
+		return m
+	}
+	return "local-model"
+}
+
+func queryLocal(prompt string, maxTokens int) (string, error) {
+	base := localBaseURL()
+	if base == "" {
+		return "", errors.New("POLARIS_LOCAL_LLM_URL not set (e.g. http://localhost:11434/v1)")
+	}
+	// Local servers mimic the OpenAI Chat Completions shape, so the request +
+	// the parser are shared with the openai provider.
+	return queryOpenAICompatible(base+"/chat/completions",
+		os.Getenv("POLARIS_LOCAL_LLM_KEY"), localModel(), prompt, maxTokens)
 }
 
 func geminiCLIPath() string {
@@ -245,9 +289,17 @@ func queryCodexCLI(bin, prompt string) (string, error) {
 }
 
 func queryOpenAIAPI(apiKey, prompt string, maxTokens int) (string, error) {
-	url := "https://api.openai.com/v1/chat/completions"
+	return queryOpenAICompatible("https://api.openai.com/v1/chat/completions",
+		apiKey, "gpt-4o", prompt, maxTokens)
+}
+
+// queryOpenAICompatible POSTs to any OpenAI Chat-Completions-shaped endpoint
+// (the real OpenAI API or a local server) and parses the shared response
+// shape. apiKey may be empty (most local servers need no auth). The timeout is
+// generous because a local model on CPU can be slow to first token.
+func queryOpenAICompatible(url, apiKey, model, prompt string, maxTokens int) (string, error) {
 	body := map[string]any{
-		"model":      "gpt-4o",
+		"model":      model,
 		"max_tokens": maxTokens,
 		"messages": []map[string]any{
 			{"role": "user", "content": prompt},
@@ -256,30 +308,32 @@ func queryOpenAIAPI(apiKey, prompt string, maxTokens int) (string, error) {
 
 	payload, err := json.Marshal(body)
 	if err != nil {
-		return "", fmt.Errorf("marshal openai request: %w", err)
+		return "", fmt.Errorf("marshal request: %w", err)
 	}
 
 	req, err := http.NewRequest("POST", url, bytes.NewReader(payload))
 	if err != nil {
-		return "", fmt.Errorf("openai request: %w", err)
+		return "", fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+apiKey)
+	if apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+	}
 
-	client := &http.Client{Timeout: 60 * time.Second}
+	client := &http.Client{Timeout: 120 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("openai request: %w", err)
+		return "", fmt.Errorf("request: %w", err)
 	}
 	defer resp.Body.Close()
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return "", fmt.Errorf("read openai response: %w", err)
+		return "", fmt.Errorf("read response: %w", err)
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("openai API error (HTTP %d): %s", resp.StatusCode, truncate(string(respBody), 200))
+		return "", fmt.Errorf("API error (HTTP %d): %s", resp.StatusCode, truncate(string(respBody), 200))
 	}
 
 	return parseOpenAIResponse(respBody)
@@ -309,4 +363,53 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "..."
+}
+
+// ProviderStatus is one provider's readiness, for the switch-safety self-check.
+type ProviderStatus struct {
+	Name      string `json:"name"`
+	Available bool   `json:"available"`
+	Live      bool   `json:"live"` // a live canary was attempted
+	OK        bool   `json:"ok"`   // canary returned non-empty text
+	LatencyMS int64  `json:"latency_ms,omitempty"`
+	Sample    string `json:"sample,omitempty"` // truncated canary response
+	Err       string `json:"error,omitempty"`
+}
+
+// canaryPrompt is the tiny probe SelfCheck sends in live mode -- cheap, and a
+// non-empty reply is all the round-trip needs to prove.
+const canaryPrompt = "Reply with exactly: OK"
+
+// SelfCheck reports each provider's readiness so you can confirm a model
+// switch (claude -> openai -> gemini -> local -> claude) will work in THIS
+// environment. With live=false it only reports Available() (no token spend);
+// with live=true it also sends a canary prompt to every available provider and
+// verifies a non-empty round-trip. Because Provider is stateless -- each Query
+// is independent, output normalized to a string -- a clean result for every
+// provider means any switch order, including back to claude, is safe: there is
+// no cross-provider state to corrupt.
+func SelfCheck(live bool) []ProviderStatus {
+	out := make([]ProviderStatus, 0, len(Models()))
+	for _, name := range Models() {
+		p, err := Resolve(name)
+		if err != nil {
+			continue
+		}
+		st := ProviderStatus{Name: name, Available: p.Available()}
+		if live && st.Available {
+			start := time.Now()
+			resp, qerr := p.Query(canaryPrompt, 16)
+			st.Live = true
+			st.LatencyMS = time.Since(start).Milliseconds()
+			if qerr != nil {
+				st.Err = qerr.Error()
+			} else {
+				trimmed := strings.TrimSpace(resp)
+				st.OK = trimmed != ""
+				st.Sample = truncate(trimmed, 60)
+			}
+		}
+		out = append(out, st)
+	}
+	return out
 }

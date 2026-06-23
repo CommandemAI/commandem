@@ -614,6 +614,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("execute", false, "Actually send to all models (costs tokens).")
 				fs.String("models", "claude,gemini,openai", "Comma-separated models to query.")
 				fs.Int("max-tokens", 1000, "Maximum output tokens per model.")
+				fs.Bool("check", false, "Verify each provider is switch-ready instead of evaluating (no prompt needed).")
+				fs.Bool("live", false, "With --check, send a canary round-trip to each available provider.")
+				fs.Bool("json", false, "With --check, emit the provider statuses as JSON.")
 			}, cmdEval),
 		withProjectCompletion(leafCobra("eval-codebase [flags] [<pattern>]",
 			"Send a codebase summary to an LLM for independent quality assessment (dry-run by default).",
