@@ -83,6 +83,12 @@ func cmdMonitor(cmd *cobra.Command, args []string) int {
 	}
 
 	if len(monitored) == 0 {
+		// --json must keep stdout clean (object, not human text): emit an
+		// empty results object so a consumer parses {"results":[]} instead
+		// of two `polaris:` lines.
+		if jsonOut {
+			return printResultsJSON(nil)
+		}
 		fmt.Println("polaris: no projects with a health check configured.")
 		fmt.Println("polaris: add `health_url = \"https://...\"` or a `[[check]]` block to a project's polaris.toml, then `polaris add <path>`.")
 		return 0
