@@ -138,8 +138,8 @@ func TestEncodePath(t *testing.T) {
 	tests := []struct{ in, want string }{
 		{"/Users/x/Code/polaris",
 			"-Users-x-Code-polaris"},
-		{"/Users/x/Documents/Shared/Stellar Research",
-			"-Users-x-Documents-Shared-<redacted>-Research"},
+		{"/Users/x/Documents/Shared/Acme Research",
+			"-Users-x-Documents-Shared-Acme-Research"},
 		{"/Users/x/Library/Mobile Documents/com~apple~CloudDocs/Code/c",
 			"-Users-x-Library-Mobile-Documents-com-apple-CloudDocs-Code-c"},
 		{"/a.b/c", "-a-b-c"},       // dots are non-alnum too

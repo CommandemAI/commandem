@@ -15,7 +15,7 @@ Polaris is a Go binary. Single-file `go install` puts it on `$PATH` (assuming `$
 go install github.com/Scarcrux/polaris/cmd/polaris@latest
 
 # Local development, version-stamped from `git describe` (preferred):
-cd ~/Code/<old-repo-name>
+cd polaris                   # your local clone
 make install                 # go install with -ldflags -X main.version=...
 
 # Plain `go install ./cmd/polaris` also works — it just has no ldflags

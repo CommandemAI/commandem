@@ -35,8 +35,8 @@ import (
 // encodes a working_dir into a session directory name. Empirically the
 // rule is "every non-alphanumeric becomes '-'", no collapsing/trim:
 //
-//	/Users/x/Documents/Shared/Stellar Research
-//	  -> -Users-x-Documents-Shared-<redacted>-Research
+//	/Users/x/Documents/Shared/Acme Research
+//	  -> -Users-x-Documents-Shared-Acme-Research
 //	/Users/x/Library/Mobile Documents/com~apple~CloudDocs/Code/c
 //	  -> -Users-x-Library-Mobile-Documents-com-apple-CloudDocs-Code-c
 var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)

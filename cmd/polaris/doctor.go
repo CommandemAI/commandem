@@ -2,13 +2,13 @@ package main
 
 // `polaris doctor` audits the central registry for stale state -- the
 // usual culprit is a project the user renamed or moved on disk
-// (`HearthSim` -> `scarcrux-hearthsim`, iCloud -> ~/Code, etc.) while
+// (`MyApp` -> `myname-myapp`, iCloud -> ~/Code, etc.) while
 // the registry still points at the old path. It detects two
 // failure modes and proposes a fix per registry entry:
 //
 //   - working_dir missing: search a small set of likely parents for a
 //     replacement directory whose name matches or carries one of the
-//     conventional polaris/user prefixes (scarcrux-, <redacted>-) and
+//     configured project-name prefixes (POLARIS_PROJECT_PREFIXES) and
 //     contains a polaris.toml. Auto-fixable iff there is exactly one
 //     unambiguous candidate.
 //
@@ -67,9 +67,9 @@ func likelyParents() []string {
 }
 
 // renamePrefixes are the conventional prefixes a moved project may have
-// picked up; "" matches the bare basename. The defaults are this user's
-// (scarcrux-/<redacted>-); POLARIS_PROJECT_PREFIXES (comma-separated)
-// overrides them so the heuristic isn't pinned to one identity.
+// picked up; "" matches the bare basename. The default is just "" (no
+// personal naming baked in); set POLARIS_PROJECT_PREFIXES (comma-separated,
+// e.g. "myname-,work-") to also match your own project-name convention.
 func renamePrefixesList() []string {
 	if env := os.Getenv("POLARIS_PROJECT_PREFIXES"); env != "" {
 		out := []string{""}
@@ -80,7 +80,7 @@ func renamePrefixesList() []string {
 		}
 		return out
 	}
-	return []string{"", "scarcrux-", "<redacted>-"}
+	return []string{""}
 }
 
 type doctorIssue struct {
@@ -307,9 +307,8 @@ func classify(p registry.ProjectConfig) *doctorIssue {
 		return d
 	}
 
-	// log_glob freshness check (catches the user's earlier
-	// "polaris log on Stellar Research dead-ended on a stale
-	// glob" case during the same audit, not at the next
+	// log_glob freshness check (catches a "polaris log dead-ended
+	// on a stale glob" case during the audit, not at the next
 	// `polaris log` call). Only meaningful for long-running
 	// projects that declare log_glob; periodic projects don't
 	// have one and that's fine.
@@ -368,8 +367,8 @@ func findCandidate(name string) string {
 
 // candidateNames is the set of directory basenames that might host
 // project `name` (registry slug `slug`). The bare name + slug are
-// always candidates; the prefixed variants cover the renames the
-// user has made in practice (scarcrux-, <redacted>-).
+// always candidates; the prefixed variants cover any project-name
+// prefixes configured via POLARIS_PROJECT_PREFIXES.
 func candidateNames(name, slug string) []string {
 	base := []string{name, slug}
 	prefixes := renamePrefixesList()

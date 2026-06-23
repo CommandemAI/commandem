@@ -25,14 +25,14 @@ func TestGroupSaveLoadRoundTrip(t *testing.T) {
 	}
 
 	path, err := SaveGroup(Group{
-		Name: "<redacted>", Emoji: "⭐", Description: "personal stack",
+		Name: "Personal", Emoji: "⭐", Description: "personal stack",
 		Members: []string{"polaris", "beacon"},
 	})
 	if err != nil {
 		t.Fatalf("SaveGroup: %v", err)
 	}
-	if filepath.Base(path) != "<redacted>.toml" {
-		t.Errorf("group file = %q, want <redacted>.toml", filepath.Base(path))
+	if filepath.Base(path) != "personal.toml" {
+		t.Errorf("group file = %q, want personal.toml", filepath.Base(path))
 	}
 
 	gs, err := LoadGroups()
@@ -40,7 +40,7 @@ func TestGroupSaveLoadRoundTrip(t *testing.T) {
 		t.Fatalf("LoadGroups = %v, %v; want 1 group", gs, err)
 	}
 	g := gs[0]
-	if g.Name != "<redacted>" || g.Emoji != "⭐" || g.Description != "personal stack" {
+	if g.Name != "Personal" || g.Emoji != "⭐" || g.Description != "personal stack" {
 		t.Errorf("group metadata round-trip mismatch: %+v", g)
 	}
 	if len(g.Members) != 2 || g.Members[0] != "polaris" || g.Members[1] != "beacon" {

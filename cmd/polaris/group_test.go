@@ -9,19 +9,19 @@ import (
 
 func TestFilterByGroup(t *testing.T) {
 	projects := []project.Project{
-		{Name: "polaris", Group: "<redacted>"},
-		{Name: "beacon", Group: "<redacted>"},
-		{Name: "hearthsim", Group: "Games"},
+		{Name: "polaris", Group: "Personal"},
+		{Name: "beacon", Group: "Personal"},
+		{Name: "gamesim", Group: "Games"},
 		{Name: "loner", Group: ""},
 	}
 	tests := []struct {
 		group string
 		want  []string
 	}{
-		{"", []string{"polaris", "beacon", "hearthsim", "loner"}},
-		{"<redacted>", []string{"polaris", "beacon"}},
-		{"<redacted>", []string{"polaris", "beacon"}}, // case-insensitive
-		{"Games", []string{"hearthsim"}},
+		{"", []string{"polaris", "beacon", "gamesim", "loner"}},
+		{"Personal", []string{"polaris", "beacon"}},
+		{"personal", []string{"polaris", "beacon"}}, // case-insensitive
+		{"Games", []string{"gamesim"}},
 		{"nope", nil},
 	}
 	for _, tt := range tests {
@@ -45,19 +45,19 @@ func TestFilterByGroup(t *testing.T) {
 func TestFilterConfigsByGroup(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	if _, err := registry.SaveGroup(registry.Group{
-		Name: "<redacted>", Members: []string{"polaris", "beacon"},
+		Name: "Personal", Members: []string{"polaris", "beacon"},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	configs := []registry.ProjectConfig{
-		{Name: "polaris"}, {Name: "beacon"}, {Name: "hearthsim"},
+		{Name: "polaris"}, {Name: "beacon"}, {Name: "gamesim"},
 	}
 
-	got := filterConfigsByGroup(configs, "<redacted>")
+	got := filterConfigsByGroup(configs, "Personal")
 	if len(got) != 2 {
-		t.Fatalf("filterConfigsByGroup(<redacted>): got %d, want 2", len(got))
+		t.Fatalf("filterConfigsByGroup(Personal): got %d, want 2", len(got))
 	}
-	got = filterConfigsByGroup(configs, "<redacted>") // case-insensitive
+	got = filterConfigsByGroup(configs, "personal") // case-insensitive
 	if len(got) != 2 {
 		t.Errorf("case-insensitive match failed: got %d, want 2", len(got))
 	}
@@ -71,7 +71,7 @@ func TestFilterConfigsByGroup(t *testing.T) {
 
 func TestResolveGroupName(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	for _, n := range []string{"<redacted>", "Scratch", "Games"} {
+	for _, n := range []string{"Personal", "Projects", "Games"} {
 		if _, err := registry.SaveGroup(registry.Group{Name: n}); err != nil {
 			t.Fatal(err)
 		}
@@ -82,12 +82,12 @@ func TestResolveGroupName(t *testing.T) {
 		t.Errorf("resolveGroupName(games) = %q,%v; want Games,true", got, ok)
 	}
 	// Unique prefix.
-	if got, ok, _ := resolveGroupName("Scarp"); !ok || got != "<redacted>" {
-		t.Errorf("resolveGroupName(Scarp) = %q,%v; want <redacted>,true", got, ok)
+	if got, ok, _ := resolveGroupName("Pers"); !ok || got != "Personal" {
+		t.Errorf("resolveGroupName(Pers) = %q,%v; want Personal,true", got, ok)
 	}
-	// Ambiguous prefix (<redacted> + Scratch both start with "Sc").
-	if _, ok, code := resolveGroupName("Sc"); ok || code != 1 {
-		t.Errorf("resolveGroupName(Sc) should be ambiguous (ok=false, code=1), got ok=%v code=%d", ok, code)
+	// Ambiguous prefix (Personal + Projects both start with "P").
+	if _, ok, code := resolveGroupName("P"); ok || code != 1 {
+		t.Errorf("resolveGroupName(P) should be ambiguous (ok=false, code=1), got ok=%v code=%d", ok, code)
 	}
 	// No match.
 	if _, ok, code := resolveGroupName("zzz"); ok || code != 1 {
@@ -99,10 +99,10 @@ func TestCmdGroupLifecycle(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	// create
-	if code := cmdGroup([]string{"create", "<redacted>", "--emoji", "⭐", "--desc", "personal stack"}); code != 0 {
+	if code := cmdGroup([]string{"create", "Personal", "--emoji", "⭐", "--desc", "personal stack"}); code != 0 {
 		t.Fatalf("group create exit = %d, want 0", code)
 	}
-	g, ok, err := registry.FindGroup("<redacted>")
+	g, ok, err := registry.FindGroup("Personal")
 	if err != nil || !ok {
 		t.Fatalf("group not persisted: ok=%v err=%v", ok, err)
 	}
@@ -111,7 +111,7 @@ func TestCmdGroupLifecycle(t *testing.T) {
 	}
 
 	// duplicate create is rejected
-	if code := cmdGroup([]string{"create", "<redacted>"}); code == 0 {
+	if code := cmdGroup([]string{"create", "Personal"}); code == 0 {
 		t.Error("duplicate group create should fail")
 	}
 
@@ -119,15 +119,15 @@ func TestCmdGroupLifecycle(t *testing.T) {
 	if code := cmdGroup([]string{"ls"}); code != 0 {
 		t.Errorf("group ls exit = %d", code)
 	}
-	if code := cmdGroup([]string{"show", "Scarp"}); code != 0 { // prefix resolves
+	if code := cmdGroup([]string{"show", "Pers"}); code != 0 { // prefix resolves
 		t.Errorf("group show (prefix) exit = %d", code)
 	}
 
 	// delete
-	if code := cmdGroup([]string{"delete", "<redacted>"}); code != 0 {
+	if code := cmdGroup([]string{"delete", "Personal"}); code != 0 {
 		t.Errorf("group delete exit = %d", code)
 	}
-	if _, ok, _ := registry.FindGroup("<redacted>"); ok {
+	if _, ok, _ := registry.FindGroup("Personal"); ok {
 		t.Error("group still present after delete")
 	}
 

@@ -180,7 +180,7 @@ func Register(c ProjectConfig) (string, error) {
 // name. A registry filename can drift from Slug(name) — a hand-edited
 // name field, or a file kept from before a rename — and slug-only
 // resolution silently missed those (the bug that left `polaris remove
-// "a tester Portfolio 2026"` unable to find tester-portfolio.toml).
+// "Sample Portfolio 2026"` unable to find sample-portfolio.toml).
 func RemoveByPath(path string) (string, error) {
 	dir := Dir()
 	if dir == "" {
@@ -287,7 +287,7 @@ func UpdateTags(name string, tags []string) error {
 }
 
 // Slug lowercases a project name and replaces runs of non-alnum with a
-// single dash, so "Berkeley Bot" -> "berkeley-bot.toml".
+// single dash, so "Demo Bot" -> "demo-bot.toml".
 func Slug(name string) string {
 	var b strings.Builder
 	prevDash := false

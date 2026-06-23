@@ -10,7 +10,7 @@ import (
 func TestFileURIToPath(t *testing.T) {
 	tests := []struct{ in, want string }{
 		{"file:///Users/x/proj", "/Users/x/proj"},
-		{"file:///Users/x/DATASCI%20261%20-%20ML", "/Users/x/DATASCI 261 - ML"},
+		{"file:///Users/x/Sample%20Project%20-%20ML", "/Users/x/Sample Project - ML"},
 		{"file:///Users/x/a//b/", "/Users/x/a/b"}, // Clean collapses + trims
 		{"vscode-remote://ssh/x", ""},             // not a file URI
 		{"", ""},
@@ -56,20 +56,20 @@ func TestFetchOpenFolders(t *testing.T) {
 	    "lastActiveWindow": {"folder": "file:///Users/x/polaris"},
 	    "openedWindows": [
 	      {"folder": "file:///Users/x/polaris"},
-	      {"folder": "file:///Users/x/DATASCI%20261"},
+	      {"folder": "file:///Users/x/Sample%20Project"},
 	      {"workspace": {"configPath": "file:///Users/x/multi.code-workspace"}},
-	      {"folder": "file:///Users/x/HearthSim"}
+	      {"folder": "file:///Users/x/GameSim"}
 	    ]
 	  }
 	}`)
 	wds := []string{
 		"/Users/x/polaris",
-		"/Users/x/DATASCI 261",
-		"/Users/x/HearthSim",
+		"/Users/x/Sample Project",
+		"/Users/x/GameSim",
 		"/Users/x/not-open",
 	}
 	got := Fetch(context.Background(), wds)
-	for _, open := range []string{"/Users/x/polaris", "/Users/x/DATASCI 261", "/Users/x/HearthSim"} {
+	for _, open := range []string{"/Users/x/polaris", "/Users/x/Sample Project", "/Users/x/GameSim"} {
 		if !got[open] {
 			t.Errorf("%s should be reported open", open)
 		}

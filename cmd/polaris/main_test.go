@@ -60,7 +60,7 @@ func TestMatchProject(t *testing.T) {
 		{Name: "Polaris"},
 		{Name: "polaris-docs"},
 		{Name: "Claimer"},
-		{Name: "Berkeley Bot"},
+		{Name: "Demo Bot"},
 	}
 	tests := []struct {
 		name, pattern string
@@ -68,7 +68,7 @@ func TestMatchProject(t *testing.T) {
 	}{
 		{"exact case-sensitive", "Polaris", "Polaris"},
 		{"unique prefix ci", "clai", "Claimer"},
-		{"unique substring ci", "erkeley", "Berkeley Bot"},
+		{"unique substring ci", "emo b", "Demo Bot"},
 		{"no match", "zzz", ""},
 		{"ambiguous prefix returns nil", "pol", ""}, // Polaris + polaris-docs
 	}
@@ -135,9 +135,9 @@ func TestIsMuted(t *testing.T) {
 func TestLogSlug(t *testing.T) {
 	tests := []struct{ in, want string }{
 		{"RunSmoke", "runsmoke"},
-		{"Berkeley Bot", "berkeley-bot"},
+		{"Demo Bot", "demo-bot"},
 		{"a/b.c", "a-b-c"},
-		{"Stellar Research", "stellar-research"},
+		{"Acme Research", "acme-research"},
 	}
 	for _, tc := range tests {
 		if got := logSlug(tc.in); got != tc.want {
@@ -247,10 +247,10 @@ func TestOldestQueued(t *testing.T) {
 
 // TestNewestLogByGlob covers `polaris log`'s fallback when
 // last_completion is empty: walk the manifest's log_glob and pick
-// the newest matching file by mtime. The user's Stellar Research
-// failure surfaced because (a) no fallback existed and (b) the
-// glob in their polaris.toml had drifted -- so the new failure mode
-// is "we tried the glob, it matched nothing", not "no logs ever".
+// the newest matching file by mtime. This guards a real failure mode
+// where (a) no fallback existed and (b) a project's log_glob had
+// drifted -- so the failure is "we tried the glob, it matched
+// nothing", not "no logs ever".
 func TestNewestLogByGlob(t *testing.T) {
 	dir := t.TempDir()
 	sub := filepath.Join(dir, "logs")

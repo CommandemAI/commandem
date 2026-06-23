@@ -11,10 +11,10 @@ final class PolarisStreamTests: XCTestCase {
         // running_pid is nil (process exited) AND last_completion is
         // set (the run completed) -- the case the user's earlier #9
         // brainstorm item was specifically after.
-        let p = project(name: "Stellar Research",
+        let p = project(name: "Acme Research",
                         runningPID: nil,
                         lastCompletion: "s130_25yr_results.log")
-        XCTAssertEqual(reason(in: [p], for: "Stellar Research"),
+        XCTAssertEqual(reason(in: [p], for: "Acme Research"),
                        "finished (s130_25yr_results.log)")
     }
 
