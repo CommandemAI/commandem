@@ -28,3 +28,6 @@ dist/
 
 # Regenerable icon preview (swift Tools/iconGen.swift)
 menubar/Resources/AppIcon-preview.png
+
+# Personal live-test checklist (working artifact, not a committed doc)
+LIVE-TESTING.md
