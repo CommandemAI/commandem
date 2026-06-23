@@ -935,6 +935,12 @@ struct ChatPaneView: View {
         proxy.scrollTo(id, anchor: .bottom)
     }
 
+    // projectWorkingDir backs @-file completion in the composer (its git
+    // ls-files listing). Derived from the live project list.
+    private var projectWorkingDir: String {
+        model.projects.first(where: { $0.name == project })?.workingDir ?? ""
+    }
+
     // lastUserText is the most recent user turn's text, for Retry.
     private func lastUserText() -> String? {
         chat.messages.last(where: { $0.role == "user" })?.text
@@ -1014,7 +1020,10 @@ struct ChatPaneView: View {
                         || chat.pendingConfirm != nil)
         return VStack(spacing: 0) {
             ComposerField(text: $draft, placeholder: "Message \(project)…",
-                          isEnabled: chat.pendingConfirm == nil, onSend: submit)
+                          isEnabled: chat.pendingConfirm == nil,
+                          slashCommands: chat.slashCommands,
+                          workingDir: projectWorkingDir,
+                          onSend: submit)
                 .frame(minHeight: 24, maxHeight: 120)
                 .padding(.horizontal, 10)
                 .padding(.top, 8)
