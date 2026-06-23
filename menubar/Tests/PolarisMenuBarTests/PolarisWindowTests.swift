@@ -130,16 +130,16 @@ final class PolarisWindowTests: XCTestCase {
 
     func testGroupGroupingSectionsByGroup() {
         let projects = [
-            makeProject("polaris", group: "<redacted>"),
-            makeProject("beacon", group: "<redacted>"),
-            makeProject("hearthsim", group: "Games"),
+            makeProject("polaris", group: "Personal"),
+            makeProject("beacon", group: "Personal"),
+            makeProject("gamesim", group: "Games"),
         ]
         let groups = groupProjectsByGroup(projects)
         XCTAssertEqual(groups.count, 2)
-        // "Games" sorts before "<redacted>".
+        // "Games" sorts before "Personal".
         XCTAssertEqual(groups[0].group, "Games")
-        XCTAssertEqual(groups[0].projects.map(\.name), ["hearthsim"])
-        XCTAssertEqual(groups[1].group, "<redacted>")
+        XCTAssertEqual(groups[0].projects.map(\.name), ["gamesim"])
+        XCTAssertEqual(groups[1].group, "Personal")
         XCTAssertEqual(groups[1].projects.map(\.name), ["beacon", "polaris"])
     }
 

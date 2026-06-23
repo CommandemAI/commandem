@@ -97,7 +97,7 @@ final class WindowPrefsTests: XCTestCase {
     // MARK: - HiddenProjects
 
     func testHiddenProjectsRoundTripsNonEmpty() {
-        let s: Set<String> = ["A", "Berkeley Bot", "Z"]
+        let s: Set<String> = ["A", "Demo Bot", "Z"]
         let raw = HiddenProjects.serialize(s)
         let back = HiddenProjects.parse(raw)
         XCTAssertEqual(back, s)

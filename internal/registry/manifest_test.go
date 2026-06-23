@@ -312,7 +312,7 @@ func TestRemoveByPathGuard(t *testing.T) {
 
 func TestSlug(t *testing.T) {
 	tests := []struct{ in, want string }{
-		{"Berkeley Bot", "berkeley-bot"},
+		{"Demo Bot", "demo-bot"},
 		{"Polaris", "polaris"},
 		{"a/b__c", "a-b-c"},
 		{"  Leading/Trailing  ", "leading-trailing"},

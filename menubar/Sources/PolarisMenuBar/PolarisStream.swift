@@ -297,7 +297,7 @@ final class PolarisStream {
         guard !notifiedEpisode.contains(project) else { return }
         notifiedEpisode.insert(project)
         // Resolve the WHY from the current snapshot so the
-        // notification is actionable ("Stellar Research finished")
+        // notification is actionable ("Acme Research finished")
         // instead of generic ("needs attention"). The reason
         // categorization mirrors rules.Bucket but runs Swift-side
         // because the stream protocol carries the attention event

@@ -36,13 +36,13 @@ final class PolarisModelTests: XCTestCase {
         XCTAssertNil(m.effectiveGroup(m.projects[0]))
 
         // Optimistic add shows instantly.
-        m.setGroupOverride("polaris", to: "<redacted>")
-        XCTAssertEqual(m.effectiveGroup(m.projects[0]), "<redacted>")
+        m.setGroupOverride("polaris", to: "Personal")
+        XCTAssertEqual(m.effectiveGroup(m.projects[0]), "Personal")
 
         // A snapshot whose real group matches clears the override.
-        m.projects = [proj("polaris", group: "<redacted>")]
+        m.projects = [proj("polaris", group: "Personal")]
         XCTAssertTrue(m.groupOverrides.isEmpty)
-        XCTAssertEqual(m.effectiveGroup(m.projects[0]), "<redacted>")
+        XCTAssertEqual(m.effectiveGroup(m.projects[0]), "Personal")
 
         // Optimistic remove -> ungrouped instantly.
         m.setGroupOverride("polaris", to: nil)

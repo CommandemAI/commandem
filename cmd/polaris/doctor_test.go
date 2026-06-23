@@ -79,9 +79,9 @@ func TestSlugFromName(t *testing.T) {
 	// `slug` is unexported, so this is a hand-pinned mirror).
 	cases := map[string]string{
 		"Polaris":               "polaris",
-		"Berkeley Bot":          "berkeley-bot",
-		"a tester Portfolio 2026": "tester-portfolio-2026",
-		"HearthSim":             "hearthsim",
+		"Demo Bot":              "demo-bot",
+		"Sample Portfolio 2026": "sample-portfolio-2026",
+		"GameSim":               "gamesim",
 		"  trim me  ":           "trim-me",
 		"a/b.c":                 "a-b-c",
 	}
@@ -97,15 +97,16 @@ func TestCandidateNamesCoversRenamePrefixes(t *testing.T) {
 	// match is case-insensitive too), so the assertion is on
 	// lowercase coverage -- one entry per logically distinct token,
 	// regardless of casing.
-	got := candidateNames("HearthSim", "hearthsim")
+	t.Setenv("POLARIS_PROJECT_PREFIXES", "work-,acme-")
+	got := candidateNames("GameSim", "gamesim")
 	gotLower := map[string]bool{}
 	for _, g := range got {
 		gotLower[strings.ToLower(g)] = true
 	}
 	wantLower := []string{
-		"hearthsim",
-		"scarcrux-hearthsim",
-		"<redacted>-hearthsim",
+		"gamesim",
+		"work-gamesim",
+		"acme-gamesim",
 	}
 	for _, w := range wantLower {
 		if !gotLower[w] {
@@ -299,20 +300,21 @@ func TestCandidateNamesDedupesCaseInsensitive(t *testing.T) {
 
 func TestCandidateNamesSlugDiffersFromName(t *testing.T) {
 	// Name with spaces/special chars produces a different slug; both
-	// should appear in the candidates.
-	got := candidateNames("Berkeley Bot", "berkeley-bot")
+	// should appear in the candidates, along with any configured prefixes.
+	t.Setenv("POLARIS_PROJECT_PREFIXES", "work-,acme-")
+	got := candidateNames("Demo Bot", "demo-bot")
 	gotLower := map[string]bool{}
 	for _, g := range got {
 		gotLower[strings.ToLower(g)] = true
 	}
-	// Bare name and slug.
+	// Bare name and slug, plus the configured prefixes.
 	for _, want := range []string{
-		"berkeley bot",
-		"berkeley-bot",
-		"scarcrux-berkeley bot",
-		"scarcrux-berkeley-bot",
-		"<redacted>-berkeley bot",
-		"<redacted>-berkeley-bot",
+		"demo bot",
+		"demo-bot",
+		"work-demo bot",
+		"work-demo-bot",
+		"acme-demo bot",
+		"acme-demo-bot",
 	} {
 		if !gotLower[want] {
 			t.Errorf("candidateNames missing %q (got %v)", want, got)

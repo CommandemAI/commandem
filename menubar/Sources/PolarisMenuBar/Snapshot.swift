@@ -286,8 +286,8 @@ enum Snapshot {
         shot("15-activity-chart", into: dir, size: CGSize(width: 560, height: 420)) {
             ActivityChart(rows: [
                 ProjectActivity(project: "Polaris", hours: 12.4, commits: 41),
-                ProjectActivity(project: "Stellar Research", hours: 8.7, commits: 26),
-                ProjectActivity(project: "HearthSim", hours: 5.1, commits: 14),
+                ProjectActivity(project: "Acme Research", hours: 8.7, commits: 26),
+                ProjectActivity(project: "GameSim", hours: 5.1, commits: 14),
                 ProjectActivity(project: "Claimer", hours: 2.3, commits: 7),
                 ProjectActivity(project: "Beacon", hours: 1.2, commits: 3),
             ], metric: "commits")

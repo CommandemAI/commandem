@@ -18,8 +18,8 @@ import (
 // ungrouped, and an empty index is a no-op.
 func TestStampGroups(t *testing.T) {
 	ps := []project.Project{{Name: "polaris"}, {Name: "beacon"}, {Name: "loner"}}
-	stampGroups(ps, map[string]string{"polaris": "<redacted>", "beacon": "<redacted>"})
-	if ps[0].Group != "<redacted>" || ps[1].Group != "<redacted>" {
+	stampGroups(ps, map[string]string{"polaris": "Personal", "beacon": "Personal"})
+	if ps[0].Group != "Personal" || ps[1].Group != "Personal" {
 		t.Errorf("members not stamped: %q, %q", ps[0].Group, ps[1].Group)
 	}
 	if ps[2].Group != "" {
