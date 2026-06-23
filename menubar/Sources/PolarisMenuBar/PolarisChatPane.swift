@@ -940,18 +940,67 @@ struct ChatPaneView: View {
         chat.messages.last(where: { $0.role == "user" })?.text
     }
 
+    // lastUserExchange is the last user turn's (1-based user index, text), for
+    // Regenerate -- rewind to before it, then resend, so the prior answer is
+    // replaced in a branched session rather than a new turn appended.
+    private func lastUserExchange() -> (index: Int, text: String)? {
+        var n = 0
+        var result: (index: Int, text: String)?
+        for m in chat.messages where m.role == "user" {
+            n += 1
+            result = (index: n, text: m.text)
+        }
+        return result
+    }
+
+    // exportConversation renders the transcript to Markdown and writes it via
+    // a save panel. Pure client-side; skips empty/whitespace-only bubbles.
+    private func exportConversation() {
+        let body = chat.messages.compactMap { m -> String? in
+            let t = m.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty else { return nil }
+            let who: String
+            switch m.role {
+            case "user": who = "You"
+            case "system": who = "System"
+            default: who = "Claude"
+            }
+            return "**\(who):**\n\n\(t)"
+        }.joined(separator: "\n\n---\n\n")
+        let md = "# \(project) — conversation\n\n\(body)\n"
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(project)-chat.md"
+        if let mdType = UTType(filenameExtension: "md") { panel.allowedContentTypes = [mdType] }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try md.write(to: url, atomically: true, encoding: .utf8)
+            model.flash("Exported conversation")
+        } catch {
+            model.flash("Export failed: \(error.localizedDescription)")
+        }
+    }
+
     // findMatches are the message ids containing the (lowercased) query.
+    // Searches the FULL transcript (chat.messages), not just the painted
+    // window -- a match in clamped-away history is still findable (findStep
+    // expands the history so it can scroll into view).
     private var findMatches: [UUID] {
         let q = findQuery.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return [] }
-        return displayedMessages.filter { $0.text.lowercased().contains(q) }.map { $0.id }
+        return chat.messages.filter { $0.text.lowercased().contains(q) }.map { $0.id }
     }
 
     private func findStep(_ delta: Int) {
         let m = findMatches
         guard !m.isEmpty else { return }
         findIndex = ((findIndex + delta) % m.count + m.count) % m.count
-        findScrollTarget = m[findIndex]
+        let target = m[findIndex]
+        // If the match sits in the clamped-away historical prefix, expand the
+        // history so the scroll target actually exists in the rendered list.
+        if !displayedMessages.contains(where: { $0.id == target }) {
+            showAllHistory = true
+        }
+        findScrollTarget = target
     }
 
     // Claude-chat composer: ONE clean rounded box. The text input spans the
@@ -1039,6 +1088,12 @@ struct ChatPaneView: View {
                     Label("Fork conversation", systemImage: "arrow.triangle.branch")
                 }
                 .disabled((chat.sessionID ?? "").isEmpty || chat.busy)
+                // Save the whole transcript to Markdown (client-side -- the
+                // messages are already in memory).
+                Button { exportConversation() } label: {
+                    Label("Export conversation…", systemImage: "square.and.arrow.up")
+                }
+                .disabled(chat.messages.isEmpty)
             }
             // The live slash commands claude advertises (built-in + this
             // project's custom .claude/commands), in a submenu so the list
@@ -1680,6 +1735,15 @@ struct ChatPaneView: View {
                     } else if !isSystem {
                         Button("Retry") {
                             if let last = lastUserText() { chat.send(last) }
+                        }
+                        // Regenerate: rewind to before the last user turn and
+                        // resend it, so this answer is replaced (in a branched
+                        // session) rather than a fresh turn appended. Reuses
+                        // the edit/rewind engine.
+                        if !chat.busy, let ex = lastUserExchange() {
+                            Button("Regenerate") {
+                                editAndRewind(text: ex.text, beforeUserIndex: ex.index)
+                            }
                         }
                     }
                 }
