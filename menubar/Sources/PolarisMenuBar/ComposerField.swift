@@ -7,10 +7,18 @@ import SwiftUI
 //   Shift/Opt+Ret -> insert a newline
 // It grows with content (the parent frames its height) and draws a
 // placeholder when empty.
+//
+// It also drives inline completion (Claude-Code style): typing `@` pops a
+// fuzzy list of the project's git-tracked files (inserts the path); a `/` at
+// the start of a line pops the slash commands claude advertises. Both reuse
+// NSTextView's native completion UI (list + arrow/tab/enter + insertion); the
+// only custom parts are recognizing the @/​/ tokens and supplying candidates.
 struct ComposerField: NSViewRepresentable {
     @Binding var text: String
     var placeholder: String
     var isEnabled: Bool
+    var slashCommands: [String] = []
+    var workingDir: String = ""
     var onSend: () -> Void
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -45,6 +53,9 @@ struct ComposerField: NSViewRepresentable {
         tv.textContainer?.containerSize = NSSize(width: 0, height: big)
         tv.textContainer?.widthTracksTextView = true
 
+        context.coordinator.slashCommands = slashCommands
+        context.coordinator.reloadFiles(workingDir)
+
         scroll.documentView = tv
         return scroll
     }
@@ -60,17 +71,87 @@ struct ComposerField: NSViewRepresentable {
         // forced a composer redraw per delta, which is the typing lag.
         if tv.placeholderString != placeholder { tv.placeholderString = placeholder }
         if tv.isEditable != isEnabled { tv.isEditable = isEnabled }
+        context.coordinator.slashCommands = slashCommands
+        context.coordinator.reloadFiles(workingDir)
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var text: Binding<String>
+        var slashCommands: [String] = []
+        private(set) var files: [String] = []
+        private var loadedDir: String?
+        private var wasInToken = false
         init(text: Binding<String>) { self.text = text }
 
+        // Cache the project's git-tracked files (for @-mentions), loaded once
+        // per working dir off the main thread.
+        func reloadFiles(_ dir: String) {
+            guard !dir.isEmpty, dir != loadedDir else { return }
+            loadedDir = dir
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let list = Coordinator.gitFiles(dir)
+                DispatchQueue.main.async { self?.files = list }
+            }
+        }
+
+        private static func gitFiles(_ dir: String) -> [String] {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            p.arguments = ["-C", dir, "ls-files"]
+            let out = Pipe()
+            p.standardOutput = out
+            p.standardError = FileHandle.nullDevice
+            do { try p.run() } catch { return [] }
+            let data = out.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            return String(data: data, encoding: .utf8)?
+                .split(separator: "\n").map(String.init) ?? []
+        }
+
         func textDidChange(_ note: Notification) {
-            guard let tv = note.object as? NSTextView else { return }
+            guard let tv = note.object as? ComposerTextView else { return }
             text.wrappedValue = tv.string
+            // Pop the completion list when the caret first ENTERS an @file or
+            // /command token; NSTextView's session then live-filters as more
+            // is typed, so we don't re-invoke complete() each keystroke (which
+            // would close + reopen the panel and flicker). Deferred to the next
+            // tick so it runs after the keystroke finishes (avoids re-entrancy
+            // into the field editor, the same reason send() is deferred).
+            let r = tv.rangeForUserCompletion
+            let ns = tv.string as NSString
+            var inToken = false
+            if r.location != NSNotFound, r.length > 0, NSMaxRange(r) <= ns.length {
+                let partial = ns.substring(with: r)
+                inToken = partial.hasPrefix("@") || partial.hasPrefix("/")
+            }
+            if inToken && !wasInToken {
+                DispatchQueue.main.async { tv.complete(nil) }
+            }
+            wasInToken = inToken
+        }
+
+        // Supply the completion candidates for the active @/​/ token. Returning
+        // [] for anything else suppresses NSTextView's default dictionary
+        // completions in the composer.
+        func textView(_ tv: NSTextView, completions words: [String],
+                      forPartialWordRange charRange: NSRange,
+                      indexOfSelectedItem index: UnsafeMutablePointer<Int>?) -> [String] {
+            let ns = tv.string as NSString
+            guard charRange.location != NSNotFound, NSMaxRange(charRange) <= ns.length else { return [] }
+            let partial = ns.substring(with: charRange)
+            if partial.hasPrefix("@") {
+                let q = String(partial.dropFirst()).lowercased()
+                return files.filter { q.isEmpty || $0.lowercased().contains(q) }
+                    .prefix(25).map { String($0) }
+            }
+            if partial.hasPrefix("/") {
+                let q = String(partial.dropFirst()).lowercased()
+                return slashCommands.filter { q.isEmpty || $0.lowercased().contains(q) }
+                    .sorted().prefix(25).map { "/\($0)" }
+            }
+            return []
         }
 
         // Return sends; Shift/Option+Return inserts a newline.
@@ -92,10 +173,36 @@ struct ComposerField: NSViewRepresentable {
     }
 }
 
-// ComposerTextView adds a placeholder + a send hook to NSTextView.
+// ComposerTextView adds a placeholder + a send hook to NSTextView, and routes
+// @file / line-start-/command tokens through native completion.
 final class ComposerTextView: NSTextView {
     var onSend: (() -> Void)?
     var placeholderString = "" { didSet { needsDisplay = true } }
+
+    // The range NSTextView completes. Default is the current alphanumeric
+    // word; we extend it to an @file token (kept whole through slashes + dots,
+    // stopping only at whitespace) or a line-start /command token.
+    override var rangeForUserCompletion: NSRange {
+        let ns = string as NSString
+        let sel = selectedRange()
+        guard sel.length == 0, sel.location != NSNotFound, sel.location <= ns.length else {
+            return super.rangeForUserCompletion
+        }
+        let caret = sel.location
+        var i = caret
+        while i > 0 {
+            let c = ns.character(at: i - 1)
+            if c == 0x20 || c == 0x0A || c == 0x09 { return super.rangeForUserCompletion } // whitespace
+            if c == 0x40 { return NSRange(location: i - 1, length: caret - (i - 1)) }       // '@'
+            if c == 0x2F {                                                                   // '/'
+                let lineStart = (i - 1 == 0) || ns.character(at: i - 2) == 0x0A
+                return lineStart ? NSRange(location: i - 1, length: caret - (i - 1))
+                                 : super.rangeForUserCompletion
+            }
+            i -= 1
+        }
+        return super.rangeForUserCompletion
+    }
 
     override func draw(_ rect: NSRect) {
         super.draw(rect)
