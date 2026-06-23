@@ -13,6 +13,15 @@ func TestRenderPlist(t *testing.T) {
 	}
 	s := string(out)
 
+	// Must begin with a literal XML declaration. Regression guard: rendering
+	// the plist through html/template (instead of text/template) escapes the
+	// `<?xml` processing instruction to `&lt;?xml`, producing a plist launchd
+	// silently refuses to load. xml.Unmarshal into struct{} is too lenient to
+	// notice the escaped prefix, so assert on the raw bytes.
+	if !strings.HasPrefix(s, "<?xml version=") {
+		t.Fatalf("plist must start with a literal <?xml declaration, got: %.20q", s)
+	}
+
 	// Must be well-formed XML — a malformed plist means launchd
 	// silently refuses to load the daemon.
 	if err := xml.Unmarshal(out, new(struct{})); err != nil {
@@ -204,7 +213,7 @@ func TestLabelsAreDistinct(t *testing.T) {
 	}
 	// Both should use the reverse-domain convention.
 	for _, l := range []string{Label, RunnerLabel} {
-		if !strings.HasPrefix(l, "<old-bundle-prefix>.polaris.") {
+		if !strings.HasPrefix(l, "com.scarcrux.polaris.") {
 			t.Errorf("label %q does not follow reverse-domain convention", l)
 		}
 	}

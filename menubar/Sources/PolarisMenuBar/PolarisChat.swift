@@ -156,7 +156,7 @@ final class PolarisChat: ObservableObject {
     // reads it. Doing that on the @MainActor thread froze the whole app
     // mid-send (the "disappears after sending a message" beachball). Off the
     // main actor, a slow write can't hang the UI; serial keeps turn order.
-    private let stdinQueue = DispatchQueue(label: "<old-bundle-prefix>.polaris.chat.stdin", qos: .userInitiated)
+    private let stdinQueue = DispatchQueue(label: "com.scarcrux.polaris.chat.stdin", qos: .userInitiated)
     // Replayed transcript is buffered and applied as ONE batch on
     // "ready" (or first live content), so the view scrolls to the
     // bottom once instead of chasing every streamed historical line.
