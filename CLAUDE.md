@@ -224,8 +224,9 @@ section above or in `polaris <verb> -h`.
   unattended run-to-goal; `agents` list .claude/agents; `approvals`
   cross-project approval inbox; `approve-tool` allow/deny one; `review` AI
   review of a diff; `auto-triage` AI session on attention projects;
-  `brief-me` AI daily briefing (reads state); `eval` multi-model compare;
-  `eval-codebase` LLM codebase assessment; `changelog` from conventional
+  `brief-me` AI daily briefing (reads state); `eval` multi-model compare
+  (+ `--check` provider switch-safety); `eval-codebase` LLM codebase
+  assessment; `changelog` from conventional
   commits; `analyze` send an image (e.g. a screenshot) to claude for
   coding-relevant analysis.
 - **Registry & hygiene:** `add` register; `remove` un-track; `scan` bulk-
@@ -725,7 +726,10 @@ standard `brief` was held to):
   on stdlib (no MCP SDK), consistent with the dep discipline.
 - **Multi-provider LLM layer (`internal/llm` + `eval` /
   `eval-codebase`)** — SANCTIONED. polaris can call claude (via CLI),
-  gemini, or openai/codex, and run a model-comparison harness over a
+  gemini, openai/codex, or a **local** model (`local` provider: any
+  OpenAI-compatible server -- ollama / LM Studio / llama.cpp / vLLM --
+  via `POLARIS_LOCAL_LLM_URL` + `POLARIS_LOCAL_LLM_MODEL`, reusing the
+  OpenAI request+parser), and run a model-comparison harness over a
   codebase. This is the one feature family that reads as "consuming AI
   itself" rather than "dispatching AI work," and it touches non-Claude
   providers. It is allowed as a deliberate coordination/eval capability
@@ -739,6 +743,17 @@ standard `brief` was held to):
   mirrors of the managed directives -- so switching `--model` to
   gemini/openai isn't lossy (they get the same standing context claude
   loads natively), CLAUDE.md staying the canonical source.
+  **Switch-safety is by design + verifiable:** `Provider` is a
+  stateless interface that normalizes every backend to
+  `Query(prompt) -> (string, error)`, so a claude -> openai -> gemini ->
+  local -> claude round-trip carries NO cross-provider state to corrupt;
+  each leg stands alone. `polaris eval --check` reports each provider's
+  readiness (availability only, no spend); `--check --live` sends a tiny
+  canary round-trip to every available provider and fails if any can't
+  reply (`llm.SelfCheck`). NB: this multi-provider layer is the
+  EVAL/REVIEW surface only -- the interactive `chat` / `autopilot` /
+  `runner` agent runtime is claude-bound (claude stream-json + the
+  PreToolUse hook); switching `--model` does not change those.
 - **`auto-triage` / `brief-me` / `review`** are AI-analysis sessions over
   project state (dry-run by default, budget-capped -- the guardrail
   doctrine holds). In scope as coding-coordination; they moved polaris
