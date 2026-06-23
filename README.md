@@ -12,7 +12,11 @@ One CLI + native macOS app that replaces the "five VS Code windows + ten termina
 
 **Claude Code integration.** Launch headless agent tasks (`polaris ask`), live bidirectional chat (`polaris chat`), session history, and an unattended runner that drains a cross-project task queue with safety guardrails (plan-only default, non-overridable tool denylist, quota-gated).
 
-**Native macOS app.** SwiftUI menubar + window shell consuming the CLI's NDJSON stream. Sidebar with attention/active/idle buckets, per-project detail with shell, files, diff, search, chat, and agent tabs. No Electron, no web server.
+**Native macOS app.** SwiftUI menubar + window shell consuming the CLI's NDJSON stream. Sidebar with attention/active/idle buckets, per-project detail with a real interactive terminal (PTY, multiple sessions, persists across switches), files, diff, search, a full Claude chat, and agent tabs. No Electron, no web server.
+
+**Themeable + accessible.** App-wide appearance (Light / Dark / Auto), accent color, and one-click theme presets. A dedicated Accessibility section with high-contrast presets and color-blind-safe (Okabe-Ito) palettes — including a toggle that remaps the green/red status colors so pass/fail stays distinguishable for red-green CVD.
+
+**Chat that matches Claude.** The in-app chat is a thin proxy over the `claude` CLI with the conveniences you expect: image attach (drag/paste), `@`-file mentions, inline `/`-command autocomplete, interrupt, fork, edit-and-rewind, regenerate, markdown + code rendering, and Markdown export.
 
 **MCP server.** `polaris mcp` exposes project status, search, health, and dispatch as tools over JSON-RPC 2.0 stdio, so AI agents (Claude Code, VS Code Copilot, custom pipelines) can query and act on your project portfolio.
 
