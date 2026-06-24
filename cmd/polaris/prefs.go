@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/polaris/internal/i18n"
 	"github.com/Scarcrux/polaris/internal/support"
 )
 
@@ -36,6 +37,11 @@ var knownPrefs = []struct {
 	{
 		Key:  "ntfy_topic",
 		Desc: "ntfy.sh topic for `polaris digest --send ntfy` (overridden by POLARIS_NTFY_TOPIC env)",
+	},
+	{
+		Key:   "lang",
+		Desc:  "preferred UI locale (overridden by POLARIS_LANG env; default: detect from LC_ALL/LANG)",
+		Valid: i18n.Locales(),
 	},
 }
 
@@ -143,6 +149,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return ""
 	case "ntfy_topic":
 		return prefs.NtfyTopic
+	case "lang":
+		return prefs.Lang
 	}
 	return ""
 }
@@ -184,6 +192,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.AttentionDecayHours = n
 	case "ntfy_topic":
 		prefs.NtfyTopic = value
+	case "lang":
+		prefs.Lang = value
 	}
 	return support.SavePreferences(*prefs)
 }
@@ -198,6 +208,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.AttentionDecayHours = 0
 	case "ntfy_topic":
 		prefs.NtfyTopic = ""
+	case "lang":
+		prefs.Lang = ""
 	}
 	return support.SavePreferences(*prefs)
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/Scarcrux/polaris/internal/approvals"
 	"github.com/Scarcrux/polaris/internal/cache"
+	"github.com/Scarcrux/polaris/internal/i18n"
 	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
@@ -135,7 +136,7 @@ func cmdStatus(cmd *cobra.Command, _ []string) int {
 	attention, active, quiet, mutedAcked, mutedSnoozed := bucket(projects, state, time.Now())
 	defer persistDecay()
 
-	fmt.Printf("Needs attention (%d):\n", len(attention))
+	fmt.Println(i18n.T("status.attention_header", len(attention)))
 	if len(attention) > 0 {
 		for _, p := range attention {
 			fmt.Printf("  %-28s  %s%s%s\n",
@@ -147,7 +148,7 @@ func cmdStatus(cmd *cobra.Command, _ []string) int {
 	}
 
 	fmt.Println()
-	fmt.Printf("Active (%d):\n", len(active))
+	fmt.Println(i18n.T("status.active_header", len(active)))
 	if len(active) > 0 {
 		for _, p := range active {
 			fmt.Printf("  %-28s  %s%s%s\n",
@@ -167,18 +168,18 @@ func cmdStatus(cmd *cobra.Command, _ []string) int {
 			names = append(names, p.Name)
 		}
 		fmt.Println()
-		fmt.Printf("Idle (%d): %s\n", len(quiet), strings.Join(names, ", "))
+		fmt.Println(i18n.T("status.idle_header", len(quiet), strings.Join(names, ", ")))
 	}
 	if mutedAcked > 0 || mutedSnoozed > 0 {
 		var parts []string
 		if mutedAcked > 0 {
-			parts = append(parts, fmt.Sprintf("%d acked", mutedAcked))
+			parts = append(parts, i18n.Plural(mutedAcked, "status.acked", mutedAcked))
 		}
 		if mutedSnoozed > 0 {
-			parts = append(parts, fmt.Sprintf("%d snoozed", mutedSnoozed))
+			parts = append(parts, i18n.Plural(mutedSnoozed, "status.snoozed", mutedSnoozed))
 		}
 		fmt.Println()
-		fmt.Printf("Muted: %s\n", strings.Join(parts, ", "))
+		fmt.Println(i18n.T("status.muted", strings.Join(parts, ", ")))
 	}
 	if snap.Offline {
 		fmt.Println()
@@ -250,12 +251,12 @@ func printByGroup(projects []project.Project, state *State) int {
 	if mutedAcked > 0 || mutedSnoozed > 0 {
 		var parts []string
 		if mutedAcked > 0 {
-			parts = append(parts, fmt.Sprintf("%d acked", mutedAcked))
+			parts = append(parts, i18n.Plural(mutedAcked, "status.acked", mutedAcked))
 		}
 		if mutedSnoozed > 0 {
-			parts = append(parts, fmt.Sprintf("%d snoozed", mutedSnoozed))
+			parts = append(parts, i18n.Plural(mutedSnoozed, "status.snoozed", mutedSnoozed))
 		}
-		fmt.Printf("Muted: %s\n", strings.Join(parts, ", "))
+		fmt.Println(i18n.T("status.muted", strings.Join(parts, ", ")))
 	}
 	return 0
 }

@@ -14,6 +14,10 @@ type Preferences struct {
 	WorkerMemLimitMB    int    `json:"worker_mem_limit_mb,omitempty"`
 	AttentionDecayHours int    `json:"attention_decay_hours,omitempty"`
 	NtfyTopic           string `json:"ntfy_topic,omitempty"`
+	// Lang is the preferred UI locale (language subtag, e.g. "es"). Empty
+	// means "detect from the environment". The POLARIS_LANG env var overrides
+	// this for a single invocation. See internal/i18n.
+	Lang string `json:"lang,omitempty"`
 }
 
 // PrefsPath returns the absolute path to preferences.json.

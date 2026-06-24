@@ -29,7 +29,9 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/polaris/internal/i18n"
 	"github.com/Scarcrux/polaris/internal/log"
+	"github.com/Scarcrux/polaris/internal/support"
 )
 
 // exitErr carries a non-zero exit code out of a RunE callback so
@@ -717,8 +719,24 @@ func hidden(use string, fn func([]string) int) *cobra.Command {
 // dispatch tree so the contract (zero-exit on success, *exitErr
 // for a verb's own non-zero exit, exit 2 for cobra-level errors
 // like unknown command) is colocated and unit-testable.
+// initLocale resolves the UI locale once at startup. Precedence: POLARIS_LANG
+// env (per-invocation override) > the `lang` preference (persistent default) >
+// LC_ALL/LC_MESSAGES/LANG (system) > English. Test drivers (execVerb) bypass
+// execute(), so they stay on the default "en" locale -- golden/JSON output is
+// deterministic regardless of the dev's ambient LANG.
+func initLocale() {
+	loc := os.Getenv("POLARIS_LANG")
+	if loc == "" {
+		if p, err := support.LoadPreferences(); err == nil {
+			loc = p.Lang
+		}
+	}
+	i18n.SetLocale(loc)
+}
+
 func execute(args []string) int {
 	log.Init()
+	initLocale()
 	root := newRootCmd()
 	root.SetArgs(args)
 	err := root.Execute()
