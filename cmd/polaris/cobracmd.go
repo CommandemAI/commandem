@@ -172,11 +172,13 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Filter to projects in this group.")
 				fs.Bool("by-group", false, "Section the output by project group.")
 			}, cmdStatus),
-		withProjectCompletion(leafCobra("open [flags] <pattern>", "Open a project in claude (default), VS Code, or Terminal.",
+		withProjectCompletion(leafCobra("open [flags] <pattern>", "Open a project in a coding agent (claude default), VS Code, or Terminal.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("claude", false, "Open a claude session in the project working_dir (default).")
 				fs.Bool("code", false, "Open the project in VS Code.")
 				fs.Bool("terminal", false, "Open a Terminal window in the project working_dir.")
+				fs.String("agent", "", "Coding agent CLI to launch (claude/codex/gemini/copilot/aider); overrides the project's polaris.toml `agent`.")
+				fs.Bool("list-agents", false, "List the known agent CLIs and whether each is installed, then exit.")
 			}, cmdOpen)),
 		withProjectCompletion(leafCobra("ack [flags] <pattern>", "Mute a project from the attention bucket until its state changes.",
 			func(fs *pflag.FlagSet) {

@@ -213,7 +213,9 @@ section above or in `polaris <verb> -h`.
   `digest` weekly work summary; `cost` est. Claude cost; `projects` list
   the registry; `screenshots` list recent screenshots / `--watch` for new
   ones to analyze.
-- **Dispatch:** `open` open in claude/VS Code/Terminal; `ack` mute;
+- **Dispatch:** `open` open in a coding agent (claude default; `--agent
+  codex|gemini|copilot|aider` or a per-project `agent =` in polaris.toml --
+  the v2 "conductor" P1, `internal/agentcli`) / VS Code / Terminal; `ack` mute;
   `snooze` defer; `check` run check_command; `run` start run_command;
   `stop` stop it; `next` dequeue queue_file; `ask` headless plan agent;
   `approve` execute a stored plan; `chat` live claude proxy; `pull` git

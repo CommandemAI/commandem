@@ -35,6 +35,12 @@ type Project struct {
 	// pull, time, digest, health.
 	Tags []string `json:"tags,omitempty"`
 
+	// AgentCLI is the preferred coding-agent CLI for `polaris open` (P1):
+	// the polaris.toml `agent` field (claude/codex/gemini/...). "" = the
+	// default (claude). Lets the conductor route a different best-in-class
+	// agent per project. (Distinct from Agent below, which is run-state.)
+	AgentCLI string `json:"agent_cli,omitempty"`
+
 	// Group is the name of the first-class group this project belongs to
 	// (single-parent), materialized from the groups/ registry. "" when
 	// ungrouped. Drives --group scoping and grouped display. Additive:
