@@ -27,6 +27,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/example-org/private-repo/internal/registry"
+	"github.com/example-org/private-repo/internal/strutil"
 )
 
 type agentFile struct {
@@ -219,7 +220,7 @@ func oneLine(s string) string {
 	s = strings.TrimSpace(s)
 	s = strings.ReplaceAll(s, "\n", " ")
 	if len(s) > 80 {
-		s = s[:77] + "..."
+		s = strutil.Ellipsis(s, 77)
 	}
 	return s
 }

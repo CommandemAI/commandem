@@ -20,6 +20,7 @@ import (
 
 	"github.com/example-org/private-repo/internal/match"
 	"github.com/example-org/private-repo/internal/registry"
+	"github.com/example-org/private-repo/internal/strutil"
 )
 
 // Result is a single check outcome. Matches beacon's per-check schema
@@ -140,7 +141,7 @@ func Run(ctx context.Context, cfg registry.ProjectConfig) (*Report, error) {
 		msg = strings.TrimSpace(stderr)
 	}
 	if len(msg) > 400 {
-		msg = msg[:400] + "..."
+		msg = strutil.Ellipsis(msg, 400)
 	}
 	report.Results = []Result{{
 		Name: "(stdout)",
