@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/polaris/internal/strutil"
 )
 
 // parsedCommit is one conventional-commit entry from git log.
@@ -235,7 +237,7 @@ func cmdChangelog(cmd *cobra.Command, args []string) int {
 		entries := groups[typ]
 		label := typ
 		if len(label) > 0 {
-			label = strings.ToUpper(label[:1]) + label[1:]
+			label = strutil.TitleFirst(label)
 		}
 		fmt.Printf("\n### %s\n", label)
 		for _, c := range entries {

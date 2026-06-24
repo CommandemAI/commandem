@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"golang.org/x/sync/errgroup"
+
+	"github.com/Scarcrux/polaris/internal/strutil"
 )
 
 // runTimeout bounds one hook. A real site link-check (crawl + HTTP HEADs)
@@ -110,7 +112,7 @@ func capString(s string, n int) string {
 	if len(s) <= n {
 		return s
 	}
-	return s[:n] + "\n…(truncated)"
+	return strutil.TruncRunes(s, n) + "\n…(truncated)"
 }
 
 func countLines(s string) int {

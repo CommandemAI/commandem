@@ -1,11 +1,10 @@
 package main
 
-// truncate cuts a string to at most n characters, appending "..." when it
-// trims. A small shared display helper (was in llm.go, which moved to
-// internal/llm; it is still used by the approvals printer).
+import "github.com/Scarcrux/polaris/internal/strutil"
+
+// truncate cuts a string to at most n runes, appending "..." when it trims.
+// Rune-safe (strutil.Ellipsis) so a multi-byte rune is never split into invalid
+// UTF-8. A small shared display helper (still used by the approvals printer).
 func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + "..."
+	return strutil.Ellipsis(s, n)
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/llm"
+	"github.com/Scarcrux/polaris/internal/strutil"
 )
 
 func cmdEvalCodebase(cmd *cobra.Command, args []string) int {
@@ -107,7 +108,7 @@ func gatherCodebaseSummary(dir string) (string, error) {
 	if data, err := os.ReadFile(filepath.Join(dir, "README.md")); err == nil {
 		content := string(data)
 		if len(content) > 3000 {
-			content = content[:3000] + "\n...(truncated)"
+			content = strutil.TruncRunes(content, 3000) + "\n...(truncated)"
 		}
 		b.WriteString("=== README.md ===\n")
 		b.WriteString(content + "\n\n")
@@ -126,7 +127,7 @@ func gatherCodebaseSummary(dir string) (string, error) {
 		}
 		content := string(data)
 		if len(content) > 4000 {
-			content = content[:4000] + "\n...(truncated)"
+			content = strutil.TruncRunes(content, 4000) + "\n...(truncated)"
 		}
 		b.WriteString("=== " + name + " (project context/conventions) ===\n")
 		b.WriteString(content + "\n\n")
@@ -194,7 +195,7 @@ func gatherCodebaseSummary(dir string) (string, error) {
 		if data, err := os.ReadFile(filepath.Join(dir, name)); err == nil {
 			content := string(data)
 			if len(content) > 1000 {
-				content = content[:1000] + "\n...(truncated)"
+				content = strutil.TruncRunes(content, 1000) + "\n...(truncated)"
 			}
 			b.WriteString(fmt.Sprintf("=== %s ===\n%s\n\n", name, content))
 		}

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/polaris/internal/claudebin"
+	"github.com/Scarcrux/polaris/internal/strutil"
 )
 
 // Provider is an AI model backend. It is an INTERFACE (not a struct +
@@ -362,7 +363,7 @@ func truncate(s string, n int) string {
 	if len(s) <= n {
 		return s
 	}
-	return s[:n] + "..."
+	return strutil.Ellipsis(s, n)
 }
 
 // ProviderStatus is one provider's readiness, for the switch-safety self-check.

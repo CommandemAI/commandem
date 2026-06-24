@@ -11,13 +11,13 @@ import (
 	"os"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/llm"
 	"github.com/Scarcrux/polaris/internal/memory"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
+	"github.com/Scarcrux/polaris/internal/strutil"
 )
 
 func cmdRemember(cmd *cobra.Command, args []string) int {
@@ -236,17 +236,13 @@ func transcriptText(turns []claude.Turn) string {
 	var b strings.Builder
 	for _, t := range turns {
 		txt := t.Text
-		if len(txt) > 800 {
-			txt = txt[:800] + "…"
+		if len([]rune(txt)) > 800 {
+			txt = strutil.TruncRunes(txt, 800) + "…"
 		}
-		// Title-case by RUNE, not byte: t.Role is parsed from untrusted session
-		// JSON, so role[:1] could cut a multi-byte first rune into invalid
-		// UTF-8 in the prompt. (Audit L3.)
-		role := t.Role
-		if rs := []rune(role); len(rs) > 0 {
-			rs[0] = unicode.ToUpper(rs[0])
-			role = string(rs)
-		}
+		// Rune-safe truncation + title-case: t.Role/t.Text are parsed from
+		// untrusted session JSON, so a byte slice could cut a multi-byte rune
+		// into invalid UTF-8 in the prompt. (Audit L3, generalized in phase B.)
+		role := strutil.TitleFirst(t.Role)
 		b.WriteString(role + ": " + txt + "\n")
 	}
 	return b.String()
@@ -278,9 +274,7 @@ func parseImportEntries(resp string) []memory.Entry {
 		if text == "" {
 			continue
 		}
-		if len(text) > 280 {
-			text = text[:280]
-		}
+		text = strutil.TruncRunes(text, 280)
 		kind := strings.ToLower(strings.TrimSpace(r.Kind))
 		switch kind {
 		case memory.KindDecision, memory.KindMistake, memory.KindPattern, memory.KindFix, memory.KindNote:

@@ -15,6 +15,7 @@ import (
 
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/autopilot"
+	"github.com/Scarcrux/polaris/internal/strutil"
 	"github.com/Scarcrux/polaris/internal/worktree"
 )
 
@@ -209,7 +210,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 	if s := strings.TrimSpace(out.LastText); s != "" {
 		if len(s) > 600 {
-			s = s[:600] + "..."
+			s = strutil.Ellipsis(s, 600)
 		}
 		fmt.Printf("\n%s\n", s)
 	}
