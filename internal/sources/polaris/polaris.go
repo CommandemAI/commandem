@@ -160,6 +160,7 @@ func assemble(ctx context.Context, configs []registry.ProjectConfig, store *chec
 			IsPeriodic: cfg.IsPeriodic(),
 			LogGlob:    cfg.LogGlob,
 			Tags:       cfg.Tags,
+			AgentCLI:   cfg.Agent,
 			AttentionRules: project.AttentionRules{
 				StaleBranchDays:     cfg.Attention.StaleBranchDays,
 				MaxUncommittedFiles: cfg.Attention.MaxUncommittedFiles,

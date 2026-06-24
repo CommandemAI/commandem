@@ -50,6 +50,7 @@ type ProjectConfig struct {
 	Name                 string
 	WorkingDir           string
 	IconEmoji            string
+	Agent                string // preferred agent CLI for `open` (P1)
 	CheckCommand         string
 	CheckIntervalMinutes int
 	ProcessPattern       string
@@ -98,6 +99,7 @@ type tomlProject struct {
 	MemLimitMB           int             `toml:"mem_limit_mb"`
 	Tags                 []string        `toml:"tags"`
 	Attention            AttentionConfig `toml:"attention"`
+	Agent                string          `toml:"agent"` // preferred agent CLI for `open` (P1)
 }
 
 // Dir returns polaris's project registry directory:
@@ -201,6 +203,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 			MemLimitMB:           tp.MemLimitMB,
 			Tags:                 tp.Tags,
 			Attention:            tp.Attention,
+			Agent:                tp.Agent,
 			ConfigPath:           path,
 		})
 	}

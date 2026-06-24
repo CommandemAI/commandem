@@ -130,16 +130,19 @@ Each piece below is borrowable from a proven project; the *combination*,
 pointed across projects, is what none of them can assemble without first
 becoming polaris. Ordered by dependency (each builds on the prior).
 
-**P1. Multi-agent dispatch (`--agent`).** Generalize "the agent" from
-hardcoded-claude to a routed, per-project choice. An `internal/agentcli`
+**P1. Multi-agent dispatch (`--agent`). SHIPPED.** Generalized "the agent"
+from hardcoded-claude to a routed, per-project choice: the `internal/agentcli`
 registry (claude / codex / gemini / copilot / aider, detected via LookPath
-like the `eval` providers); `polaris open <pat> --agent codex`; an optional
-`agent = "codex"` field in `polaris.toml` so dispatch routes per project
-(resolution: flag -> toml -> global default -> claude). Makes "command center
-over best-in-class agents" literally true. The in-app chat + the unattended
-runtime stay Claude-protocol-bound (this is interactive dispatch only).
-Borrow: agentsmesh / parallel-code / bernstein / Warp / AI-Agents-Orchestrator
-all orchestrate the native CLIs. *Small, highest-signal-per-LOC.*
+like the `eval` providers); `polaris open <pat> --agent codex`;
+`open --list-agents`; an optional `agent = "codex"` field in `polaris.toml`
+(threaded through ProjectConfig -> project.Project.AgentCLI) so dispatch routes
+per project (resolution: flag -> toml -> claude default; an unknown name fails
+loudly, never silently runs the wrong agent). `actions.OpenAgent` launches the
+native CLI in a Terminal TTY (claude keeps its Polaris.app routing). Makes
+"command center over best-in-class agents" literally true. The in-app chat +
+the unattended runtime stay Claude-protocol-bound (this is interactive
+dispatch only). Borrowed the dispatch-the-native-CLI pattern from agentsmesh /
+parallel-code / bernstein / Warp / AI-Agents-Orchestrator.
 
 **P2. Worktree isolation for the unattended runtime.** `runner` / `autopilot`
 / `ask --execute` currently mutate the live working dir -- the denylist is a

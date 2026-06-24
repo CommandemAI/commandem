@@ -38,7 +38,7 @@ Dispatch:
   chat                   Live bidirectional Claude proxy as NDJSON.
   check                  Run a project's check_command on demand.
   next                   Dequeue + start the next queue_file entry for a project.
-  open                   Open a project in claude (default), VS Code, or Terminal.
+  open                   Open a project in a coding agent (claude default), VS Code, or Terminal.
   pull                   Run git pull across all (or one) registered project(s).
   rewind                 Branch a chat session rewound to before message N (edit/rewind engine).
   run                    Start a project's run_command (detached, in its own process group; not `runner`, the agent loop).

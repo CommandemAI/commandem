@@ -22,6 +22,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/actions"
+	"github.com/Scarcrux/polaris/internal/agentcli"
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/brief"
 	"github.com/Scarcrux/polaris/internal/checks"
@@ -78,6 +79,14 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 	useClaude, _ := cmd.Flags().GetBool("claude")
 	useCode, _ := cmd.Flags().GetBool("code")
 	useTerminal, _ := cmd.Flags().GetBool("terminal")
+	agentFlag, _ := cmd.Flags().GetString("agent")
+	listAgents, _ := cmd.Flags().GetBool("list-agents")
+
+	// --list-agents is a readout mode: print the registry + availability and
+	// exit (no project pattern needed).
+	if listAgents {
+		return printAgents()
+	}
 
 	count := 0
 	for _, b := range []bool{useClaude, useCode, useTerminal} {
@@ -89,6 +98,20 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "polaris: --claude, --code, --terminal are mutually exclusive.")
 		return 2
 	}
+	// --agent picks the coding agent; --code/--terminal pick a non-agent
+	// target, so they don't combine. --claude is shorthand for --agent claude.
+	if agentFlag != "" && (useCode || useTerminal) {
+		fmt.Fprintln(os.Stderr, "polaris: --agent doesn't apply with --code/--terminal.")
+		return 2
+	}
+	if useClaude && agentFlag != "" {
+		fmt.Fprintln(os.Stderr, "polaris: --claude and --agent are mutually exclusive (--claude == --agent claude).")
+		return 2
+	}
+	if useClaude {
+		agentFlag = "claude"
+	}
+
 	if len(args) < 1 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris open` requires a project pattern.")
 		return 2
@@ -110,8 +133,35 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 	case useTerminal:
 		return actions.OpenTerminal(match.WorkingDir, match.Name)
 	default:
-		return actions.OpenClaude(match.WorkingDir, match.Name)
+		// Resolve the agent: --agent flag > the project's polaris.toml `agent`
+		// field > default (claude). The conductor routes per project.
+		agent, err := agentcli.Resolve(agentFlag, match.AgentCLI)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+			return 2
+		}
+		return actions.OpenAgent(match.WorkingDir, match.Name, agent)
 	}
+}
+
+// printAgents lists the coding-agent CLIs polaris can dispatch to and whether
+// each is installed -- the discovery surface for `open --agent` / the
+// per-project `agent =` field.
+func printAgents() int {
+	fmt.Println("Coding-agent CLIs for `open --agent <name>`:")
+	for _, a := range agentcli.Registry() {
+		status := "not installed"
+		if a.Available() {
+			status = "available"
+		}
+		marker := ""
+		if a.Name == agentcli.DefaultAgent {
+			marker = "  (default)"
+		}
+		fmt.Printf("  %-8s  %-20s  %s%s\n", a.Name, a.Label, status, marker)
+	}
+	fmt.Println("\nSet a per-project default with `agent = \"<name>\"` in its polaris.toml.")
+	return 0
 }
 
 // ----- ack ----------------------------------------------------------

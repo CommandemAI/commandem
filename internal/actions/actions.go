@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/Scarcrux/polaris/internal/agentcli"
 	"github.com/Scarcrux/polaris/internal/claudebin"
 )
 
@@ -85,6 +86,39 @@ func OpenClaude(workingDir, name string) int {
 		return 1
 	}
 	fmt.Printf("polaris: opened claude in %s (%s).\n", name, workingDir)
+	return 0
+}
+
+// OpenAgent dispatches workingDir to the given coding-agent CLI (P1 of the
+// conductor roadmap). For claude it delegates to OpenClaude so the Polaris.app
+// in-app routing is preserved; for every other agent it launches the native
+// CLI in a real Terminal TTY (reusing/activating an existing "polaris: <name>"
+// tab). The binary must be on PATH -- checked first, with the install hint on
+// a miss, so a configured-but-uninstalled agent fails loudly instead of
+// silently falling back to the wrong agent.
+func OpenAgent(workingDir, name string, agent agentcli.Agent) int {
+	if agent.Name == agentcli.DefaultAgent {
+		return OpenClaude(workingDir, name)
+	}
+	if agent.Path() == "" {
+		fmt.Fprintf(os.Stderr,
+			"polaris: %s CLI (`%s`) not on PATH. Install: %s\n",
+			agent.Label, agent.Bin, agent.Install)
+		return 1
+	}
+	tag := "polaris: " + name
+	// The agent command comes from the trusted built-in registry (not user
+	// input); only workingDir is shell-quoted.
+	shellCmd := fmt.Sprintf("cd %s && exec %s", shellQuote(workingDir), agent.LaunchCommand())
+	script := terminalScript(tag, shellCmd)
+	out, err := runCombined("osascript", "-e", script)
+	if err != nil {
+		fmt.Fprintf(os.Stderr,
+			"polaris: failed to open %s in %s.\nstderr: %s\n",
+			agent.Label, name, strings.TrimSpace(string(out)))
+		return 1
+	}
+	fmt.Printf("polaris: opened %s in %s (%s).\n", agent.Label, name, workingDir)
 	return 0
 }
 

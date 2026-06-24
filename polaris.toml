@@ -7,6 +7,11 @@ name = "Polaris"
 # directory (the checkout path), so the committed manifest is portable
 # across machines/clones instead of pinning one author's absolute path.
 icon_emoji = "⭐"
+# agent: the coding-agent CLI `polaris open` launches for this project
+# (claude default; also codex / gemini / copilot / aider). Lets the command
+# center route a different best-in-class agent per project. `polaris open
+# --list-agents` shows what's installed; `--agent <name>` overrides per call.
+# agent = "claude"
 
 # --- Mode A: periodic checks -------------------------------------
 # Provide check_command to run a health check on an interval. It must
