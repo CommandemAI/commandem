@@ -1,10 +1,43 @@
 # Polaris
 
-**Personal command center for coordinating coding work across multiple projects.**
+**Mission control for running coding agents across many repos.**
 
-One CLI + native macOS app that replaces the "five VS Code windows + ten terminal tabs" habit. Polaris watches your projects (git, GitHub, Claude sessions, VS Code), tells you what needs attention, and dispatches work back to the right tool.
+You don't work in one repo. You've got eight — each with its own failing
+checks, open PRs, half-finished Claude sessions, and now agents to run. Every
+tool out there is single-repo: great *inside* a project, blind *across* them.
+Polaris is the layer above: one surface that tells you what needs you across
+every project, dispatches the right agent per project, and runs them
+unattended — isolated, tested, and informed by what you learned in every other
+repo.
 
+<!-- TODO(launch): replace with docs/demo.gif (the 60s autopilot demo) -->
 ![Polaris overview](docs/screenshots/01-overview.png)
+
+> Not another coding agent. The command center that runs them — across all your
+> projects at once.
+
+## The 30-second version
+
+```bash
+polaris status        # "what needs me right now?" across every repo
+polaris open backend --agent codex          # route the best agent per project
+polaris autopilot api "fix the retry race" \ # run it unattended, safely:
+  --worktree          #   in a throwaway git branch (never your working tree)
+  --verify "go test ./..." \                 #   won't accept "done" until tests pass
+  --seed              #   pre-loaded with how you fixed this in another repo
+polaris recall "flaky retry"                 # how did I solve this before? (any repo)
+```
+
+Cross-project memory is also an **MCP tool**, so Claude Code in *any* repo can
+ask Polaris "how did I fix this before?"
+
+## Honest scope
+
+Polaris is for people juggling **many** projects and agents at once — a
+power-user command center, not a single-repo coding tool. Use Claude Code /
+Cursor / aider for the actual coding; Polaris *orchestrates* them. The CLI runs
+anywhere Go does; the native menubar app is macOS-only today. It's **v0.x** —
+early but real, and the tool I use daily.
 
 ## Features
 

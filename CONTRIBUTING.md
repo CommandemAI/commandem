@@ -2,6 +2,35 @@
 
 Concise guide for contributors. See [CLAUDE.md](CLAUDE.md) for detailed conventions, architecture, and scope boundaries.
 
+## Your first contribution
+
+New here? Welcome. Polaris has opinions — the [CLAUDE.md](CLAUDE.md) doctrine,
+the anti-goals — and those exist to keep a large surface coherent, **not to
+gatekeep**. You do not need to absorb all of it to contribute. The short path:
+
+1. **Build it:** `make install`. Run tests: `go test ./...`. That's the whole loop.
+2. **Grab a `good first issue`** (labeled). They're scoped so you can land a
+   change without touching the doctrine.
+3. **Don't over-think the conventions.** Open the PR — the pre-commit hook runs
+   gofmt/vet/tests, and we'll sort the rest in review. Real-but-imperfect beats
+   perfect-but-never.
+
+### Good first issues we'd love help with
+
+- **Linux parity** for a macOS-only verb (graceful degradation).
+- **A small `--json` consumer** or a new `eval` / `recall` output format.
+- **An example plugin** (`examples/plugins/`) — a self-contained executable.
+- **Docs**: a quickstart, a recipe, or a screenshot refresh.
+- **A test for an untested verb** — the surface is large; coverage gaps are
+  genuine entry points.
+
+### What we'll push back on (so you don't waste effort)
+
+The [scope boundary](CLAUDE.md) is real: no PM/task-tracking, no SaaS/hosted
+service, no reimplementing single-repo agents (we *dispatch* to the native
+CLIs). If your idea is cross-project coordination, it's probably in scope —
+**open an issue first** and we'll sanity-check the fit before you build.
+
 ## Prerequisites
 
 - **Go 1.25+** (check `go.mod` for the exact toolchain line)
