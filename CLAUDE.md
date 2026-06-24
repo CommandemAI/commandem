@@ -676,6 +676,13 @@ and **no silent execution**:
   (`git -C <dir> push`, `sh -c "curl ..."`). Closing that needs a real
   sandbox / network isolation, not more patterns; the denylist raises
   the floor, it is not an airtight guarantee. You review the diff and push.
+  ONE deliberate, per-run exception exists: `autopilot --allow-web`
+  (`agents.EffectiveDenylist`) lifts ONLY the web-fetch subset (WebFetch +
+  curl + wget) so an agent can read web content; the rest of the floor
+  (push/publish/ssh/scp/rsync/nc, cloud CLIs, git history rewrite) stays
+  denied. It is off by default, confirmed in the prompt, and logged even on
+  `--yes` (no silent escalation). "Non-overridable floor" is now precise:
+  non-overridable EXCEPT this named, logged, opt-in web subset.
 - Single-flight: the existing cross-process quota `flock` serializes
   runner work against interactive `chat`/`ask`. `RunnerShouldPause`
   holds the loop off while Claude quota is in overage; `--budget-runs`
@@ -796,6 +803,36 @@ standard `brief` was held to):
   line -- kept because they're observational/notification, not task
   management. `plugins` (user executables under `~/.config/polaris/
   plugins/`) is a sanctioned extension mechanism.
+- **Localization (`internal/i18n`)** — SANCTIONED. The high-traffic
+  user-facing CLI output localizes (en/es/de seeded) via a stdlib-only
+  key→locale→template catalog with a strict English fallback; locale resolves
+  from POLARIS_LANG / the `lang` pref / LC_*. The verb surface, flag names,
+  JSON fields and golden contracts stay English-only (a machine contract);
+  only human-read prose translates. Adding a locale is pure data (a
+  good-first-issue). Not non-coding creep -- it's accessibility of the same
+  coding-coordination surface.
+- **Semantic memory (`internal/memory` embeddings)** — SANCTIONED, OPTIONAL.
+  recall / `--seed` upgrade from term-overlap to cosine retrieval when an
+  embedding model is configured (POLARIS_EMBED_MODEL, reusing the local-LLM
+  URL); unconfigured, the simple path is unchanged. Local-first, stdlib http,
+  no SDK -- the same doctrine as the `local` LLM provider. Sharpens the
+  cross-project-memory moat, behind an opt-in.
+- **On-device AI in the menubar (Foundation Models, macOS 26)** — SANCTIONED,
+  Swift-side. `FoundationModelSupport` (the capability gate) +
+  `FoundationModelSummarizer` use Apple's on-device model (a system framework,
+  not a SPM dep) for DISPLAY-ONLY niceties (a one-line diff/status gloss),
+  gated + graceful (nil → cloud/heuristic fallback). It must never feed
+  attention policy or Go-owned state -- the same carve-out as syntax
+  highlighting. Free, private, no network; the most on-thesis "local-first AI"
+  surface. Availability is shown in Settings.
+- **Opt-in agent web egress (`autopilot --allow-web`)** — SANCTIONED, guarded.
+  A named, logged, off-by-default per-run exception to the egress floor (web
+  fetch only); recorded in full under "How the agent runtime works". The
+  guardrails-before-autonomy doctrine held: confirmed + logged, never silent.
+- **Richer remote dashboard (`polaris web` /api/project + /api/queue)** —
+  read-only drill-down (git/checks) + the agent-run monitor over the existing
+  bearer-auth/rate-limited server. No new mutation authority (`--allow-dispatch`
+  untouched); a status-surface extension, in scope.
 
 The boundary itself is unchanged: still NOT a PM/task tracker, still NOT
 a beacon replacement, still NOT non-coding work. What changed is that the
