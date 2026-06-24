@@ -144,48 +144,77 @@ the unattended runtime stay Claude-protocol-bound (this is interactive
 dispatch only). Borrowed the dispatch-the-native-CLI pattern from agentsmesh /
 parallel-code / bernstein / Warp / AI-Agents-Orchestrator.
 
-**P2. Worktree isolation for the unattended runtime.** `runner` / `autopilot`
-/ `ask --execute` currently mutate the live working dir -- the denylist is a
-best-effort floor, not a sandbox (CLAUDE.md is honest about this). Run each in
-a throwaway `git worktree`, capture the diff, and surface it for review ->
-merge / discard (pairs with the existing diff pane + staging). The local-first
-sandbox; the right-sized answer vs the k8s sandboxes (agenttier / centaur /
-scion). Borrow: agentbox / parallel-code / Orca / crystal / vibe-tree /
-Fusion. *The safety floor everything unattended sits on.*
+**P2. Worktree isolation for the unattended runtime. FIRST CUT SHIPPED.**
+`runner` / `autopilot` / `ask --execute` mutate the live working dir -- the
+denylist is a best-effort floor, not a sandbox. The `internal/worktree`
+package (Create / Commit / Diff / Stat / Remove / Discard, tested against a
+real temp repo, incl. an isolation-holds assertion) runs the agent in a
+throwaway `git worktree` on a fresh branch; the changes land on the branch,
+which is left for review (`autopilot --worktree`: commit -> print
+review/merge/discard). The local-first sandbox; the right-sized answer vs the
+k8s sandboxes (agenttier / centaur / scion). Borrowed from agentbox /
+parallel-code / Orca / crystal / vibe-tree / Fusion.
+*Remaining:* wire it into `runner --auto-execute` + `ask --execute`, an
+auto-merge convenience (clean-tree fast-path), and a menubar review/merge
+surface (pairs with the existing diff pane). *The safety floor everything
+unattended sits on.*
 
-**P3. Verification-gated completion.** autopilot/runner stop on
-`AUTOPILOT_DONE` / `--until` / budget / turns -- i.e. they trust the agent's
-word. Add a gate: tests must pass (and, optionally, a reviewer agent signs
-off) before `DONE` is accepted; a failed gate routes work back with the
-failure. This is the quality bar the strong loop-runners share. Depends on P2
-(verify against the isolated diff). Borrow: kodo (architect + tester veto),
-Loki Mode ("completion council that can veto done"), Bernstein ("verifies with
-tests"), AI-Agents-Orchestrator (PM-gated completion).
+**P3. Verification-gated completion. SHIPPED (autopilot).** autopilot used to
+stop on `AUTOPILOT_DONE` -- trusting the model's word. Add a `Verify` hook to
+the pure loop (`autopilot --verify "<cmd>"`): when the model emits the
+sentinel, the check runs; pass -> Reason "verified" + stop; fail -> the
+(truncated) check output is fed back as the next prompt and the loop keeps
+working, bounded by the turn/budget caps (a model that never passes can't loop
+forever). `Outcome.VerifyFails` counts rejected "done"s. Runs in the run dir,
+so it composes with `--worktree` -- the tests verify the *isolated branch*
+before it's accepted. The quality bar the strong loop-runners share, borrowed
+from kodo (architect + tester veto), Loki Mode ("completion council that can
+veto done"), Bernstein ("verifies with tests"), AI-Agents-Orchestrator
+(PM-gated completion). *Remaining:* a reviewer-agent gate (not just a shell
+check) and wiring into the runner.
 
-**P4. Cross-project memory graph.** The moat. Record per-project
-decisions / mistakes / patterns / fixes, and surface the relevant ones
-*across* projects. AI-Agents-Orchestrator's best feature is a per-project
-memory graph that it *deliberately isolates* ("multi-project isolation without
-cross-contamination") -- the cross-project version is the one its architecture
-forbids and ours is built for. Start lightweight (an append-only per-project
-record + retrieval), grow toward a graph only if retrieval quality demands it.
-*The deepest moat-builder; its own effort.*
+**P4. Cross-project memory. FIRST CUT SHIPPED.** The moat. `internal/memory`
+is an append-only JSONL store (`memory.jsonl`) of lessons -- decisions /
+mistakes / patterns / fixes -- recorded per project but RETRIEVABLE ACROSS
+projects, the thing AI-Agents-Orchestrator's architecture *deliberately
+forbids* ("multi-project isolation without cross-contamination"). `polaris
+remember <pat> "<lesson>"` records; `polaris recall "<query>"` searches every
+project (`recall` is always cross-project -- the moat -- so it takes no
+`--project`, honoring the positional-scope convention). Retrieval is
+deliberately lightweight (distinct-term overlap + a recency boost, no
+embeddings/graph), per "start simple, grow only if retrieval quality demands
+it." `memory.Search(query, project, limit)` keeps a project arg for P5's
+per-project seeding. Tested incl. the cross-project-ranking assertion.
+*Remaining:* auto-capture (record a lesson from a verified autopilot run / a
+commit), and `.polarisignore` so seeded context can't leak secrets (a P5
+dependency).
 
-**P5. State-aware + cross-project session seeding.** Because polaris launches
-the agent (P1), it can inject context no bare CLI has: this project's failing
-checks / open PR / last run outcome, plus relevant cross-project memory (P4)
--- *"you hit this same race in beacon; here's the fix."* Agent-agnostic (it's
-context injection at launch, not protocol-level), so it works for claude /
-codex / gemini alike. The state-aware half ships before P4; the memory half
-depends on it.
+**P5. Session seeding + memory import. FIRST CUT SHIPPED.** Two halves, both
+in: (a) `autopilot --seed` injects the relevant cross-project lessons
+(`buildMemorySeed` -> `memory.Search` on the goal) into the turn-1 prompt --
+*"you hit this same race in beacon; here's the fix"* -- agent-agnostic (it's
+context injection at launch, not protocol-level). (b) `remember <pat> --import`
+bootstraps the memory FROM your real history: it mines the project's existing
+claude sessions (`claude.Sessions` + `claude.Transcript`) and runs an LLM
+extraction pass (dry-run lists sessions / no spend; `--execute` calls the
+model + stores the lessons), so the store isn't empty on day one. *Remaining:*
+the state-aware half of seeding (failing checks / open PR injected alongside
+the memory), default-on seeding once proven, seeding `open --agent` (needs
+per-agent injection), and `.polarisignore` so neither seeding nor import can
+surface a secret.
 
-**P6. Run monitor + receipts.** A live run-monitor view (`polaris queue
---watch` / a TUI table of turns, decisions, verification status) so unattended
-runs are watchable, and a per-run receipt (files touched, diff, cost, latency,
-failures -- with kodo's real-$ vs subscription-quota split, which matters on
-Max 20x). Borrow: kodo (live table + cost split), agenttrace (cost / cache /
-failures / latency), MartinLoop ("rollback evidence"), Dex ("inspectable run
-receipts").
+**P6. Run monitor + receipts. FIRST CUT SHIPPED.** `polaris queue --watch`
+re-renders the agent queue every 2s until Ctrl-C -- the live run monitor, so
+the overnight loop is watchable (each line enriched with elapsed + output
+tokens). `internal/agents/receipt.go` persists a per-run **receipt** to
+`receipts.jsonl` (capped): autopilot writes one on completion (reason, turns,
+cost, duration, verify-fails, and the worktree branch + diffstat to review);
+`polaris queue --receipts` lists them. Closes the loop -- P2/P3 produce
+isolated, verified runs, and P6 makes them watchable + auditable. Borrowed
+from kodo (live table + cost), agenttrace (cost/latency/failures), MartinLoop
+("rollback evidence" -> the branch + diffstat), Dex ("inspectable run
+receipts"). *Remaining:* wire receipts for the runner too (autopilot done),
+the real-$ vs Max-quota cost split, and a menubar review surface.
 
 **Supporting borrows (slot in alongside):**
 

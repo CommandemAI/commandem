@@ -212,25 +212,35 @@ func AppendLine(path string, b []byte, perm os.FileMode) error {
 // reader. Best-effort trim: an append that succeeded is not undone if the
 // trim fails. maxLines <= 0 disables the cap (plain append).
 func AppendLineCapped(path string, b []byte, perm os.FileMode, maxLines int) error {
-	if err := AppendLine(path, b, perm); err != nil {
-		return err
-	}
-	if maxLines <= 0 {
-		return nil
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil // best-effort: the append already landed
-	}
-	lines := SplitLines(data)
-	if len(lines) <= maxLines {
-		return nil
-	}
-	keep := lines[len(lines)-maxLines:]
-	out := make([]byte, 0, len(data))
-	for _, l := range keep {
-		out = append(out, l...)
-		out = append(out, '\n')
-	}
-	return WriteAtomic(path, out, perm)
+	// The whole append + (over-cap) read-modify-rewrite runs under the file's
+	// flock: the trim is a truncate+atomic-replace, so two concurrent capped
+	// writers (e.g. an MCP server + a runner both touching ratelimit.jsonl, or
+	// two runners on different projects whose per-project quota lock does NOT
+	// serialize them) could last-writer-wins-clobber each other's lines.
+	// Serializing here makes the append+trim a single critical section. (Audit
+	// M1.) A plain uncapped AppendLine on the same path stays lock-free by
+	// design; only capped files (ratelimit/quota/receipts) take this path.
+	return WithLock(path, func() error {
+		if err := AppendLine(path, b, perm); err != nil {
+			return err
+		}
+		if maxLines <= 0 {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil // best-effort: the append already landed
+		}
+		lines := SplitLines(data)
+		if len(lines) <= maxLines {
+			return nil
+		}
+		keep := lines[len(lines)-maxLines:]
+		out := make([]byte, 0, len(data))
+		for _, l := range keep {
+			out = append(out, l...)
+			out = append(out, '\n')
+		}
+		return WriteAtomic(path, out, perm)
+	})
 }

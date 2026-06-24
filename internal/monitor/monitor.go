@@ -44,6 +44,38 @@ type CheckResult struct {
 	Checks []SubResult `json:"checks,omitempty"`
 }
 
+// ResultJSON is the wire shape of a check result -- the SINGLE source of truth
+// for both `polaris monitor --json` and the polaris_monitor MCP tool. They used
+// to keep byte-identical private copies, so a field add/rename could silently
+// diverge the two wire contracts with no test catching it. (Audit L2.)
+type ResultJSON struct {
+	Project    string `json:"project"`
+	URL        string `json:"url"`
+	Status     string `json:"status"`
+	StatusCode int    `json:"status_code,omitempty"`
+	LatencyMS  int64  `json:"latency_ms"`
+	Error      string `json:"error,omitempty"`
+	CheckedAt  string `json:"checked_at"`
+}
+
+// ResultsJSON maps check results to the wire shape (latency -> ms, time ->
+// RFC3339). Used by both monitor --json and the MCP tool.
+func ResultsJSON(results []CheckResult) []ResultJSON {
+	out := make([]ResultJSON, len(results))
+	for i, r := range results {
+		out[i] = ResultJSON{
+			Project:    r.Project,
+			URL:        r.URL,
+			Status:     string(r.Status),
+			StatusCode: r.StatusCode,
+			LatencyMS:  r.Latency.Milliseconds(),
+			Error:      r.Error,
+			CheckedAt:  r.CheckedAt.Format(time.RFC3339),
+		}
+	}
+	return out
+}
+
 // SubResult is one synthetic check's outcome within a project.
 type SubResult struct {
 	URL        string `json:"url"`

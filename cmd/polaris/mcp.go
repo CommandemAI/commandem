@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/polaris/internal/actions"
+	"github.com/Scarcrux/polaris/internal/memory"
 	"github.com/Scarcrux/polaris/internal/monitor"
 	"github.com/Scarcrux/polaris/internal/registry"
 )
@@ -192,6 +193,24 @@ func mcpToolDefinitions() []mcpToolDef {
 				"properties": map[string]any{},
 			},
 		},
+		{
+			Name:        "polaris_recall",
+			Description: "Search polaris's CROSS-PROJECT memory of lessons (decisions/mistakes/patterns/fixes) recorded across every project. Use it to find how a similar problem was solved before -- including in OTHER repos this agent isn't working in. Equivalent to `polaris recall --json`.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"query": map[string]any{
+						"type":        "string",
+						"description": "What to recall (e.g. \"flaky retry race\", \"launchd plist escaping\").",
+					},
+					"limit": map[string]any{
+						"type":        "integer",
+						"description": "Max results (default 10).",
+					},
+				},
+				"required": []string{"query"},
+			},
+		},
 	}
 }
 
@@ -211,6 +230,8 @@ func mcpDispatchTool(ctx context.Context, name string, rawArgs json.RawMessage) 
 		return mcpToolOpen(rawArgs)
 	case "polaris_monitor":
 		return mcpToolMonitor(ctx)
+	case "polaris_recall":
+		return mcpToolRecall(rawArgs)
 	default:
 		return mcpToolResult{
 			Content: []mcpTextContent{{Type: "text", Text: fmt.Sprintf("unknown tool: %s", name)}},
@@ -229,6 +250,38 @@ func mcpToolStatus(ctx context.Context) mcpToolResult {
 		return mcpErrorResult(fmt.Sprintf("marshal status: %v", err))
 	}
 	return mcpTextResult(string(out))
+}
+
+// mcpToolRecall exposes the cross-project memory (P4) to any MCP client: an
+// agent in one repo can find how a similar problem was solved across ALL
+// projects. Always cross-project (project="") -- that's the moat.
+func mcpToolRecall(rawArgs json.RawMessage) mcpToolResult {
+	var args struct {
+		Query string `json:"query"`
+		Limit int    `json:"limit"`
+	}
+	if err := json.Unmarshal(rawArgs, &args); err != nil {
+		return mcpErrorResult(fmt.Sprintf("invalid arguments: %v", err))
+	}
+	if strings.TrimSpace(args.Query) == "" {
+		return mcpErrorResult("query is required")
+	}
+	limit := args.Limit
+	if limit <= 0 {
+		limit = 10
+	}
+	results, err := memory.Search(args.Query, "", limit)
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("recall: %v", err))
+	}
+	if results == nil {
+		results = []memory.Scored{} // an MCP agent must get [] not null (audit M5)
+	}
+	b, err := json.Marshal(map[string]any{"query": args.Query, "results": results})
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal: %v", err))
+	}
+	return mcpTextResult(string(b))
 }
 
 func mcpToolSearch(ctx context.Context, rawArgs json.RawMessage) mcpToolResult {
@@ -400,32 +453,16 @@ func mcpToolMonitor(ctx context.Context) mcpToolResult {
 
 	results := monitor.CheckAll(ctx, monitored)
 
-	// Update persisted state.
-	state := monitor.LoadState()
-	monitor.UpdateState(&state, results)
-	_ = monitor.SaveState(state)
+	// Persist via MutateState (flock + schema-version ceiling), NOT a raw
+	// LoadState/UpdateState/SaveState: the MCP server is a separate concurrent
+	// process, so an unlocked RMW could drop a ConsecutiveDown increment
+	// (racing `monitor --watch` / the menubar) or an older binary could
+	// silently downgrade the schema on write-back. (Audit M3.)
+	_ = monitor.MutateState(func(s *monitor.MonitorState) {
+		monitor.UpdateState(s, results)
+	})
 
-	type jsonResult struct {
-		Project    string `json:"project"`
-		URL        string `json:"url"`
-		Status     string `json:"status"`
-		StatusCode int    `json:"status_code,omitempty"`
-		LatencyMS  int64  `json:"latency_ms"`
-		Error      string `json:"error,omitempty"`
-		CheckedAt  string `json:"checked_at"`
-	}
-	outResults := make([]jsonResult, len(results))
-	for i, r := range results {
-		outResults[i] = jsonResult{
-			Project:    r.Project,
-			URL:        r.URL,
-			Status:     string(r.Status),
-			StatusCode: r.StatusCode,
-			LatencyMS:  r.Latency.Milliseconds(),
-			Error:      r.Error,
-			CheckedAt:  r.CheckedAt.Format(time.RFC3339),
-		}
-	}
+	outResults := monitor.ResultsJSON(results) // shared wire shape, single source of truth (audit L2)
 
 	out, err := json.MarshalIndent(map[string]any{"results": outResults}, "", "  ")
 	if err != nil {

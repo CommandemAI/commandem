@@ -140,6 +140,40 @@ func (s *Store) PutRun(r *AgentRun) error {
 	})
 }
 
+// ErrAlreadyClaimed is returned by ClaimQueued when a run is no longer Queued
+// -- another runner process claimed it first.
+var ErrAlreadyClaimed = errors.New("run already claimed by another runner")
+
+// ClaimQueued atomically transitions a run Queued -> Planning (stamping the
+// claimer's pid / proc-start / started-at) under the file flock. Two runner
+// processes reading the same stale snapshot would otherwise BOTH pass the
+// non-atomic check-then-PutRun (Planning is not terminal, so PutRun accepts
+// it), double-running the task. ClaimQueued re-reads under the lock and
+// refuses (ErrAlreadyClaimed) if the run is no longer Queued, so the loser
+// skips it. (Audit M2.)
+func (s *Store) ClaimQueued(runID string, pid int, procStarted string) (*AgentRun, error) {
+	var claimed *AgentRun
+	err := s.mutate(func() error {
+		cur := s.runs[runID]
+		if cur == nil {
+			return fmt.Errorf("%w: run %s is gone", ErrAlreadyClaimed, runID)
+		}
+		if cur.Phase != Queued {
+			return fmt.Errorf("%w: run %s is %s", ErrAlreadyClaimed, runID, cur.Phase)
+		}
+		cur.Phase = Planning
+		cur.PID = pid
+		cur.ProcStarted = procStarted
+		cur.StartedAt = time.Now().UTC()
+		claimed = cur
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return claimed, nil
+}
+
 // GetRun returns the live *AgentRun for id (nil if absent). Read-only
 // alias - mutate only through PutRun (see save's deep copy).
 func (s *Store) GetRun(id string) *AgentRun {

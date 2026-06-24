@@ -143,7 +143,8 @@ var verbGroupID = map[string]string{
 	"agents":    "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
 	"eval": "agent", "eval-codebase": "agent", "changelog": "agent",
-	"analyze": "agent",
+	"analyze":  "agent",
+	"remember": "agent", "recall": "agent",
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "scan": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "init": "registry", "new": "registry",
@@ -308,11 +309,16 @@ func subcommands() []*cobra.Command {
 				fs.String("continue", "", "Custom continuation prompt (default nudges toward the goal).")
 				fs.Bool("yes", false, "Skip the confirmation prompt (it is autonomous + auto-approving).")
 				fs.Bool("force", false, "Run even if the project's checks are failing.")
+				fs.Bool("worktree", false, "Isolate the run in a throwaway git worktree on a fresh branch (review/merge after; never touches your working tree).")
+				fs.String("verify", "", "Gate AUTOPILOT_DONE: this check must pass to accept completion (e.g. \"go test ./...\"); a failure is fed back and the run continues.")
+				fs.Bool("seed", false, "Seed the prompt with relevant cross-project lessons from polaris memory (P5).")
 			}, cmdAutopilot)),
 		leafCobra("queue", "List queued/in-flight/finished runner runs.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("prune", false, "Drop terminal runs (done/failed/killed) - in-flight kept - then list.")
+				fs.Bool("watch", false, "Live monitor: re-render the queue every 2s until Ctrl-C (P6 run monitor).")
+				fs.Bool("receipts", false, "List recent finished-run receipts (cost/duration/reason/branch) instead of the queue.")
 			}, cmdQueue),
 		withProjectCompletion(leafCobra("kill", "Hard kill the agent runtime + drop a cross-process stop sentinel.",
 			func(fs *pflag.FlagSet) {
@@ -351,6 +357,20 @@ func subcommands() []*cobra.Command {
 				fs.Int("before", 0, "Rewind to before this user-message index (1-based).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdRewind)),
+		withProjectCompletion(leafCobra("remember <pattern> \"<lesson>\"", "Record a cross-project lesson from a project (decision/mistake/pattern/fix).",
+			func(fs *pflag.FlagSet) {
+				fs.String("kind", "note", "Entry kind: decision | mistake | pattern | fix | note.")
+				fs.String("tags", "", "Comma-separated topic tags.")
+				fs.Bool("import", false, "Instead of a literal lesson, mine the project's existing claude sessions for lessons (LLM extraction).")
+				fs.Bool("execute", false, "With --import, actually call the model + store (default lists sessions only).")
+				fs.Int("max-sessions", 5, "With --import, max recent sessions to mine.")
+				fs.String("model", "", "With --import, the model to extract with (claude default; gemini/openai/local).")
+			}, cmdRemember)),
+		leafCobra("recall \"<query>\"", "Search memory across every project (the cross-project moat).",
+			func(fs *pflag.FlagSet) {
+				fs.Int("limit", 10, "Max results.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdRecall),
 		withProjectCompletion(leafCobra("config [flags] <pattern>", "List or show a project's claude config files.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")

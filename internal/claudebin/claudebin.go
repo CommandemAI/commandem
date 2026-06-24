@@ -35,6 +35,18 @@ import (
 // message documents.
 var nestedSessionVars = []string{"CLAUDECODE", "CLAUDE_CODE_SSE_PORT"}
 
+// gitRepoVars point a git command at a SPECIFIC repo, overriding its working
+// directory. A headless agent runs in a specific dir (notably a `--worktree`
+// throwaway checkout); if polaris was launched with these set (a git hook, a
+// git wrapper, an editor task env), the agent's `git add && git commit` would
+// land on the INHERITED repo's branch instead of where it is working --
+// defeating worktree isolation, the barrier the RiskyToolDenylist relies on to
+// permit `git commit`. Stripping them makes git honor the agent's cwd. (Audit
+// H2; mirrors internal/worktree's own cleanGitEnv scrub.)
+var gitRepoVars = []string{
+	"GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
+}
+
 // CleanEnv returns the parent environment prepared for spawning a headless
 // `claude`: the nested-session markers are stripped (a no-op when unset;
 // strictly a false-positive fix that never widens what an agent may do),
@@ -45,6 +57,11 @@ var nestedSessionVars = []string{"CLAUDECODE", "CLAUDE_CODE_SSE_PORT"}
 func CleanEnv() []string {
 	env := slices.DeleteFunc(slices.Clone(os.Environ()), func(kv string) bool {
 		for _, v := range nestedSessionVars {
+			if strings.HasPrefix(kv, v+"=") {
+				return true
+			}
+		}
+		for _, v := range gitRepoVars { // Audit H2: keep the agent inside its cwd/worktree
 			if strings.HasPrefix(kv, v+"=") {
 				return true
 			}

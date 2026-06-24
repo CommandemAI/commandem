@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -234,16 +235,21 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 		return false
 	}
 
-	// Commit queued -> planning BEFORE spawning claude (crash-safe:
-	// a crash here leaves it for the reconciler, never double-runs).
-	run.Phase = agents.Planning
-	run.PID = os.Getpid()
-	run.ProcStarted = agents.ProcLstart(os.Getpid())
-	run.StartedAt = time.Now().UTC()
-	if err := store.PutRun(run); err != nil {
+	// ATOMICALLY claim queued -> planning BEFORE spawning claude. Crash-safe
+	// (a crash here leaves it for the reconciler) AND concurrency-safe: a
+	// second runner reading the same stale snapshot gets ErrAlreadyClaimed and
+	// skips, instead of double-running the task (audit M2 -- the old non-atomic
+	// set+PutRun let both win since Planning isn't a terminal phase).
+	claimed, err := store.ClaimQueued(run.RunID, os.Getpid(), agents.ProcLstart(os.Getpid()))
+	if err != nil {
+		if errors.Is(err, agents.ErrAlreadyClaimed) {
+			logf("run %s: claimed by another runner; skipping this tick", run.RunID)
+			return false
+		}
 		logf("run %s: commit planning failed: %v", run.RunID, err)
 		return false
 	}
+	run = claimed
 	logf("run %s: planning %q for %s", run.RunID, shorten(run.Task, 50), cfg.Name)
 
 	out, perr := agents.Plan(ctx, cfg.WorkingDir, run.Task, run.Model, run.Effort, resolveMemLimit(cfg))
@@ -280,7 +286,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 		return false
 	}
 	logf("run %s: auto-executing (denylist-confined)", run.RunID)
-	xout, xerr := agents.Execute(ctx, cfg.WorkingDir, run.Task, run.Model, run.Effort, resolveMemLimit(cfg))
+	xout, xerr := agents.Execute(ctx, cfg.WorkingDir, run.Task, run.Mode, run.Model, run.Effort, resolveMemLimit(cfg))
 	run.EndedAt = time.Now().UTC()
 	if xerr != nil {
 		run.Phase = agents.Failed

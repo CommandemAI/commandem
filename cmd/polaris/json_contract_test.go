@@ -33,3 +33,43 @@ func TestJSONVerbsEmptyStateEmitObject(t *testing.T) {
 		}
 	}
 }
+
+// TestNewJSONVerbsEmitEmptyArray guards the v2 conductor --json verbs (recall,
+// queue --receipts) on the empty-state path: their array field must be [] not
+// null, so array consumers (jq '.results[]', JS, an MCP agent) don't choke.
+// Regression: a nil Go slice marshals to null (audit M5).
+func TestNewJSONVerbsEmitEmptyArray(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	cases := []struct {
+		name string
+		args []string
+		key  string
+	}{
+		{"recall", []string{"recall", "nonexistent-xyzzy", "--json"}, "results"},
+		{"queue --receipts", []string{"queue", "--receipts", "--json"}, "receipts"},
+	}
+	for _, c := range cases {
+		code, out := execVerb(t, c.args...)
+		if code != 0 {
+			t.Errorf("%s exit = %d, want 0", c.name, code)
+		}
+		var obj map[string]any
+		if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &obj); err != nil {
+			t.Errorf("%s: not valid JSON: %v (got %.80q)", c.name, err, out)
+			continue
+		}
+		v, ok := obj[c.key]
+		if !ok {
+			t.Errorf("%s: missing key %q", c.name, c.key)
+			continue
+		}
+		if v == nil {
+			t.Errorf("%s: %q is null on empty state; must be [] (audit M5)", c.name, c.key)
+			continue
+		}
+		if _, isArr := v.([]any); !isArr {
+			t.Errorf("%s: %q must be a JSON array, got %T", c.name, c.key, v)
+		}
+	}
+}

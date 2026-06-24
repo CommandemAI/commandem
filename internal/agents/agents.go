@@ -422,10 +422,26 @@ func Plan(ctx context.Context, workingDir, task, model, effort string, memLimitM
 	return runClaude(ctx, workingDir, task, "plan", model, effort, memLimitMB)
 }
 
-// Execute runs the agent with write permission (acceptEdits). Only
-// called by `polaris approve` after a human reviewed the plan.
-func Execute(ctx context.Context, workingDir, task, model, effort string, memLimitMB int) (string, error) {
-	return runClaude(ctx, workingDir, task, "acceptEdits", model, effort, memLimitMB)
+// Execute runs the agent with WRITE permission. mode is the stored run/plan
+// permission mode (enqueue --mode); empty or "plan" falls back to "acceptEdits"
+// (plan is read-only, not a write mode). Every mode still runs under the
+// non-overridable RiskyToolDenylist floor. (Audit M4: the mode was previously
+// validated + persisted but ignored -- always acceptEdits -- so an explicit
+// `--mode bypassPermissions` was silently downgraded.)
+func Execute(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int) (string, error) {
+	return runClaude(ctx, workingDir, task, executeMode(mode), model, effort, memLimitMB)
+}
+
+// executeMode resolves a stored mode to the permission mode used for
+// EXECUTION: plan / "" -> acceptEdits (the safe write default); any other mode
+// is forwarded verbatim (the user's explicit choice, still floored by the
+// denylist).
+func executeMode(mode string) string {
+	mode = strings.TrimSpace(mode)
+	if mode == "" || mode == "plan" {
+		return "acceptEdits"
+	}
+	return mode
 }
 
 // runClaude drives the `claude` CLI headlessly. Session persistence is

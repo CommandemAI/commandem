@@ -218,28 +218,7 @@ func printResultsText(results []monitor.CheckResult) {
 }
 
 func printResultsJSON(results []monitor.CheckResult) int {
-	// Convert latency to milliseconds for JSON.
-	type jsonResult struct {
-		Project    string `json:"project"`
-		URL        string `json:"url"`
-		Status     string `json:"status"`
-		StatusCode int    `json:"status_code,omitempty"`
-		LatencyMS  int64  `json:"latency_ms"`
-		Error      string `json:"error,omitempty"`
-		CheckedAt  string `json:"checked_at"`
-	}
-	out := make([]jsonResult, len(results))
-	for i, r := range results {
-		out[i] = jsonResult{
-			Project:    r.Project,
-			URL:        r.URL,
-			Status:     string(r.Status),
-			StatusCode: r.StatusCode,
-			LatencyMS:  r.Latency.Milliseconds(),
-			Error:      r.Error,
-			CheckedAt:  r.CheckedAt.Format(time.RFC3339),
-		}
-	}
+	out := monitor.ResultsJSON(results) // shared wire shape (audit L2)
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(map[string]any{"results": out}); err != nil {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/autopilot"
+	"github.com/Scarcrux/polaris/internal/worktree"
 )
 
 // cmdAutopilot drives a claude session toward a goal with NO human in the
@@ -35,6 +36,9 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	continuePrompt, _ := cmd.Flags().GetString("continue")
 	yes, _ := cmd.Flags().GetBool("yes")
 	force, _ := cmd.Flags().GetBool("force")
+	useWorktree, _ := cmd.Flags().GetBool("worktree")
+	verifyCmd, _ := cmd.Flags().GetString("verify")
+	useSeed, _ := cmd.Flags().GetBool("seed")
 
 	if len(args) < 2 {
 		fmt.Fprintln(os.Stderr, "polaris: usage: polaris autopilot [flags] <pattern> <goal...>")
@@ -60,9 +64,14 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 
 	// Confirmation: autopilot is the most autonomous path, so it asks once
 	// unless --yes. No silent execution.
-	stopList := fmt.Sprintf("AUTOPILOT_DONE | %d turns", maxTurns)
+	done := "AUTOPILOT_DONE"
+	if verifyCmd != "" {
+		// Done is gated: the model's claim is only accepted if the check passes.
+		done = "AUTOPILOT_DONE+verify(" + verifyCmd + ")"
+	}
+	stopList := fmt.Sprintf("%s | %d turns", done, maxTurns)
 	if untilStr != "" {
-		stopList = "AUTOPILOT_DONE | until:" + untilStr + fmt.Sprintf(" | %d turns", maxTurns)
+		stopList = done + " | until:" + untilStr + fmt.Sprintf(" | %d turns", maxTurns)
 	}
 	if maxBudget > 0 {
 		stopList += fmt.Sprintf(" | $%.2f", maxBudget)
@@ -87,9 +96,25 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
+	// --worktree: run the agent in a throwaway git worktree on a fresh branch
+	// so it never touches the live working tree (P2 safety floor). The agent's
+	// changes land on the branch, which is left for review after the run.
+	runDir := cfg.WorkingDir
+	var wt *worktree.Worktree
+	if useWorktree {
+		w, err := worktree.Create(cfg.WorkingDir, "autopilot-"+cfg.Name, time.Now().Format("20060102-150405"))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: --worktree: %v\n", err)
+			return 1
+		}
+		wt = w
+		runDir = w.Dir
+		fmt.Printf("polaris: isolated run in %s (branch %s)\n", w.Dir, w.Branch)
+	}
+
 	memLimit := resolveMemLimit(cfg)
 	turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
-		return agents.RunTurn(ctx, cfg.WorkingDir, task, "bypassPermissions", model, effort, resumeID, memLimit)
+		return agents.RunTurn(ctx, runDir, task, "bypassPermissions", model, effort, resumeID, memLimit)
 	}
 	hooks := autopilot.Hooks{
 		Log: func(msg string) { fmt.Printf("polaris: autopilot: %s\n", msg) },
@@ -100,8 +125,20 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	if untilStr != "" {
 		hooks.GoalMet = func() bool {
 			execCmd := exec.CommandContext(ctx, "sh", "-c", untilStr)
-			execCmd.Dir = cfg.WorkingDir
+			execCmd.Dir = runDir
 			return execCmd.Run() == nil // exit 0 == goal satisfied
+		}
+	}
+	// --verify gates the model's AUTOPILOT_DONE: the check must pass before the
+	// run is accepted as complete; a failure is fed back and the loop keeps
+	// working (bounded by the turn/budget caps). Runs in runDir, so with
+	// --worktree it verifies the isolated branch.
+	if verifyCmd != "" {
+		hooks.Verify = func() (bool, string) {
+			c := exec.CommandContext(ctx, "sh", "-c", verifyCmd)
+			c.Dir = runDir
+			out, err := c.CombinedOutput()
+			return err == nil, string(out)
 		}
 	}
 
@@ -114,9 +151,21 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		})
 	}
 
+	// --seed (P5): prepend the relevant cross-project lessons to the turn-1
+	// prompt, so the agent starts knowing how you solved this elsewhere. Only
+	// the PROMPT is seeded; the recorded goal stays the original.
+	promptGoal := goal
+	if useSeed {
+		if seed, n := buildMemorySeed(goal, 5); n > 0 {
+			promptGoal = seed + "\n--- GOAL ---\n" + goal
+			fmt.Printf("polaris: seeded the run with %d cross-project lesson(s).\n", n)
+		}
+	}
+
+	runStart := time.Now()
 	fmt.Printf("polaris: autopilot started on %s (max %d turns)...\n", cfg.Name, maxTurns)
 	out := autopilot.Run(ctx, autopilot.Config{
-		Goal:           goal,
+		Goal:           promptGoal,
 		ContinuePrompt: continuePrompt,
 		MaxTurns:       maxTurns,
 		MaxBudgetUSD:   maxBudget,
@@ -135,6 +184,25 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 
 	fmt.Printf("polaris: autopilot stopped (%s) after %d turn(s), ~$%.2f.\n",
 		autopilotReason(out.Reason), out.Turns, out.CostUSD)
+	if out.VerifyFails > 0 {
+		fmt.Printf("polaris: the verification gate rejected a premature \"done\" %d time(s).\n", out.VerifyFails)
+	}
+	branch, diffStat := "", ""
+	if wt != nil {
+		diffStat = presentWorktree(wt) // "" when the run changed nothing (branch discarded)
+		if diffStat != "" {
+			branch = wt.Branch
+		}
+	}
+	// P6 receipt: a persistent audit record of this finished run (cost,
+	// duration, why it stopped, the branch + diffstat to review).
+	_ = agents.AppendReceipt(agents.Receipt{
+		Project: cfg.Name, Task: goal, Kind: "autopilot", Model: model,
+		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
+		DurationS: int(time.Since(runStart).Seconds()), VerifyFails: out.VerifyFails,
+		Branch: branch, DiffStat: diffStat,
+	})
+
 	if out.Reason == "error" {
 		fmt.Fprintf(os.Stderr, "polaris: autopilot error: %v\n", out.Err)
 		return 1
@@ -152,11 +220,37 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	return 0
 }
 
+// presentWorktree commits the isolated run's changes onto its branch and
+// prints how to review / merge / discard. A no-change run discards the branch;
+// the temp worktree dir is always removed (the branch is kept for review).
+// Returns the diffstat ("" when the run changed nothing) for the receipt.
+func presentWorktree(wt *worktree.Worktree) string {
+	changed, err := wt.Commit("polaris autopilot run")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: worktree commit failed: %v (worktree kept at %s)\n", err, wt.Dir)
+		return ""
+	}
+	if !changed {
+		fmt.Printf("polaris: agent made no changes; discarded worktree branch %s.\n", wt.Branch)
+		_ = wt.Discard()
+		return ""
+	}
+	stat, _ := wt.Stat()
+	_ = wt.Remove() // drop the temp dir, keep the branch for review
+	fmt.Printf("\npolaris: changes isolated on branch %s (%s).\n", wt.Branch, stat)
+	fmt.Printf("  review:  git -C %s show %s\n", wt.Repo, wt.Branch)
+	fmt.Printf("  merge:   git -C %s merge %s\n", wt.Repo, wt.Branch)
+	fmt.Printf("  discard: git -C %s branch -D %s\n", wt.Repo, wt.Branch)
+	return stat
+}
+
 // autopilotReason maps the loop's terse stop reason to a human phrase.
 func autopilotReason(r string) string {
 	switch r {
 	case "sentinel":
 		return "goal complete (AUTOPILOT_DONE)"
+	case "verified":
+		return "goal complete + verification passed"
 	case "until":
 		return "goal-check passed (--until)"
 	case "max-turns":

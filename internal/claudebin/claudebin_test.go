@@ -109,12 +109,20 @@ func TestPathFallbackAndEmpty(t *testing.T) {
 func TestCleanEnv(t *testing.T) {
 	t.Setenv("CLAUDECODE", "1")
 	t.Setenv("CLAUDE_CODE_SSE_PORT", "8080")
+	// Audit H2: a repo-pointing GIT_* in the parent would hijack the agent's
+	// git ops (its `git commit` would target this repo, escaping the worktree).
+	t.Setenv("GIT_DIR", "/some/other/.git")
+	t.Setenv("GIT_INDEX_FILE", "/some/other/.git/index")
 	t.Setenv("KEEP_ME", "yes")
 
 	env := CleanEnv()
 	for _, kv := range env {
 		if strings.HasPrefix(kv, "CLAUDECODE=") || strings.HasPrefix(kv, "CLAUDE_CODE_SSE_PORT=") {
 			t.Errorf("nested-session marker not stripped: %q", kv)
+		}
+		if strings.HasPrefix(kv, "GIT_DIR=") || strings.HasPrefix(kv, "GIT_INDEX_FILE=") ||
+			strings.HasPrefix(kv, "GIT_WORK_TREE=") || strings.HasPrefix(kv, "GIT_COMMON_DIR=") {
+			t.Errorf("repo-pointing GIT_* not stripped (escapes worktree isolation): %q", kv)
 		}
 	}
 	var keptFound, pathFound bool

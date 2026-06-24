@@ -51,6 +51,54 @@ func TestPutRunRefusesTerminalResurrection(t *testing.T) {
 // TestPutRunAllowsIdempotentTerminalAndForward: an idempotent same-phase
 // rewrite of a terminal run is fine (e.g. reconcile re-marking Failed),
 // and normal forward transitions on a non-terminal run are unaffected.
+//
+// TestClaimQueuedIsAtomic is the M2 guard: only ONE runner can claim a queued
+// run. The first ClaimQueued transitions Queued->Planning; a second runner on
+// a stale snapshot is refused with ErrAlreadyClaimed instead of also "winning"
+// (the old non-atomic set+PutRun let both through, double-running the task).
+// TestExecuteModeResolution locks the audit-M4 fix: Execute now honors the
+// stored mode (plan / "" fall back to the safe write default acceptEdits; any
+// other valid mode is forwarded verbatim, denylist-floored).
+func TestExecuteModeResolution(t *testing.T) {
+	cases := map[string]string{
+		"":                  "acceptEdits",
+		"plan":              "acceptEdits",
+		"acceptEdits":       "acceptEdits",
+		"bypassPermissions": "bypassPermissions",
+		"default":           "default",
+		"  auto  ":          "auto",
+	}
+	for in, want := range cases {
+		if got := executeMode(in); got != want {
+			t.Errorf("executeMode(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestClaimQueuedIsAtomic(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+	s, _ := LoadStoreAt(path)
+	id := NewRunID()
+	if err := s.PutRun(&AgentRun{RunID: id, Project: "P", Phase: Queued, EnqueuedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+
+	claimed, err := s.ClaimQueued(id, 123, "lstart")
+	if err != nil {
+		t.Fatalf("first claim: %v", err)
+	}
+	if claimed.Phase != Planning || claimed.PID != 123 {
+		t.Errorf("claim did not stamp: phase=%s pid=%d", claimed.Phase, claimed.PID)
+	}
+
+	if _, err := s.ClaimQueued(id, 456, "ls2"); !errors.Is(err, ErrAlreadyClaimed) {
+		t.Errorf("second claim err = %v, want ErrAlreadyClaimed", err)
+	}
+	if _, err := s.ClaimQueued("ghost", 1, ""); !errors.Is(err, ErrAlreadyClaimed) {
+		t.Errorf("missing-run claim err = %v, want ErrAlreadyClaimed", err)
+	}
+}
+
 func TestPutRunAllowsIdempotentTerminalAndForward(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agents.json")
 	s, _ := LoadStoreAt(path)

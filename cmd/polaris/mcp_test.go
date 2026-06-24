@@ -77,6 +77,7 @@ func TestMCPToolsList(t *testing.T) {
 		"polaris_projects": true,
 		"polaris_open":     true,
 		"polaris_monitor":  true,
+		"polaris_recall":   true,
 	}
 
 	if len(tools) != len(wantNames) {
@@ -135,8 +136,8 @@ func TestMCPToolsListJSON(t *testing.T) {
 	}
 	result2 := parsed["result"].(map[string]any)
 	tools := result2["tools"].([]any)
-	if len(tools) != 6 {
-		t.Errorf("tools count = %d, want 6", len(tools))
+	if len(tools) != 7 {
+		t.Errorf("tools count = %d, want 7", len(tools))
 	}
 }
 

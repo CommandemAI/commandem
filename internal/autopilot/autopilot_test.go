@@ -58,6 +58,102 @@ func TestRunStopsOnMaxTurns(t *testing.T) {
 	}
 }
 
+func TestVerifyGateAcceptsOnPass(t *testing.T) {
+	turn := func(_ context.Context, _, _ string) (string, string, float64, error) {
+		return "AUTOPILOT_DONE", "s", 0.01, nil
+	}
+	out := Run(context.Background(), Config{Goal: "g", MaxTurns: 5}, turn, Hooks{
+		Verify: func() (bool, string) { return true, "" },
+	})
+	if out.Reason != "verified" || out.Turns != 1 || out.VerifyFails != 0 {
+		t.Errorf("got reason=%q turns=%d fails=%d; want verified/1/0", out.Reason, out.Turns, out.VerifyFails)
+	}
+}
+
+func TestVerifyGateRejectsThenAccepts(t *testing.T) {
+	// Every turn the model claims done; Verify rejects the first 2, then passes.
+	turn := func(_ context.Context, _, _ string) (string, string, float64, error) {
+		return "AUTOPILOT_DONE", "s", 0.01, nil
+	}
+	calls := 0
+	out := Run(context.Background(), Config{Goal: "g", MaxTurns: 10}, turn, Hooks{
+		Verify: func() (bool, string) {
+			calls++
+			if calls < 3 {
+				return false, "FAIL: test broke"
+			}
+			return true, ""
+		},
+	})
+	if out.Reason != "verified" {
+		t.Errorf("Reason = %q, want verified", out.Reason)
+	}
+	if out.VerifyFails != 2 {
+		t.Errorf("VerifyFails = %d, want 2", out.VerifyFails)
+	}
+	if out.Turns != 3 {
+		t.Errorf("Turns = %d, want 3 (each claimed-done is a turn)", out.Turns)
+	}
+}
+
+func TestVerifyNeverPassesHitsCap(t *testing.T) {
+	// A model that keeps claiming done while Verify keeps failing must be
+	// bounded by the turn cap, never loop forever.
+	turn := func(_ context.Context, _, _ string) (string, string, float64, error) {
+		return "AUTOPILOT_DONE", "s", 0.0, nil
+	}
+	out := Run(context.Background(), Config{Goal: "g", MaxTurns: 4}, turn, Hooks{
+		Verify: func() (bool, string) { return false, "still failing" },
+	})
+	if out.Reason != "max-turns" {
+		t.Errorf("Reason = %q, want max-turns", out.Reason)
+	}
+	if out.VerifyFails != 4 {
+		t.Errorf("VerifyFails = %d, want 4", out.VerifyFails)
+	}
+}
+
+func TestVerifyRejectHonorsBudget(t *testing.T) {
+	// Audit H1: a model that claims done every turn while Verify rejects, with
+	// each turn costing money, must stop on the BUDGET cap -- not loop to
+	// max-turns ignoring --max-budget-usd (the verify-reject `continue` used to
+	// skip the only budget check).
+	turn := func(_ context.Context, _, _ string) (string, string, float64, error) {
+		return "AUTOPILOT_DONE", "s", 0.50, nil
+	}
+	out := Run(context.Background(), Config{Goal: "g", MaxTurns: 100, MaxBudgetUSD: 1.0}, turn, Hooks{
+		Verify: func() (bool, string) { return false, "still failing" },
+	})
+	if out.Reason != "budget" {
+		t.Errorf("Reason = %q, want budget (verify-reject must honor --max-budget-usd)", out.Reason)
+	}
+	if out.Turns > 3 {
+		t.Errorf("Turns = %d; should stop near the cap (~2 turns), not run to max-turns", out.Turns)
+	}
+}
+
+func TestVerifyFailureFedBackToModel(t *testing.T) {
+	// The turn AFTER a rejected done must receive the failure detail as its
+	// prompt, so the model fixes the real cause instead of re-asserting done.
+	var tasks []string
+	calls := 0
+	turn := func(_ context.Context, task, _ string) (string, string, float64, error) {
+		tasks = append(tasks, task)
+		return "AUTOPILOT_DONE", "s", 0.0, nil
+	}
+	Run(context.Background(), Config{Goal: "g", MaxTurns: 3}, turn, Hooks{
+		Verify: func() (bool, string) {
+			calls++
+			return calls >= 2, "BUILD BROKE: foo.go:3"
+		},
+	})
+	if len(tasks) < 2 ||
+		!strings.Contains(tasks[1], "Verification FAILED") ||
+		!strings.Contains(tasks[1], "BUILD BROKE") {
+		t.Errorf("turn 2 prompt should carry the verify failure; got %q", tasks)
+	}
+}
+
 func TestRunStopsOnUntil(t *testing.T) {
 	met := false
 	turn := func(_ context.Context, _, _ string) (string, string, float64, error) {
