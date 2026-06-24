@@ -4,6 +4,7 @@ Usage:
   polaris autopilot [flags] <pattern> <goal...>
 
 Flags:
+      --allow-web              Let the agent read the web this run (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.
       --continue string        Custom continuation prompt (default nudges toward the goal).
       --effort string          Claude effort (low|medium|high; empty = default).
       --force                  Run even if the project's checks are failing.

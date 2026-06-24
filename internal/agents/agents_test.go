@@ -435,8 +435,45 @@ func TestStoreCrossProcessNoLostUpdate(t *testing.T) {
 	}
 }
 
+func TestEffectiveDenylist(t *testing.T) {
+	full := EffectiveDenylist(false)
+	web := EffectiveDenylist(true)
+
+	// allowWeb=false is the full floor unchanged.
+	if len(full) != len(RiskyToolDenylist) {
+		t.Errorf("allowWeb=false should be the full floor (%d), got %d", len(RiskyToolDenylist), len(full))
+	}
+	// allowWeb=true drops exactly the web-fetch subset.
+	if len(web) != len(full)-len(webFetchTools) {
+		t.Errorf("allowWeb=true should drop %d tools, dropped %d", len(webFetchTools), len(full)-len(web))
+	}
+	has := func(list []string, tool string) bool {
+		for _, x := range list {
+			if x == tool {
+				return true
+			}
+		}
+		return false
+	}
+	// Web subset is gone with --allow-web...
+	for _, w := range []string{"WebFetch", "Bash(curl:*)", "Bash(wget:*)"} {
+		if has(web, w) {
+			t.Errorf("--allow-web should re-permit %s", w)
+		}
+		if !has(full, w) {
+			t.Errorf("default floor must still deny %s", w)
+		}
+	}
+	// ...but the dangerous egress stays denied in BOTH.
+	for _, d := range []string{"Bash(git push:*)", "Bash(gh:*)", "Bash(ssh:*)", "Bash(aws:*)", "Bash(npm publish:*)"} {
+		if !has(web, d) {
+			t.Errorf("--allow-web must NOT lift %s (only the web-fetch subset)", d)
+		}
+	}
+}
+
 func TestClaudeArgs(t *testing.T) {
-	args := claudeArgs("fix the failing test", "bypassPermissions", "", "")
+	args := claudeArgs("fix the failing test", "bypassPermissions", "", "", false)
 
 	// Prompt must be the final positional arg.
 	if args[len(args)-1] != "fix the failing test" {
@@ -503,7 +540,7 @@ func TestClaudeArgs(t *testing.T) {
 
 	// --model: threaded for a real selection, absent for ""/"default",
 	// and the prompt stays the final positional either way.
-	m := claudeArgs("do it", "plan", "opus", "")
+	m := claudeArgs("do it", "plan", "opus", "", false)
 	if m[len(m)-1] != "do it" {
 		t.Errorf("task must remain last with --model, got %q", m[len(m)-1])
 	}
@@ -517,7 +554,7 @@ func TestClaudeArgs(t *testing.T) {
 		t.Errorf("--model not threaded, got %q", modelVal)
 	}
 	for _, none := range []string{"", "default"} {
-		a := claudeArgs("t", "plan", none, "")
+		a := claudeArgs("t", "plan", none, "", false)
 		for _, x := range a {
 			if x == "--model" {
 				t.Errorf("--model must be absent for %q", none)
@@ -526,7 +563,7 @@ func TestClaudeArgs(t *testing.T) {
 	}
 
 	// --effort: threaded for low|medium|high, absent otherwise.
-	e := claudeArgs("do it", "plan", "", "high")
+	e := claudeArgs("do it", "plan", "", "high", false)
 	if e[len(e)-1] != "do it" {
 		t.Errorf("task must remain last with --effort, got %q", e[len(e)-1])
 	}
@@ -540,7 +577,7 @@ func TestClaudeArgs(t *testing.T) {
 		t.Errorf("--effort not threaded, got %q", effVal)
 	}
 	for _, none := range []string{"", "default", "bogus"} {
-		for _, x := range claudeArgs("t", "plan", "", none) {
+		for _, x := range claudeArgs("t", "plan", "", none, false) {
 			if x == "--effort" {
 				t.Errorf("--effort must be absent for %q", none)
 			}
