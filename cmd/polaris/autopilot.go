@@ -40,6 +40,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	useWorktree, _ := cmd.Flags().GetBool("worktree")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
 	useSeed, _ := cmd.Flags().GetBool("seed")
+	allowWeb, _ := cmd.Flags().GetBool("allow-web")
 
 	if len(args) < 2 {
 		fmt.Fprintln(os.Stderr, "polaris: usage: polaris autopilot [flags] <pattern> <goal...>")
@@ -80,7 +81,13 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	stopList += " | polaris kill"
 	if !yes {
 		fmt.Printf("polaris: AUTOPILOT on %s will run claude unattended, AUTO-APPROVING every tool\n", cfg.Name)
-		fmt.Println("  use (bypassPermissions) under the egress denylist floor (no push/curl/publish).")
+		if allowWeb {
+			fmt.Println("  use (bypassPermissions). WEB ACCESS ENABLED (--allow-web): the agent MAY")
+			fmt.Println("  fetch the web (WebFetch/curl/wget) - which can also send data out. The")
+			fmt.Println("  rest of the floor stays denied (no push/publish/ssh/cloud).")
+		} else {
+			fmt.Println("  use (bypassPermissions) under the egress denylist floor (no push/curl/publish).")
+		}
 		fmt.Printf("  Goal:     %s\n", goal)
 		fmt.Printf("  Stops on: %s\n", stopList)
 		fmt.Println("  This spends Claude quota across multiple turns with no further prompts.")
@@ -96,6 +103,12 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+
+	// No silent escalation: log web access even on a --yes run (the confirmation
+	// block above is skipped then, so this is the only record otherwise).
+	if allowWeb {
+		fmt.Println("polaris: --allow-web ACTIVE: web fetch (WebFetch/curl/wget) is enabled for this run.")
+	}
 
 	// --worktree: run the agent in a throwaway git worktree on a fresh branch
 	// so it never touches the live working tree (P2 safety floor). The agent's
@@ -115,7 +128,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 
 	memLimit := resolveMemLimit(cfg)
 	turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
-		return agents.RunTurn(ctx, runDir, task, "bypassPermissions", model, effort, resumeID, memLimit)
+		return agents.RunTurn(ctx, runDir, task, "bypassPermissions", model, effort, resumeID, memLimit, allowWeb)
 	}
 	hooks := autopilot.Hooks{
 		Log: func(msg string) { fmt.Printf("polaris: autopilot: %s\n", msg) },
