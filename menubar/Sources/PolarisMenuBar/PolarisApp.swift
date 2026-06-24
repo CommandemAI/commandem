@@ -371,6 +371,13 @@ struct MenuContent: View {
             } label: {
                 Label("Accessibility", systemImage: "accessibility")
             }
+            Divider()
+            // On-device AI (Foundation Models, macOS 26): surface whether the
+            // private summarizer is usable -- and if not, the reason, so the
+            // user knows to enable Apple Intelligence or wait for the download.
+            Text("On-device AI: \(FoundationModelSupport.status().reason)")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
         } label: {
             Label("Settings", systemImage: "gearshape")
         }
