@@ -120,6 +120,13 @@ header h1 {
   align-items: center;
   gap: 8px;
 }
+/* Brand wordmark links home (reloads the dashboard root). */
+header h1 a#brand-home {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+header h1 a#brand-home:hover { opacity: 0.75; }
 .status-dot {
   width: 8px;
   height: 8px;
@@ -315,7 +322,7 @@ header h1 {
 <!-- Dashboard -->
 <div id="dashboard">
   <header>
-    <h1><span class="status-dot disconnected" id="conn-dot"></span> Polaris</h1>
+    <h1><span class="status-dot disconnected" id="conn-dot"></span> <a href="/" id="brand-home">Polaris</a></h1>
     <span id="last-updated"></span>
   </header>
 
