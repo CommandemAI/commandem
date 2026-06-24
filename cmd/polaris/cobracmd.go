@@ -372,6 +372,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Int("limit", 10, "Max results.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("reindex", false, "Backfill semantic embeddings for entries that lack them (needs POLARIS_EMBED_MODEL), then exit.")
 			}, cmdRecall),
 		withProjectCompletion(leafCobra("config [flags] <pattern>", "List or show a project's claude config files.",
 			func(fs *pflag.FlagSet) {
