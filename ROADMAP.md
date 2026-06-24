@@ -101,6 +101,112 @@ Larger efforts that need design discussion or external triggers.
     pointing at the release binary. Build when user demand justifies
     maintaining the tap.
 
+## v2 — the cross-project conductor (meta-analysis, 2026-06)
+
+A competitive read across five sources -- Tembo's [15-tool CLI
+comparison](https://www.tembo.io/blog/coding-cli-tools-comparison),
+[awesome-agent-orchestrators](https://github.com/andyrewlee/awesome-agent-orchestrators)
+(100+), [awesome-cli-coding-agents](https://github.com/bradAGI/awesome-cli-coding-agents),
+[kodo](https://github.com/ikamensh/kodo), and
+[AI-Agents-Orchestrator](https://github.com/hoangsonww/AI-Agents-Orchestrator)
+-- produced one convergent finding: **everyone is single-repo, and
+cross-project triage + unattended scheduling is unoccupied.** Two of the
+most complete projects (kodo, AI-Agents-Orchestrator) name "single
+repository, no cross-project attention/triage" and "no autonomous
+scheduler" as their *own* limitations. Those are polaris's two structural
+advantages (the registry + attention layer; the runner/autopilot/launchd).
+
+**The thesis: don't compete on agent ENGINE, compete on the APPROACH around
+it.** polaris embeds the actual `claude` CLI (and, via P1, codex/gemini), so
+it has no engine deficit -- it runs the same best-in-class agents as Warp and
+Cursor. The differentiation is the conductor layer: cross-project, unattended,
+verification-gated, memory-informed. The one-line product:
+
+> The overnight cross-project conductor -- drains your agent queue while you
+> sleep, each task isolated, verified, and informed by what you learned in
+> every other repo; you wake to a triaged diff.
+
+Each piece below is borrowable from a proven project; the *combination*,
+pointed across projects, is what none of them can assemble without first
+becoming polaris. Ordered by dependency (each builds on the prior).
+
+**P1. Multi-agent dispatch (`--agent`).** Generalize "the agent" from
+hardcoded-claude to a routed, per-project choice. An `internal/agentcli`
+registry (claude / codex / gemini / copilot / aider, detected via LookPath
+like the `eval` providers); `polaris open <pat> --agent codex`; an optional
+`agent = "codex"` field in `polaris.toml` so dispatch routes per project
+(resolution: flag -> toml -> global default -> claude). Makes "command center
+over best-in-class agents" literally true. The in-app chat + the unattended
+runtime stay Claude-protocol-bound (this is interactive dispatch only).
+Borrow: agentsmesh / parallel-code / bernstein / Warp / AI-Agents-Orchestrator
+all orchestrate the native CLIs. *Small, highest-signal-per-LOC.*
+
+**P2. Worktree isolation for the unattended runtime.** `runner` / `autopilot`
+/ `ask --execute` currently mutate the live working dir -- the denylist is a
+best-effort floor, not a sandbox (CLAUDE.md is honest about this). Run each in
+a throwaway `git worktree`, capture the diff, and surface it for review ->
+merge / discard (pairs with the existing diff pane + staging). The local-first
+sandbox; the right-sized answer vs the k8s sandboxes (agenttier / centaur /
+scion). Borrow: agentbox / parallel-code / Orca / crystal / vibe-tree /
+Fusion. *The safety floor everything unattended sits on.*
+
+**P3. Verification-gated completion.** autopilot/runner stop on
+`AUTOPILOT_DONE` / `--until` / budget / turns -- i.e. they trust the agent's
+word. Add a gate: tests must pass (and, optionally, a reviewer agent signs
+off) before `DONE` is accepted; a failed gate routes work back with the
+failure. This is the quality bar the strong loop-runners share. Depends on P2
+(verify against the isolated diff). Borrow: kodo (architect + tester veto),
+Loki Mode ("completion council that can veto done"), Bernstein ("verifies with
+tests"), AI-Agents-Orchestrator (PM-gated completion).
+
+**P4. Cross-project memory graph.** The moat. Record per-project
+decisions / mistakes / patterns / fixes, and surface the relevant ones
+*across* projects. AI-Agents-Orchestrator's best feature is a per-project
+memory graph that it *deliberately isolates* ("multi-project isolation without
+cross-contamination") -- the cross-project version is the one its architecture
+forbids and ours is built for. Start lightweight (an append-only per-project
+record + retrieval), grow toward a graph only if retrieval quality demands it.
+*The deepest moat-builder; its own effort.*
+
+**P5. State-aware + cross-project session seeding.** Because polaris launches
+the agent (P1), it can inject context no bare CLI has: this project's failing
+checks / open PR / last run outcome, plus relevant cross-project memory (P4)
+-- *"you hit this same race in beacon; here's the fix."* Agent-agnostic (it's
+context injection at launch, not protocol-level), so it works for claude /
+codex / gemini alike. The state-aware half ships before P4; the memory half
+depends on it.
+
+**P6. Run monitor + receipts.** A live run-monitor view (`polaris queue
+--watch` / a TUI table of turns, decisions, verification status) so unattended
+runs are watchable, and a per-run receipt (files touched, diff, cost, latency,
+failures -- with kodo's real-$ vs subscription-quota split, which matters on
+Max 20x). Borrow: kodo (live table + cost split), agenttrace (cost / cache /
+failures / latency), MartinLoop ("rollback evidence"), Dex ("inspectable run
+receipts").
+
+**Supporting borrows (slot in alongside):**
+
+- **`.polarisignore` for sensitive files** (borrow: DvalinCode's
+  `.dvalincodeignore`). Privacy-relevant on its own, and *load-bearing* for
+  P5 -- it stops secrets in project A bleeding into project B's seeded
+  session.
+- **Cloud -> local fallback.** Route to the `local` provider when a cloud
+  agent fails (borrow: AI-Agents-Orchestrator). Cheap now that the `local`
+  provider exists.
+- **Issue / failing-check -> agent task** (borrow: sortie). Turn a GitHub
+  issue or a red check into an `enqueue`d task -- feeds the existing
+  attention -> dispatch loop.
+- **Vim keybindings** in the composer / TUI (borrow: Smelt). Minor, cheap,
+  power-user catnip.
+
+**Already shipped this cycle (not on the list):** the multi-provider `eval`
+layer + `local` provider + `eval --check` switch-safety; the real interactive
+terminal (multi-session, persistent); app-wide theming + accessibility;
+Claude-chat parity (interrupt / fork / rewind / regenerate / export / @-file +
+inline-/ completion). The CLI/chat-surface borrows from the meta-analysis
+(TUI, slash commands, session resume, streaming, cost, headless/JSON, MCP,
+plugins) were already present -- P1-P6 are where the genuine gaps are.
+
 ## Watching (external landscape)
 
 Not work items; revisit triggers.
@@ -126,5 +232,25 @@ Not work items; revisit triggers.
 - No SaaS / hosted service (local-first by construction).
 - No reverse-engineering of undocumented formats.
 - Beacon stays a sensor; polaris does not rebuild its alerter role.
+
+Agent-orchestration guardrails (from the v2 meta-analysis):
+
+- **Dispatch, don't reimplement.** Shell each provider's native agentic CLI
+  (claude / codex / gemini); never reimplement a provider's stream protocol or
+  tool-use loop. The interactive chat + the unattended runtime stay
+  Claude-protocol-bound by design (claude stream-json + the PreToolUse hook).
+- **No agent swarms.** No agent-to-agent messaging, mailboxes, or
+  shogun/karo hierarchies (hcom / shire / multi-agent-shogun). polaris
+  coordinates *human* work across projects; an autonomous self-messaging
+  swarm is a different, hairier product.
+- **No benchmark-chasing.** Don't compete on SWE-bench / agent-engine quality
+  -- polaris rents the best engines. The fight is the approach (cross-project,
+  unattended, verified, memory-informed), not the model.
+- **No enterprise infra.** No Kubernetes / Prometheus / hosted control plane
+  (AI-Agents-Orchestrator's lane). Local-first is the differentiator, not a
+  limitation to "fix".
+- **The agent run-monitor is not a kanban.** P6's run view shows agent-run
+  status (queued / running / awaiting-review / done); it is not a task
+  tracker for human todos (that's the PM anti-goal above).
 
 When in doubt, reread CLAUDE.md "Scope boundary" section.
