@@ -80,6 +80,12 @@ polaris remove <pat>          # un-track a project (registry entry; in-repo toml
 # Agent runtime (phase 15b full runtime). Guardrails before autonomy.
 polaris enqueue <pat> "<task>"  # queue a cross-project agent task (no run)
 polaris queue                   # list queued/in-flight/finished runs
+polaris queue --watch           # live run monitor: re-render every 2s
+                                #   (v2 conductor P6) until Ctrl-C
+polaris queue --receipts        # recent finished-run receipts (cost /
+                                #   turns / duration / reason / worktree
+                                #   branch+diffstat); autopilot writes one
+                                #   per run to receipts.jsonl (P6)
 polaris runner                  # opt-in PLAN-ONLY unattended loop draining
                                 #   the queue (single-flight, quota-gated)
 polaris runner --auto-execute   # also execute (opt-in; denylist-confined)
@@ -92,6 +98,23 @@ polaris autopilot <pat> "<goal>"  # run claude toward a goal UNATTENDED:
                                 #   (exit 0), --max-turns (25), --max-
                                 #   budget-usd (10), or `polaris kill`.
                                 #   Confirms once unless --yes.
+polaris autopilot <pat> "<goal>" --worktree  # isolate the run in a
+                                #   throwaway git worktree on a fresh branch
+                                #   (internal/worktree, v2 conductor P2): the
+                                #   agent never touches your working tree;
+                                #   changes land on a branch to review/merge.
+polaris autopilot <pat> "<goal>" --verify "go test ./..."  # gate
+                                #   AUTOPILOT_DONE (v2 conductor P3): the check
+                                #   must pass to accept completion; a failure
+                                #   is fed back and the run continues (bounded
+                                #   by the caps). Composes with --worktree
+                                #   (verifies the isolated branch).
+polaris autopilot <pat> "<goal>" --seed  # seed the turn-1 prompt with
+                                #   relevant cross-project lessons from
+                                #   polaris memory (v2 conductor P5): the
+                                #   agent starts knowing how you solved
+                                #   this in OTHER repos. buildMemorySeed +
+                                #   memory.Search; only the prompt is seeded.
 polaris kill [--all|<pat>|--run ID|--clear]  # hard-stop the runtime
                                 #   (also halts autopilot between turns)
 polaris brief                 # dry-run: sync polaris-awareness + standing
@@ -230,7 +253,10 @@ section above or in `polaris <verb> -h`.
   (+ `--check` provider switch-safety); `eval-codebase` LLM codebase
   assessment; `changelog` from conventional
   commits; `analyze` send an image (e.g. a screenshot) to claude for
-  coding-relevant analysis.
+  coding-relevant analysis; `remember` record a cross-project lesson
+  from a project (or `--import` to mine existing claude sessions via
+  LLM extraction); `recall` search memory across every project (the v2
+  conductor P4 cross-project moat; `internal/memory`).
 - **Registry & hygiene:** `add` register; `remove` un-track; `scan` bulk-
   register a tree; `doctor` registry audit + iCloud conflicted-copy sweep;
   `health` engineering-hygiene audit; `brief` write standing directives
@@ -722,7 +748,9 @@ standard `brief` was held to):
 - **MCP server (`polaris mcp`)** is a **third programmatic contact
   surface** alongside `polaris stream` and `polaris <verb>` subprocess
   calls: polaris exposes read-only tools (status, search, health,
-  projects, open, monitor) to AI agents over stdio JSON-RPC. In scope --
+  projects, open, monitor, and `polaris_recall` -- the v2 P4
+  cross-project memory, so an agent in ANY repo can query how a problem
+  was solved across all of them) to AI agents over stdio JSON-RPC. In scope --
   it's the platform-ambition direction (other Claude projects driving
   polaris) and it stays read-only/dispatch, no new authority. Hand-rolled
   on stdlib (no MCP SDK), consistent with the dep discipline.

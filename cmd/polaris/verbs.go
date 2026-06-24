@@ -1645,7 +1645,7 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 	_ = agentStore.Set(st)
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	out, runErr := agents.Execute(ctx, cfg.WorkingDir, st.Task, st.Model, st.Effort, resolveMemLimit(cfg))
+	out, runErr := agents.Execute(ctx, cfg.WorkingDir, st.Task, "", st.Model, st.Effort, resolveMemLimit(cfg))
 	if runErr != nil {
 		st.Phase = agents.Failed
 		st.Err = runErr.Error()

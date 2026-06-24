@@ -57,16 +57,24 @@ type Hooks struct {
 	Log        func(string) // progress line per turn
 	GoalMet    func() bool  // external goal-check (--until); nil = never
 	ShouldStop func() bool  // kill-switch poll (agents.StopRequested); nil = never
+	// Verify gates the completion Sentinel (--verify, the P3 verification
+	// pattern). When the model claims done, Verify runs an independent check
+	// (e.g. the test suite); ok=true accepts the run as complete, ok=false
+	// rejects the premature "done" and the loop feeds `detail` back to the
+	// model and keeps working (bounded by the turn/budget caps). nil = no
+	// gate (the Sentinel is accepted as-is).
+	Verify func() (ok bool, detail string)
 }
 
 // Outcome reports why the loop stopped.
 type Outcome struct {
-	Reason    string  // sentinel | until | max-turns | budget | stopped | error
-	Turns     int     // turns actually run
-	CostUSD   float64 // cumulative cost across turns
-	LastText  string  // the final turn's result text
-	SessionID string  // the claude session id (for inspection / resume)
-	Err       error   // set iff Reason == "error"
+	Reason      string  // sentinel | verified | until | max-turns | budget | stopped | error
+	Turns       int     // turns actually run
+	CostUSD     float64 // cumulative cost across turns
+	LastText    string  // the final turn's result text
+	SessionID   string  // the claude session id (for inspection / resume)
+	VerifyFails int     // times the model claimed done but Verify rejected it
+	Err         error   // set iff Reason == "error"
 }
 
 // Run drives the loop. It returns when a stop condition is met; it never
@@ -83,6 +91,9 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) Outcome {
 
 	var out Outcome
 	session := ""
+	// When a Verify gate rejects a premature "done", the failure detail
+	// becomes the next turn's prompt (overriding the normal continuation).
+	verifyFailPrompt := ""
 	for out.Turns < cfg.MaxTurns {
 		// Pre-turn stop checks (cheap; avoid spending a turn we'd discard).
 		if ctx.Err() != nil {
@@ -99,10 +110,24 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) Outcome {
 			out.Reason = "until"
 			return out
 		}
+		// Budget cap gated HERE (top of loop), not only post-turn, so EVERY
+		// path that loops -- including the Verify-reject `continue` below --
+		// honors --max-budget-usd before spending another turn. (Audit H1: the
+		// post-turn-only check was bypassed by the verify-reject continue.)
+		if cfg.MaxBudgetUSD > 0 && out.CostUSD >= cfg.MaxBudgetUSD {
+			out.Reason = "budget"
+			return out
+		}
 
 		task := cont
 		if out.Turns == 0 {
 			task = strings.TrimSpace(cfg.Goal) + "\n\n" + sentinelInstruction
+		}
+		// A rejected "done" overrides the prompt: tell the model exactly what
+		// failed so it fixes the real cause rather than re-declaring done.
+		if verifyFailPrompt != "" {
+			task = verifyFailPrompt
+			verifyFailPrompt = ""
 		}
 
 		result, sid, cost, err := turn(ctx, task, session)
@@ -124,8 +149,23 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) Outcome {
 
 		// Post-turn stop checks.
 		if ContainsSentinel(result) {
-			out.Reason = "sentinel"
-			return out
+			// No gate: accept the model's word.
+			if h.Verify == nil {
+				out.Reason = "sentinel"
+				return out
+			}
+			// Gated: an independent check must pass before "done" is real.
+			if ok, detail := h.Verify(); ok {
+				out.Reason = "verified"
+				return out
+			} else {
+				out.VerifyFails++
+				if h.Log != nil {
+					h.Log("verification rejected a premature done; continuing")
+				}
+				verifyFailPrompt = verifyFailContinue(detail)
+				continue
+			}
 		}
 		if h.GoalMet != nil && h.GoalMet() {
 			out.Reason = "until"
@@ -138,6 +178,19 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) Outcome {
 	}
 	out.Reason = "max-turns"
 	return out
+}
+
+// verifyFailContinue is the prompt sent after a rejected "done": it tells the
+// model verification failed, includes the (truncated) check output, and asks
+// it to fix the real cause before re-declaring done.
+func verifyFailContinue(detail string) string {
+	d := strings.TrimSpace(detail)
+	if len(d) > 2000 {
+		d = d[:2000] + "\n...(truncated)"
+	}
+	return "Verification FAILED -- the goal is NOT complete. The check you must satisfy reported:\n\n" +
+		d + "\n\nFix the underlying cause, then only once the check genuinely passes, output exactly the line " +
+		Sentinel + " on its own."
 }
 
 // ContainsSentinel reports whether text contains the completion Sentinel on
