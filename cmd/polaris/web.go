@@ -33,12 +33,14 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/rules"
 	"github.com/Scarcrux/polaris/internal/snapshot"
@@ -232,6 +234,10 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(webServiceWorkerJS))
 	case r.Method == http.MethodGet && r.URL.Path == "/api/status":
 		s.handleStatus(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/project":
+		s.handleProject(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/queue":
+		s.handleQueue(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/dispatch":
 		s.handleDispatch(w, r)
 	default:
@@ -316,6 +322,111 @@ func (s *webServer) handleStatus(w http.ResponseWriter, _ *http.Request) {
 		resp.Idle = append(resp.Idle, projectToWebJSON(p, "idle"))
 	}
 
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// --- /api/project: read-only per-project detail drill-down ---
+
+type webCheckJSON struct {
+	Name string `json:"name"`
+	OK   bool   `json:"ok"`
+}
+
+type webProjectDetailJSON struct {
+	Name       string         `json:"name"`
+	WorkingDir string         `json:"working_dir"`
+	Bucket     string         `json:"bucket"`
+	Summary    string         `json:"summary"`
+	Suggest    string         `json:"suggest"`
+	GitBranch  string         `json:"git_branch,omitempty"`
+	GitDirty   bool           `json:"git_dirty"`
+	GitAhead   int            `json:"git_ahead"`
+	GitBehind  int            `json:"git_behind"`
+	Checks     []webCheckJSON `json:"checks"`
+}
+
+func (s *webServer) handleProject(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("name")
+	if name == "" {
+		http.Error(w, `{"error":"missing name"}`, http.StatusBadRequest)
+		return
+	}
+	snap, err := snapshot.Fetch(context.Background())
+	if err != nil {
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		return
+	}
+	state, _ := loadState()
+	if state == nil {
+		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+	}
+	attention, active, quiet, _, _ := bucket(snap.Projects, state, time.Now())
+	bucketOf := map[string]string{}
+	for _, p := range attention {
+		bucketOf[p.Name] = "attention"
+	}
+	for _, p := range active {
+		bucketOf[p.Name] = "active"
+	}
+	for _, p := range quiet {
+		bucketOf[p.Name] = "idle"
+	}
+	for _, p := range snap.Projects {
+		if !strings.EqualFold(p.Name, name) {
+			continue
+		}
+		d := webProjectDetailJSON{
+			Name: p.Name, WorkingDir: p.WorkingDir, Bucket: bucketOf[p.Name],
+			Summary: projectStateSummary(p), Suggest: rules.Suggest(p),
+			Checks: []webCheckJSON{},
+		}
+		if p.Git != nil {
+			d.GitBranch, d.GitDirty = p.Git.Branch, p.Git.Dirty
+			d.GitAhead, d.GitBehind = p.Git.Ahead, p.Git.Behind
+		}
+		for _, c := range p.CheckResults {
+			d.Checks = append(d.Checks, webCheckJSON{Name: c.Name, OK: c.OK})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(d)
+		return
+	}
+	http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
+}
+
+// --- /api/queue: read-only agent-run monitor + recent receipts ---
+
+type webRunJSON struct {
+	RunID   string `json:"run_id"`
+	Project string `json:"project"`
+	Task    string `json:"task"`
+	Phase   string `json:"phase"`
+}
+
+type webQueueResponse struct {
+	Runs     []webRunJSON     `json:"runs"`
+	Receipts []agents.Receipt `json:"receipts"`
+}
+
+func (s *webServer) handleQueue(w http.ResponseWriter, _ *http.Request) {
+	resp := webQueueResponse{Runs: []webRunJSON{}, Receipts: []agents.Receipt{}}
+	if store, err := agents.LoadStore(); err == nil {
+		runs := store.ListRuns()
+		sort.Slice(runs, func(i, j int) bool { return runs[i].EnqueuedAt.After(runs[j].EnqueuedAt) })
+		for _, run := range runs {
+			resp.Runs = append(resp.Runs, webRunJSON{
+				RunID: run.RunID, Project: run.Project,
+				Task: shorten(run.Task, 80), Phase: string(run.Phase),
+			})
+		}
+	}
+	if rc, err := agents.RecentReceipts(15); err == nil && rc != nil {
+		// newest-first for display
+		for i := len(rc) - 1; i >= 0; i-- {
+			resp.Receipts = append(resp.Receipts, rc[i])
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)
 }

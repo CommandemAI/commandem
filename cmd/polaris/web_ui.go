@@ -127,6 +127,22 @@ header h1 a#brand-home {
   cursor: pointer;
 }
 header h1 a#brand-home:hover { opacity: 0.75; }
+/* Project-detail drill-down + agent-queue views (richer remote web). */
+.card-name.clickable { cursor: pointer; }
+.card-name.clickable:hover { text-decoration: underline; }
+.card-detail.hidden { display: none; }
+.card-detail { padding: 8px 12px; border-top: 1px solid var(--border); font-size: 0.82rem; }
+.d-row { margin: 3px 0; line-height: 1.5; }
+.d-row b { color: var(--accent-gray); font-weight: 700; margin-right: 5px; text-transform: uppercase; font-size: 0.68rem; letter-spacing: 0.03em; }
+.muted { color: var(--accent-gray); }
+.chk { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 0.72rem; margin: 1px 2px 1px 0; }
+.chk.ok { background: rgba(46,160,67,0.18); color: #3fb950; }
+.chk.fail { background: rgba(226,112,58,0.20); color: var(--accent-orange); }
+.section.queue .section-header { color: var(--accent-blue); border-bottom: 1px solid rgba(58,134,255,0.15); }
+.qrun { padding: 6px 12px; border-bottom: 1px solid var(--border); font-size: 0.85rem; }
+.qphase { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 0.68rem; background: rgba(58,134,255,0.15); color: var(--accent-blue); text-transform: uppercase; margin-right: 4px; }
+.qhead { padding: 9px 12px 3px; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent-gray); }
+.qrcpt { padding: 4px 12px; font-size: 0.82rem; }
 .status-dot {
   width: 8px;
   height: 8px;
@@ -349,6 +365,13 @@ header h1 a#brand-home:hover { opacity: 0.75; }
       </div>
       <div class="section-body hidden" id="body-idle"></div>
     </div>
+    <div class="section queue">
+      <div class="section-header" data-section="queue">
+        <span>Agent Queue <span class="count" id="count-queue"></span></span>
+        <span class="chevron collapsed">&#9660;</span>
+      </div>
+      <div class="section-body hidden" id="body-queue"></div>
+    </div>
   </div>
 </div>
 
@@ -452,10 +475,11 @@ header h1 a#brand-home:hover { opacity: 0.75; }
     for (var i = 0; i < projects.length; i++) {
       var p = projects[i];
       var menuId = 'menu-' + id + '-' + i;
+      var detailId = 'detail-' + id + '-' + i;
       html += '<div class="card">';
       html += '<div class="card-top">';
       html += '<div class="card-info">';
-      html += '<div class="card-name">' + esc(p.name) + '</div>';
+      html += '<div class="card-name clickable" onclick="P.toggleDetail(\'' + escAttr(p.name) + '\',\'' + detailId + '\')">' + esc(p.name) + '</div>';
       html += '<div class="card-summary">' + esc(p.summary) + '</div>';
       if (p.tags) html += '<div class="card-tags">' + esc(p.tags.trim()) + '</div>';
       if (showSuggest && p.suggest) html += '<div class="card-suggest">' + esc(p.suggest) + '</div>';
@@ -466,6 +490,7 @@ header h1 a#brand-home:hover { opacity: 0.75; }
       html += '<button class="btn" title="Open" onclick="P.toggleMenu(\'' + menuId + '\')">&#8599;</button>';
       html += '</div>'; // card-actions
       html += '</div>'; // card-top
+      html += '<div class="card-detail hidden" id="' + detailId + '"></div>';
       html += '<div class="open-menu" id="' + menuId + '">';
       html += '<button class="btn" onclick="P.dispatch(\'open\',\'' + escAttr(p.name) + '\')"><span class="btn-icon">&#9654;</span> Claude</button>';
       html += '<button class="btn" onclick="P.dispatch(\'open\',\'' + escAttr(p.name) + '\',{code:\'true\'})"><span class="btn-icon">&#128187;</span> VS Code</button>';
@@ -502,6 +527,8 @@ header h1 a#brand-home:hover { opacity: 0.75; }
         body.classList.add('hidden');
         chevron.classList.add('collapsed');
       }
+      // Lazy-load the agent queue the first time (and refresh) on expand.
+      if (name === 'queue' && !body.classList.contains('hidden')) loadQueue();
     });
   });
 
@@ -555,8 +582,73 @@ header h1 a#brand-home:hover { opacity: 0.75; }
     navigator.serviceWorker.register('/sw.js').catch(function() {});
   }
 
+  // ---- Project detail drill-down (/api/project) ----
+  function toggleDetail(name, detailId) {
+    var el = document.getElementById(detailId);
+    if (!el) return;
+    if (!el.classList.contains('hidden')) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    el.innerHTML = '<span class="muted">Loading...</span>';
+    apiFetch('/api/project?name=' + encodeURIComponent(name))
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        var h = '';
+        if (d.git_branch) {
+          h += '<div class="d-row"><b>branch</b> ' + esc(d.git_branch);
+          if (d.git_dirty) h += ' &bull; dirty';
+          if (d.git_ahead) h += ' &bull; &uarr;' + d.git_ahead;
+          if (d.git_behind) h += ' &bull; &darr;' + d.git_behind;
+          h += '</div>';
+        }
+        if (d.checks && d.checks.length) {
+          h += '<div class="d-row"><b>checks</b> ';
+          for (var i = 0; i < d.checks.length; i++) {
+            h += '<span class="chk ' + (d.checks[i].ok ? 'ok' : 'fail') + '">' + esc(d.checks[i].name) + '</span> ';
+          }
+          h += '</div>';
+        }
+        if (d.suggest) h += '<div class="d-row"><b>next</b> ' + esc(d.suggest) + '</div>';
+        if (d.working_dir) h += '<div class="d-row muted">' + esc(d.working_dir) + '</div>';
+        el.innerHTML = h || '<span class="muted">no detail</span>';
+      })
+      .catch(function() { el.innerHTML = '<span class="muted">failed to load</span>'; });
+  }
+
+  // ---- Agent queue (/api/queue) ----
+  function loadQueue() {
+    apiFetch('/api/queue').then(function(r) { return r.json(); }).then(renderQueue).catch(function() {});
+  }
+  function renderQueue(d) {
+    var el = document.getElementById('body-queue');
+    document.getElementById('count-queue').textContent = '(' + ((d.runs && d.runs.length) || 0) + ')';
+    var h = '';
+    if (d.runs && d.runs.length) {
+      for (var i = 0; i < d.runs.length; i++) {
+        var r = d.runs[i];
+        h += '<div class="qrun"><span class="qphase">' + esc(r.phase) + '</span> <b>' + esc(r.project) + '</b> ' + esc(r.task) + '</div>';
+      }
+    } else {
+      h += '<div class="empty">(no agent runs)</div>';
+    }
+    if (d.receipts && d.receipts.length) {
+      h += '<div class="qhead">Recent receipts</div>';
+      for (var j = 0; j < d.receipts.length; j++) {
+        var rc = d.receipts[j];
+        var bits = [];
+        if (rc.turns) bits.push(rc.turns + 't');
+        if (rc.cost_usd) bits.push('$' + rc.cost_usd.toFixed(2));
+        if (rc.duration_s) bits.push(rc.duration_s + 's');
+        if (rc.branch) bits.push(esc(rc.branch));
+        h += '<div class="qrcpt"><b>' + esc(rc.project) + '</b> ' + esc(rc.reason);
+        if (bits.length) h += ' <span class="muted">' + bits.join(' &middot; ') + '</span>';
+        h += '</div>';
+      }
+    }
+    el.innerHTML = h;
+  }
+
   // Export to global for inline onclick handlers.
-  window.P = { dispatch: dispatch, toggleMenu: toggleMenu };
+  window.P = { dispatch: dispatch, toggleMenu: toggleMenu, toggleDetail: toggleDetail };
 })();
 </script>
 </body>
