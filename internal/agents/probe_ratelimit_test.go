@@ -42,7 +42,7 @@ func TestProbeRateLimitEvent(t *testing.T) {
 	// The task is the lightest no-op-shaped prompt that still forces
 	// claude to think a turn through to "result".
 	const probeTask = "Reply with exactly the single word OK."
-	args := claudeArgs(probeTask, "plan", "default", "")
+	args := claudeArgs(probeTask, "plan", "default", "", false)
 	// Splice in stream-json flags before the trailing positional task.
 	// claudeArgs puts the task last; rebuild with the same property.
 	prefix := args[:len(args)-1]

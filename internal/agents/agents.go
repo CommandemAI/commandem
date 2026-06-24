@@ -504,15 +504,46 @@ var RiskyToolDenylist = []string{
 	"WebFetch",
 }
 
+// webFetchTools is the read-the-web subset of the floor that `--allow-web`
+// re-permits for ONE run: claude's WebFetch plus the curl/wget shell clients.
+// The rest of the floor stays denied (push/publish/ssh/scp/rsync/nc, cloud
+// CLIs, git history rewrite) -- those move data OUT or escape the local repo.
+// HONEST SCOPE: a fetch client can also POST data out, so --allow-web is a
+// deliberate, per-run, LOGGED acceptance of web egress -- never a default, and
+// the floor is still non-overridable for everything outside this subset.
+var webFetchTools = map[string]bool{
+	"WebFetch":     true,
+	"Bash(curl:*)": true,
+	"Bash(wget:*)": true,
+}
+
+// EffectiveDenylist is the --disallowedTools floor for a run. allowWeb=false
+// (every default path) is the full RiskyToolDenylist; allowWeb=true is the floor
+// MINUS webFetchTools -- the explicit opt-in for an agent that must read web
+// content. Pure + exported for unit testing.
+func EffectiveDenylist(allowWeb bool) []string {
+	if !allowWeb {
+		return RiskyToolDenylist
+	}
+	out := make([]string, 0, len(RiskyToolDenylist))
+	for _, t := range RiskyToolDenylist {
+		if webFetchTools[t] {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
 // claudeArgs builds the argv for a headless agent run. Pure + exported-
 // to-package so it's unit-testable without invoking claude. Order:
 // flags before the positional task (the prompt is the final arg).
-func claudeArgs(task, mode, model, effort string) []string {
+func claudeArgs(task, mode, model, effort string, allowWeb bool) []string {
 	a := []string{
 		"-p",
 		"--permission-mode", mode,
 		"--max-budget-usd", MaxBudgetUSD,
-		"--disallowedTools", strings.Join(RiskyToolDenylist, " "),
+		"--disallowedTools", strings.Join(EffectiveDenylist(allowWeb), " "),
 	}
 	a = append(a, modelArgs(model)...)
 	a = append(a, effortArgs(effort)...)
@@ -656,7 +687,9 @@ func parseAgentRun(r io.Reader, projectName string,
 }
 
 func runClaude(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int) (string, error) {
-	result, _, _, err := runClaudeTurn(ctx, workingDir, task, mode, model, effort, "", memLimitMB)
+	// allowWeb=false: the ask/plan/execute/runner paths keep the full egress
+	// floor. Only autopilot --allow-web lifts the web subset (via RunTurn).
+	result, _, _, err := runClaudeTurn(ctx, workingDir, task, mode, model, effort, "", memLimitMB, false)
 	return result, err
 }
 
@@ -666,15 +699,17 @@ func runClaude(ctx context.Context, workingDir, task, mode, model, effort string
 // each subsequent one. This is the session-aware primitive the autopilot
 // loop drives; the RiskyToolDenylist applies on every turn exactly as for
 // any other agent run (claudeArgs).
-func RunTurn(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int) (result, session string, costUSD float64, err error) {
-	return runClaudeTurn(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB)
+// allowWeb=true lifts the web-fetch subset of the floor for this run (autopilot
+// --allow-web); false keeps the full RiskyToolDenylist. See EffectiveDenylist.
+func RunTurn(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool) (result, session string, costUSD float64, err error) {
+	return runClaudeTurn(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB, allowWeb)
 }
 
 // runClaudeTurn is the core single-turn run: spawn one headless claude
 // (optionally resuming `resumeID`), parse its stream-json, and return the
 // result text + session id + cost. runClaude wraps it for the plain
 // (string, error) callers; RunTurn exposes it for the autopilot loop.
-func runClaudeTurn(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int) (result, session string, costUSD float64, err error) {
+func runClaudeTurn(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool) (result, session string, costUSD float64, err error) {
 	claudeBin := claudebin.Path()
 	if claudeBin == "" {
 		return "", "", 0, errors.New(claudebin.NotFoundMsg)
@@ -691,7 +726,7 @@ func runClaudeTurn(ctx context.Context, workingDir, task, mode, model, effort, r
 
 	// Splice --resume <id> before the positional task (claudeArgs puts the
 	// task last; flags must precede it).
-	base := claudeArgs(task, mode, model, effort)
+	base := claudeArgs(task, mode, model, effort, allowWeb)
 	n := len(base)
 	withResume := make([]string, 0, n+2)
 	withResume = append(withResume, base[:n-1]...)
