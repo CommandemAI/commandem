@@ -11,5 +11,8 @@ Flags:
       --max-budget-usd float   Cumulative cost cap across turns (0 = no cap). (default 10)
       --max-turns int          Hard cap on continuation turns. (default 25)
       --model string           Claude model (empty = default).
+      --seed                   Seed the prompt with relevant cross-project lessons from polaris memory (P5).
       --until string           Shell goal-check; exit 0 ends the run (e.g. "go test ./...").
+      --verify string          Gate AUTOPILOT_DONE: this check must pass to accept completion (e.g. "go test ./..."); a failure is fed back and the run continues.
+      --worktree               Isolate the run in a throwaway git worktree on a fresh branch (review/merge after; never touches your working tree).
       --yes                    Skip the confirmation prompt (it is autonomous + auto-approving).

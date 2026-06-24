@@ -100,7 +100,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 	if err := store.PutRun(r); err != nil {
 		return err
 	}
-	out, xerr := agents.Execute(ctx, cfg.WorkingDir, r.Task, r.Model, r.Effort, resolveMemLimit(cfg))
+	out, xerr := agents.Execute(ctx, cfg.WorkingDir, r.Task, r.Mode, r.Model, r.Effort, resolveMemLimit(cfg))
 	r.EndedAt = time.Now().UTC()
 	if xerr != nil {
 		r.Phase = agents.Failed
@@ -180,7 +180,21 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 func cmdQueue(cmd *cobra.Command, _ []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	prune, _ := cmd.Flags().GetBool("prune")
+	watch, _ := cmd.Flags().GetBool("watch")
+	showReceipts, _ := cmd.Flags().GetBool("receipts")
 
+	if showReceipts {
+		return printReceipts(jsonOut)
+	}
+	if watch {
+		return watchQueue()
+	}
+	return queueOnce(jsonOut, prune)
+}
+
+// queueOnce loads + renders the agent run queue a single time (the body of the
+// non-watch path; the --watch loop re-invokes it each tick).
+func queueOnce(jsonOut, prune bool) int {
 	agentStore, err := agents.LoadStore()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
@@ -236,8 +250,8 @@ func cmdQueue(cmd *cobra.Command, _ []string) int {
 		}
 		fmt.Printf("\n%s (%d)\n", strings.ToUpper(string(ph)), len(group))
 		for _, r := range group {
-			fmt.Printf("  %s  %-16s  %s\n",
-				r.RunID, r.Project, shorten(r.Task, 70))
+			fmt.Printf("  %s  %-16s  %s%s\n",
+				r.RunID, r.Project, shorten(r.Task, 60), runMeta(r))
 		}
 	}
 	return 0
@@ -251,4 +265,78 @@ func shorten(s string, n int) string {
 		return s
 	}
 	return string(rs[:n-1]) + "..."
+}
+
+// runMeta is the per-run "(elapsed · tokens)" suffix for the queue line:
+// elapsed since start (to now while in-flight, to EndedAt once finished) and
+// output tokens. Empty for never-started runs.
+func runMeta(r *agents.AgentRun) string {
+	var parts []string
+	if !r.StartedAt.IsZero() {
+		end := r.EndedAt
+		if end.IsZero() {
+			end = time.Now()
+		}
+		parts = append(parts, fmt.Sprintf("%ds", int(end.Sub(r.StartedAt).Seconds())))
+	}
+	if r.OutTokens > 0 {
+		parts = append(parts, fmt.Sprintf("%d tok", r.OutTokens))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "  (" + strings.Join(parts, " · ") + ")"
+}
+
+// watchQueue re-renders the queue on an interval until Ctrl-C -- the live
+// run monitor (P6): watch the overnight loop progress without re-running the
+// command. The store is reloaded each tick so phase/cost changes show.
+func watchQueue() int {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	for {
+		fmt.Print("\033[H\033[2J") // clear screen + home cursor
+		fmt.Printf("polaris queue · %s (Ctrl-C to exit)\n", time.Now().Format("15:04:05"))
+		queueOnce(false, false)
+		select {
+		case <-ctx.Done():
+			fmt.Println()
+			return 0
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+// printReceipts lists the recent unattended-run receipts (P6 audit log): cost,
+// duration, why each stopped, and the branch/diffstat to review.
+func printReceipts(jsonOut bool) int {
+	receipts, err := agents.RecentReceipts(20)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if receipts == nil {
+		receipts = []agents.Receipt{} // emit [] not null on empty (audit M5)
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"receipts": receipts})
+	}
+	if len(receipts) == 0 {
+		fmt.Println("polaris: no run receipts yet (autopilot writes one per finished run).")
+		return 0
+	}
+	fmt.Println("Recent unattended-run receipts (newest last):")
+	for _, r := range receipts {
+		line := fmt.Sprintf("  %s · %-14s · %-9s · %d turn(s) · ~$%.2f · %ds",
+			r.FinishedAt.Local().Format("01-02 15:04"), shorten(r.Project, 14),
+			r.Reason, r.Turns, r.CostUSD, r.DurationS)
+		if r.VerifyFails > 0 {
+			line += fmt.Sprintf(" · %d verify-fail", r.VerifyFails)
+		}
+		if r.Branch != "" {
+			line += fmt.Sprintf(" · %s (%s)", r.Branch, r.DiffStat)
+		}
+		fmt.Println(line)
+	}
+	return 0
 }
