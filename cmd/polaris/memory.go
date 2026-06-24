@@ -6,6 +6,7 @@ package main
 // retrieval the P5 session-seeding will call.
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -80,11 +81,32 @@ func cmdRemember(cmd *cobra.Command, args []string) int {
 func cmdRecall(cmd *cobra.Command, args []string) int {
 	limit, _ := cmd.Flags().GetInt("limit")
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	reindex, _ := cmd.Flags().GetBool("reindex")
 	if limit == 0 {
 		limit = 10
 	}
+
+	// --reindex is a maintenance action: backfill embeddings, then exit.
+	if reindex {
+		if !memory.EmbedAvailable() {
+			fmt.Fprintln(os.Stderr, "polaris: embeddings not configured (set POLARIS_EMBED_MODEL + POLARIS_EMBED_URL or POLARIS_LOCAL_LLM_URL).")
+			return 1
+		}
+		n, err := memory.Reindex(context.Background())
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: reindex: %v\n", err)
+			return 1
+		}
+		unit := "entries"
+		if n == 1 {
+			unit = "entry"
+		}
+		fmt.Printf("polaris: embedded %d %s (semantic recall is now active for them).\n", n, unit)
+		return 0
+	}
+
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "polaris: usage: polaris recall \"<query>\" [--limit N] [--json]")
+		fmt.Fprintln(os.Stderr, "polaris: usage: polaris recall \"<query>\" [--limit N] [--json] [--reindex]")
 		return 2
 	}
 	query := strings.Join(args, " ")

@@ -10,6 +10,8 @@ package memory
 
 import (
 	"bufio"
+	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -41,6 +43,10 @@ type Entry struct {
 	Tags      []string  `json:"tags,omitempty"`
 	Source    string    `json:"source,omitempty"` // manual | commit:<sha> | run:<id>
 	CreatedAt time.Time `json:"created_at"`
+	// Embedding is the optional semantic vector for this entry (present only
+	// when an embedding model was configured at Add time, or after Reindex).
+	// omitempty keeps the JSONL identical for the term-overlap-only case.
+	Embedding []float32 `json:"embedding,omitempty"`
 }
 
 // path is the single cross-project JSONL store -- one file so retrieval scans
@@ -65,6 +71,14 @@ func Add(e Entry) (Entry, error) {
 	}
 	if e.Source == "" {
 		e.Source = "manual"
+	}
+	// Best-effort semantic embedding when configured: a failure (server down,
+	// timeout) must never block recording a lesson -- the entry just stays
+	// term-overlap-only until a later Reindex.
+	if EmbedAvailable() {
+		if v, err := Embed(context.Background(), e.Text); err == nil {
+			e.Embedding = v
+		}
 	}
 	b, err := json.Marshal(e)
 	if err != nil {
@@ -118,16 +132,31 @@ func Search(query, project string, limit int) ([]Scored, error) {
 	if err != nil {
 		return nil, err
 	}
-	terms := tokenize(query)
-	if len(terms) == 0 {
-		return nil, nil
-	}
-	now := time.Now()
-	var scored []Scored
+	var pool []Entry
 	for _, e := range all {
 		if project != "" && !strings.EqualFold(e.Project, project) {
 			continue
 		}
+		pool = append(pool, e)
+	}
+	now := time.Now()
+
+	// SEMANTIC mode: when embeddings are configured AND the query embeds, rank
+	// by cosine similarity (rankSemantic). A query-embed failure (server down)
+	// falls through to term-overlap -- never an error to the caller.
+	if EmbedAvailable() {
+		if qv, eerr := Embed(context.Background(), query); eerr == nil && len(qv) > 0 {
+			return rankSemantic(pool, qv, tokenize(query), now, limit), nil
+		}
+	}
+
+	// TERM-OVERLAP mode (the default, no-dependency path).
+	terms := tokenize(query)
+	if len(terms) == 0 {
+		return nil, nil
+	}
+	var scored []Scored
+	for _, e := range pool {
 		if s := score(e, terms, now); s > 0 {
 			scored = append(scored, Scored{Entry: e, Score: s})
 		}
@@ -137,6 +166,50 @@ func Search(query, project string, limit int) ([]Scored, error) {
 		scored = scored[:limit]
 	}
 	return scored, nil
+}
+
+// Reindex computes + persists embeddings for every entry that lacks one (e.g.
+// entries recorded before embeddings were configured), upgrading them from the
+// keyword fallback to true semantic ranking. Returns how many were embedded; a
+// no-op (0) when embeddings aren't configured or nothing is missing. Per-entry
+// embed failures are skipped (best-effort). The whole rewrite runs under the
+// store flock so a concurrent Add can't interleave.
+func Reindex(ctx context.Context) (int, error) {
+	if !EmbedAvailable() {
+		return 0, nil
+	}
+	n := 0
+	err := store.WithLock(path(), func() error {
+		all, err := All()
+		if err != nil {
+			return err
+		}
+		for i := range all {
+			if len(all[i].Embedding) > 0 {
+				continue
+			}
+			v, eerr := Embed(ctx, all[i].Text)
+			if eerr != nil {
+				continue // best-effort
+			}
+			all[i].Embedding = v
+			n++
+		}
+		if n == 0 {
+			return nil
+		}
+		var buf bytes.Buffer
+		for _, e := range all {
+			b, merr := json.Marshal(e)
+			if merr != nil {
+				continue
+			}
+			buf.Write(b)
+			buf.WriteByte('\n')
+		}
+		return store.WriteAtomic(path(), buf.Bytes(), 0o644)
+	})
+	return n, err
 }
 
 // score is distinct-query-term overlap with a mild recency boost, so an
