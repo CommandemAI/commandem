@@ -309,3 +309,163 @@ func TestOrchestrateDryRunAndGuards(t *testing.T) {
 		t.Errorf("orchestrate with one task exit = %d, want 2", code)
 	}
 }
+
+// --- core / pre-existing verb coverage ---
+
+func TestStateLifecycle(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+
+	if out, _, code := c.run("ack", "alpha"); code != 0 || !strings.Contains(out, "acked") {
+		t.Errorf("ack exit %d: %s", code, out)
+	}
+	// status still runs with state applied.
+	if _, _, code := c.run("status"); code != 0 {
+		t.Errorf("status after ack exit %d", code)
+	}
+	if out, _, code := c.run("snooze", "alpha", "--for", "1h"); code != 0 || !strings.Contains(out, "snoozed") {
+		t.Errorf("snooze exit %d: %s", code, out)
+	}
+	// Clearing both is idempotent and exits clean.
+	if _, _, code := c.run("ack", "alpha", "--clear"); code != 0 {
+		t.Errorf("ack --clear exit %d", code)
+	}
+	if _, _, code := c.run("snooze", "alpha", "--clear"); code != 0 {
+		t.Errorf("snooze --clear exit %d", code)
+	}
+}
+
+func TestTagsLifecycle(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+
+	if _, stderr, code := c.run("tag", "add", "alpha", "mytag"); code != 0 {
+		t.Fatalf("tag add exit %d: %s", code, stderr)
+	}
+	out, _, code := c.run("tags")
+	if code != 0 || !strings.Contains(out, "mytag") {
+		t.Errorf("tags exit %d, missing mytag:\n%s", code, out)
+	}
+	if _, _, code := c.run("tag", "rm", "alpha", "mytag"); code != 0 {
+		t.Errorf("tag rm exit %d", code)
+	}
+}
+
+// TestAgentQueueNoExecution proves the agent queue works WITHOUT running claude:
+// enqueue stages a plan-only run, queue lists it, kill --clear is clean. No
+// tokens, no spawned agent.
+func TestAgentQueueNoExecution(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+
+	out, stderr, code := c.run("enqueue", "alpha", "investigate the flaky test", "--force")
+	if code != 0 || !strings.Contains(out, "queued") {
+		t.Fatalf("enqueue exit %d out=%q err=%q", code, out, stderr)
+	}
+	out, _, code = c.run("queue")
+	if code != 0 || !strings.Contains(out, "alpha") {
+		t.Errorf("queue did not list the staged run:\n%s", out)
+	}
+	if _, _, code := c.run("kill", "--clear"); code != 0 {
+		t.Errorf("kill --clear exit %d", code)
+	}
+}
+
+func TestMemoryRoundTrip(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+
+	if out, _, code := c.run("remember", "alpha", "always lock the mutex before the stdin queue"); code != 0 || !strings.Contains(out, "remembered") {
+		t.Fatalf("remember exit %d: %s", code, out)
+	}
+	out, _, code := c.run("recall", "mutex")
+	if code != 0 || !strings.Contains(out, "alpha") {
+		t.Errorf("recall did not surface the remembered lesson:\n%s", out)
+	}
+}
+
+// TestEvalCheckNoSpend confirms provider switch-safety reports availability
+// (deterministic: only claude on PATH) and emits valid JSON, spending no tokens.
+func TestEvalCheckNoSpend(t *testing.T) {
+	c := newCLI(t)
+	out, _, code := c.run("eval", "--check", "--json")
+	if code != 0 {
+		t.Fatalf("eval --check --json exit %d:\n%s", code, out)
+	}
+	var v struct {
+		Providers []struct {
+			Name      string `json:"name"`
+			Available bool   `json:"available"`
+		} `json:"providers"`
+	}
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatalf("eval --check --json invalid: %v\n%s", err, out)
+	}
+	if len(v.Providers) == 0 {
+		t.Error("eval --check reported no providers")
+	}
+}
+
+func TestObservationVerbs(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+
+	// diff: a clean repo reports clean.
+	if out, _, code := c.run("diff", "alpha"); code != 0 || !strings.Contains(strings.ToLower(out), "clean") {
+		t.Errorf("diff exit %d: %s", code, out)
+	}
+	// search: finds the source content across the registry.
+	if out, _, code := c.run("search", "main"); code != 0 || !strings.Contains(out, "alpha") {
+		t.Errorf("search exit %d, missing alpha:\n%s", code, out)
+	}
+	// doctor: audits the registry without error.
+	if out, _, code := c.run("doctor"); code != 0 || !strings.Contains(out, "project(s)") {
+		t.Errorf("doctor exit %d:\n%s", code, out)
+	}
+}
+
+func TestHealthAudit(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	// A bare fixture fails some hygiene checks, so health exits non-zero -- but
+	// it must RUN and emit valid JSON (exit 1 is findings, not a crash/usage err).
+	out, _, code := c.run("health", "alpha", "--json")
+	if code != 0 && code != 1 {
+		t.Fatalf("health --json exit = %d, want 0 or 1 (ran), got a usage/crash code:\n%s", code, out)
+	}
+	var v map[string]any
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Errorf("health --json not valid JSON: %v\n%s", err, out)
+	}
+}
+
+func TestSessionsAndStats(t *testing.T) {
+	c := newCLI(t)
+	repo := c.gitRepo("alpha")
+	c.seedClaudeSession(repo, "sess-alpha")
+
+	if out, _, code := c.run("sessions", "alpha"); code != 0 || !strings.Contains(out, "session") {
+		t.Errorf("sessions exit %d:\n%s", code, out)
+	}
+	if _, _, code := c.run("sessions", "alpha", "--graph"); code != 0 {
+		t.Errorf("sessions --graph exit %d", code)
+	}
+	if out, _, code := c.run("stats", "alpha"); code != 0 || !strings.Contains(out, "alpha") {
+		t.Errorf("stats exit %d:\n%s", code, out)
+	}
+}
+
+func TestExitCodeContracts(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+
+	// Resolving a non-existent project is exit 1 (a clean error, not a crash).
+	if _, _, code := c.run("open", "no-such-project"); code != 1 {
+		t.Errorf("open <bogus> exit = %d, want 1", code)
+	}
+	// A token-spending verb invoked with no task is a usage error (exit 2),
+	// NOT a spawned agent -- proves arg validation gates before any claude call.
+	if _, _, code := c.run("ask", "alpha"); code != 2 {
+		t.Errorf("ask with no task exit = %d, want 2", code)
+	}
+}
