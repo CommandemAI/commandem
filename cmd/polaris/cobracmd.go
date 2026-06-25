@@ -144,7 +144,7 @@ var verbGroupID = map[string]string{
 	"autopilot": "agent",
 	"agents":    "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
-	"eval": "agent", "eval-codebase": "agent", "changelog": "agent",
+	"eval": "agent", "eval-codebase": "agent", "route": "agent", "changelog": "agent",
 	"analyze":  "agent",
 	"remember": "agent", "recall": "agent",
 	// Registry & hygiene
@@ -677,6 +677,16 @@ func subcommands() []*cobra.Command {
 				fs.Int("max-tokens", 2000, "Maximum output tokens.")
 				fs.String("focus", "quality", "Evaluation focus: quality, architecture, security, completeness, all.")
 			}, cmdEvalCodebase)),
+		leafCobra("route [flags] \"<task>\"",
+			"Pick the best available model for a task (the inspectable side of --model auto).",
+			func(fs *pflag.FlagSet) {
+				fs.String("quality", "", "Task tier: high (strongest) or low (cheapest). Default: inferred from the task.")
+				fs.Bool("local", false, "Require a local provider (no cloud egress).")
+				fs.Float64("max-cost", 0, "Cap on USD per 1M input tokens (0 = no cap).")
+				fs.Bool("run", false, "Send the task to the chosen provider and print the reply (costs tokens).")
+				fs.Int("max-tokens", 1000, "With --run: maximum output tokens.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdRoute),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}
 }
