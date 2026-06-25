@@ -248,6 +248,32 @@ enum SessionPick: Equatable { case auto, fresh, resume(String) }
 // didSet observers persist each change back to UserDefaults. Swift
 // guarantees didSet does NOT fire during init's initial assignment, so
 // the registry-init reads in init() don't write-back-loop.
+// humanRateWindow turns claude's raw rate_limit_event type ("five_hour",
+// "seven_day", ...) into a readable label, so the usage banner reads "weekly
+// limit" instead of the raw "seven_day". An unknown future type degrades to its
+// underscores-spaced form rather than showing a bare token.
+func humanRateWindow(_ type: String) -> String {
+    switch type {
+    case "five_hour": return "5-hour limit"
+    case "seven_day": return "weekly limit"
+    case "seven_day_opus", "seven_day_oauth_opus": return "weekly Opus limit"
+    case "": return "usage limit"
+    default: return type.replacingOccurrences(of: "_", with: " ") + " limit"
+    }
+}
+
+// formatRateReset renders a reset time helpfully: a wall-clock time when it's
+// within the day ("3:00 PM"), but a relative day count when it's further out
+// ("in 6 days") -- because a bare time for a weekly limit ("resets 3:00 PM")
+// leaves out WHICH day, which was the confusing part.
+func formatRateReset(_ date: Date) -> String {
+    let s = date.timeIntervalSinceNow
+    if s <= 0 { return "soon" }
+    if s < 86_400 { return chatShortTimeFmt.string(from: date) }
+    let days = Int((s / 86_400).rounded())
+    return "in \(days) day" + (days == 1 ? "" : "s")
+}
+
 @MainActor
 final class ProjectViewState: ObservableObject {
     let project: String
@@ -485,10 +511,9 @@ struct ChatPaneView: View {
             // state is silent (see RateLimit.Severity for why
             // allowed_warning is NOT "rate limited").
             if let rl = chat.rateLimit, rl.severity != .silent {
-                let window = rl.type == "five_hour" ? "5-hour limit"
-                    : (rl.type.isEmpty ? "usage limit" : rl.type)
+                let window = humanRateWindow(rl.type)
                 let resetStr: String = rl.resetsAt.map {
-                    " · resets \(chatShortTimeFmt.string(from: $0))"
+                    " · resets \(formatRateReset($0))"
                 } ?? ""
                 let (icon, label, color): (String, String, Color) = {
                     switch rl.severity {
