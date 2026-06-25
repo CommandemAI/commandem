@@ -186,7 +186,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 		}
 		configs = append(configs, ProjectConfig{
 			Name:                 tp.Name,
-			WorkingDir:           tp.WorkingDir,
+			WorkingDir:           support.ExpandHome(tp.WorkingDir),
 			IconEmoji:            tp.IconEmoji,
 			CheckCommand:         tp.CheckCommand,
 			CheckIntervalMinutes: tp.CheckIntervalMinutes,
