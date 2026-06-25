@@ -372,6 +372,7 @@ func subcommands() []*cobra.Command {
 				fs.StringP("n", "n", "0", "Limit: sessions listed, or turns shown with --view (0 = sensible default).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("graph", false, "Show the session BRANCH graph (rewind/fork lineage) as a tree.")
+				fs.Bool("all", false, "With --graph: ONE combined graph across every project (all agents); no pattern needed.")
 				fs.Bool("dot", false, "With --graph: emit graphviz DOT (pipe to 'dot -Tpng' to render).")
 			}, cmdSessions)),
 		withProjectCompletion(leafCobra("trace [flags] <pattern>", "Replay what an agent did in a session: prompts + tool calls (key arg, errors, latency).",
