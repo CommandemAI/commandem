@@ -109,7 +109,9 @@ func parseFile(path string) (sessiongraph.SessionData, string, bool) {
 					sd.Times = append(sd.Times, ts)
 				}
 				if p.Type == "user_message" && firstUser == "" {
-					firstUser = strings.TrimSpace(p.Message)
+					if mp := sessiongraph.MeaningfulPrompt(p.Message); mp != "" {
+						firstUser = mp
+					}
 				}
 			}
 		}

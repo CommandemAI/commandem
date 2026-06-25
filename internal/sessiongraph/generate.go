@@ -61,7 +61,9 @@ func ParseSession(path, id string) (SessionData, error) {
 				sd.Times = append(sd.Times, t)
 			}
 			if firstUser == "" && tl.Type == "user" {
-				firstUser = userText(tl.Message)
+				if mp := MeaningfulPrompt(userText(tl.Message)); mp != "" {
+					firstUser = mp // skip injection-only turns; grab the first real prompt
+				}
 			}
 		}
 	}
@@ -101,6 +103,35 @@ func trunc(s string, n int) string {
 	s = strings.ReplaceAll(strings.TrimSpace(s), "\n", " ")
 	if r := []rune(s); len(r) > n {
 		return string(r[:n])
+	}
+	return s
+}
+
+// MeaningfulPrompt strips leading XML-ish context-injection blocks
+// (<ide_opened_file>, <session_context>, <local-command-caveat>,
+// <system-reminder>, <command-message>, ...) that agents prepend to the first
+// user turn, so a session's TITLE is its first real question rather than the
+// boilerplate wrapper. Generic: it removes any leading <tag>...</tag> (or a bare
+// opening tag) until real text remains. Used by every session parser.
+func MeaningfulPrompt(s string) string {
+	s = strings.TrimSpace(s)
+	for strings.HasPrefix(s, "<") {
+		end := strings.IndexByte(s, '>')
+		if end < 0 {
+			break
+		}
+		name := strings.TrimSpace(s[1:end])
+		if i := strings.IndexAny(name, " \t/\n"); i >= 0 {
+			name = name[:i]
+		}
+		if name == "" {
+			break
+		}
+		if ci := strings.Index(s, "</"+name+">"); ci >= 0 {
+			s = strings.TrimSpace(s[ci+len(name)+3:])
+		} else {
+			s = strings.TrimSpace(s[end+1:]) // no close tag: drop the opener
+		}
 	}
 	return s
 }

@@ -26,3 +26,18 @@ func TestIsProbe(t *testing.T) {
 		}
 	}
 }
+
+func TestMeaningfulPrompt(t *testing.T) {
+	cases := map[string]string{
+		"<ide_opened_file>/x/y.go</ide_opened_file>\n\nfix the bug":                             "fix the bug",
+		"<session_context>\nThis is the Gemini CLI</session_context> design the parser":         "design the parser",
+		"<system-reminder>be careful</system-reminder><command-message>go</command-message> hi": "hi",
+		"just a normal prompt":       "just a normal prompt",
+		"<thinking> review the diff": "review the diff", // opener with no close: dropped
+	}
+	for in, want := range cases {
+		if got := MeaningfulPrompt(in); got != want {
+			t.Errorf("MeaningfulPrompt(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
