@@ -1,0 +1,241 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/signal"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/polaris/internal/autopilot"
+	"github.com/Scarcrux/polaris/internal/orchestrate"
+	"github.com/Scarcrux/polaris/internal/worktree"
+)
+
+// maxFanout is the hard ceiling on concurrent sub-agents -- the line between a
+// deliberate, bounded fan-out and an always-on swarm (which polaris does not
+// do). Even with --fanout above this, the orchestrator caps here.
+const maxFanout = 6
+
+// cmdOrchestrate is polaris's DELIBERATE, BOUNDED parallel fan-out: when a goal
+// genuinely splits into independent sub-tasks, run them concurrently instead of
+// serially. Each sub-task is an ordinary autopilot run in its OWN throwaway git
+// worktree, so parallel agents never touch each other's files or your live tree,
+// and every autopilot guardrail holds (RiskyToolDenylist floor, per-run
+// turn/budget caps, `polaris kill`, receipts). It is one-shot and user-invoked
+// -- NOT a daemon, NOT a persistent swarm. Dry-run by default; --execute runs it
+// after a single confirmation.
+func cmdOrchestrate(cmd *cobra.Command, args []string) int {
+	taskList, _ := cmd.Flags().GetStringArray("task")
+	fanout, _ := cmd.Flags().GetInt("fanout")
+	execute, _ := cmd.Flags().GetBool("execute")
+	maxTurns, _ := cmd.Flags().GetInt("max-turns")
+	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
+	model, _ := cmd.Flags().GetString("model")
+	effort, _ := cmd.Flags().GetString("effort")
+	verifyCmd, _ := cmd.Flags().GetString("verify")
+	allowWeb, _ := cmd.Flags().GetBool("allow-web")
+	yes, _ := cmd.Flags().GetBool("yes")
+	force, _ := cmd.Flags().GetBool("force")
+	jsonOut, _ := cmd.Flags().GetBool("json")
+
+	if len(args) < 1 {
+		fmt.Fprintln(os.Stderr, "polaris: usage: polaris orchestrate [flags] <pattern> --task \"...\" --task \"...\"")
+		return 2
+	}
+	cfg, code := resolveConfig(args[0])
+	if cfg == nil {
+		return code
+	}
+	if err := checkHealthy(cfg.Name, force); err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1
+	}
+
+	// Collect sub-tasks: --task entries plus any trailing positional goal split
+	// would be ambiguous, so sub-tasks come ONLY from --task (explicit + clear).
+	var subtasks []orchestrate.SubTask
+	for i, t := range taskList {
+		if s := strings.TrimSpace(t); s != "" {
+			subtasks = append(subtasks, orchestrate.SubTask{ID: i + 1, Task: s})
+		}
+	}
+	if len(subtasks) < 2 {
+		fmt.Fprintln(os.Stderr, "polaris: orchestrate needs at least 2 `--task` entries (for one task, use `polaris autopilot`).")
+		return 2
+	}
+	if fanout <= 0 {
+		fanout = 3
+	}
+	if fanout > maxFanout {
+		fmt.Printf("polaris: capping fan-out at %d (the bounded-orchestration ceiling).\n", maxFanout)
+		fanout = maxFanout
+	}
+
+	// Plan view (always shown; this IS the dry-run output).
+	fmt.Printf("polaris: orchestrate on %s -- %d sub-tasks, up to %d concurrent, each isolated in its own worktree:\n",
+		cfg.Name, len(subtasks), fanout)
+	for _, st := range subtasks {
+		fmt.Printf("  %d. %s\n", st.ID, st.Task)
+	}
+	caps := fmt.Sprintf("each sub-task: max %d turns", maxTurns)
+	if maxBudget > 0 {
+		caps += fmt.Sprintf(", $%.2f", maxBudget)
+	}
+	if verifyCmd != "" {
+		caps += fmt.Sprintf(", verify(%s)", verifyCmd)
+	}
+	fmt.Printf("  caps: %s; stops on AUTOPILOT_DONE or `polaris kill`.\n", caps)
+
+	if !execute {
+		fmt.Println("\npolaris: dry run. Re-run with --execute to fan out (worktree-isolated, denylist floor).")
+		return 0
+	}
+
+	if agents.StopRequested() {
+		fmt.Fprintln(os.Stderr,
+			"polaris: a stop sentinel is set (`polaris kill`); clear it with `polaris kill --clear` first.")
+		return 1
+	}
+
+	if !yes {
+		fmt.Printf("\npolaris: this runs %d UNATTENDED claude agents (up to %d at once), auto-approving every\n", len(subtasks), fanout)
+		fmt.Println("  tool (bypassPermissions) under the egress denylist floor. Each runs in an isolated")
+		fmt.Println("  worktree branch you review afterward. It spends Claude quota across many turns.")
+		if allowWeb {
+			fmt.Println("  WEB ACCESS ENABLED (--allow-web): agents MAY fetch the web (can also send data out).")
+		}
+		fmt.Print("Proceed? [y/N] ")
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		ans := strings.ToLower(strings.TrimSpace(line))
+		if ans != "y" && ans != "yes" {
+			fmt.Println("polaris: aborted.")
+			return 0
+		}
+	}
+	if allowWeb {
+		fmt.Println("polaris: --allow-web ACTIVE: web fetch is enabled for every sub-task this run.")
+	}
+
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	memLimit := resolveMemLimit(cfg)
+	var wtMu sync.Mutex // serialize git worktree creation (avoid index.lock races)
+	uniq := time.Now().Format("20060102-150405")
+
+	runOne := func(ctx context.Context, st orchestrate.SubTask) orchestrate.SubResult {
+		wtMu.Lock()
+		w, err := worktree.Create(cfg.WorkingDir, fmt.Sprintf("orch-%s-%d", cfg.Name, st.ID), uniq+"-"+strconv.Itoa(st.ID))
+		wtMu.Unlock()
+		if err != nil {
+			return orchestrate.SubResult{Reason: "error", Err: err.Error()}
+		}
+
+		turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
+			return agents.RunTurn(ctx, w.Dir, task, "bypassPermissions", model, effort, resumeID, memLimit, allowWeb)
+		}
+		hooks := autopilot.Hooks{ShouldStop: agents.StopRequested}
+		if verifyCmd != "" {
+			hooks.Verify = func() (bool, string) {
+				c := exec.CommandContext(ctx, "sh", "-c", verifyCmd)
+				c.Dir = w.Dir
+				out, verr := c.CombinedOutput()
+				return verr == nil, string(out)
+			}
+		}
+		out := autopilot.Run(ctx, autopilot.Config{
+			Goal: st.Task, MaxTurns: maxTurns, MaxBudgetUSD: maxBudget,
+		}, turn, hooks)
+
+		branch, stat := commitWorktreeQuiet(w)
+		res := orchestrate.SubResult{
+			Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
+			Branch: branch, DiffStat: stat,
+		}
+		if out.Reason == "error" && out.Err != nil {
+			res.Err = out.Err.Error()
+		}
+		return res
+	}
+
+	fmt.Printf("\npolaris: orchestrating %d sub-tasks (fan-out %d)...\n", len(subtasks), fanout)
+	results := orchestrate.Run(ctx, orchestrate.Config{Fanout: fanout}, subtasks, runOne, orchestrate.Hooks{
+		Log:        func(msg string) { fmt.Printf("polaris: orchestrate: %s\n", msg) },
+		ShouldStop: agents.StopRequested,
+	})
+
+	// Summary + per-sub-task receipts (written serially here, not from the
+	// worker goroutines, so the receipt log can't interleave).
+	var totalCost float64
+	for _, r := range results {
+		totalCost += r.CostUSD
+		_ = agents.AppendReceipt(agents.Receipt{
+			Project: cfg.Name, Task: r.Task, Kind: "orchestrate", Model: model,
+			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
+		})
+	}
+
+	if jsonOut {
+		return emitJSON(map[string]any{
+			"project": cfg.Name, "fanout": fanout, "total_cost_usd": totalCost, "results": results,
+		})
+	}
+
+	fmt.Printf("\npolaris: orchestration complete -- %d sub-tasks, ~$%.2f total.\n", len(results), totalCost)
+	for _, r := range results {
+		status := orchestrateStatus(r)
+		fmt.Printf("  %d. %-50s %s\n", r.ID, truncTask(r.Task, 50), status)
+		if r.Branch != "" {
+			fmt.Printf("       branch %s (%s)\n", r.Branch, r.DiffStat)
+		}
+	}
+	fmt.Printf("\npolaris: review the branches, then merge the ones you want (git -C %s merge <branch>).\n", cfg.WorkingDir)
+	return 0
+}
+
+// commitWorktreeQuiet lands a sub-task's changes on its branch WITHOUT printing
+// (the parallel summary is rendered serially afterward). A no-change run
+// discards the branch. Returns (branch, diffstat); ("","") when nothing changed.
+func commitWorktreeQuiet(w *worktree.Worktree) (string, string) {
+	changed, err := w.Commit("polaris orchestrate sub-task")
+	if err != nil {
+		return "", "" // worktree kept on disk for manual recovery
+	}
+	if !changed {
+		_ = w.Discard()
+		return "", ""
+	}
+	stat, _ := w.Stat()
+	_ = w.Remove()
+	return w.Branch, stat
+}
+
+func orchestrateStatus(r orchestrate.SubResult) string {
+	switch {
+	case r.Skipped:
+		return "skipped (stopped)"
+	case r.Reason == "error":
+		return "error: " + r.Err
+	case r.Branch == "":
+		return autopilotReason(r.Reason) + ", no changes"
+	default:
+		return autopilotReason(r.Reason)
+	}
+}
+
+func truncTask(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
+}

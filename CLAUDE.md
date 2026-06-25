@@ -250,7 +250,9 @@ section above or in `polaris <verb> -h`.
   message N (the edit/rewind engine).
 - **Agent runtime:** `enqueue` queue a task; `queue` list runs; `runner`
   plan-only queue drainer; `kill` hard-stop the runtime; `autopilot`
-  unattended run-to-goal; `agents` list .claude/agents; `approvals`
+  unattended run-to-goal; `orchestrate` bounded parallel fan-out of
+  independent sub-tasks (each an isolated autopilot run; deliberate, not
+  a swarm); `agents` list .claude/agents; `approvals`
   cross-project approval inbox; `approve-tool` allow/deny one; `review` AI
   review of a diff; `auto-triage` AI session on attention projects;
   `brief-me` AI daily briefing (reads state); `eval` multi-model compare
@@ -723,6 +725,30 @@ and **no silent execution**:
   logs every turn. The loop (`autopilot.Run`) is pure -- claude
   execution, the goal-check, and the stop signal are injected -- so it
   is unit-tested without spawning claude.
+- `polaris orchestrate` (`internal/orchestrate`) is the DELIBERATE,
+  BOUNDED parallel fan-out: when a goal genuinely decomposes into
+  independent sub-tasks, it runs them concurrently instead of serially.
+  It is explicitly NOT an always-on agent swarm (that door stays closed)
+  -- it is a one-shot, USER-INVOKED, capped fan-out where each sub-task
+  is an ORDINARY autopilot run, so every guardrail above is inherited
+  unchanged: the RiskyToolDenylist floor, per-sub-task turn/budget caps,
+  `polaris kill` (polled between launches AND inside each run), and a
+  receipt per sub-task. Three things make the parallelism safe: (1) each
+  sub-task runs in its OWN throwaway git worktree (`internal/worktree`),
+  so concurrent agents never touch each other's files or your live tree
+  -- and because the worktrees are distinct dirs, they don't even
+  contend on the per-project agent lock; (2) concurrency is capped at
+  `--fanout` (default 3) with a hard `maxFanout` ceiling -- bounded, not
+  unbounded; (3) it is dry-run by default (shows the decomposition + the
+  worktrees it would create) and confirms once before `--execute`, like
+  autopilot. Sub-tasks are EXPLICIT (`--task` entries, >=2; one task is
+  just `autopilot`) -- no hidden LLM decomposition. Worktree creation is
+  serialized (a mutex) to avoid a git index.lock race; receipts are
+  written serially from the main goroutine after the fan-out joins (the
+  in-process flock doesn't serialize goroutines). The loop
+  (`orchestrate.Run`) is pure -- the per-sub-task agent execution is
+  injected -- so the concurrency bound + stop-skips-remaining behavior is
+  race-tested without spawning claude.
 
 State lives in `agents.json` (schema v2: per-project `State`
 unchanged for back-compat + a `runs` array).
