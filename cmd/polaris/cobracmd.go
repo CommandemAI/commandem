@@ -272,9 +272,11 @@ func subcommands() []*cobra.Command {
 				fs.Bool("restore", false, "Restore an archived project (move back to active registry).")
 				fs.Bool("list", false, "List archived projects.")
 			}, cmdArchive)),
-		withProjectCompletion(leafCobra("check [flags] <pattern>", "Run a project's check_command on demand.",
+		withProjectCompletion(leafCobra("check [flags] <pattern>", "Run a project's check_command on demand (or --tag/--group to run a whole set).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.String("tag", "", "Run checks for every periodic project with this tag.")
+				fs.String("group", "", "Run checks for every periodic project in this group.")
 			}, cmdCheck)),
 		withProjectCompletion(leaf("run", "Start a project's run_command (detached, in its own process group; not `runner`, the agent loop).", cmdRun)),
 		withProjectCompletion(leaf("stop", "Stop a project's running command (by process_pattern).", cmdStop)),

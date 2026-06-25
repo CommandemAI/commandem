@@ -583,13 +583,8 @@ func cmdMigrate(args []string) int {
 // registry; falls back gracefully when the registry is empty.
 func cmdCheck(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
-
-	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr,
-			"polaris: `polaris check` requires a single project pattern.")
-		return 2
-	}
-	pattern := args[0]
+	tag, _ := cmd.Flags().GetString("tag")
+	group, _ := cmd.Flags().GetString("group")
 
 	configs, err := registry.Load()
 	if err != nil {
@@ -604,7 +599,18 @@ func cmdCheck(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 
-	cfg, err := checks.MatchConfig(pattern, configs)
+	// --tag/--group run checks across the matching set (finishes the
+	// "operate on a group" workflow without a shell loop).
+	if tag != "" || group != "" {
+		return checkMany(configs, tag, group, jsonOut)
+	}
+
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr,
+			"polaris: `polaris check` requires a single project pattern (or --tag/--group).")
+		return 2
+	}
+	cfg, err := checks.MatchConfig(args[0], configs)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
@@ -616,13 +622,11 @@ func cmdCheck(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 
-	ctx := context.Background()
-	report, err := checks.Run(ctx, *cfg)
+	report, err := checks.Run(context.Background(), *cfg)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: check failed to run: %v\n", err)
 		return 1
 	}
-
 	if jsonOut {
 		data, err := json.MarshalIndent(report, "", "  ")
 		if err != nil {
@@ -630,13 +634,17 @@ func cmdCheck(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		fmt.Println(string(data))
-		if report.AllOK() {
-			return 0
-		}
-		return 1
+	} else {
+		printCheckReport(report)
 	}
+	if report.AllOK() {
+		return 0
+	}
+	return 1
+}
 
-	// Human output: per-check glyph + name, footer with timing.
+// printCheckReport renders one check report in the human format.
+func printCheckReport(report *checks.Report) {
 	fmt.Printf("Checks for %s (%dms, exit=%d):\n",
 		report.ProjectName, report.DurationMS, report.ExitCode)
 	for _, r := range report.Results {
@@ -650,10 +658,87 @@ func cmdCheck(cmd *cobra.Command, args []string) int {
 		}
 		fmt.Println()
 	}
-	if report.AllOK() {
+}
+
+// checkMany runs check_command across the periodic projects matching --tag
+// and/or --group, then aggregates. Exit 1 if ANY project's checks failed.
+func checkMany(configs []registry.ProjectConfig, tag, group string, jsonOut bool) int {
+	inGroup := map[string]bool{}
+	if group != "" {
+		g, found, err := registry.FindGroup(group)
+		if err != nil || !found {
+			fmt.Fprintf(os.Stderr, "polaris: no group %q.\n", group)
+			return 1
+		}
+		for _, m := range g.Members {
+			inGroup[m] = true
+		}
+	}
+
+	var matched []registry.ProjectConfig
+	for _, c := range configs {
+		if !c.IsPeriodic() {
+			continue
+		}
+		if tag != "" && !containsString(c.Tags, tag) {
+			continue
+		}
+		if group != "" && !inGroup[c.Name] {
+			continue
+		}
+		matched = append(matched, c)
+	}
+	if len(matched) == 0 {
+		fmt.Println("polaris: no periodic projects match the filter.")
 		return 0
 	}
-	return 1
+
+	ctx := context.Background()
+	anyFailed := false
+	var reports []*checks.Report
+	for i := range matched {
+		report, err := checks.Run(ctx, matched[i])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %s: check failed to run: %v\n", matched[i].Name, err)
+			anyFailed = true
+			continue
+		}
+		reports = append(reports, report)
+		if !report.AllOK() {
+			anyFailed = true
+		}
+		if !jsonOut {
+			if i > 0 {
+				fmt.Println()
+			}
+			printCheckReport(report)
+		}
+	}
+	if jsonOut {
+		emitJSON(map[string]any{"reports": reports, "all_ok": !anyFailed})
+	} else {
+		passed := len(reports)
+		for _, r := range reports {
+			if !r.AllOK() {
+				passed--
+			}
+		}
+		fmt.Printf("\npolaris: %d/%d project(s) passing.\n", passed, len(reports))
+	}
+	if anyFailed {
+		return 1
+	}
+	return 0
+}
+
+// containsString reports whether s is in xs (exact match).
+func containsString(xs []string, s string) bool {
+	for _, x := range xs {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }
 
 // ----- daemon (periodic check scheduler) ----------------------------
