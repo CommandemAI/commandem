@@ -76,7 +76,7 @@ Registry & hygiene:
   archive                Archive a project (hide from status); --restore to un-archive; --list to show archived.
   bisect                 Automated git bisect run for a registered project.
   brief                  Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).
-  doctor                 Audit the registry for stale working_dirs; --apply writes the fixes.
+  doctor                 Audit the registry for stale working_dirs; --apply writes the fixes. --deps preflights external tools.
   group                  Manage first-class project groups (named collections of projects).
   health                 Audit engineering hygiene across registered projects.
   import                 Bootstrap polaris from your claude history: register every project you've used claude in.

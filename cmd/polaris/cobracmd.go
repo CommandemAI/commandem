@@ -487,9 +487,10 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdAgents)),
-		leafCobra("doctor", "Audit the registry for stale working_dirs; --apply writes the fixes.",
+		leafCobra("doctor", "Audit the registry for stale working_dirs; --apply writes the fixes. --deps preflights external tools.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Write the proposed working_dir fixes to the registry.")
+				fs.Bool("deps", false, "Preflight external tools (claude/git/gh/go) + auth instead of the registry.")
 				fs.Bool("json", false, "Emit machine-readable JSON (report only).")
 			}, cmdDoctor),
 		withProjectCompletion(leafCobra("health [pattern]", "Audit engineering hygiene across registered projects.",
