@@ -38,3 +38,21 @@ func TestSessionsScopedByCwd(t *testing.T) {
 		t.Errorf("session = %+v, want codex/abc/'fix the retry race'", got[0])
 	}
 }
+
+func TestDiscoverProjects(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	wd := filepath.Join(home, "Code", "proj")
+	os.MkdirAll(wd, 0o755)
+
+	dir := filepath.Join(home, ".codex", "sessions", "2026", "06", "20")
+	os.MkdirAll(dir, 0o755)
+	for _, id := range []string{"a", "b"} {
+		s := `{"timestamp":"2026-06-20T10:00:00Z","type":"session_meta","payload":{"id":"` + id + `","cwd":"` + wd + `"}}` + "\n"
+		os.WriteFile(filepath.Join(dir, "rollout-"+id+".jsonl"), []byte(s), 0o644)
+	}
+	got := DiscoverProjects()
+	if len(got) != 1 || got[0].WorkingDir != filepath.Clean(wd) || got[0].SessionCount != 2 {
+		t.Fatalf("DiscoverProjects = %+v, want 1 entry {%s, 2}", got, wd)
+	}
+}

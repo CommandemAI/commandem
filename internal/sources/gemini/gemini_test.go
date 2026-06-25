@@ -46,3 +46,23 @@ func TestSessionsNoMatchingProject(t *testing.T) {
 		t.Errorf("no matching project should yield no sessions, got %d", len(got))
 	}
 }
+
+func TestDiscoverProjects(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	wd := filepath.Join(home, "Code", "proj")
+	os.MkdirAll(wd, 0o755)
+
+	hist := filepath.Join(home, ".gemini", "history", "myproj")
+	os.MkdirAll(hist, 0o755)
+	os.WriteFile(filepath.Join(hist, ".project_root"), []byte(wd), 0o644)
+	chats := filepath.Join(home, ".gemini", "tmp", "myproj", "chats")
+	os.MkdirAll(chats, 0o755)
+	os.WriteFile(filepath.Join(chats, "session-1.jsonl"), []byte(`{"sessionId":"g1"}`+"\n"), 0o644)
+	os.WriteFile(filepath.Join(chats, "session-2.jsonl"), []byte(`{"sessionId":"g2"}`+"\n"), 0o644)
+
+	got := DiscoverProjects()
+	if len(got) != 1 || got[0].WorkingDir != filepath.Clean(wd) || got[0].SessionCount != 2 {
+		t.Fatalf("DiscoverProjects = %+v, want 1 entry {%s, 2}", got, wd)
+	}
+}
