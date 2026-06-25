@@ -304,12 +304,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("deny", false, "Deny the tool call.")
 				fs.String("reason", "", "Optional reason forwarded to the agent.")
 			}, cmdApproveTool),
-		withProjectCompletion(leafCobra("enqueue [flags] <pattern> <task...>", "Queue a cross-project agent task (state-only; no run).",
+		withProjectCompletion(leafCobra("enqueue [flags] <pattern> <task...>", "Queue a cross-project agent task (state-only; no run). --tag/--group queue for a whole set.",
 			func(fs *pflag.FlagSet) {
 				fs.String("mode", "plan", "Claude permission mode ("+agents.ModesHelp()+").")
 				fs.String("model", "", "Claude model (empty = default).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("force", false, "Enqueue even if the project's checks are failing.")
+				fs.String("tag", "", "Queue the task for every project with this tag (no <pattern> then).")
+				fs.String("group", "", "Queue the task for every project in this group (no <pattern> then).")
 			}, cmdEnqueue)),
 		withProjectCompletion(leafCobra("autopilot [flags] <pattern> <goal...>", "Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).",
 			func(fs *pflag.FlagSet) {
@@ -676,7 +678,8 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("execute", false, "Actually send to model (costs tokens).")
 				fs.String("budget", "3", "Maximum projects to triage per run.")
-				fs.String("model", "claude", "LLM provider (claude, gemini, openai).")
+				fs.String("tag", "", "Restrict to attention projects with this tag.")
+				fs.String("group", "", "Restrict to attention projects in this group.")
 			}, cmdAutoTriage)),
 		withProjectCompletion(leafCobra("bisect [flags] <pattern>",
 			"Automated git bisect run for a registered project.",
@@ -693,6 +696,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("execute", false, "Actually send to model (costs tokens).")
 				fs.String("budget", "5", "Maximum projects to review per run.")
 				fs.String("model", "claude", "LLM provider (claude, gemini, openai).")
+				fs.String("tag", "", "Restrict to projects with this tag.")
+				fs.String("group", "", "Restrict to projects in this group.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdReview)),
 		leafCobra("eval [flags] \"<prompt>\"",
