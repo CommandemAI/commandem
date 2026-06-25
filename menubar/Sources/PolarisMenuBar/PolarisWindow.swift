@@ -109,6 +109,11 @@ struct PolarisWindowView: View {
     // VS Code windows visible at once" replacement -- not unlimited
     // panes (which would compete for vertical space), just one extra.
     @State private var secondarySelection: String?
+    // Default the window to two panes: on launch (per session) the second pane
+    // opens on the current project's Diff -- the review split -- unless the user
+    // turned it off or already has a second pane. Toggle lives in the View menu.
+    @AppStorage("polaris.dualPaneDefault") private var dualPaneDefault = true
+    @State private var didDefaultPanes = false
     @State private var showingAdd = false
     @State private var showHidden = false
     @State private var removeTarget: String?
@@ -170,6 +175,18 @@ struct PolarisWindowView: View {
         var s = pinned
         if on { s.insert(name) } else { s.remove(name) }
         pinnedRaw = HiddenProjects.serialize(s)
+    }
+
+    // applyDefaultPanesIfNeeded opens the second pane once per session when the
+    // two-pane default is on: it splits the current project to its Diff (the
+    // review split). Guarded so it fires once and never fights the user after
+    // they close the pane.
+    private func applyDefaultPanesIfNeeded() {
+        guard dualPaneDefault, !didDefaultPanes,
+              secondarySelection == nil, let sel = selection else { return }
+        didDefaultPanes = true
+        chatRegistry.viewState(for: sel, secondary: true).tab = .diff
+        secondarySelection = sel
     }
 
     // arrange sorts by the chosen mode; "recent" uses claude's
@@ -457,6 +474,8 @@ struct PolarisWindowView: View {
                     .disabled(selection == nil && secondarySelection == nil)
                     // View: grouping + sort + focus + group management.
                     Menu {
+                        Toggle("Open in two panes by default", isOn: $dualPaneDefault)
+                        Divider()
                         Picker("Group by", selection: $sidebarGroup) {
                             Text("Status").tag("status")
                             Text("Tags").tag("tags")
@@ -725,6 +744,9 @@ struct PolarisWindowView: View {
                         ?? model.projects.first?.name
                 }
             }
+            // @SceneStorage selection may already be set on relaunch (no
+            // onChange fires), so default the panes here too.
+            applyDefaultPanesIfNeeded()
             // Seed the dock badge from current attention count;
             // onChange below catches subsequent deltas. Inert
             // under the snapshot harness (no Dock presence to label,
@@ -737,6 +759,9 @@ struct PolarisWindowView: View {
         }
         .onChange(of: selection) { sel in
             if let sel { lastProject = sel }
+            // Projects often load AFTER onAppear, so selection is set here for
+            // the first time -- default the second pane once it is.
+            applyDefaultPanesIfNeeded()
         }
         .onChange(of: model.pendingNavigation) { nav in
             guard let nav, !nav.isEmpty else { return }
