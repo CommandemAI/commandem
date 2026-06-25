@@ -36,6 +36,8 @@ import (
 	"github.com/example-org/private-repo/internal/sessiongraph"
 	"github.com/example-org/private-repo/internal/snapshot"
 	"github.com/example-org/private-repo/internal/sources/claude"
+	"github.com/example-org/private-repo/internal/sources/codex"
+	"github.com/example-org/private-repo/internal/sources/gemini"
 	"github.com/example-org/private-repo/internal/sources/gh"
 	"github.com/example-org/private-repo/internal/store"
 	"github.com/example-org/private-repo/internal/support"
@@ -1103,7 +1105,22 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 				skipped++
 				continue
 			}
+			sd.Source = "claude"
 			data = append(data, sd)
+		}
+		// Cross-agent: fold in codex (OpenAI) and gemini sessions for the same
+		// working_dir, so the graph spans every coding agent, not just claude.
+		for _, src := range []func(string) ([]sessiongraph.SessionData, error){
+			codex.Sessions, gemini.Sessions,
+		} {
+			more, _ := src(cfg.WorkingDir)
+			for _, sd := range more {
+				if sessiongraph.IsProbe(sd.Title) {
+					skipped++
+					continue
+				}
+				data = append(data, sd)
+			}
 		}
 		branches, _ := sessiongraph.Load()
 		var embedFn func(string) ([]float32, error)

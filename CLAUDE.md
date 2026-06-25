@@ -348,7 +348,11 @@ polaris/
     ├── stream/         - NDJSON encoder + schema + diff
     ├── support/        - support-dir path resolution
     └── sources/        - git, gh, claude, polaris, vscode
-                          (each Fetch(ctx) -> per-project state)
+                          (each Fetch(ctx) -> per-project state);
+                          codex + gemini are SESSION sources for the
+                          cross-agent graph (cwd-scoped readers of
+                          ~/.codex/sessions + ~/.gemini/tmp/.../chats),
+                          not status sources
 ```
 
 State + the agent store stay inline (state.json / agents.json /
