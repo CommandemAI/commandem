@@ -253,7 +253,8 @@ section above or in `polaris <verb> -h`.
   review of a diff; `auto-triage` AI session on attention projects;
   `brief-me` AI daily briefing (reads state); `eval` multi-model compare
   (+ `--check` provider switch-safety); `eval-codebase` LLM codebase
-  assessment; `changelog` from conventional
+  assessment; `route` pick the best available model for a task (the
+  inspectable side of `--model auto`); `changelog` from conventional
   commits; `analyze` send an image (e.g. a screenshot) to claude for
   coding-relevant analysis; `remember` record a cross-project lesson
   from a project (or `--import` to mine existing claude sessions via
@@ -793,10 +794,19 @@ standard `brief` was held to):
   each leg stands alone. `polaris eval --check` reports each provider's
   readiness (availability only, no spend); `--check --live` sends a tiny
   canary round-trip to every available provider and fails if any can't
-  reply (`llm.SelfCheck`). NB: this multi-provider layer is the
+  reply (`llm.SelfCheck`). **Model routing (`--model auto` + `polaris
+  route`)** sits on the same stateless `Provider` set: `llm.Route` picks
+  the best AVAILABLE backend by a fixed policy (quality-first claude >
+  openai > gemini > local, or cheapest-first with `--quality low`,
+  filtered by `--local` / `--max-cost`), reading only Available() + cost
+  -- it spends NO tokens to decide. `--model auto` resolves through it so
+  every eval/review/analysis verb can defer the choice; `polaris route`
+  is the inspectable surface (shows the decision + the availability
+  table, `--run` to execute). It is routing, not a new authority: same
+  EVAL/REVIEW providers, no SDK. NB: this multi-provider layer is the
   EVAL/REVIEW surface only -- the interactive `chat` / `autopilot` /
   `runner` agent runtime is claude-bound (claude stream-json + the
-  PreToolUse hook); switching `--model` does not change those.
+  PreToolUse hook); switching `--model` (or `auto`) does not change those.
 - **`auto-triage` / `brief-me` / `review`** are AI-analysis sessions over
   project state (dry-run by default, budget-capped -- the guardrail
   doctrine holds). In scope as coding-coordination; they moved polaris

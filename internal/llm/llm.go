@@ -43,7 +43,8 @@ type Provider interface {
 }
 
 // Resolve parses a --model flag value into a Provider. Valid values:
-// "" / "claude" (default), "gemini", "openai", "local".
+// "" / "claude" (default), "gemini", "openai", "local", and "auto" (route to
+// the best AVAILABLE provider via Route -- see model routing below).
 func Resolve(model string) (Provider, error) {
 	switch strings.ToLower(model) {
 	case "", "claude":
@@ -54,9 +55,76 @@ func Resolve(model string) (Provider, error) {
 		return openaiProvider{}, nil
 	case "local":
 		return localProvider{}, nil
+	case "auto":
+		p, _, err := Route(RoutePref{})
+		return p, err
 	default:
-		return nil, fmt.Errorf("unsupported model: %q (valid: claude, gemini, openai, local)", model)
+		return nil, fmt.Errorf("unsupported model: %q (valid: claude, gemini, openai, local, auto)", model)
 	}
+}
+
+// RoutePref expresses what a routed task needs. Quality "high" prefers the
+// strongest coding model; "low" prefers the cheapest. Local forces a local
+// provider (no cloud egress). MaxCost (USD per 1M input tokens; 0 = no cap)
+// filters out anything pricier.
+type RoutePref struct {
+	Quality string  // "high" | "low" | "" (default high)
+	Local   bool    // require a local provider
+	MaxCost float64 // USD per 1M input tokens; 0 = unlimited
+}
+
+// resolveForRoute is the Resolve indirection Route uses so a test can inject
+// fake providers with controlled availability/cost. Set in init() to Resolve
+// (a direct `= Resolve` initializer would be a static cycle: Resolve -> Route
+// -> resolveForRoute).
+var resolveForRoute func(string) (Provider, error)
+
+func init() { resolveForRoute = Resolve }
+
+// Route is polaris's model router: it picks the best AVAILABLE provider for a
+// task by a fixed policy and returns it with a one-line reason. `--model auto`
+// resolves through here, so every eval/review/analysis verb can let polaris
+// choose; `polaris route` exposes the same decision for inspection. It never
+// spends tokens -- it reads only each provider's Available() and cost.
+//
+// Policy (first available wins, after the Local + MaxCost filters):
+//   - Local: only the local provider qualifies.
+//   - high quality: claude > openai > gemini > local (best coding first).
+//   - low/cost:     local > gemini > openai > claude (cheapest first).
+func Route(pref RoutePref) (Provider, string, error) {
+	avail := func(name string) Provider {
+		p, err := resolveForRoute(name)
+		if err != nil || !p.Available() {
+			return nil
+		}
+		if pref.MaxCost > 0 && p.CostPerMillionTokens() > pref.MaxCost {
+			return nil
+		}
+		return p
+	}
+
+	if pref.Local {
+		if p := avail("local"); p != nil {
+			return p, "local required: no cloud egress", nil
+		}
+		return nil, "", fmt.Errorf("local provider required but not configured (set POLARIS_LOCAL_LLM_URL + POLARIS_LOCAL_LLM_MODEL)")
+	}
+
+	var order []string
+	var why string
+	if strings.EqualFold(pref.Quality, "low") {
+		order = []string{"local", "gemini", "openai", "claude"}
+		why = "cost-first"
+	} else {
+		order = []string{"claude", "openai", "gemini", "local"}
+		why = "quality-first"
+	}
+	for _, name := range order {
+		if p := avail(name); p != nil {
+			return p, fmt.Sprintf("%s: %s ($%.2f/1M)", why, name, p.CostPerMillionTokens()), nil
+		}
+	}
+	return nil, "", fmt.Errorf("no provider available within constraints (run `polaris eval --check`)")
 }
 
 // Models lists the provider ids Resolve understands, in a stable order. Used
