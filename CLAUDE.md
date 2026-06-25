@@ -227,8 +227,10 @@ section above or in `polaris <verb> -h`.
 
 - **Status & observation:** `status` cross-project attention view; `log`
   tail a project's log; `stream` NDJSON status feed; `ui` terminal TUI;
-  `sessions` list/tail claude sessions; `config` a project's claude config;
-  `stats` per-project messages/tokens/commits; `usage` aggregate Claude
+  `sessions` list/tail claude sessions; `trace` replay a session's
+  prompts + tool calls (key arg, error, latency) / `--stats` tool
+  histogram across all of a project's sessions; `config` a project's
+  claude config; `stats` per-project messages/tokens/commits; `usage` aggregate Claude
   usage; `history` check-transition log; `search` parallel git grep;
   `monitor` HTTP health checks; `links` run link-check hooks; `diff`
   uncommitted changes; `stash` git stashes; `reviews` PRs awaiting review;

@@ -28,6 +28,7 @@ Status & observation:
   status                 Cross-project status (sources: registry + git + gh + claude).
   stream                 Long-lived NDJSON stream of status snapshots + attention deltas.
   time                   Estimated time per project from git commit clustering.
+  trace                  Replay what an agent did in a session: prompts + tool calls (key arg, errors, latency).
   ui                     Interactive terminal UI (SSH-friendly); live status + dispatch.
   usage                  Aggregate Claude usage across projects.
 
