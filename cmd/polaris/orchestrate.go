@@ -157,10 +157,10 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			Goal: st.Task, MaxTurns: maxTurns, MaxBudgetUSD: maxBudget,
 		}, turn, hooks)
 
-		branch, stat := commitWorktreeQuiet(w)
+		branch, stat, note := commitWorktreeQuiet(w)
 		res := orchestrate.SubResult{
 			Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
-			Branch: branch, DiffStat: stat,
+			Branch: branch, DiffStat: stat, Note: note,
 		}
 		if out.Reason == "error" && out.Err != nil {
 			res.Err = out.Err.Error()
@@ -169,8 +169,13 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	}
 
 	fmt.Printf("\npolaris: orchestrating %d sub-tasks (fan-out %d)...\n", len(subtasks), fanout)
+	var logMu sync.Mutex // serialize concurrent progress lines from the workers
 	results := orchestrate.Run(ctx, orchestrate.Config{Fanout: fanout}, subtasks, runOne, orchestrate.Hooks{
-		Log:        func(msg string) { fmt.Printf("polaris: orchestrate: %s\n", msg) },
+		Log: func(msg string) {
+			logMu.Lock()
+			defer logMu.Unlock()
+			fmt.Printf("polaris: orchestrate: %s\n", msg)
+		},
 		ShouldStop: agents.StopRequested,
 	})
 
@@ -198,26 +203,32 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		if r.Branch != "" {
 			fmt.Printf("       branch %s (%s)\n", r.Branch, r.DiffStat)
 		}
+		if r.Note != "" {
+			fmt.Printf("       note: %s\n", r.Note)
+		}
 	}
 	fmt.Printf("\npolaris: review the branches, then merge the ones you want (git -C %s merge <branch>).\n", cfg.WorkingDir)
 	return 0
 }
 
 // commitWorktreeQuiet lands a sub-task's changes on its branch WITHOUT printing
-// (the parallel summary is rendered serially afterward). A no-change run
-// discards the branch. Returns (branch, diffstat); ("","") when nothing changed.
-func commitWorktreeQuiet(w *worktree.Worktree) (string, string) {
+// (the parallel summary is rendered serially afterward). Returns
+// (branch, diffstat, note): a no-change run discards the branch and returns
+// ("","",""); a COMMIT FAILURE keeps the populated worktree on disk and returns
+// a note pointing at it, so the agent's work is never silently stranded (the
+// autopilot sibling presentWorktree does the same).
+func commitWorktreeQuiet(w *worktree.Worktree) (string, string, string) {
 	changed, err := w.Commit("polaris orchestrate sub-task")
 	if err != nil {
-		return "", "" // worktree kept on disk for manual recovery
+		return "", "", fmt.Sprintf("commit failed, changes kept in worktree %s: %v", w.Dir, err)
 	}
 	if !changed {
 		_ = w.Discard()
-		return "", ""
+		return "", "", ""
 	}
 	stat, _ := w.Stat()
 	_ = w.Remove()
-	return w.Branch, stat
+	return w.Branch, stat, ""
 }
 
 func orchestrateStatus(r orchestrate.SubResult) string {

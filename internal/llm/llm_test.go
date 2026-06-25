@@ -2,6 +2,7 @@ package llm
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -208,3 +209,25 @@ func name(p Provider) string {
 }
 
 var errTest = errors.New("unknown")
+
+// TestGeminiCLIArgs locks the headless invocation: the prompt must be the VALUE
+// of -p (not a trailing positional), and there must be NO --max-tokens flag
+// (the gemini CLI rejects it, which silently broke the whole CLI path).
+func TestGeminiCLIArgs(t *testing.T) {
+	args := geminiCLIArgs("hello world")
+	joined := ""
+	for _, a := range args {
+		joined += a + " "
+	}
+	if strings.Contains(joined, "max-tokens") {
+		t.Errorf("gemini argv must not pass --max-tokens (the CLI rejects it): %v", args)
+	}
+	// -p must be immediately followed by the prompt (its value), not a flag.
+	for i, a := range args {
+		if a == "-p" {
+			if i+1 >= len(args) || args[i+1] != "hello world" {
+				t.Errorf("-p must be followed by the prompt value; got %v", args)
+			}
+		}
+	}
+}

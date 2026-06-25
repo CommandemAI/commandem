@@ -41,6 +41,7 @@ type SubResult struct {
 	DiffStat string  `json:"diffstat,omitempty"`
 	Skipped  bool    `json:"skipped,omitempty"`
 	Err      string  `json:"error,omitempty"`
+	Note     string  `json:"note,omitempty"` // non-fatal warning (e.g. a kept worktree)
 }
 
 // Config bounds the fan-out.
