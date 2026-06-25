@@ -15,6 +15,7 @@ struct SessionGraphNode: Decodable, Identifiable {
     let id: String
     let title: String?
     let root: Bool
+    let source: String? // "claude" | "codex" | "gemini"
 }
 
 struct SessionGraphEdge: Decodable {
@@ -94,7 +95,12 @@ struct SessionGraphView: View {
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
                 ForEach(data.nodes) { node in
-                    Button { onOpenSession(node.id) } label: {
+                    Button {
+                        // Only claude sessions resume in polaris's chat (the
+                        // proxy is claude); codex/gemini nodes are view-only --
+                        // they show the cross-agent topical relationship.
+                        if (node.source ?? "claude") == "claude" { onOpenSession(node.id) }
+                    } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Image(systemName: node.root ? "circle.fill" : "arrow.triangle.branch")
@@ -103,6 +109,7 @@ struct SessionGraphView: View {
                                 Text(title[node.id] ?? node.id.prefix(8).description)
                                     .font(.callout).lineLimit(1).foregroundStyle(.primary)
                                 Spacer(minLength: 0)
+                                sourceBadge(node.source)
                                 Text(node.id.prefix(6))
                                     .font(.caption2.monospaced()).foregroundStyle(.tertiary)
                             }
@@ -120,10 +127,31 @@ struct SessionGraphView: View {
                         .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
                     }
                     .buttonStyle(.plain)
-                    .help("Open this session in chat")
+                    .help((node.source ?? "claude") == "claude"
+                          ? "Open this session in chat"
+                          : "\(node.source ?? "") session (view-only; polaris chat is claude)")
                 }
             }
             .padding(8)
+        }
+    }
+
+    // sourceBadge tags each node with the agent that produced it, so a
+    // cross-agent graph (claude + codex + gemini) is legible at a glance.
+    @ViewBuilder private func sourceBadge(_ source: String?) -> some View {
+        if let s = source, !s.isEmpty, s != "claude" {
+            Text(s)
+                .font(.caption2).foregroundStyle(.secondary)
+                .padding(.horizontal, 4).padding(.vertical, 1)
+                .background(badgeColor(s).opacity(0.18), in: Capsule())
+        }
+    }
+
+    private func badgeColor(_ s: String) -> Color {
+        switch s {
+        case "codex": return .green
+        case "gemini": return .blue
+        default: return .secondary
         }
     }
 
