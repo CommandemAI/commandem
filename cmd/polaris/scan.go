@@ -27,6 +27,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/polaris/internal/cache"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/store"
 )
@@ -160,6 +161,9 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 		registered++
 	}
 
+	if registered > 0 {
+		cache.Invalidate() // refresh a running stream/sidebar promptly (see cmdAdd)
+	}
 	fmt.Printf("polaris: registered %d project(s), skipped %d (already tracked).\n",
 		registered, skipped)
 	if registered > 0 {

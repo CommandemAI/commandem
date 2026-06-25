@@ -25,6 +25,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/agentcli"
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/brief"
+	"github.com/Scarcrux/polaris/internal/cache"
 	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/launchd"
 	"github.com/Scarcrux/polaris/internal/log"
@@ -1140,6 +1141,10 @@ func cmdAdd(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
+	// Drop the snapshot cache so a running `polaris stream` (the menubar
+	// sidebar) re-reads the registry on its next tick and the new project
+	// appears immediately, instead of waiting out the cache TTL.
+	cache.Invalidate()
 	mode := "observe-only"
 	switch {
 	case cfg.IsPeriodic():
@@ -1200,6 +1205,7 @@ func cmdRemove(args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
+	cache.Invalidate() // refresh a running stream/sidebar promptly (see cmdAdd)
 	fmt.Printf("polaris: removed %q from the registry (%s).\n", cfg.Name, out)
 	fmt.Printf("polaris: in-repo polaris.toml untouched; re-add with `polaris add %s`.\n",
 		cfg.WorkingDir)
