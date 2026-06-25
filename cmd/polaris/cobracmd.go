@@ -155,7 +155,7 @@ var verbGroupID = map[string]string{
 	"vscode": "registry",
 	// Channels & servers
 	"control": "channels", "web": "channels", "webhook": "channels", "slack": "channels",
-	"notify": "channels", "sync": "channels", "sync-state": "channels", "mcp": "channels",
+	"notify": "channels", "triggers": "channels", "sync": "channels", "sync-state": "channels", "mcp": "channels",
 	"plugins": "channels",
 	// Self-management
 	"version": "self", "update": "self", "backup": "self", "prefs": "self",
@@ -519,6 +519,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("install", false, "Install a launchd agent so the notifier runs at login.")
 				fs.Bool("uninstall", false, "Remove the notifier launchd agent.")
 			}, cmdNotify),
+		leafCobra("triggers", "Declarative reactions to attention events (notify/slack/enqueue; dry-run unless --watch).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("watch", false, "Arm the rules: fire actions on attention-entry transitions (user-started).")
+				fs.Bool("init", false, "Scaffold an example triggers.toml in the support dir.")
+				fs.Bool("force", false, "With --init: overwrite an existing triggers.toml.")
+				fs.Duration("interval", 30*time.Second, "With --watch: polling cadence (floor 250ms).")
+				fs.Bool("json", false, "Emit machine-readable JSON (dry-run).")
+			}, cmdTriggers),
 		leafCobra("web", "Serve a mobile-responsive web dashboard for project status and dispatch.",
 			func(fs *pflag.FlagSet) {
 				fs.String("listen", webDefaultListen, "Host:port to bind.")

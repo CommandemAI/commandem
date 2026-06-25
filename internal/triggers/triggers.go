@@ -1,0 +1,169 @@
+// Package triggers is polaris's declarative reaction layer: rules that fire a
+// polaris action when a project ENTERS the attention bucket. It is deliberately
+// the narrow, in-scope reading of "event automation" -- not a general workflow
+// engine. It holds the project's two doctrines hard:
+//
+//   - It reacts only to polaris's OWN attention events (rules.Bucket), the thing
+//     polaris already computes; it invents no new event source.
+//   - Actions are a closed set of EXISTING polaris capabilities -- notify, slack,
+//     or enqueue a PLAN-ONLY agent task. There is no arbitrary-shell action and
+//     no auto-EXECUTE: `enqueue` only queues work for your review (the runner
+//     still runs only when you start it), so "guardrails before autonomy" and
+//     "no silent execution" both survive. A trigger can get your attention or
+//     stage work; it can never run code on its own.
+//
+// Rules live in triggers.toml under the support dir and are evaluated by a
+// USER-STARTED watcher (`polaris triggers --watch`), never a daemon that starts
+// itself -- the same discipline as `notify` and `runner`.
+package triggers
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/Scarcrux/polaris/internal/store"
+	"github.com/Scarcrux/polaris/internal/support"
+)
+
+// Action is the closed set of things a trigger may do. Note what is ABSENT:
+// no shell, no git push, no agent EXECUTE -- only get-attention or stage-work.
+type Action string
+
+const (
+	ActionNotify  Action = "notify"  // macOS notification
+	ActionSlack   Action = "slack"   // post to the configured Slack webhook
+	ActionEnqueue Action = "enqueue" // queue a PLAN-ONLY agent task (never executes)
+)
+
+// Rule is one declarative reaction.
+type Rule struct {
+	Name     string `toml:"name"`
+	Project  string `toml:"project"`  // name substring (case-insensitive); "" or "*" = any
+	Contains string `toml:"contains"` // optional: the attention reason must contain this
+	Do       string `toml:"do"`       // an Action
+	Task     string `toml:"task"`     // for enqueue: the plan-only task prompt
+}
+
+// Config is the parsed triggers.toml.
+type Config struct {
+	Rules []Rule `toml:"rule"`
+}
+
+// Firing is a rule matched against a specific project + reason.
+type Firing struct {
+	Rule    Rule
+	Project string
+	Reason  string
+}
+
+// Path is the triggers.toml location ("" if the support dir can't resolve).
+func Path() string { return support.Path("triggers.toml") }
+
+// Load reads and validates the rules. A missing file is not an error (no rules).
+func Load() (Config, error) {
+	p := Path()
+	if p == "" {
+		return Config{}, fmt.Errorf("could not resolve the polaris support dir")
+	}
+	if _, err := os.Stat(p); os.IsNotExist(err) {
+		return Config{}, nil
+	}
+	var c Config
+	if _, err := toml.DecodeFile(p, &c); err != nil {
+		return Config{}, fmt.Errorf("parsing %s: %w", p, err)
+	}
+	for i, r := range c.Rules {
+		if err := validate(r); err != nil {
+			return Config{}, fmt.Errorf("rule %d (%q): %w", i+1, r.Name, err)
+		}
+	}
+	return c, nil
+}
+
+func validate(r Rule) error {
+	switch Action(r.Do) {
+	case ActionNotify, ActionSlack:
+	case ActionEnqueue:
+		if strings.TrimSpace(r.Task) == "" {
+			return fmt.Errorf("an `enqueue` rule needs a `task`")
+		}
+	case "":
+		return fmt.Errorf("missing `do` (notify|slack|enqueue)")
+	default:
+		return fmt.Errorf("unknown action %q (notify|slack|enqueue)", r.Do)
+	}
+	return nil
+}
+
+// Match returns the rules that fire for a project that just entered attention
+// with the given reason.
+func (c Config) Match(project, reason string) []Firing {
+	var out []Firing
+	for _, r := range c.Rules {
+		if !matchesProject(r.Project, project) {
+			continue
+		}
+		if r.Contains != "" && !strings.Contains(strings.ToLower(reason), strings.ToLower(r.Contains)) {
+			continue
+		}
+		out = append(out, Firing{Rule: r, Project: project, Reason: reason})
+	}
+	return out
+}
+
+func matchesProject(pattern, project string) bool {
+	pattern = strings.TrimSpace(pattern)
+	if pattern == "" || pattern == "*" {
+		return true
+	}
+	return strings.Contains(strings.ToLower(project), strings.ToLower(pattern))
+}
+
+// exampleTOML is the scaffold written by `polaris triggers --init`.
+const exampleTOML = `# polaris triggers -- declarative reactions to attention events.
+#
+# Each [[rule]] fires when a project ENTERS the attention bucket and matches.
+# Actions are limited to: notify | slack | enqueue (plan-only; never executes).
+# Evaluate with: polaris triggers (dry-run) / polaris triggers --watch.
+
+# Notify on macOS whenever ANY project needs attention.
+[[rule]]
+name    = "notify-all"
+project = "*"
+do      = "notify"
+
+# Post to Slack only when a check is failing, for a specific project.
+# [[rule]]
+# name     = "slack-on-check-fail"
+# project  = "polaris"
+# contains = "check"
+# do       = "slack"
+
+# Queue a plan-only investigation when a project errors (you review + run it).
+# [[rule]]
+# name     = "triage-errors"
+# project  = "*"
+# contains = "error"
+# do       = "enqueue"
+# task     = "Investigate why this project entered attention and propose a fix plan."
+`
+
+// ScaffoldExample writes the commented example to triggers.toml. It refuses to
+// clobber an existing file unless force is set.
+func ScaffoldExample(force bool) (string, error) {
+	p := Path()
+	if p == "" {
+		return "", fmt.Errorf("could not resolve the polaris support dir")
+	}
+	if _, err := os.Stat(p); err == nil && !force {
+		return p, fmt.Errorf("%s already exists (use --force to overwrite)", filepath.Base(p))
+	}
+	if err := store.WriteAtomic(p, []byte(exampleTOML), 0o644); err != nil {
+		return "", err
+	}
+	return p, nil
+}
