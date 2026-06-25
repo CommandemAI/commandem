@@ -167,13 +167,12 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 	fmt.Printf("polaris: registered %d project(s), skipped %d (already tracked).\n",
 		registered, skipped)
 	if registered > 0 {
-		fmt.Println("polaris: next steps:")
-		fmt.Println("  1. Edit each project's polaris.toml to set a mode:")
-		fmt.Println("     Periodic:     check_command = \"go test ./...\"")
-		fmt.Println("     Long-running: process_pattern = \"server\"")
-		fmt.Println("  2. Re-sync: polaris add <path>")
-		fmt.Println("  3. Check status: polaris status")
+		fmt.Println("polaris: ready -- `polaris status` already shows git/PR/claude state,")
+		fmt.Println("  and `polaris open <project>` / `polaris chat <project>` work now.")
+		fmt.Println("  Optional: add a check_command to a project's polaris.toml for CI awareness,")
+		fmt.Println("  then `polaris add <path>` to re-sync.")
 	}
+	fmt.Println("polaris: already use claude in other repos? `polaris import` registers those too.")
 	return 0
 }
 

@@ -64,6 +64,8 @@ func newRootCmd() *cobra.Command {
 			"Sources fan out in parallel (git/gh/claude/vscode/registry),\n" +
 			"the attention bucket surfaces what actually needs you, and\n" +
 			"dispatch verbs (open/run/ask/approve/chat/...) act on it.\n\n" +
+			"New here? Run `polaris scan` to register the repos in ~/Code\n" +
+			"(or `polaris import` if you already use claude), then `polaris status`.\n\n" +
 			"See `polaris <verb> -h` for per-verb help.",
 		Version: resolveVersion(),
 		// Each subcommand below uses DisableFlagParsing and delegates

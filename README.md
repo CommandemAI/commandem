@@ -108,6 +108,10 @@ macOS 13+.
 polaris scan
 polaris scan --path ~/Projects --yes   # no prompt
 
+# ...or, if you already use Claude Code, register every project you've
+# used it in (discovered from your claude history) in one command:
+polaris import --apply
+
 # See what needs attention across all projects
 polaris status
 
@@ -228,6 +232,7 @@ polaris kill [--all]               hard-stop agent runtime + stop sentinel
 
 ```
 polaris scan [--path dir]          discover + bulk-register git repos
+polaris import [--apply]           register every project you've used claude in
 polaris health [--apply] [--json]  engineering hygiene audit + auto-fix
 polaris doctor [--apply]           registry audit for stale working_dirs
 polaris brief [--apply]            sync CLAUDE.md managed block across projects

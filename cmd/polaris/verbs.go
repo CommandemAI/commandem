@@ -522,7 +522,7 @@ func cmdProjects(cmd *cobra.Command, _ []string) int {
 
 	if len(configs) == 0 {
 		fmt.Printf("No projects in polaris registry (%s).\n", registry.Dir())
-		fmt.Println("Run `polaris migrate` to copy beacon's projects, or drop TOMLs there yourself.")
+		fmt.Println("Run `polaris scan` to discover repos in ~/Code, or `polaris import` if you've used claude in them.")
 		return 0
 	}
 
@@ -599,7 +599,7 @@ func cmdCheck(cmd *cobra.Command, args []string) int {
 	if len(configs) == 0 {
 		fmt.Fprintf(os.Stderr,
 			"polaris: no projects in polaris registry (%s).\n"+
-				"polaris: run `polaris migrate` to import beacon's TOMLs.\n",
+				"polaris: run `polaris scan` (or `polaris import`) to register projects.\n",
 			registry.Dir())
 		return 1
 	}
@@ -943,7 +943,7 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	if len(configs) == 0 {
 		fmt.Fprintf(os.Stderr,
 			"polaris: no projects in polaris registry (%s).\n"+
-				"polaris: run `polaris migrate` to import beacon's TOMLs.\n",
+				"polaris: run `polaris scan` (or `polaris import`) to register projects.\n",
 			registry.Dir())
 		return 1
 	}
@@ -1288,7 +1288,7 @@ func resolveConfig(pattern string) (*registry.ProjectConfig, int) {
 	if len(configs) == 0 {
 		fmt.Fprintf(os.Stderr,
 			"polaris: no projects in polaris registry (%s).\n"+
-				"polaris: run `polaris migrate` or `polaris add <path>`.\n",
+				"polaris: run `polaris scan` (or `polaris import`) to register projects.\n",
 			registry.Dir())
 		return nil, 1
 	}
