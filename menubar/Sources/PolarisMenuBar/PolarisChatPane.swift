@@ -49,9 +49,11 @@ enum ChatAppearancePrefs {
     static let bubbleColors = ["Blue", "Green", "Indigo", "Purple",
                                "Pink", "Teal", "Orange", "Gray", "Accent"]
     static let fontDesigns = ["System", "Rounded", "Monospaced", "Serif"]
-    // Numeric point sizes (the zoom control + Settings show these directly).
-    // Legacy "Small"/"Medium"/"Large" values still resolve in size() below.
-    static let fontSizes = ["12", "13", "14", "15", "16", "17", "18"]
+    // Zoom percentages (100% = the base body size). The zoom control + Settings
+    // show these as "100%". Legacy "Small"/"Medium"/"Large" and the brief
+    // point-size scheme still resolve via percent()/size() below.
+    static let fontSizes = ["80", "90", "100", "110", "120", "130", "140", "150"]
+    static let basePointSize: CGFloat = 14 // 100% == ~.body
 
     static let colorKey = "polaris.chatBubbleColor"
     static let designKey = "polaris.chatFontDesign"
@@ -90,16 +92,28 @@ enum ChatAppearancePrefs {
         default: return .default
         }
     }
-    static func size(_ name: String) -> CGFloat {
+    // percent maps a stored value to a ZOOM percentage. Handles current
+    // percentage values, the legacy qualitative names, and the brief point-size
+    // scheme -- so any previously-stored pref keeps working.
+    static func percent(_ name: String) -> Int {
         switch name {
-        // Legacy qualitative values (pre-numeric storage) still resolve.
-        case "Small": return 12
-        case "Medium": return 14
-        case "Large": return 17
+        case "Small": return 90
+        case "Medium": return 100
+        case "Large": return 120
         default:
-            if let n = Int(name), n >= 9, n <= 28 { return CGFloat(n) }
-            return 14 // ~.body
+            if let n = Int(name) {
+                if n >= 50 { return n } // already a percentage
+                if n >= 9, n <= 40 {    // legacy point size -> % of base
+                    return Int((CGFloat(n) / basePointSize * 100).rounded())
+                }
+            }
+            return 100
         }
+    }
+
+    // size is the actual point size for rendering: the base scaled by the zoom.
+    static func size(_ name: String) -> CGFloat {
+        basePointSize * CGFloat(percent(name)) / 100
     }
 }
 
@@ -282,7 +296,7 @@ struct ChatPaneView: View {
     // bubbles re-render the instant a pref changes.
     @AppStorage(ChatAppearancePrefs.colorKey) private var bubbleColorName = "Blue"
     @AppStorage(ChatAppearancePrefs.designKey) private var fontDesignName = "System"
-    @AppStorage(ChatAppearancePrefs.sizeKey) private var fontSizeName = "14"
+    @AppStorage(ChatAppearancePrefs.sizeKey) private var fontSizeName = "100"
     @AppStorage(ChatAppearancePrefs.speedKey) private var animationSpeed = "Normal"
     // Flagged-message handling (global, like claude's "switch models when a
     // message is flagged"): when on, a turn the safety system declines
