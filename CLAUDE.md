@@ -862,7 +862,25 @@ standard `brief` was held to):
   embedding model is configured (POLARIS_EMBED_MODEL, reusing the local-LLM
   URL); unconfigured, the simple path is unchanged. Local-first, stdlib http,
   no SDK -- the same doctrine as the `local` LLM provider. Sharpens the
-  cross-project-memory moat, behind an opt-in.
+  cross-project-memory moat, behind an opt-in. Two backends, both
+  EXPLICIT (empty POLARIS_EMBED_MODEL = off, the long-standing contract):
+  a remote OpenAI-compatible `/v1/embeddings` server (any model name + a
+  URL), OR `POLARIS_EMBED_MODEL=apple`, which shells the **on-device
+  `polaris-embed` helper** -- Apple's Natural Language embeddings
+  (`NLEmbedding.sentenceEmbedding`, with `NLContextualEmbedding` available
+  via `POLARIS_EMBED_NL=contextual`). The Apple path needs NO server and
+  NO network: it's the lowest-friction way to turn on semantic edges on a
+  Mac. The helper is a tiny SwiftPM executable target in `menubar/`
+  (`Sources/PolarisEmbed`, Foundation + NaturalLanguage only, no SwiftTerm/UI
+  deps); `build.sh install` drops it at `~/go/bin/polaris-embed` next to the
+  Go binary, where `memory.appleHelperPath` finds it. This is the
+  embedding-PROVIDER seam (like the `local` LLM provider), DISTINCT from the
+  menubar's display-only Foundation Models carve-out: a shelled helper that
+  legitimately feeds Go-owned state, vs. on-device generation that must not.
+  NB on quality: `sentenceEmbedding` is the default because mean-pooled
+  `NLContextualEmbedding` is anisotropic (every cosine clusters near ~0.9, so
+  a similarity threshold can't separate topics); sentence embeddings separate
+  related/unrelated cleanly around the existing 0.55 threshold.
 - **Code RAG (`internal/coderag` + `polaris context`)** — SANCTIONED, OPTIONAL.
   Semantic retrieval over ONE project's own code/docs: chunk the git-tracked
   files (so .gitignore is honored), rank regions by embedding cosine when

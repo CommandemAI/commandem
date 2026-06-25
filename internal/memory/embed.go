@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -30,6 +32,79 @@ func embedURL() string {
 
 func embedModel() string { return os.Getenv("POLARIS_EMBED_MODEL") }
 
+// embedBackend resolves which embedding backend is active:
+//   - "apple": POLARIS_EMBED_MODEL=apple AND the on-device polaris-embed helper
+//     is installed (Apple Natural Language embeddings -- no server, no network).
+//   - "remote": any other non-empty model name AND a base URL (the OpenAI-
+//     compatible /v1/embeddings path -- ollama / LM Studio / vLLM).
+//   - "": not configured -> callers degrade to term-overlap.
+//
+// It is EXPLICIT (no auto-detection): an empty POLARIS_EMBED_MODEL means
+// "off", preserving the long-standing contract that unconfigured == term-overlap.
+func embedBackend() string {
+	switch strings.ToLower(strings.TrimSpace(embedModel())) {
+	case "":
+		return ""
+	case "apple":
+		if appleHelperPath() != "" {
+			return "apple"
+		}
+		return "" // requested but the helper isn't installed: degrade cleanly
+	default:
+		if embedURL() != "" {
+			return "remote"
+		}
+		return ""
+	}
+}
+
+// appleHelperPath locates the polaris-embed helper: an explicit
+// POLARIS_EMBED_HELPER, else next to the running binary (where build.sh installs
+// it, ~/go/bin), else anywhere on PATH. "" if not found.
+func appleHelperPath() string {
+	if p := strings.TrimSpace(os.Getenv("POLARIS_EMBED_HELPER")); p != "" {
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			return p
+		}
+	}
+	if exe, err := os.Executable(); err == nil {
+		cand := filepath.Join(filepath.Dir(exe), "polaris-embed")
+		if st, err := os.Stat(cand); err == nil && !st.IsDir() {
+			return cand
+		}
+	}
+	if p, err := exec.LookPath("polaris-embed"); err == nil {
+		return p
+	}
+	return ""
+}
+
+// embedApple shells the on-device helper: write the text on stdin, read a JSON
+// float array on stdout. The first call may block while the model assets load,
+// so the timeout is generous.
+func embedApple(ctx context.Context, text string) ([]float32, error) {
+	helper := appleHelperPath()
+	if helper == "" {
+		return nil, errors.New("memory: polaris-embed helper not found")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, helper)
+	cmd.Stdin = strings.NewReader(text)
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("memory: polaris-embed: %w", err)
+	}
+	var vec []float32
+	if err := json.Unmarshal(bytes.TrimSpace(out), &vec); err != nil {
+		return nil, fmt.Errorf("memory: polaris-embed bad output: %w", err)
+	}
+	if len(vec) == 0 {
+		return nil, errors.New("memory: polaris-embed empty vector")
+	}
+	return vec, nil
+}
+
 func embedKey() string {
 	if k := os.Getenv("POLARIS_EMBED_KEY"); k != "" {
 		return k
@@ -37,17 +112,30 @@ func embedKey() string {
 	return os.Getenv("POLARIS_LOCAL_LLM_KEY")
 }
 
-// EmbedAvailable reports whether semantic retrieval is configured (an embedding
-// model name + a resolvable base URL). Cheap env check, no network.
+// EmbedAvailable reports whether semantic retrieval is configured: either the
+// Apple on-device helper (POLARIS_EMBED_MODEL=apple) or a remote OpenAI-
+// compatible endpoint (a model name + base URL). Cheap, no network.
 func EmbedAvailable() bool {
-	return embedModel() != "" && embedURL() != ""
+	return embedBackend() != ""
 }
 
 // embedFn is the embedding backend, indirected so tests exercise the semantic
-// ranking without a network. Production points at the OpenAI-compatible server.
-var embedFn = embedRemote
+// ranking without a network. Production dispatches by embedBackend().
+var embedFn = embedDispatch
 
-// Embed returns the vector for text via the configured endpoint.
+// embedDispatch routes to the active backend (Apple helper or remote server).
+func embedDispatch(ctx context.Context, text string) ([]float32, error) {
+	switch embedBackend() {
+	case "apple":
+		return embedApple(ctx, text)
+	case "remote":
+		return embedRemote(ctx, text)
+	default:
+		return nil, errors.New("memory: embeddings not configured")
+	}
+}
+
+// Embed returns the vector for text via the configured backend.
 func Embed(ctx context.Context, text string) ([]float32, error) { return embedFn(ctx, text) }
 
 func embedRemote(ctx context.Context, text string) ([]float32, error) {
