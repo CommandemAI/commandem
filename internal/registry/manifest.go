@@ -70,13 +70,25 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		}
 		return ProjectConfig{}, fmt.Errorf("decode %s: %w", mp, err)
 	}
-	if tp.WorkingDir == "" {
-		abs, err := filepath.Abs(repoPath)
-		if err != nil {
-			return ProjectConfig{}, fmt.Errorf("resolve %s: %w", repoPath, err)
-		}
-		tp.WorkingDir = abs
+	// working_dir in the manifest is RELATIVE TO THE PROJECT (the manifest lives
+	// at <repoPath>/polaris.toml). Empty AND "." both mean "this directory" --
+	// crucially, the scaffolded template default is ".". Resolve any non-absolute
+	// value against repoPath so the registry NEVER stores a relative dir like
+	// "." (which would dedup the agent lock under "." -> phantom "already
+	// running", and never resolve to a real project in the sidebar). Previously
+	// only "" was resolved, so every project added from the default template got
+	// working_dir = "." and showed up broken.
+	wd := tp.WorkingDir
+	if wd == "" {
+		wd = repoPath
+	} else if !filepath.IsAbs(wd) {
+		wd = filepath.Join(repoPath, wd)
 	}
+	abs, err := filepath.Abs(wd)
+	if err != nil {
+		return ProjectConfig{}, fmt.Errorf("resolve working_dir %q for %s: %w", tp.WorkingDir, repoPath, err)
+	}
+	tp.WorkingDir = filepath.Clean(abs)
 	cfg := ProjectConfig{
 		Name:                 tp.Name,
 		WorkingDir:           tp.WorkingDir,
