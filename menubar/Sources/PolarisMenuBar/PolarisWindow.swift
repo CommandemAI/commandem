@@ -100,6 +100,7 @@ struct PolarisWindowView: View {
     // were viewing (the tab is restored separately via ProjectViewState's
     // polaris.lastTab). Replaces a plain @State, which reset to nil every launch.
     @SceneStorage("polaris.selectedProject") private var selection: String?
+    @State private var dropTargeted = false
     // Secondary pane: when non-nil, the detail area splits horizontally
     // and renders the secondary project alongside the primary. The
     // chat registry feeds both panes the same way, so a live chat in
@@ -175,6 +176,19 @@ struct PolarisWindowView: View {
     // last_activity (ISO strings sort chronologically as text, no
     // date parsing needed). dropPinned removes pinned projects so
     // they only appear in the top Pinned section, not duplicated.
+    // handleProjectDrop reads the dropped folder URL(s) and registers each as a
+    // project. Uses the data-representation form (the reliable way to decode a
+    // file URL from a drag) and hops to the main actor to run the add.
+    private func handleProjectDrop(_ providers: [NSItemProvider]) {
+        for provider in providers {
+            provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
+                guard let data,
+                      let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
+                Task { @MainActor in model.addProjectAtPath(url.path) }
+            }
+        }
+    }
+
     private func arrange(_ ps: [PolarisProject],
                          dropPinned: Bool) -> [PolarisProject] {
         var out = dropPinned ? ps.filter { !pinned.contains($0.name) } : ps
@@ -363,6 +377,20 @@ struct PolarisWindowView: View {
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 260)
             .navigationTitle("Polaris")
+            // Drag a folder onto the sidebar to add it as a project (init if
+            // needed + add). An accent ring confirms the drop target.
+            .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+                handleProjectDrop(providers)
+                return true
+            }
+            .overlay {
+                if dropTargeted {
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(Color.accentColor, lineWidth: 3)
+                        .padding(4)
+                        .allowsHitTesting(false)
+                }
+            }
             .safeAreaInset(edge: .top) {
                 Picker("", selection: $filter) {
                     Text("All").tag(SidebarFilter.all)
