@@ -535,6 +535,11 @@ func focusMarker(_ p: PolarisProject) -> String? {
 }
 
 func summary(of p: PolarisProject) -> String {
+    // An attention project leads with its actionable reason (rules.Suggest,
+    // from the stream) so the dropdown says WHAT needs attention, not just state.
+    if p.bucket == "attention", let s = p.suggest, !s.isEmpty {
+        return s
+    }
     var parts: [String] = []
     if p.claude?.waitingInput == true {
         parts.append("waiting for input")

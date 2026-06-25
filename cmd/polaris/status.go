@@ -690,6 +690,11 @@ var fetchedAtRE = regexp.MustCompile(`"fetched_at":"[^"]*"`)
 type projectWithBucket struct {
 	project.Project
 	Bucket string `json:"bucket"`
+	// Suggest is the one-line actionable reason (rules.Suggest), carried on the
+	// wire ONLY for attention projects so the menubar can show WHAT needs
+	// attention -- not just that the count is N. Additive field (omitempty),
+	// no schema bump (consumers ignore unknown keys).
+	Suggest string `json:"suggest,omitempty"`
 }
 
 // marshalProjectsWithBucket marshals the snapshot project list with each
@@ -699,7 +704,12 @@ type projectWithBucket struct {
 func marshalProjectsWithBucket(projects []project.Project) []byte {
 	wrapped := make([]projectWithBucket, len(projects))
 	for i, p := range projects {
-		wrapped[i] = projectWithBucket{Project: p, Bucket: rules.Bucket(p)}
+		b := rules.Bucket(p)
+		wb := projectWithBucket{Project: p, Bucket: b}
+		if b == rules.BucketAttention {
+			wb.Suggest = rules.Suggest(p)
+		}
+		wrapped[i] = wb
 	}
 	b, _ := json.Marshal(wrapped)
 	return b
