@@ -1028,7 +1028,47 @@ they're not silently overshot):
   it buys little and has no second consumer, so it stays deferred per
   the extract-on-proven-reuse rule. Trigger to revisit: a SECOND
   consumer needs injected time/exec (e.g. the TUI state machine or an
-  agent planner), not just "more golden coverage".
+  agent planner), not just "more golden coverage". The
+  *behavioral* coverage the seam would have bought is instead provided
+  -- at higher fidelity -- by the e2e harness below, which needs no
+  handler refactor.
+
+## How the app is tested end-to-end (`test/e2e`)
+
+The unit tests cover the internal LOGIC; they do NOT prove the shipped
+binary actually parses a flag, resolves a project, formats output, and
+exits correctly. That gap is closed by **`test/e2e`** (`make e2e`, also
+part of `go test ./...` so pre-commit runs it): a blackbox harness that
+**builds the real `polaris` binary once** (TestMain) and drives actual
+`polaris <verb>` invocations, asserting on stdout/stderr/exit code.
+
+Doctrine for it, so it stays trustworthy:
+
+- **Hermetic by construction.** Every case runs in its OWN temp `HOME`
+  with a deliberately MINIMAL env (`HOME` + `PATH` only -- no `POLARIS_*`
+  / API keys leak in), so the support dir (registry, state), `~/.claude`
+  sessions, and `triggers.toml` are isolated and provider availability /
+  embed config are deterministic. A test can never see or mutate your
+  real polaris state, and `route` deterministically picks claude (the
+  only PATH-available provider in that env) with NO tokens spent.
+- **Real fixtures, real verbs.** Helpers build a git repo + `polaris.toml`
+  and register it via the actual `polaris add`, and seed synthetic
+  `~/.claude` transcripts (encoded dir + jsonl) so `trace`/`import`/
+  `sessions` have genuine data. The checks exercise the new feature
+  surface (add/projects/status/recipe/route/context/trace/import/
+  triggers/orchestrate) plus exit-code contracts (unknown verb -> 2,
+  one-task `orchestrate` -> 2).
+- **It earns its place: it caught a real thing on first run.** The
+  `triggers` preview fetches a snapshot, so it errors on an EMPTY
+  registry exactly like `status` does -- the harness surfaced that the
+  preview path shares the no-project-source contract (the test now seeds
+  a project, the realistic path). That class of wiring fact is invisible
+  to a unit test.
+- **Adding a case is the norm, not an afterthought.** A new verb gets an
+  e2e check alongside its unit tests; "it compiles + the logic test
+  passes" is explicitly NOT sufficient evidence the verb works. Keep the
+  harness fast (the binary build is `go test`-cached; reuse it across
+  cases) and hermetic (never reach the network or osascript).
 
 ## Beacon-source retirement (EXECUTED 2026-05)
 
