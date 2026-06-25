@@ -26,6 +26,7 @@ struct ImagePaneView: View {
     @State private var loadError = false
     @State private var analyzing = false
     @State private var analysis: String?
+    @State private var analysisFailed = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,8 +34,9 @@ struct ImagePaneView: View {
             if let analysis {
                 Divider()
                 ScrollView {
-                    Text(analysis)
+                    Text(analysisFailed ? "Analysis failed: \(analysis)" : analysis)
                         .font(.callout).textSelection(.enabled)
+                        .foregroundStyle(analysisFailed ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
                         .frame(maxWidth: .infinity, alignment: .leading).padding(8)
                 }
                 .frame(maxHeight: 180)
@@ -55,12 +57,14 @@ struct ImagePaneView: View {
                 Image(systemName: "folder")
             }
             .buttonStyle(.borderless).help("Reveal in Finder")
+            .accessibilityLabel("Reveal in Finder")
             Button { analyze() } label: {
                 if analyzing { ProgressView().controlSize(.small) }
                 else { Image(systemName: "sparkles") }
             }
             .buttonStyle(.borderless).disabled(analyzing)
             .help("Analyze this image with Claude (polaris analyze; spends quota)")
+            .accessibilityLabel("Analyze image with Claude")
             Button { onClose() } label: { Image(systemName: "xmark.circle.fill") }
                 .buttonStyle(.borderless).help("Close pane")
                 .accessibilityLabel("Close pane")
@@ -103,8 +107,9 @@ struct ImagePaneView: View {
         Task {
             let res = await PolarisExec.capture(polarisPath: polarisPath, ["analyze", url.path])
             analyzing = false
+            analysisFailed = !res.ok
             let text = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
-            analysis = text.isEmpty ? "(no output)" : text
+            analysis = text.isEmpty ? (res.ok ? "(no output)" : "the analyze command failed") : text
         }
     }
 }

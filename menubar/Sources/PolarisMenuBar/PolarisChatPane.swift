@@ -493,10 +493,15 @@ struct ChatPaneView: View {
             }
 
             if let err = chat.lastError {
-                Text(err).font(.caption).foregroundStyle(.red)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 8)
-                    .accessibilityLabel("Chat error: \(err)")
+                HStack(spacing: 8) {
+                    Text(err).font(.caption).foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityLabel("Chat error: \(err)")
+                    Button("Reconnect") { reconnectChat() }
+                        .font(.caption)
+                        .help("Restart the chat session, resuming the latest conversation")
+                }
+                .padding(.horizontal, 8)
             } else if let n = chat.notice {
                 Text(n).font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -686,6 +691,21 @@ struct ChatPaneView: View {
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel(effectiveResume == nil
                                             ? "Starting Claude" : "Loading conversation")
+                    } else if !chat.loading && chat.messages.isEmpty
+                                && chat.streaming.isEmpty && chat.thinking.isEmpty
+                                && chat.lastError == nil {
+                        // Ready, but no messages yet: invite the first turn so a
+                        // fresh session doesn't read as broken/blank.
+                        VStack(spacing: 8) {
+                            Image(systemName: "bubble.left.and.bubble.right")
+                                .font(.largeTitle).foregroundStyle(.tertiary)
+                            Text("Start a conversation with \(project)")
+                                .font(.callout).foregroundStyle(.secondary)
+                            Text("Type below. Use / for commands, or drag an image to attach.")
+                                .font(.caption).foregroundStyle(.tertiary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Start a conversation with \(project)")
                     }
                 }
             }
@@ -1024,7 +1044,7 @@ struct ChatPaneView: View {
             }
             return "**\(who):**\n\n\(t)"
         }.joined(separator: "\n\n---\n\n")
-        let md = "# \(project) — conversation\n\n\(body)\n"
+        let md = "# \(project): conversation\n\n\(body)\n"
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "\(project)-chat.md"
         if let mdType = UTType(filenameExtension: "md") { panel.allowedContentTypes = [mdType] }
@@ -1123,7 +1143,7 @@ struct ChatPaneView: View {
         .buttonStyle(HoverFillButtonStyle())
         .foregroundStyle(.secondary)
         .accessibilityLabel("Attach image")
-        .help("Attach an image — clipboard image if there is one, else pick a file. You can also drag image files onto the chat or paste (⌘V).")
+        .help("Attach an image; clipboard image if there is one, else pick a file. You can also drag image files onto the chat or paste (⌘V).")
     }
 
     // The / command menu: chat actions on top, then project commands that
@@ -1284,7 +1304,7 @@ struct ChatPaneView: View {
     private var usageHelp: String {
         // Lead by disambiguating from claude's VS Code ring (which is the
         // conversation-context/compact meter). This ring is subscription quota.
-        var parts: [String] = ["Subscription quota — NOT the conversation context (that's the token meter, top-right)."]
+        var parts: [String] = ["Subscription quota; NOT the conversation context (that's the token meter, top-right)."]
         if let r = usage?.real {
             if let f = r.fiveHour { parts.append("Claude usage 5h: \(Int(f.usedPercentage))% (live, from /usage)") }
             if let d = r.sevenDay { parts.append("Claude usage 7d: \(Int(d.usedPercentage))%") }
@@ -1412,7 +1432,7 @@ struct ChatPaneView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Stop generating")
-            .help("Stop generating (keeps the session — the current reply is abandoned).")
+            .help("Stop generating (keeps the session; the current reply is abandoned).")
         } else {
             // A clearly-labeled "Send" button (not a bare icon): always
             // visible, dimmed until there's something to send so the affordance
@@ -1475,6 +1495,16 @@ struct ChatPaneView: View {
     // it ends the claude process (abandoning the in-flight reply), then
     // restarts resuming this project's own last session (@latest). A
     // brief delay lets the stopped session flush so the resume succeeds.
+    // reconnectChat respawns the proxy after a session-ended error, resuming the
+    // latest conversation -- the recovery path the error message promises but had
+    // no button for.
+    private func reconnectChat() {
+        chat.lastError = nil
+        chat.start(polarisPath: model.polarisPath, project: project,
+                   mode: mode, resume: "@latest",
+                   model: chatModel, effort: chatEffort)
+    }
+
     private func stopGenerating() {
         // Fast path: cancel the turn in-band, keeping the session alive (no
         // kill + respawn). The terminal event clears `busy`.
@@ -1506,7 +1536,7 @@ struct ChatPaneView: View {
             chat.start(polarisPath: model.polarisPath, project: project,
                        mode: mode, resume: sid, fork: true,
                        model: chatModel, effort: chatEffort)
-            model.flash("Forked conversation — original kept")
+            model.flash("Forked conversation; original kept")
         }
     }
 
@@ -1554,7 +1584,7 @@ struct ChatPaneView: View {
             guard let newID = await PolarisRewind.rewind(
                 polarisPath: polarisPath, project: project,
                 session: sid, before: beforeUserIndex) else {
-                model.flash("Couldn't rewind — sent as a new message instead")
+                model.flash("Couldn't rewind; sent as a new message instead")
                 chat.send(text)
                 return
             }
@@ -1565,7 +1595,7 @@ struct ChatPaneView: View {
             chat.start(polarisPath: polarisPath, project: project,
                        mode: mode, resume: newID,
                        model: chatModel, effort: chatEffort)
-            model.flash("Rewound to message \(beforeUserIndex) — original kept")
+            model.flash("Rewound to message \(beforeUserIndex); original kept")
         }
     }
 
@@ -1809,7 +1839,7 @@ struct ChatPaneView: View {
                             draft = draft.isEmpty
                                 ? quoted + "\n\n"
                                 : quoted + "\n\n" + draft
-                            model.flash("Quoted — type your reply below the quote")
+                            model.flash("Quoted; type your reply below the quote")
                         }
                     }
                     if isUser {
@@ -1820,7 +1850,7 @@ struct ChatPaneView: View {
                             Button("Edit & rewind to here") {
                                 draft = text
                                 rewindBeforeIndex = n
-                                model.flash("Editing message \(n) — send to rewind the conversation to here")
+                                model.flash("Editing message \(n); send to rewind the conversation to here")
                             }
                         }
                         Button("Copy to composer") { draft = text }

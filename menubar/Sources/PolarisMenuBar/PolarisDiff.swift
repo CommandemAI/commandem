@@ -243,7 +243,7 @@ struct DiffPaneView: View {
                     .padding(.horizontal)
             }
 
-            if diff.output.isEmpty && diff.untracked.isEmpty {
+            if diff.lastError == nil && diff.output.isEmpty && diff.untracked.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "checkmark.circle")
                         .font(.title)

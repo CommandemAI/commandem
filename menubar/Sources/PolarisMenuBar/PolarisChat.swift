@@ -399,7 +399,7 @@ final class PolarisChat: ObservableObject {
         // kills the app, but a clean "reopen the chat" notice beats a raw
         // send error. The reader task also flips connected=false on EOF.
         guard process?.isRunning == true else {
-            lastError = "chat session ended — reopen the chat to continue"
+            lastError = "chat session ended; reopen the chat to continue"
             busy = false
             return
         }
