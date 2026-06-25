@@ -767,16 +767,25 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		log.Warnf("chat: agent store unavailable (@latest resume disabled): %v", storeErr)
 	}
 
-	// "@latest" resolves to the chat session POLARIS itself last ran
-	// for this project (recorded in agents.json), NOT the newest file
-	// on disk. The newest file is frequently the user's live
-	// interactive Claude Code session; claude cannot resume an
-	// actively-held session and rejects it with "No conversation found
-	// with session ID", which killed the chat (looked like a crash) and
-	// recurred on every reconnect. A recorded id whose transcript has
-	// since been removed, or no record at all, falls through to a fresh
-	// session. (Explicit session picks arrive as a concrete id and skip
-	// this branch entirely.)
+	// "@latest" resolution, in priority order:
+	//  1. The chat session POLARIS itself last ran for this project
+	//     (recorded in agents.json) -- preferred because it is one polaris
+	//     owns, so it is not the user's actively-held interactive session.
+	//  2. Otherwise the NEWEST session on disk (claude.Sessions is sorted
+	//     newest-first). This is the fix for projects you use claude in
+	//     DIRECTLY (Claude Code / a terminal): polaris never ran a chat
+	//     there, so step 1 finds nothing and @latest used to resolve to a
+	//     fresh session every time -- never your actual last conversation.
+	//
+	// Resuming the newest on-disk file was historically avoided because it is
+	// often the user's LIVE interactive session, which claude rejects with
+	// "No conversation found with session ID". That is now SAFE to attempt:
+	// the resume-peek retry below catches that exact rejection and degrades
+	// cleanly to a fresh session (it no longer crashes or loops). So we get
+	// your real last chat when it is resumable, and a fresh session when it
+	// is live -- the same end state as before, never worse.
+	//
+	// (Explicit session picks arrive as a concrete id and skip this branch.)
 	if opts.ResumeID == ResumeLatest {
 		opts.ResumeID = ""
 		if agentStore != nil {
@@ -784,6 +793,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 				if _, exists := claude.SessionPath(opts.WorkingDir, id); exists {
 					opts.ResumeID = id
 				}
+			}
+		}
+		if opts.ResumeID == "" {
+			if sessions, serr := claude.Sessions(opts.WorkingDir); serr == nil && len(sessions) > 0 {
+				opts.ResumeID = sessions[0].ID // newest resumable session on disk
 			}
 		}
 	}
