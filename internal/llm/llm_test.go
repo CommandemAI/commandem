@@ -1,6 +1,9 @@
 package llm
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestResolve(t *testing.T) {
 	cases := []struct {
@@ -154,3 +157,54 @@ func TestSelfCheckAvailabilityOnly(t *testing.T) {
 		}
 	}
 }
+
+// TestRoutePolicy exercises the routing policy with injected fakes so the
+// decision is independent of which real CLIs happen to be installed.
+func TestRoutePolicy(t *testing.T) {
+	saved := resolveForRoute
+	t.Cleanup(func() { resolveForRoute = saved })
+
+	avail := map[string]*fakeProvider{
+		"claude": {name: "claude", avail: true, cost: 3.0},
+		"openai": {name: "openai", avail: true, cost: 2.5},
+		"gemini": {name: "gemini", avail: true, cost: 0.10},
+		"local":  {name: "local", avail: false, cost: 0.0},
+	}
+	resolveForRoute = func(name string) (Provider, error) {
+		if p, ok := avail[name]; ok {
+			return p, nil
+		}
+		return nil, errTest
+	}
+
+	// Quality-first -> claude (strongest available).
+	if p, _, err := Route(RoutePref{Quality: "high"}); err != nil || p.Name() != "claude" {
+		t.Errorf("high -> %v (err %v), want claude", name(p), err)
+	}
+	// Cost-first -> gemini (cheapest available).
+	if p, _, err := Route(RoutePref{Quality: "low"}); err != nil || p.Name() != "gemini" {
+		t.Errorf("low -> %v (err %v), want gemini", name(p), err)
+	}
+	// Max-cost cap below claude/openai -> gemini.
+	if p, _, err := Route(RoutePref{Quality: "high", MaxCost: 1.0}); err != nil || p.Name() != "gemini" {
+		t.Errorf("high w/ maxcost 1.0 -> %v, want gemini", name(p))
+	}
+	// Local required but unconfigured -> error.
+	if _, _, err := Route(RoutePref{Local: true}); err == nil {
+		t.Error("local required + unavailable should error")
+	}
+	// Claude unavailable -> falls to openai under quality-first.
+	avail["claude"].avail = false
+	if p, _, err := Route(RoutePref{Quality: "high"}); err != nil || p.Name() != "openai" {
+		t.Errorf("high w/o claude -> %v, want openai", name(p))
+	}
+}
+
+func name(p Provider) string {
+	if p == nil {
+		return "<nil>"
+	}
+	return p.Name()
+}
+
+var errTest = errors.New("unknown")
