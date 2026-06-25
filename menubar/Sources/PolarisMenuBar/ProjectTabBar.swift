@@ -33,7 +33,7 @@ struct ProjectTabBar: View {
         Group(title: "Code", icon: "chevron.left.forwardslash.chevron.right",
               tabs: [.files, .search, .diff, .shell]),
         Group(title: "Activity", icon: "clock",
-              tabs: [.activity, .log, .history]),
+              tabs: [.activity, .log, .history, .graph]),
         Group(title: "Insights", icon: "chart.bar",
               tabs: [.stats, .config]),
         Group(title: "Actions", icon: "bolt",
