@@ -108,7 +108,10 @@ struct PolarisWindowView: View {
     // opening it preserves transcript+session). This is the "two
     // VS Code windows visible at once" replacement -- not unlimited
     // panes (which would compete for vertical space), just one extra.
-    @State private var secondarySelection: String?
+    // The second pane's content: a project (its detail view) or a standalone
+    // image preview (PaneContent). Phase 2 generalized this from a bare project
+    // name so panes can host review artifacts, not just project tabs.
+    @State private var secondaryContent: PaneContent?
     // Default the window to two panes: on launch (per session) the second pane
     // opens on the current project's Diff -- the review split -- unless the user
     // turned it off or already has a second pane. Toggle lives in the View menu.
@@ -183,10 +186,22 @@ struct PolarisWindowView: View {
     // they close the pane.
     private func applyDefaultPanesIfNeeded() {
         guard dualPaneDefault, !didDefaultPanes,
-              secondarySelection == nil, let sel = selection else { return }
+              secondaryContent == nil, let sel = selection else { return }
         didDefaultPanes = true
         chatRegistry.viewState(for: sel, secondary: true).tab = .diff
-        secondarySelection = sel
+        secondaryContent = .project(sel)
+    }
+
+    // openImageInPane shows an image-file picker and previews the result in the
+    // second pane (the Phase 2 image content).
+    private func openImageInPane() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.image]
+        if panel.runModal() == .OK, let url = panel.url {
+            secondaryContent = .image(url)
+        }
     }
 
     // arrange sorts by the chosen mode; "recent" uses claude's
@@ -457,21 +472,25 @@ struct PolarisWindowView: View {
                     // CURRENT project (Chat | Diff -- the review split); the
                     // pane's project + tab are then independently retargetable.
                     Button {
-                        if secondarySelection != nil {
-                            secondarySelection = nil
+                        if secondaryContent != nil {
+                            secondaryContent = nil
                         } else if let sel = selection {
                             chatRegistry.viewState(for: sel, secondary: true).tab = .diff
-                            secondarySelection = sel
+                            secondaryContent = .project(sel)
                         }
                     } label: {
                         Label("Split view",
-                              systemImage: secondarySelection != nil
+                              systemImage: secondaryContent != nil
                               ? "rectangle" : "rectangle.split.2x1")
                     }
-                    .help(secondarySelection != nil
+                    .help(secondaryContent != nil
                           ? "Close the second pane"
                           : "Split: open the current project in a second pane (Chat | Diff)")
-                    .disabled(selection == nil && secondarySelection == nil)
+                    .disabled(selection == nil && secondaryContent == nil)
+                    Button { openImageInPane() } label: {
+                        Label("Open image", systemImage: "photo")
+                    }
+                    .help("Open an image in the second pane (preview / analyze)")
                     // View: grouping + sort + focus + group management.
                     Menu {
                         Toggle("Open in two panes by default", isOn: $dualPaneDefault)
@@ -686,38 +705,48 @@ struct PolarisWindowView: View {
                 }
                 .frame(minWidth: 420)
 
-                if let sName = secondarySelection,
-                   let sp = model.projects.first(where: { $0.name == sName }) {
-                    VStack(spacing: 0) {
-                        HStack(spacing: 6) {
-                            // Per-pane project picker: retarget the second pane
-                            // independently of the sidebar selection.
-                            Menu {
-                                ForEach(model.projects, id: \.name) { proj in
-                                    Button(proj.name) { secondarySelection = proj.name }
+                if let content = secondaryContent {
+                    Group {
+                        switch content {
+                        case .project(let sName):
+                            if let sp = model.projects.first(where: { $0.name == sName }) {
+                                VStack(spacing: 0) {
+                                    HStack(spacing: 6) {
+                                        // Per-pane project picker: retarget the
+                                        // second pane independently of the sidebar.
+                                        Menu {
+                                            ForEach(model.projects, id: \.name) { proj in
+                                                Button(proj.name) {
+                                                    secondaryContent = .project(proj.name)
+                                                }
+                                            }
+                                        } label: {
+                                            Label(sName, systemImage: "rectangle.righthalf.inset.filled")
+                                                .font(.caption)
+                                        }
+                                        .menuStyle(.borderlessButton)
+                                        .fixedSize()
+                                        .help("Choose the second pane's project")
+                                        Spacer()
+                                        Button { secondaryContent = nil } label: {
+                                            Image(systemName: "xmark.circle.fill")
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .help("Close second pane")
+                                        .accessibilityLabel("Close second pane")
+                                    }
+                                    .padding(.horizontal, 8).padding(.vertical, 4)
+                                    .background(.bar)
+                                    ProjectDetailView(project: sp, model: model,
+                                                      chat: chatRegistry.chat(for: sp.name),
+                                                      state: chatRegistry.viewState(for: sp.name, secondary: true))
                                 }
-                            } label: {
-                                Label(sName, systemImage: "rectangle.righthalf.inset.filled")
-                                    .font(.caption)
                             }
-                            .menuStyle(.borderlessButton)
-                            .fixedSize()
-                            .help("Choose the second pane's project")
-                            Spacer()
-                            Button {
-                                secondarySelection = nil
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
+                        case .image(let url):
+                            ImagePaneView(url: url, polarisPath: model.polarisPath) {
+                                secondaryContent = nil
                             }
-                            .buttonStyle(.borderless)
-                            .help("Close second pane")
-                            .accessibilityLabel("Close second pane")
                         }
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(.bar)
-                        ProjectDetailView(project: sp, model: model,
-                                          chat: chatRegistry.chat(for: sp.name),
-                                          state: chatRegistry.viewState(for: sp.name, secondary: true))
                     }
                     .frame(minWidth: 360)
                 }
@@ -1095,13 +1124,13 @@ struct PolarisWindowView: View {
         Divider()
         // Opening the SAME project (the primary) in the second pane is allowed
         // and useful -- it's the design/code-review split (Chat | Diff).
-        if secondarySelection == p.name {
+        if secondaryContent == .project(p.name) {
             Button("Close second pane") {
-                secondarySelection = nil
+                secondaryContent = nil
             }
         } else {
             Button("Open in second pane") {
-                secondarySelection = p.name
+                secondaryContent = .project(p.name)
             }
         }
         Button("Remove from polaris…", role: .destructive) {

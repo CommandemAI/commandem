@@ -1,0 +1,110 @@
+import AppKit
+import SwiftUI
+
+// PaneContent is what a pane hosts. Phase 1 made each pane an independent
+// (project, view); Phase 2 generalizes the *content* itself: a pane can show a
+// project's detail (its tabs) OR a standalone artifact -- starting with an
+// image preview, for reviewing screenshots, mockups, and diagrams alongside the
+// code/chat. The enum is the extension point: `.file`, `.web`, etc. slot in here
+// without re-plumbing the split.
+enum PaneContent: Equatable {
+    case project(String) // project name -> ProjectDetailView (with its tabs)
+    case image(URL)      // a standalone image preview
+}
+
+// ImagePaneView previews an image inside a pane and offers the review actions
+// that make it useful next to a chat/diff: reveal it in Finder, or analyze it
+// with Claude (`polaris analyze`). The image loads off the main thread so a
+// large screenshot can't stall the UI -- an image pane is otherwise STATIC
+// (no streaming), so it adds no layout-cascade pressure to the split.
+struct ImagePaneView: View {
+    let url: URL
+    var polarisPath: String?
+    var onClose: () -> Void
+
+    @State private var image: NSImage?
+    @State private var loadError = false
+    @State private var analyzing = false
+    @State private var analysis: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if let analysis {
+                Divider()
+                ScrollView {
+                    Text(analysis)
+                        .font(.callout).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                }
+                .frame(maxHeight: 180)
+            }
+            Divider()
+            preview
+        }
+        .task(id: url) { await load() }
+    }
+
+    private var header: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "photo").foregroundStyle(.secondary)
+            Text(url.lastPathComponent)
+                .font(.caption).lineLimit(1).truncationMode(.middle)
+            Spacer()
+            Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
+                Image(systemName: "folder")
+            }
+            .buttonStyle(.borderless).help("Reveal in Finder")
+            Button { analyze() } label: {
+                if analyzing { ProgressView().controlSize(.small) }
+                else { Image(systemName: "sparkles") }
+            }
+            .buttonStyle(.borderless).disabled(analyzing)
+            .help("Analyze this image with Claude (polaris analyze; spends quota)")
+            Button { onClose() } label: { Image(systemName: "xmark.circle.fill") }
+                .buttonStyle(.borderless).help("Close pane")
+                .accessibilityLabel("Close pane")
+        }
+        .padding(.horizontal, 8).padding(.vertical, 4).background(.bar)
+    }
+
+    @ViewBuilder private var preview: some View {
+        if let image {
+            ScrollView([.horizontal, .vertical]) {
+                Image(nsImage: image)
+                    .resizable().scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(8)
+            }
+        } else if loadError {
+            VStack(spacing: 6) {
+                Image(systemName: "photo.badge.exclamationmark")
+                    .font(.title).foregroundStyle(.secondary)
+                Text("Couldn't load image").font(.caption).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func load() async {
+        let u = url
+        let img = await Task.detached(priority: .userInitiated) {
+            NSImage(contentsOf: u)
+        }.value
+        if let img { image = img } else { loadError = true }
+    }
+
+    private func analyze() {
+        guard !analyzing else { return }
+        analyzing = true
+        analysis = nil
+        Task {
+            let res = await PolarisExec.capture(polarisPath: polarisPath, ["analyze", url.path])
+            analyzing = false
+            let text = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            analysis = text.isEmpty ? "(no output)" : text
+        }
+    }
+}
