@@ -344,6 +344,8 @@ func subcommands() []*cobra.Command {
 				fs.String("session", "", "With --view: target this session id (default: most recent).")
 				fs.StringP("n", "n", "0", "Limit: sessions listed, or turns shown with --view (0 = sensible default).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("graph", false, "Show the session BRANCH graph (rewind/fork lineage) as a tree.")
+				fs.Bool("dot", false, "With --graph: emit graphviz DOT (`... --graph --dot | dot -Tpng > sessions.png`).")
 			}, cmdSessions)),
 		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional Claude proxy as NDJSON.",
 			func(fs *pflag.FlagSet) {
