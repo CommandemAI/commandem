@@ -29,7 +29,7 @@ Status & observation:
   sessions               List claude sessions for a project; --view tails one.
   stash                  Show git stashes across all (or one) registered project(s).
   stats                  Per-project stats: messages, tokens, git commits/files.
-  status                 Cross-project status (sources: registry + git + gh + claude).
+  status                 Cross-project status (sources: registry + git + gh + claude). --since shows what changed.
   stream                 Long-lived NDJSON stream of status snapshots + attention deltas.
   time                   Estimated time per project from git commit clustering.
   trace                  Replay what an agent did in a session: prompts + tool calls (key arg, errors, latency).
