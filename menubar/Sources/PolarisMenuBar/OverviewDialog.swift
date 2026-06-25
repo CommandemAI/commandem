@@ -43,6 +43,31 @@ struct OverviewView: View {
                     Text(connection).font(.caption).foregroundStyle(.secondary)
                 }
 
+                if model.projects.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 40)).foregroundStyle(.tint)
+                            .accessibilityHidden(true)
+                        Text("Welcome to Polaris").font(.title2).bold()
+                        Text("Register your projects to see status, chat, and dispatch work across all of them.")
+                            .font(.callout).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                        HStack(spacing: 10) {
+                            Button { runSetup(["scan", "--yes"], "Scanning ~/Code…") } label: {
+                                Label("Scan ~/Code", systemImage: "folder.badge.gearshape")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            Button { runSetup(["import", "--apply"], "Importing from claude history…") } label: {
+                                Label("Import from Claude", systemImage: "square.and.arrow.down")
+                            }
+                            .help("Register every project you've already used claude in")
+                            Button { onAdd() } label: { Label("Add manually…", systemImage: "plus") }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+                }
+
                 HStack(spacing: 12) {
                     stat("Needs attention", model.attentionProjects.count, .orange) {
                         if let p = model.attentionProjects.first { onSelect(p.name) }
@@ -219,6 +244,13 @@ struct OverviewView: View {
             usageReport = await PolarisUsage.fetch(
                 polarisPath: model.polarisPath)
         }
+    }
+
+    // runSetup shells a one-shot registry command (scan/import) for the
+    // first-run welcome; the stream picks up the new projects on its next tick.
+    private func runSetup(_ args: [String], _ msg: String) {
+        model.flash(msg)
+        Task { _ = await PolarisExec.capture(polarisPath: model.polarisPath, args) }
     }
 
     @ViewBuilder
