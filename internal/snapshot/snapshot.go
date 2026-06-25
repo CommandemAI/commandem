@@ -144,8 +144,8 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 		configs = cfgs // reused for mergeMonitorState below (no second registry parse)
 	} else {
 		return nil, errors.New(
-			"no project source available - populate polaris's registry " +
-				"(`polaris add <path>` or `polaris migrate`)")
+			"no project source available - run `polaris scan` to register repos in ~/Code " +
+				"(or `polaris import` if you've used claude in them)")
 	}
 
 	log.Debugf("FetchFresh: %d projects from registry", len(projects))
