@@ -82,8 +82,35 @@ func cmdRecall(cmd *cobra.Command, args []string) int {
 	limit, _ := cmd.Flags().GetInt("limit")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	reindex, _ := cmd.Flags().GetBool("reindex")
+	graph, _ := cmd.Flags().GetBool("graph")
+	dot, _ := cmd.Flags().GetBool("dot")
 	if limit == 0 {
 		limit = 10
+	}
+
+	// --graph renders the whole cross-project memory as a relationship graph
+	// (no query needed): lessons as nodes, semantic/shared-tag edges between
+	// them. text (default) | dot (graphviz) | json.
+	if graph {
+		all, err := memory.All()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+			return 1
+		}
+		if len(all) == 0 {
+			fmt.Println("polaris: no memory yet. `polaris remember <project> \"<lesson>\"` to add one.")
+			return 0
+		}
+		g := memory.BuildGraph(all)
+		switch {
+		case jsonOut:
+			return emitJSON(map[string]any{"nodes": g.Nodes, "edges": g.Edges})
+		case dot:
+			fmt.Print(g.DOT())
+		default:
+			fmt.Print(g.Text())
+		}
+		return 0
 	}
 
 	// --reindex is a maintenance action: backfill embeddings, then exit.
