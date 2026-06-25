@@ -137,12 +137,10 @@ func parseFile(path string) (sessiongraph.SessionData, bool) {
 			sd.Times = append(sd.Times, ts)
 		}
 		if t == "user" && firstUser == "" {
-			txt := messageText(m)
-			// Gemini's first user turn is a "<session_context>..." setup
-			// injection, not a real prompt -- skip it so the title is the
-			// first genuine question.
-			if !strings.HasPrefix(strings.TrimSpace(txt), "<session_context>") {
-				firstUser = txt
+			// Strip the "<session_context>..." setup injection so the title is
+			// the first real question (shared cleaner across all parsers).
+			if mp := sessiongraph.MeaningfulPrompt(messageText(m)); mp != "" {
+				firstUser = mp
 			}
 		}
 	}
