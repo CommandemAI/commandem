@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -1040,6 +1041,144 @@ func cmdHistory(cmd *cobra.Command, _ []string) int {
 // cmdSessions lists a project's Claude Code sessions, or with --view
 // tails the most recent transcript. Project pattern resolves against
 // polaris's own registry (same path as `polaris check`).
+// maxGraphNodes bounds the combined --all graph so the O(n^2) similarity pass
+// stays cheap across a whole portfolio of sessions.
+const maxGraphNodes = 500
+
+// gatherSessionData reads one project's graph-ready sessions across ALL agents
+// (claude + codex + gemini), tagged with Source and Project, with probe/canary
+// and one-shot fragments filtered. Returns the data and the skipped count.
+func gatherSessionData(cfg registry.ProjectConfig) ([]sessiongraph.SessionData, int) {
+	var data []sessiongraph.SessionData
+	skipped := 0
+	cs, _ := claude.Sessions(cfg.WorkingDir)
+	for _, s := range cs {
+		sd, perr := sessiongraph.ParseSession(s.Path, s.ID)
+		if perr != nil {
+			continue
+		}
+		if s.Messages < sessiongraph.MinGraphMessages || sessiongraph.IsProbe(sd.Title) {
+			skipped++
+			continue
+		}
+		sd.Source = "claude"
+		sd.Project = cfg.Name
+		data = append(data, sd)
+	}
+	for _, src := range []func(string) ([]sessiongraph.SessionData, error){
+		codex.Sessions, gemini.Sessions,
+	} {
+		more, _ := src(cfg.WorkingDir)
+		for _, sd := range more {
+			if sessiongraph.IsProbe(sd.Title) {
+				skipped++
+				continue
+			}
+			sd.Project = cfg.Name
+			data = append(data, sd)
+		}
+	}
+	return data, skipped
+}
+
+// cmdSessionsGraphAll builds ONE combined graph across every registered
+// project's sessions (all agents). The payoff is the CROSS-project similarity
+// edges: conversations about the same thing in different repos / different
+// agents, surfaced in one map.
+func cmdSessionsGraphAll(jsonOut, dot bool) int {
+	configs, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if len(configs) == 0 {
+		fmt.Fprintln(os.Stderr, "polaris: no projects in the registry (run `polaris scan` or `polaris import`).")
+		return 1
+	}
+
+	var data []sessiongraph.SessionData
+	withSessions := 0
+	truncated := false
+	for i := range configs {
+		d, _ := gatherSessionData(configs[i])
+		if len(d) > 0 {
+			withSessions++
+		}
+		data = append(data, d...)
+		if len(data) >= maxGraphNodes {
+			data = data[:maxGraphNodes]
+			truncated = true
+			break
+		}
+	}
+
+	branches, _ := sessiongraph.Load()
+	var embedFn func(string) ([]float32, error)
+	if memory.EmbedAvailable() {
+		embedFn = func(t string) ([]float32, error) { return memory.Embed(context.Background(), t) }
+	}
+	g := sessiongraph.Generate("", data, branches, embedFn) // "" -> per-node project
+
+	switch {
+	case jsonOut:
+		return emitJSON(map[string]any{"nodes": g.Nodes, "edges": g.Edges, "truncated": truncated})
+	case dot:
+		fmt.Print(sessiongraph.DOT(g))
+		return 0
+	}
+
+	// Text: a summary + the CROSS-project related pairs (the unique insight).
+	bySource := map[string]int{}
+	nodeByID := map[string]sessiongraph.Node{}
+	for _, nd := range g.Nodes {
+		bySource[nd.Source]++
+		nodeByID[nd.ID] = nd
+	}
+	note := ""
+	if truncated {
+		note = fmt.Sprintf(" (capped at %d)", maxGraphNodes)
+	}
+	fmt.Printf("Combined session graph: %d project(s) with sessions, %d nodes%s "+
+		"(claude %d, codex %d, gemini %d), %d edges.\n",
+		withSessions, len(g.Nodes), note, bySource["claude"], bySource["codex"], bySource["gemini"], len(g.Edges))
+
+	type pair struct {
+		a, b sessiongraph.Node
+		w    float64
+	}
+	var cross []pair
+	for _, e := range g.Edges {
+		if e.Kind != "similar" {
+			continue
+		}
+		a, b := nodeByID[e.Parent], nodeByID[e.Child]
+		if a.Project == "" || a.Project == b.Project {
+			continue // same project (or untagged)
+		}
+		// Skip near-identical titles: a templated prompt repeated across repos
+		// ("we moved the project...") is a duplicate, not an insight.
+		if strings.EqualFold(shorten(a.Title, 32), shorten(b.Title, 32)) {
+			continue
+		}
+		cross = append(cross, pair{a, b, e.Weight})
+	}
+	sort.Slice(cross, func(i, j int) bool { return cross[i].w > cross[j].w })
+	if len(cross) == 0 {
+		fmt.Println("\n(no cross-project related conversations found)")
+		return 0
+	}
+	fmt.Println("\nRelated conversations across DIFFERENT projects:")
+	for i, p := range cross {
+		if i >= 20 {
+			fmt.Printf("  ... and %d more\n", len(cross)-20)
+			break
+		}
+		fmt.Printf("  [%s] %s  ~  [%s] %s  (%.2f)\n",
+			p.a.Project, shorten(p.a.Title, 40), p.b.Project, shorten(p.b.Title, 40), p.w)
+	}
+	return 0
+}
+
 func cmdSessions(cmd *cobra.Command, args []string) int {
 	view, _ := cmd.Flags().GetBool("view")
 	sessionID, _ := cmd.Flags().GetString("session")
@@ -1047,6 +1186,7 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	graph, _ := cmd.Flags().GetBool("graph")
 	dot, _ := cmd.Flags().GetBool("dot")
+	all, _ := cmd.Flags().GetBool("all")
 
 	n, err := strconv.Atoi(nStr)
 	if err != nil {
@@ -1054,9 +1194,15 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 
+	// --graph --all: one combined graph across EVERY registered project's
+	// sessions (all agents) -- no pattern needed.
+	if graph && all {
+		return cmdSessionsGraphAll(jsonOut, dot)
+	}
+
 	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr,
-			"polaris: `polaris sessions` requires a single project pattern.")
+			"polaris: `polaris sessions` requires a single project pattern (or --graph --all).")
 		return 2
 	}
 	pattern := args[0]
@@ -1091,37 +1237,7 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	// edges (cosine over session summaries when an embed model is configured,
 	// else keyword overlap). text | dot | json.
 	if graph {
-		var data []sessiongraph.SessionData
-		skipped := 0
-		for _, s := range sessions {
-			sd, perr := sessiongraph.ParseSession(s.Path, s.ID)
-			if perr != nil {
-				continue
-			}
-			// Skip throwaway probe/canary sessions and one-shot fragments: they
-			// add noisy nodes that cluster with each other and bury the real
-			// work sessions (especially under semantic embeddings).
-			if s.Messages < sessiongraph.MinGraphMessages || sessiongraph.IsProbe(sd.Title) {
-				skipped++
-				continue
-			}
-			sd.Source = "claude"
-			data = append(data, sd)
-		}
-		// Cross-agent: fold in codex (OpenAI) and gemini sessions for the same
-		// working_dir, so the graph spans every coding agent, not just claude.
-		for _, src := range []func(string) ([]sessiongraph.SessionData, error){
-			codex.Sessions, gemini.Sessions,
-		} {
-			more, _ := src(cfg.WorkingDir)
-			for _, sd := range more {
-				if sessiongraph.IsProbe(sd.Title) {
-					skipped++
-					continue
-				}
-				data = append(data, sd)
-			}
-		}
+		data, skipped := gatherSessionData(*cfg)
 		branches, _ := sessiongraph.Load()
 		var embedFn func(string) ([]float32, error)
 		if memory.EmbedAvailable() {
