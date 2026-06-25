@@ -1,0 +1,133 @@
+import SwiftUI
+
+// AllSessionsGraphView is the GLOBAL session graph: the combined map across
+// every project AND every agent (claude/codex/gemini), from
+// `polaris sessions --graph --all --json`. Its payoff is the cross-PROJECT
+// connections -- the same topic worked on in different repos -- which a
+// per-project graph can't show. Pure renderer (shells the CLI, draws the
+// result); clicking a connection jumps the main window to that project.
+struct AllSessionsGraphView: View {
+    var polarisPath: String?
+    var onSelectProject: (String) -> Void
+
+    @State private var data: SessionGraphData?
+    @State private var loading = true
+    @State private var loadError: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label("All-projects session graph", systemImage: "point.3.connected.trianglepath.dotted")
+                    .font(.headline)
+                Spacer()
+                Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.borderless).help("Reload").accessibilityLabel("Reload")
+            }
+            .padding(12)
+            Divider()
+            content
+        }
+        .frame(minWidth: 540, minHeight: 420)
+        .task { await load() }
+    }
+
+    @ViewBuilder private var content: some View {
+        if loading {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let loadError {
+            VStack(spacing: 6) {
+                Image(systemName: "exclamationmark.triangle").font(.title).foregroundStyle(.secondary)
+                Text(loadError).font(.caption).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let data {
+            graph(data)
+        }
+    }
+
+    private func graph(_ data: SessionGraphData) -> some View {
+        let title = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0.title ?? "(untitled)") })
+        let project = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0.project ?? "") })
+        var bySource: [String: Int] = [:]
+        var projects = Set<String>()
+        for n in data.nodes {
+            bySource[n.source ?? "claude", default: 0] += 1
+            if let p = n.project, !p.isEmpty { projects.insert(p) }
+        }
+        // Cross-project similar edges, de-duped (a templated prompt repeated
+        // across repos is not an insight), strongest first.
+        struct Conn: Identifiable {
+            let id = UUID()
+            let pa, ta, pb, tb: String
+            let w: Double
+        }
+        var conns: [Conn] = []
+        for e in data.edges where (e.kind ?? "") == "similar" {
+            let pa = project[e.parent] ?? "", pb = project[e.child] ?? ""
+            guard !pa.isEmpty, pa != pb else { continue }
+            let ta = title[e.parent] ?? "", tb = title[e.child] ?? ""
+            if ta.prefix(32).lowercased() == tb.prefix(32).lowercased() { continue }
+            conns.append(Conn(pa: pa, ta: ta, pb: pb, tb: tb, w: e.weight ?? 0))
+        }
+        conns.sort { $0.w > $1.w }
+
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("\(data.nodes.count) sessions across \(projects.count) projects "
+                     + "(claude \(bySource["claude"] ?? 0), codex \(bySource["codex"] ?? 0), gemini \(bySource["gemini"] ?? 0))")
+                    .font(.caption).foregroundStyle(.secondary)
+
+                if conns.isEmpty {
+                    Text("No cross-project connections found.")
+                        .font(.callout).foregroundStyle(.secondary).padding(.top, 8)
+                } else {
+                    Text("Related conversations across different projects")
+                        .font(.subheadline).bold()
+                    ForEach(conns.prefix(60)) { c in
+                        Button { onSelectProject(c.pa) } label: {
+                            HStack(spacing: 6) {
+                                tag(c.pa); Text(trunc(c.ta)).lineLimit(1)
+                                Image(systemName: "arrow.left.arrow.right").font(.caption2).foregroundStyle(.tertiary)
+                                tag(c.pb); Text(trunc(c.tb)).lineLimit(1)
+                                Spacer(minLength: 0)
+                                Text(String(format: "%.2f", c.w)).font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
+                            }
+                            .font(.callout)
+                            .padding(.vertical, 4).padding(.horizontal, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+                        }
+                        .buttonStyle(.plain)
+                        .help("Jump to \(c.pa)")
+                    }
+                }
+            }
+            .padding(12)
+        }
+    }
+
+    private func tag(_ s: String) -> some View {
+        Text(s).font(.caption2).foregroundStyle(.secondary)
+            .padding(.horizontal, 4).padding(.vertical, 1)
+            .background(Color.accentColor.opacity(0.15), in: Capsule())
+    }
+
+    private func trunc(_ s: String) -> String {
+        s.count > 44 ? String(s.prefix(43)) + "…" : s
+    }
+
+    private func load() async {
+        loading = true
+        loadError = nil
+        let res = await PolarisExec.capture(polarisPath: polarisPath,
+                                            ["sessions", "--graph", "--all", "--json"])
+        loading = false
+        guard res.ok, let json = res.output.data(using: .utf8) else {
+            loadError = res.output.isEmpty ? "Couldn't load the graph." :
+                res.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            return
+        }
+        data = try? JSONDecoder().decode(SessionGraphData.self, from: json)
+        if data == nil { loadError = "Couldn't parse the graph." }
+    }
+}

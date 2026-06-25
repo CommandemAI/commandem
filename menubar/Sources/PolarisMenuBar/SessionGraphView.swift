@@ -15,7 +15,8 @@ struct SessionGraphNode: Decodable, Identifiable {
     let id: String
     let title: String?
     let root: Bool
-    let source: String? // "claude" | "codex" | "gemini"
+    let source: String?  // "claude" | "codex" | "gemini"
+    let project: String? // owning repo (set in the combined --all graph)
 }
 
 struct SessionGraphEdge: Decodable {
