@@ -1,0 +1,152 @@
+import SwiftUI
+
+// SessionGraphView visualizes a project's conversation graph -- the thing the
+// CLI's `sessions --graph` produces, finally made navigable. It renders the
+// branch lineage (fork/rewind) as an indented tree and the topical similarity
+// edges as "related" sub-lines, and a click on any session resumes it in chat.
+// This is what makes the Fork/Rewind work (and the dual-pane review split)
+// visible instead of buried in a flat session picker.
+//
+// Pure renderer, like everything else in this shell: it shells
+// `polaris sessions --graph <project> --json` and draws the result. The graph
+// (lineage inference + semantic similarity) is computed Go-side.
+
+struct SessionGraphNode: Decodable, Identifiable {
+    let id: String
+    let title: String?
+    let root: Bool
+}
+
+struct SessionGraphEdge: Decodable {
+    let parent: String
+    let child: String
+    let kind: String?
+    let weight: Double?
+}
+
+struct SessionGraphData: Decodable {
+    let nodes: [SessionGraphNode]
+    let edges: [SessionGraphEdge]
+}
+
+struct SessionGraphView: View {
+    let project: String
+    var polarisPath: String?
+    var onOpenSession: (String) -> Void
+
+    @State private var data: SessionGraphData?
+    @State private var loading = true
+    @State private var loadError: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label("Conversation graph", systemImage: "point.3.connected.trianglepath.dotted")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.borderless).help("Reload the graph")
+                    .accessibilityLabel("Reload graph")
+            }
+            .padding(.horizontal, 8).padding(.vertical, 4).background(.bar)
+            Divider()
+            content
+        }
+        .task(id: project) { await load() }
+    }
+
+    @ViewBuilder private var content: some View {
+        if loading {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let loadError {
+            VStack(spacing: 6) {
+                Image(systemName: "exclamationmark.triangle").font(.title).foregroundStyle(.secondary)
+                Text(loadError).font(.caption).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let data, !data.nodes.isEmpty {
+            graph(data)
+        } else {
+            VStack(spacing: 6) {
+                Image(systemName: "bubble.left.and.bubble.right").font(.largeTitle).foregroundStyle(.tertiary)
+                Text("No sessions to graph yet").font(.callout).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func graph(_ data: SessionGraphData) -> some View {
+        // Index helpers.
+        let title = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, displayTitle($0)) })
+        let branch = data.edges.filter { $0.kind == "branch" }
+        let similar = data.edges.filter { $0.kind == "similar" }
+        // child -> parent (branch lineage)
+        let parentOf = Dictionary(branch.map { ($0.child, $0.parent) }, uniquingKeysWith: { a, _ in a })
+        // node -> [(otherID, weight)] strongest first (similarity)
+        var relatedOf: [String: [(String, Double)]] = [:]
+        for e in similar {
+            let w = e.weight ?? 0
+            relatedOf[e.parent, default: []].append((e.child, w))
+            relatedOf[e.child, default: []].append((e.parent, w))
+        }
+        for k in relatedOf.keys { relatedOf[k]?.sort { $0.1 > $1.1 } }
+
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 8) {
+                ForEach(data.nodes) { node in
+                    Button { onOpenSession(node.id) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Image(systemName: node.root ? "circle.fill" : "arrow.triangle.branch")
+                                    .font(.caption2)
+                                    .foregroundStyle(node.root ? Color.secondary : Color.accentColor)
+                                Text(title[node.id] ?? node.id.prefix(8).description)
+                                    .font(.callout).lineLimit(1).foregroundStyle(.primary)
+                                Spacer(minLength: 0)
+                                Text(node.id.prefix(6))
+                                    .font(.caption2.monospaced()).foregroundStyle(.tertiary)
+                            }
+                            if let p = parentOf[node.id], let pt = title[p] {
+                                Text("↳ forked from \(pt)")
+                                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            if let rels = relatedOf[node.id], let top = rels.first, let rt = title[top.0] {
+                                Text("~ related: \(rt) (\(String(format: "%.2f", top.1)))")
+                                    .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                            }
+                        }
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Open this session in chat")
+                }
+            }
+            .padding(8)
+        }
+    }
+
+    private func displayTitle(_ n: SessionGraphNode) -> String {
+        let t = (n.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? "(untitled)" : t
+    }
+
+    private func load() async {
+        loading = true
+        loadError = nil
+        let res = await PolarisExec.capture(polarisPath: polarisPath,
+                                            ["sessions", "--graph", project, "--json"])
+        loading = false
+        guard res.ok, let json = res.output.data(using: .utf8) else {
+            loadError = res.output.isEmpty ? "Couldn't load the session graph." :
+                res.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            return
+        }
+        do {
+            data = try JSONDecoder().decode(SessionGraphData.self, from: json)
+        } catch {
+            loadError = "Couldn't parse the graph: \(error.localizedDescription)"
+        }
+    }
+}
