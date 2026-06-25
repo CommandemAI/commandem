@@ -1748,6 +1748,25 @@ struct ChatPaneView: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(text, forType: .string)
                     }
+                    if !isSystem {
+                        // Reply: quote this message (capped) into the composer as
+                        // a markdown blockquote so you can respond to a specific
+                        // earlier message; your reply goes below the quote. Sent
+                        // inline, the quote also gives claude the context of what
+                        // you're replying to.
+                        Button("Reply") {
+                            let snippet = text.count > 400
+                                ? String(text.prefix(400)) + "…" : text
+                            let quoted = snippet
+                                .split(separator: "\n", omittingEmptySubsequences: false)
+                                .map { "> \($0)" }
+                                .joined(separator: "\n")
+                            draft = draft.isEmpty
+                                ? quoted + "\n\n"
+                                : quoted + "\n\n" + draft
+                            model.flash("Quoted — type your reply below the quote")
+                        }
+                    }
                     if isUser {
                         // True edit + rewind: load the text to edit, mark this
                         // message as the rewind point; the next send branches
