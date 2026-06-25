@@ -65,6 +65,38 @@ const toolResultCap = 8000
 // blocking chat startup on a full session-list scan.
 const ResumeLatest = "@latest"
 
+// maxResumableBytes caps the transcript size @latest will auto-resume. A
+// session past this (e.g. a 68MB / 12k-turn monster) takes claude minutes to
+// reload and wedges the single-flight lock in the meantime; @latest walks past
+// it to the next smaller session rather than hanging. An EXPLICIT session pick
+// is never size-gated -- you can still open a huge session deliberately.
+const maxResumableBytes = 25 << 20 // 25 MB
+
+// statSize is the byte size of path, or 0 if it can't be stat'd (an unstat-able
+// session is treated as small -- never skipped on a stat error).
+func statSize(path string) int64 {
+	if info, err := os.Stat(path); err == nil {
+		return info.Size()
+	}
+	return 0
+}
+
+// pickResumable returns the id of the NEWEST session (sessions is newest-first)
+// whose transcript is small enough to resume promptly (<= maxResumableBytes),
+// skipping pathologically-large ones that would wedge the single-flight lock and
+// surface as a phantom "an agent is already running". "" if none qualify (the
+// caller then opens a fresh session). sizeOf is injected so the gate is
+// unit-testable without real files.
+func pickResumable(sessions []claude.Session, sizeOf func(path string) int64) string {
+	for _, s := range sessions {
+		if sizeOf(s.Path) > maxResumableBytes {
+			continue
+		}
+		return s.ID
+	}
+	return ""
+}
+
 // maxUserTurnBytes caps a single user-turn JSON line on the proxy
 // stdin. One turn (text + base64 image attachments) rides one line; a
 // few retina screenshots base64-inflate to many MB, hence the generous
@@ -796,8 +828,8 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			}
 		}
 		if opts.ResumeID == "" {
-			if sessions, serr := claude.Sessions(opts.WorkingDir); serr == nil && len(sessions) > 0 {
-				opts.ResumeID = sessions[0].ID // newest resumable session on disk
+			if sessions, serr := claude.Sessions(opts.WorkingDir); serr == nil {
+				opts.ResumeID = pickResumable(sessions, statSize)
 			}
 		}
 	}
