@@ -95,7 +95,11 @@ struct PolarisWindowView: View {
     // AND so app-termination (AppDelegate) can stop every chat. Not
     // observed (it isn't @Published; views observe their PolarisChat).
     private let chatRegistry = ChatRegistry.shared
-    @State private var selection: String?
+    // @SceneStorage persists the selected project per window scene and restores
+    // it on relaunch, so reopening the app lands you back on the project you
+    // were viewing (the tab is restored separately via ProjectViewState's
+    // polaris.lastTab). Replaces a plain @State, which reset to nil every launch.
+    @SceneStorage("polaris.selectedProject") private var selection: String?
     // Secondary pane: when non-nil, the detail area splits horizontally
     // and renders the secondary project alongside the primary. The
     // chat registry feeds both panes the same way, so a live chat in
