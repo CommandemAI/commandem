@@ -160,7 +160,7 @@ struct TerminalTabView: View {
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @AppStorage(StatusPalette.cbSafeKey) private var colorBlindSafe = false
-    @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "Medium"
+    @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "14"
     @State private var sessionIDs: [Int] = []
     @State private var selected: Int?
 
@@ -176,11 +176,7 @@ struct TerminalTabView: View {
         return .controlAccentColor
     }
     private var fontSize: CGFloat {
-        switch chatFontSize {
-        case "Small": return 12
-        case "Large": return 15
-        default: return 13
-        }
+        ChatAppearancePrefs.size(chatFontSize)
     }
 
     var body: some View {
