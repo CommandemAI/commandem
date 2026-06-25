@@ -1265,7 +1265,7 @@ struct ProjectDetailView: View {
                 }
             }
 
-            ChatTabPicker(chat: chat, tab: $state.tab)
+            ProjectTabBar(chat: chat, tab: $state.tab)
                 .padding(.horizontal)
 
             Divider().padding(.top, 8)
