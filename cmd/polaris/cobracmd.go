@@ -367,7 +367,7 @@ func subcommands() []*cobra.Command {
 				fs.StringP("n", "n", "0", "Limit: sessions listed, or turns shown with --view (0 = sensible default).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("graph", false, "Show the session BRANCH graph (rewind/fork lineage) as a tree.")
-				fs.Bool("dot", false, "With --graph: emit graphviz DOT (`... --graph --dot | dot -Tpng > sessions.png`).")
+				fs.Bool("dot", false, "With --graph: emit graphviz DOT (pipe to 'dot -Tpng' to render).")
 			}, cmdSessions)),
 		withProjectCompletion(leafCobra("trace [flags] <pattern>", "Replay what an agent did in a session: prompts + tool calls (key arg, errors, latency).",
 			func(fs *pflag.FlagSet) {
@@ -407,7 +407,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("reindex", false, "Backfill semantic embeddings for entries that lack them (needs POLARIS_EMBED_MODEL), then exit.")
 				fs.Bool("graph", false, "Render the cross-project memory GRAPH (lessons as nodes, similar/shared-tag edges) instead of searching.")
-				fs.Bool("dot", false, "With --graph: emit graphviz DOT (`... --graph --dot | dot -Tpng > g.png`); default is a text adjacency view, or use --json.")
+				fs.Bool("dot", false, "With --graph: emit graphviz DOT (pipe to 'dot -Tpng' to render); default is a text adjacency view, or use --json.")
 			}, cmdRecall),
 		withProjectCompletion(leafCobra("config [flags] <pattern>", "List or show a project's claude config files.",
 			func(fs *pflag.FlagSet) {

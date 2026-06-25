@@ -116,7 +116,7 @@ func cmdRecall(cmd *cobra.Command, args []string) int {
 	// --reindex is a maintenance action: backfill embeddings, then exit.
 	if reindex {
 		if !memory.EmbedAvailable() {
-			fmt.Fprintln(os.Stderr, "polaris: embeddings not configured (set POLARIS_EMBED_MODEL + POLARIS_EMBED_URL or POLARIS_LOCAL_LLM_URL).")
+			fmt.Fprintln(os.Stderr, "polaris: embeddings not configured (set POLARIS_EMBED_MODEL=apple for on-device, or a model name + POLARIS_EMBED_URL).")
 			return 1
 		}
 		n, err := memory.Reindex(context.Background())
@@ -167,6 +167,9 @@ func cmdRecall(cmd *cobra.Command, args []string) int {
 		if len(r.Tags) > 0 {
 			fmt.Printf("  tags: %s\n", strings.Join(r.Tags, ", "))
 		}
+	}
+	if !memory.EmbedAvailable() {
+		fmt.Fprintln(os.Stderr, "polaris: (term-overlap match; set POLARIS_EMBED_MODEL=apple for on-device semantic recall)")
 	}
 	return 0
 }

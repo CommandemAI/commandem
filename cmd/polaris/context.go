@@ -67,7 +67,7 @@ func cmdContext(cmd *cobra.Command, args []string) int {
 		})
 	}
 
-	mode := "term-overlap (set POLARIS_EMBED_MODEL for semantic ranking)"
+	mode := "term-overlap (set POLARIS_EMBED_MODEL=apple for on-device semantic ranking)"
 	if st.Semantic {
 		mode = "semantic (embeddings)"
 	}
