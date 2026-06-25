@@ -221,7 +221,7 @@ private struct KBRow: View {
                 .font(.caption)
             }
             if !binding.hasModifier {
-                Text("No modifier — this fires while typing in any field.")
+                Text("No modifier; this fires while typing in any field.")
                     .font(.caption2)
                     .foregroundStyle(.orange)
             }
