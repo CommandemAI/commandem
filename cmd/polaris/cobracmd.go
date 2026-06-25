@@ -374,6 +374,8 @@ func subcommands() []*cobra.Command {
 				fs.Int("limit", 10, "Max results.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("reindex", false, "Backfill semantic embeddings for entries that lack them (needs POLARIS_EMBED_MODEL), then exit.")
+				fs.Bool("graph", false, "Render the cross-project memory GRAPH (lessons as nodes, similar/shared-tag edges) instead of searching.")
+				fs.Bool("dot", false, "With --graph: emit graphviz DOT (`... --graph --dot | dot -Tpng > g.png`); default is a text adjacency view, or use --json.")
 			}, cmdRecall),
 		withProjectCompletion(leafCobra("config [flags] <pattern>", "List or show a project's claude config files.",
 			func(fs *pflag.FlagSet) {
