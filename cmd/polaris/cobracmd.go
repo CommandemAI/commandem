@@ -132,7 +132,7 @@ var verbGroupID = map[string]string{
 	// Status & observation
 	"status": "status", "log": "status", "stream": "status", "ui": "status",
 	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status",
-	"history": "status", "search": "status", "monitor": "status", "links": "status", "diff": "status", "screenshots": "status",
+	"history": "status", "search": "status", "context": "status", "monitor": "status", "links": "status", "diff": "status", "screenshots": "status",
 	"stash": "status", "reviews": "status", "deps": "status", "time": "status",
 	"digest": "status", "cost": "status", "projects": "status",
 	// Dispatch
@@ -490,6 +490,13 @@ func subcommands() []*cobra.Command {
 				fs.StringP("max", "n", "50", "Maximum matches per project (0 = unlimited).")
 				fs.BoolP("i", "i", false, "Case-insensitive match.")
 			}, cmdSearch),
+		withProjectCompletion(leafCobra("context [flags] <pattern> \"<query>\"",
+			"Semantic retrieval over ONE project's code/docs (relevance-ranked; vs `search`'s exact grep).",
+			func(fs *pflag.FlagSet) {
+				fs.IntP("k", "k", 8, "Number of top regions to return.")
+				fs.Bool("reindex", false, "Drop the cached embeddings and rebuild the index.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdContext)),
 		withProjectCompletion(leafCobra("monitor [pattern]",
 			"HTTP health checks against projects with health_url configured.",
 			func(fs *pflag.FlagSet) {
