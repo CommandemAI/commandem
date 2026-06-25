@@ -36,6 +36,8 @@ import (
 	"github.com/Scarcrux/polaris/internal/sessiongraph"
 	"github.com/Scarcrux/polaris/internal/snapshot"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
+	"github.com/Scarcrux/polaris/internal/sources/codex"
+	"github.com/Scarcrux/polaris/internal/sources/gemini"
 	"github.com/Scarcrux/polaris/internal/sources/gh"
 	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
@@ -1103,7 +1105,22 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 				skipped++
 				continue
 			}
+			sd.Source = "claude"
 			data = append(data, sd)
+		}
+		// Cross-agent: fold in codex (OpenAI) and gemini sessions for the same
+		// working_dir, so the graph spans every coding agent, not just claude.
+		for _, src := range []func(string) ([]sessiongraph.SessionData, error){
+			codex.Sessions, gemini.Sessions,
+		} {
+			more, _ := src(cfg.WorkingDir)
+			for _, sd := range more {
+				if sessiongraph.IsProbe(sd.Title) {
+					skipped++
+					continue
+				}
+				data = append(data, sd)
+			}
 		}
 		branches, _ := sessiongraph.Load()
 		var embedFn func(string) ([]float32, error)

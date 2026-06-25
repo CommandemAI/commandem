@@ -85,7 +85,8 @@ type Node struct {
 	ID      string `json:"id"`
 	Project string `json:"project"`
 	Title   string `json:"title,omitempty"`
-	Root    bool   `json:"root"` // appears only as a parent (no recorded parent of its own)
+	Source  string `json:"source,omitempty"` // "claude" | "codex" | "gemini"
+	Root    bool   `json:"root"`             // appears only as a parent (no recorded parent of its own)
 }
 
 // Edge connects two sessions. Kind is "branch" (a rewind/fork: directed

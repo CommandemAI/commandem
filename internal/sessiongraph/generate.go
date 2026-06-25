@@ -18,6 +18,7 @@ type SessionData struct {
 	ID      string
 	Title   string
 	Summary string
+	Source  string // "claude" | "codex" | "gemini" -- which agent produced it
 	UUIDs   []string
 	Times   []time.Time
 }
@@ -115,7 +116,7 @@ func trunc(s string, n int) string {
 func Generate(project string, data []SessionData, recorded []Branch, embed func(string) ([]float32, error)) Graph {
 	var g Graph
 	for _, sd := range data {
-		g.Nodes = append(g.Nodes, Node{ID: sd.ID, Project: project, Title: sd.Title})
+		g.Nodes = append(g.Nodes, Node{ID: sd.ID, Project: project, Title: sd.Title, Source: sd.Source})
 	}
 	hasParent := map[string]bool{}
 	seenBranch := map[string]bool{}
