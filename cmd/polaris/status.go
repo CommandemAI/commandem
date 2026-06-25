@@ -9,14 +9,17 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/approvals"
 	"github.com/Scarcrux/polaris/internal/cache"
+	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/i18n"
 	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/project"
@@ -63,11 +66,104 @@ func warnInvalidConfigs() {
 	}
 }
 
+// statusChange is one entry in the "what changed" feed.
+type statusChange struct {
+	TS      time.Time `json:"ts"`
+	Project string    `json:"project"`
+	Kind    string    `json:"kind"` // "check" | "run"
+	Summary string    `json:"summary"`
+}
+
+// statusSince renders what MOVED in the lookback window -- check transitions
+// (history.jsonl) and finished agent runs (receipts.jsonl) -- as a chronological
+// feed (newest first). It's the cheap, free "what changed since I last looked"
+// view: no AI, no snapshot fetch, just the durable logs.
+func statusSince(dur time.Duration, jsonOut bool) int {
+	cutoff := time.Now().Add(-dur)
+	var changes []statusChange
+
+	if h, err := checks.OpenHistory(); err == nil {
+		if entries, err := h.Tail(5000); err == nil {
+			for _, e := range entries {
+				if e.TS.Before(cutoff) {
+					continue
+				}
+				changes = append(changes, statusChange{e.TS, e.Project, "check", humanHistoryEvent(e.Event)})
+			}
+		}
+	}
+	if receipts, err := agents.RecentReceipts(500); err == nil {
+		for _, r := range receipts {
+			if r.FinishedAt.Before(cutoff) {
+				continue
+			}
+			changes = append(changes, statusChange{r.FinishedAt, r.Project, "run", humanReceipt(r)})
+		}
+	}
+	// Newest first -- "what changed" reads best most-recent-at-top.
+	sort.Slice(changes, func(i, j int) bool { return changes[i].TS.After(changes[j].TS) })
+
+	if jsonOut {
+		if changes == nil {
+			changes = []statusChange{}
+		}
+		return emitJSON(map[string]any{"since": dur.String(), "changes": changes})
+	}
+	if len(changes) == 0 {
+		fmt.Printf("No changes in the last %s.\n", dur)
+		return 0
+	}
+	fmt.Printf("Changes in the last %s (newest first):\n", dur)
+	for _, c := range changes {
+		fmt.Printf("  %s  %-22s %s\n", c.TS.Local().Format("Mon 15:04"), c.Project, c.Summary)
+	}
+	return 0
+}
+
+func humanHistoryEvent(event string) string {
+	switch event {
+	case "check_failed":
+		return "checks started failing"
+	case "check_recovered":
+		return "checks recovered"
+	case "completed":
+		return "long-run finished"
+	case "started":
+		return "long-run started"
+	case "stopped":
+		return "long-run stopped"
+	case "error":
+		return "hit an error"
+	default:
+		return event
+	}
+}
+
+func humanReceipt(r agents.Receipt) string {
+	s := fmt.Sprintf("%s run finished (%s", r.Kind, r.Reason)
+	if r.Turns > 0 {
+		s += fmt.Sprintf(", %d turns", r.Turns)
+	}
+	if r.CostUSD > 0 {
+		s += fmt.Sprintf(", $%.2f", r.CostUSD)
+	}
+	if r.Branch != "" {
+		s += ", branch " + r.Branch
+	}
+	return s + ")"
+}
+
 func cmdStatus(cmd *cobra.Command, _ []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	tag, _ := cmd.Flags().GetString("tag")
 	group, _ := cmd.Flags().GetString("group")
 	byGroup, _ := cmd.Flags().GetBool("by-group")
+	since, _ := cmd.Flags().GetDuration("since")
+
+	// --since switches from the current snapshot to a "what changed" feed.
+	if since > 0 {
+		return statusSince(since, jsonOut)
+	}
 
 	ctx := context.Background()
 

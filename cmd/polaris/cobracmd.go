@@ -170,12 +170,13 @@ var verbGroupID = map[string]string{
 // int strings re-parse correctly through stdlib on the way through).
 func subcommands() []*cobra.Command {
 	return []*cobra.Command{
-		leafCobra("status", "Cross-project status (sources: registry + git + gh + claude).",
+		leafCobra("status", "Cross-project status (sources: registry + git + gh + claude). --since shows what changed.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("tag", "", "Filter to projects with this tag.")
 				fs.String("group", "", "Filter to projects in this group.")
 				fs.Bool("by-group", false, "Section the output by project group.")
+				fs.Duration("since", 0, "Show what CHANGED in this lookback window (e.g. 24h) instead of the current snapshot.")
 			}, cmdStatus),
 		withProjectCompletion(leafCobra("open [flags] <pattern>", "Open a project in a coding agent (claude default), VS Code, or Terminal.",
 			func(fs *pflag.FlagSet) {

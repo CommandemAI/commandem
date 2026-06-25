@@ -171,6 +171,19 @@ func TestAddAndProjects(t *testing.T) {
 	}
 }
 
+func TestStatusSince(t *testing.T) {
+	c := newCLI(t)
+	// --since reads the durable logs (history/receipts), not the registry, so a
+	// fresh HOME has nothing to report -- and must NOT error.
+	out, _, code := c.run("status", "--since", "24h")
+	if code != 0 {
+		t.Fatalf("status --since exit %d: %s", code, out)
+	}
+	if !strings.Contains(out, "No changes") {
+		t.Errorf("status --since on a fresh HOME should report no changes:\n%s", out)
+	}
+}
+
 func TestStatusRuns(t *testing.T) {
 	c := newCLI(t)
 	c.gitRepo("alpha")
