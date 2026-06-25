@@ -1381,10 +1381,15 @@ struct ChatPaneView: View {
                 }
             }
         } label: {
+            // Icon-only to declutter the composer bar: the resolved session id
+            // already shows in the header, so the text label here was
+            // redundant. The current pick stays available on hover.
             Label(sessionLabel, systemImage: "bubble.left.and.bubble.right")
+                .labelStyle(.iconOnly)
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
+        .help("Session: \(sessionLabel)")
     }
 
     // The primary composer button: a filled rounded square that sends when
