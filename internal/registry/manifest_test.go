@@ -209,6 +209,37 @@ func TestRemoveDriftedFilename(t *testing.T) {
 	}
 }
 
+// The scaffolded template ships working_dir = ".", and a manifest may use any
+// relative path. All must resolve to an ABSOLUTE dir rooted at the project --
+// never stored as "." (the bug that produced phantom registry entries with
+// working_dir = "." that wedged the agent lock and never showed in the sidebar).
+func TestLoadManifestResolvesRelativeWorkingDir(t *testing.T) {
+	dir := t.TempDir()
+	abs, _ := filepath.Abs(dir)
+	manifest := filepath.Join(dir, ManifestName)
+
+	cases := []struct{ body, want string }{
+		{"name = \"Dot\"\nworking_dir = \".\"", abs}, // the template default
+		{"name = \"Empty\"", abs},                    // omitted
+		{"name = \"Sub\"\nworking_dir = \"src\"", filepath.Join(abs, "src")},
+	}
+	for _, c := range cases {
+		if err := os.WriteFile(manifest, []byte(c.body+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := LoadManifest(dir)
+		if err != nil {
+			t.Fatalf("LoadManifest(%q): %v", c.body, err)
+		}
+		if !filepath.IsAbs(cfg.WorkingDir) {
+			t.Errorf("working_dir %q must be absolute", cfg.WorkingDir)
+		}
+		if cfg.WorkingDir != c.want {
+			t.Errorf("body %q -> working_dir %q, want %q", c.body, cfg.WorkingDir, c.want)
+		}
+	}
+}
+
 // TestLoadManifestChecks pins decoding the [[check]] array from a project
 // manifest into ProjectConfig.Checks (the synthetic-monitoring schema).
 func TestLoadManifestChecks(t *testing.T) {
