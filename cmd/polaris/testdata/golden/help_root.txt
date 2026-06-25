@@ -10,6 +10,7 @@ Usage:
 
 Status & observation:
   config                 List or show a project's claude config files.
+  context                Semantic retrieval over ONE project's code/docs (relevance-ranked; vs `search`'s exact grep).
   cost                   Estimated Claude cost per project from transcript token counts.
   deps                   Show which registered projects depend on each other.
   diff                   Show uncommitted changes across all (or one) registered project(s).
