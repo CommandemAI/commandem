@@ -340,3 +340,43 @@ not json
 		}
 	}
 }
+
+func TestDiscoverProjects(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	// A real project with 2 sessions carrying its cwd.
+	projWD := filepath.Join(home, "Code", "myproj")
+	if err := os.MkdirAll(projWD, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cdir := filepath.Join(home, ".claude", "projects", "-x-Code-myproj")
+	if err := os.MkdirAll(cdir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"type":"user","cwd":"` + projWD + `","uuid":"u1","timestamp":"2026-01-01T00:00:00Z"}` + "\n"
+	for _, s := range []string{"s1.jsonl", "s2.jsonl"} {
+		if err := os.WriteFile(filepath.Join(cdir, s), []byte(line), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A throwaway /private/tmp session -> must be filtered out.
+	tdir := filepath.Join(home, ".claude", "projects", "-private-tmp")
+	if err := os.MkdirAll(tdir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(tdir, "t.jsonl"),
+		[]byte(`{"type":"user","cwd":"/private/tmp","uuid":"x"}`+"\n"), 0o644)
+
+	got, err := DiscoverProjects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("discovered %d, want 1 (temp must be filtered): %+v", len(got), got)
+	}
+	if got[0].WorkingDir != projWD || got[0].SessionCount != 2 {
+		t.Errorf("got %+v, want {WorkingDir:%s SessionCount:2}", got[0], projWD)
+	}
+}
