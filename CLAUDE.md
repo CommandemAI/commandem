@@ -258,7 +258,9 @@ section above or in `polaris <verb> -h`.
   LLM extraction); `recall` search memory across every project (the v2
   conductor P4 cross-project moat; `internal/memory`).
 - **Registry & hygiene:** `add` register; `remove` un-track; `scan` bulk-
-  register a tree; `doctor` registry audit + iCloud conflicted-copy sweep;
+  register a tree; `import` bootstrap the registry from your existing claude
+  history (every project you've used claude in, discovered via each session's
+  `cwd`); `doctor` registry audit + iCloud conflicted-copy sweep;
   `health` engineering-hygiene audit; `brief` write standing directives
   into CLAUDE.md (+ `--mirrors` for AGENTS.md/GEMINI.md); `init` scaffold
   polaris.toml; `new` bootstrap a project; `tag`/`tags` manage tags;

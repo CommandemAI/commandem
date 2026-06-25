@@ -148,7 +148,7 @@ var verbGroupID = map[string]string{
 	"analyze":  "agent",
 	"remember": "agent", "recall": "agent",
 	// Registry & hygiene
-	"add": "registry", "remove": "registry", "scan": "registry", "doctor": "registry",
+	"add": "registry", "remove": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "init": "registry", "new": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry",
@@ -258,6 +258,11 @@ func subcommands() []*cobra.Command {
 				fs.String("depth", "2", "Maximum recursion depth.")
 				fs.Bool("yes", false, "Register all discovered repos without prompting.")
 			}, cmdScan),
+		leafCobra("import", "Bootstrap polaris from your claude history: register every project you've used claude in.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("apply", false, "Register the discovered projects (default: dry-run list).")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdImport),
 		withProjectCompletion(leaf("remove", "Un-track a project from polaris's registry (in-repo polaris.toml kept).", cmdRemove)),
 		withProjectCompletion(leafCobra("archive [flags] <pattern>", "Archive a project (hide from status); --restore to un-archive; --list to show archived.",
 			func(fs *pflag.FlagSet) {
