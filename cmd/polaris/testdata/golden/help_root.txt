@@ -59,7 +59,7 @@ Agent runtime:
   autopilot              Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
   brief-me               Generate an AI daily briefing from your project state (reads state; not `brief`, which writes CLAUDE.md).
   changelog              Generate a changelog from conventional commits.
-  enqueue                Queue a cross-project agent task (state-only; no run).
+  enqueue                Queue a cross-project agent task (state-only; no run). --tag/--group queue for a whole set.
   eval                   Send a prompt to multiple models and compare outputs (dry-run by default).
   eval-codebase          Send a codebase summary to an LLM for independent quality assessment (dry-run by default).
   kill                   Hard kill the agent runtime + drop a cross-process stop sentinel.

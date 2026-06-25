@@ -1,4 +1,4 @@
-Queue a cross-project agent task (state-only; no run).
+Queue a cross-project agent task (state-only; no run). --tag/--group queue for a whole set.
 
 Usage:
   polaris enqueue [flags] <pattern> <task...>
@@ -6,6 +6,8 @@ Usage:
 Flags:
       --effort string   Claude effort (low|medium|high; empty = default).
       --force           Enqueue even if the project's checks are failing.
+      --group string    Queue the task for every project in this group (no <pattern> then).
   -h, --help            help for enqueue
       --mode string     Claude permission mode (plan|default|acceptEdits|dontAsk|auto|bypassPermissions). (default "plan")
       --model string    Claude model (empty = default).
+      --tag string      Queue the task for every project with this tag (no <pattern> then).

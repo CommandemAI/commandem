@@ -123,6 +123,8 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	model, _ := cmd.Flags().GetString("model")
 	effort, _ := cmd.Flags().GetString("effort")
 	force, _ := cmd.Flags().GetBool("force")
+	tag, _ := cmd.Flags().GetString("tag")
+	group, _ := cmd.Flags().GetString("group")
 
 	mode := resolveModeCobra(cmd, "plan")
 	if !agents.ValidModes[mode] {
@@ -130,8 +132,20 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 			"polaris: invalid --mode %q (%s).\n", mode, agents.ModesHelp())
 		return 2
 	}
+
+	// --tag/--group stage the SAME task for every matching project (no <pattern>
+	// positional then; all args are the task). Plan-only, so it spends nothing
+	// until you start the runner.
+	if tag != "" || group != "" {
+		if len(args) < 1 {
+			fmt.Fprintln(os.Stderr, "polaris: usage: polaris enqueue --group <g> <task...>")
+			return 2
+		}
+		return enqueueMany(tag, group, strings.Join(args, " "), mode, model, effort, force)
+	}
+
 	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "polaris: usage: polaris enqueue [--mode M] <pattern> <task...>")
+		fmt.Fprintln(os.Stderr, "polaris: usage: polaris enqueue [--mode M] <pattern> <task...> (or --tag/--group <task...>)")
 		return 2
 	}
 	cfg, code := resolveConfig(args[0])
@@ -172,6 +186,62 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	fmt.Printf("polaris: queued %s for %s (mode %s, run %s).\n",
 		shorten(task, 60), cfg.Name, mode, r.RunID)
 	fmt.Println("polaris: inspect with `polaris queue`; nothing runs until `polaris runner`.")
+	return 0
+}
+
+// enqueueMany stages the same plan-only task for every project matching the
+// tag/group filter -- the "queue work for the whole group" path. Still
+// plan-only: nothing executes until the runner is started.
+func enqueueMany(tag, group, task, mode, model, effort string, force bool) int {
+	set, err := projectsMatchingTagGroup(tag, group)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if len(set) == 0 {
+		fmt.Println("polaris: no projects match the filter.")
+		return 0
+	}
+	names := make([]string, 0, len(set))
+	for n := range set {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+
+	agentStore, err := agents.LoadStore()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if rerr := agents.ReconcileStaleRuns(agentStore); rerr != nil {
+		fmt.Fprintf(os.Stderr, "polaris: reconcile warning: %v\n", rerr)
+	}
+
+	queued := 0
+	for _, name := range names {
+		if err := checkHealthy(name, force); err != nil {
+			fmt.Fprintf(os.Stderr, "polaris:   skip %s: %v\n", name, err)
+			continue
+		}
+		r := &agents.AgentRun{
+			RunID:      agents.NewRunID(),
+			Project:    name,
+			Task:       task,
+			Mode:       mode,
+			Model:      model,
+			Effort:     effort,
+			Phase:      agents.Queued,
+			Unattended: true,
+			EnqueuedAt: time.Now().UTC(),
+		}
+		if err := agentStore.PutRun(r); err != nil {
+			fmt.Fprintf(os.Stderr, "polaris:   skip %s: %v\n", name, err)
+			continue
+		}
+		queued++
+		fmt.Printf("polaris: queued for %s (mode %s, run %s).\n", name, mode, r.RunID)
+	}
+	fmt.Printf("polaris: queued %d task(s). `polaris queue` to review; nothing runs until `polaris runner`.\n", queued)
 	return 0
 }
 

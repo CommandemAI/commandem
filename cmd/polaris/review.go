@@ -42,6 +42,8 @@ func cmdReview(cmd *cobra.Command, args []string) int {
 	model, _ := cmd.Flags().GetString("model")
 	budgetStr, _ := cmd.Flags().GetString("budget")
 	asJSON, _ := cmd.Flags().GetBool("json")
+	tag, _ := cmd.Flags().GetString("tag")
+	group, _ := cmd.Flags().GetString("group")
 
 	budget, _ := strconv.Atoi(budgetStr)
 	if budget < 1 {
@@ -75,6 +77,19 @@ func cmdReview(cmd *cobra.Command, args []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
+	}
+	// --tag/--group narrow the dirty set to the matching projects.
+	if filter, ferr := projectsMatchingTagGroup(tag, group); ferr != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", ferr)
+		return 1
+	} else if filter != nil {
+		kept := dirty[:0]
+		for _, d := range dirty {
+			if filter[d.name] {
+				kept = append(kept, d)
+			}
+		}
+		dirty = kept
 	}
 
 	if len(dirty) == 0 {

@@ -741,6 +741,45 @@ func containsString(xs []string, s string) bool {
 	return false
 }
 
+// projectsMatchingTagGroup returns the set of registered project NAMES matching
+// a --tag and/or --group filter (intersection when both given). Empty tag+group
+// returns (nil, nil) -- the caller treats nil as "no filter". Shared by the
+// action verbs (check/enqueue/review/auto-triage) so "operate on a group" is
+// consistent across the surface.
+func projectsMatchingTagGroup(tag, group string) (map[string]bool, error) {
+	if tag == "" && group == "" {
+		return nil, nil
+	}
+	configs, err := registry.Load()
+	if err != nil {
+		return nil, err
+	}
+	inGroup := map[string]bool{}
+	if group != "" {
+		g, found, err := registry.FindGroup(group)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			return nil, fmt.Errorf("no group %q", group)
+		}
+		for _, m := range g.Members {
+			inGroup[m] = true
+		}
+	}
+	set := map[string]bool{}
+	for _, c := range configs {
+		if tag != "" && !containsString(c.Tags, tag) {
+			continue
+		}
+		if group != "" && !inGroup[c.Name] {
+			continue
+		}
+		set[c.Name] = true
+	}
+	return set, nil
+}
+
 // ----- daemon (periodic check scheduler) ----------------------------
 
 // cmdDaemon runs a long-lived process that executes each periodic
