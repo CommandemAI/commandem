@@ -126,8 +126,16 @@ func AcquireAt(path, key, label, task string) (func(), error) {
 	if path == "" {
 		return nil, errors.New("could not determine agent lock path")
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, fmt.Errorf("create lock dir: %w", err)
+	// A real project working dir is ALWAYS absolute. An empty or relative key
+	// (e.g. a project misconfigured with working_dir = ".") would dedup under
+	// "." and collide with EVERY other such project -- wedging the per-project
+	// lock and surfacing a phantom "an agent is already running for <X>" for an
+	// unrelated project. Refuse it with a clear, actionable error instead of
+	// acquiring under a bogus key. (`polaris doctor` flags the bad entry.)
+	if !filepath.IsAbs(key) {
+		return nil, fmt.Errorf(
+			"agent lock: project %q has an invalid working dir %q (must be absolute; run `polaris doctor`)",
+			label, key)
 	}
 
 	var busy *ErrBusy
