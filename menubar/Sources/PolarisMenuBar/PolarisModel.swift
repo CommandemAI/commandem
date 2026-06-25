@@ -139,6 +139,35 @@ final class PolarisModel: ObservableObject {
         }
     }
 
+    // addProjectAtPath registers a DROPPED directory as a project: scaffold a
+    // polaris.toml (polaris init) if absent, then polaris add. The one-shot
+    // behind drag-to-add. Flashes the real result (init/add can fail).
+    func addProjectAtPath(_ path: String) {
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir),
+              isDir.boolValue else {
+            flash("Drop a folder to add it as a project")
+            return
+        }
+        let name = (path as NSString).lastPathComponent
+        let p = polarisPath
+        Task {
+            if !FileManager.default.fileExists(atPath: path + "/polaris.toml") {
+                let scaffold = await PolarisExec.capture(polarisPath: p, ["init", path])
+                if !scaffold.ok {
+                    flash("Couldn't scaffold \(name): \(scaffold.output.prefix(90))")
+                    return
+                }
+            }
+            let add = await PolarisExec.capture(polarisPath: p, ["add", path])
+            if add.ok {
+                flash("Added \(name)")
+            } else {
+                flash("Couldn't add \(name): \(add.output.prefix(90))")
+            }
+        }
+    }
+
     // Bucket grouping reads the Go-computed `bucket` field from the
     // stream snapshot (rules.Bucket) rather than re-deriving the policy
     // here -- the shell no longer mirrors attention/active rules, so it
