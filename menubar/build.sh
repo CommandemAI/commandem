@@ -36,6 +36,17 @@ if [ "${DO_INSTALL}" = "install" ]; then
   rm -rf "${DEST}"
   cp -R "${APP}" "${DEST}"
   RUN_APP="${DEST}"
+
+  # Install the on-device embedding helper next to the polaris binary so the Go
+  # core's `apple` embedding provider finds it (it looks beside its own
+  # executable and on PATH). ~/go/bin is where `make install` puts polaris.
+  HELPER_SRC=".build/${CONFIG}/PolarisEmbed"
+  HELPER_DEST="${HOME}/go/bin/polaris-embed"
+  if [ -f "${HELPER_SRC}" ]; then
+    mkdir -p "${HOME}/go/bin"
+    cp "${HELPER_SRC}" "${HELPER_DEST}"
+    echo "Installed ${HELPER_DEST} (Apple on-device embeddings for the session graph + code RAG)"
+  fi
 fi
 
 echo ""
