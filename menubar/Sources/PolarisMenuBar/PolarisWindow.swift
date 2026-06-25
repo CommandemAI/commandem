@@ -1240,6 +1240,7 @@ struct ProjectDetailView: View {
     enum Tab: String, CaseIterable {
         case chat = "Chat", files = "Files", search = "Search",
              log = "Log", activity = "Activity", history = "History",
+             graph = "Graph",
              diff = "Diff", shell = "Shell",
              config = "Config", stats = "Stats",
              actions = "Actions"
@@ -1393,6 +1394,12 @@ struct ProjectDetailView: View {
                     .id(project.name)
             case .history:
                 HistoryPaneView(project: project.name, model: model) { sessionID in
+                    state.chatPick = .resume(sessionID)
+                    state.tab = .chat
+                }
+                .id(project.name)
+            case .graph:
+                SessionGraphView(project: project.name, polarisPath: model.polarisPath) { sessionID in
                     state.chatPick = .resume(sessionID)
                     state.tab = .chat
                 }
