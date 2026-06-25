@@ -515,7 +515,7 @@ struct ConfigPaneView: View {
                     ContentUnavailableCompat(
                         title: "Claude config",
                         systemImage: "gearshape",
-                        description: "CLAUDE.md, .claude/settings*, .mcp.json, polaris.toml — polaris.toml is editable in-window.")
+                        description: "CLAUDE.md, .claude/settings*, .mcp.json, polaris.toml; polaris.toml is editable in-window.")
                 }
             }
         }

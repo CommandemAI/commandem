@@ -33,7 +33,7 @@ struct ZoomControl: NSViewRepresentable {
         context.coordinator.parent = self
         // Show the zoom as a percentage (a legacy "Medium" renders as 100%).
         b.title = " " + String(ChatAppearancePrefs.percent(sizeName)) + "%"
-        b.toolTip = "Chat text size — scroll to change, click to pick"
+        b.toolTip = "Chat text size; scroll to change, click to pick"
     }
 
     final class Coordinator: NSObject {

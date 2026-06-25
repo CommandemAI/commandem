@@ -19,7 +19,7 @@ struct RealUsageBars: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
                 Image(systemName: "checkmark.seal.fill").foregroundStyle(StatusPalette.good).font(.caption2)
-                Text("Claude subscription — live (from /usage)")
+                Text("Claude subscription: live (from /usage)")
                     .font(.caption).foregroundStyle(.secondary)
             }
             ForEach(bars, id: \.0) { label, pct in
@@ -155,7 +155,7 @@ struct UsageView: View {
                                 }
                                 row("Lifetime", "\(dialogsGrouped(a.lifetimeSessions)) sessions · \(dialogsGrouped(a.lifetimeMessages)) messages")
                             }
-                            Text("From claude's own usage history (stats-cache.json) — the data behind its in-app /usage.")
+                            Text("From claude's own usage history (stats-cache.json); the data behind its in-app /usage.")
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
 
