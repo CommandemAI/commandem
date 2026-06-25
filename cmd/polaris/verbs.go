@@ -29,6 +29,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/launchd"
 	"github.com/Scarcrux/polaris/internal/log"
+	"github.com/Scarcrux/polaris/internal/memory"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/rules"
@@ -958,30 +959,33 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 
-	// --graph: the session BRANCH graph (rewind/fork lineage) for this project.
-	// A "Loom": sessions as nodes, branch points as edges. text | dot | json.
+	// --graph: the session graph for this project -- a "Loom". It PROCESSES the
+	// existing session transcripts (sessiongraph.Generate) into nodes + edges:
+	// branch edges (recorded lineage + shared-uuid-prefix inference) and similar
+	// edges (cosine over session summaries when an embed model is configured,
+	// else keyword overlap). text | dot | json.
 	if graph {
-		titleOf := func(id string) string {
-			for _, s := range sessions {
-				if s.ID == id {
-					return s.Title
-				}
+		var data []sessiongraph.SessionData
+		for _, s := range sessions {
+			sd, perr := sessiongraph.ParseSession(s.Path, s.ID)
+			if perr != nil {
+				continue
 			}
-			return ""
+			data = append(data, sd)
 		}
-		branches, lerr := sessiongraph.Load()
-		if lerr != nil {
-			fmt.Fprintf(os.Stderr, "polaris: %v\n", lerr)
-			return 1
+		branches, _ := sessiongraph.Load()
+		var embedFn func(string) ([]float32, error)
+		if memory.EmbedAvailable() {
+			embedFn = func(t string) ([]float32, error) { return memory.Embed(context.Background(), t) }
 		}
-		g := sessiongraph.BuildGraph(cfg.Name, branches, titleOf)
+		g := sessiongraph.Generate(cfg.Name, data, branches, embedFn)
 		switch {
 		case jsonOut:
 			return emitJSON(map[string]any{"nodes": g.Nodes, "edges": g.Edges})
 		case dot:
 			fmt.Print(sessiongraph.DOT(g))
 		default:
-			fmt.Printf("Session branch graph for %s:\n%s", cfg.Name, sessiongraph.Text(g))
+			fmt.Printf("Session graph for %s (%d sessions):\n%s", cfg.Name, len(data), sessiongraph.Text(g))
 		}
 		return 0
 	}

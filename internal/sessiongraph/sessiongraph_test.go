@@ -3,7 +3,50 @@ package sessiongraph
 import (
 	"strings"
 	"testing"
+	"time"
 )
+
+// TestGenerateInfersBranchAndSimilar is the "process existing sessions ->
+// edges" core: a shared UUID prefix becomes a branch edge (parent = earlier
+// divergence), and related summaries become a similar edge -- with NO recorded
+// lineage and NO embed model (keyword-overlap fallback).
+func TestGenerateInfersBranchAndSimilar(t *testing.T) {
+	now := time.Now()
+	a := SessionData{ID: "aaa", Title: "fix the retry race",
+		Summary: "fix the retry race missing mutex stdin queue",
+		UUIDs:   []string{"u1", "u2", "u3a"},
+		Times:   []time.Time{now, now.Add(time.Minute), now.Add(2 * time.Minute)}}
+	b := SessionData{ID: "bbb", Title: "fix the retry race edited",
+		Summary: "fix the retry race missing mutex stdin queue edited again",
+		UUIDs:   []string{"u1", "u2", "u3b"},
+		Times:   []time.Time{now, now.Add(time.Minute), now.Add(5 * time.Minute)}}
+	c := SessionData{ID: "ccc", Title: "design the parser",
+		Summary: "design the recursive descent parser grammar tokens",
+		UUIDs:   []string{"x1", "x2"}, Times: []time.Time{now, now}}
+
+	g := Generate("P", []SessionData{a, b, c}, nil, nil) // nil embed -> keyword overlap
+	if len(g.Nodes) != 3 {
+		t.Fatalf("nodes = %d, want 3", len(g.Nodes))
+	}
+	branch, similar := 0, 0
+	for _, e := range g.Edges {
+		switch e.Kind {
+		case "branch":
+			branch++
+			if e.Parent != "aaa" || e.Child != "bbb" || e.BranchPoint != 2 {
+				t.Errorf("branch edge = %+v, want aaa->bbb @2 (a diverged earlier)", e)
+			}
+		case "similar":
+			similar++
+		}
+	}
+	if branch != 1 {
+		t.Errorf("branch edges = %d, want 1 (the a/b rewind)", branch)
+	}
+	if similar < 1 {
+		t.Errorf("similar edges = %d, want >=1 (a~b share a topic)", similar)
+	}
+}
 
 func TestBuildGraphTreeAndRoots(t *testing.T) {
 	branches := []Branch{
@@ -43,7 +86,7 @@ func TestBuildGraphEmpty(t *testing.T) {
 	if len(g.Nodes) != 0 || len(g.Edges) != 0 {
 		t.Error("empty branches -> empty graph")
 	}
-	if Text(g) != "(no branches recorded yet)\n" {
+	if Text(g) != "(no sessions)\n" {
 		t.Errorf("empty Text = %q", Text(g))
 	}
 }

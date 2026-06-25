@@ -88,11 +88,16 @@ type Node struct {
 	Root    bool   `json:"root"` // appears only as a parent (no recorded parent of its own)
 }
 
-// Edge is a parent->child branch.
+// Edge connects two sessions. Kind is "branch" (a rewind/fork: directed
+// parent->child, BranchPoint set), "similar" (semantic/keyword relatedness), or
+// "shared-file" (touched the same files). Weight carries the relationship
+// strength (cosine, overlap count) for the non-branch kinds.
 type Edge struct {
-	Parent      string `json:"parent"`
-	Child       string `json:"child"`
-	BranchPoint int    `json:"branch_point"`
+	Parent      string  `json:"parent"`
+	Child       string  `json:"child"`
+	BranchPoint int     `json:"branch_point,omitempty"`
+	Kind        string  `json:"kind,omitempty"`
+	Weight      float64 `json:"weight,omitempty"`
 }
 
 // Graph is the branch graph for one project.
@@ -127,7 +132,7 @@ func BuildGraph(project string, branches []Branch, titleOf func(id string) strin
 		add(b.Parent)
 		add(b.Child)
 		hasParent[b.Child] = true
-		g.Edges = append(g.Edges, Edge{Parent: b.Parent, Child: b.Child, BranchPoint: b.BranchPoint})
+		g.Edges = append(g.Edges, Edge{Parent: b.Parent, Child: b.Child, BranchPoint: b.BranchPoint, Kind: "branch"})
 	}
 	for i := range g.Nodes {
 		g.Nodes[i].Root = !hasParent[g.Nodes[i].ID]
@@ -150,11 +155,17 @@ func label(n Node) string {
 	return short(n.ID)
 }
 
-// Text renders the branch graph as an indented tree from each root.
+// Text renders the branch graph as an indented tree from each root, then lists
+// the similarity ("related") edges separately (they aren't part of the tree).
 func Text(g Graph) string {
 	children := map[string][]Edge{}
+	var similar []Edge
 	for _, e := range g.Edges {
-		children[e.Parent] = append(children[e.Parent], e)
+		if e.Kind == "similar" {
+			similar = append(similar, e)
+		} else {
+			children[e.Parent] = append(children[e.Parent], e)
+		}
 	}
 	byID := map[string]Node{}
 	for _, n := range g.Nodes {
@@ -182,7 +193,15 @@ func Text(g Graph) string {
 		}
 	}
 	if b.Len() == 0 {
-		return "(no branches recorded yet)\n"
+		b.WriteString("(no sessions)\n")
+	}
+	if len(similar) > 0 {
+		sort.SliceStable(similar, func(i, j int) bool { return similar[i].Weight > similar[j].Weight })
+		b.WriteString("\nRelated (similar conversations):\n")
+		for _, e := range similar {
+			b.WriteString("  " + short(e.Parent) + " ~ " + short(e.Child) +
+				"  (" + strconv.FormatFloat(e.Weight, 'f', 2, 64) + ")\n")
+		}
 	}
 	return b.String()
 }
@@ -200,7 +219,12 @@ func DOT(g Graph) string {
 		b.WriteString("  \"" + n.ID + "\" [label=\"" + escapeDOT(label(n)) + "\"" + shape + "];\n")
 	}
 	for _, e := range g.Edges {
-		b.WriteString("  \"" + e.Parent + "\" -> \"" + e.Child + "\" [label=\"@" + strconv.Itoa(e.BranchPoint) + "\"];\n")
+		if e.Kind == "similar" {
+			b.WriteString("  \"" + e.Parent + "\" -> \"" + e.Child +
+				"\" [dir=none, style=dashed, color=gray, label=\"" + strconv.FormatFloat(e.Weight, 'f', 2, 64) + "\"];\n")
+		} else {
+			b.WriteString("  \"" + e.Parent + "\" -> \"" + e.Child + "\" [label=\"@" + strconv.Itoa(e.BranchPoint) + "\"];\n")
+		}
 	}
 	b.WriteString("}\n")
 	return b.String()
