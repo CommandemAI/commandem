@@ -897,10 +897,17 @@ final class ChatRegistry: ObservableObject {
     // so the ProjectDetailView/ChatPaneView no longer need `.id(p.name)`
     // to scope it. See ProjectViewState's header for the freeze story
     // that motivated lifting it out of @State.
-    func viewState(for project: String) -> ProjectViewState {
-        if let s = viewStates[project] { return s }
+    // secondary=true returns a SEPARATE view state for the same project, so the
+    // two panes can show the same project on DIFFERENT tabs (e.g. Chat | Diff --
+    // the design/code-review split). The chat PROXY stays shared (one session
+    // per project, mirrored across panes); only the per-pane UI state (selected
+    // tab + the chat settings pickers) forks. The key suffix is a control char,
+    // so it can't collide with a real project name.
+    func viewState(for project: String, secondary: Bool = false) -> ProjectViewState {
+        let key = secondary ? project + "\u{1}secondary" : project
+        if let s = viewStates[key] { return s }
         let s = ProjectViewState(project: project)
-        viewStates[project] = s
+        viewStates[key] = s
         return s
     }
 

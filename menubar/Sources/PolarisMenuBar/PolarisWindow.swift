@@ -436,6 +436,25 @@ struct PolarisWindowView: View {
                     Button { showingAdd = true } label: {
                         Label("Add Project", systemImage: "plus")
                     }
+                    // Split: toggle the second pane. Opening it splits the
+                    // CURRENT project (Chat | Diff -- the review split); the
+                    // pane's project + tab are then independently retargetable.
+                    Button {
+                        if secondarySelection != nil {
+                            secondarySelection = nil
+                        } else if let sel = selection {
+                            chatRegistry.viewState(for: sel, secondary: true).tab = .diff
+                            secondarySelection = sel
+                        }
+                    } label: {
+                        Label("Split view",
+                              systemImage: secondarySelection != nil
+                              ? "rectangle" : "rectangle.split.2x1")
+                    }
+                    .help(secondarySelection != nil
+                          ? "Close the second pane"
+                          : "Split: open the current project in a second pane (Chat | Diff)")
+                    .disabled(selection == nil && secondarySelection == nil)
                     // View: grouping + sort + focus + group management.
                     Menu {
                         Picker("Group by", selection: $sidebarGroup) {
@@ -616,42 +635,55 @@ struct PolarisWindowView: View {
                 Text("Create a group and add \(newGroupProject ?? "this project") to it.")
             }
         } detail: {
-            HStack(spacing: 0) {
-                // Primary detail. Same shape as before; only the
-                // wrapping HStack is new.
-                if let name = selection,
-                   let p = model.projects.first(where: { $0.name == name }) {
-                    ProjectDetailView(project: p, model: model,
-                                      chat: chatRegistry.chat(for: p.name),
-                                      state: chatRegistry.viewState(for: p.name))
-                        // No .id(p.name) — chat + per-project view state
-                        // are registry-owned, so this view re-binds on a
-                        // project switch instead of being torn down. The
-                        // expensive ChatPaneView/LazyVStack stays mounted.
-                } else {
-                    OverviewView(model: model,
-                                 chatRegistry: chatRegistry,
-                                 connection: connectionStatus,
-                                 onSelect: { selection = $0 },
-                                 onAdd: { showingAdd = true },
-                                 onPalette: { showPalette = true },
-                                 onUsage: { showUsage = true },
-                                 onHealth: { showHealth = true },
-                                 onMonitor: { showMonitor = true })
+            // Resizable two-pane split. Each pane is an INDEPENDENT
+            // (project, view): the secondary gets its own view state
+            // (secondary: true), so it can show a DIFFERENT tab than the
+            // primary even for the SAME project -- chat in one, Diff/Trace in
+            // the other (the design/code-review split). The chat proxy stays
+            // registry-keyed by project (one shared session, mirrored), so two
+            // panes of the same project never spawn competing proxies.
+            HSplitView {
+                Group {
+                    if let name = selection,
+                       let p = model.projects.first(where: { $0.name == name }) {
+                        ProjectDetailView(project: p, model: model,
+                                          chat: chatRegistry.chat(for: p.name),
+                                          state: chatRegistry.viewState(for: p.name))
+                            // No .id(p.name) — chat + per-project view state
+                            // are registry-owned, so this view re-binds on a
+                            // project switch instead of being torn down. The
+                            // expensive ChatPaneView/LazyVStack stays mounted.
+                    } else {
+                        OverviewView(model: model,
+                                     chatRegistry: chatRegistry,
+                                     connection: connectionStatus,
+                                     onSelect: { selection = $0 },
+                                     onAdd: { showingAdd = true },
+                                     onPalette: { showPalette = true },
+                                     onUsage: { showUsage = true },
+                                     onHealth: { showHealth = true },
+                                     onMonitor: { showMonitor = true })
+                    }
                 }
+                .frame(minWidth: 420)
 
-                // Secondary pane. Same ProjectDetailView, same chat
-                // registry, just keyed differently. The close button
-                // in the header is the explicit exit (matches the
-                // sidebar's "Close second pane" right-click).
                 if let sName = secondarySelection,
                    let sp = model.projects.first(where: { $0.name == sName }) {
-                    Divider()
                     VStack(spacing: 0) {
-                        HStack {
-                            Text("Secondary: \(sName)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            // Per-pane project picker: retarget the second pane
+                            // independently of the sidebar selection.
+                            Menu {
+                                ForEach(model.projects, id: \.name) { proj in
+                                    Button(proj.name) { secondarySelection = proj.name }
+                                }
+                            } label: {
+                                Label(sName, systemImage: "rectangle.righthalf.inset.filled")
+                                    .font(.caption)
+                            }
+                            .menuStyle(.borderlessButton)
+                            .fixedSize()
+                            .help("Choose the second pane's project")
                             Spacer()
                             Button {
                                 secondarySelection = nil
@@ -666,9 +698,9 @@ struct PolarisWindowView: View {
                         .background(.bar)
                         ProjectDetailView(project: sp, model: model,
                                           chat: chatRegistry.chat(for: sp.name),
-                                          state: chatRegistry.viewState(for: sp.name))
+                                          state: chatRegistry.viewState(for: sp.name, secondary: true))
                     }
-                    .frame(minWidth: 480)
+                    .frame(minWidth: 360)
                 }
             }
         }
@@ -1036,15 +1068,15 @@ struct PolarisWindowView: View {
             model.flash(isHidden ? "Unhid \(p.name)" : "Hid \(p.name)")
         }
         Divider()
-        let isPrimary = selection == p.name
-        let isSecondary = secondarySelection == p.name
-        if !isPrimary && !isSecondary {
-            Button("Open in second pane") {
-                secondarySelection = p.name
-            }
-        } else if isSecondary {
+        // Opening the SAME project (the primary) in the second pane is allowed
+        // and useful -- it's the design/code-review split (Chat | Diff).
+        if secondarySelection == p.name {
             Button("Close second pane") {
                 secondarySelection = nil
+            }
+        } else {
+            Button("Open in second pane") {
+                secondarySelection = p.name
             }
         }
         Button("Remove from polaris…", role: .destructive) {
