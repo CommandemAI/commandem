@@ -6,7 +6,7 @@ import SwiftUI
 //   AddProjectDialog.swift, CommandPaletteDialog.swift, AgentsDialog.swift,
 //   UsageDialog.swift, OverviewDialog.swift, BriefDialog.swift,
 //   RunnerDialog.swift, HealthDialog.swift, ActivityDialog.swift,
-//   MonitorDialog.swift, ChatTabPicker.swift, ContentUnavailableCompat.swift
+//   MonitorDialog.swift, ProjectTabBar.swift, ContentUnavailableCompat.swift
 //
 // Shared formatters live in PolarisDialogsShared.swift.
 //
