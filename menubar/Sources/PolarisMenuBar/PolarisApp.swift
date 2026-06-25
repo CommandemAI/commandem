@@ -5,6 +5,26 @@ import SwiftUI
 // deliberately thin - it consumes the Go CLI's `polaris stream` NDJSON
 // output and shells back to `polaris` for dispatch verbs. All
 // state/source/dispatch logic lives in the Go core.
+// LaunchWindowOpener opens the main window exactly once at app launch and
+// brings it to the front. It's an invisible view because `openWindow` is a
+// SwiftUI View environment action -- not reachable from the App struct or the
+// MenuBarExtra label inline -- and it lives in the label (evaluated at launch,
+// like the stream-start .task) so it fires without any user interaction. The
+// app stays a menubar app; this just makes "open Polaris" actually show the
+// window instead of only the menubar icon.
+private struct LaunchWindowOpener: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Color.clear.frame(width: 0, height: 0)
+            .onAppear {
+                guard !PolarisApp.didOpenAtLaunch else { return }
+                PolarisApp.didOpenAtLaunch = true
+                openWindow(id: PolarisApp.windowID)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+    }
+}
+
 @main
 struct PolarisApp: App {
     init() {
@@ -73,13 +93,17 @@ struct PolarisApp: App {
                         LoginItem.reconcileAtLaunch()
                     }
                 }
+                // Open the main window once at launch. openWindow is a View
+                // environment action (not available on App / the label
+                // directly), so an invisible helper carries it.
+                .background(LaunchWindowOpener())
         }
         .menuBarExtraStyle(.menu)
 
-        // The full window (roadmap 16b). Declared but not auto-shown:
-        // the app stays menubar-only (LSUIElement) until the user opens
-        // it from the menu; PolarisWindowView flips the activation
-        // policy so a Dock icon appears only while it's open.
+        // The main window. Auto-opened at launch by LaunchWindowOpener (in the
+        // menubar label) so opening Polaris shows the window, not just the
+        // menubar icon; PolarisWindowView flips the activation policy so the
+        // Dock icon appears only while it's open.
         Window("Polaris", id: PolarisApp.windowID) {
             PolarisWindowView(model: model)
                 .frame(minWidth: 900, minHeight: 560)
@@ -93,6 +117,11 @@ struct PolarisApp: App {
     }
 
     static let windowID = "polaris-main"
+
+    // didOpenAtLaunch guards the one-shot auto-open (LaunchWindowOpener): the
+    // menubar label re-renders on every badge change, so without this the
+    // window would re-focus repeatedly. Static = once per process launch.
+    static var didOpenAtLaunch = false
 
     // Menu-bar glyph: the polar-bear-in-sunglasses mark, matching the
     // app icon and dropdown. The ink strokes ARE the glyph (the source
