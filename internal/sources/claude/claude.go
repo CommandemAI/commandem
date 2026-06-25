@@ -77,6 +77,106 @@ func sessionDir(workingDir string) (string, bool) {
 	return dir, true
 }
 
+// Discovered is a project found in claude's history: its REAL working_dir (read
+// from a session's `cwd` field -- robust against the lossy dir-name encoding,
+// which can't be reversed) and how many sessions it has.
+type Discovered struct {
+	WorkingDir   string `json:"working_dir"`
+	SessionCount int    `json:"session_count"`
+}
+
+// DiscoverProjects enumerates every project you've used claude in (each subdir
+// of ~/.claude/projects/), reading each one's real working_dir from a session's
+// `cwd` and counting sessions. Dirs with no parseable session, or whose
+// working_dir no longer exists on disk, are skipped. This is the basis of
+// `polaris import` -- bootstrap polaris from your existing claude history
+// instead of registering projects by hand. Sorted most-sessions first.
+func DiscoverProjects() ([]Discovered, error) {
+	root, err := projectsRoot()
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var out []Discovered
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		cwd, count := discoverDir(filepath.Join(root, e.Name()))
+		if cwd == "" || count == 0 {
+			continue
+		}
+		if info, serr := os.Stat(cwd); serr != nil || !info.IsDir() {
+			continue // the working_dir is gone (moved/deleted)
+		}
+		if !looksLikeProject(cwd) {
+			continue // home dir / a throwaway temp dir -- not a project worth importing
+		}
+		out = append(out, Discovered{WorkingDir: cwd, SessionCount: count})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].SessionCount > out[j].SessionCount })
+	return out, nil
+}
+
+// looksLikeProject filters the noise from claude history: the home directory
+// itself and throwaway temp dirs are real claude-used cwds but not projects
+// worth importing. A git repo is the strongest signal of a real project, so it
+// always qualifies; otherwise we just exclude home/temp.
+func looksLikeProject(path string) bool {
+	home, _ := os.UserHomeDir()
+	if path == "/" || (home != "" && path == home) {
+		return false
+	}
+	for _, pre := range []string{"/tmp", "/private/tmp"} {
+		if path == pre || strings.HasPrefix(path, pre+"/") {
+			return false
+		}
+	}
+	return true
+}
+
+func discoverDir(dir string) (cwd string, count int) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", 0
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
+			continue
+		}
+		count++
+		if cwd == "" {
+			cwd = readCWD(filepath.Join(dir, e.Name()))
+		}
+	}
+	return cwd, count
+}
+
+func readCWD(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	for i := 0; sc.Scan() && i < 20; i++ { // cwd appears on the early lines
+		var line struct {
+			CWD string `json:"cwd"`
+		}
+		if json.Unmarshal(sc.Bytes(), &line) == nil && line.CWD != "" {
+			return line.CWD
+		}
+	}
+	return ""
+}
+
 // Fetch is the STAT-ONLY augmentation entry point for `polaris
 // status`. Per working_dir: count *.jsonl transcripts and find the
 // newest mtime — no transcript is opened or parsed (titles/per-session
