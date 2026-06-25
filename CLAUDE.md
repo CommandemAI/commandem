@@ -266,7 +266,9 @@ section above or in `polaris <verb> -h`.
   `health` engineering-hygiene audit; `brief` write standing directives
   into CLAUDE.md (+ `--mirrors` for AGENTS.md/GEMINI.md); `init` scaffold
   polaris.toml; `new` bootstrap a project; `tag`/`tags` manage tags;
-  `group` manage project groups; `migrate` import from beacon; `archive`
+  `group` manage project groups; `recipe` reusable prompt library
+  (curated + your own templates, rendered with project context: diff,
+  files, status); `migrate` import from beacon; `archive`
   hide/restore a project; `notes` per-project scratchpad; `bisect`
   automated git bisect; `vscode` scaffold .vscode/tasks.json with
   polaris/claude tasks.

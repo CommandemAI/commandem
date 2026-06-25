@@ -1,0 +1,187 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/polaris/internal/checks"
+	"github.com/Scarcrux/polaris/internal/recipe"
+	"github.com/Scarcrux/polaris/internal/registry"
+)
+
+// cmdRecipe is polaris's reusable prompt library (a registry-noun verb, so it
+// uses positional subcommands like `tag`/`group`):
+//
+//	recipe ls                      list recipes (builtin + yours)
+//	recipe show <name>             print the raw template
+//	recipe run <name> <project>    render it with project context -> stdout
+//	recipe add <name> [--text|--file|-]   save a recipe of your own
+//	recipe rm <name>               remove one of yours
+//
+// `run` output is plain text by design: pipe it into the agent
+// (`polaris ask <p> "$(polaris recipe run review-diff <p>)"`), into chat, or
+// the clipboard. Templates use {{project}} {{cwd}} {{input}} and the
+// lazily-computed git vars {{diff}} {{staged}} {{status}} {{files}}, plus any
+// `--var key=value`.
+func cmdRecipe(cmd *cobra.Command, args []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	if len(args) == 0 {
+		args = []string{"ls"}
+	}
+	sub, rest := args[0], args[1:]
+	switch sub {
+	case "ls", "list":
+		return recipeList(jsonOut)
+	case "show":
+		return recipeShow(rest, jsonOut)
+	case "run":
+		return recipeRun(cmd, rest)
+	case "add", "new":
+		return recipeAdd(cmd, rest)
+	case "rm", "remove", "delete":
+		return recipeRemove(rest)
+	default:
+		fmt.Fprintf(os.Stderr, "polaris: unknown recipe subcommand %q (ls|show|run|add|rm).\n", sub)
+		return 2
+	}
+}
+
+func recipeList(jsonOut bool) int {
+	recipes, err := recipe.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"recipes": recipes})
+	}
+	if len(recipes) == 0 {
+		fmt.Println("No recipes. (This shouldn't happen -- builtins are bundled.)")
+		return 0
+	}
+	for _, r := range recipes {
+		origin := "builtin"
+		if !r.Builtin {
+			origin = "yours  "
+		}
+		fmt.Printf("%-16s  %s  %s\n", r.Name, origin, r.Description)
+	}
+	return 0
+}
+
+func recipeShow(args []string, jsonOut bool) int {
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "polaris: `recipe show <name>` needs a recipe name.")
+		return 2
+	}
+	r, err := recipe.Get(args[0])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"recipe": r})
+	}
+	fmt.Print(r.Template)
+	return 0
+}
+
+func recipeRun(cmd *cobra.Command, args []string) int {
+	if len(args) < 2 {
+		fmt.Fprintln(os.Stderr, "polaris: `recipe run <name> <project> [input...]` needs a recipe and a project.")
+		return 2
+	}
+	name, pattern := args[0], args[1]
+	input := strings.TrimSpace(strings.Join(args[2:], " "))
+
+	r, err := recipe.Get(name)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	configs, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	cfg, err := checks.MatchConfig(pattern, configs)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+
+	custom := map[string]string{}
+	pairs, _ := cmd.Flags().GetStringArray("var")
+	for _, p := range pairs {
+		k, v, ok := strings.Cut(p, "=")
+		if !ok {
+			fmt.Fprintf(os.Stderr, "polaris: --var %q must be key=value.\n", p)
+			return 2
+		}
+		custom[strings.TrimSpace(k)] = v
+	}
+
+	out := recipe.Render(r.Template, recipe.Vars{
+		Project: cfg.Name, CWD: cfg.WorkingDir, Input: input, Custom: custom,
+	})
+	fmt.Print(out)
+	if !strings.HasSuffix(out, "\n") {
+		fmt.Println()
+	}
+	return 0
+}
+
+func recipeAdd(cmd *cobra.Command, args []string) int {
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "polaris: `recipe add <name>` needs a name (template from --text, --file, or stdin).")
+		return 2
+	}
+	name := args[0]
+	desc, _ := cmd.Flags().GetString("desc")
+	text, _ := cmd.Flags().GetString("text")
+	file, _ := cmd.Flags().GetString("file")
+
+	var body string
+	switch {
+	case text != "":
+		body = text
+	case file != "":
+		b, err := os.ReadFile(file)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: reading %s: %v\n", file, err)
+			return 1
+		}
+		body = string(b)
+	default:
+		b, err := io.ReadAll(os.Stdin)
+		if err != nil || len(strings.TrimSpace(string(b))) == 0 {
+			fmt.Fprintln(os.Stderr, "polaris: provide the template via --text, --file, or stdin.")
+			return 2
+		}
+		body = string(b)
+	}
+
+	if err := recipe.Save(name, desc, body); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	fmt.Printf("polaris: saved recipe %q. `polaris recipe run %s <project>` to use it.\n", name, name)
+	return 0
+}
+
+func recipeRemove(args []string) int {
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "polaris: `recipe rm <name>` needs a name.")
+		return 2
+	}
+	if err := recipe.Remove(args[0]); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	fmt.Printf("polaris: removed recipe %q.\n", args[0])
+	return 0
+}

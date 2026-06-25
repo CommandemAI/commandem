@@ -1,0 +1,225 @@
+// Package recipe is polaris's reusable prompt library: named, parameterized
+// prompt templates you apply to a project. It ships a curated starter set
+// (embedded, so a fresh install is useful immediately) and merges in your own
+// recipes from the support dir. A rendered recipe is plain text -- pipe it into
+// `polaris ask`, `polaris chat`, or your clipboard. The value is the same one
+// the power-user prompt-pattern tools (fabric et al.) provide, kept in-scope as
+// coding-coordination: the prompts are about reviewing, testing, explaining, and
+// refactoring the code polaris already coordinates.
+package recipe
+
+import (
+	"embed"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/Scarcrux/polaris/internal/store"
+	"github.com/Scarcrux/polaris/internal/support"
+)
+
+//go:embed builtin/*.md
+var builtinFS embed.FS
+
+// Recipe is one prompt template.
+type Recipe struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Template    string `json:"template"`
+	Builtin     bool   `json:"builtin"`
+}
+
+var descRe = regexp.MustCompile(`^<!--\s*(.*?)\s*-->\s*\n`)
+
+// parse splits an optional leading `<!-- description -->` comment from the body.
+func parse(name, raw string, builtin bool) Recipe {
+	r := Recipe{Name: name, Builtin: builtin}
+	if m := descRe.FindStringSubmatch(raw); m != nil {
+		r.Description = m[1]
+		raw = raw[len(m[0]):]
+	}
+	r.Template = strings.TrimRight(raw, "\n") + "\n"
+	return r
+}
+
+// userDir is ~/Library/Application Support/polaris/recipes.
+func userDir() (string, error) {
+	base := support.Dir()
+	if base == "" {
+		return "", fmt.Errorf("could not resolve the polaris support dir")
+	}
+	return filepath.Join(base, "recipes"), nil
+}
+
+// Load returns every recipe, user recipes shadowing a builtin of the same name,
+// sorted by name.
+func Load() ([]Recipe, error) {
+	byName := map[string]Recipe{}
+
+	entries, _ := builtinFS.ReadDir("builtin")
+	for _, e := range entries {
+		if !strings.HasSuffix(e.Name(), ".md") {
+			continue
+		}
+		b, err := builtinFS.ReadFile("builtin/" + e.Name())
+		if err != nil {
+			continue
+		}
+		name := strings.TrimSuffix(e.Name(), ".md")
+		byName[name] = parse(name, string(b), true)
+	}
+
+	if dir, err := userDir(); err == nil {
+		if ents, err := os.ReadDir(dir); err == nil {
+			for _, e := range ents {
+				if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
+					continue
+				}
+				b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+				if err != nil {
+					continue
+				}
+				name := strings.TrimSuffix(e.Name(), ".md")
+				byName[name] = parse(name, string(b), false) // user shadows builtin
+			}
+		}
+	}
+
+	out := make([]Recipe, 0, len(byName))
+	for _, r := range byName {
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+// Get returns one recipe by name.
+func Get(name string) (Recipe, error) {
+	all, err := Load()
+	if err != nil {
+		return Recipe{}, err
+	}
+	for _, r := range all {
+		if r.Name == name {
+			return r, nil
+		}
+	}
+	return Recipe{}, fmt.Errorf("no recipe %q (see `polaris recipe ls`)", name)
+}
+
+var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+// Save writes a user recipe (creating or overriding). An empty description is
+// fine. The name must be lower-kebab so it maps cleanly to a filename.
+func Save(name, description, template string) error {
+	if !nameRe.MatchString(name) {
+		return fmt.Errorf("recipe name %q must be lower-case letters, digits, and dashes", name)
+	}
+	dir, err := userDir()
+	if err != nil {
+		return err
+	}
+	var sb strings.Builder
+	if description != "" {
+		fmt.Fprintf(&sb, "<!-- %s -->\n", description)
+	}
+	sb.WriteString(strings.TrimRight(template, "\n"))
+	sb.WriteString("\n")
+	return store.WriteAtomic(filepath.Join(dir, name+".md"), []byte(sb.String()), 0o644)
+}
+
+// Remove deletes a USER recipe. A builtin can't be removed (only shadowed);
+// removing a shadowing user copy restores the builtin.
+func Remove(name string) error {
+	dir, err := userDir()
+	if err != nil {
+		return err
+	}
+	p := filepath.Join(dir, name+".md")
+	if _, err := os.Stat(p); err != nil {
+		return fmt.Errorf("no user recipe %q to remove", name)
+	}
+	return os.Remove(p)
+}
+
+// Vars are the substitution values available to a template.
+type Vars struct {
+	Project string
+	CWD     string
+	Input   string            // free-text from the command line
+	Custom  map[string]string // --var key=value
+}
+
+var placeholderRe = regexp.MustCompile(`\{\{\s*([a-zA-Z0-9_]+)\s*\}\}`)
+
+// Render substitutes {{placeholders}}. Custom vars win; then the builtins
+// project/cwd/input and the lazily-computed git vars diff/staged/status/files
+// (run against CWD only when referenced). An unknown placeholder renders empty.
+func Render(tmpl string, v Vars) string {
+	cache := map[string]string{}
+	resolve := func(key string) string {
+		if val, ok := v.Custom[key]; ok {
+			return val
+		}
+		switch key {
+		case "project":
+			return v.Project
+		case "cwd":
+			return v.CWD
+		case "input":
+			return v.Input
+		case "diff", "staged", "status", "files":
+			if val, ok := cache[key]; ok {
+				return val
+			}
+			val := gitVar(key, v.CWD)
+			cache[key] = val
+			return val
+		}
+		return ""
+	}
+	return placeholderRe.ReplaceAllStringFunc(tmpl, func(m string) string {
+		key := placeholderRe.FindStringSubmatch(m)[1]
+		return resolve(key)
+	})
+}
+
+// gitVar computes a git-derived substitution against cwd. Failures (not a repo,
+// no git) render empty -- the recipe still works, just without that context.
+func gitVar(key, cwd string) string {
+	if cwd == "" {
+		return ""
+	}
+	var args []string
+	switch key {
+	case "diff":
+		args = []string{"diff", "HEAD"}
+	case "staged":
+		args = []string{"diff", "--cached"}
+	case "status":
+		args = []string{"status", "--short"}
+	case "files":
+		args = []string{"diff", "HEAD", "--name-only"}
+	default:
+		return ""
+	}
+	cmd := exec.Command("git", append([]string{"-C", cwd}, args...)...)
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	s := strings.TrimRight(string(out), "\n")
+	if key == "files" && s != "" {
+		// Render as a bullet list for prompt readability.
+		var b strings.Builder
+		for _, f := range strings.Split(s, "\n") {
+			fmt.Fprintf(&b, "- %s\n", f)
+		}
+		return strings.TrimRight(b.String(), "\n")
+	}
+	return s
+}
