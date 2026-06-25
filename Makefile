@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal test test-race menubar-test vet fmt lint coverage vulncheck hooks
+.PHONY: build install universal test test-race e2e menubar-test vet fmt lint coverage vulncheck hooks
 
 # Fast native single-arch build for local iteration.
 build:
@@ -43,6 +43,12 @@ test:
 # is caught locally, not in production.
 test-race:
 	CGO_ENABLED=1 go test -race ./...
+# End-to-end: build the REAL binary and drive actual `polaris <verb>`
+# commands in an isolated HOME, asserting on stdout/exit code (test/e2e).
+# Runs as part of `make test` too (it's under ./...); this target is the
+# focused, verbose way to run just the blackbox checks before a release.
+e2e:
+	go test -v -count=1 ./test/e2e/
 menubar-test:
 	cd menubar && swift test
 vet:
