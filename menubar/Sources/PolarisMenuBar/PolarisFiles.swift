@@ -119,7 +119,13 @@ final class PolarisFiles: ObservableObject {
 }
 
 struct FileNode: Identifiable {
-    let id = UUID()
+    // id is the STABLE relativePath, not a per-build UUID: the tree is rebuilt
+    // on every FSEvents change (constant during a live chat, as claude touches
+    // files), and a fresh UUID each rebuild made expandedDirs -- which keyed on
+    // the id -- stop matching, so every expanded directory silently collapsed.
+    // relativePath is unique per node and stable across rebuilds, so expansion
+    // (and ForEach identity) now survive a reload.
+    var id: String { relativePath }
     let name: String
     let isDirectory: Bool
     let relativePath: String
@@ -175,7 +181,15 @@ func insertPath(into node: inout FileNode, parts: [String],
                             gitStatus: status)
         children.append(leaf)
     } else {
-        let dirPath = parts[0..<1].joined(separator: "/")
+        // The directory's FULL relative path (the prefix of fullPath up to and
+        // including this segment), not just its local name -- otherwise two
+        // same-named dirs under different parents would share a relativePath,
+        // and now that relativePath is the FileNode id, that collision would
+        // expand/collapse them together. (e.g. "a/b/x" and "c/b/y" both had
+        // dir "b" -> relativePath "b" before this fix.)
+        let fullParts = fullPath.split(separator: "/")
+        let dirPath = fullParts.prefix(fullParts.count - parts.count + 1)
+            .joined(separator: "/")
         if let idx = children.firstIndex(where: {
             $0.name == name && $0.isDirectory
         }) {
@@ -496,7 +510,7 @@ struct FilesPaneView: View {
         AnyView(ForEach(nodes) { node in
             if node.isDirectory {
                 dirRow(node, depth: depth)
-                if expandedDirs.contains(node.id.uuidString) {
+                if expandedDirs.contains(node.id) {
                     treeRows(node.children ?? [], depth: depth + 1)
                 }
             } else {
@@ -506,13 +520,13 @@ struct FilesPaneView: View {
     }
 
     private func dirRow(_ node: FileNode, depth: Int) -> some View {
-        let expanded = expandedDirs.contains(node.id.uuidString)
+        let expanded = expandedDirs.contains(node.id)
         return Button {
             withAnimation(.easeInOut(duration: 0.15)) {
                 if expanded {
-                    expandedDirs.remove(node.id.uuidString)
+                    expandedDirs.remove(node.id)
                 } else {
-                    expandedDirs.insert(node.id.uuidString)
+                    expandedDirs.insert(node.id)
                 }
             }
         } label: {
