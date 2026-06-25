@@ -466,12 +466,10 @@ struct ChatPaneView: View {
                     Image(systemName: "magnifyingglass")
                 }
                 .help("Find in conversation")
-                // Stop-while-busy lives on the composer's send/stop square
-                // now (no duplicate here). End only shows when idle.
-                if chat.connected && !chat.busy {
-                    Button("End") { chat.stop() }
-                        .help("End this Claude session")
-                }
+                // "End session" moved off the header into the / menu (Chat
+                // section): it's a niche teardown (the session also tears down
+                // on window/app close) and was crowding the header. Stop-while-
+                // busy still lives on the composer's send/stop square.
                 // The live resolved Claude session id (authoritative for
                 // --resume), selectable/copyable. sessionLabel reflects the
                 // *pick* (e.g. "Most recent"), not the actual running id, so
@@ -1156,6 +1154,15 @@ struct ChatPaneView: View {
                     Label("Export conversation…", systemImage: "square.and.arrow.up")
                 }
                 .disabled(chat.messages.isEmpty)
+                // Disconnect the claude proxy for this project. Niche -- the
+                // session also tears down on window/app close -- so it lives
+                // here rather than crowding the header. NOT the same as Stop
+                // (which interrupts the current reply but keeps chatting); this
+                // ends the session entirely.
+                Button(role: .destructive) { chat.stop() } label: {
+                    Label("End session", systemImage: "xmark.circle")
+                }
+                .disabled(!chat.connected)
             }
             // The live slash commands claude advertises (built-in + this
             // project's custom .claude/commands), in a submenu so the list
