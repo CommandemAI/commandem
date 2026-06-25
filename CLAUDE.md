@@ -232,7 +232,9 @@ section above or in `polaris <verb> -h`.
   histogram across all of a project's sessions; `config` a project's
   claude config; `stats` per-project messages/tokens/commits; `usage` aggregate Claude
   usage; `history` check-transition log; `search` parallel git grep;
-  `monitor` HTTP health checks; `links` run link-check hooks; `diff`
+  `context` semantic retrieval over one project's code/docs (RAG;
+  relevance-ranked, vs `search`'s exact grep); `monitor` HTTP health
+  checks; `links` run link-check hooks; `diff`
   uncommitted changes; `stash` git stashes; `reviews` PRs awaiting review;
   `deps` inter-project dependencies; `time` est. time from commits;
   `digest` weekly work summary; `cost` est. Claude cost; `projects` list
@@ -833,6 +835,16 @@ standard `brief` was held to):
   URL); unconfigured, the simple path is unchanged. Local-first, stdlib http,
   no SDK -- the same doctrine as the `local` LLM provider. Sharpens the
   cross-project-memory moat, behind an opt-in.
+- **Code RAG (`internal/coderag` + `polaris context`)** — SANCTIONED, OPTIONAL.
+  Semantic retrieval over ONE project's own code/docs: chunk the git-tracked
+  files (so .gitignore is honored), rank regions by embedding cosine when
+  POLARIS_EMBED_MODEL is set (vectors cached per chunk-content hash under the
+  support dir, so a re-query only embeds changed regions), else by term overlap.
+  Same opt-in + local-first + no-SDK doctrine as semantic memory; bounded index
+  (file-size + chunk ceiling, truncation surfaced). In scope: it indexes the
+  code polaris coordinates to feed an agent the right context, NOT a hosted
+  vector service. Distinct from `search` (cross-project EXACT grep); `context`
+  is single-project and relevance-ranked.
 - **On-device AI in the menubar (Foundation Models, macOS 26)** — SANCTIONED,
   Swift-side. `FoundationModelSupport` (the capability gate) +
   `FoundationModelSummarizer` use Apple's on-device model (a system framework,
