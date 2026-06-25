@@ -841,8 +841,32 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	var emitMu sync.Mutex
 	emit := func(e ChatEvent) { emitMu.Lock(); _ = enc.Encode(e); emitMu.Unlock() } // write failure means consumer gone; session ends naturally
 
-	// Single-flight: a live chat is a quota draw like any agent run.
-	release, lerr := Acquire(opts.WorkingDir, opts.Project, "chat")
+	// Single-flight: a live chat is a quota draw like any agent run. But a
+	// SESSION SWITCH within one project races: the menubar stop()s the old proxy
+	// then immediately start()s a new one for a different session, and the old
+	// proxy hasn't released the per-project lock yet -- so the new one would
+	// wrongly report "an agent is already running for <this project>" on a plain
+	// session switch. Retry briefly on a SAME-PROJECT (per-project, not global)
+	// busy: the prior proxy exits within ~1s of SIGTERM and the lock frees (its
+	// now-dead pid is pruned on the next Acquire). A global-cap busy (a genuinely
+	// different project) is surfaced immediately -- that's a real concurrent run.
+	var release func()
+	var lerr error
+	for attempt := 0; ; attempt++ {
+		release, lerr = Acquire(opts.WorkingDir, opts.Project, "chat")
+		if lerr == nil {
+			break
+		}
+		var busy *ErrBusy
+		if attempt >= 12 || !errors.As(lerr, &busy) || busy.Global {
+			break // not a same-project handoff (or gave it ~1.8s); surface it
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(150 * time.Millisecond):
+		}
+	}
 	if lerr != nil {
 		emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339),
 			Message: lerr.Error()})
