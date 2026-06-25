@@ -150,7 +150,7 @@ var verbGroupID = map[string]string{
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "init": "registry", "new": "registry",
-	"tag": "registry", "tags": "registry", "group": "registry", "migrate": "registry",
+	"tag": "registry", "tags": "registry", "group": "registry", "recipe": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry",
 	"vscode": "registry",
 	// Channels & servers
@@ -570,6 +570,14 @@ func subcommands() []*cobra.Command {
 			}, cmdTags),
 		withProjectCompletion(leaf("tag [add|rm|set] <project> <tag...>", "Edit a project's tags in the registry index.", cmdTag)),
 		leaf("group [ls|create|add|rm|delete|rename|edit|show] ...", "Manage first-class project groups (named collections of projects).", cmdGroup),
+		withProjectCompletion(leafCobra("recipe [ls|show|run|add|rm] ...", "Reusable prompt library: render a curated/your-own template with project context.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON (ls/show).")
+				fs.StringArray("var", nil, "With run: a key=value substitution (repeatable).")
+				fs.String("desc", "", "With add: a one-line description.")
+				fs.String("text", "", "With add: the template text inline.")
+				fs.String("file", "", "With add: read the template from a file.")
+			}, cmdRecipe)),
 		leafCobra("cost [flags] [<pattern>]",
 			"Estimated Claude cost per project from transcript token counts.",
 			func(fs *pflag.FlagSet) {
