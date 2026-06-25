@@ -27,6 +27,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -35,11 +36,82 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/polaris/internal/claudebin"
 	"github.com/Scarcrux/polaris/internal/icloud"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
 )
+
+// depCheck is one external-dependency preflight result.
+type depCheck struct {
+	Name     string `json:"name"`
+	OK       bool   `json:"ok"`
+	Required bool   `json:"required"`
+	Detail   string `json:"detail"`
+	Fix      string `json:"fix,omitempty"`
+}
+
+// depsAudit checks the external tools polaris leans on (claude/git required;
+// gh/go optional) and their auth state, printing the fix command for each gap.
+// It exists because dependencies otherwise fail lazily, one verb at a time --
+// a new user discovers each missing/unauthed tool by hitting a wall.
+func depsAudit(asJSON bool) int {
+	var checks []depCheck
+
+	if p := claudebin.Path(); p != "" {
+		checks = append(checks, depCheck{"claude", true, true, p, ""})
+	} else {
+		checks = append(checks, depCheck{"claude", false, true, "not found on PATH",
+			"install Claude Code (https://claude.com/claude-code), then run `claude` once to sign in"})
+	}
+
+	if p, _ := exec.LookPath("git"); p != "" {
+		checks = append(checks, depCheck{"git", true, true, p, ""})
+	} else {
+		checks = append(checks, depCheck{"git", false, true, "not found on PATH", "install git"})
+	}
+
+	if _, err := exec.LookPath("gh"); err == nil {
+		if exec.Command("gh", "auth", "status").Run() == nil {
+			checks = append(checks, depCheck{"gh", true, false, "installed + authenticated", ""})
+		} else {
+			checks = append(checks, depCheck{"gh", false, false, "installed but NOT logged in (PR awareness disabled)", "run `gh auth login`"})
+		}
+	} else {
+		checks = append(checks, depCheck{"gh", false, false, "not found (optional; enables PR/review awareness)", "brew install gh && gh auth login"})
+	}
+
+	if p, _ := exec.LookPath("go"); p != "" {
+		checks = append(checks, depCheck{"go", true, false, p, ""})
+	} else {
+		checks = append(checks, depCheck{"go", false, false, "not found (optional; only needed to build from source)", "install Go from https://go.dev/dl"})
+	}
+
+	if asJSON {
+		return emitJSON(map[string]any{"deps": checks})
+	}
+
+	fmt.Println("polaris: dependency preflight:")
+	missingRequired := false
+	for _, c := range checks {
+		mark := "ok"
+		if !c.OK {
+			mark = "--"
+			if c.Required {
+				missingRequired = true
+			}
+		}
+		fmt.Printf("  [%-2s] %-7s %s\n", mark, c.Name, c.Detail)
+		if c.Fix != "" {
+			fmt.Printf("          -> %s\n", c.Fix)
+		}
+	}
+	if missingRequired {
+		return 1
+	}
+	return 0
+}
 
 // likelyParents are the directories `polaris doctor` searches for a
 // missing project. Ordered by likelihood for the conventional polaris
@@ -96,6 +168,12 @@ type doctorIssue struct {
 func cmdDoctor(cmd *cobra.Command, _ []string) int {
 	apply, _ := cmd.Flags().GetBool("apply")
 	asJSON, _ := cmd.Flags().GetBool("json")
+	deps, _ := cmd.Flags().GetBool("deps")
+
+	// --deps is a separate preflight: external tools + auth, not the registry.
+	if deps {
+		return depsAudit(asJSON)
+	}
 
 	projects, invalid, err := registry.LoadFromCollect(registry.Dir())
 	if err != nil {
