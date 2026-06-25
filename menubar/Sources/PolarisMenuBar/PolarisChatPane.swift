@@ -831,6 +831,14 @@ struct ChatPaneView: View {
                 Text("claude is replying…")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                // Live elapsed counter: proves the wait is moving (not frozen)
+                // and, since Opus 4.8 hides thinking text, that a silent turn is
+                // still genuinely in flight. A long count is the cue to Stop.
+                if let started = chat.turnStartedAt {
+                    Text(started, style: .timer)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.tertiary)
+                }
                 Spacer()
             }
             .padding(.horizontal, 8)
