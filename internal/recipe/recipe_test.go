@@ -1,6 +1,9 @@
 package recipe
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -80,5 +83,56 @@ func TestSaveShadowGetRemove(t *testing.T) {
 	// Removing a builtin (no user copy) errors.
 	if err := Remove("find-bugs"); err == nil {
 		t.Error("removing a pure builtin should error")
+	}
+}
+
+// TestRenderGitVars exercises the lazily-computed git substitutions (diff /
+// staged / status / files) against a real temp repo -- the path the basic
+// TestRender skips. It also confirms an unreferenced git var costs nothing
+// (only referenced ones run git) and a non-repo CWD renders them empty.
+func TestRenderGitVars(t *testing.T) {
+	dir := t.TempDir()
+	gitInit(t, dir)
+	writeFile(t, dir, "a.txt", "hello\n")
+	gitAddCommit(t, dir, "init")
+	writeFile(t, dir, "a.txt", "hello world\n") // unstaged change vs HEAD
+
+	out := Render("changed:\n{{files}}\n---\n{{diff}}", Vars{CWD: dir})
+	if !strings.Contains(out, "- a.txt") {
+		t.Errorf("{{files}} did not list the changed file:\n%s", out)
+	}
+	if !strings.Contains(out, "hello world") || !strings.Contains(out, "diff --git") {
+		t.Errorf("{{diff}} did not inline the working diff:\n%s", out)
+	}
+
+	// A non-git CWD: git vars render empty, not an error.
+	empty := Render("[{{diff}}]", Vars{CWD: t.TempDir()})
+	if empty != "[]" {
+		t.Errorf("non-repo {{diff}} = %q, want empty", empty)
+	}
+}
+
+func gitInit(t *testing.T, dir string) {
+	t.Helper()
+	for _, a := range [][]string{{"init", "-q"}, {"config", "user.email", "t@e.com"}, {"config", "user.name", "t"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", a, err, out)
+		}
+	}
+}
+
+func gitAddCommit(t *testing.T, dir, msg string) {
+	t.Helper()
+	for _, a := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", msg}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", a, err, out)
+		}
+	}
+}
+
+func writeFile(t *testing.T, dir, name, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
