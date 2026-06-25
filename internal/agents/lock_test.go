@@ -39,6 +39,27 @@ func TestAcquireReclaimsAgedLiveLock(t *testing.T) {
 	rel()
 }
 
+// A project misconfigured with a non-absolute working_dir (notably "." -- the
+// real bug: a junk "pathem" registry entry with working_dir = ".") must be
+// REFUSED, not acquired under that bogus key. Otherwise every such project
+// dedups under one key and wedges the per-project lock, surfacing a phantom
+// "an agent is already running for <X>" for an unrelated project.
+func TestAcquireRejectsNonAbsoluteKey(t *testing.T) {
+	lp := filepath.Join(t.TempDir(), "agents.lock")
+	for _, bad := range []string{".", "", "relative/dir", "./x"} {
+		if rel, err := AcquireAt(lp, bad, "Misconfigured", "chat"); err == nil {
+			rel()
+			t.Errorf("AcquireAt(key=%q) should be refused (non-absolute working dir)", bad)
+		}
+	}
+	// A valid absolute key still acquires normally.
+	rel, err := AcquireAt(lp, "/work/p", "Live", "chat")
+	if err != nil {
+		t.Fatalf("absolute key should acquire: %v", err)
+	}
+	rel()
+}
+
 // A holder just under maxHolderAge with a live pid stays held (the
 // backstop must not be over-eager and free a legitimately long run).
 func TestFreshLiveLockNotReclaimed(t *testing.T) {
