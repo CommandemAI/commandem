@@ -31,6 +31,15 @@ let package = Package(
             dependencies: [.product(name: "SwiftTerm", package: "SwiftTerm")],
             path: "Sources/PolarisMenuBar"
         ),
+        // polaris-embed: a tiny CLI wrapping Apple's Natural Language on-device
+        // embeddings (NLContextualEmbedding / NLEmbedding). The Go core shells
+        // out to it as the `apple` embedding provider -- no SwiftTerm/UI deps,
+        // just Foundation + NaturalLanguage system frameworks. Built product is
+        // "PolarisEmbed"; build.sh installs it as ~/go/bin/polaris-embed.
+        .executableTarget(
+            name: "PolarisEmbed",
+            path: "Sources/PolarisEmbed"
+        ),
         .testTarget(
             name: "PolarisMenuBarTests",
             dependencies: ["PolarisMenuBar"],
