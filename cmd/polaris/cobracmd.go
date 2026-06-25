@@ -141,8 +141,8 @@ var verbGroupID = map[string]string{
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
 	"enqueue": "agent", "queue": "agent", "runner": "agent", "kill": "agent",
-	"autopilot": "agent",
-	"agents":    "agent", "approvals": "agent", "approve-tool": "agent",
+	"autopilot": "agent", "orchestrate": "agent",
+	"agents": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
 	"eval": "agent", "eval-codebase": "agent", "route": "agent", "changelog": "agent",
 	"analyze":  "agent",
@@ -321,6 +321,21 @@ func subcommands() []*cobra.Command {
 				fs.Bool("seed", false, "Seed the prompt with relevant cross-project lessons from polaris memory (P5).")
 				fs.Bool("allow-web", false, "Let the agent read the web this run (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.")
 			}, cmdAutopilot)),
+		withProjectCompletion(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm).",
+			func(fs *pflag.FlagSet) {
+				fs.StringArray("task", nil, "A sub-task to run (repeatable; at least 2). Each runs in its own worktree.")
+				fs.Int("fanout", 3, fmt.Sprintf("Max concurrent sub-tasks (ceiling %d).", maxFanout))
+				fs.Bool("execute", false, "Actually fan out (default: dry-run shows the plan).")
+				fs.Int("max-turns", 25, "Per-sub-task hard cap on continuation turns.")
+				fs.Float64("max-budget-usd", 10.0, "Per-sub-task cumulative cost cap (0 = no cap).")
+				fs.String("model", "", "Claude model (empty = default).")
+				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
+				fs.String("verify", "", "Per-sub-task gate on AUTOPILOT_DONE (e.g. \"go test ./...\").")
+				fs.Bool("allow-web", false, "Let the agents read the web (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.")
+				fs.Bool("yes", false, "Skip the confirmation prompt (it is autonomous + auto-approving).")
+				fs.Bool("force", false, "Run even if the project's checks are failing.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdOrchestrate)),
 		leafCobra("queue", "List queued/in-flight/finished runner runs.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
