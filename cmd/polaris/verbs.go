@@ -966,9 +966,17 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	// else keyword overlap). text | dot | json.
 	if graph {
 		var data []sessiongraph.SessionData
+		skipped := 0
 		for _, s := range sessions {
 			sd, perr := sessiongraph.ParseSession(s.Path, s.ID)
 			if perr != nil {
+				continue
+			}
+			// Skip throwaway probe/canary sessions and one-shot fragments: they
+			// add noisy nodes that cluster with each other and bury the real
+			// work sessions (especially under semantic embeddings).
+			if s.Messages < sessiongraph.MinGraphMessages || sessiongraph.IsProbe(sd.Title) {
+				skipped++
 				continue
 			}
 			data = append(data, sd)
@@ -985,7 +993,11 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		case dot:
 			fmt.Print(sessiongraph.DOT(g))
 		default:
-			fmt.Printf("Session graph for %s (%d sessions):\n%s", cfg.Name, len(data), sessiongraph.Text(g))
+			note := ""
+			if skipped > 0 {
+				note = fmt.Sprintf(" (%d trivial/probe session(s) skipped)", skipped)
+			}
+			fmt.Printf("Session graph for %s (%d sessions%s):\n%s", cfg.Name, len(data), note, sessiongraph.Text(g))
 		}
 		return 0
 	}
