@@ -160,7 +160,7 @@ struct TerminalTabView: View {
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @AppStorage(StatusPalette.cbSafeKey) private var colorBlindSafe = false
-    @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "14"
+    @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
     @State private var sessionIDs: [Int] = []
     @State private var selected: Int?
 

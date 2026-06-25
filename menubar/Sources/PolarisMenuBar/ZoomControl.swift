@@ -31,8 +31,8 @@ struct ZoomControl: NSViewRepresentable {
 
     func updateNSView(_ b: ZoomButton, context: Context) {
         context.coordinator.parent = self
-        // Always show the numeric point size (a legacy "Medium" renders as 14).
-        b.title = " " + String(Int(ChatAppearancePrefs.size(sizeName)))
+        // Show the zoom as a percentage (a legacy "Medium" renders as 100%).
+        b.title = " " + String(ChatAppearancePrefs.percent(sizeName)) + "%"
         b.toolTip = "Chat text size — scroll to change, click to pick"
     }
 
@@ -45,7 +45,7 @@ struct ZoomControl: NSViewRepresentable {
             // Tolerate a legacy qualitative value by mapping it to its numeric
             // equivalent first, so scrolling works without a click-pick first.
             let i = parent.sizes.firstIndex(of: parent.sizeName)
-                ?? parent.sizes.firstIndex(of: String(Int(ChatAppearancePrefs.size(parent.sizeName))))
+                ?? parent.sizes.firstIndex(of: String(ChatAppearancePrefs.percent(parent.sizeName)))
                 ?? parent.sizes.count / 2
             let j = max(0, min(parent.sizes.count - 1, i + direction))
             if j != i { parent.sizeName = parent.sizes[j] }
@@ -54,10 +54,10 @@ struct ZoomControl: NSViewRepresentable {
         @objc func clicked(_ sender: ZoomButton) {
             let menu = NSMenu()
             for s in parent.sizes {
-                let item = NSMenuItem(title: s, action: #selector(pick(_:)), keyEquivalent: "")
+                let item = NSMenuItem(title: s + "%", action: #selector(pick(_:)), keyEquivalent: "")
                 item.target = self
                 item.representedObject = s
-                item.state = (Int(ChatAppearancePrefs.size(s)) == Int(ChatAppearancePrefs.size(parent.sizeName))) ? .on : .off
+                item.state = (ChatAppearancePrefs.percent(s) == ChatAppearancePrefs.percent(parent.sizeName)) ? .on : .off
                 menu.addItem(item)
             }
             menu.popUp(positioning: nil,
