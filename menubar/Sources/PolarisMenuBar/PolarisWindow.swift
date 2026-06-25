@@ -145,6 +145,7 @@ struct PolarisWindowView: View {
     @State private var createGroupPreselect: Set<String> = []
     @State private var showManageGroups = false
     @State private var showInsights = false
+    @State private var showAllGraph = false
     // Tag editor: the project whose tags are being edited (nil = closed)
     // and the in-progress comma-separated text.
     @State private var tagEditProject: String?
@@ -494,6 +495,9 @@ struct PolarisWindowView: View {
                     // View: grouping + sort + focus + group management.
                     Menu {
                         Toggle("Open in two panes by default", isOn: $dualPaneDefault)
+                        Button { showAllGraph = true } label: {
+                            Label("All-projects session graph…", systemImage: "point.3.connected.trianglepath.dotted")
+                        }
                         Divider()
                         Picker("Group by", selection: $sidebarGroup) {
                             Text("Status").tag("status")
@@ -568,6 +572,13 @@ struct PolarisWindowView: View {
             }
             .sheet(isPresented: $showUsage) {
                 UsageView(model: model)
+            }
+            .sheet(isPresented: $showAllGraph) {
+                AllSessionsGraphView(polarisPath: model.polarisPath) { proj in
+                    selection = proj
+                    showAllGraph = false
+                }
+                .frame(minWidth: 560, minHeight: 440)
             }
             .sheet(isPresented: $showAgents) {
                 AgentsView(model: model)
