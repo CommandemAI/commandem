@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/polaris/internal/sessiongraph"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
 )
 
@@ -43,6 +44,12 @@ func cmdRewind(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
+	// Persist the branch lineage so the conversation graph (a "Loom") can be
+	// reconstructed: this new session branched from `session` at message
+	// `before`. Best-effort -- a lineage-write error never fails the rewind.
+	_ = sessiongraph.Record(sessiongraph.Branch{
+		Project: cfg.Name, Parent: session, Child: newID, BranchPoint: before,
+	})
 	if jsonOut {
 		return emitJSON(map[string]string{"session": newID, "from": session})
 	}

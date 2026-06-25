@@ -1,0 +1,216 @@
+// Package sessiongraph records and reconstructs the BRANCH LINEAGE of claude
+// chat sessions. When polaris rewinds/forks a session (edit-and-rewind, fork,
+// regenerate), a NEW session is branched from a parent at a message point;
+// claude itself keeps no cross-session link, so polaris persists the
+// parent->child edge here. That turns a project's conversations into a graph (a
+// "Loom"): sessions as nodes, branch points as edges -- the foundation for
+// graph-based chat sessions (a tree panel / canvas reads this).
+//
+// Append-only + best-effort, the same discipline as internal/memory and the
+// history log: a write failure never blocks the branch itself, and a torn
+// trailing line is skipped on read.
+package sessiongraph
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Scarcrux/polaris/internal/store"
+	"github.com/Scarcrux/polaris/internal/support"
+)
+
+// Branch is one recorded parent->child branch (a rewind/fork).
+type Branch struct {
+	Project     string    `json:"project"`
+	Parent      string    `json:"parent"`       // the session branched FROM
+	Child       string    `json:"child"`        // the new session created
+	BranchPoint int       `json:"branch_point"` // user-message index the child diverged before
+	Kind        string    `json:"kind,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+func path() string { return support.Path("session_lineage.jsonl") }
+
+// Record appends a branch edge. Best-effort: assigns CreatedAt if unset.
+func Record(b Branch) error {
+	if b.CreatedAt.IsZero() {
+		b.CreatedAt = time.Now().UTC()
+	}
+	if b.Kind == "" {
+		b.Kind = "rewind"
+	}
+	data, err := json.Marshal(b)
+	if err != nil {
+		return err
+	}
+	return store.AppendLine(path(), data, 0o644)
+}
+
+// Load reads every recorded branch (oldest first). A missing file is empty, not
+// an error; torn/corrupt lines are skipped.
+func Load() ([]Branch, error) {
+	f, err := os.Open(path())
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer f.Close()
+	var out []Branch
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for sc.Scan() {
+		line := sc.Bytes()
+		if len(line) == 0 {
+			continue
+		}
+		var b Branch
+		if json.Unmarshal(line, &b) != nil {
+			continue
+		}
+		out = append(out, b)
+	}
+	return out, nil
+}
+
+// Node is one session in the branch graph.
+type Node struct {
+	ID      string `json:"id"`
+	Project string `json:"project"`
+	Title   string `json:"title,omitempty"`
+	Root    bool   `json:"root"` // appears only as a parent (no recorded parent of its own)
+}
+
+// Edge is a parent->child branch.
+type Edge struct {
+	Parent      string `json:"parent"`
+	Child       string `json:"child"`
+	BranchPoint int    `json:"branch_point"`
+}
+
+// Graph is the branch graph for one project.
+type Graph struct {
+	Nodes []Node `json:"nodes"`
+	Edges []Edge `json:"edges"`
+}
+
+// BuildGraph reconstructs the branch graph for `project` from its recorded
+// branches. Every session that appears as a parent OR child is a node; a node
+// with no incoming branch edge is a root. titleOf (optional, nil-safe) labels
+// nodes with their session titles.
+func BuildGraph(project string, branches []Branch, titleOf func(id string) string) Graph {
+	hasParent := map[string]bool{}
+	seen := map[string]bool{}
+	var g Graph
+	add := func(id string) {
+		if id == "" || seen[id] {
+			return
+		}
+		seen[id] = true
+		n := Node{ID: id, Project: project}
+		if titleOf != nil {
+			n.Title = titleOf(id)
+		}
+		g.Nodes = append(g.Nodes, n)
+	}
+	for _, b := range branches {
+		if b.Project != project {
+			continue
+		}
+		add(b.Parent)
+		add(b.Child)
+		hasParent[b.Child] = true
+		g.Edges = append(g.Edges, Edge{Parent: b.Parent, Child: b.Child, BranchPoint: b.BranchPoint})
+	}
+	for i := range g.Nodes {
+		g.Nodes[i].Root = !hasParent[g.Nodes[i].ID]
+	}
+	sort.SliceStable(g.Nodes, func(i, j int) bool { return g.Nodes[i].ID < g.Nodes[j].ID })
+	return g
+}
+
+func short(id string) string {
+	if len(id) > 8 {
+		return id[:8]
+	}
+	return id
+}
+
+func label(n Node) string {
+	if n.Title != "" {
+		return short(n.ID) + " " + n.Title
+	}
+	return short(n.ID)
+}
+
+// Text renders the branch graph as an indented tree from each root.
+func Text(g Graph) string {
+	children := map[string][]Edge{}
+	for _, e := range g.Edges {
+		children[e.Parent] = append(children[e.Parent], e)
+	}
+	byID := map[string]Node{}
+	for _, n := range g.Nodes {
+		byID[n.ID] = n
+	}
+	var b strings.Builder
+	var walk func(id string, depth int)
+	walk = func(id string, depth int) {
+		n := byID[id]
+		b.WriteString(strings.Repeat("  ", depth))
+		if depth > 0 {
+			b.WriteString("└─ ")
+		}
+		b.WriteString(label(n))
+		b.WriteByte('\n')
+		kids := children[id]
+		sort.SliceStable(kids, func(i, j int) bool { return kids[i].BranchPoint < kids[j].BranchPoint })
+		for _, e := range kids {
+			walk(e.Child, depth+1)
+		}
+	}
+	for _, n := range g.Nodes {
+		if n.Root {
+			walk(n.ID, 0)
+		}
+	}
+	if b.Len() == 0 {
+		return "(no branches recorded yet)\n"
+	}
+	return b.String()
+}
+
+// DOT renders the branch graph as graphviz (visualize:
+// `... --graph --dot | dot -Tpng > sessions.png`).
+func DOT(g Graph) string {
+	var b strings.Builder
+	b.WriteString("digraph sessions {\n  rankdir=LR;\n  node [shape=box, style=rounded, fontsize=10];\n")
+	for _, n := range g.Nodes {
+		shape := ""
+		if n.Root {
+			shape = ", style=\"rounded,bold\""
+		}
+		b.WriteString("  \"" + n.ID + "\" [label=\"" + escapeDOT(label(n)) + "\"" + shape + "];\n")
+	}
+	for _, e := range g.Edges {
+		b.WriteString("  \"" + e.Parent + "\" -> \"" + e.Child + "\" [label=\"@" + strconv.Itoa(e.BranchPoint) + "\"];\n")
+	}
+	b.WriteString("}\n")
+	return b.String()
+}
+
+func escapeDOT(s string) string {
+	s = strings.ReplaceAll(s, "\\", "\\\\")
+	s = strings.ReplaceAll(s, "\"", "\\\"")
+	if r := []rune(s); len(r) > 48 {
+		s = string(r[:48]) + "…"
+	}
+	return s
+}

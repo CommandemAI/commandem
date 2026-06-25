@@ -32,6 +32,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/rules"
+	"github.com/Scarcrux/polaris/internal/sessiongraph"
 	"github.com/Scarcrux/polaris/internal/snapshot"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
 	"github.com/Scarcrux/polaris/internal/sources/gh"
@@ -917,6 +918,8 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	sessionID, _ := cmd.Flags().GetString("session")
 	nStr, _ := cmd.Flags().GetString("n")
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	graph, _ := cmd.Flags().GetBool("graph")
+	dot, _ := cmd.Flags().GetBool("dot")
 
 	n, err := strconv.Atoi(nStr)
 	if err != nil {
@@ -954,6 +957,35 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: reading sessions for %s: %v\n", cfg.Name, err)
 		return 1
 	}
+
+	// --graph: the session BRANCH graph (rewind/fork lineage) for this project.
+	// A "Loom": sessions as nodes, branch points as edges. text | dot | json.
+	if graph {
+		titleOf := func(id string) string {
+			for _, s := range sessions {
+				if s.ID == id {
+					return s.Title
+				}
+			}
+			return ""
+		}
+		branches, lerr := sessiongraph.Load()
+		if lerr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", lerr)
+			return 1
+		}
+		g := sessiongraph.BuildGraph(cfg.Name, branches, titleOf)
+		switch {
+		case jsonOut:
+			return emitJSON(map[string]any{"nodes": g.Nodes, "edges": g.Edges})
+		case dot:
+			fmt.Print(sessiongraph.DOT(g))
+		default:
+			fmt.Printf("Session branch graph for %s:\n%s", cfg.Name, sessiongraph.Text(g))
+		}
+		return 0
+	}
+
 	if len(sessions) == 0 {
 		fmt.Printf("No Claude sessions for %s (%s).\n", cfg.Name, cfg.WorkingDir)
 		return 0
