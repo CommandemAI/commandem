@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -52,6 +53,58 @@ func projectDir(geminiRoot, workingDir string) string {
 		}
 	}
 	return ""
+}
+
+// Discovered is a project found in gemini history: its real working_dir (from
+// the project's .project_root) and how many gemini sessions it has.
+type Discovered struct {
+	WorkingDir   string
+	SessionCount int
+}
+
+// DiscoverProjects enumerates every working_dir gemini has sessions for, so
+// `polaris import` can register projects you've used the Gemini CLI in.
+func DiscoverProjects() []Discovered {
+	root, ok := geminiHome()
+	if !ok {
+		return nil
+	}
+	entries, err := os.ReadDir(filepath.Join(root, "history"))
+	if err != nil {
+		return nil
+	}
+	home, _ := os.UserHomeDir()
+	var out []Discovered
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(root, "history", e.Name(), ".project_root"))
+		if err != nil {
+			continue
+		}
+		cwd := filepath.Clean(strings.TrimSpace(string(b)))
+		if cwd == "" || cwd == "/" || (home != "" && cwd == home) ||
+			strings.HasPrefix(cwd, "/tmp") || strings.HasPrefix(cwd, "/private/tmp") {
+			continue
+		}
+		if info, err := os.Stat(cwd); err != nil || !info.IsDir() {
+			continue
+		}
+		n := 0
+		if ce, err := os.ReadDir(filepath.Join(root, "tmp", e.Name(), "chats")); err == nil {
+			for _, c := range ce {
+				if !c.IsDir() && strings.HasPrefix(c.Name(), "session-") && strings.HasSuffix(c.Name(), ".jsonl") {
+					n++
+				}
+			}
+		}
+		if n > 0 {
+			out = append(out, Discovered{WorkingDir: cwd, SessionCount: n})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].SessionCount > out[j].SessionCount })
+	return out
 }
 
 // Sessions returns the Gemini sessions for workingDir as graph-ready
