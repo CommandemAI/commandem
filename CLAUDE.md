@@ -278,8 +278,10 @@ section above or in `polaris <verb> -h`.
 - **Channels & servers:** `control` loopback read-only HTTP; `web` mobile
   dashboard (status-only unless `--allow-dispatch`); `webhook` GitHub
   webhook receiver; `slack` post attention to Slack; `notify` macOS
-  notifications; `sync` push status to notion/linear; `sync-state` iCloud
-  state sync; `mcp` MCP server over stdio; `plugins` list user plugins.
+  notifications; `triggers` declarative reactions to attention events
+  (notify/slack/enqueue-plan-only; dry-run unless `--watch`); `sync` push
+  status to notion/linear; `sync-state` iCloud state sync; `mcp` MCP
+  server over stdio; `plugins` list user plugins.
 - **Self-management:** `version`; `update` self-update; `backup`
   export/restore state; `prefs` global preferences; `focus` Pomodoro
   timer; `account` claude login state; `claude-check` claude-version
@@ -861,6 +863,20 @@ standard `brief` was held to):
   read-only drill-down (git/checks) + the agent-run monitor over the existing
   bearer-auth/rate-limited server. No new mutation authority (`--allow-dispatch`
   untouched); a status-surface extension, in scope.
+- **Declarative triggers (`internal/triggers` + `polaris triggers`)** —
+  SANCTIONED, guarded; this is the one nearest the automation-platform line, so
+  it is constrained hardest and recorded most carefully. It reacts ONLY to
+  polaris's own attention events (rules.Bucket) -- it invents no new event
+  source -- and its actions are a CLOSED set of existing polaris capabilities:
+  notify, slack, or enqueue a PLAN-ONLY agent task. There is deliberately NO
+  arbitrary-shell action and NO auto-EXECUTE: `enqueue` only stages work for
+  your review (the runner still runs only when you start it), so "guardrails
+  before autonomy" and "no silent execution" both hold -- a trigger can get your
+  attention or stage work, never run code on its own. It is dry-run by default
+  and armed only by a USER-STARTED `--watch` (never a self-starting daemon, the
+  same discipline as `notify`/`runner`). In scope as coordination glue over
+  polaris's own events; if a future change adds a shell action, an auto-execute
+  path, or a non-polaris event source, THAT is the line to stop at.
 
 The boundary itself is unchanged: still NOT a PM/task tracker, still NOT
 a beacon replacement, still NOT non-coding work. What changed is that the
