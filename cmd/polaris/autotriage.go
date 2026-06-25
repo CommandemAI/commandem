@@ -40,7 +40,8 @@ func cmdAutoTriage(cmd *cobra.Command, args []string) int {
 	if budget < 1 {
 		budget = 1
 	}
-	_, _ = cmd.Flags().GetString("model") // declared in register; not yet used in body
+	tag, _ := cmd.Flags().GetString("tag")
+	group, _ := cmd.Flags().GetString("group")
 
 	// Validate claude is available before gathering candidates.
 	if execute {
@@ -63,6 +64,19 @@ func cmdAutoTriage(cmd *cobra.Command, args []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
+	}
+	// --tag/--group narrow the attention candidates to the matching projects.
+	if filter, ferr := projectsMatchingTagGroup(tag, group); ferr != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", ferr)
+		return 1
+	} else if filter != nil {
+		kept := candidates[:0]
+		for _, c := range candidates {
+			if filter[c.Name] {
+				kept = append(kept, c)
+			}
+		}
+		candidates = kept
 	}
 
 	if len(candidates) == 0 {
