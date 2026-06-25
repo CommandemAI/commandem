@@ -25,6 +25,25 @@ private struct LaunchWindowOpener: View {
     }
 }
 
+// WindowFrameAutosaver makes the host NSWindow remember its size + position
+// across launches. SwiftUI's Window scene doesn't reliably restore the frame
+// for a menubar/LSUIElement app whose window is opened programmatically, so we
+// set an explicit frame-autosave name on the underlying NSWindow -- AppKit then
+// saves the frame on every change and restores it the first time the name is
+// set on a fresh launch.
+private struct WindowFrameAutosaver: NSViewRepresentable {
+    let name: String
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView()
+        DispatchQueue.main.async { [weak v] in
+            guard let win = v?.window else { return }
+            win.setFrameAutosaveName(name)
+        }
+        return v
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
 @main
 struct PolarisApp: App {
     init() {
@@ -112,6 +131,9 @@ struct PolarisApp: App {
                 .onOpenURL { url in
                     handlePolarisURL(url)
                 }
+                // Persist + restore the window's size and position across
+                // launches (the user's "restore window state").
+                .background(WindowFrameAutosaver(name: "PolarisMainWindow"))
         }
         .defaultSize(width: 1080, height: 680)
     }
