@@ -19,6 +19,7 @@ type SessionData struct {
 	Title   string
 	Summary string
 	Source  string // "claude" | "codex" | "gemini" -- which agent produced it
+	Project string // owning project (for a combined cross-project graph; "" = use the Generate arg)
 	UUIDs   []string
 	Times   []time.Time
 }
@@ -116,7 +117,11 @@ func trunc(s string, n int) string {
 func Generate(project string, data []SessionData, recorded []Branch, embed func(string) ([]float32, error)) Graph {
 	var g Graph
 	for _, sd := range data {
-		g.Nodes = append(g.Nodes, Node{ID: sd.ID, Project: project, Title: sd.Title, Source: sd.Source})
+		p := sd.Project // per-session project wins (cross-project graph); else the arg
+		if p == "" {
+			p = project
+		}
+		g.Nodes = append(g.Nodes, Node{ID: sd.ID, Project: p, Title: sd.Title, Source: sd.Source})
 	}
 	hasParent := map[string]bool{}
 	seenBranch := map[string]bool{}
