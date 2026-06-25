@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -32,6 +33,76 @@ func sessionsRoot() (string, bool) {
 		return "", false
 	}
 	return root, true
+}
+
+// Discovered is a project found in codex history: its real working_dir (from a
+// session's cwd) and how many codex sessions it has.
+type Discovered struct {
+	WorkingDir   string
+	SessionCount int
+}
+
+// DiscoverProjects enumerates every working_dir codex has sessions for, so
+// `polaris import` can register projects you've used codex (OpenAI) in -- not
+// just claude. Reads only the session_meta line of each rollout for the cwd.
+func DiscoverProjects() []Discovered {
+	root, ok := sessionsRoot()
+	if !ok {
+		return nil
+	}
+	counts := map[string]int{}
+	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
+			return nil
+		}
+		if cwd := readCwd(path); cwd != "" {
+			counts[cwd]++
+		}
+		return nil
+	})
+	return discoveredFrom(counts)
+}
+
+// readCwd reads just the session_meta line's cwd (cheap; no full parse).
+func readCwd(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	if sc.Scan() {
+		var line struct {
+			Type    string `json:"type"`
+			Payload struct {
+				Cwd string `json:"cwd"`
+			} `json:"payload"`
+		}
+		if json.Unmarshal(sc.Bytes(), &line) == nil && line.Type == "session_meta" {
+			return line.Payload.Cwd
+		}
+	}
+	return ""
+}
+
+func discoveredFrom(counts map[string]int) []Discovered {
+	home, _ := os.UserHomeDir()
+	var out []Discovered
+	for cwd, n := range counts {
+		if cwd == "" || cwd == "/" || (home != "" && cwd == home) {
+			continue
+		}
+		if strings.HasPrefix(cwd, "/tmp") || strings.HasPrefix(cwd, "/private/tmp") {
+			continue
+		}
+		if info, err := os.Stat(cwd); err != nil || !info.IsDir() {
+			continue
+		}
+		out = append(out, Discovered{WorkingDir: cwd, SessionCount: n})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].SessionCount > out[j].SessionCount })
+	return out
 }
 
 // Sessions returns the codex sessions whose cwd matches workingDir, as
