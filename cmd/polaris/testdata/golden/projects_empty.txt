@@ -1,2 +1,2 @@
 No projects in polaris registry ($POLARIS_SUPPORT/projects).
-Run `polaris migrate` to copy beacon's projects, or drop TOMLs there yourself.
+Run `polaris scan` to discover repos in ~/Code, or `polaris import` if you've used claude in them.

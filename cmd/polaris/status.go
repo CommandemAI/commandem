@@ -85,7 +85,8 @@ func cmdStatus(cmd *cobra.Command, _ []string) int {
 			}
 			return 0
 		}
-		fmt.Println("No projects in the polaris registry yet (`polaris add <path>` / `polaris migrate`).")
+		fmt.Println("No projects yet. Run `polaris scan` to discover repos in ~/Code,")
+		fmt.Println("or `polaris import` if you've already used claude in your projects.")
 		return 0
 	}
 

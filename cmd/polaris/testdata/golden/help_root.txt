@@ -3,6 +3,9 @@ Sources fan out in parallel (git/gh/claude/vscode/registry),
 the attention bucket surfaces what actually needs you, and
 dispatch verbs (open/run/ask/approve/chat/...) act on it.
 
+New here? Run `polaris scan` to register the repos in ~/Code
+(or `polaris import` if you already use claude), then `polaris status`.
+
 See `polaris <verb> -h` for per-verb help.
 
 Usage:

@@ -60,7 +60,7 @@ func resolveProject(pattern string) (*project.Project, int) {
 	if !polarisSrc.Available() {
 		fmt.Fprintln(os.Stderr,
 			"polaris: no project source available - populate polaris's "+
-				"registry (`polaris add <path>` or `polaris migrate`).")
+				"registry (`polaris scan` or `polaris import`).")
 		return nil, 1
 	}
 	projects, err := polarisSrc.Fetch(context.Background())
