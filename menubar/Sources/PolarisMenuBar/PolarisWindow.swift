@@ -944,9 +944,17 @@ struct PolarisWindowView: View {
     // there is one; attention/active rows show the full summary
     // (which is genuinely informative there).
     private func rowDetail(_ p: PolarisProject) -> String {
-        sidebarDetail(
+        let isAttention = model.attentionProjects.contains { $0.name == p.name }
+        // For an attention project, show the actionable reason (rules.Suggest,
+        // carried in the stream) so the row says WHAT needs attention -- e.g.
+        // "review the agent plan, then approve" -- not just its raw git/check
+        // state. This is the fix for "needs attention (2)" with no visible why.
+        if isAttention, let s = p.suggest, !s.isEmpty {
+            return s
+        }
+        return sidebarDetail(
             p,
-            attention: model.attentionProjects.contains { $0.name == p.name },
+            attention: isAttention,
             active: model.activeProjects.contains { $0.name == p.name })
     }
 

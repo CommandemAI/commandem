@@ -217,6 +217,11 @@ struct PolarisProject: Codable, Identifiable, Hashable {
     // nil from an older Go binary or a non-stream decode path, in which
     // case the project falls into the quiet (idle) group by default.
     let bucket: String?
+    // The one-line actionable reason for an attention project (rules.Suggest),
+    // carried in the stream so a "needs attention" row can say WHAT needs doing
+    // (e.g. "review the agent plan, then `polaris approve`"), not just the count.
+    // Present only for attention projects; nil otherwise / from an older binary.
+    let suggest: String?
     // Cached link-check result (from links.json, merged Go-side). Present
     // only when the project declares links_check_command. Broken links also
     // drive the bucket; this carries the detail (count) for the UI.
@@ -225,7 +230,7 @@ struct PolarisProject: Codable, Identifiable, Hashable {
     var id: String { name }
 
     enum CodingKeys: String, CodingKey {
-        case name, error, git, gh, agent, claude, tags, group, bucket, links
+        case name, error, git, gh, agent, claude, tags, group, bucket, links, suggest
         case vscodeOpen = "vscode_open"
         case workingDir = "working_dir"
         case isPeriodic = "is_periodic"
