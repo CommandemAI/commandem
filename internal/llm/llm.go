@@ -242,26 +242,40 @@ func queryClaude(prompt string, maxTokens int) (string, error) {
 	return strings.TrimSpace(stdout.String()), nil
 }
 
-// queryGemini prefers the gemini CLI (subprocess, uses Google auth) and
-// falls back to the HTTP API with GOOGLE_AI_STUDIO_API_KEY.
+// queryGemini prefers the gemini CLI (subprocess, uses the CLI's own auth) and
+// falls back to the HTTP API with GOOGLE_AI_STUDIO_API_KEY -- including when the
+// CLI is installed but fails (e.g. it wants GEMINI_API_KEY / a login the user
+// hasn't set, but an API key IS available for the HTTP path).
 func queryGemini(prompt string, maxTokens int) (string, error) {
-	if bin := geminiCLIPath(); bin != "" {
-		return queryGeminiCLI(bin, prompt, maxTokens)
-	}
 	apiKey := os.Getenv("GOOGLE_AI_STUDIO_API_KEY")
+	if bin := geminiCLIPath(); bin != "" {
+		out, err := queryGeminiCLI(bin, prompt)
+		if err == nil {
+			return out, nil
+		}
+		if apiKey == "" {
+			return "", err // no fallback available
+		}
+		// CLI failed (often an auth/flag mismatch); try the HTTP API.
+	}
 	if apiKey == "" {
 		return "", errors.New("neither gemini CLI nor GOOGLE_AI_STUDIO_API_KEY available")
 	}
 	return queryGeminiAPI(apiKey, prompt, maxTokens)
 }
 
-func queryGeminiCLI(bin, prompt string, maxTokens int) (string, error) {
-	cmd := exec.Command(bin,
-		"-p",
-		"--output-format", "text",
-		"--max-tokens", fmt.Sprintf("%d", maxTokens),
-		prompt,
-	)
+// queryGeminiCLI runs the gemini CLI in headless mode. The prompt is the VALUE
+// of -p (the CLI takes `--prompt <text>`, not a trailing positional), and there
+// is no token-cap flag (the old `--max-tokens` was rejected by the CLI, which
+// broke this path entirely). Re-verify the flags on a gemini CLI upgrade.
+// geminiCLIArgs is the headless argv (extracted so a test can assert it never
+// regresses to the unsupported --max-tokens / positional-prompt form).
+func geminiCLIArgs(prompt string) []string {
+	return []string{"--output-format", "text", "-p", prompt}
+}
+
+func queryGeminiCLI(bin, prompt string) (string, error) {
+	cmd := exec.Command(bin, geminiCLIArgs(prompt)...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
