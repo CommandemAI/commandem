@@ -49,7 +49,9 @@ enum ChatAppearancePrefs {
     static let bubbleColors = ["Blue", "Green", "Indigo", "Purple",
                                "Pink", "Teal", "Orange", "Gray", "Accent"]
     static let fontDesigns = ["System", "Rounded", "Monospaced", "Serif"]
-    static let fontSizes = ["Small", "Medium", "Large"]
+    // Numeric point sizes (the zoom control + Settings show these directly).
+    // Legacy "Small"/"Medium"/"Large" values still resolve in size() below.
+    static let fontSizes = ["12", "13", "14", "15", "16", "17", "18"]
 
     static let colorKey = "polaris.chatBubbleColor"
     static let designKey = "polaris.chatFontDesign"
@@ -90,9 +92,13 @@ enum ChatAppearancePrefs {
     }
     static func size(_ name: String) -> CGFloat {
         switch name {
+        // Legacy qualitative values (pre-numeric storage) still resolve.
         case "Small": return 12
+        case "Medium": return 14
         case "Large": return 17
-        default: return 14 // ~.body
+        default:
+            if let n = Int(name), n >= 9, n <= 28 { return CGFloat(n) }
+            return 14 // ~.body
         }
     }
 }
@@ -276,7 +282,7 @@ struct ChatPaneView: View {
     // bubbles re-render the instant a pref changes.
     @AppStorage(ChatAppearancePrefs.colorKey) private var bubbleColorName = "Blue"
     @AppStorage(ChatAppearancePrefs.designKey) private var fontDesignName = "System"
-    @AppStorage(ChatAppearancePrefs.sizeKey) private var fontSizeName = "Medium"
+    @AppStorage(ChatAppearancePrefs.sizeKey) private var fontSizeName = "14"
     @AppStorage(ChatAppearancePrefs.speedKey) private var animationSpeed = "Normal"
     // Flagged-message handling (global, like claude's "switch models when a
     // message is flagged"): when on, a turn the safety system declines
