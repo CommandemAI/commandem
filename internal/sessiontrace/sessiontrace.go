@@ -1,0 +1,273 @@
+// Package sessiontrace reconstructs a structured, replayable timeline from a
+// claude session transcript: the prompts you sent and every tool the agent ran
+// (with its key argument, whether it errored, and how long it took). It is the
+// "what did the agent actually do" inspector -- the data the power-user agent
+// community gets from a hosted tracing UI, recovered natively from the on-disk
+// jsonl polaris already reads.
+//
+// The transcript is claude's own format, an EXTERNAL contract: an assistant
+// message carries tool_use content blocks (id/name/input); the matching
+// tool_result comes back on a later user-role message keyed by tool_use_id.
+// Parse walks both and stitches them, so a result's error status and latency
+// attach to the call that produced them. Re-verify the block shapes on a claude
+// upgrade (the same caution as sessiongraph / the chat proxy).
+package sessiontrace
+
+import (
+	"bufio"
+	"encoding/json"
+	"os"
+	"sort"
+	"strings"
+	"time"
+)
+
+// maxEvents bounds memory on a multi-thousand-turn transcript. Counts in the
+// Trace summary stay exact (accumulated as we stream); only the per-event slice
+// is capped, and the verb tails it anyway.
+const maxEvents = 50000
+
+// Event is one entry in the timeline: a prompt you sent or a tool the agent ran.
+type Event struct {
+	Seq     int           `json:"seq"`
+	TS      time.Time     `json:"ts,omitempty"`
+	Role    string        `json:"role"`             // "user" | "assistant"
+	Kind    string        `json:"kind"`             // "prompt" | "tool"
+	Tool    string        `json:"tool,omitempty"`   // tool name when Kind=="tool"
+	Detail  string        `json:"detail,omitempty"` // prompt head, or the tool's key arg
+	IsError bool          `json:"is_error,omitempty"`
+	Dur     time.Duration `json:"-"`                // call -> result latency (tool events)
+	DurMS   int64         `json:"dur_ms,omitempty"` // same, JSON-friendly
+}
+
+// Trace is a parsed session: its events plus exact aggregate counts.
+type Trace struct {
+	SessionID  string         `json:"session_id"`
+	Title      string         `json:"title,omitempty"`
+	Start      time.Time      `json:"start,omitempty"`
+	End        time.Time      `json:"end,omitempty"`
+	Prompts    int            `json:"prompts"`
+	ToolCalls  int            `json:"tool_calls"`
+	Errors     int            `json:"errors"`
+	ToolCounts map[string]int `json:"tool_counts,omitempty"`
+	Events     []Event        `json:"events"`
+}
+
+// Duration is the wall-clock span of the session (first to last timestamped event).
+func (t Trace) Duration() time.Duration {
+	if t.Start.IsZero() || t.End.IsZero() || t.End.Before(t.Start) {
+		return 0
+	}
+	return t.End.Sub(t.Start)
+}
+
+// Parse reconstructs the timeline from a session jsonl at path. id is the
+// session id (the filename stem).
+func Parse(path, id string) (Trace, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return Trace{}, err
+	}
+	defer f.Close()
+
+	tr := Trace{SessionID: id, ToolCounts: map[string]int{}}
+	pending := map[string]int{} // tool_use_id -> index into tr.Events (awaiting result)
+	seq := 0
+
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	for sc.Scan() {
+		var tl struct {
+			Type      string          `json:"type"`
+			Title     string          `json:"title"`
+			Timestamp string          `json:"timestamp"`
+			Message   json.RawMessage `json:"message"`
+		}
+		if json.Unmarshal(sc.Bytes(), &tl) != nil {
+			continue
+		}
+		ts, _ := time.Parse(time.RFC3339Nano, tl.Timestamp)
+
+		switch tl.Type {
+		case "ai-title":
+			if tl.Title != "" {
+				tr.Title = tl.Title
+			}
+			continue
+		case "user", "assistant":
+			// fallthrough to block handling below
+		default:
+			continue
+		}
+
+		if !ts.IsZero() {
+			if tr.Start.IsZero() {
+				tr.Start = ts
+			}
+			tr.End = ts
+		}
+
+		blocks, plain := decodeContent(tl.Message)
+
+		// A user turn with plain text (not tool results) is a prompt.
+		if tl.Type == "user" && plain != "" && len(blocks) == 0 {
+			seq++
+			tr.Prompts++
+			if len(tr.Events) < maxEvents {
+				tr.Events = append(tr.Events, Event{
+					Seq: seq, TS: ts, Role: "user", Kind: "prompt", Detail: trunc(plain, 120),
+				})
+			}
+			continue
+		}
+
+		for _, b := range blocks {
+			switch b.Type {
+			case "tool_use":
+				seq++
+				tr.ToolCalls++
+				tr.ToolCounts[b.Name]++
+				ev := Event{
+					Seq: seq, TS: ts, Role: "assistant", Kind: "tool",
+					Tool: b.Name, Detail: summarizeInput(b.Name, b.Input),
+				}
+				if len(tr.Events) < maxEvents {
+					tr.Events = append(tr.Events, ev)
+					if b.ID != "" {
+						pending[b.ID] = len(tr.Events) - 1
+					}
+				}
+			case "tool_result":
+				idx, ok := pending[b.ToolUseID]
+				if !ok || idx >= len(tr.Events) {
+					continue
+				}
+				if b.IsError {
+					tr.Events[idx].IsError = true
+					tr.Errors++
+				}
+				if !ts.IsZero() && !tr.Events[idx].TS.IsZero() && ts.After(tr.Events[idx].TS) {
+					d := ts.Sub(tr.Events[idx].TS)
+					tr.Events[idx].Dur = d
+					tr.Events[idx].DurMS = d.Milliseconds()
+				}
+				delete(pending, b.ToolUseID)
+			}
+		}
+	}
+	return tr, sc.Err()
+}
+
+// block is a decoded content block (tool_use or tool_result).
+type block struct {
+	Type      string          `json:"type"`
+	Name      string          `json:"name"`        // tool_use
+	ID        string          `json:"id"`          // tool_use
+	Input     json.RawMessage `json:"input"`       // tool_use
+	ToolUseID string          `json:"tool_use_id"` // tool_result
+	IsError   bool            `json:"is_error"`    // tool_result
+}
+
+// decodeContent returns the tool_use/tool_result blocks of a message and, for a
+// plain-text message, its text. A message is either a string content or a list
+// of typed blocks (claude's two content encodings).
+func decodeContent(raw json.RawMessage) (blocks []block, text string) {
+	var env struct {
+		Content json.RawMessage `json:"content"`
+	}
+	if json.Unmarshal(raw, &env) != nil || len(env.Content) == 0 {
+		return nil, ""
+	}
+	var s string
+	if json.Unmarshal(env.Content, &s) == nil {
+		return nil, s
+	}
+	var bs []block
+	if json.Unmarshal(env.Content, &bs) != nil {
+		return nil, ""
+	}
+	for _, b := range bs {
+		if b.Type == "tool_use" || b.Type == "tool_result" {
+			blocks = append(blocks, b)
+		}
+	}
+	// With no tool blocks, this is a plain message: pull its text (the prompt head).
+	if len(blocks) == 0 {
+		var tb []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		}
+		var texts []string
+		if json.Unmarshal(env.Content, &tb) == nil {
+			for _, b := range tb {
+				if b.Type == "text" && b.Text != "" {
+					texts = append(texts, b.Text)
+				}
+			}
+		}
+		return nil, strings.TrimSpace(strings.Join(texts, " "))
+	}
+	return blocks, ""
+}
+
+// summarizeInput renders the one representative argument of a tool call -- the
+// command for Bash, the path for a file tool, the pattern for a search -- so the
+// timeline reads like a log of intent, not opaque tool names.
+func summarizeInput(tool string, input json.RawMessage) string {
+	if len(input) == 0 {
+		return ""
+	}
+	var m map[string]any
+	if json.Unmarshal(input, &m) != nil {
+		return ""
+	}
+	pick := func(keys ...string) string {
+		for _, k := range keys {
+			if v, ok := m[k]; ok {
+				if s, ok := v.(string); ok && s != "" {
+					return s
+				}
+			}
+		}
+		return ""
+	}
+	var s string
+	switch tool {
+	case "Bash":
+		s = pick("command")
+	case "Read", "Write", "Edit", "NotebookEdit":
+		s = pick("file_path", "notebook_path")
+	case "Grep", "Glob":
+		s = pick("pattern")
+	case "Agent", "Task", "Workflow":
+		s = pick("description", "prompt")
+	case "WebFetch":
+		s = pick("url")
+	case "WebSearch", "ToolSearch":
+		s = pick("query")
+	case "Skill":
+		s = pick("skill")
+	default:
+		// fall back to the first short string field, alphabetical for determinism.
+		keys := make([]string, 0, len(m))
+		for k := range m {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if v, ok := m[k].(string); ok && v != "" {
+				s = v
+				break
+			}
+		}
+	}
+	return trunc(s, 100)
+}
+
+func trunc(s string, n int) string {
+	s = strings.ReplaceAll(strings.TrimSpace(s), "\n", " ")
+	if r := []rune(s); len(r) > n {
+		return strings.TrimSpace(string(r[:n])) + "…"
+	}
+	return s
+}

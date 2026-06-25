@@ -131,7 +131,7 @@ func verbGroups() []*cobra.Group {
 var verbGroupID = map[string]string{
 	// Status & observation
 	"status": "status", "log": "status", "stream": "status", "ui": "status",
-	"sessions": "status", "config": "status", "stats": "status", "usage": "status",
+	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status",
 	"history": "status", "search": "status", "monitor": "status", "links": "status", "diff": "status", "screenshots": "status",
 	"stash": "status", "reviews": "status", "deps": "status", "time": "status",
 	"digest": "status", "cost": "status", "projects": "status",
@@ -352,6 +352,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("graph", false, "Show the session BRANCH graph (rewind/fork lineage) as a tree.")
 				fs.Bool("dot", false, "With --graph: emit graphviz DOT (`... --graph --dot | dot -Tpng > sessions.png`).")
 			}, cmdSessions)),
+		withProjectCompletion(leafCobra("trace [flags] <pattern>", "Replay what an agent did in a session: prompts + tool calls (key arg, errors, latency).",
+			func(fs *pflag.FlagSet) {
+				fs.String("session", "", "Trace this session id (prefix ok; default: most recent).")
+				fs.Bool("stats", false, "Tool-frequency histogram (across ALL the project's sessions, or one with --session).")
+				fs.Bool("all", false, "Show the full trace, not just the last -n events.")
+				fs.IntP("n", "n", 40, "Tail the last N events (0 = all).")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdTrace)),
 		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional Claude proxy as NDJSON.",
 			func(fs *pflag.FlagSet) {
 				fs.String("mode", "default", "Claude permission mode ("+agents.ModesHelp()+").")
