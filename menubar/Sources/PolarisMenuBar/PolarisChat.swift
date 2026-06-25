@@ -30,7 +30,24 @@ final class PolarisChat: ObservableObject {
     // initial loading animation — distinct from `busy` (a live turn
     // in flight). Cleared on ready / first content / error / stop.
     @Published var loading: Bool = false
-    @Published var busy: Bool = false  // a turn is in flight
+    // A turn is in flight. The didSet stamps turnStartedAt on the
+    // false->true edge and clears it when the turn ends, so the UI can show a
+    // live elapsed counter -- the difference between "claude is thinking
+    // silently" (Opus 4.8 hides thinking text, so a real turn looks like dead
+    // air) and "the indicator is stuck" (a missed result event / a turn blocked
+    // on a confirm) is otherwise invisible. The counter never falsely clears
+    // busy; it just makes the wait honest so you know when to Stop.
+    @Published var busy: Bool = false {
+        didSet {
+            if busy && !oldValue {
+                turnStartedAt = Date()
+            } else if !busy {
+                turnStartedAt = nil
+            }
+        }
+    }
+    // When the current turn started (nil when idle). Drives the elapsed counter.
+    @Published var turnStartedAt: Date? = nil
     @Published var lastError: String? = nil
     // Non-fatal, expected transient state (e.g. binary path not
     // resolved yet at cold start) — shown muted, NOT alarming red.
