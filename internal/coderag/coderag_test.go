@@ -71,3 +71,70 @@ func write(t *testing.T, dir, rel, content string) {
 		t.Fatal(err)
 	}
 }
+
+// TestSearchSemanticAndCache exercises the embedding path (skipped by the
+// term-overlap test): a fake EmbedFn makes the lock-topic query nearest the
+// lock chunk, st.Semantic flips true, and the per-chunk vectors are cached so a
+// second query re-embeds only the query (not the chunks).
+func TestSearchSemanticAndCache(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // isolate the on-disk vector cache
+	dir := t.TempDir()
+	gitInit(t, dir)
+	write(t, dir, "lock.go", "package a\n// mutex lock serializes concurrent runs\n")
+	write(t, dir, "parser.go", "package b\n// grammar tokens recursive descent\n")
+	gitAdd(t, dir)
+
+	// A toy embedding: vector = [has-lock-word, has-parse-word]. Cosine then
+	// ranks by topical match.
+	embedCalls := 0
+	embed := func(_ context.Context, text string) ([]float32, error) {
+		embedCalls++
+		lock := float32(0)
+		parse := float32(0)
+		if contains(text, "lock") || contains(text, "mutex") || contains(text, "concurrent") {
+			lock = 1
+		}
+		if contains(text, "pars") || contains(text, "grammar") || contains(text, "token") {
+			parse = 1
+		}
+		return []float32{lock, parse}, nil
+	}
+
+	results, st, err := Search(context.Background(), "proj", dir, "mutex lock concurrent", 5, embed, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.Semantic {
+		t.Fatal("embed provided -> st.Semantic should be true")
+	}
+	if len(results) == 0 || results[0].File != "lock.go" {
+		t.Fatalf("semantic top = %+v, want lock.go first", results)
+	}
+	firstCalls := embedCalls
+
+	// Second query: chunk vectors are cached on disk, so only the new query is
+	// embedded (not the two chunks again).
+	if _, _, err := Search(context.Background(), "proj", dir, "another lock question", 5, embed, false); err != nil {
+		t.Fatal(err)
+	}
+	if delta := embedCalls - firstCalls; delta != 1 {
+		t.Errorf("second query embedded %d times, want 1 (cache should serve the chunks)", delta)
+	}
+
+	// --reindex drops the cache: chunks get re-embedded.
+	if _, _, err := Search(context.Background(), "proj", dir, "reindex lock", 5, embed, true); err != nil {
+		t.Fatal(err)
+	}
+	if embedCalls <= firstCalls+1 {
+		t.Error("--reindex should re-embed the chunks (cache dropped)")
+	}
+}
+
+func contains(s, sub string) bool {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return true
+		}
+	}
+	return false
+}
