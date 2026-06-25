@@ -171,7 +171,7 @@ struct MenuContent: View {
     @AppStorage(ChatEffortPrefs.defaultKey) private var defaultEffort = "default"
     @AppStorage(ChatAppearancePrefs.colorKey) private var bubbleColor = "Blue"
     @AppStorage(ChatAppearancePrefs.designKey) private var chatFontDesign = "System"
-    @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "Medium"
+    @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "14"
     @AppStorage(ChatAppearancePrefs.speedKey) private var animationSpeed = "Normal"
     // App-wide theme prefs (also read in the @main App to re-theme live).
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
