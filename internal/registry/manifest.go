@@ -11,6 +11,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/Scarcrux/polaris/internal/store"
+	"github.com/Scarcrux/polaris/internal/support"
 )
 
 // ManifestName is the in-repo project manifest filename. A project
@@ -154,8 +155,10 @@ func Register(c ProjectConfig) (string, error) {
 	}
 	out := filepath.Join(dir, Slug(c.Name)+".toml")
 	tp := tomlProject{
-		Name:                 c.Name,
-		WorkingDir:           c.WorkingDir,
+		Name: c.Name,
+		// Store the home-collapsed form ("~/Code/x") so the registry toml
+		// doesn't bake in "/Users/<name>" -- read-back expands it. (Privacy.)
+		WorkingDir:           support.CollapseHome(c.WorkingDir),
 		IconEmoji:            c.IconEmoji,
 		CheckCommand:         c.CheckCommand,
 		CheckIntervalMinutes: c.CheckIntervalMinutes,

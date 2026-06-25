@@ -19,7 +19,45 @@ package support
 import (
 	"os"
 	"path/filepath"
+	"strings"
 )
+
+// CollapseHome rewrites an absolute path under the user's home dir to its
+// "~/..." form, so a STORED path (e.g. a registry working_dir) doesn't bake in
+// the literal "/Users/<name>" -- a privacy + portability win for files that may
+// be backed up, synced (sync-state/iCloud), or shared. A path not under home,
+// or already relative, is returned unchanged. Apply on WRITE.
+func CollapseHome(p string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return p
+	}
+	if p == home {
+		return "~"
+	}
+	if strings.HasPrefix(p, home+string(os.PathSeparator)) {
+		return "~" + p[len(home):]
+	}
+	return p
+}
+
+// ExpandHome is the inverse: "~" or "~/..." -> an absolute path under the user's
+// home. Anything else (already absolute, or a non-tilde relative path) is
+// returned unchanged. Apply on READ so in-memory paths are ALWAYS absolute and
+// every consumer keeps getting a real filesystem path.
+func ExpandHome(p string) string {
+	if p != "~" && !strings.HasPrefix(p, "~"+string(os.PathSeparator)) {
+		return p
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return p
+	}
+	if p == "~" {
+		return home
+	}
+	return home + p[1:]
+}
 
 // Dir is polaris's application-support base:
 // ~/Library/Application Support/polaris. "" if the home dir can't be

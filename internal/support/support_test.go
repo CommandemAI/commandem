@@ -5,6 +5,38 @@ import (
 	"testing"
 )
 
+func TestHomeCollapseExpand(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	// Round-trip: collapse then expand must recover the original absolute path.
+	for _, abs := range []string{
+		filepath.Join(home, "Code", "proj"),
+		home,
+		"/tmp/not-under-home",
+		"/Users/someoneelse/Code/y",
+	} {
+		if got := ExpandHome(CollapseHome(abs)); got != abs {
+			t.Errorf("round-trip %q -> %q -> %q", abs, CollapseHome(abs), got)
+		}
+	}
+
+	// A home path collapses to ~/...; a non-home path is untouched.
+	if got := CollapseHome(filepath.Join(home, "Code", "proj")); got != "~/Code/proj" {
+		t.Errorf("collapse = %q, want ~/Code/proj", got)
+	}
+	if got := CollapseHome("/tmp/z"); got != "/tmp/z" {
+		t.Errorf("non-home path should be unchanged, got %q", got)
+	}
+	// Expand handles ~ and ~/...; leaves absolute + relative alone.
+	if ExpandHome("~") != home {
+		t.Error("~ should expand to home")
+	}
+	if ExpandHome("/abs/x") != "/abs/x" || ExpandHome("rel/x") != "rel/x" {
+		t.Error("absolute + relative paths must pass through unchanged")
+	}
+}
+
 // os.UserHomeDir() honors $HOME on darwin/unix, so the whole package
 // is testable via a temp HOME (the same override the store tests use).
 func TestDirAndPathHonorHome(t *testing.T) {

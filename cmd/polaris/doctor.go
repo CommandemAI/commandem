@@ -38,6 +38,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/icloud"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/store"
+	"github.com/Scarcrux/polaris/internal/support"
 )
 
 // likelyParents are the directories `polaris doctor` searches for a
@@ -418,7 +419,9 @@ func patchWorkingDir(path, newWD string) error {
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
-	out, changed := replaceWorkingDir(data, newWD)
+	// Store the home-collapsed form (~/...) for privacy, consistent with
+	// Register; Load expands it back on read.
+	out, changed := replaceWorkingDir(data, support.CollapseHome(newWD))
 	if !changed {
 		return fmt.Errorf("working_dir line not found in %s", path)
 	}
