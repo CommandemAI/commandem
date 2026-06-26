@@ -58,6 +58,24 @@ struct WindowDragArea: NSViewRepresentable {
         }
     }
 }
+
+// WindowChromeConfigurator pins window content to the very top under a
+// transparent, title-less title bar (fullSizeContentView), so the custom top
+// bar (windowTopBar) sits flush at y=0 with no blank strip, while the traffic
+// lights stay rendered on top by the system.
+private struct WindowChromeConfigurator: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView()
+        DispatchQueue.main.async { [weak v] in
+            guard let win = v?.window else { return }
+            win.titlebarAppearsTransparent = true
+            win.titleVisibility = .hidden
+            win.styleMask.insert(.fullSizeContentView)
+        }
+        return v
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
 @main
 struct PolarisApp: App {
     init() {
@@ -119,13 +137,14 @@ struct PolarisApp: App {
                 // Persist + restore the window's size and position across
                 // launches (the user's "restore window state").
                 .background(WindowFrameAutosaver(name: "PolarisMainWindow"))
+                // Transparent, title-less title bar + full-size content view so
+                // windowTopBar fills to the very top with NO blank strip, while
+                // the traffic lights stay on top (system chrome). This is the
+                // standard custom-titlebar recipe -- .windowStyle(.hiddenTitleBar)
+                // left a reserved blank strip instead.
+                .background(WindowChromeConfigurator())
         }
         .defaultSize(width: 1080, height: 680)
-        // Hide the standard (split) title bar so PolarisWindowView can draw its
-        // own full-width top bar above the sidebar+panes. Traffic lights stay
-        // (floating top-left); the OS menu bar is unaffected (it's the app's
-        // main menu, not the window title bar).
-        .windowStyle(.hiddenTitleBar)
         // The real macOS app menu bar (top of screen) -- the command palette and
         // the key dashboards, not just the window toolbar + the menubar dropdown.
         .commands { PolarisCommands(model: model) }
