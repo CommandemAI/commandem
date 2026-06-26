@@ -379,6 +379,90 @@ struct PolarisWindowView: View {
     // standard split title bar is hidden). The leading inset clears the traffic
     // lights; empty areas drag the window (WindowDragArea); the rest holds the
     // actions lifted from the old NavigationSplitView .toolbar.
+    // The detail side: the resizable two-pane split. Each pane is an INDEPENDENT
+    // (project, view) -- the secondary gets its own view state (secondary: true),
+    // so it can show a DIFFERENT tab than the primary even for the SAME project
+    // (chat in one, Diff/Trace in the other). The chat proxy stays registry-keyed
+    // by project (one shared session, mirrored). Extracted from body to keep the
+    // body small enough for the type-checker.
+    @ViewBuilder private var detailPanes: some View {
+        HSplitView {
+            Group {
+                if let name = selection,
+                   let p = model.projects.first(where: { $0.name == name }) {
+                    ProjectDetailView(project: p, model: model,
+                                      chat: chatRegistry.chat(for: p.name),
+                                      state: chatRegistry.viewState(for: p.name))
+                } else {
+                    OverviewView(model: model,
+                                 chatRegistry: chatRegistry,
+                                 connection: connectionStatus,
+                                 onSelect: { selection = $0 },
+                                 onAdd: { showingAdd = true },
+                                 onPalette: { showPalette = true },
+                                 onUsage: { showUsage = true },
+                                 onHealth: { showHealth = true },
+                                 onMonitor: { showMonitor = true })
+                }
+            }
+            .frame(minWidth: 420)
+
+            if let content = secondaryContent {
+                Group {
+                    switch content {
+                    case .project(let sName):
+                        if let sp = model.projects.first(where: { $0.name == sName }) {
+                            // No separate header strip: the project picker (icon
+                            // only) + close ride in the detail's title row via
+                            // `trailing`.
+                            ProjectDetailView(project: sp, model: model,
+                                              chat: chatRegistry.chat(for: sp.name),
+                                              state: chatRegistry.viewState(for: sp.name, secondary: true),
+                                              trailing: secondaryPaneAccessory(sName))
+                        }
+                    case .image(let url):
+                        ImagePaneView(url: url, polarisPath: model.polarisPath) {
+                            secondaryContent = nil
+                        }
+                    case .file(let proj, let path):
+                        if let fp = model.projects.first(where: { $0.name == proj }) {
+                            FilePaneView(project: proj, workingDir: fp.workingDir,
+                                         relativePath: path, polarisPath: model.polarisPath) {
+                                secondaryContent = nil
+                            }
+                            .id("\(proj)/\(path)")
+                        }
+                    }
+                }
+                .frame(minWidth: 360)
+            }
+        }
+    }
+
+    // The second pane's title-row accessory: an icon-only project picker +
+    // close, passed as ProjectDetailView's `trailing`. Extracted so the detail
+    // closure stays small enough for the type-checker.
+    private func secondaryPaneAccessory(_ sName: String) -> AnyView {
+        AnyView(HStack(spacing: 8) {
+            Menu {
+                ForEach(model.projects, id: \.name) { proj in
+                    Button(proj.name) { secondaryContent = .project(proj.name) }
+                }
+            } label: {
+                Image(systemName: "rectangle.righthalf.inset.filled")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Choose the second pane's project (now: \(sName))")
+            Button { secondaryContent = nil } label: {
+                Image(systemName: "xmark.circle.fill")
+            }
+            .buttonStyle(.borderless)
+            .help("Close second pane")
+            .accessibilityLabel("Close second pane")
+        })
+    }
+
     @ViewBuilder private var windowTopBar: some View {
         HStack(spacing: 12) {
             // Clear the traffic-light buttons (they float top-left).
@@ -738,92 +822,7 @@ struct PolarisWindowView: View {
                 Text("Create a group and add \(newGroupProject ?? "this project") to it.")
             }
         } detail: {
-            // Resizable two-pane split. Each pane is an INDEPENDENT
-            // (project, view): the secondary gets its own view state
-            // (secondary: true), so it can show a DIFFERENT tab than the
-            // primary even for the SAME project -- chat in one, Diff/Trace in
-            // the other (the design/code-review split). The chat proxy stays
-            // registry-keyed by project (one shared session, mirrored), so two
-            // panes of the same project never spawn competing proxies.
-            HSplitView {
-                Group {
-                    if let name = selection,
-                       let p = model.projects.first(where: { $0.name == name }) {
-                        ProjectDetailView(project: p, model: model,
-                                          chat: chatRegistry.chat(for: p.name),
-                                          state: chatRegistry.viewState(for: p.name))
-                            // No .id(p.name) — chat + per-project view state
-                            // are registry-owned, so this view re-binds on a
-                            // project switch instead of being torn down. The
-                            // expensive ChatPaneView/LazyVStack stays mounted.
-                    } else {
-                        OverviewView(model: model,
-                                     chatRegistry: chatRegistry,
-                                     connection: connectionStatus,
-                                     onSelect: { selection = $0 },
-                                     onAdd: { showingAdd = true },
-                                     onPalette: { showPalette = true },
-                                     onUsage: { showUsage = true },
-                                     onHealth: { showHealth = true },
-                                     onMonitor: { showMonitor = true })
-                    }
-                }
-                .frame(minWidth: 420)
-
-                if let content = secondaryContent {
-                    Group {
-                        switch content {
-                        case .project(let sName):
-                            if let sp = model.projects.first(where: { $0.name == sName }) {
-                                VStack(spacing: 0) {
-                                    HStack(spacing: 6) {
-                                        // Per-pane project picker: retarget the
-                                        // second pane independently of the sidebar.
-                                        Menu {
-                                            ForEach(model.projects, id: \.name) { proj in
-                                                Button(proj.name) {
-                                                    secondaryContent = .project(proj.name)
-                                                }
-                                            }
-                                        } label: {
-                                            Label(sName, systemImage: "rectangle.righthalf.inset.filled")
-                                                .font(.caption)
-                                        }
-                                        .menuStyle(.borderlessButton)
-                                        .fixedSize()
-                                        .help("Choose the second pane's project")
-                                        Spacer()
-                                        Button { secondaryContent = nil } label: {
-                                            Image(systemName: "xmark.circle.fill")
-                                        }
-                                        .buttonStyle(.borderless)
-                                        .help("Close second pane")
-                                        .accessibilityLabel("Close second pane")
-                                    }
-                                    .padding(.horizontal, 8).padding(.vertical, 4)
-                                    .background(.bar)
-                                    ProjectDetailView(project: sp, model: model,
-                                                      chat: chatRegistry.chat(for: sp.name),
-                                                      state: chatRegistry.viewState(for: sp.name, secondary: true))
-                                }
-                            }
-                        case .image(let url):
-                            ImagePaneView(url: url, polarisPath: model.polarisPath) {
-                                secondaryContent = nil
-                            }
-                        case .file(let proj, let path):
-                            if let fp = model.projects.first(where: { $0.name == proj }) {
-                                FilePaneView(project: proj, workingDir: fp.workingDir,
-                                             relativePath: path, polarisPath: model.polarisPath) {
-                                    secondaryContent = nil
-                                }
-                                .id("\(proj)/\(path)")
-                            }
-                        }
-                    }
-                    .frame(minWidth: 360)
-                }
-            }
+            detailPanes
         }
         .onAppear {
             // Full Dock app: ensure the Dock icon + menu bar are present when
@@ -1355,6 +1354,11 @@ struct ProjectDetailView: View {
     // `.id(p.name)` on the call site — see ProjectViewState's header
     // for the freeze story under rapid project switching.
     @ObservedObject var state: ProjectViewState
+    // Optional right-aligned accessory rendered in the title row (the second
+    // pane passes its project-picker icon + close button here, so they share
+    // the title's row instead of a separate header strip above the detail).
+    // Declared last so it stays the trailing initializer argument.
+    var trailing: AnyView? = nil
 
     private var hasManifest: Bool {
         _ = manifestRefresh
@@ -1377,19 +1381,17 @@ struct ProjectDetailView: View {
                 // above the tabs. Failing checks get their own row below.
                 if let checks = project.checkResults, !checks.isEmpty,
                    checks.allSatisfy({ $0.ok }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "checkmark.seal.fill").foregroundStyle(StatusPalette.good)
-                        Text("\(checks.count) passing").foregroundStyle(.secondary)
-                    }
-                    .font(.caption)
-                    // contentShape makes the whole badge frame the hover target
-                    // (not just the glyph/text), so the tooltip reliably fires.
-                    .contentShape(Rectangle())
-                    // Hover restores the per-check detail the old chips row showed.
-                    .help("Passing: " + checks.map(\.name).joined(separator: ", "))
-                    .accessibilityLabel("\(checks.count) checks passing: "
-                        + checks.map(\.name).joined(separator: ", "))
+                    // Icon-only: the count + names live in the hover tooltip, not
+                    // a text label.
+                    Image(systemName: "checkmark.seal.fill")
+                        .foregroundStyle(StatusPalette.good)
+                        .font(.caption)
+                        .contentShape(Rectangle())
+                        .help("\(checks.count) passing: " + checks.map(\.name).joined(separator: ", "))
+                        .accessibilityLabel("\(checks.count) checks passing: "
+                            + checks.map(\.name).joined(separator: ", "))
                 }
+                if let trailing { trailing }
             }
             .padding()
 
