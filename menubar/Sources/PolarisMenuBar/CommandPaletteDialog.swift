@@ -15,7 +15,11 @@ struct CommandPaletteView: View {
     @FocusState private var focused: Bool
 
     private struct Item: Identifiable {
-        let id = UUID()
+        // STABLE id (the title is unique per project+verb). A fresh UUID here
+        // would change on every `items` recompute -- i.e. every body eval -- so
+        // the ForEach rebuilt all rows each keystroke and scrollTo chased an id
+        // that no longer existed, which crashed while scrolling.
+        var id: String { title }
         let title: String
         let run: () -> Void
     }
@@ -69,7 +73,7 @@ struct CommandPaletteView: View {
                 .focused($focused)
                 .onSubmit {
                     let idx = min(highlight, list.count - 1)
-                    if idx >= 0 { list[idx].run(); dismiss() }
+                    if list.indices.contains(idx) { list[idx].run(); dismiss() }
                 }
                 .onChange(of: query) { _ in highlight = 0 }
             Divider()
@@ -104,7 +108,7 @@ struct CommandPaletteView: View {
                 }
                 .frame(maxHeight: 360)
                 .onChange(of: highlight) { idx in
-                    if idx < list.count {
+                    if idx >= 0, idx < list.count {
                         withAnimation { proxy.scrollTo(list[idx].id) }
                     }
                 }
@@ -123,7 +127,7 @@ struct CommandPaletteView: View {
         .onAppear { focused = true }
         .background(PaletteKeyHandler(
             onUp: { highlight = max(0, highlight - 1) },
-            onDown: { highlight = min(list.count - 1, highlight + 1) }
+            onDown: { highlight = list.isEmpty ? 0 : min(list.count - 1, highlight + 1) }
         ))
     }
 }
