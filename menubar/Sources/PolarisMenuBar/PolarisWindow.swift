@@ -954,6 +954,10 @@ struct PolarisWindowView: View {
         .toolbar(.hidden, for: .windowToolbar)
         .frame(maxHeight: .infinity)
       }
+      // Fill the title-bar safe area that fullSizeContentView still reserves, so
+      // windowTopBar is flush at y=0. The traffic lights are system chrome drawn
+      // on top, and the bar's leading inset clears them.
+      .ignoresSafeArea(.container, edges: .top)
     }
 
     @ViewBuilder
