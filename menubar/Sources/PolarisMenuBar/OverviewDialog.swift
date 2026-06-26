@@ -239,8 +239,10 @@ struct OverviewView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .task {
+            // The overview is a glance; treat a fetch failure as empty here
+            // (the dedicated Activity / Usage panes surface the error).
             activity = await PolarisHistory.recent(
-                polarisPath: model.polarisPath, project: nil, limit: 40)
+                polarisPath: model.polarisPath, project: nil, limit: 40) ?? []
             usageReport = await PolarisUsage.fetch(
                 polarisPath: model.polarisPath)
         }

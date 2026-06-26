@@ -13,6 +13,7 @@ package llm
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,6 +27,13 @@ import (
 	"github.com/Scarcrux/polaris/internal/claudebin"
 	"github.com/Scarcrux/polaris/internal/strutil"
 )
+
+// cliQueryTimeout bounds a CLI-provider subprocess (claude/gemini/codex). The
+// Provider interface carries no context, so without this a wedged CLI (network
+// stall, auth prompt, stuck model) hangs the caller forever -- `eval` fans
+// these out and wg.Waits, the web handler invokes them. The HTTP-API providers
+// already set an http.Client timeout; this gives the CLI legs the same ceiling.
+const cliQueryTimeout = 180 * time.Second
 
 // Provider is an AI model backend. It is an INTERFACE (not a struct +
 // switch) so verbs depend on the capability, and so a test can inject a fake
@@ -222,7 +230,9 @@ func queryClaude(prompt string, maxTokens int) (string, error) {
 	if bin == "" {
 		return "", errors.New(claudebin.NotFoundMsg)
 	}
-	cmd := exec.Command(bin,
+	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin,
 		"-p",
 		"--output-format", "text",
 		"--max-tokens", fmt.Sprintf("%d", maxTokens),
@@ -233,6 +243,9 @@ func queryClaude(prompt string, maxTokens int) (string, error) {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return "", fmt.Errorf("claude timed out after %s", cliQueryTimeout)
+		}
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
 			msg = err.Error()
@@ -275,11 +288,16 @@ func geminiCLIArgs(prompt string) []string {
 }
 
 func queryGeminiCLI(bin, prompt string) (string, error) {
-	cmd := exec.Command(bin, geminiCLIArgs(prompt)...)
+	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, geminiCLIArgs(prompt)...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return "", fmt.Errorf("gemini CLI timed out after %s", cliQueryTimeout)
+		}
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
 			msg = err.Error()
@@ -357,11 +375,16 @@ func queryOpenAI(prompt string, maxTokens int) (string, error) {
 }
 
 func queryCodexCLI(bin, prompt string) (string, error) {
-	cmd := exec.Command(bin, "exec", prompt)
+	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, "exec", prompt)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return "", fmt.Errorf("codex CLI timed out after %s", cliQueryTimeout)
+		}
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
 			msg = err.Error()

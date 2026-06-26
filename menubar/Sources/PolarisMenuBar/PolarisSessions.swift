@@ -38,13 +38,14 @@ enum PolarisSessions {
         let ts: String
     }
 
-    static func list(polarisPath: String?, project: String) async -> [SessionInfo] {
+    // nil = the command failed (vs an empty array for "no sessions yet").
+    static func list(polarisPath: String?, project: String) async -> [SessionInfo]? {
         let r = await PolarisExec.capture(polarisPath: polarisPath,
                                           ["sessions", "--json", project])
         guard r.ok,
               let data = r.output.data(using: .utf8),
               let sessions = try? JSONDecoder().decode([SessionInfo].self, from: data)
-        else { return [] }
+        else { return nil }
         return sessions
     }
 

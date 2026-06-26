@@ -16,11 +16,13 @@ private struct TimeReport: Decodable {
 }
 
 enum PolarisInsights {
-    static func fetch(polarisPath: String?, period: String) async -> [ProjectActivity] {
+    // Returns nil if the command FAILED (vs an empty array for "genuinely no
+    // activity"), so the view can say "couldn't load" instead of "no commits".
+    static func fetch(polarisPath: String?, period: String) async -> [ProjectActivity]? {
         let r = await PolarisExec.capture(polarisPath: polarisPath, ["time", "--json", "--period", period])
         guard r.ok, let data = r.output.data(using: .utf8),
               let rep = try? JSONDecoder().decode(TimeReport.self, from: data)
-        else { return [] }
+        else { return nil }
         return rep.projects
     }
 }
@@ -35,6 +37,7 @@ struct InsightsView: View {
     @State private var metric = "commits"
     @State private var rows: [ProjectActivity] = []
     @State private var loading = true
+    @State private var loadFailed = false
 
     private func value(_ p: ProjectActivity) -> Double {
         metric == "hours" ? p.hours : Double(p.commits)
@@ -69,6 +72,13 @@ struct InsightsView: View {
 
             if loading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if loadFailed {
+                VStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(.secondary)
+                    Text("Couldn't load activity.").foregroundStyle(.secondary)
+                    Button("Reload") { Task { await reload() } }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if top.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "chart.bar").font(.largeTitle).foregroundStyle(.secondary)
@@ -87,7 +97,9 @@ struct InsightsView: View {
 
     private func reload() async {
         loading = true
-        rows = await PolarisInsights.fetch(polarisPath: model.polarisPath, period: period)
+        let fetched = await PolarisInsights.fetch(polarisPath: model.polarisPath, period: period)
+        loadFailed = fetched == nil
+        rows = fetched ?? []
         loading = false
     }
 }
