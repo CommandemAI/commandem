@@ -405,7 +405,10 @@ struct PolarisWindowView: View {
                                  onMonitor: { showMonitor = true })
                 }
             }
-            .frame(minWidth: 420)
+            // Equal-flexible so the two panes default to a 50/50 split (both
+            // maxWidth .infinity share the width evenly), instead of the primary
+            // grabbing more from a larger minWidth.
+            .frame(minWidth: 360, maxWidth: .infinity)
 
             if let content = secondaryContent {
                 Group {
@@ -434,7 +437,7 @@ struct PolarisWindowView: View {
                         }
                     }
                 }
-                .frame(minWidth: 360)
+                .frame(minWidth: 360, maxWidth: .infinity)
             }
         }
     }

@@ -1,0 +1,202 @@
+import SwiftUI
+
+// SessionGraphCanvas draws the session graph as an actual node-link diagram
+// (not a text list): nodes are sessions colored by project, edges are
+// branch/similar links. The layout settles via a Fruchterman-Reingold
+// force simulation run once off the main actor; hovering a node shows its
+// title, tapping it calls onSelect with the node's project.
+struct SessionGraphCanvas: View {
+    let data: SessionGraphData
+    var onSelect: (String) -> Void
+
+    @State private var pos: [String: CGPoint] = [:]
+    @State private var hover: String?
+    @State private var laidOut = false
+
+    // Cap the simulated set so the O(N^2) layout stays snappy; prefer connected
+    // nodes (the ones that actually form the graph).
+    private static let maxNodes = 200
+
+    private var displayNodes: [SessionGraphNode] {
+        if data.nodes.count <= Self.maxNodes { return data.nodes }
+        var degree: [String: Int] = [:]
+        for e in data.edges { degree[e.parent, default: 0] += 1; degree[e.child, default: 0] += 1 }
+        return Array(data.nodes.sorted { (degree[$0.id] ?? 0) > (degree[$1.id] ?? 0) }.prefix(Self.maxNodes))
+    }
+    private var displayEdges: [SessionGraphEdge] {
+        let ids = Set(displayNodes.map(\.id))
+        return data.edges.filter { ids.contains($0.parent) && ids.contains($0.child) }
+    }
+
+    private static let palette: [Color] = [
+        .blue, .green, .orange, .purple, .pink, .teal, .red, .indigo, .mint, .cyan, .brown, .yellow,
+    ]
+    private var orderedProjects: [String] {
+        var seen = Set<String>(); var out: [String] = []
+        for n in displayNodes { let p = n.project ?? ""; if !p.isEmpty, !seen.contains(p) { seen.insert(p); out.append(p) } }
+        return out.sorted()
+    }
+    private var colorOf: [String: Color] {
+        var m: [String: Color] = [:]
+        for (i, p) in orderedProjects.enumerated() { m[p] = Self.palette[i % Self.palette.count] }
+        return m
+    }
+    private var titleOf: [String: String] {
+        Dictionary(displayNodes.map { ($0.id, $0.title ?? "(untitled)") }, uniquingKeysWith: { a, _ in a })
+    }
+    private var projOf: [String: String] {
+        Dictionary(displayNodes.map { ($0.id, $0.project ?? "") }, uniquingKeysWith: { a, _ in a })
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                Canvas { ctx, _ in
+                    for e in displayEdges {
+                        guard let a = pos[e.parent], let b = pos[e.child] else { continue }
+                        let branch = (e.kind ?? "") == "branch"
+                        var path = Path(); path.move(to: a); path.addLine(to: b)
+                        let op = branch ? 0.5 : 0.12 + 0.35 * (e.weight ?? 0)
+                        ctx.stroke(path, with: .color(branch ? Color.accentColor.opacity(op) : Color.secondary.opacity(op)),
+                                   lineWidth: branch ? 1.5 : 1)
+                    }
+                    for n in displayNodes {
+                        guard let p = pos[n.id] else { continue }
+                        let c = colorOf[n.project ?? ""] ?? .gray
+                        let r: CGFloat = hover == n.id ? 8 : (n.root ? 6 : 4.5)
+                        ctx.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)),
+                                 with: .color(c))
+                        if hover == n.id {
+                            ctx.stroke(Path(ellipseIn: CGRect(x: p.x - r - 2, y: p.y - r - 2, width: 2 * r + 4, height: 2 * r + 4)),
+                                       with: .color(.primary), lineWidth: 1)
+                        }
+                    }
+                }
+                if let h = hover, let p = pos[h] {
+                    Text("\(titleOf[h] ?? "")  ·  \(projOf[h] ?? "")")
+                        .font(.caption2).lineLimit(1)
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 5))
+                        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.secondary.opacity(0.25)))
+                        .fixedSize()
+                        .position(x: min(max(p.x, 110), geo.size.width - 110), y: max(p.y - 20, 14))
+                        .allowsHitTesting(false)
+                }
+                if !laidOut {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .contentShape(Rectangle())
+            .onContinuousHover(coordinateSpace: .local) { phase in
+                switch phase {
+                case .active(let loc): hover = nearest(to: loc, maxDist: 16)
+                case .ended: hover = nil
+                }
+            }
+            .gesture(SpatialTapGesture(coordinateSpace: .local).onEnded { ev in
+                if let id = nearest(to: ev.location, maxDist: 18),
+                   let p = projOf[id], !p.isEmpty { onSelect(p) }
+            })
+            .task(id: "\(Int(geo.size.width))x\(Int(geo.size.height))x\(displayNodes.count)") {
+                guard geo.size.width > 20, geo.size.height > 20 else { return }
+                let nodes = displayNodes, edges = displayEdges, size = geo.size
+                let computed = await Task.detached { Self.layout(nodes: nodes, edges: edges, size: size) }.value
+                withAnimation(.easeOut(duration: 0.45)) { pos = computed }
+                laidOut = true
+            }
+        }
+    }
+
+    private func nearest(to loc: CGPoint, maxDist: CGFloat) -> String? {
+        var best: String?
+        var bestD = maxDist * maxDist
+        for (id, p) in pos {
+            let dx = p.x - loc.x, dy = p.y - loc.y
+            let d = dx * dx + dy * dy
+            if d < bestD { bestD = d; best = id }
+        }
+        return best
+    }
+
+    // Fruchterman-Reingold force-directed layout. Pure + deterministic (seeded
+    // by index via the golden angle, no RNG), so it's stable across runs and
+    // safe to call off the main actor.
+    static func layout(nodes: [SessionGraphNode], edges: [SessionGraphEdge], size: CGSize) -> [String: CGPoint] {
+        let n = nodes.count
+        guard n > 0 else { return [:] }
+        let idx = Dictionary(uniqueKeysWithValues: nodes.enumerated().map { ($1.id, $0) })
+        let w = Double(size.width), h = Double(size.height)
+        let k = (w * h / Double(n)).squareRoot() * 0.62   // ideal edge length
+        var px = [Double](repeating: 0, count: n)
+        var py = [Double](repeating: 0, count: n)
+        for i in 0..<n {
+            let ang = Double(i) * 2.399963229728653   // golden angle
+            let rad = (Double(i) / Double(n)).squareRoot() * min(w, h) * 0.45
+            px[i] = w / 2 + cos(ang) * rad
+            py[i] = h / 2 + sin(ang) * rad
+        }
+        let eIdx: [(Int, Int, Double)] = edges.compactMap {
+            guard let a = idx[$0.parent], let b = idx[$0.child] else { return nil }
+            return (a, b, $0.weight ?? 0.5)
+        }
+        var t = w / 10
+        let iterations = n > 120 ? 120 : 200
+        for _ in 0..<iterations {
+            var dx = [Double](repeating: 0, count: n)
+            var dy = [Double](repeating: 0, count: n)
+            for i in 0..<n {
+                for j in (i + 1)..<n {
+                    var ddx = px[i] - px[j], ddy = py[i] - py[j]
+                    var dist = (ddx * ddx + ddy * ddy).squareRoot()
+                    if dist < 0.01 { dist = 0.01; ddx = Double((i % 3) - 1) + 0.5; ddy = 0.5 }
+                    let f = k * k / dist
+                    let ux = ddx / dist, uy = ddy / dist
+                    dx[i] += ux * f; dy[i] += uy * f
+                    dx[j] -= ux * f; dy[j] -= uy * f
+                }
+            }
+            for (a, b, wt) in eIdx {
+                var ddx = px[a] - px[b], ddy = py[a] - py[b]
+                var dist = (ddx * ddx + ddy * ddy).squareRoot()
+                if dist < 0.01 { dist = 0.01 }
+                let f = (dist * dist / k) * (0.5 + wt)
+                let ux = ddx / dist, uy = ddy / dist
+                dx[a] -= ux * f; dy[a] -= uy * f
+                dx[b] += ux * f; dy[b] += uy * f
+            }
+            for i in 0..<n {            // gravity pulls toward center (counters
+                dx[i] += (w / 2 - px[i]) * 0.06   // repulsion so it doesn't blow
+                dy[i] += (h / 2 - py[i]) * 0.06   // out to the walls)
+            }
+            for i in 0..<n {           // no wall clamp -- let it settle freely,
+                let d = (dx[i] * dx[i] + dy[i] * dy[i]).squareRoot()  // then fit
+                if d > 0 {
+                    let cap = min(d, t)
+                    px[i] += dx[i] / d * cap
+                    py[i] += dy[i] / d * cap
+                }
+            }
+            t = max(t * 0.95, 1)
+        }
+        // Normalize the settled bounding box to fill the canvas (centered, with
+        // padding) so the graph always uses the space instead of clinging to an
+        // arbitrary corner.
+        let pad = 24.0
+        let minX = px.min() ?? 0, maxX = px.max() ?? w
+        let minY = py.min() ?? 0, maxY = py.max() ?? h
+        let gw = max(maxX - minX, 1), gh = max(maxY - minY, 1)
+        let scale = min((w - 2 * pad) / gw, (h - 2 * pad) / gh)
+        let offX = (w - gw * scale) / 2, offY = (h - gh * scale) / 2
+        var out: [String: CGPoint] = [:]
+        for (i, node) in nodes.enumerated() {
+            out[node.id] = CGPoint(x: offX + (px[i] - minX) * scale,
+                                   y: offY + (py[i] - minY) * scale)
+        }
+        return out
+    }
+
+    // Legend: project -> color swatches, shared with the host view.
+    var legend: [(project: String, color: Color)] {
+        orderedProjects.map { ($0, colorOf[$0] ?? .gray) }
+    }
+}
