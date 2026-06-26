@@ -248,9 +248,19 @@ struct OverviewView: View {
 
     // runSetup shells a one-shot registry command (scan/import) for the
     // first-run welcome; the stream picks up the new projects on its next tick.
+    // Surface a failure instead of leaving the new user staring at an empty
+    // registry wondering whether it found nothing or just broke.
     private func runSetup(_ args: [String], _ msg: String) {
         model.flash(msg)
-        Task { _ = await PolarisExec.capture(polarisPath: model.polarisPath, args) }
+        Task {
+            let res = await PolarisExec.capture(polarisPath: model.polarisPath, args)
+            if !res.ok {
+                let detail = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
+                model.flash(detail.isEmpty
+                    ? "\(args.first ?? "Setup") failed"
+                    : "\(args.first ?? "Setup") failed: \(detail.prefix(140))")
+            }
+        }
     }
 
     @ViewBuilder

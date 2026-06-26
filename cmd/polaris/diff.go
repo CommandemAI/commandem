@@ -29,6 +29,8 @@ type diffResult struct {
 	Unstaged   string `json:"unstaged"`
 	Staged     string `json:"staged"`
 	Dirty      bool   `json:"dirty"`
+	// Err records a real git failure so it can't masquerade as a clean tree.
+	Err string `json:"error,omitempty"`
 }
 
 func cmdDiff(cmd *cobra.Command, args []string) int {
@@ -120,6 +122,8 @@ func collectDiff(ctx context.Context, name, workingDir string, statOnly bool) di
 	}
 	if out, err := exec.CommandContext(ctx, "git", uArgs...).Output(); err == nil {
 		r.Unstaged = strings.TrimRight(string(out), "\n")
+	} else {
+		r.Err = err.Error()
 	}
 
 	// Staged changes.
@@ -129,9 +133,15 @@ func collectDiff(ctx context.Context, name, workingDir string, statOnly bool) di
 	}
 	if out, err := exec.CommandContext(ctx, "git", sArgs...).Output(); err == nil {
 		r.Staged = strings.TrimRight(string(out), "\n")
+	} else if r.Err == "" {
+		r.Err = err.Error()
 	}
 
 	r.Dirty = r.Unstaged != "" || r.Staged != ""
+	// A git failure must not masquerade as a clean tree.
+	if r.Err != "" {
+		fmt.Fprintf(os.Stderr, "polaris: warning: git diff failed in %s: %s\n", workingDir, r.Err)
+	}
 	return r
 }
 

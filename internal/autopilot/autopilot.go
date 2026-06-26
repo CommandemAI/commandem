@@ -80,7 +80,18 @@ type Outcome struct {
 // Run drives the loop. It returns when a stop condition is met; it never
 // blocks beyond the turns it runs (each TurnFunc call is one bounded
 // claude invocation).
-func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) Outcome {
+func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) {
+	// Backstop: orchestrate runs many autopilots in parallel goroutines, so a
+	// panic in one turn must end THAT run, not crash the whole process and
+	// take the siblings down with it. Recover into a terminal outcome.
+	defer func() {
+		if r := recover(); r != nil {
+			out.Reason = "error"
+			if out.Err == nil {
+				out.Err = fmt.Errorf("panic: %v", r)
+			}
+		}
+	}()
 	if cfg.MaxTurns <= 0 {
 		cfg.MaxTurns = defaultMaxTurns
 	}
@@ -89,7 +100,6 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) Outcome {
 		cont = defaultContinue
 	}
 
-	var out Outcome
 	session := ""
 	// When a Verify gate rejects a premature "done", the failure detail
 	// becomes the next turn's prompt (overriding the normal continuation).
