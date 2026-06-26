@@ -154,11 +154,7 @@ struct SidebarFileBrowser: View {
         .accessibilityLabel(node.name)
         .contextMenu {
             Button("Open in VS Code") {
-                let p = Process()
-                p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-                p.arguments = ["code", "--goto", "\(workingDir)/\(node.relativePath)"]
-                p.terminationHandler = { _ in }
-                try? p.run()
+                openFileInVSCode("\(workingDir)/\(node.relativePath)")
             }
             Button("Reveal in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting(
@@ -249,11 +245,7 @@ struct FilePaneView: View {
                 .help(showMarkdownSource ? "Show rendered markdown" : "Show raw source")
             }
             Button {
-                let p = Process()
-                p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-                p.arguments = ["code", "--goto", fullPath]
-                p.terminationHandler = { _ in }
-                try? p.run()
+                openFileInVSCode(fullPath)
             } label: {
                 Image(systemName: "arrow.up.right.square")
             }
