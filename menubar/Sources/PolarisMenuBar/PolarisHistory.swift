@@ -23,11 +23,12 @@ enum PolarisHistory {
     }
 
     // Newest first. `project` filters to one project's events when set.
+    // nil = the command failed (vs an empty array for "no recorded history").
     static func recent(polarisPath: String?, project: String?,
-                       limit: Int = 200) async -> [Entry] {
+                       limit: Int = 200) async -> [Entry]? {
         let r = await PolarisExec.capture(polarisPath: polarisPath,
             ["history", "--json", "--n", String(limit)])
-        guard r.ok else { return [] }
+        guard r.ok else { return nil }
         var out: [Entry] = []
         for line in r.output.split(separator: "\n") {
             if let d = line.data(using: .utf8),

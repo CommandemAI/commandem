@@ -12,11 +12,12 @@ struct GroupInfo: Decodable, Identifiable, Hashable {
 }
 
 enum PolarisGroups {
-    static func list(polarisPath: String?) async -> [GroupInfo] {
+    // nil = the command failed (vs an empty array for "no groups yet").
+    static func list(polarisPath: String?) async -> [GroupInfo]? {
         let r = await PolarisExec.capture(polarisPath: polarisPath, ["group", "ls", "--json"])
         guard r.ok, let data = r.output.data(using: .utf8),
               let groups = try? JSONDecoder().decode([GroupInfo].self, from: data)
-        else { return [] }
+        else { return nil }
         return groups
     }
 }
@@ -30,6 +31,7 @@ struct ManageGroupsView: View {
 
     @State private var groups: [GroupInfo] = []
     @State private var loading = true
+    @State private var loadFailed = false
     // Inline edit state for the group being renamed/edited.
     @State private var editing: GroupInfo?
     @State private var editName = ""
@@ -50,6 +52,13 @@ struct ManageGroupsView: View {
 
             if loading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).padding(40)
+            } else if loadFailed {
+                VStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(.secondary)
+                    Text("Couldn't load groups.").foregroundStyle(.secondary)
+                    Button("Reload") { Task { await reload() } }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity).padding(40)
             } else if groups.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "folder").font(.largeTitle).foregroundStyle(.secondary)
@@ -141,7 +150,8 @@ struct ManageGroupsView: View {
 
     private func reload() async {
         let g = await PolarisGroups.list(polarisPath: model.polarisPath)
-        groups = g
+        loadFailed = g == nil
+        groups = g ?? []
         loading = false
     }
 }

@@ -332,7 +332,13 @@ func materializeImages(b64s []string) ([]string, error) {
 			os.Remove(f.Name())
 			return nil, fmt.Errorf("chat image write: %w", err)
 		}
-		f.Close()
+		// Check Close: it can report a deferred write error, and a truncated
+		// image would make claude's Read tool fail downstream with a confusing
+		// error instead of a clean one here.
+		if err := f.Close(); err != nil {
+			os.Remove(f.Name())
+			return nil, fmt.Errorf("chat image close: %w", err)
+		}
 		paths = append(paths, f.Name())
 	}
 	return paths, nil
