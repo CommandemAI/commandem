@@ -599,6 +599,7 @@ struct HistoryPaneView: View {
     let onResume: (String) -> Void
 
     @State private var sessions: [PolarisSessions.SessionInfo] = []
+    @State private var sessionsFailed = false
     @State private var selected: PolarisSessions.SessionInfo?
     @State private var turns: [PolarisSessions.Turn] = []
     @State private var loading = true
@@ -638,6 +639,9 @@ struct HistoryPaneView: View {
                 .padding(.horizontal, 6).padding(.top, 6)
                 if loading {
                     ProgressView().controlSize(.small).padding()
+                } else if sessionsFailed {
+                    Text("Couldn't load sessions for \(project). Tap Refresh.")
+                        .font(.caption).foregroundStyle(.secondary).padding()
                 } else if sessions.isEmpty {
                     Text("No Claude sessions for \(project).")
                         .font(.caption).foregroundStyle(.secondary).padding()
@@ -742,8 +746,10 @@ struct HistoryPaneView: View {
         }
         .task(id: "\(project)|\(reload)") {
             loading = true
-            sessions = await PolarisSessions.list(
+            let fetched = await PolarisSessions.list(
                 polarisPath: model.polarisPath, project: project)
+            sessionsFailed = fetched == nil
+            sessions = fetched ?? []
             loading = false
         }
         .onChange(of: selected) { sel in

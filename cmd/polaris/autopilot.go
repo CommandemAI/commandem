@@ -210,12 +210,14 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 	// P6 receipt: a persistent audit record of this finished run (cost,
 	// duration, why it stopped, the branch + diffstat to review).
-	_ = agents.AppendReceipt(agents.Receipt{
+	if rerr := agents.AppendReceipt(agents.Receipt{
 		Project: cfg.Name, Task: goal, Kind: "autopilot", Model: model,
 		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 		DurationS: int(time.Since(runStart).Seconds()), VerifyFails: out.VerifyFails,
 		Branch: branch, DiffStat: diffStat,
-	})
+	}); rerr != nil {
+		fmt.Fprintf(os.Stderr, "polaris: warning: receipt not saved (%v); the branch is also printed above\n", rerr)
+	}
 
 	if out.Reason == "error" {
 		fmt.Fprintf(os.Stderr, "polaris: autopilot error: %v\n", out.Err)

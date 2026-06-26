@@ -910,7 +910,7 @@ struct ChatPaneView: View {
             let loaded = await PolarisSessions.list(
                 polarisPath: model.polarisPath, project: project)
             guard !Task.isCancelled else { return }
-            sessions = loaded
+            sessions = loaded ?? []   // picker convenience; nil (failure) -> empty
         }
         .task(id: project) {
             // Seed the composer usage ring (estimate). The live color

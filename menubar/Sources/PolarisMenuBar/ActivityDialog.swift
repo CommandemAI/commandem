@@ -10,6 +10,7 @@ struct GlobalActivityView: View {
 
     @State private var entries: [PolarisHistory.Entry] = []
     @State private var loading = true
+    @State private var loadFailed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -33,7 +34,13 @@ struct GlobalActivityView: View {
 
             Divider()
 
-            if !loading && entries.isEmpty {
+            if !loading && loadFailed {
+                ContentUnavailableCompat(
+                    title: "Couldn't load activity",
+                    systemImage: "exclamationmark.triangle",
+                    description: "The history command failed. Reopen to retry.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if !loading && entries.isEmpty {
                 ContentUnavailableCompat(
                     title: "No activity",
                     systemImage: "clock.arrow.circlepath",
@@ -130,10 +137,12 @@ struct GlobalActivityView: View {
 
     private func load() async {
         loading = true
-        entries = await PolarisHistory.recent(
+        let fetched = await PolarisHistory.recent(
             polarisPath: model.polarisPath,
             project: nil,
             limit: 100)
+        loadFailed = fetched == nil
+        entries = fetched ?? []
         loading = false
     }
 }

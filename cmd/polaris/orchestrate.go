@@ -184,10 +184,12 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	var totalCost float64
 	for _, r := range results {
 		totalCost += r.CostUSD
-		_ = agents.AppendReceipt(agents.Receipt{
+		if rerr := agents.AppendReceipt(agents.Receipt{
 			Project: cfg.Name, Task: r.Task, Kind: "orchestrate", Model: model,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
-		})
+		}); rerr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: warning: receipt not saved for %s (%v)\n", r.Task, rerr)
+		}
 	}
 
 	if jsonOut {
