@@ -450,32 +450,32 @@ struct PolarisWindowView: View {
     // close, passed as ProjectDetailView's `trailing`. Extracted so the detail
     // closure stays small enough for the type-checker.
     private func secondaryPaneAccessory(_ sName: String) -> AnyView {
-        AnyView(HStack(spacing: 8) {
+        // Just the project picker now -- no × button. Left-click retargets the
+        // pane (with a "Hide this pane" item); right-click hides it directly.
+        AnyView(
             Menu {
                 ForEach(model.projects, id: \.name) { proj in
                     Button(proj.name) { secondaryContent = .project(proj.name) }
                 }
+                Divider()
+                Button("Hide this pane") { secondaryContent = nil }
             } label: {
                 Image(systemName: "rectangle.righthalf.inset.filled")
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .help("Choose the second pane's project (now: \(sName))")
-            Button { secondaryContent = nil } label: {
-                Image(systemName: "xmark.circle.fill")
+            .help("Second pane: \(sName). Right-click to hide it.")
+            .contextMenu {
+                Button("Hide this pane") { secondaryContent = nil }
             }
-            .buttonStyle(.borderless)
-            .help("Close second pane")
-            .accessibilityLabel("Close second pane")
-        })
+        )
     }
 
-    // sidebarMenu sits at the top of the SIDEBAR column (its own controls): a
-    // row of filter + file-browser toggle + a menu of add/select/group/sort,
-    // then the project filter field below it. The controls row's leading inset
-    // clears the traffic lights; no bottom divider (per request).
+    // sidebarMenu sits at the top of the SIDEBAR column (its own controls): the
+    // filter + file-browser toggle + a menu of add/select/group/sort. Project
+    // search lives in the command palette (no filter field here). The leading
+    // inset clears the traffic lights; no bottom divider (per request).
     @ViewBuilder private var sidebarMenu: some View {
-        VStack(spacing: 6) {
         HStack(spacing: 8) {
             Spacer().frame(width: 66)   // traffic lights
             Picker("", selection: $filter) {
@@ -538,24 +538,7 @@ struct PolarisWindowView: View {
             .help("Add, select, group, sort, and manage the sidebar")
         }
         .buttonStyle(.borderless).font(.system(size: 13))
-
-        // Filter field below the controls (replaces the native .searchable,
-        // which forced itself ABOVE these controls).
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.caption)
-            TextField("Filter projects", text: $search).textFieldStyle(.plain).font(.callout)
-            if !search.isEmpty {
-                Button { search = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                }
-                .buttonStyle(.borderless).accessibilityLabel("Clear filter")
-            }
-        }
-        .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
-        }
-        .padding(.horizontal, 8).padding(.top, 7).padding(.bottom, 7)
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 8).frame(height: 38).frame(maxWidth: .infinity)
         .background(WindowDragArea().background(.bar))
     }
 
@@ -629,6 +612,29 @@ struct PolarisWindowView: View {
         .buttonStyle(.borderless).font(.system(size: 14))
         .padding(.horizontal, 12).frame(height: 38).frame(maxWidth: .infinity)
         .background(WindowDragArea().background(.bar))
+    }
+
+    // commandPalettePill is the search/command field at the ABSOLUTE center of
+    // the title bar (overlaid on the whole window, so it's window-centered, not
+    // column-centered). It's the single entry point for project search (the
+    // sidebar filter field is gone) and every command -- opens CommandPaletteView.
+    @ViewBuilder private var commandPalettePill: some View {
+        Button { showPalette = true } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.caption)
+                Text("Search projects or run a command").font(.caption)
+                Spacer(minLength: 12)
+                Text("⌘K").font(.caption2).foregroundStyle(.secondary)
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .frame(width: 320)
+            .background(Color.secondary.opacity(0.14), in: Capsule())
+            .overlay(Capsule().strokeBorder(.secondary.opacity(0.22)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help("Command palette (⌘K) — search projects or run a command")
     }
 
     var body: some View {
@@ -983,6 +989,14 @@ struct PolarisWindowView: View {
         // so both column menus are flush at y=0. The traffic lights are system
         // chrome drawn on top, and the sidebar menu's leading inset clears them.
         .ignoresSafeArea(.container, edges: .top)
+        // Command palette, dead-center of the title bar (window-centered, over
+        // the menus' empty middle). ignoresSafeArea lifts it into the title-bar
+        // band instead of the content below it.
+        .overlay(alignment: .top) {
+            commandPalettePill
+                .padding(.top, 6)
+                .ignoresSafeArea(.container, edges: .top)
+        }
     }
 
     @ViewBuilder
