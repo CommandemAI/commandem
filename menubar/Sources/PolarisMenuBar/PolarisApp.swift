@@ -623,12 +623,18 @@ struct PolarisCommands: Commands {
 // PolarisAppControl holds the Dock<->tray transitions, shared by the app menu
 // bar (PolarisCommands) and the tray dropdown (MenuContent).
 enum PolarisAppControl {
-    // Minimize to Tray: drop the Dock icon + the top menu bar (.accessory) and
-    // HIDE the window (not close it) so live chats/terminals survive. The tray
-    // icon stays; "Open Polaris Window" restores the full Dock app.
+    // Minimize to the menu-bar (the polar-bear MenuBarExtra, top-right): hide
+    // the window (not close it -- live chats/terminals survive), then drop the
+    // Dock icon + the top menu bar so the menu-bar icon is the only presence.
+    // Order matters: hiding while still .regular hides the windows reliably;
+    // hiding AFTER going .accessory can leave the window on screen. Also
+    // orderOut the main window(s) directly as a belt-and-suspenders.
     static func minimizeToTray() {
-        NSApp.setActivationPolicy(.accessory)
+        for w in NSApp.windows where w.isVisible && w.canBecomeMain {
+            w.orderOut(nil)
+        }
         NSApp.hide(nil)
+        NSApp.setActivationPolicy(.accessory)
     }
 
     // Restore the full Dock app from the tray.
