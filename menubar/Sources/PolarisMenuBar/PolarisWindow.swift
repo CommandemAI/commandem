@@ -848,11 +848,11 @@ struct PolarisWindowView: View {
             }
         }
         .onDisappear {
-            // Snapshot path renders + tears down rapidly; skip the
-            // dock/activation reset since the snapshot didn't set
-            // them either.
+            // Full Dock app now: closing the window keeps the Dock icon + menu
+            // bar (the app stays running). Only the explicit "Minimize to Tray"
+            // drops to accessory -- and it HIDES the window rather than closing
+            // it, so this onDisappear never fires for that path (chats survive).
             if !isSnapshotting {
-                NSApp.setActivationPolicy(.accessory)
                 NSApp.dockTile.badgeLabel = nil
             }
             // Window closed: stop every live chat + terminal so no orphan
