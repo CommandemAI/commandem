@@ -258,12 +258,18 @@ struct MenuContent: View {
         // Primary action sits right after the status row, not buried
         // below the dashboard - it's the most-used entry point.
         Button {
+            // Restore the full Dock app if we'd minimized to the tray, then
+            // bring the window forward.
+            PolarisAppControl.restoreFromTray()
             openWindow(id: PolarisApp.windowID)
-            NSApp.activate(ignoringOtherApps: true)
         } label: {
             Label("Open Polaris Window", systemImage: "macwindow")
         }
         .keyboardShortcut("o")
+
+        Button { PolarisAppControl.minimizeToTray() } label: {
+            Label("Minimize to Tray", systemImage: "arrow.down.right.and.arrow.up.left")
+        }
 
         Button {
             openWindow(id: PolarisApp.windowID)
@@ -602,11 +608,33 @@ struct PolarisCommands: Commands {
             Button("Health") { run("health") }
             Button("Activity") { run("activity") }
             Button("Approvals") { run("approvals") }
+            Divider()
+            Button("Minimize to Tray") { PolarisAppControl.minimizeToTray() }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
         }
     }
 
     private func run(_ cmd: String) {
         model.pendingWindowCommand = cmd
         openWindow(id: PolarisApp.windowID)
+    }
+}
+
+// PolarisAppControl holds the Dock<->tray transitions, shared by the app menu
+// bar (PolarisCommands) and the tray dropdown (MenuContent).
+enum PolarisAppControl {
+    // Minimize to Tray: drop the Dock icon + the top menu bar (.accessory) and
+    // HIDE the window (not close it) so live chats/terminals survive. The tray
+    // icon stays; "Open Polaris Window" restores the full Dock app.
+    static func minimizeToTray() {
+        NSApp.setActivationPolicy(.accessory)
+        NSApp.hide(nil)
+    }
+
+    // Restore the full Dock app from the tray.
+    static func restoreFromTray() {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.unhide(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 }
