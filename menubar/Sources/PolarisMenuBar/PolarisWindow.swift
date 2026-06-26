@@ -163,6 +163,9 @@ struct PolarisWindowView: View {
     // tree (SidebarFileBrowser) instead of the project list. Toggled by the
     // toolbar's folder button; clicking a file opens it in a preview pane.
     @AppStorage("polaris.sidebarFiles") private var sidebarFiles = false
+    // Persisted divider fraction for the two detail panes: defaults to an even
+    // 50/50 split and remembers a resize (DraggableHSplit).
+    @AppStorage("polaris.paneSplit") private var paneSplit = 0.5
     // Single-group focus: when non-empty, the sidebar shows only this
     // group's projects (across every sidebar mode). "" = all groups.
     @AppStorage("polaris.focusGroup") private var focusGroup = ""
@@ -386,58 +389,59 @@ struct PolarisWindowView: View {
     // by project (one shared session, mirrored). Extracted from body to keep the
     // body small enough for the type-checker.
     @ViewBuilder private var detailPanes: some View {
-        HSplitView {
-            Group {
-                if let name = selection,
-                   let p = model.projects.first(where: { $0.name == name }) {
-                    ProjectDetailView(project: p, model: model,
-                                      chat: chatRegistry.chat(for: p.name),
-                                      state: chatRegistry.viewState(for: p.name))
-                } else {
-                    OverviewView(model: model,
-                                 chatRegistry: chatRegistry,
-                                 connection: connectionStatus,
-                                 onSelect: { selection = $0 },
-                                 onAdd: { showingAdd = true },
-                                 onPalette: { showPalette = true },
-                                 onUsage: { showUsage = true },
-                                 onHealth: { showHealth = true },
-                                 onMonitor: { showMonitor = true })
-                }
+        if let content = secondaryContent {
+            // Two panes: an even 50/50 default that remembers a resize.
+            DraggableHSplit(fraction: $paneSplit) {
+                primaryPane
+            } right: {
+                secondaryPane(content)
             }
-            // Equal-flexible so the two panes default to a 50/50 split (both
-            // maxWidth .infinity share the width evenly), instead of the primary
-            // grabbing more from a larger minWidth.
-            .frame(minWidth: 360, maxWidth: .infinity)
+        } else {
+            primaryPane
+        }
+    }
 
-            if let content = secondaryContent {
-                Group {
-                    switch content {
-                    case .project(let sName):
-                        if let sp = model.projects.first(where: { $0.name == sName }) {
-                            // No separate header strip: the project picker (icon
-                            // only) + close ride in the detail's title row via
-                            // `trailing`.
-                            ProjectDetailView(project: sp, model: model,
-                                              chat: chatRegistry.chat(for: sp.name),
-                                              state: chatRegistry.viewState(for: sp.name, secondary: true),
-                                              trailing: secondaryPaneAccessory(sName))
-                        }
-                    case .image(let url):
-                        ImagePaneView(url: url, polarisPath: model.polarisPath) {
-                            secondaryContent = nil
-                        }
-                    case .file(let proj, let path):
-                        if let fp = model.projects.first(where: { $0.name == proj }) {
-                            FilePaneView(project: proj, workingDir: fp.workingDir,
-                                         relativePath: path, polarisPath: model.polarisPath) {
-                                secondaryContent = nil
-                            }
-                            .id("\(proj)/\(path)")
-                        }
-                    }
+    @ViewBuilder private var primaryPane: some View {
+        if let name = selection,
+           let p = model.projects.first(where: { $0.name == name }) {
+            ProjectDetailView(project: p, model: model,
+                              chat: chatRegistry.chat(for: p.name),
+                              state: chatRegistry.viewState(for: p.name))
+        } else {
+            OverviewView(model: model,
+                         chatRegistry: chatRegistry,
+                         connection: connectionStatus,
+                         onSelect: { selection = $0 },
+                         onAdd: { showingAdd = true },
+                         onPalette: { showPalette = true },
+                         onUsage: { showUsage = true },
+                         onHealth: { showHealth = true },
+                         onMonitor: { showMonitor = true })
+        }
+    }
+
+    @ViewBuilder private func secondaryPane(_ content: PaneContent) -> some View {
+        switch content {
+        case .project(let sName):
+            if let sp = model.projects.first(where: { $0.name == sName }) {
+                // No separate header strip: the project picker (icon only) +
+                // close ride in the detail's title row via `trailing`.
+                ProjectDetailView(project: sp, model: model,
+                                  chat: chatRegistry.chat(for: sp.name),
+                                  state: chatRegistry.viewState(for: sp.name, secondary: true),
+                                  trailing: secondaryPaneAccessory(sName))
+            }
+        case .image(let url):
+            ImagePaneView(url: url, polarisPath: model.polarisPath) {
+                secondaryContent = nil
+            }
+        case .file(let proj, let path):
+            if let fp = model.projects.first(where: { $0.name == proj }) {
+                FilePaneView(project: proj, workingDir: fp.workingDir,
+                             relativePath: path, polarisPath: model.polarisPath) {
+                    secondaryContent = nil
                 }
-                .frame(minWidth: 360, maxWidth: .infinity)
+                .id("\(proj)/\(path)")
             }
         }
     }
@@ -466,64 +470,35 @@ struct PolarisWindowView: View {
         })
     }
 
-    @ViewBuilder private var windowTopBar: some View {
-        HStack(spacing: 12) {
-            // Clear the traffic-light buttons (they float top-left).
-            Spacer().frame(width: 70)
-
-            // Sidebar collapse toggle (replaces the auto one that was its own row).
-            Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
-                }
-            } label: {
-                Image(systemName: "sidebar.left")
-            }
-            .help("Show or hide the sidebar")
-
-            // The sidebar filter lives here (was a separate row under the bar),
-            // so the project list pushes straight up under one bar.
+    // sidebarMenu sits at the top of the SIDEBAR column (its own controls): a
+    // row of filter + file-browser toggle + a menu of add/select/group/sort,
+    // then the project filter field below it. The controls row's leading inset
+    // clears the traffic lights; no bottom divider (per request).
+    @ViewBuilder private var sidebarMenu: some View {
+        VStack(spacing: 6) {
+        HStack(spacing: 8) {
+            Spacer().frame(width: 66)   // traffic lights
             Picker("", selection: $filter) {
                 Text("All").tag(SidebarFilter.all)
-                Text("Attention (\(visible(model.attentionProjects).count))")
-                    .tag(SidebarFilter.attention)
-                Text("Active (\(visible(model.activeProjects).count))")
-                    .tag(SidebarFilter.active)
+                Text("Attn (\(visible(model.attentionProjects).count))").tag(SidebarFilter.attention)
+                Text("Active (\(visible(model.activeProjects).count))").tag(SidebarFilter.active)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-
+            .pickerStyle(.segmented).labelsHidden()
             Button { sidebarFiles.toggle() } label: {
                 Image(systemName: sidebarFiles ? "folder.fill" : "folder")
             }
             .help(sidebarFiles ? "Back to the project list"
                                : "Browse the project's files in the sidebar")
             .disabled(selection == nil && !sidebarFiles)
-
-            Button { showingAdd = true } label: { Image(systemName: "plus") }
-                .help("Add Project")
-
-            Button {
-                if secondaryContent != nil {
-                    secondaryContent = nil
-                } else if let sel = selection {
-                    chatRegistry.viewState(for: sel, secondary: true).tab = .diff
-                    secondaryContent = .project(sel)
-                }
-            } label: {
-                Image(systemName: secondaryContent != nil ? "rectangle" : "rectangle.split.2x1")
-            }
-            .help(secondaryContent != nil
-                  ? "Close the second pane"
-                  : "Split: open the current project in a second pane (Chat | Diff)")
-            .disabled(selection == nil && secondaryContent == nil)
-
-            Button { openImageInPane() } label: { Image(systemName: "photo") }
-                .help("Open an image in the second pane (preview / analyze)")
-
-            // View: grouping + sort + focus + group management.
             Menu {
+                Button { showingAdd = true } label: { Label("Add project…", systemImage: "plus") }
+                Button {
+                    selectMode.toggle()
+                    if !selectMode { bulkSelected.removeAll() }
+                } label: {
+                    Label(selectMode ? "Done selecting" : "Select projects…", systemImage: "checkmark.circle")
+                }
+                Divider()
                 Toggle("Open in two panes by default", isOn: $dualPaneDefault)
                 Button { showAllGraph = true } label: {
                     Label("All-projects session graph…", systemImage: "point.3.connected.trianglepath.dotted")
@@ -560,18 +535,63 @@ struct PolarisWindowView: View {
                 Image(systemName: "slider.horizontal.3")
             }
             .menuStyle(.borderlessButton).fixedSize()
-            .help("Group, sort, focus, and manage groups")
+            .help("Add, select, group, sort, and manage the sidebar")
+        }
+        .buttonStyle(.borderless).font(.system(size: 13))
 
-            Spacer(minLength: 12)
-
-            Button {
-                selectMode.toggle()
-                if !selectMode { bulkSelected.removeAll() }
-            } label: {
-                Image(systemName: selectMode ? "checkmark.circle.fill" : "checkmark.circle")
+        // Filter field below the controls (replaces the native .searchable,
+        // which forced itself ABOVE these controls).
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.caption)
+            TextField("Filter projects", text: $search).textFieldStyle(.plain).font(.callout)
+            if !search.isEmpty {
+                Button { search = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless).accessibilityLabel("Clear filter")
             }
-            .help("Select multiple projects for bulk actions")
+        }
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+        }
+        .padding(.horizontal, 8).padding(.top, 7).padding(.bottom, 7)
+        .frame(maxWidth: .infinity)
+        .background(WindowDragArea().background(.bar))
+    }
 
+    // panesMenu sits at the top of the DETAIL column (its own, separate menu):
+    // sidebar collapse, split, image, approvals, and the dashboards. No bottom
+    // divider (per request -- the only divider is between the panes). When the
+    // sidebar is collapsed the detail fills the window, so clear the traffic
+    // lights then.
+    @ViewBuilder private var panesMenu: some View {
+        HStack(spacing: 12) {
+            if columnVisibility == .detailOnly { Spacer().frame(width: 66) }
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
+                }
+            } label: {
+                Image(systemName: "sidebar.left")
+            }
+            .help("Show or hide the sidebar")
+            Button {
+                if secondaryContent != nil {
+                    secondaryContent = nil
+                } else if let sel = selection {
+                    chatRegistry.viewState(for: sel, secondary: true).tab = .diff
+                    secondaryContent = .project(sel)
+                }
+            } label: {
+                Image(systemName: secondaryContent != nil ? "rectangle" : "rectangle.split.2x1")
+            }
+            .help(secondaryContent != nil
+                  ? "Close the second pane"
+                  : "Split: open the current project in a second pane (Chat | Diff)")
+            .disabled(selection == nil && secondaryContent == nil)
+            Button { openImageInPane() } label: { Image(systemName: "photo") }
+                .help("Open an image in the second pane (preview / analyze)")
+            Spacer()
             Button { showApprovals = true } label: {
                 Image(systemName: "hand.raised")
                     .overlay(alignment: .topTrailing) {
@@ -586,8 +606,6 @@ struct PolarisWindowView: View {
                     }
             }
             .help("Pending tool approvals across all chats")
-
-            // More: the cross-project dashboards + tools.
             Menu {
                 Button { selection = nil } label: { Label("Overview", systemImage: "house") }
                 Button { showInsights = true } label: { Label("Activity chart", systemImage: "chart.bar.xaxis") }
@@ -608,18 +626,12 @@ struct PolarisWindowView: View {
             .menuStyle(.borderlessButton).fixedSize()
             .help("Overview, Usage, Activity, Agents, Runner, Directives, Health, Monitor, Shortcuts")
         }
-        .buttonStyle(.borderless)
-        .font(.system(size: 14))
-        .padding(.horizontal, 12)
-        .frame(height: 40)
-        .frame(maxWidth: .infinity)
+        .buttonStyle(.borderless).font(.system(size: 14))
+        .padding(.horizontal, 12).frame(height: 38).frame(maxWidth: .infinity)
         .background(WindowDragArea().background(.bar))
-        .overlay(alignment: .bottom) { Divider() }
     }
 
     var body: some View {
-      VStack(spacing: 0) {
-        windowTopBar
         NavigationSplitView(columnVisibility: $columnVisibility) {
             Group {
             if sidebarFiles, let fsel = selection,
@@ -683,8 +695,9 @@ struct PolarisWindowView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .searchable(text: $search, placement: .sidebar,
-                        prompt: "Filter projects")
+            // The sidebar's own menu (controls + filter field) at the top of its
+            // column.
+            .safeAreaInset(edge: .top, spacing: 0) { sidebarMenu }
             .safeAreaInset(edge: .bottom) {
                 if selectMode { bulkBar }
             }
@@ -825,7 +838,11 @@ struct PolarisWindowView: View {
                 Text("Create a group and add \(newGroupProject ?? "this project") to it.")
             }
         } detail: {
-            detailPanes
+            // The panes' own menu (separate from the sidebar's) above the split.
+            VStack(spacing: 0) {
+                panesMenu
+                detailPanes
+            }
         }
         .onAppear {
             // Full Dock app: ensure the Dock icon + menu bar are present when
@@ -952,15 +969,13 @@ struct PolarisWindowView: View {
         .animation(.easeInOut(duration: 0.2), value: model.toast)
         .animation(.easeInOut(duration: 0.2), value: model.undoBanner?.id)
         // Hide the whole window-toolbar strip (its only item was the automatic
-        // sidebar toggle, which rendered as a stray row above our bar). Our own
-        // toggle lives in windowTopBar.
+        // sidebar toggle, which rendered as a stray row). The sidebar/pane menus
+        // live at the top of their own columns.
         .toolbar(.hidden, for: .windowToolbar)
-        .frame(maxHeight: .infinity)
-      }
-      // Fill the title-bar safe area that fullSizeContentView still reserves, so
-      // windowTopBar is flush at y=0. The traffic lights are system chrome drawn
-      // on top, and the bar's leading inset clears them.
-      .ignoresSafeArea(.container, edges: .top)
+        // Fill the title-bar safe area that fullSizeContentView still reserves,
+        // so both column menus are flush at y=0. The traffic lights are system
+        // chrome drawn on top, and the sidebar menu's leading inset clears them.
+        .ignoresSafeArea(.container, edges: .top)
     }
 
     @ViewBuilder
