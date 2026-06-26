@@ -518,6 +518,8 @@ struct PolarisWindowView: View {
     }
 
     var body: some View {
+      VStack(spacing: 0) {
+        windowTopBar
         NavigationSplitView {
             Group {
             if sidebarFiles, let fsel = selection,
@@ -810,11 +812,6 @@ struct PolarisWindowView: View {
                 }
             }
         }
-        // The full-width top bar: spans the entire window (the standard split
-        // title bar is hidden via .windowStyle(.hiddenTitleBar)) and pushes BOTH
-        // the sidebar and the panes down. Holds the toolbar actions lifted out
-        // of the old .toolbar.
-        .safeAreaInset(edge: .top, spacing: 0) { windowTopBar }
         .onAppear {
             // Full Dock app: ensure the Dock icon + menu bar are present when
             // the window opens (also restores them after "Minimize to Tray"
@@ -939,6 +936,11 @@ struct PolarisWindowView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: model.toast)
         .animation(.easeInOut(duration: 0.2), value: model.undoBanner?.id)
+        // No automatic sidebar-toggle in the (now hidden) title bar -- it would
+        // render as its own stray row above the split.
+        .modifier(HideSidebarToggle())
+        .frame(maxHeight: .infinity)
+      }
     }
 
     @ViewBuilder
