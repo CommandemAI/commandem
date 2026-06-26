@@ -136,6 +136,9 @@ struct PolarisApp: App {
                 .background(WindowFrameAutosaver(name: "PolarisMainWindow"))
         }
         .defaultSize(width: 1080, height: 680)
+        // The real macOS app menu bar (top of screen) -- the command palette and
+        // the key dashboards, not just the window toolbar + the menubar dropdown.
+        .commands { PolarisCommands(model: model) }
     }
 
     static let windowID = "polaris-main"
@@ -575,4 +578,35 @@ func summary(of p: PolarisProject) -> String {
         parts.append(r == 1 ? "1 PR to review" : "\(r) PRs to review")
     }
     return parts.joined(separator: " · ")
+}
+
+// PolarisCommands populates the top-of-screen macOS app menu bar (a "Commands"
+// menu + New Project under File). Each item opens the window if needed and asks
+// it to run an action via model.pendingWindowCommand -- the same indirection the
+// menubar dropdown uses, because Commands can't reach the window's @State.
+struct PolarisCommands: Commands {
+    @ObservedObject var model: PolarisModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Project…") { run("add") }
+                .keyboardShortcut("n", modifiers: .command)
+        }
+        CommandMenu("Commands") {
+            Button("Command Palette…") { run("palette") }
+                .keyboardShortcut("k", modifiers: .command)
+            Button("All-Projects Session Graph…") { run("allGraph") }
+            Divider()
+            Button("Usage") { run("usage") }
+            Button("Health") { run("health") }
+            Button("Activity") { run("activity") }
+            Button("Approvals") { run("approvals") }
+        }
+    }
+
+    private func run(_ cmd: String) {
+        model.pendingWindowCommand = cmd
+        openWindow(id: PolarisApp.windowID)
+    }
 }

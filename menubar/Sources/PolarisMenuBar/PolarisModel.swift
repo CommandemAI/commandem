@@ -40,6 +40,10 @@ final class PolarisModel: ObservableObject {
     // Transient, auto-clearing status line for fire-and-forget actions.
     @Published var toast: String? = nil
     @Published var pendingNavigation: String? = nil
+    // Set by the macOS app menu bar (the Commands menu): the window opens and
+    // runs the named action (palette/add/allGraph/usage/health/activity/
+    // approvals). Auto-cleared once the window dispatches it.
+    @Published var pendingWindowCommand: String? = nil
     // Set by the menu-bar dropdown's "Monitor" item: the window opens and
     // auto-presents the Monitor pane. Auto-clears once the window acts on it.
     @Published var pendingMonitor = false

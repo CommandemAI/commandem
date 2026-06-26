@@ -821,6 +821,22 @@ struct PolarisWindowView: View {
             model.pendingMonitor = false
             showMonitor = true
         }
+        .onChange(of: model.pendingWindowCommand) { cmd in
+            // A top-of-screen app-menu command (PolarisCommands) opened the
+            // window; run the named action and clear the one-shot signal.
+            guard let cmd else { return }
+            model.pendingWindowCommand = nil
+            switch cmd {
+            case "palette": showPalette = true
+            case "add": showingAdd = true
+            case "allGraph": showAllGraph = true
+            case "usage": showUsage = true
+            case "health": showHealth = true
+            case "activity": showActivity = true
+            case "approvals": showApprovals = true
+            default: break
+            }
+        }
         .onChange(of: model.attentionProjects.count) { n in
             // Dock badge mirrors the menubar's attention count, so
             // the user can see at-a-glance "I have N projects
