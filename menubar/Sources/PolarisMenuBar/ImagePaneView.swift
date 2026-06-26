@@ -8,8 +8,10 @@ import SwiftUI
 // code/chat. The enum is the extension point: `.file`, `.web`, etc. slot in here
 // without re-plumbing the split.
 enum PaneContent: Equatable {
-    case project(String) // project name -> ProjectDetailView (with its tabs)
-    case image(URL)      // a standalone image preview
+    case project(String)        // project name -> ProjectDetailView (with its tabs)
+    case image(URL)             // a standalone image preview
+    case file(String, String)   // (project, relativePath) -> FilePaneView, from the
+                                // sidebar file browser
 }
 
 // ImagePaneView previews an image inside a pane and offers the review actions
