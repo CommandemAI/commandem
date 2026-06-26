@@ -716,6 +716,10 @@ struct PolarisWindowView: View {
             }
             } // end else (project list)
             } // end Group (project list vs file browser)
+            // Fill the title-bar safe area in THIS column so the sidebar menu is
+            // flush at the top (the split root's ignoresSafeArea doesn't reach
+            // into the columns).
+            .ignoresSafeArea(.container, edges: .top)
             .navigationSplitViewColumnWidth(min: 220, ideal: 260)
             .navigationTitle("Polaris")
             .sheet(isPresented: $showingAdd) {
@@ -843,6 +847,9 @@ struct PolarisWindowView: View {
                 panesMenu
                 detailPanes
             }
+            // Fill the title-bar safe area in the detail column too, so the
+            // panes menu is flush at the top (no blank strip above it).
+            .ignoresSafeArea(.container, edges: .top)
         }
         .onAppear {
             // Full Dock app: ensure the Dock icon + menu bar are present when
