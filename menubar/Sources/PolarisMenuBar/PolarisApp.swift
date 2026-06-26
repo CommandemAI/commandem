@@ -44,6 +44,21 @@ private struct WindowFrameAutosaver: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
+// WindowDragArea makes its region drag the window. The custom full-width top bar
+// (PolarisWindowView.windowTopBar) replaces the standard draggable title bar, so
+// its empty areas need to move the window; buttons drawn on top keep their own
+// clicks (they're controls), while a click-drag on the bar background performs a
+// window drag.
+struct WindowDragArea: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { DragNSView() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+    private final class DragNSView: NSView {
+        override func mouseDown(with event: NSEvent) {
+            window?.performDrag(with: event)
+        }
+    }
+}
+
 @main
 struct PolarisApp: App {
     init() {
@@ -107,6 +122,11 @@ struct PolarisApp: App {
                 .background(WindowFrameAutosaver(name: "PolarisMainWindow"))
         }
         .defaultSize(width: 1080, height: 680)
+        // Hide the standard (split) title bar so PolarisWindowView can draw its
+        // own full-width top bar above the sidebar+panes. Traffic lights stay
+        // (floating top-left); the OS menu bar is unaffected (it's the app's
+        // main menu, not the window title bar).
+        .windowStyle(.hiddenTitleBar)
         // The real macOS app menu bar (top of screen) -- the command palette and
         // the key dashboards, not just the window toolbar + the menubar dropdown.
         .commands { PolarisCommands(model: model) }
