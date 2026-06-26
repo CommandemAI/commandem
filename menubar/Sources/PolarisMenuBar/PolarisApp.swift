@@ -87,6 +87,30 @@ struct PolarisApp: App {
     }
 
     var body: some Scene {
+        // The main window is the PRIMARY scene (declared first) so the app is a
+        // proper windowed Dock app: a standard title bar AND a real
+        // top-of-screen menu bar. When MenuBarExtra was the primary scene,
+        // SwiftUI treated this as a menu-bar-extra app -- the window rendered
+        // chrome-less (panes ran up into the title bar) and no main menu bar
+        // appeared. Window-first fixes both; the MenuBarExtra (tray icon) is
+        // still installed at launch as the secondary scene.
+        Window("Polaris", id: PolarisApp.windowID) {
+            PolarisWindowView(model: model)
+                .frame(minWidth: 900, minHeight: 560)
+                .tint(themeAccent)
+                .preferredColorScheme(themeColorScheme)
+                .onOpenURL { url in
+                    handlePolarisURL(url)
+                }
+                // Persist + restore the window's size and position across
+                // launches (the user's "restore window state").
+                .background(WindowFrameAutosaver(name: "PolarisMainWindow"))
+        }
+        .defaultSize(width: 1080, height: 680)
+        // The real macOS app menu bar (top of screen) -- the command palette and
+        // the key dashboards, not just the window toolbar + the menubar dropdown.
+        .commands { PolarisCommands(model: model) }
+
         MenuBarExtra {
             MenuContent(model: model)
                 .tint(themeAccent)
@@ -118,27 +142,6 @@ struct PolarisApp: App {
                 .background(LaunchWindowOpener())
         }
         .menuBarExtraStyle(.menu)
-
-        // The main window. Auto-opened at launch by LaunchWindowOpener (in the
-        // menubar label) so opening Polaris shows the window, not just the
-        // menubar icon; PolarisWindowView flips the activation policy so the
-        // Dock icon appears only while it's open.
-        Window("Polaris", id: PolarisApp.windowID) {
-            PolarisWindowView(model: model)
-                .frame(minWidth: 900, minHeight: 560)
-                .tint(themeAccent)
-                .preferredColorScheme(themeColorScheme)
-                .onOpenURL { url in
-                    handlePolarisURL(url)
-                }
-                // Persist + restore the window's size and position across
-                // launches (the user's "restore window state").
-                .background(WindowFrameAutosaver(name: "PolarisMainWindow"))
-        }
-        .defaultSize(width: 1080, height: 680)
-        // The real macOS app menu bar (top of screen) -- the command palette and
-        // the key dashboards, not just the window toolbar + the menubar dropdown.
-        .commands { PolarisCommands(model: model) }
     }
 
     static let windowID = "polaris-main"
