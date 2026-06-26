@@ -59,6 +59,20 @@ struct WindowDragArea: NSViewRepresentable {
     }
 }
 
+// HideSidebarToggle removes NavigationSplitView's automatic sidebar-collapse
+// button. With the title bar hidden and a custom top bar, that auto button
+// would otherwise appear as its own stray row. macOS 14+ only (the API);
+// older systems just keep it.
+struct HideSidebarToggle: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 14.0, *) {
+            content.toolbar(removing: .sidebarToggle)
+        } else {
+            content
+        }
+    }
+}
+
 @main
 struct PolarisApp: App {
     init() {
