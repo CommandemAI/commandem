@@ -381,6 +381,19 @@ struct PolarisWindowView: View {
             // Clear the traffic-light buttons (they float top-left).
             Spacer().frame(width: 70)
 
+            // The sidebar filter lives here (was a separate row under the bar),
+            // so the project list pushes straight up under one bar.
+            Picker("", selection: $filter) {
+                Text("All").tag(SidebarFilter.all)
+                Text("Attention (\(visible(model.attentionProjects).count))")
+                    .tag(SidebarFilter.attention)
+                Text("Active (\(visible(model.activeProjects).count))")
+                    .tag(SidebarFilter.active)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+
             Button { sidebarFiles.toggle() } label: {
                 Image(systemName: sidebarFiles ? "folder.fill" : "folder")
             }
@@ -567,19 +580,6 @@ struct PolarisWindowView: View {
                         .padding(4)
                         .allowsHitTesting(false)
                 }
-            }
-            .safeAreaInset(edge: .top) {
-                Picker("", selection: $filter) {
-                    Text("All").tag(SidebarFilter.all)
-                    Text("Attention (\(visible(model.attentionProjects).count))")
-                        .tag(SidebarFilter.attention)
-                    Text("Active (\(visible(model.activeProjects).count))")
-                        .tag(SidebarFilter.active)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .padding(.horizontal, 8).padding(.vertical, 6)
-                .background(.bar)
             }
             .searchable(text: $search, placement: .sidebar,
                         prompt: "Filter projects")
