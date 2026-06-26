@@ -858,13 +858,19 @@ struct PolarisWindowView: View {
             .ignoresSafeArea(.container, edges: .top)
         }
         .onAppear {
-            // Full Dock app: ensure the Dock icon + menu bar are present when
-            // the window opens (also restores them after "Minimize to Tray"
-            // dropped to .accessory). Inert under the snapshot harness, which
-            // renders off-screen and doesn't want the app grabbing focus.
+            // Full Dock app: ensure the Dock icon + menu bar are present
+            // (idempotent; also restores them if a "Minimize to Tray" had
+            // dropped to .accessory). Inert under the snapshot harness.
+            //
+            // Do NOT NSApp.activate() here: .onAppear re-fires on scene
+            // re-evaluation / occlusion changes (a MenuBarExtra + Window app
+            // hits this), and a blanket activate(ignoringOtherApps:) on each
+            // re-fire was stealing focus to Polaris while the user worked in
+            // another app. The legitimate activations are explicit on the open
+            // paths -- launch (LaunchWindowOpener) and the tray's "Open Polaris
+            // Window" (restoreFromTray) -- so this isn't lost.
             if !isSnapshotting {
                 NSApp.setActivationPolicy(.regular)
-                NSApp.activate(ignoringOtherApps: true)
             }
             if selection == nil {
                 // Restore the last project if it still exists, else
