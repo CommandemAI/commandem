@@ -119,7 +119,7 @@ struct OverviewView: View {
                 // everything (not just attention).
                 if !model.projects.isEmpty {
                     Divider()
-                    Text("All projects").font(.headline)
+                    Text("Home").font(.headline)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 200),
                                                  spacing: 10)],
                               spacing: 10) {
