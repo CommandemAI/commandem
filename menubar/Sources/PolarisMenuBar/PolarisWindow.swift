@@ -112,6 +112,9 @@ struct PolarisWindowView: View {
     // image preview (PaneContent). Phase 2 generalized this from a bare project
     // name so panes can host review artifacts, not just project tabs.
     @State private var secondaryContent: PaneContent?
+    // Sidebar collapse, driven by a button in our own top bar (the automatic
+    // NavigationSplitView toggle is hidden -- it rendered as its own stray row).
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
     // Default the window to two panes: on launch (per session) the second pane
     // opens on the current project's Diff -- the review split -- unless the user
     // turned it off or already has a second pane. Toggle lives in the View menu.
@@ -381,6 +384,16 @@ struct PolarisWindowView: View {
             // Clear the traffic-light buttons (they float top-left).
             Spacer().frame(width: 70)
 
+            // Sidebar collapse toggle (replaces the auto one that was its own row).
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
+                }
+            } label: {
+                Image(systemName: "sidebar.left")
+            }
+            .help("Show or hide the sidebar")
+
             // The sidebar filter lives here (was a separate row under the bar),
             // so the project list pushes straight up under one bar.
             Picker("", selection: $filter) {
@@ -520,7 +533,7 @@ struct PolarisWindowView: View {
     var body: some View {
       VStack(spacing: 0) {
         windowTopBar
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
             Group {
             if sidebarFiles, let fsel = selection,
                let fp = model.projects.first(where: { $0.name == fsel }) {
@@ -936,9 +949,10 @@ struct PolarisWindowView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: model.toast)
         .animation(.easeInOut(duration: 0.2), value: model.undoBanner?.id)
-        // No automatic sidebar-toggle in the (now hidden) title bar -- it would
-        // render as its own stray row above the split.
-        .modifier(HideSidebarToggle())
+        // Hide the whole window-toolbar strip (its only item was the automatic
+        // sidebar toggle, which rendered as a stray row above our bar). Our own
+        // toggle lives in windowTopBar.
+        .toolbar(.hidden, for: .windowToolbar)
         .frame(maxHeight: .infinity)
       }
     }
