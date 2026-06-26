@@ -661,12 +661,7 @@ struct FilesPaneView: View {
     }
 
     private func openInVSCode(_ node: FileNode) {
-        let path = "\(workingDir)/\(node.relativePath)"
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        p.arguments = ["code", "--goto", path]
-        p.terminationHandler = { _ in }  // reap to avoid zombie
-        try? p.run()
+        openFileInVSCode("\(workingDir)/\(node.relativePath)") { model.flash($0) }
     }
 
     private func revealInFinder(_ node: FileNode) {
@@ -725,5 +720,34 @@ func fileColorForExtension(_ path: String) -> Color {
     case "md", "txt": return .secondary
     case "json", "toml", "yaml", "yml": return .purple
     default: return .secondary
+    }
+}
+
+// openFileInVSCode opens a path in VS Code (`code --goto`). It surfaces a clear
+// message when `code` isn't installed/on PATH instead of leaving the click a
+// silent no-op: it always NSLogs (diagnosable in Console), and calls onError on
+// the main thread for callers that can show it (model.flash). `/usr/bin/env`
+// launches fine even when `code` is missing, so the failure shows up as a
+// non-zero exit in the termination handler.
+func openFileInVSCode(_ path: String, onError: ((String) -> Void)? = nil) {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    p.arguments = ["code", "--goto", path]
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    p.terminationHandler = { proc in
+        guard proc.terminationStatus != 0 else { return }
+        NSLog("polaris: 'Open in VS Code' failed (status %d) for %@", proc.terminationStatus, path)
+        if let onError {
+            DispatchQueue.main.async {
+                onError("Couldn't open in VS Code — install the `code` command (VS Code → Shell Command: Install 'code' in PATH).")
+            }
+        }
+    }
+    do {
+        try p.run()
+    } catch {
+        NSLog("polaris: 'Open in VS Code' couldn't launch: %@", error.localizedDescription)
+        onError?("Couldn't launch VS Code (`code` not on PATH).")
     }
 }

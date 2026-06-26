@@ -117,6 +117,13 @@ func (s *Scheduler) tick(ctx context.Context, lister func() ([]registry.ProjectC
 }
 
 func (s *Scheduler) runOne(ctx context.Context, cfg registry.ProjectConfig) {
+	// Backstop: a panic in one check (e.g. an unforeseen parse of subprocess
+	// output) must degrade that check, not crash the whole long-lived daemon.
+	defer func() {
+		if r := recover(); r != nil {
+			s.LogFn("%s: check panicked, recovered: %v", cfg.Name, r)
+		}
+	}()
 	prev := s.Store.Get(cfg.Name)
 	report, err := Run(ctx, cfg)
 	if err != nil {

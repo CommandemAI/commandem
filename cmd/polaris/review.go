@@ -213,6 +213,9 @@ func collectAllDirty() ([]dirtyProject, error) {
 }
 
 // getProjectDiff returns the combined unstaged + staged diff for a project.
+// The caller pre-validates a git repo, so a git error here is a real failure
+// (corrupt repo, git missing) -- warn instead of silently returning "" (which
+// the caller reads as "clean / nothing to review", hiding the project).
 func getProjectDiff(ctx context.Context, workingDir string) string {
 	var parts []string
 
@@ -222,6 +225,8 @@ func getProjectDiff(ctx context.Context, workingDir string) string {
 		if s != "" {
 			parts = append(parts, s)
 		}
+	} else {
+		fmt.Fprintf(os.Stderr, "polaris: warning: git diff failed in %s: %v\n", workingDir, err)
 	}
 
 	// Staged.
@@ -230,6 +235,8 @@ func getProjectDiff(ctx context.Context, workingDir string) string {
 		if s != "" {
 			parts = append(parts, s)
 		}
+	} else {
+		fmt.Fprintf(os.Stderr, "polaris: warning: git diff --cached failed in %s: %v\n", workingDir, err)
 	}
 
 	return strings.Join(parts, "\n")

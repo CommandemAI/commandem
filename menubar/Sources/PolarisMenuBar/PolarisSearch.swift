@@ -467,14 +467,7 @@ struct SearchPaneView: View {
     }
 
     private func openInVSCode(file: String, line: Int, workingDir: String) {
-        let path = "\(workingDir)/\(file):\(line)"
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        p.arguments = ["code", "--goto", path]
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        p.terminationHandler = { _ in }  // reap to avoid zombie
-        try? p.run()
+        openFileInVSCode("\(workingDir)/\(file):\(line)") { model.flash($0) }
     }
 
     private func fileIcon(_ path: String) -> String {

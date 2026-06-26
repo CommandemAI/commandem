@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
@@ -74,12 +75,36 @@ func LoadOrScaffoldDirectives() (string, bool, error) {
 // with a `.polaris-tmp` sibling and no parent mkdir, not the support dir.
 func AtomicWrite(path string, data []byte) error {
 	tmp := path + ".polaris-tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	// fsync the data BEFORE the rename, else a crash can leave the renamed
+	// file pointing at unflushed blocks (the "atomic" claim was vs concurrent
+	// readers only, not vs a crash). Check Close too -- it can report a
+	// deferred write error.
+	if err := f.Sync(); err != nil {
+		f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		_ = os.Remove(tmp) // cleanup; rename failed so tmp is orphaned
 		return err
+	}
+	// fsync the parent dir so the rename entry itself is durable across a crash.
+	if d, derr := os.Open(filepath.Dir(path)); derr == nil {
+		_ = d.Sync()
+		_ = d.Close()
 	}
 	return nil
 }

@@ -57,7 +57,9 @@ struct AllSessionsGraphView: View {
         // Cross-project similar edges, de-duped (a templated prompt repeated
         // across repos is not an insight), strongest first.
         struct Conn: Identifiable {
-            let id = UUID()
+            // Stable id (content-derived) -- a fresh UUID() here would change on
+            // every body eval (this is built in graph(_:)), rebuilding the rows.
+            var id: String { pa + "\u{1}" + ta + "\u{1}" + pb + "\u{1}" + tb }
             let pa, ta, pb, tb: String
             let w: Double
         }

@@ -1896,7 +1896,11 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 	if mode == "plan" {
 		st.Plan = out
 		st.Phase = agents.Planned
-		_ = agentStore.Set(st)
+		if serr := agentStore.Set(st); serr != nil {
+			// The plan is printed below, but `polaris approve` reads it back
+			// from here -- if this write is lost, approve silently can't find it.
+			fmt.Fprintf(os.Stderr, "polaris: warning: could not persist plan (%v); `polaris approve` won't find it\n", serr)
+		}
 		fmt.Printf("\n--- proposed plan (%s) ---\n%s\n\n", cfg.Name, out)
 		fmt.Printf("polaris: review above, then `polaris approve %s` to execute.\n", args[0])
 		return 0

@@ -174,6 +174,13 @@ func runnerStartDecision(fromLaunchd, stopRequested bool) (proceed, clearSentine
 // runnerStep performs at most one unit of work. Returns stop=true when
 // the loop should exit (sentinel, budget reached, or ctx done).
 func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budget int, autoExec bool) (stop bool) {
+	// Backstop: a panic in one drain step must not crash the long-running
+	// runner loop. Recover, log, and keep looping (stop stays false).
+	defer func() {
+		if r := recover(); r != nil {
+			logf("runner step panicked, recovered: %v", r)
+		}
+	}()
 	if agents.StopRequested() {
 		logf("stop sentinel present - halting. `polaris kill --clear` to allow restart.")
 		return true
@@ -297,7 +304,12 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 	}
 	run.Phase = agents.Done
 	run.Plan = out + "\n\n--- executed ---\n" + xout
-	_ = store.PutRun(run) // best-effort; run completed successfully either way
+	if perr := store.PutRun(run); perr != nil {
+		// Don't swallow: if this write is lost the run stays "executing" on
+		// disk, and a restart's crash reconciler (pid gone) marks this
+		// SUCCEEDED run as failed and drops its output.
+		logf("run %s: WARNING could not persist done (%v); a restart may record it failed", run.RunID, perr)
+	}
 	logf("run %s: auto-executed -> done (review the diff; push is yours)", run.RunID)
 	return runnerAccount(logf, done, budget)
 }
