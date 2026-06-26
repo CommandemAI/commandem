@@ -156,6 +156,10 @@ struct PolarisWindowView: View {
     @AppStorage("polaris.pinnedProjects") private var pinnedRaw = ""
     @AppStorage("polaris.sortMode") private var sortRaw = "name"
     @AppStorage("polaris.sidebarGroup") private var sidebarGroup = "status"
+    // File-browser mode: when on, the sidebar shows the selected project's file
+    // tree (SidebarFileBrowser) instead of the project list. Toggled by the
+    // toolbar's folder button; clicking a file opens it in a preview pane.
+    @AppStorage("polaris.sidebarFiles") private var sidebarFiles = false
     // Single-group focus: when non-empty, the sidebar shows only this
     // group's projects (across every sidebar mode). "" = all groups.
     @AppStorage("polaris.focusGroup") private var focusGroup = ""
@@ -370,6 +374,16 @@ struct PolarisWindowView: View {
 
     var body: some View {
         NavigationSplitView {
+            Group {
+            if sidebarFiles, let fsel = selection,
+               let fp = model.projects.first(where: { $0.name == fsel }) {
+                // File-browser mode: the sidebar shows the selected project's
+                // file tree; a click opens the file in the second pane.
+                SidebarFileBrowser(
+                    project: fp.name, workingDir: fp.workingDir,
+                    onOpenFile: { rel in secondaryContent = .file(fp.name, rel) },
+                    onBack: { sidebarFiles = false })
+            } else {
             List(selection: $selection) {
                 if sidebarGroup == "tags" {
                     ForEach(tagGroupedProjects, id: \.tag) { group in
@@ -408,8 +422,6 @@ struct PolarisWindowView: View {
                     }
                 }
             }
-            .navigationSplitViewColumnWidth(min: 220, ideal: 260)
-            .navigationTitle("Polaris")
             // Drag a folder onto the sidebar to add it as a project (init if
             // needed + add). An accent ring confirms the drop target.
             .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
@@ -455,17 +467,26 @@ struct PolarisWindowView: View {
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background(.bar)
             }
+            } // end else (project list)
+            } // end Group (project list vs file browser)
+            .navigationSplitViewColumnWidth(min: 220, ideal: 260)
+            .navigationTitle("Polaris")
             .toolbar {
                 ToolbarItemGroup {
                     // Primary, frequently-used actions stay visible; the
                     // dashboards/tools collapse into one "More" menu and
                     // view options into the "View" menu, so the toolbar
                     // reads at a glance instead of being a wall of icons.
-                    Button { showPalette = true } label: {
-                        Label("Command palette", systemImage: "command")
+                    // File-browser toggle (replaces the old palette button --
+                    // the palette is on ⌘K / ⌘P and the Commands menu). Turns
+                    // the sidebar into a file tree for the selected project.
+                    Button { sidebarFiles.toggle() } label: {
+                        Label("File browser",
+                              systemImage: sidebarFiles ? "folder.fill" : "folder")
                     }
-                    .keyboardShortcut("k", modifiers: .command)
-                    .help("Command palette (⌘K / ⌘P)")
+                    .help(sidebarFiles ? "Back to the project list"
+                                       : "Browse the project's files in the sidebar")
+                    .disabled(selection == nil && !sidebarFiles)
                     Button { showingAdd = true } label: {
                         Label("Add Project", systemImage: "plus")
                     }
@@ -757,6 +778,14 @@ struct PolarisWindowView: View {
                             ImagePaneView(url: url, polarisPath: model.polarisPath) {
                                 secondaryContent = nil
                             }
+                        case .file(let proj, let path):
+                            if let fp = model.projects.first(where: { $0.name == proj }) {
+                                FilePaneView(project: proj, workingDir: fp.workingDir,
+                                             relativePath: path, polarisPath: model.polarisPath) {
+                                    secondaryContent = nil
+                                }
+                                .id("\(proj)/\(path)")
+                            }
                         }
                     }
                     .frame(minWidth: 360)
@@ -764,11 +793,10 @@ struct PolarisWindowView: View {
             }
         }
         .onAppear {
-            // A visible window earns a Dock icon; the menubar stays
-            // regardless. Reverted on disappear so the app returns to
-            // its menubar-only (LSUIElement) baseline. Inert under
-            // the snapshot harness, which renders off-screen and
-            // doesn't want the app grabbing focus mid-render.
+            // Full Dock app: ensure the Dock icon + menu bar are present when
+            // the window opens (also restores them after "Minimize to Tray"
+            // dropped to .accessory). Inert under the snapshot harness, which
+            // renders off-screen and doesn't want the app grabbing focus.
             if !isSnapshotting {
                 NSApp.setActivationPolicy(.regular)
                 NSApp.activate(ignoringOtherApps: true)
