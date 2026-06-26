@@ -71,38 +71,76 @@ struct AllSessionsGraphView: View {
         }
         conns.sort { $0.w > $1.w }
 
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+        let canvas = SessionGraphCanvas(data: data, onSelect: onSelectProject)
+        return VStack(spacing: 0) {
+            HStack {
                 Text("\(data.nodes.count) sessions across \(projects.count) projects "
                      + "(claude \(bySource["claude"] ?? 0), codex \(bySource["codex"] ?? 0), gemini \(bySource["gemini"] ?? 0))")
                     .font(.caption).foregroundStyle(.secondary)
-
-                if conns.isEmpty {
-                    Text("No cross-project connections found.")
-                        .font(.callout).foregroundStyle(.secondary).padding(.top, 8)
-                } else {
-                    Text("Related conversations across different projects")
-                        .font(.subheadline).bold()
-                    ForEach(conns.prefix(60)) { c in
-                        Button { onSelectProject(c.pa) } label: {
-                            HStack(spacing: 6) {
-                                tag(c.pa); Text(trunc(c.ta)).lineLimit(1)
-                                Image(systemName: "arrow.left.arrow.right").font(.caption2).foregroundStyle(.tertiary)
-                                tag(c.pb); Text(trunc(c.tb)).lineLimit(1)
-                                Spacer(minLength: 0)
-                                Text(String(format: "%.2f", c.w)).font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
-                            }
-                            .font(.callout)
-                            .padding(.vertical, 4).padding(.horizontal, 6)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
-                        }
-                        .buttonStyle(.plain)
-                        .help("Jump to \(c.pa)")
-                    }
-                }
+                Spacer()
             }
-            .padding(12)
+            .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 4)
+
+            // The actual node-link map (force-directed): nodes are sessions
+            // colored by project, edges are branch/similar links. Hover a node
+            // for its title; click a node (or a legend chip) to jump to its
+            // project.
+            canvas
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(nsColor: .textBackgroundColor).opacity(0.5))
+
+            if !canvas.legend.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(canvas.legend, id: \.project) { item in
+                            Button { onSelectProject(item.project) } label: {
+                                HStack(spacing: 4) {
+                                    Circle().fill(item.color).frame(width: 8, height: 8)
+                                    Text(item.project).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                            .buttonStyle(.plain).help("Jump to \(item.project)")
+                        }
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                }
+                Divider()
+            }
+
+            // The cross-project connections, kept as a readable detail list
+            // beneath the map.
+            if conns.isEmpty {
+                Text("No cross-project connections found.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Related conversations across different projects")
+                            .font(.caption).bold().foregroundStyle(.secondary)
+                        ForEach(conns.prefix(60)) { c in
+                            Button { onSelectProject(c.pa) } label: {
+                                HStack(spacing: 6) {
+                                    tag(c.pa); Text(trunc(c.ta)).lineLimit(1)
+                                    Image(systemName: "arrow.left.arrow.right").font(.caption2).foregroundStyle(.tertiary)
+                                    tag(c.pb); Text(trunc(c.tb)).lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    Text(String(format: "%.2f", c.w)).font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
+                                }
+                                .font(.callout)
+                                .padding(.vertical, 4).padding(.horizontal, 6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+                            }
+                            .buttonStyle(.plain)
+                            .help("Jump to \(c.pa)")
+                        }
+                    }
+                    .padding(12)
+                }
+                .frame(maxHeight: 170)
+            }
         }
     }
 

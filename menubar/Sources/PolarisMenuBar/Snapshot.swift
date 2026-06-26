@@ -339,6 +339,30 @@ enum Snapshot {
                 .padding()
             }
         }
+
+        trace("20-session-graph")
+        let gProjects = ["API Server", "Mobile App", "Data Pipeline", "Design System", "Auth Service", "Polaris"]
+        let gNodes: [SessionGraphNode] = gProjects.enumerated().flatMap { (pi, proj) in
+            (0..<4).map { si in
+                SessionGraphNode(id: "p\(pi)s\(si)", title: "\(proj) task \(si)",
+                                 root: si == 0, source: ["claude", "codex", "gemini"][si % 3], project: proj)
+            }
+        }
+        var gEdges: [SessionGraphEdge] = []
+        for pi in 0..<gProjects.count {
+            for si in 1..<4 {
+                gEdges.append(SessionGraphEdge(parent: "p\(pi)s0", child: "p\(pi)s\(si)", kind: "branch", weight: nil))
+            }
+        }
+        for (a, b, w) in [("p0s1", "p4s1", 0.82), ("p1s2", "p3s1", 0.71),
+                          ("p2s1", "p5s2", 0.64), ("p0s2", "p5s1", 0.58)] {
+            gEdges.append(SessionGraphEdge(parent: a, child: b, kind: "similar", weight: w))
+        }
+        let gData = SessionGraphData(nodes: gNodes, edges: gEdges)
+        shot("20-session-graph", into: dir, size: CGSize(width: 720, height: 540)) {
+            SessionGraphCanvas(data: gData, onSelect: { _ in })
+                .background(Color(nsColor: .textBackgroundColor))
+        }
     }
 
     @ViewBuilder
