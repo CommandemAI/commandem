@@ -372,6 +372,138 @@ struct PolarisWindowView: View {
         .accessibilityHidden(true)
     }
 
+    // windowTopBar is the full-width bar across the top of the window (the
+    // standard split title bar is hidden). The leading inset clears the traffic
+    // lights; empty areas drag the window (WindowDragArea); the rest holds the
+    // actions lifted from the old NavigationSplitView .toolbar.
+    @ViewBuilder private var windowTopBar: some View {
+        HStack(spacing: 12) {
+            // Clear the traffic-light buttons (they float top-left).
+            Spacer().frame(width: 70)
+
+            Button { sidebarFiles.toggle() } label: {
+                Image(systemName: sidebarFiles ? "folder.fill" : "folder")
+            }
+            .help(sidebarFiles ? "Back to the project list"
+                               : "Browse the project's files in the sidebar")
+            .disabled(selection == nil && !sidebarFiles)
+
+            Button { showingAdd = true } label: { Image(systemName: "plus") }
+                .help("Add Project")
+
+            Button {
+                if secondaryContent != nil {
+                    secondaryContent = nil
+                } else if let sel = selection {
+                    chatRegistry.viewState(for: sel, secondary: true).tab = .diff
+                    secondaryContent = .project(sel)
+                }
+            } label: {
+                Image(systemName: secondaryContent != nil ? "rectangle" : "rectangle.split.2x1")
+            }
+            .help(secondaryContent != nil
+                  ? "Close the second pane"
+                  : "Split: open the current project in a second pane (Chat | Diff)")
+            .disabled(selection == nil && secondaryContent == nil)
+
+            Button { openImageInPane() } label: { Image(systemName: "photo") }
+                .help("Open an image in the second pane (preview / analyze)")
+
+            // View: grouping + sort + focus + group management.
+            Menu {
+                Toggle("Open in two panes by default", isOn: $dualPaneDefault)
+                Button { showAllGraph = true } label: {
+                    Label("All-projects session graph…", systemImage: "point.3.connected.trianglepath.dotted")
+                }
+                Divider()
+                Picker("Group by", selection: $sidebarGroup) {
+                    Text("Status").tag("status")
+                    Text("Tags").tag("tags")
+                    Text("Groups").tag("groups")
+                }
+                Picker("Sort", selection: $sortRaw) {
+                    Text("Name").tag("name")
+                    Text("Recently active").tag("recent")
+                }
+                if !availableGroups.isEmpty {
+                    Picker("Focus group", selection: $focusGroup) {
+                        Text("All groups").tag("")
+                        ForEach(availableGroups, id: \.self) { g in Text(g).tag(g) }
+                    }
+                }
+                if !hidden.isEmpty {
+                    Toggle(isOn: $showHidden) {
+                        Label("Show hidden (\(hidden.count))", systemImage: showHidden ? "eye" : "eye.slash")
+                    }
+                }
+                Divider()
+                Button { createGroupPreselect = []; showCreateGroup = true } label: {
+                    Label("New group…", systemImage: "folder.badge.plus")
+                }
+                Button { showManageGroups = true } label: {
+                    Label("Manage groups…", systemImage: "folder.badge.gearshape")
+                }
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            .help("Group, sort, focus, and manage groups")
+
+            Spacer(minLength: 12)
+
+            Button {
+                selectMode.toggle()
+                if !selectMode { bulkSelected.removeAll() }
+            } label: {
+                Image(systemName: selectMode ? "checkmark.circle.fill" : "checkmark.circle")
+            }
+            .help("Select multiple projects for bulk actions")
+
+            Button { showApprovals = true } label: {
+                Image(systemName: "hand.raised")
+                    .overlay(alignment: .topTrailing) {
+                        if model.pendingApprovals.count > 0 {
+                            Text("\(model.pendingApprovals.count)")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 3).padding(.vertical, 1)
+                                .background(Color.red, in: Capsule())
+                                .offset(x: 8, y: -7)
+                        }
+                    }
+            }
+            .help("Pending tool approvals across all chats")
+
+            // More: the cross-project dashboards + tools.
+            Menu {
+                Button { selection = nil } label: { Label("Overview", systemImage: "house") }
+                Button { showInsights = true } label: { Label("Activity chart", systemImage: "chart.bar.xaxis") }
+                Button { showUsage = true } label: { Label("Usage", systemImage: "chart.bar") }
+                Button { showActivity = true } label: { Label("Activity log", systemImage: "clock.arrow.circlepath") }
+                Divider()
+                Button { showAgents = true } label: { Label("Agents", systemImage: "brain") }
+                Button { showRunner = true } label: { Label("Runner", systemImage: "play.circle") }
+                Button { showBrief = true } label: { Label("Directives", systemImage: "doc.text.magnifyingglass") }
+                Divider()
+                Button { showHealth = true } label: { Label("Health", systemImage: "stethoscope") }
+                Button { showMonitor = true } label: { Label("Monitor", systemImage: "antenna.radiowaves.left.and.right") }
+                Divider()
+                Button { showShortcuts = true } label: { Label("Keyboard shortcuts…", systemImage: "keyboard") }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            .help("Overview, Usage, Activity, Agents, Runner, Directives, Health, Monitor, Shortcuts")
+        }
+        .buttonStyle(.borderless)
+        .font(.system(size: 14))
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        .frame(maxWidth: .infinity)
+        .background(WindowDragArea().background(.bar))
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
     var body: some View {
         NavigationSplitView {
             Group {
@@ -471,120 +603,6 @@ struct PolarisWindowView: View {
             } // end Group (project list vs file browser)
             .navigationSplitViewColumnWidth(min: 220, ideal: 260)
             .navigationTitle("Polaris")
-            .toolbar {
-                ToolbarItemGroup {
-                    // Primary, frequently-used actions stay visible; the
-                    // dashboards/tools collapse into one "More" menu and
-                    // view options into the "View" menu, so the toolbar
-                    // reads at a glance instead of being a wall of icons.
-                    // File-browser toggle (replaces the old palette button --
-                    // the palette is on ⌘K / ⌘P and the Commands menu). Turns
-                    // the sidebar into a file tree for the selected project.
-                    Button { sidebarFiles.toggle() } label: {
-                        Label("File browser",
-                              systemImage: sidebarFiles ? "folder.fill" : "folder")
-                    }
-                    .help(sidebarFiles ? "Back to the project list"
-                                       : "Browse the project's files in the sidebar")
-                    .disabled(selection == nil && !sidebarFiles)
-                    Button { showingAdd = true } label: {
-                        Label("Add Project", systemImage: "plus")
-                    }
-                    // Split: toggle the second pane. Opening it splits the
-                    // CURRENT project (Chat | Diff -- the review split); the
-                    // pane's project + tab are then independently retargetable.
-                    Button {
-                        if secondaryContent != nil {
-                            secondaryContent = nil
-                        } else if let sel = selection {
-                            chatRegistry.viewState(for: sel, secondary: true).tab = .diff
-                            secondaryContent = .project(sel)
-                        }
-                    } label: {
-                        Label("Split view",
-                              systemImage: secondaryContent != nil
-                              ? "rectangle" : "rectangle.split.2x1")
-                    }
-                    .help(secondaryContent != nil
-                          ? "Close the second pane"
-                          : "Split: open the current project in a second pane (Chat | Diff)")
-                    .disabled(selection == nil && secondaryContent == nil)
-                    Button { openImageInPane() } label: {
-                        Label("Open image", systemImage: "photo")
-                    }
-                    .help("Open an image in the second pane (preview / analyze)")
-                    // View: grouping + sort + focus + group management.
-                    Menu {
-                        Toggle("Open in two panes by default", isOn: $dualPaneDefault)
-                        Button { showAllGraph = true } label: {
-                            Label("All-projects session graph…", systemImage: "point.3.connected.trianglepath.dotted")
-                        }
-                        Divider()
-                        Picker("Group by", selection: $sidebarGroup) {
-                            Text("Status").tag("status")
-                            Text("Tags").tag("tags")
-                            Text("Groups").tag("groups")
-                        }
-                        Picker("Sort", selection: $sortRaw) {
-                            Text("Name").tag("name")
-                            Text("Recently active").tag("recent")
-                        }
-                        if !availableGroups.isEmpty {
-                            Picker("Focus group", selection: $focusGroup) {
-                                Text("All groups").tag("")
-                                ForEach(availableGroups, id: \.self) { g in Text(g).tag(g) }
-                            }
-                        }
-                        if !hidden.isEmpty {
-                            Toggle(isOn: $showHidden) {
-                                Label("Show hidden (\(hidden.count))", systemImage: showHidden ? "eye" : "eye.slash")
-                            }
-                        }
-                        Divider()
-                        Button { createGroupPreselect = []; showCreateGroup = true } label: {
-                            Label("New group…", systemImage: "folder.badge.plus")
-                        }
-                        Button { showManageGroups = true } label: {
-                            Label("Manage groups…", systemImage: "folder.badge.gearshape")
-                        }
-                    } label: {
-                        Label("View", systemImage: "folder")
-                    }
-                    .help("Group, sort, focus, and manage groups")
-                    Button {
-                        selectMode.toggle()
-                        if !selectMode { bulkSelected.removeAll() }
-                    } label: {
-                        Label(selectMode ? "Done" : "Select",
-                              systemImage: selectMode ? "checkmark.circle.fill" : "checkmark.circle")
-                    }
-                    .help("Select multiple projects for bulk actions")
-                    Button { showApprovals = true } label: {
-                        Label("Approvals", systemImage: "hand.raised")
-                    }
-                    .badge(model.pendingApprovals.count)
-                    .help("Pending tool approvals across all chats")
-                    // More: the cross-project dashboards + tools.
-                    Menu {
-                        Button { selection = nil } label: { Label("Overview", systemImage: "house") }
-                        Button { showInsights = true } label: { Label("Activity chart", systemImage: "chart.bar.xaxis") }
-                        Button { showUsage = true } label: { Label("Usage", systemImage: "chart.bar") }
-                        Button { showActivity = true } label: { Label("Activity log", systemImage: "clock.arrow.circlepath") }
-                        Divider()
-                        Button { showAgents = true } label: { Label("Agents", systemImage: "brain") }
-                        Button { showRunner = true } label: { Label("Runner", systemImage: "play.circle") }
-                        Button { showBrief = true } label: { Label("Directives", systemImage: "doc.text.magnifyingglass") }
-                        Divider()
-                        Button { showHealth = true } label: { Label("Health", systemImage: "stethoscope") }
-                        Button { showMonitor = true } label: { Label("Monitor", systemImage: "antenna.radiowaves.left.and.right") }
-                        Divider()
-                        Button { showShortcuts = true } label: { Label("Keyboard shortcuts…", systemImage: "keyboard") }
-                    } label: {
-                        Label("More", systemImage: "ellipsis.circle")
-                    }
-                    .help("Overview, Usage, Activity, Agents, Runner, Directives, Health, Monitor, Shortcuts")
-                }
-            }
             .sheet(isPresented: $showingAdd) {
                 AddProjectView(model: model)
             }
@@ -792,6 +810,11 @@ struct PolarisWindowView: View {
                 }
             }
         }
+        // The full-width top bar: spans the entire window (the standard split
+        // title bar is hidden via .windowStyle(.hiddenTitleBar)) and pushes BOTH
+        // the sidebar and the panes down. Holds the toolbar actions lifted out
+        // of the old .toolbar.
+        .safeAreaInset(edge: .top, spacing: 0) { windowTopBar }
         .onAppear {
             // Full Dock app: ensure the Dock icon + menu bar are present when
             // the window opens (also restores them after "Minimize to Tray"
