@@ -74,6 +74,96 @@ struct HideWindowTitle: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
+// TitlebarCenterAccessory installs a SwiftUI control in the window's real title
+// bar via NSTitlebarAccessoryViewController (SwiftUI's .principal slot doesn't
+// render in a NavigationSplitView). The host is sized from its fittingSize (no
+// conflicting constraints, which previously collapsed it to nothing). A leading
+// container is widened to (window width - 2*inset) with the pill centered in it,
+// so the pill lands at the window's horizontal center; it tracks resizes.
+struct TitlebarCenterAccessory: NSViewRepresentable {
+    var action: () -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
+    func makeNSView(context: Context) -> NSView {
+        let probe = NSView()
+        DispatchQueue.main.async { [weak probe] in
+            guard let win = probe?.window, win.styleMask.contains(.titled) else { return }
+            context.coordinator.install(in: win)
+        }
+        return probe
+    }
+    func updateNSView(_ nsView: NSView, context: Context) { context.coordinator.action = action }
+
+    final class Coordinator {
+        var action: () -> Void
+        private weak var window: NSWindow?
+        private var host: NSHostingView<TitlebarPalettePill>?
+        private var container: NSView?
+        private var observer: NSObjectProtocol?
+        private static let id = NSUserInterfaceItemIdentifier("polaris-titlebar-palette")
+        init(action: @escaping () -> Void) { self.action = action }
+
+        func install(in win: NSWindow) {
+            if win.titlebarAccessoryViewControllers.contains(where: { $0.identifier == Self.id }) { return }
+            window = win
+            win.titleVisibility = .hidden
+
+            let host = NSHostingView(rootView: TitlebarPalettePill(action: { [weak self] in self?.action() }))
+            host.translatesAutoresizingMaskIntoConstraints = true
+            host.setFrameSize(host.fittingSize)
+            let container = NSView(frame: NSRect(x: 0, y: 0, width: 1, height: max(28, host.fittingSize.height)))
+            container.autoresizesSubviews = false
+            container.addSubview(host)
+
+            let vc = NSTitlebarAccessoryViewController()
+            vc.identifier = Self.id
+            vc.layoutAttribute = .leading
+            vc.view = container
+            win.addTitlebarAccessoryViewController(vc)
+            self.host = host; self.container = container
+            layout()
+            observer = NotificationCenter.default.addObserver(
+                forName: NSWindow.didResizeNotification, object: win, queue: .main) { [weak self] _ in self?.layout() }
+        }
+
+        // Make the container span (window width - 2*78) and center the pill, so
+        // the pill's center is at the window center (the container starts ~78px
+        // in, after the traffic lights).
+        private func layout() {
+            guard let w = window?.frame.width, let host = host, let container = container else { return }
+            let cw = max(host.frame.width, w - 156)
+            container.frame.size.width = cw
+            host.setFrameOrigin(NSPoint(x: (cw - host.frame.width) / 2,
+                                        y: (container.frame.height - host.frame.height) / 2))
+        }
+        deinit { if let o = observer { NotificationCenter.default.removeObserver(o) } }
+    }
+}
+
+// TitlebarPalettePill is the self-contained command-palette control hosted in
+// the title-bar accessory (it can't reach the view's @State across the hosting
+// boundary, so it takes an action closure).
+struct TitlebarPalettePill: View {
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.caption)
+                Text("Search projects or run a command").font(.caption)
+                Spacer(minLength: 12)
+                Text("⌘K").font(.caption2).foregroundStyle(.secondary)
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .frame(width: 320, height: 22)
+            .background(Color.secondary.opacity(0.18), in: Capsule())
+            .overlay(Capsule().strokeBorder(.secondary.opacity(0.3)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help("Command palette (⌘K) — search projects or run a command")
+    }
+}
+
 // HideSidebarToggle removes NavigationSplitView's automatic sidebar-collapse
 // button from the title bar (we have our own in the panes menu). macOS 14+;
 // older systems just keep it. This is additive -- it removes ONE toolbar item,
