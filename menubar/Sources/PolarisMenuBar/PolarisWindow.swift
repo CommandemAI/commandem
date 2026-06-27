@@ -573,7 +573,9 @@ struct PolarisWindowView: View {
             .disabled(selection == nil && secondaryContent == nil)
             Button { openImageInPane() } label: { Image(systemName: "photo") }
                 .help("Open an image in the second pane (preview / analyze)")
-            Spacer()
+            Spacer(minLength: 8)
+            commandPalettePill
+            Spacer(minLength: 8)
             Button { showApprovals = true } label: {
                 Image(systemName: "hand.raised")
                     .overlay(alignment: .topTrailing) {
@@ -627,7 +629,7 @@ struct PolarisWindowView: View {
             }
             .foregroundStyle(.secondary)
             .padding(.horizontal, 10).padding(.vertical, 4)
-            .frame(width: 320)
+            .frame(maxWidth: 320)
             .background(Color.secondary.opacity(0.14), in: Capsule())
             .overlay(Capsule().strokeBorder(.secondary.opacity(0.22)))
             .contentShape(Capsule())
@@ -979,10 +981,6 @@ struct PolarisWindowView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: model.toast)
         .animation(.easeInOut(duration: 0.2), value: model.undoBanner?.id)
-        // Command palette centered in the standard title bar (the principal slot
-        // is the supported way to put a centered control there -- the old overlay
-        // hack needed the custom chrome that was hiding the traffic lights).
-        .toolbar { ToolbarItem(placement: .principal) { commandPalettePill } }
         // Suppress NavigationSplitView's automatic sidebar-toggle (we have our
         // own in the panes menu); macOS 14+.
         .modifier(HideSidebarToggle())
