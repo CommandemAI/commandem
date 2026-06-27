@@ -573,9 +573,7 @@ struct PolarisWindowView: View {
             .disabled(selection == nil && secondaryContent == nil)
             Button { openImageInPane() } label: { Image(systemName: "photo") }
                 .help("Open an image in the second pane (preview / analyze)")
-            Spacer(minLength: 8)
-            commandPalettePill
-            Spacer(minLength: 8)
+            Spacer()
             Button { showApprovals = true } label: {
                 Image(systemName: "hand.raised")
                     .overlay(alignment: .topTrailing) {
@@ -984,6 +982,13 @@ struct PolarisWindowView: View {
         // Suppress NavigationSplitView's automatic sidebar-toggle (we have our
         // own in the panes menu); macOS 14+.
         .modifier(HideSidebarToggle())
+        // Command palette at the ABSOLUTE (window) horizontal center of the top
+        // bar -- a window-centered overlay that floats over the top bar's empty
+        // middle. (The panes menu centers on the detail, not the window; the
+        // title-bar principal slot doesn't render in a NavigationSplitView.)
+        .overlay(alignment: .top) {
+            commandPalettePill.padding(.top, 6)
+        }
     }
 
     @ViewBuilder
