@@ -59,23 +59,21 @@ struct WindowDragArea: NSViewRepresentable {
     }
 }
 
-// WindowChromeConfigurator pins window content to the very top under a
-// transparent, title-less title bar (fullSizeContentView), so the custom top
-// bar (windowTopBar) sits flush at y=0 with no blank strip, while the traffic
-// lights stay rendered on top by the system.
-private struct WindowChromeConfigurator: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        let v = NSView()
-        DispatchQueue.main.async { [weak v] in
-            guard let win = v?.window else { return }
-            win.titlebarAppearsTransparent = true
-            win.titleVisibility = .hidden
-            win.styleMask.insert(.fullSizeContentView)
+// HideSidebarToggle removes NavigationSplitView's automatic sidebar-collapse
+// button from the title bar (we have our own in the panes menu). macOS 14+;
+// older systems just keep it. This is additive -- it removes ONE toolbar item,
+// unlike .toolbar(.hidden, for: .windowToolbar), which collapsed the whole
+// title bar and took the traffic lights with it.
+struct HideSidebarToggle: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 14.0, *) {
+            content.toolbar(removing: .sidebarToggle)
+        } else {
+            content
         }
-        return v
     }
-    func updateNSView(_ nsView: NSView, context: Context) {}
 }
+
 @main
 struct PolarisApp: App {
     init() {
@@ -137,12 +135,6 @@ struct PolarisApp: App {
                 // Persist + restore the window's size and position across
                 // launches (the user's "restore window state").
                 .background(WindowFrameAutosaver(name: "PolarisMainWindow"))
-                // Transparent, title-less title bar + full-size content view so
-                // windowTopBar fills to the very top with NO blank strip, while
-                // the traffic lights stay on top (system chrome). This is the
-                // standard custom-titlebar recipe -- .windowStyle(.hiddenTitleBar)
-                // left a reserved blank strip instead.
-                .background(WindowChromeConfigurator())
         }
         .defaultSize(width: 1080, height: 680)
         // The real macOS app menu bar (top of screen) -- the command palette and
