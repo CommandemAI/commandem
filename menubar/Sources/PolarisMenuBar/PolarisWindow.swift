@@ -477,7 +477,9 @@ struct PolarisWindowView: View {
     // inset clears the traffic lights; no bottom divider (per request).
     @ViewBuilder private var sidebarMenu: some View {
         HStack(spacing: 8) {
-            Spacer().frame(width: 66)   // traffic lights
+            // The traffic lights live in the title bar above now, not beside
+            // this row, so only a small left margin is needed.
+            Spacer().frame(width: 6)
             Picker("", selection: $filter) {
                 Text("All").tag(SidebarFilter.all)
                 Text("Attn (\(visible(model.attentionProjects).count))").tag(SidebarFilter.attention)
@@ -544,12 +546,9 @@ struct PolarisWindowView: View {
 
     // panesMenu sits at the top of the DETAIL column (its own, separate menu):
     // sidebar collapse, split, image, approvals, and the dashboards. No bottom
-    // divider (per request -- the only divider is between the panes). When the
-    // sidebar is collapsed the detail fills the window, so clear the traffic
-    // lights then.
+    // divider (per request -- the only divider is between the panes).
     @ViewBuilder private var panesMenu: some View {
         HStack(spacing: 12) {
-            if columnVisibility == .detailOnly { Spacer().frame(width: 66) }
             Button {
                 withAnimation(.easeInOut(duration: 0.18)) {
                     columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
@@ -722,10 +721,6 @@ struct PolarisWindowView: View {
             }
             } // end else (project list)
             } // end Group (project list vs file browser)
-            // Fill the title-bar safe area in THIS column so the sidebar menu is
-            // flush at the top (the split root's ignoresSafeArea doesn't reach
-            // into the columns).
-            .ignoresSafeArea(.container, edges: .top)
             .navigationSplitViewColumnWidth(min: 220, ideal: 260)
             .navigationTitle("Polaris")
             .sheet(isPresented: $showingAdd) {
@@ -853,9 +848,6 @@ struct PolarisWindowView: View {
                 panesMenu
                 detailPanes
             }
-            // Fill the title-bar safe area in the detail column too, so the
-            // panes menu is flush at the top (no blank strip above it).
-            .ignoresSafeArea(.container, edges: .top)
         }
         .onAppear {
             // Full Dock app: ensure the Dock icon + menu bar are present
@@ -987,22 +979,13 @@ struct PolarisWindowView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: model.toast)
         .animation(.easeInOut(duration: 0.2), value: model.undoBanner?.id)
-        // Hide the whole window-toolbar strip (its only item was the automatic
-        // sidebar toggle, which rendered as a stray row). The sidebar/pane menus
-        // live at the top of their own columns.
-        .toolbar(.hidden, for: .windowToolbar)
-        // Fill the title-bar safe area that fullSizeContentView still reserves,
-        // so both column menus are flush at y=0. The traffic lights are system
-        // chrome drawn on top, and the sidebar menu's leading inset clears them.
-        .ignoresSafeArea(.container, edges: .top)
-        // Command palette, dead-center of the title bar (window-centered, over
-        // the menus' empty middle). ignoresSafeArea lifts it into the title-bar
-        // band instead of the content below it.
-        .overlay(alignment: .top) {
-            commandPalettePill
-                .padding(.top, 6)
-                .ignoresSafeArea(.container, edges: .top)
-        }
+        // Command palette centered in the standard title bar (the principal slot
+        // is the supported way to put a centered control there -- the old overlay
+        // hack needed the custom chrome that was hiding the traffic lights).
+        .toolbar { ToolbarItem(placement: .principal) { commandPalettePill } }
+        // Suppress NavigationSplitView's automatic sidebar-toggle (we have our
+        // own in the panes menu); macOS 14+.
+        .modifier(HideSidebarToggle())
     }
 
     @ViewBuilder
