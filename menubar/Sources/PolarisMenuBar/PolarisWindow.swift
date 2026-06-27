@@ -979,16 +979,9 @@ struct PolarisWindowView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: model.toast)
         .animation(.easeInOut(duration: 0.2), value: model.undoBanner?.id)
-        // Command palette at the window's horizontal center, in the top bar
-        // (a content-layer overlay -- reliable + window-centered). True macOS
-        // title-bar centering isn't reachable here: SwiftUI's .principal slot
-        // doesn't render in a NavigationSplitView, and an AppKit titlebar
-        // accessory wouldn't paint the hosted view. Hide the title text so the
-        // bar above reads clean.
-        .overlay(alignment: .top) {
-            commandPalettePill.padding(.top, 6)
-        }
-        .background(HideWindowTitle())
+        // Command palette CENTERED in the real macOS title bar via an AppKit
+        // titlebar accessory (frame-laid-out so the hosted view actually paints).
+        .background(TitlebarCenterAccessory(action: { showPalette = true }))
     }
 
     @ViewBuilder
