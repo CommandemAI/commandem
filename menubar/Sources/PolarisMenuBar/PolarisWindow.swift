@@ -979,16 +979,16 @@ struct PolarisWindowView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: model.toast)
         .animation(.easeInOut(duration: 0.2), value: model.undoBanner?.id)
-        // Suppress NavigationSplitView's automatic sidebar-toggle (we have our
-        // own in the panes menu); macOS 14+.
-        .modifier(HideSidebarToggle())
-        // Command palette at the ABSOLUTE (window) horizontal center of the top
-        // bar -- a window-centered overlay that floats over the top bar's empty
-        // middle. (The panes menu centers on the detail, not the window; the
-        // title-bar principal slot doesn't render in a NavigationSplitView.)
+        // Command palette at the window's horizontal center, in the top bar
+        // (a content-layer overlay -- reliable + window-centered). True macOS
+        // title-bar centering isn't reachable here: SwiftUI's .principal slot
+        // doesn't render in a NavigationSplitView, and an AppKit titlebar
+        // accessory wouldn't paint the hosted view. Hide the title text so the
+        // bar above reads clean.
         .overlay(alignment: .top) {
             commandPalettePill.padding(.top, 6)
         }
+        .background(HideWindowTitle())
     }
 
     @ViewBuilder
