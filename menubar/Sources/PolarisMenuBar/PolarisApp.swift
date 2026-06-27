@@ -59,81 +59,91 @@ struct WindowDragArea: NSViewRepresentable {
     }
 }
 
-// HideWindowTitle hides the window's title TEXT only (titleVisibility) -- the
-// traffic lights and the rest of the title bar are untouched. Safe: unlike
-// fullSizeContentView / hiddenTitleBar / .toolbar(.hidden), this does NOT
-// collapse the title bar or remove the buttons.
-struct HideWindowTitle: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        let v = NSView()
-        DispatchQueue.main.async { [weak v] in
-            v?.window?.titleVisibility = .hidden
-        }
-        return v
-    }
-    func updateNSView(_ nsView: NSView, context: Context) {}
-}
+// TitlebarBarAccessory hosts THREE SwiftUI sections (leading buttons, centered
+// palette, trailing buttons) inside one click-through title-bar accessory --
+// the real macOS title bar becomes the app's top bar. Each section is its own
+// frame-laid-out NSHostingView (sized from fittingSize -- Auto Layout collapses
+// them); the spanning container is click-through except on those subviews, so
+// the empty stretches between them still drag/zoom the window. SwiftUI's
+// .principal toolbar slot doesn't render in a NavigationSplitView and a spanning
+// accessory forces real toolbar items into overflow, so this single accessory
+// owns the whole bar. updateNSView refreshes each section so dynamic bits (the
+// approvals badge, the split icon) stay live; layout() re-centers on resize.
+private let polarisTitlebarBarID = NSUserInterfaceItemIdentifier("polaris-titlebar-bar")
 
-// TitlebarCenterAccessory installs a SwiftUI control in the window's real title
-// bar via NSTitlebarAccessoryViewController (SwiftUI's .principal slot doesn't
-// render in a NavigationSplitView). The host is sized from its fittingSize (no
-// conflicting constraints, which previously collapsed it to nothing). A leading
-// container is widened to (window width - 2*inset) with the pill centered in it,
-// so the pill lands at the window's horizontal center; it tracks resizes.
-struct TitlebarCenterAccessory: NSViewRepresentable {
-    var action: () -> Void
-    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
+struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
+    @ViewBuilder var leading: () -> L
+    @ViewBuilder var center: () -> C
+    @ViewBuilder var trailing: () -> T
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> NSView {
         let probe = NSView()
         DispatchQueue.main.async { [weak probe] in
             guard let win = probe?.window, win.styleMask.contains(.titled) else { return }
-            context.coordinator.install(in: win)
+            context.coordinator.install(in: win, leading: leading(), center: center(), trailing: trailing())
         }
         return probe
     }
-    func updateNSView(_ nsView: NSView, context: Context) { context.coordinator.action = action }
+    func updateNSView(_ nsView: NSView, context: Context) {
+        context.coordinator.update(leading: leading(), center: center(), trailing: trailing())
+    }
 
     final class Coordinator {
-        var action: () -> Void
         private weak var window: NSWindow?
-        private var host: NSHostingView<TitlebarPalettePill>?
-        private var container: NSView?
+        private var container: TitlebarPassthroughView?
+        private var leadingHost: NSHostingView<L>?
+        private var centerHost: NSHostingView<C>?
+        private var trailingHost: NSHostingView<T>?
         private var observer: NSObjectProtocol?
-        private static let id = NSUserInterfaceItemIdentifier("polaris-titlebar-palette")
-        init(action: @escaping () -> Void) { self.action = action }
 
-        func install(in win: NSWindow) {
-            if win.titlebarAccessoryViewControllers.contains(where: { $0.identifier == Self.id }) { return }
+        func install(in win: NSWindow, leading: L, center: C, trailing: T) {
+            if win.titlebarAccessoryViewControllers.contains(where: { $0.identifier == polarisTitlebarBarID }) { return }
             window = win
             win.titleVisibility = .hidden
 
-            let host = NSHostingView(rootView: TitlebarPalettePill(action: { [weak self] in self?.action() }))
-            host.translatesAutoresizingMaskIntoConstraints = true
-            host.setFrameSize(host.fittingSize)
-            let container = TitlebarPassthroughView(frame: NSRect(x: 0, y: 0, width: 1, height: max(28, host.fittingSize.height)))
+            let container = TitlebarPassthroughView(frame: NSRect(x: 0, y: 0, width: 1, height: 30))
             container.autoresizesSubviews = false
-            container.addSubview(host)
-
+            let lh = NSHostingView(rootView: leading)
+            let ch = NSHostingView(rootView: center)
+            let th = NSHostingView(rootView: trailing)
+            for h in [lh, ch, th] {
+                h.translatesAutoresizingMaskIntoConstraints = true
+                container.addSubview(h)
+            }
             let vc = NSTitlebarAccessoryViewController()
-            vc.identifier = Self.id
+            vc.identifier = polarisTitlebarBarID
             vc.layoutAttribute = .leading
             vc.view = container
             win.addTitlebarAccessoryViewController(vc)
-            self.host = host; self.container = container
+            self.container = container; leadingHost = lh; centerHost = ch; trailingHost = th
             layout()
             observer = NotificationCenter.default.addObserver(
                 forName: NSWindow.didResizeNotification, object: win, queue: .main) { [weak self] _ in self?.layout() }
         }
 
-        // Make the container span (window width - 2*78) and center the pill, so
-        // the pill's center is at the window center (the container starts ~78px
-        // in, after the traffic lights).
+        func update(leading: L, center: C, trailing: T) {
+            leadingHost?.rootView = leading
+            centerHost?.rootView = center
+            trailingHost?.rootView = trailing
+            layout()
+        }
+
+        // Container spans from just past the traffic lights to near the right
+        // edge. Left buttons pin left, palette centers on the WINDOW, right
+        // buttons pin right.
         private func layout() {
-            guard let w = window?.frame.width, let host = host, let container = container else { return }
-            let cw = max(host.frame.width, w - 156)
-            container.frame.size.width = cw
-            host.setFrameOrigin(NSPoint(x: (cw - host.frame.width) / 2,
-                                        y: (container.frame.height - host.frame.height) / 2))
+            guard let w = window?.frame.width,
+                  let c = container, let lh = leadingHost, let ch = centerHost, let th = trailingHost else { return }
+            let cw = max(1, w - 156)
+            c.frame.size.width = cw
+            let h = c.frame.height
+            lh.setFrameSize(lh.fittingSize)
+            ch.setFrameSize(ch.fittingSize)
+            th.setFrameSize(th.fittingSize)
+            lh.setFrameOrigin(NSPoint(x: 6, y: (h - lh.frame.height) / 2))
+            ch.setFrameOrigin(NSPoint(x: (cw - ch.frame.width) / 2, y: (h - ch.frame.height) / 2))
+            th.setFrameOrigin(NSPoint(x: cw - th.frame.width - 6, y: (h - th.frame.height) / 2))
         }
         deinit { if let o = observer { NotificationCenter.default.removeObserver(o) } }
     }
