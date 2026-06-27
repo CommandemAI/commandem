@@ -163,8 +163,8 @@ struct PolarisWindowView: View {
     // tree (SidebarFileBrowser) instead of the project list. Toggled by the
     // toolbar's folder button; clicking a file opens it in a preview pane.
     @AppStorage("polaris.sidebarFiles") private var sidebarFiles = false
-    // Persisted divider fraction for the two detail panes: defaults to an even
-    // 50/50 split and remembers a resize (DraggableHSplit).
+    // Persisted divider fraction for the two detail panes (top pane's share):
+    // defaults to an even 50/50 split and remembers a resize (DraggableVSplit).
     @AppStorage("polaris.paneSplit") private var paneSplit = 0.5
     // Single-group focus: when non-empty, the sidebar shows only this
     // group's projects (across every sidebar mode). "" = all groups.
@@ -390,10 +390,11 @@ struct PolarisWindowView: View {
     // body small enough for the type-checker.
     @ViewBuilder private var detailPanes: some View {
         if let content = secondaryContent {
-            // Two panes: an even 50/50 default that remembers a resize.
-            DraggableHSplit(fraction: $paneSplit) {
+            // Two panes stacked top/bottom (vertical split), even 50/50 default
+            // that remembers a resize.
+            DraggableVSplit(fraction: $paneSplit) {
                 primaryPane
-            } right: {
+            } bottom: {
                 secondaryPane(content)
             }
         } else {
@@ -544,11 +545,11 @@ struct PolarisWindowView: View {
         .background(WindowDragArea().background(.bar))
     }
 
-    // panesMenu sits at the top of the DETAIL column (its own, separate menu):
-    // sidebar collapse, split, image, approvals, and the dashboards. No bottom
-    // divider (per request -- the only divider is between the panes).
-    @ViewBuilder private var panesMenu: some View {
-        HStack(spacing: 12) {
+    // titlebarLeadingButtons / titlebarTrailingButtons are the former panesMenu
+    // controls, lifted into the title bar (hosted by TitlebarBarAccessory). The
+    // panes menu row is gone; these sit in the real title bar around the palette.
+    @ViewBuilder private var titlebarLeadingButtons: some View {
+        HStack(spacing: 14) {
             Button {
                 withAnimation(.easeInOut(duration: 0.18)) {
                     columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
@@ -565,15 +566,20 @@ struct PolarisWindowView: View {
                     secondaryContent = .project(sel)
                 }
             } label: {
-                Image(systemName: secondaryContent != nil ? "rectangle" : "rectangle.split.2x1")
+                Image(systemName: secondaryContent != nil ? "rectangle" : "rectangle.split.1x2")
             }
             .help(secondaryContent != nil
                   ? "Close the second pane"
-                  : "Split: open the current project in a second pane (Chat | Diff)")
+                  : "Split: open the current project in a second pane below (Chat | Diff)")
             .disabled(selection == nil && secondaryContent == nil)
             Button { openImageInPane() } label: { Image(systemName: "photo") }
                 .help("Open an image in the second pane (preview / analyze)")
-            Spacer()
+        }
+        .buttonStyle(.borderless).font(.system(size: 13)).foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder private var titlebarTrailingButtons: some View {
+        HStack(spacing: 14) {
             Button { showApprovals = true } label: {
                 Image(systemName: "hand.raised")
                     .overlay(alignment: .topTrailing) {
@@ -608,32 +614,7 @@ struct PolarisWindowView: View {
             .menuStyle(.borderlessButton).fixedSize()
             .help("Overview, Usage, Activity, Agents, Runner, Directives, Health, Monitor, Shortcuts")
         }
-        .buttonStyle(.borderless).font(.system(size: 14))
-        .padding(.horizontal, 12).frame(height: 38).frame(maxWidth: .infinity)
-        .background(WindowDragArea().background(.bar))
-    }
-
-    // commandPalettePill is the search/command field at the ABSOLUTE center of
-    // the title bar (overlaid on the whole window, so it's window-centered, not
-    // column-centered). It's the single entry point for project search (the
-    // sidebar filter field is gone) and every command -- opens CommandPaletteView.
-    @ViewBuilder private var commandPalettePill: some View {
-        Button { showPalette = true } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.caption)
-                Text("Search projects or run a command").font(.caption)
-                Spacer(minLength: 12)
-                Text("⌘K").font(.caption2).foregroundStyle(.secondary)
-            }
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .frame(maxWidth: 320)
-            .background(Color.secondary.opacity(0.14), in: Capsule())
-            .overlay(Capsule().strokeBorder(.secondary.opacity(0.22)))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .help("Command palette (⌘K) — search projects or run a command")
+        .buttonStyle(.borderless).font(.system(size: 13)).foregroundStyle(.secondary)
     }
 
     var body: some View {
@@ -843,11 +824,9 @@ struct PolarisWindowView: View {
                 Text("Create a group and add \(newGroupProject ?? "this project") to it.")
             }
         } detail: {
-            // The panes' own menu (separate from the sidebar's) above the split.
-            VStack(spacing: 0) {
-                panesMenu
-                detailPanes
-            }
+            // Panes only -- the menu that used to sit above them now lives in
+            // the title bar (TitlebarBarAccessory).
+            detailPanes
         }
         .onAppear {
             // Full Dock app: ensure the Dock icon + menu bar are present
@@ -979,9 +958,17 @@ struct PolarisWindowView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: model.toast)
         .animation(.easeInOut(duration: 0.2), value: model.undoBanner?.id)
-        // Command palette CENTERED in the real macOS title bar via an AppKit
-        // titlebar accessory (frame-laid-out so the hosted view actually paints).
-        .background(TitlebarCenterAccessory(action: { showPalette = true }))
+        // The whole top bar lives in the real macOS title bar: left buttons,
+        // centered command palette, right buttons -- all hosted in one
+        // click-through titlebar accessory (frame-laid-out so they paint).
+        .background(TitlebarBarAccessory(
+            leading: { titlebarLeadingButtons },
+            center: { TitlebarPalettePill(action: { showPalette = true }) },
+            trailing: { titlebarTrailingButtons }))
+        // Drop NavigationSplitView's automatic sidebar toggle -- ours is in the
+        // title bar's leading group, and a stray auto toggle would shift the
+        // accessory's leading origin and throw off the palette centering.
+        .modifier(HideSidebarToggle())
     }
 
     @ViewBuilder
