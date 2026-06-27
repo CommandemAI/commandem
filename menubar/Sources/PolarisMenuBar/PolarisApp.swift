@@ -95,7 +95,7 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
         private var leadingHost: NSHostingView<L>?
         private var centerHost: NSHostingView<C>?
         private var trailingHost: NSHostingView<T>?
-        private var observer: NSObjectProtocol?
+        private var observers: [NSObjectProtocol] = []
 
         func install(in win: NSWindow, leading: L, center: C, trailing: T) {
             if win.titlebarAccessoryViewControllers.contains(where: { $0.identifier == polarisTitlebarBarID }) { return }
@@ -118,8 +118,12 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
             win.addTitlebarAccessoryViewController(vc)
             self.container = container; leadingHost = lh; centerHost = ch; trailingHost = th
             layout()
-            observer = NotificationCenter.default.addObserver(
-                forName: NSWindow.didResizeNotification, object: win, queue: .main) { [weak self] _ in self?.layout() }
+            // Re-layout on window resize AND on sidebar-divider drags (the
+            // NavigationSplitView's NSSplitView posts didResizeSubviews).
+            observers.append(NotificationCenter.default.addObserver(
+                forName: NSWindow.didResizeNotification, object: win, queue: .main) { [weak self] _ in self?.layout() })
+            observers.append(NotificationCenter.default.addObserver(
+                forName: NSSplitView.didResizeSubviewsNotification, object: nil, queue: .main) { [weak self] _ in self?.layout() })
         }
 
         func update(leading: L, center: C, trailing: T) {
@@ -129,23 +133,53 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
             layout()
         }
 
-        // Container spans from just past the traffic lights to near the right
-        // edge. Left buttons pin left, palette centers on the WINDOW, right
-        // buttons pin right.
+        // The container starts ~inset px in (just past the traffic lights) and
+        // spans to near the right edge, so we can place each section by absolute
+        // window-x (container-x = windowX - inset):
+        //   left group  -> RIGHT-aligned to the sidebar's right edge
+        //   palette     -> centered on the WINDOW
+        //   right group -> pinned to the far RIGHT edge
         private func layout() {
             guard let w = window?.frame.width,
                   let c = container, let lh = leadingHost, let ch = centerHost, let th = trailingHost else { return }
-            let cw = max(1, w - 156)
+            let inset: CGFloat = 78          // traffic-light gutter == container's window-x origin
+            let rightPad: CGFloat = 6
+            let cw = max(1, w - inset - rightPad)
             c.frame.size.width = cw
             let h = c.frame.height
             lh.setFrameSize(lh.fittingSize)
             ch.setFrameSize(ch.fittingSize)
             th.setFrameSize(th.fittingSize)
-            lh.setFrameOrigin(NSPoint(x: 6, y: (h - lh.frame.height) / 2))
-            ch.setFrameOrigin(NSPoint(x: (cw - ch.frame.width) / 2, y: (h - ch.frame.height) / 2))
-            th.setFrameOrigin(NSPoint(x: cw - th.frame.width - 6, y: (h - th.frame.height) / 2))
+            func midY(_ v: NSView) -> CGFloat { (h - v.frame.height) / 2 }
+            // Left group: right edge flush with the sidebar's right edge; never
+            // tuck under the traffic lights (clamp to container-x 0).
+            let sidebarEdge = sidebarRightEdge() ?? 260
+            let leftX = max(0, (sidebarEdge - inset) - lh.frame.width)
+            lh.setFrameOrigin(NSPoint(x: leftX, y: midY(lh)))
+            // Palette: window center.
+            ch.setFrameOrigin(NSPoint(x: (w / 2 - inset) - ch.frame.width / 2, y: midY(ch)))
+            // Right group: far right edge (small margin).
+            let rightMargin: CGFloat = 14
+            th.setFrameOrigin(NSPoint(x: (w - rightMargin - inset) - th.frame.width, y: midY(th)))
         }
-        deinit { if let o = observer { NotificationCenter.default.removeObserver(o) } }
+
+        // The sidebar's right edge in window-x: the first pane of the window's
+        // outermost NSSplitView (NavigationSplitView is backed by one). Read from
+        // AppKit because SwiftUI preferences don't cross the column boundary
+        // reliably. nil if not found (collapsed sidebar / unexpected hierarchy).
+        private func sidebarRightEdge() -> CGFloat? {
+            guard let content = window?.contentView else { return nil }
+            var queue: [NSView] = [content]
+            while !queue.isEmpty {
+                let v = queue.removeFirst()
+                if let split = v as? NSSplitView, let first = split.arrangedSubviews.first, first.frame.width > 1 {
+                    return first.convert(NSPoint(x: first.bounds.maxX, y: 0), to: nil).x
+                }
+                queue.append(contentsOf: v.subviews)
+            }
+            return nil
+        }
+        deinit { observers.forEach { NotificationCenter.default.removeObserver($0) } }
     }
 }
 

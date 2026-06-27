@@ -163,9 +163,13 @@ struct PolarisWindowView: View {
     // tree (SidebarFileBrowser) instead of the project list. Toggled by the
     // toolbar's folder button; clicking a file opens it in a preview pane.
     @AppStorage("polaris.sidebarFiles") private var sidebarFiles = false
-    // Persisted divider fraction for the two detail panes (top pane's share):
-    // defaults to an even 50/50 split and remembers a resize (DraggableVSplit).
+    // Persisted divider fraction for the two detail panes (first pane's share):
+    // defaults to an even 50/50 split and remembers a resize.
     @AppStorage("polaris.paneSplit") private var paneSplit = 0.5
+    // Pane-split orientation preference: false = side by side (default, vertical
+    // divider), true = stacked top/bottom (horizontal divider). Toggle lives in
+    // the title bar's "more" menu.
+    @AppStorage("polaris.paneSplitVertical") private var paneSplitVertical = false
     // Single-group focus: when non-empty, the sidebar shows only this
     // group's projects (across every sidebar mode). "" = all groups.
     @AppStorage("polaris.focusGroup") private var focusGroup = ""
@@ -390,11 +394,12 @@ struct PolarisWindowView: View {
     // body small enough for the type-checker.
     @ViewBuilder private var detailPanes: some View {
         if let content = secondaryContent {
-            // Two panes stacked top/bottom (vertical split), even 50/50 default
-            // that remembers a resize.
-            DraggableVSplit(fraction: $paneSplit) {
+            // Two panes, even 50/50 default that remembers a resize. Side by side
+            // by default; stacked top/bottom when the user prefers it.
+            DraggableSplit(axis: paneSplitVertical ? .vertical : .horizontal,
+                           fraction: $paneSplit) {
                 primaryPane
-            } bottom: {
+            } second: {
                 secondaryPane(content)
             }
         } else {
@@ -548,16 +553,10 @@ struct PolarisWindowView: View {
     // titlebarLeadingButtons / titlebarTrailingButtons are the former panesMenu
     // controls, lifted into the title bar (hosted by TitlebarBarAccessory). The
     // panes menu row is gone; these sit in the real title bar around the palette.
+    // Order: split, image, then the sidebar toggle LAST (right at the sidebar's
+    // right edge, where the group is aligned).
     @ViewBuilder private var titlebarLeadingButtons: some View {
         HStack(spacing: 14) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
-                }
-            } label: {
-                Image(systemName: "sidebar.left")
-            }
-            .help("Show or hide the sidebar")
             Button {
                 if secondaryContent != nil {
                     secondaryContent = nil
@@ -566,14 +565,24 @@ struct PolarisWindowView: View {
                     secondaryContent = .project(sel)
                 }
             } label: {
-                Image(systemName: secondaryContent != nil ? "rectangle" : "rectangle.split.1x2")
+                Image(systemName: secondaryContent != nil
+                      ? "rectangle"
+                      : (paneSplitVertical ? "rectangle.split.1x2" : "rectangle.split.2x1"))
             }
             .help(secondaryContent != nil
                   ? "Close the second pane"
-                  : "Split: open the current project in a second pane below (Chat | Diff)")
+                  : "Split: open the current project in a second pane (Chat | Diff)")
             .disabled(selection == nil && secondaryContent == nil)
             Button { openImageInPane() } label: { Image(systemName: "photo") }
                 .help("Open an image in the second pane (preview / analyze)")
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
+                }
+            } label: {
+                Image(systemName: "sidebar.left")
+            }
+            .help("Show or hide the sidebar")
         }
         .buttonStyle(.borderless).font(.system(size: 13)).foregroundStyle(.secondary)
     }
@@ -607,12 +616,16 @@ struct PolarisWindowView: View {
                 Button { showHealth = true } label: { Label("Health", systemImage: "stethoscope") }
                 Button { showMonitor = true } label: { Label("Monitor", systemImage: "antenna.radiowaves.left.and.right") }
                 Divider()
+                Toggle(isOn: $paneSplitVertical) {
+                    Label("Stack split panes vertically", systemImage: "rectangle.split.1x2")
+                }
+                Divider()
                 Button { showShortcuts = true } label: { Label("Keyboard shortcuts…", systemImage: "keyboard") }
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
             .menuStyle(.borderlessButton).fixedSize()
-            .help("Overview, Usage, Activity, Agents, Runner, Directives, Health, Monitor, Shortcuts")
+            .help("Overview, Usage, Activity, Agents, Runner, Directives, Health, Monitor, Pane layout, Shortcuts")
         }
         .buttonStyle(.borderless).font(.system(size: 13)).foregroundStyle(.secondary)
     }
@@ -958,9 +971,11 @@ struct PolarisWindowView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: model.toast)
         .animation(.easeInOut(duration: 0.2), value: model.undoBanner?.id)
-        // The whole top bar lives in the real macOS title bar: left buttons,
-        // centered command palette, right buttons -- all hosted in one
-        // click-through titlebar accessory (frame-laid-out so they paint).
+        // The whole top bar lives in the real macOS title bar: left buttons
+        // (right-aligned to the sidebar's edge), centered command palette, right
+        // buttons (far right) -- all hosted in one click-through titlebar
+        // accessory (frame-laid-out so they paint; it reads the sidebar's right
+        // edge straight from the NSSplitView).
         .background(TitlebarBarAccessory(
             leading: { titlebarLeadingButtons },
             center: { TitlebarPalettePill(action: { showPalette = true }) },
