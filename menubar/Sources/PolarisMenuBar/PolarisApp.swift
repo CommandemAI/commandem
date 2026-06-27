@@ -110,7 +110,7 @@ struct TitlebarCenterAccessory: NSViewRepresentable {
             let host = NSHostingView(rootView: TitlebarPalettePill(action: { [weak self] in self?.action() }))
             host.translatesAutoresizingMaskIntoConstraints = true
             host.setFrameSize(host.fittingSize)
-            let container = NSView(frame: NSRect(x: 0, y: 0, width: 1, height: max(28, host.fittingSize.height)))
+            let container = TitlebarPassthroughView(frame: NSRect(x: 0, y: 0, width: 1, height: max(28, host.fittingSize.height)))
             container.autoresizesSubviews = false
             container.addSubview(host)
 
@@ -136,6 +136,17 @@ struct TitlebarCenterAccessory: NSViewRepresentable {
                                         y: (container.frame.height - host.frame.height) / 2))
         }
         deinit { if let o = observer { NotificationCenter.default.removeObserver(o) } }
+    }
+}
+
+// TitlebarPassthroughView is the spanning accessory container. It only
+// intercepts clicks that land on an actual subview (the pill); everywhere else
+// it returns nil so the click falls through to the title bar -- preserving
+// window drag, double-click-to-zoom, and the sidebar toggle behind it.
+final class TitlebarPassthroughView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self ? nil : hit
     }
 }
 
