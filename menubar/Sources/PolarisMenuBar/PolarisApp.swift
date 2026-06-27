@@ -59,6 +59,21 @@ struct WindowDragArea: NSViewRepresentable {
     }
 }
 
+// HideWindowTitle hides the window's title TEXT only (titleVisibility) -- the
+// traffic lights and the rest of the title bar are untouched. Safe: unlike
+// fullSizeContentView / hiddenTitleBar / .toolbar(.hidden), this does NOT
+// collapse the title bar or remove the buttons.
+struct HideWindowTitle: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView()
+        DispatchQueue.main.async { [weak v] in
+            v?.window?.titleVisibility = .hidden
+        }
+        return v
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
 // HideSidebarToggle removes NavigationSplitView's automatic sidebar-collapse
 // button from the title bar (we have our own in the panes menu). macOS 14+;
 // older systems just keep it. This is additive -- it removes ONE toolbar item,
