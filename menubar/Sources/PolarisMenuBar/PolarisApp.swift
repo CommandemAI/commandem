@@ -32,12 +32,35 @@ enum FocusDebug {
 
     static func noteUserIntent() { lastUserIntent = Date() }
 
+    private static var observersInstalled = false
     static func install() {
-        append("\(stamp()) FocusDebug installed (logger active)\n")
+        let pid = ProcessInfo.processInfo.processIdentifier
+        // The .task is re-firing every ~15 min (stream==nil again) within one
+        // process -- log each re-fire WITH the pid so a stable pid proves it's a
+        // scene re-init, not a relaunch. Install the activation/key observers
+        // only once (else they'd accumulate per re-fire).
+        if observersInstalled {
+            append("\(stamp()) task-refired pid=\(pid)\n")
+            return
+        }
+        observersInstalled = true
+        append("\(stamp()) FocusDebug installed pid=\(pid)\n")
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
                                                object: nil, queue: .main) { _ in
             let unprompted = Date().timeIntervalSince(lastUserIntent) > 1.5
             append("\(stamp()) didBecomeActive unprompted=\(unprompted)\n")
+        }
+        // The actual symptom is the WINDOW coming to the front, which can happen
+        // WITHOUT the app activating -- catch it directly.
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification,
+                                               object: nil, queue: .main) { note in
+            let title = (note.object as? NSWindow)?.title ?? "?"
+            let unprompted = Date().timeIntervalSince(lastUserIntent) > 1.5
+            append("\(stamp()) windowBecameKey '\(title)' unprompted=\(unprompted)\n")
+        }
+        NotificationCenter.default.addObserver(forName: NSWindow.didMiniaturizeNotification,
+                                               object: nil, queue: .main) { _ in
+            append("\(stamp()) windowMiniaturized\n")
         }
     }
 
