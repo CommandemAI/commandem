@@ -225,10 +225,12 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
             ch.setFrameSize(ch.fittingSize)
             th.setFrameSize(th.fittingSize)
             func midY(_ v: NSView) -> CGFloat { (h - v.frame.height) / 2 }
-            // Left group: right edge flush with the sidebar's right edge; never
-            // tuck under the traffic lights (clamp to container-x 0).
+            // Left group: right edge sits a margin INSIDE the sidebar's right
+            // edge (not flush -- flush overlaps the divider and reads as
+            // spilling into the detail). Never tuck under the traffic lights.
             let sidebarEdge = sidebarRightEdge() ?? 260
-            let leftX = max(0, (sidebarEdge - inset) - lh.frame.width)
+            let sidebarInnerMargin: CGFloat = 14
+            let leftX = max(6, (sidebarEdge - sidebarInnerMargin - inset) - lh.frame.width)
             lh.setFrameOrigin(NSPoint(x: leftX, y: midY(lh)))
             // Palette: window center.
             ch.setFrameOrigin(NSPoint(x: (w / 2 - inset) - ch.frame.width / 2, y: midY(ch)))
