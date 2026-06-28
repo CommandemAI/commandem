@@ -32,6 +32,36 @@ enum FocusDebug {
 
     static func noteUserIntent() { lastUserIntent = Date() }
 
+    // quitIfDuplicate exits immediately if an OLDER Polaris instance is already
+    // running (this process is a redundant duplicate). It logs the parent + a
+    // process snapshot first so the root spawner can be identified, then exits
+    // before any window appears. The OLDER instance always survives (compare
+    // launchDate), so two near-simultaneous launches can't both quit.
+    static func quitIfDuplicate() {
+        guard ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] == nil else { return }
+        let me = NSRunningApplication.current
+        let myDate = me.launchDate ?? Date()
+        let id = Bundle.main.bundleIdentifier ?? ""
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: id)
+            .filter { $0.processIdentifier != me.processIdentifier }
+        // We're the duplicate only if an instance that launched BEFORE us exists.
+        guard others.contains(where: { ($0.launchDate ?? .distantFuture) < myDate }) else { return }
+
+        let ppid = getppid()
+        let parent = sh("ps -o comm= -p \(ppid)").trimmingCharacters(in: .whitespacesAndNewlines)
+        let snap = sh("pgrep -fl 'polaris|Polaris.app|open ' | grep -iv pgrep | head -8")
+        append("\(stamp()) DUPLICATE INSTANCE pid=\(me.processIdentifier) ppid=\(ppid)(\(parent)) -- quitting. running:\n\(snap)\n")
+        exit(0)
+    }
+
+    private static func sh(_ c: String) -> String {
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/sh"); p.arguments = ["-c", c]
+        let pipe = Pipe(); p.standardOutput = pipe
+        do { try p.run() } catch { return "" }
+        p.waitUntilExit()
+        return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+    }
+
     private static var observersInstalled = false
     static func install() {
         let pid = ProcessInfo.processInfo.processIdentifier
@@ -306,6 +336,15 @@ struct HideSidebarToggle: ViewModifier {
 @main
 struct PolarisApp: App {
     init() {
+        // SINGLETON GUARD (must be first): if another Polaris instance is
+        // already running, this one is a redundant duplicate -- something
+        // launched a second copy (observed: a fresh instance spawning every
+        // ~15 min, flashing its window to the front = the "Polaris steals focus
+        // on its own" bug, then exiting). Quit IMMEDIATELY, before any scene /
+        // window is built, so there's no window flash. The guard logs who
+        // launched us first, to chase the root spawner.
+        FocusDebug.quitIfDuplicate()
+
         // Ignore SIGPIPE process-wide. The chat proxy is a subprocess we
         // write user turns to over a pipe (PolarisChat.send/decide); if it
         // has already exited -- session ended, quota exhausted, error --
