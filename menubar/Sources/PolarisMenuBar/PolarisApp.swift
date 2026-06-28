@@ -434,18 +434,25 @@ struct PolarisApp: App {
             // (the focus-steal fix above relies on the App body not observing).
             MenuBarLabel(model: model)
                 .task {
-                    if stream == nil {
-                        let s = PolarisStream(model: model)
-                        s.start()
-                        stream = s
-                        PolarisStream.active = s
-                        // Honor the initial opt-in; re-point the
-                        // login item if the bundle moved (e.g. into
-                        // /Applications). Never re-enables a user
-                        // who turned it off.
-                        LoginItem.reconcileAtLaunch()
-                        FocusDebug.install()
-                    }
+                    // Run ONCE PER PROCESS via a static flag, NOT `if stream ==
+                    // nil`. The MenuBarExtra label is recreated every ~15 min
+                    // (scene re-init on the check-scheduler tick), which reset
+                    // the `stream` @State to nil and re-ran this whole block --
+                    // re-creating the stream AND re-calling reconcileAtLaunch,
+                    // whose SMAppService re-register launched a DUPLICATE app
+                    // instance (the focus-steal). The static guard makes startup
+                    // idempotent regardless of scene churn.
+                    guard !PolarisApp.didStartServices else { return }
+                    PolarisApp.didStartServices = true
+                    let s = PolarisStream(model: model)
+                    s.start()
+                    stream = s
+                    PolarisStream.active = s
+                    // Honor the initial opt-in; re-point the login item if the
+                    // bundle moved (e.g. into /Applications). Never re-enables a
+                    // user who turned it off.
+                    LoginItem.reconcileAtLaunch()
+                    FocusDebug.install()
                 }
                 // Open the main window once at launch. openWindow is a View
                 // environment action (not available on App / the label
@@ -461,6 +468,11 @@ struct PolarisApp: App {
     // menubar label re-renders on every badge change, so without this the
     // window would re-focus repeatedly. Static = once per process launch.
     static var didOpenAtLaunch = false
+    // didStartServices guards the one-shot service startup (stream + login-item
+    // reconcile + focus logger) against the same label-recreation churn. Without
+    // it, reconcileAtLaunch re-registered the login item every ~15 min, spawning
+    // duplicate app instances. Static = once per process launch.
+    static var didStartServices = false
 
     // Menu-bar glyph: the polar-bear-in-sunglasses mark, matching the
     // app icon and dropdown. The ink strokes ARE the glyph (the source
