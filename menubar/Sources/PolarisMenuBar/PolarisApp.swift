@@ -131,6 +131,9 @@ private struct LaunchWindowOpener: View {
     var body: some View {
         Color.clear.frame(width: 0, height: 0)
             .onAppear {
+                // Never open/activate the window under the snapshot harness --
+                // that process renders off-screen and must not steal focus.
+                guard ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] == nil else { return }
                 guard !PolarisApp.didOpenAtLaunch else { return }
                 PolarisApp.didOpenAtLaunch = true
                 FocusDebug.noteUserIntent()
@@ -458,6 +461,9 @@ struct PolarisApp: App {
                     // whose SMAppService re-register launched a DUPLICATE app
                     // instance (the focus-steal). The static guard makes startup
                     // idempotent regardless of scene churn.
+                    // No services (stream, login-item reconcile, focus logger)
+                    // under the snapshot harness -- it just renders and exits.
+                    guard ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] == nil else { return }
                     guard !PolarisApp.didStartServices else { return }
                     PolarisApp.didStartServices = true
                     let s = PolarisStream(model: model)

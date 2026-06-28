@@ -27,6 +27,14 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ note: Notification) {
         if ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] != nil {
+            // Render OFF-SCREEN without ever becoming a foreground app. The
+            // snapshot process is the FULL @main app, so without this it would
+            // activate (NSApp.activate in LaunchWindowOpener) and flash its
+            // window -- and `polaris_check.sh` runs `swift test` -> SnapshotTests
+            // -> this process every ~15 min, which WAS the "Polaris steals focus
+            // on its own" bug. .accessory means no Dock icon and no activation;
+            // off-screen NSWindow rendering still works.
+            NSApp.setActivationPolicy(.accessory)
             return
         }
         let support = (
