@@ -37,26 +37,36 @@ enum FocusDebug {
     // process snapshot first so the root spawner can be identified, then exits
     // before any window appears. The OLDER instance always survives (compare
     // launchDate), so two near-simultaneous launches can't both quit.
+    private static var lockFD: Int32 = -1
     static func quitIfDuplicate() {
         guard ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] == nil else { return }
+        // Bulletproof singleton via an exclusive advisory file lock. Every prior
+        // approach was fragile at init(): NSWorkspace.runningApplications didn't
+        // list the primary; `pgrep -f` matched shells mentioning the path; even
+        // `pgrep -x` failed because a launchd-launched app has a minimal PATH so
+        // `pgrep` isn't found and sh() returns empty. flock depends on NONE of
+        // that. The primary acquires LOCK_EX and HOLDS the fd for its whole life;
+        // a duplicate can't acquire it (LOCK_NB -> EWOULDBLOCK) and quits before
+        // any window. The OS releases the lock automatically on exit/crash (fd
+        // close), so there's never a stale lock.
+        let dir = (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                   ?? URL(fileURLWithPath: NSTemporaryDirectory()))
+            .appendingPathComponent("polaris", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let lockPath = dir.appendingPathComponent(".singleton.lock").path
+        let fd = open(lockPath, O_CREAT | O_RDWR, 0o644)
+        guard fd >= 0 else { return }   // can't open the lock file -> don't block startup
+        if flock(fd, LOCK_EX | LOCK_NB) == 0 {
+            lockFD = fd                 // primary: hold the fd (and the lock) forever
+            return
+        }
+        // Lock is held by another live instance -> we're the duplicate.
+        close(fd)
         let myPid = ProcessInfo.processInfo.processIdentifier
-        // Read the PROCESS TABLE directly rather than
-        // NSWorkspace.runningApplications, which is unreliable this early in
-        // init() (it let a real duplicate through). Match by process NAME
-        // (`pgrep -x Polaris`), NOT a command-line substring -- `-f` also matched
-        // any shell/script that merely MENTIONS the Polaris path (which then
-        // killed the primary). `-x` matches comm == "Polaris" exactly, so only
-        // genuine app processes count. A LOWER pid == an OLDER instance (pids are
-        // monotonic within a boot); if one exists, we're the redundant duplicate.
-        let pids = sh("pgrep -x Polaris")
-            .split(separator: "\n")
-            .compactMap { Int32($0.trimmingCharacters(in: .whitespaces)) }
-        guard pids.contains(where: { $0 != myPid && $0 < myPid }) else { return }
-
         let ppid = getppid()
-        let parent = sh("ps -o comm= -p \(ppid)").trimmingCharacters(in: .whitespacesAndNewlines)
-        let snap = sh("pgrep -fl 'polaris|Polaris.app|open ' | grep -iv pgrep | head -8")
-        append("\(stamp()) DUPLICATE INSTANCE pid=\(myPid) ppid=\(ppid)(\(parent)) -- quitting. running:\n\(snap)\n")
+        let parent = sh("/bin/ps -o comm= -p \(ppid)").trimmingCharacters(in: .whitespacesAndNewlines)
+        let snap = sh("/usr/bin/pgrep -fl 'polaris|Polaris.app|open ' | /usr/bin/grep -iv pgrep | /usr/bin/head -8")
+        append("\(stamp()) DUPLICATE INSTANCE pid=\(myPid) ppid=\(ppid)(\(parent)) -- quitting (singleton lock held). running:\n\(snap)\n")
         exit(0)
     }
 
