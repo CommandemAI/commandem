@@ -40,14 +40,15 @@ enum FocusDebug {
     static func quitIfDuplicate() {
         guard ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] == nil else { return }
         let myPid = ProcessInfo.processInfo.processIdentifier
-        // Read the PROCESS TABLE directly (pgrep) rather than
-        // NSWorkspace.runningApplications -- the latter is unreliable this early
-        // at init() and let a real duplicate through (it reported no other
-        // instance even though the primary was running). A LOWER pid means an
-        // OLDER instance (pids are monotonic within a boot); the sh/pgrep helpers
-        // we spawn here have HIGHER pids, so they can't trigger a false quit, and
-        // the primary (lowest pid) never finds an older instance.
-        let pids = sh("pgrep -f 'Polaris.app/Contents/MacOS/Polaris'")
+        // Read the PROCESS TABLE directly rather than
+        // NSWorkspace.runningApplications, which is unreliable this early in
+        // init() (it let a real duplicate through). Match by process NAME
+        // (`pgrep -x Polaris`), NOT a command-line substring -- `-f` also matched
+        // any shell/script that merely MENTIONS the Polaris path (which then
+        // killed the primary). `-x` matches comm == "Polaris" exactly, so only
+        // genuine app processes count. A LOWER pid == an OLDER instance (pids are
+        // monotonic within a boot); if one exists, we're the redundant duplicate.
+        let pids = sh("pgrep -x Polaris")
             .split(separator: "\n")
             .compactMap { Int32($0.trimmingCharacters(in: .whitespaces)) }
         guard pids.contains(where: { $0 != myPid && $0 < myPid }) else { return }
