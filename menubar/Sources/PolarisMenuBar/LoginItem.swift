@@ -68,17 +68,26 @@ enum LoginItem {
         }
         guard d.bool(forKey: wantedKey) else { return }
         let here = Bundle.main.bundlePath
-        if d.string(forKey: pathKey) != here || !isEnabled {
-            do {
-                try SMAppService.mainApp.unregister()
-            } catch {
-                // Best-effort: old entry may already be gone.
-            }
-            do {
-                try setEnabled(true)
-            } catch {
-                NSLog("polaris: LoginItem: re-register failed: %@", error.localizedDescription)
-            }
+        let svc = SMAppService.mainApp
+        let pathChanged = d.string(forKey: pathKey) != here
+        // Re-register ONLY on a genuine path move or a lost registration. Do
+        // NOT re-register on .requiresApproval (re-registering can't self-
+        // approve -- only the user can, in System Settings > Login Items) or
+        // .enabled (already correct). Re-registering on EVERY launch (when the
+        // status sat perpetually not-.enabled) is what kept re-firing
+        // SMAppService and spawning duplicate app instances that flashed their
+        // window to the front. Idempotent now: a no-op unless something real
+        // changed.
+        guard pathChanged || svc.status == .notRegistered else { return }
+        do {
+            try svc.unregister()
+        } catch {
+            // Best-effort: old entry may already be gone.
+        }
+        do {
+            try setEnabled(true)
+        } catch {
+            NSLog("polaris: LoginItem: re-register failed: %@", error.localizedDescription)
         }
     }
 }
