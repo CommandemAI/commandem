@@ -39,31 +39,23 @@ enum FocusDebug {
     // launchDate), so two near-simultaneous launches can't both quit.
     static func quitIfDuplicate() {
         guard ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] == nil else { return }
-        let me = NSRunningApplication.current
-        let myPid = me.processIdentifier
-        // Match ANY running Polaris.app instance by its executable path, NOT the
-        // bundle id -- a stale alternate-id registration (<old-bundle-prefix> vs
-        // com.scarcrux) can launch a copy whose id differs, which a bundle-id
-        // filter would miss.
-        let others = NSWorkspace.shared.runningApplications.filter { app in
-            guard app.processIdentifier != myPid else { return false }
-            return app.executableURL?.path.contains("/Polaris.app/Contents/MacOS/Polaris") ?? false
-        }
-        guard !others.isEmpty else { return }
-        // We're the duplicate unless we're the OLDEST. "Older" = earlier
-        // launchDate when both are known; else LOWER pid (roughly monotonic).
-        // launchDate is frequently nil this early at init, which is exactly why
-        // the previous launchDate-only check let a duplicate through.
-        let anOlderExists = others.contains { other in
-            if let od = other.launchDate, let md = me.launchDate { return od < md }
-            return other.processIdentifier < myPid
-        }
-        guard anOlderExists else { return }
+        let myPid = ProcessInfo.processInfo.processIdentifier
+        // Read the PROCESS TABLE directly (pgrep) rather than
+        // NSWorkspace.runningApplications -- the latter is unreliable this early
+        // at init() and let a real duplicate through (it reported no other
+        // instance even though the primary was running). A LOWER pid means an
+        // OLDER instance (pids are monotonic within a boot); the sh/pgrep helpers
+        // we spawn here have HIGHER pids, so they can't trigger a false quit, and
+        // the primary (lowest pid) never finds an older instance.
+        let pids = sh("pgrep -f 'Polaris.app/Contents/MacOS/Polaris'")
+            .split(separator: "\n")
+            .compactMap { Int32($0.trimmingCharacters(in: .whitespaces)) }
+        guard pids.contains(where: { $0 != myPid && $0 < myPid }) else { return }
 
         let ppid = getppid()
         let parent = sh("ps -o comm= -p \(ppid)").trimmingCharacters(in: .whitespacesAndNewlines)
         let snap = sh("pgrep -fl 'polaris|Polaris.app|open ' | grep -iv pgrep | head -8")
-        append("\(stamp()) DUPLICATE INSTANCE pid=\(me.processIdentifier) ppid=\(ppid)(\(parent)) -- quitting. running:\n\(snap)\n")
+        append("\(stamp()) DUPLICATE INSTANCE pid=\(myPid) ppid=\(ppid)(\(parent)) -- quitting. running:\n\(snap)\n")
         exit(0)
     }
 
