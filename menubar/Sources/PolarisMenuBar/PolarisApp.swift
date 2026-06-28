@@ -12,31 +12,21 @@ import SwiftUI
 // like the stream-start .task) so it fires without any user interaction. The
 // app stays a menubar app; this just makes "open Polaris" actually show the
 // window instead of only the menubar icon.
-// FocusDebug records every app activation, flagging any that happens WITHOUT a
-// recent explicit user action (open / restore-from-tray / a Commands shortcut) --
-// i.e. the "Polaris pulled focus on its own" symptom. Always on but cheap
-// (activations are infrequent); the log lives at
-// ~/Library/Application Support/polaris/focus-debug.log. It's the verification
-// the synthetic repro couldn't give: after the @State-not-@StateObject fix, an
-// absence of `unprompted=true` lines over normal use confirms the steal is gone;
-// any that appear pin the exact time so the trigger can be correlated + chased.
-enum FocusDebug {
-    private static var lastUserIntent = Date.distantPast
+// InstanceGuard enforces a single running Polaris via an exclusive advisory file
+// lock, and logs any duplicate it catches to
+// ~/Library/Application Support/polaris/instance-guard.log. (It began as a
+// focus-steal diagnostic; the steal turned out to be the snapshot harness
+// activating -- see reference_polaris_focus_steal_snapshot + Snapshot.swift --
+// so only the singleton guard remains.)
+enum InstanceGuard {
     private static let logURL: URL = {
         let base = (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                     ?? URL(fileURLWithPath: NSTemporaryDirectory()))
             .appendingPathComponent("polaris", isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-        return base.appendingPathComponent("focus-debug.log")
+        return base.appendingPathComponent("instance-guard.log")
     }()
 
-    static func noteUserIntent() { lastUserIntent = Date() }
-
-    // quitIfDuplicate exits immediately if an OLDER Polaris instance is already
-    // running (this process is a redundant duplicate). It logs the parent + a
-    // process snapshot first so the root spawner can be identified, then exits
-    // before any window appears. The OLDER instance always survives (compare
-    // launchDate), so two near-simultaneous launches can't both quit.
     private static var lockFD: Int32 = -1
     static func quitIfDuplicate() {
         guard ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] == nil else { return }
@@ -65,8 +55,7 @@ enum FocusDebug {
         let myPid = ProcessInfo.processInfo.processIdentifier
         let ppid = getppid()
         let parent = sh("/bin/ps -o comm= -p \(ppid)").trimmingCharacters(in: .whitespacesAndNewlines)
-        let snap = sh("/usr/bin/pgrep -fl 'polaris|Polaris.app|open ' | /usr/bin/grep -iv pgrep | /usr/bin/head -8")
-        append("\(stamp()) DUPLICATE INSTANCE pid=\(myPid) ppid=\(ppid)(\(parent)) -- quitting (singleton lock held). running:\n\(snap)\n")
+        append("\(stamp()) duplicate instance pid=\(myPid) ppid=\(ppid)(\(parent)) -- quitting (singleton lock held)\n")
         exit(0)
     }
 
@@ -76,38 +65,6 @@ enum FocusDebug {
         do { try p.run() } catch { return "" }
         p.waitUntilExit()
         return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-    }
-
-    private static var observersInstalled = false
-    static func install() {
-        let pid = ProcessInfo.processInfo.processIdentifier
-        // The .task is re-firing every ~15 min (stream==nil again) within one
-        // process -- log each re-fire WITH the pid so a stable pid proves it's a
-        // scene re-init, not a relaunch. Install the activation/key observers
-        // only once (else they'd accumulate per re-fire).
-        if observersInstalled {
-            append("\(stamp()) task-refired pid=\(pid)\n")
-            return
-        }
-        observersInstalled = true
-        append("\(stamp()) FocusDebug installed pid=\(pid)\n")
-        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
-                                               object: nil, queue: .main) { _ in
-            let unprompted = Date().timeIntervalSince(lastUserIntent) > 1.5
-            append("\(stamp()) didBecomeActive unprompted=\(unprompted)\n")
-        }
-        // The actual symptom is the WINDOW coming to the front, which can happen
-        // WITHOUT the app activating -- catch it directly.
-        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification,
-                                               object: nil, queue: .main) { note in
-            let title = (note.object as? NSWindow)?.title ?? "?"
-            let unprompted = Date().timeIntervalSince(lastUserIntent) > 1.5
-            append("\(stamp()) windowBecameKey '\(title)' unprompted=\(unprompted)\n")
-        }
-        NotificationCenter.default.addObserver(forName: NSWindow.didMiniaturizeNotification,
-                                               object: nil, queue: .main) { _ in
-            append("\(stamp()) windowMiniaturized\n")
-        }
     }
 
     private static func stamp() -> String {
@@ -136,7 +93,6 @@ private struct LaunchWindowOpener: View {
                 guard ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] == nil else { return }
                 guard !PolarisApp.didOpenAtLaunch else { return }
                 PolarisApp.didOpenAtLaunch = true
-                FocusDebug.noteUserIntent()
                 openWindow(id: PolarisApp.windowID)
                 NSApp.activate(ignoringOtherApps: true)
             }
@@ -355,14 +311,12 @@ struct HideSidebarToggle: ViewModifier {
 @main
 struct PolarisApp: App {
     init() {
-        // SINGLETON GUARD (must be first): if another Polaris instance is
-        // already running, this one is a redundant duplicate -- something
-        // launched a second copy (observed: a fresh instance spawning every
-        // ~15 min, flashing its window to the front = the "Polaris steals focus
-        // on its own" bug, then exiting). Quit IMMEDIATELY, before any scene /
-        // window is built, so there's no window flash. The guard logs who
-        // launched us first, to chase the root spawner.
-        FocusDebug.quitIfDuplicate()
+        // SINGLETON GUARD (must be first): if another Polaris instance already
+        // holds the lock, this one is a redundant duplicate -- quit IMMEDIATELY,
+        // before any scene/window is built, so there's no window flash. (Good
+        // hygiene against an accidental double-launch; the 15-min focus-steal
+        // itself was the snapshot harness activating, fixed separately.)
+        InstanceGuard.quitIfDuplicate()
 
         // Ignore SIGPIPE process-wide. The chat proxy is a subprocess we
         // write user turns to over a pipe (PolarisChat.send/decide); if it
@@ -474,7 +428,6 @@ struct PolarisApp: App {
                     // bundle moved (e.g. into /Applications). Never re-enables a
                     // user who turned it off.
                     LoginItem.reconcileAtLaunch()
-                    FocusDebug.install()
                 }
                 // Open the main window once at launch. openWindow is a View
                 // environment action (not available on App / the label
@@ -627,7 +580,6 @@ struct MenuContent: View {
         }
 
         Button {
-            FocusDebug.noteUserIntent()
             openWindow(id: PolarisApp.windowID)
             NSApp.activate(ignoringOtherApps: true)
             model.pendingMonitor = true
@@ -971,7 +923,6 @@ struct PolarisCommands: Commands {
     }
 
     private func run(_ cmd: String) {
-        FocusDebug.noteUserIntent()
         model.pendingWindowCommand = cmd
         openWindow(id: PolarisApp.windowID)
     }
@@ -996,7 +947,6 @@ enum PolarisAppControl {
 
     // Restore the full Dock app from the tray.
     static func restoreFromTray() {
-        FocusDebug.noteUserIntent()
         NSApp.setActivationPolicy(.regular)
         NSApp.unhide(nil)
         NSApp.activate(ignoringOtherApps: true)
