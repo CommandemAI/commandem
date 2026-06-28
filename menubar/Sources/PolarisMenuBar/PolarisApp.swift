@@ -40,12 +40,25 @@ enum FocusDebug {
     static func quitIfDuplicate() {
         guard ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] == nil else { return }
         let me = NSRunningApplication.current
-        let myDate = me.launchDate ?? Date()
-        let id = Bundle.main.bundleIdentifier ?? ""
-        let others = NSRunningApplication.runningApplications(withBundleIdentifier: id)
-            .filter { $0.processIdentifier != me.processIdentifier }
-        // We're the duplicate only if an instance that launched BEFORE us exists.
-        guard others.contains(where: { ($0.launchDate ?? .distantFuture) < myDate }) else { return }
+        let myPid = me.processIdentifier
+        // Match ANY running Polaris.app instance by its executable path, NOT the
+        // bundle id -- a stale alternate-id registration (<old-bundle-prefix> vs
+        // com.scarcrux) can launch a copy whose id differs, which a bundle-id
+        // filter would miss.
+        let others = NSWorkspace.shared.runningApplications.filter { app in
+            guard app.processIdentifier != myPid else { return false }
+            return app.executableURL?.path.contains("/Polaris.app/Contents/MacOS/Polaris") ?? false
+        }
+        guard !others.isEmpty else { return }
+        // We're the duplicate unless we're the OLDEST. "Older" = earlier
+        // launchDate when both are known; else LOWER pid (roughly monotonic).
+        // launchDate is frequently nil this early at init, which is exactly why
+        // the previous launchDate-only check let a duplicate through.
+        let anOlderExists = others.contains { other in
+            if let od = other.launchDate, let md = me.launchDate { return od < md }
+            return other.processIdentifier < myPid
+        }
+        guard anOlderExists else { return }
 
         let ppid = getppid()
         let parent = sh("ps -o comm= -p \(ppid)").trimmingCharacters(in: .whitespacesAndNewlines)
