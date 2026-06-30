@@ -76,17 +76,25 @@ func GitTag(p project.Project) string {
 	if !p.Git.Dirty && p.Git.Ahead == 0 && p.Git.Behind == 0 {
 		return ""
 	}
-	parts := []string{p.Git.Branch}
+	// strings.Builder rather than []string + strings.Join: avoids the throwaway
+	// slice + join in this per-project, per-tick path. Output is identical to the
+	// old space-joined form ("  [main +A -B dirty]").
+	var b strings.Builder
+	b.WriteString("  [")
+	b.WriteString(p.Git.Branch)
 	if p.Git.Ahead > 0 {
-		parts = append(parts, "+"+strconv.Itoa(p.Git.Ahead))
+		b.WriteString(" +")
+		b.WriteString(strconv.Itoa(p.Git.Ahead))
 	}
 	if p.Git.Behind > 0 {
-		parts = append(parts, "-"+strconv.Itoa(p.Git.Behind))
+		b.WriteString(" -")
+		b.WriteString(strconv.Itoa(p.Git.Behind))
 	}
 	if p.Git.Dirty {
-		parts = append(parts, "dirty")
+		b.WriteString(" dirty")
 	}
-	return "  [" + strings.Join(parts, " ") + "]"
+	b.WriteByte(']')
+	return b.String()
 }
 
 func GhTag(p project.Project) string {

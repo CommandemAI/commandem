@@ -93,8 +93,8 @@ func TestTagsAllocBudget(t *testing.T) {
 		Git:    &project.GitStatus{Branch: "main", Dirty: true, Ahead: 2},
 		Claude: &project.ClaudeStatus{SessionCount: 3, LastActivity: time.Now().Add(-5 * time.Minute)},
 	}
-	const budget = 12
+	const budget = 11 // measured 9; headroom for a 1-alloc drift, not a structural regression
 	if got := testing.AllocsPerRun(200, func() { _ = Tags(p) }); got > budget {
-		t.Errorf("Tags allocates %.0f/call (budget %d) -- did a fmt.Sprintf sneak back into the tag path?", got, budget)
+		t.Errorf("Tags allocates %.0f/call (budget %d) -- did a fmt.Sprintf or []string+Join sneak back into the tag path?", got, budget)
 	}
 }
