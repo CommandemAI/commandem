@@ -16,6 +16,7 @@ package sessiontrace
 import (
 	"bufio"
 	"encoding/json"
+	"io"
 	"os"
 	"sort"
 	"strings"
@@ -69,12 +70,21 @@ func Parse(path, id string) (Trace, error) {
 		return Trace{}, err
 	}
 	defer f.Close()
+	return parseReader(f, id)
+}
 
+// parseReader is the pure core of Parse: it folds a claude session JSONL stream
+// into a Trace (prompts, tool calls + their results paired by tool_use_id, error
+// counts, durations). Total -- malformed lines are skipped and an orphan
+// tool_result is bounds-checked against the events slice -- so a corrupt or
+// truncated transcript yields a partial Trace rather than a panic. Split out so
+// the fold is fuzzable without a temp file.
+func parseReader(r io.Reader, id string) (Trace, error) {
 	tr := Trace{SessionID: id, ToolCounts: map[string]int{}}
 	pending := map[string]int{} // tool_use_id -> index into tr.Events (awaiting result)
 	seq := 0
 
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 	for sc.Scan() {
 		var tl struct {
