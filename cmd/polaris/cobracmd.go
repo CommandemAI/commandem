@@ -140,6 +140,7 @@ var verbGroupID = map[string]string{
 	// Dispatch
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
 	"run": "dispatch", "stop": "dispatch", "next": "dispatch", "ask": "dispatch",
+	"deploy":  "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
 	"enqueue": "agent", "queue": "agent", "runner": "agent", "kill": "agent",
@@ -280,6 +281,14 @@ func subcommands() []*cobra.Command {
 			}, cmdCheck)),
 		withProjectCompletion(leaf("run", "Start a project's run_command (detached, in its own process group; not `runner`, the agent loop).", cmdRun)),
 		withProjectCompletion(leaf("stop", "Stop a project's running command (by process_pattern).", cmdStop)),
+		withProjectCompletion(leafCobra("deploy [flags] <pattern>", "Run the pre-deploy readiness gate (git clean, tests, health), then the project's deploy_command.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("check", false, "Gate only: report readiness and exit (0 ready, 1 not); never deploy.")
+				fs.Bool("skip-tests", false, "Skip the check_command (tests) gate.")
+				fs.Bool("force", false, "Deploy even if the gate has blocking failures.")
+				fs.Bool("yes", false, "Skip the confirmation prompt.")
+				fs.Bool("json", false, "Emit the gate as machine-readable JSON.")
+			}, cmdDeploy)),
 		withProjectCompletion(leaf("next", "Dequeue + start the next queue_file entry for a project.", cmdNext)),
 		withProjectCompletion(leafCobra("ask [flags] <pattern> <task...>", "Run a headless claude agent in --mode plan (dry-run) by default.",
 			func(fs *pflag.FlagSet) {

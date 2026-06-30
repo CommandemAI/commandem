@@ -74,6 +74,14 @@ polaris config <pat>          # list/--show a project's Claude config files
 polaris stats <pat>           # your vs agent messages, tokens, git commits/files
 polaris run <pat>             # start the project's run_command (detached)
 polaris stop <pat>            # stop it (by process_pattern)
+polaris deploy <pat>          # pre-deploy readiness gate (git clean +
+                              #   tests via check_command + engineering
+                              #   health) then run deploy_command. Outward-
+                              #   facing: confirms once unless --yes.
+polaris deploy <pat> --check  # gate only: report ready/not-ready, exit
+                              #   0/1, never deploy. --json for the gate.
+                              #   --skip-tests, --force (ship despite a
+                              #   failing gate).
 polaris next <pat>            # dequeue + start the next queue_file entry
 polaris remove <pat>          # un-track a project (registry entry; in-repo toml kept)
 
@@ -244,7 +252,10 @@ section above or in `polaris <verb> -h`.
   codex|gemini|copilot|aider` or a per-project `agent =` in polaris.toml --
   the v2 "conductor" P1, `internal/agentcli`) / VS Code / Terminal; `ack` mute;
   `snooze` defer; `check` run check_command; `run` start run_command;
-  `stop` stop it; `next` dequeue queue_file; `ask` headless plan agent;
+  `stop` stop it; `deploy` pre-deploy readiness gate (git clean + tests +
+  health) then run deploy_command (`--check` gate-only, `--force`,
+  `--skip-tests`, `--yes`, `--json`); `next` dequeue queue_file;
+  `ask` headless plan agent;
   `approve` execute a stored plan; `chat` live claude proxy; `pull` git
   pull across projects; `rewind` branch a chat session rewound to before
   message N (the edit/rewind engine).
