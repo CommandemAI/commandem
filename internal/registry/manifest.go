@@ -229,6 +229,7 @@ func Register(c ProjectConfig) (string, error) {
 		ProgressTotal:        c.ProgressTotal,
 		QueueFile:            c.QueueFile,
 		RunCommand:           c.RunCommand,
+		DeployCommand:        c.DeployCommand,
 		HealthURL:            c.HealthURL,
 		Checks:               c.Checks,
 		LinksCheckCommand:    c.LinksCheckCommand,
