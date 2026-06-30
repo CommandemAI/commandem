@@ -14,15 +14,33 @@ struct AllSessionsGraphView: View {
     @State private var data: SessionGraphData?
     @State private var loading = true
     @State private var loadError: String?
+    @State private var analysis: String?
+    @State private var analyzing = false
+    @State private var showAnalysis = false
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Label("All-projects session graph", systemImage: "point.3.connected.trianglepath.dotted")
+                Label(showAnalysis ? "Cross-project analysis" : "All-projects session graph",
+                      systemImage: showAnalysis ? "sparkles" : "point.3.connected.trianglepath.dotted")
                     .font(.headline)
                 Spacer()
-                Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).help("Reload").accessibilityLabel("Reload")
+                // Analyze <-> Graph toggle. In graph mode it runs the LLM
+                // analysis (`sessions --graph --all --analyze`); in analysis
+                // mode it flips back to the graph.
+                Button {
+                    if showAnalysis { showAnalysis = false } else { Task { await analyze() } }
+                } label: {
+                    Image(systemName: showAnalysis ? "point.3.connected.trianglepath.dotted" : "sparkles")
+                }
+                .buttonStyle(.borderless)
+                .help(showAnalysis ? "Back to graph" : "AI analysis of cross-project work")
+                .accessibilityLabel(showAnalysis ? "Back to graph" : "Analyze")
+                .disabled(analyzing || loading)
+                if !showAnalysis {
+                    Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
+                        .buttonStyle(.borderless).help("Reload").accessibilityLabel("Reload")
+                }
                 Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title3) }
                     .buttonStyle(.borderless).help("Close").accessibilityLabel("Close")
                     .keyboardShortcut(.cancelAction)
@@ -37,7 +55,9 @@ struct AllSessionsGraphView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if loading {
+        if showAnalysis {
+            analysisView
+        } else if loading {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let loadError {
             VStack(spacing: 6) {
@@ -48,6 +68,41 @@ struct AllSessionsGraphView: View {
         } else if let data {
             graph(data)
         }
+    }
+
+    @ViewBuilder private var analysisView: some View {
+        if analyzing {
+            VStack(spacing: 8) {
+                ProgressView()
+                Text("Analyzing cross-project work… (LLM, ~30s)")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let analysis {
+            ScrollView {
+                MarkdownText(text: analysis)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+            }
+        } else {
+            Text("No analysis yet.").foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    // analyze runs the LLM over the combined cross-project graph (cached until
+    // the graph is reloaded). Switches the view into analysis mode.
+    private func analyze() async {
+        showAnalysis = true
+        if analysis != nil { return }
+        analyzing = true
+        let r = await PolarisExec.capture(polarisPath: polarisPath,
+                                          ["sessions", "--graph", "--all", "--analyze"])
+        analysis = (r.ok && !r.output.isEmpty)
+            ? r.output
+            : "Analysis failed.\n\n" + (r.output.isEmpty ? "(no output)" : r.output)
+        analyzing = false
     }
 
     private func graph(_ data: SessionGraphData) -> some View {
@@ -164,6 +219,7 @@ struct AllSessionsGraphView: View {
     private func load() async {
         loading = true
         loadError = nil
+        analysis = nil   // graph data changed -> stale analysis cache
         let res = await PolarisExec.capture(polarisPath: polarisPath,
                                             ["sessions", "--graph", "--all", "--json"])
         loading = false
