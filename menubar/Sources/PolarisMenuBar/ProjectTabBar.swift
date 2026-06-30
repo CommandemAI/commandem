@@ -38,6 +38,8 @@ struct ProjectTabBar: View {
               tabs: [.stats, .config]),
         Group(title: "Actions", icon: "bolt",
               tabs: [.actions]),
+        Group(title: "Roadmap", icon: "map",
+              tabs: [.roadmap]),
     ]
 
     var body: some View {
