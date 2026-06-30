@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -77,10 +78,10 @@ func GitTag(p project.Project) string {
 	}
 	parts := []string{p.Git.Branch}
 	if p.Git.Ahead > 0 {
-		parts = append(parts, fmt.Sprintf("+%d", p.Git.Ahead))
+		parts = append(parts, "+"+strconv.Itoa(p.Git.Ahead))
 	}
 	if p.Git.Behind > 0 {
-		parts = append(parts, fmt.Sprintf("-%d", p.Git.Behind))
+		parts = append(parts, "-"+strconv.Itoa(p.Git.Behind))
 	}
 	if p.Git.Dirty {
 		parts = append(parts, "dirty")
@@ -97,13 +98,13 @@ func GhTag(p project.Project) string {
 	}
 	var parts []string
 	if p.GH.AwaitingMyReview > 0 {
-		parts = append(parts, fmt.Sprintf("%d review", p.GH.AwaitingMyReview))
+		parts = append(parts, strconv.Itoa(p.GH.AwaitingMyReview)+" review")
 	}
 	if p.GH.MyOpenPRs > 0 {
-		parts = append(parts, fmt.Sprintf("%d mine", p.GH.MyOpenPRs))
+		parts = append(parts, strconv.Itoa(p.GH.MyOpenPRs)+" mine")
 	}
 	if p.GH.OpenPRs > 0 && (p.GH.AwaitingMyReview == 0 && p.GH.MyOpenPRs == 0) {
-		parts = append(parts, fmt.Sprintf("%d open", p.GH.OpenPRs))
+		parts = append(parts, strconv.Itoa(p.GH.OpenPRs)+" open")
 	}
 	if len(parts) == 0 {
 		return ""
@@ -127,7 +128,7 @@ func ClaudeTag(p project.Project) string {
 	// marker is FocusTag's job now (it also covers VS Code-open with
 	// no Claude history) - keeping it out of here avoids a duplicate
 	// "<ago>" and the prior glyph/dot collision.
-	return fmt.Sprintf("  {claude: %d %s, %s ago}", p.Claude.SessionCount, noun, ago)
+	return "  {claude: " + strconv.Itoa(p.Claude.SessionCount) + " " + noun + ", " + ago + " ago}"
 }
 
 func MonitorTag(p project.Project) string {
@@ -136,10 +137,10 @@ func MonitorTag(p project.Project) string {
 	}
 	switch p.Monitor.Status {
 	case "up":
-		return fmt.Sprintf("  [up %dms]", p.Monitor.Latency)
+		return "  [up " + strconv.FormatInt(p.Monitor.Latency, 10) + "ms]"
 	case "down":
 		if p.Monitor.ConsecutiveDown > 1 {
-			return fmt.Sprintf("  [DOWN %dx]", p.Monitor.ConsecutiveDown)
+			return "  [DOWN " + strconv.Itoa(p.Monitor.ConsecutiveDown) + "x]"
 		}
 		return "  [DOWN]"
 	case "unknown":
@@ -154,7 +155,7 @@ func LinksTag(p project.Project) string {
 		return ""
 	}
 	if p.Links.BrokenCount > 0 {
-		return fmt.Sprintf("  [%d broken links]", p.Links.BrokenCount)
+		return "  [" + strconv.Itoa(p.Links.BrokenCount) + " broken links]"
 	}
 	return "  [broken links]"
 }
@@ -169,7 +170,7 @@ func AgentTag(p project.Project) string {
 		if !p.Agent.UpdatedAt.IsZero() {
 			ago = CompactSince(time.Since(p.Agent.UpdatedAt))
 		}
-		return fmt.Sprintf("  <agent: %s %s>", p.Agent.Phase, ago)
+		return "  <agent: " + p.Agent.Phase + " " + ago + ">"
 	case agents.Queued:
 		return "  <agent: queued>"
 	case agents.Planned, agents.AwaitingApproval:
@@ -186,15 +187,18 @@ func AgentTag(p project.Project) string {
 }
 
 func CompactSince(d time.Duration) string {
+	// strconv + concat rather than fmt.Sprintf: this runs per project on every
+	// status/stream tick (via ClaudeTag/AgentTag), and Sprintf's reflection +
+	// int boxing is the densest allocator in that path.
 	switch {
 	case d < time.Minute:
-		return fmt.Sprintf("%ds", int(d.Seconds()))
+		return strconv.Itoa(int(d.Seconds())) + "s"
 	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d.Minutes()))
+		return strconv.Itoa(int(d.Minutes())) + "m"
 	case d < 24*time.Hour:
-		return fmt.Sprintf("%dh", int(d.Hours()))
+		return strconv.Itoa(int(d.Hours())) + "h"
 	default:
-		return fmt.Sprintf("%dd", int(d.Hours()/24))
+		return strconv.Itoa(int(d.Hours()/24)) + "d"
 	}
 }
 
