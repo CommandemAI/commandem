@@ -266,7 +266,7 @@ func summarizeInput(tool string, input json.RawMessage) string {
 
 func trunc(s string, n int) string {
 	s = strings.ReplaceAll(strings.TrimSpace(s), "\n", " ")
-	if r := []rune(s); len(r) > n {
+	if r := []rune(s); n >= 0 && len(r) > n {
 		return strings.TrimSpace(string(r[:n])) + "…"
 	}
 	return s
