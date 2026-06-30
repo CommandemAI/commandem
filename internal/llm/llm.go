@@ -232,10 +232,13 @@ func queryClaude(prompt string, maxTokens int) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
 	defer cancel()
+	// NB: the `claude` CLI (a coding agent, not the raw API) has no
+	// --max-tokens flag -- passing it errors ("unknown option '--max-tokens'").
+	// maxTokens is advisory only for this provider; the model decides length.
+	_ = maxTokens
 	cmd := exec.CommandContext(ctx, bin,
 		"-p",
 		"--output-format", "text",
-		"--max-tokens", fmt.Sprintf("%d", maxTokens),
 		prompt,
 	)
 	cmd.Env = claudebin.CleanEnv()
