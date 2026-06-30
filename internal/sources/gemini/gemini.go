@@ -11,6 +11,7 @@ package gemini
 import (
 	"bufio"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -151,8 +152,17 @@ func parseFile(path string) (sessiongraph.SessionData, bool) {
 		return sessiongraph.SessionData{}, false
 	}
 	defer f.Close()
+	return parseReader(f, strings.TrimSuffix(filepath.Base(path), ".jsonl"))
+}
 
-	sc := bufio.NewScanner(f)
+// parseReader is the pure core of parseFile: it folds gemini's event-sourced
+// session JSONL (each "$set" line carries the newest full message snapshot) into
+// a SessionData, using idFallback when no sessionId is seen. Total -- malformed
+// lines and entries are skipped -- so a corrupt or truncated chat degrades to a
+// partial/empty session rather than a panic. Split out so the fold is fuzzable
+// without a temp file.
+func parseReader(r io.Reader, idFallback string) (sessiongraph.SessionData, bool) {
+	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 
 	sd := sessiongraph.SessionData{Source: "gemini"}
@@ -176,7 +186,7 @@ func parseFile(path string) (sessiongraph.SessionData, bool) {
 	}
 
 	if sd.ID == "" {
-		sd.ID = strings.TrimSuffix(filepath.Base(path), ".jsonl")
+		sd.ID = idFallback
 	}
 	var firstUser string
 	turns := 0

@@ -74,8 +74,16 @@ func LoadStoreAt(path string) (*CheckStore, error) {
 		}
 		return s, nil
 	}
-	if f.Reports != nil {
-		s.data = f.Reports
+	// Filter nil reports: a VALID-JSON file like {"reports":{"x":null}} decodes
+	// to a nil *Report, which Save's deep-copy (cp := *v) would dereference and
+	// panic on -- and the KeepAlive daemon loads this file at startup, so that
+	// panic crash-loops it. Quarantine can't catch this (the JSON parses fine);
+	// dropping the nil entries on load does. (Mirror of agents.LoadStoreAt
+	// filtering nil runs.)
+	for name, r := range f.Reports {
+		if r != nil {
+			s.data[name] = r
+		}
 	}
 	s.loadedSchema = f.SchemaVersion
 	return s, nil
@@ -117,6 +125,9 @@ func (s *CheckStore) Save() error {
 	s.mu.RLock()
 	reports := make(map[string]*Report, len(s.data))
 	for k, v := range s.data {
+		if v == nil {
+			continue // defense in depth: never dereference a nil report
+		}
 		cp := *v
 		cp.Results = append([]Result(nil), v.Results...)
 		reports[k] = &cp
