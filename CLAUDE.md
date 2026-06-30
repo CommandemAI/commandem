@@ -279,7 +279,9 @@ section above or in `polaris <verb> -h`.
   files, status); `migrate` import from beacon; `archive`
   hide/restore a project; `notes` per-project scratchpad; `bisect`
   automated git bisect; `vscode` scaffold .vscode/tasks.json with
-  polaris/claude tasks.
+  polaris/claude tasks; `roadmap` show/edit a project's phases (managed
+  `[[phase]]` block in polaris.toml; `--add/--set/--rm/--move`, `--json`,
+  and `--suggest` for LLM next-steps from the phases + engineering health).
 - **Channels & servers:** `control` loopback read-only HTTP; `web` mobile
   dashboard (status-only unless `--allow-dispatch`); `webhook` GitHub
   webhook receiver; `slack` post attention to Slack; `notify` macOS
