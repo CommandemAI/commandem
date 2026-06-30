@@ -61,23 +61,23 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Stability hardening"
-  status = "now"
+  status = "done"
   note = "audit every state-file + source path; no panic/hang on malformed input; fuzz the JSONL readers"
 
 [[phase]]
   title = "Performance pass"
-  status = "now"
+  status = "done"
   note = "profile the snapshot fan-out; benchmark + lock sub-second status and sub-10ms cold-start; cut hot-path allocations"
+
+[[phase]]
+  title = "Deployment lifecycle"
+  status = "now"
+  note = "deploy hook + polaris deploy; pre-deploy readiness gate (health, tests, changelog, version); auto-arm monitor after ship"
 
 [[phase]]
   title = "Sharper, quieter usefulness"
   status = "next"
   note = "tighten rules.Suggest; cut attention noise; richer weekly digest"
-
-[[phase]]
-  title = "Deployment lifecycle"
-  status = "next"
-  note = "deploy hook + polaris deploy; pre-deploy readiness gate (health, tests, changelog, version); auto-arm monitor after ship"
 
 [[phase]]
   title = "Local-AI analysis expansion"
