@@ -1,0 +1,423 @@
+import SwiftUI
+
+// RoadmapView is the per-project roadmap: an ordered, editable list of phases
+// (the managed [[phase]] block in the project's polaris.toml), an engineering-
+// health strip (the opinionated best-practices surface: tests / lint / pre-commit
+// / trunk-based), and an on-demand AI "next steps" panel. It is a pure renderer:
+// every mutation shells `polaris roadmap <proj> --add/--set/--move/--rm` and every
+// read shells `polaris roadmap <proj> --json` / `polaris health <proj> --json`, so
+// no roadmap logic lives Swift-side -- the Go core owns the manifest write
+// (managed block; the rest of polaris.toml is preserved byte-for-byte).
+//
+// It is featured two ways: as a primary detail Tab, and as the default companion
+// in the second pane when that pane is otherwise free (see PolarisWindow's
+// roadmapCompanion wiring).
+struct RoadmapView: View {
+    let project: String
+    @ObservedObject var model: PolarisModel
+    // Optional close handler -- the second-pane companion passes one (its header
+    // shows an ×); the full Tab does not.
+    var onClose: (() -> Void)? = nil
+
+    @State private var phases: [RoadmapPhase] = []
+    @State private var loading = true
+    @State private var noManifest = false
+    @State private var loadError: String?
+    @State private var newTitle = ""
+    @State private var busy = false
+
+    @State private var health: HealthSummary?
+    @State private var suggestion: String?
+    @State private var suggesting = false
+
+    private let statuses = ["now", "next", "later", "done"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            Divider()
+            content
+        }
+        .task(id: project) { await reload() }
+    }
+
+    // MARK: header
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Label("Roadmap", systemImage: "map").font(.headline)
+            Spacer()
+            Button { Task { await suggest() } } label: {
+                Label("Next steps", systemImage: "sparkles")
+            }
+            .buttonStyle(.borderless)
+            .help("AI: prioritized next steps from the phases + engineering health")
+            .disabled(suggesting || loading || noManifest)
+            Button { Task { await reload() } } label: { Image(systemName: "arrow.clockwise") }
+                .buttonStyle(.borderless).help("Reload")
+            if let onClose {
+                Button { onClose() } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.borderless).help("Hide the roadmap pane")
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+    }
+
+    @ViewBuilder private var content: some View {
+        if loading {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if noManifest {
+            noManifestView
+        } else if let loadError {
+            VStack(spacing: 6) {
+                Image(systemName: "exclamationmark.triangle").font(.title2).foregroundStyle(.secondary)
+                Text(loadError).font(.caption).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).padding()
+        } else {
+            ScrollView { body_ }
+        }
+    }
+
+    private var noManifestView: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "map").font(.largeTitle).foregroundStyle(.secondary)
+            Text("No polaris.toml yet").font(.headline)
+            Text("A roadmap lives in the project's polaris.toml. Run `polaris init` in the project to start one.")
+                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).padding(24)
+    }
+
+    private var body_: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let health { healthStrip(health) }
+            suggestionPanel
+            phaseList
+        }
+        .padding(14)
+    }
+
+    // MARK: engineering-health strip
+
+    private func healthStrip(_ h: HealthSummary) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(h.grade).font(.title3.bold().monospaced())
+                    .foregroundStyle(h.gradeColor)
+                    .frame(width: 34, height: 28)
+                    .background(h.gradeColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Engineering health").font(.caption.bold())
+                    Text("\(h.passed)/\(h.total) checks passing").font(.caption2).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            if !h.failing.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(h.failing, id: \.name) { c in
+                            Text(c.label)
+                                .font(.caption2)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(c.warn ? Color.orange.opacity(0.16) : Color.red.opacity(0.16),
+                                            in: Capsule())
+                                .foregroundStyle(c.warn ? .orange : .red)
+                                .help(c.message)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    // MARK: AI suggestion
+
+    @ViewBuilder private var suggestionPanel: some View {
+        if suggesting {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Thinking about next steps… (LLM)").font(.caption).foregroundStyle(.secondary)
+            }
+        } else if let suggestion {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Label("Suggested next steps", systemImage: "sparkles")
+                        .font(.caption.bold()).foregroundStyle(.secondary)
+                    Spacer()
+                    Button { self.suggestion = nil } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.borderless).controlSize(.small).help("Dismiss")
+                }
+                MarkdownText(text: suggestion).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(10)
+            .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        }
+    }
+
+    // MARK: phases
+
+    private var phaseList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Phases").font(.headline)
+            if phases.isEmpty {
+                Text("No phases yet — add the first one below.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(phases.indices, id: \.self) { idx in
+                phaseRow(idx)
+            }
+            HStack(spacing: 6) {
+                TextField("Add a phase…", text: $newTitle)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { Task { await addPhase() } }
+                Button("Add") { Task { await addPhase() } }
+                    .disabled(busy || newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .padding(.top, 2)
+        }
+    }
+
+    private func phaseRow(_ idx: Int) -> some View {
+        HStack(spacing: 8) {
+            Menu {
+                ForEach(statuses, id: \.self) { s in
+                    Button {
+                        Task { await setStatus(idx, s) }
+                    } label: {
+                        if phases[idx].status == s { Label(s.capitalized, systemImage: "checkmark") }
+                        else { Text(s.capitalized) }
+                    }
+                }
+            } label: {
+                statusBadge(phases[idx].status)
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+
+            VStack(alignment: .leading, spacing: 1) {
+                TextField("Phase title", text: titleBinding(idx))
+                    .textFieldStyle(.plain)
+                    .font(.callout)
+                    .onSubmit { Task { await commitTitle(idx) } }
+                if let note = phases[idx].note, !note.isEmpty {
+                    Text(note).font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 4)
+
+            Button { Task { await move(idx, idx - 1) } } label: { Image(systemName: "chevron.up") }
+                .buttonStyle(.borderless).disabled(busy || idx == 0)
+            Button { Task { await move(idx, idx + 1) } } label: { Image(systemName: "chevron.down") }
+                .buttonStyle(.borderless).disabled(busy || idx == phases.count - 1)
+            Button { Task { await remove(idx) } } label: {
+                Image(systemName: "trash").foregroundStyle(.red)
+            }
+            .buttonStyle(.borderless).disabled(busy).help("Remove this phase")
+        }
+        .padding(8)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private func statusBadge(_ status: String) -> some View {
+        let (text, color): (String, Color) = {
+            switch status {
+            case "done": return ("DONE", .green)
+            case "now": return ("NOW", .accentColor)
+            case "next": return ("NEXT", .secondary)
+            default: return ("LATER", .secondary)
+            }
+        }()
+        return Text(text)
+            .font(.caption2.bold())
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(color.opacity(0.16), in: Capsule())
+            .foregroundStyle(color)
+    }
+
+    // A binding that edits the local row title; the CLI write happens on submit
+    // (commitTitle) so we don't shell out on every keystroke.
+    private func titleBinding(_ idx: Int) -> Binding<String> {
+        Binding(
+            get: { idx < phases.count ? phases[idx].title : "" },
+            set: { if idx < phases.count { phases[idx].title = $0 } }
+        )
+    }
+
+    // MARK: CLI
+
+    private func run(_ args: [String]) async -> PolarisExec.Result {
+        await PolarisExec.capture(polarisPath: model.polarisPath, args)
+    }
+
+    private func reload() async {
+        loadError = nil
+        let r = await run(["roadmap", project, "--json"])
+        if !r.ok {
+            // The verb errors when there's no polaris.toml -- treat that as the
+            // friendly empty state, not a hard error.
+            if r.output.localizedCaseInsensitiveContains("polaris.toml")
+                || r.output.localizedCaseInsensitiveContains("manifest") {
+                noManifest = true
+            } else {
+                loadError = r.output.isEmpty ? "Couldn't load the roadmap." :
+                    r.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            loading = false
+            return
+        }
+        noManifest = false
+        if let data = r.output.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode(RoadmapPayload.self, from: data) {
+            phases = decoded.phases
+        }
+        loading = false
+        await loadHealth()
+    }
+
+    private func loadHealth() async {
+        let r = await run(["health", project, "--json"])
+        guard r.ok, let data = r.output.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(HealthPayload.self, from: data),
+              let p = decoded.projects.first else { return }
+        health = HealthSummary(p)
+    }
+
+    private func addPhase() async {
+        let t = newTitle.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        busy = true
+        _ = await run(["roadmap", project, "--add", t, "--status", "next"])
+        newTitle = ""
+        busy = false
+        await reload()
+    }
+
+    private func setStatus(_ idx: Int, _ s: String) async {
+        guard idx < phases.count else { return }
+        busy = true
+        _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--status", s])
+        busy = false
+        await reload()
+    }
+
+    private func commitTitle(_ idx: Int) async {
+        guard idx < phases.count else { return }
+        let t = phases[idx].title.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { await reload(); return }
+        busy = true
+        _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--title", t])
+        busy = false
+        await reload()
+    }
+
+    private func move(_ idx: Int, _ to: Int) async {
+        guard idx < phases.count, to >= 0, to < phases.count else { return }
+        busy = true
+        _ = await run(["roadmap", project, "--move", "\(idx + 1)", "--to", "\(to + 1)"])
+        busy = false
+        await reload()
+    }
+
+    private func remove(_ idx: Int) async {
+        guard idx < phases.count else { return }
+        busy = true
+        _ = await run(["roadmap", project, "--rm", "\(idx + 1)"])
+        busy = false
+        await reload()
+    }
+
+    private func suggest() async {
+        suggesting = true
+        let r = await run(["roadmap", project, "--suggest"])
+        suggestion = (r.ok && !r.output.isEmpty)
+            ? r.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            : "Couldn't generate suggestions.\n\n" + (r.output.isEmpty ? "(no output)" : r.output)
+        suggesting = false
+    }
+}
+
+// MARK: - decode shapes
+
+// RoadmapPhase mirrors the Go registry.Phase JSON (title/status/note). title is
+// var so the row TextField can edit it locally before the commit shells out.
+struct RoadmapPhase: Codable, Hashable {
+    var title: String
+    var status: String
+    var note: String?
+}
+
+private struct RoadmapPayload: Codable {
+    let project: String
+    let phases: [RoadmapPhase]
+}
+
+// The `polaris health <proj> --json` shape: {projects:[{name,passed,total,checks}]}.
+private struct HealthPayload: Codable {
+    let projects: [HealthProject]
+}
+
+private struct HealthProject: Codable {
+    let name: String
+    let passed: Int
+    let total: Int
+    let checks: [HealthCheck]
+}
+
+private struct HealthCheck: Codable {
+    let name: String
+    let status: String   // pass | warn | fail
+    let message: String
+}
+
+// HealthSummary is the view model for the strip: a letter grade + the failing/
+// warning checks rendered as chips.
+private struct HealthSummary {
+    let passed: Int
+    let total: Int
+    let failing: [Failing]
+
+    struct Failing: Hashable {
+        let name: String
+        let label: String
+        let message: String
+        let warn: Bool
+    }
+
+    init(_ p: HealthProject) {
+        passed = p.passed
+        total = p.total
+        failing = p.checks
+            .filter { $0.status == "fail" || $0.status == "warn" }
+            .map { Failing(name: $0.name,
+                           label: $0.name.replacingOccurrences(of: "_", with: " "),
+                           message: $0.message,
+                           warn: $0.status == "warn") }
+    }
+
+    // Letter grade from the pass ratio -- opinionated, mirrors the CLI's spirit.
+    var grade: String {
+        guard total > 0 else { return "—" }
+        let r = Double(passed) / Double(total)
+        switch r {
+        case 1.0: return "A"
+        case 0.9...: return "A-"
+        case 0.8...: return "B"
+        case 0.65...: return "C"
+        case 0.5...: return "D"
+        default: return "F"
+        }
+    }
+
+    var gradeColor: Color {
+        guard total > 0 else { return .secondary }
+        let r = Double(passed) / Double(total)
+        if r >= 0.9 { return .green }
+        if r >= 0.65 { return .orange }
+        return .red
+    }
+}

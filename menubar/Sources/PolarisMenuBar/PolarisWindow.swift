@@ -112,6 +112,11 @@ struct PolarisWindowView: View {
     // image preview (PaneContent). Phase 2 generalized this from a bare project
     // name so panes can host review artifacts, not just project tabs.
     @State private var secondaryContent: PaneContent?
+    // When the second pane is otherwise free, it defaults to the selected
+    // project's roadmap (the "featured prominently if it's not being used"
+    // companion). Dismissable per session via the roadmap pane's × or the
+    // title-bar map toggle; an explicit secondaryContent always wins.
+    @State private var roadmapCompanionHidden = false
     // Sidebar collapse, driven by a button in our own top bar (the automatic
     // NavigationSplitView toggle is hidden -- it rendered as its own stray row).
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
@@ -402,9 +407,31 @@ struct PolarisWindowView: View {
             } second: {
                 secondaryPane(content)
             }
+        } else if let name = roadmapCompanionProject {
+            // Free pane -> the selected project's roadmap, featured alongside the
+            // detail. Closing it (× or the map toggle) hides it for the session.
+            DraggableSplit(axis: paneSplitVertical ? .vertical : .horizontal,
+                           fraction: $paneSplit) {
+                primaryPane
+            } second: {
+                RoadmapView(project: name, model: model,
+                            onClose: { roadmapCompanionHidden = true })
+                    .id(name)
+            }
         } else {
             primaryPane
         }
+    }
+
+    // The project whose roadmap should fill the free second pane, or nil when the
+    // companion shouldn't show (no selection, dismissed, or no polaris.toml).
+    private var roadmapCompanionProject: String? {
+        guard !roadmapCompanionHidden, let name = selection,
+              let p = model.projects.first(where: { $0.name == name }),
+              !p.workingDir.isEmpty,
+              FileManager.default.fileExists(atPath: "\(p.workingDir)/polaris.toml")
+        else { return nil }
+        return name
     }
 
     @ViewBuilder private var primaryPane: some View {
@@ -575,6 +602,16 @@ struct PolarisWindowView: View {
             .disabled(selection == nil && secondaryContent == nil)
             Button { openImageInPane() } label: { Image(systemName: "photo") }
                 .help("Open an image in the second pane (preview / analyze)")
+            // Roadmap companion toggle: the free second pane defaults to the
+            // project's roadmap; this hides/re-shows it. Tinted when it's live.
+            Button { roadmapCompanionHidden.toggle() } label: {
+                Image(systemName: "map")
+            }
+            .foregroundStyle(roadmapCompanionProject != nil ? Color.accentColor : .secondary)
+            .help(roadmapCompanionHidden
+                  ? "Show the roadmap in the free second pane"
+                  : "Hide the roadmap companion pane")
+            .disabled(selection == nil)
             Button {
                 withAnimation(.easeInOut(duration: 0.18)) {
                     columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
@@ -1365,7 +1402,8 @@ struct ProjectDetailView: View {
              graph = "Graph",
              diff = "Diff", shell = "Shell",
              config = "Config", stats = "Stats",
-             actions = "Actions"
+             actions = "Actions",
+             roadmap = "Roadmap"
     }
     // Bumped after Set up so the callout re-checks for the manifest.
     @State private var manifestRefresh = 0
@@ -1572,6 +1610,9 @@ struct ProjectDetailView: View {
                 ActionsPaneView(project: project.name,
                                 workingDir: project.workingDir,
                                 agent: project.agent, model: model)
+                    .id(project.name)
+            case .roadmap:
+                RoadmapView(project: project.name, model: model)
                     .id(project.name)
             }
         }
