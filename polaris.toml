@@ -32,3 +32,70 @@ check_interval_minutes = 15
 # progress_regex = "window (\\d+) done"
 # progress_total = 140
 # queue_file = "results/queue.txt"
+
+# >>> polaris roadmap (managed: edit phases in the Polaris app or `polaris roadmap`) >>>
+[[phase]]
+  title = "Core CLI: status, dispatch, registry"
+  status = "done"
+  note = "~80 verbs, parallel source fan-out, attention buckets"
+
+[[phase]]
+  title = "Agent runtime (conductor v2)"
+  status = "done"
+  note = "autopilot, orchestrate, runner; guardrails before autonomy"
+
+[[phase]]
+  title = "macOS menubar app"
+  status = "done"
+  note = "chat proxy, panes, real terminal, themes; ~15k LOC Swift"
+
+[[phase]]
+  title = "Local-AI foundations"
+  status = "done"
+  note = "memory embeddings, code RAG, on-device Apple/Foundation models"
+
+[[phase]]
+  title = "Editable roadmaps + engineering health"
+  status = "done"
+  note = "this view; opinionated best-practice checks"
+
+[[phase]]
+  title = "Stability hardening"
+  status = "now"
+  note = "audit every state-file + source path; no panic/hang on malformed input; fuzz the JSONL readers"
+
+[[phase]]
+  title = "Performance pass"
+  status = "now"
+  note = "profile the snapshot fan-out; benchmark + lock sub-second status and sub-10ms cold-start; cut hot-path allocations"
+
+[[phase]]
+  title = "Sharper, quieter usefulness"
+  status = "next"
+  note = "tighten rules.Suggest; cut attention noise; richer weekly digest"
+
+[[phase]]
+  title = "Deployment lifecycle"
+  status = "next"
+  note = "deploy hook + polaris deploy; pre-deploy readiness gate (health, tests, changelog, version); auto-arm monitor after ship"
+
+[[phase]]
+  title = "Local-AI analysis expansion"
+  status = "next"
+  note = "on-device diff review, test-gap detection from coverage, commit-message drafting; local/Apple providers first"
+
+[[phase]]
+  title = "Onboarding + docs for OSS"
+  status = "next"
+  note = "scan/import polish, quickstart, man pages, examples"
+
+[[phase]]
+  title = "v1.0 public release"
+  status = "later"
+  note = "rotate the live API key, add LICENSE, tag v1.0.0, announce"
+
+[[phase]]
+  title = "Post-release intelligence"
+  status = "later"
+  note = "cross-project roadmap rollup in web/digest; memory-ranked suggestions"
+# <<< polaris roadmap <<<
