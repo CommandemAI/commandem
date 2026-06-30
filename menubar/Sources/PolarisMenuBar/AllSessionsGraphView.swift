@@ -10,6 +10,7 @@ struct AllSessionsGraphView: View {
     var polarisPath: String?
     var onSelectProject: (String) -> Void
 
+    @Environment(\.dismiss) private var dismiss
     @State private var data: SessionGraphData?
     @State private var loading = true
     @State private var loadError: String?
@@ -22,12 +23,16 @@ struct AllSessionsGraphView: View {
                 Spacer()
                 Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.borderless).help("Reload").accessibilityLabel("Reload")
+                Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title3) }
+                    .buttonStyle(.borderless).help("Close").accessibilityLabel("Close")
+                    .keyboardShortcut(.cancelAction)
             }
             .padding(12)
             Divider()
             content
         }
-        .frame(minWidth: 540, minHeight: 420)
+        .frame(minWidth: 900, idealWidth: 1180, maxWidth: .infinity,
+               minHeight: 640, idealHeight: 840, maxHeight: .infinity)
         .task { await load() }
     }
 

@@ -731,7 +731,6 @@ struct PolarisWindowView: View {
                     selection = proj
                     showAllGraph = false
                 }
-                .frame(minWidth: 560, minHeight: 440)
             }
             .sheet(isPresented: $showAgents) {
                 AgentsView(model: model)
@@ -1424,6 +1423,37 @@ struct ProjectDetailView: View {
                 if let trailing { trailing }
             }
             .padding()
+
+            // Agent plan awaiting approval: surface the action at the TOP of the
+            // detail so clicking the "needs attention" project shows it
+            // immediately, instead of being buried in the Actions tab. "Review"
+            // opens the Actions tab (full agent section + task); "Approve" runs
+            // `polaris approve` directly.
+            if AgentPhase.matches(project.agent?.phase, AgentPhase.needsApproval) {
+                HStack(spacing: 10) {
+                    Image(systemName: "checklist").foregroundStyle(.orange).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Agent plan awaiting approval").font(.callout).bold()
+                        if let t = project.agent?.task, !t.isEmpty {
+                            Text(t).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                    }
+                    Spacer()
+                    Button("Review in Actions") { state.tab = .actions }
+                        .buttonStyle(.bordered)
+                    Button("Approve & Execute") {
+                        let args = (project.agent?.runID?.isEmpty == false)
+                            ? ["approve", "--run", project.agent!.runID!]
+                            : ["approve", project.name]
+                        model.runCaptured(args, path: model.polarisPath,
+                                          success: "Approved \(project.name)", failure: "Approve failed")
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .padding(10)
+                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                .padding(.horizontal).padding(.bottom, 8)
+            }
 
             if !hasManifest {
                 HStack(spacing: 10) {
