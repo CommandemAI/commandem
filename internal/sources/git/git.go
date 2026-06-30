@@ -5,7 +5,6 @@
 package git
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"os"
@@ -97,11 +96,29 @@ func inspect(ctx context.Context, dir string) (project.GitStatus, error) {
 		return project.GitStatus{}, fmt.Errorf("git status: %w", err)
 	}
 
-	gs := project.GitStatus{FetchedAt: time.Now()}
+	gs := ParseStatus(out)
+	gs.FetchedAt = time.Now()
+
+	// Fetch the most recent commit's author timestamp for custom
+	// attention rules (stale_branch_days, require_recent_commit) and the
+	// ack hash. Memoized so the always-on stream doesn't re-spawn
+	// `git log` for every repo on every tick.
+	gs.LastCommitTime = cachedLastCommitTime(ctx, dir)
+
+	return gs, nil
+}
+
+// ParseStatus parses `git status --porcelain=v2 --branch` output into a
+// GitStatus: branch name, ahead/behind counts, and whether the tree is dirty
+// (plus the dirty-file count). Pure and total -- any byte input yields a value,
+// never a panic; malformed or truncated git output simply degrades to whatever
+// fields could be read. FetchedAt is left zero for the caller to stamp. Split on
+// '\n' rather than bufio.Scanner so there's no line-length ceiling to choke on a
+// pathological line.
+func ParseStatus(out []byte) project.GitStatus {
+	var gs project.GitStatus
 	dirtyCount := 0
-	scanner := bufio.NewScanner(strings.NewReader(string(out)))
-	for scanner.Scan() {
-		line := scanner.Text()
+	for _, line := range strings.Split(string(out), "\n") {
 		switch {
 		case strings.HasPrefix(line, "# branch.head "):
 			gs.Branch = strings.TrimPrefix(line, "# branch.head ")
@@ -113,23 +130,18 @@ func inspect(ctx context.Context, dir string) (project.GitStatus, error) {
 				gs.Behind = parseAB(parts[1])
 			}
 		case strings.HasPrefix(line, "#"):
-			// Other headers (branch.oid, branch.upstream) — ignored for now.
+			// Other headers (branch.oid, branch.upstream) -- ignored for now.
+		case line == "":
+			// Blank trailing line from the final newline; not a change.
 		default:
-			// Any non-header line means there's uncommitted state of
-			// some kind (modified, staged, untracked, etc.).
+			// Any non-header line means there's uncommitted state of some
+			// kind (modified, staged, untracked, etc.).
 			gs.Dirty = true
 			dirtyCount++
 		}
 	}
 	gs.DirtyFileCount = dirtyCount
-
-	// Fetch the most recent commit's author timestamp for custom
-	// attention rules (stale_branch_days, require_recent_commit) and the
-	// ack hash. Memoized so the always-on stream doesn't re-spawn
-	// `git log` for every repo on every tick.
-	gs.LastCommitTime = cachedLastCommitTime(ctx, dir)
-
-	return gs, nil
+	return gs
 }
 
 type commitMemo struct {
