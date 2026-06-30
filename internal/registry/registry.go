@@ -73,6 +73,7 @@ type ProjectConfig struct {
 	ProgressTotal        int
 	QueueFile            string
 	RunCommand           string
+	DeployCommand        string
 	HealthURL            string
 	Checks               []CheckSpec
 	LinksCheckCommand    string
@@ -107,6 +108,7 @@ type tomlProject struct {
 	ProgressTotal        int             `toml:"progress_total"`
 	QueueFile            string          `toml:"queue_file"`
 	RunCommand           string          `toml:"run_command"`
+	DeployCommand        string          `toml:"deploy_command"`
 	HealthURL            string          `toml:"health_url"`
 	Checks               []CheckSpec     `toml:"check"` // [[check]] array
 	LinksCheckCommand    string          `toml:"links_check_command"`
@@ -212,6 +214,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 			ProgressTotal:        tp.ProgressTotal,
 			QueueFile:            tp.QueueFile,
 			RunCommand:           tp.RunCommand,
+			DeployCommand:        tp.DeployCommand,
 			HealthURL:            tp.HealthURL,
 			Checks:               tp.Checks,
 			LinksCheckCommand:    tp.LinksCheckCommand,

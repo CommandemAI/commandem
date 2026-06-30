@@ -452,6 +452,55 @@ func TestHealthAudit(t *testing.T) {
 	}
 }
 
+func TestDeployReadinessGate(t *testing.T) {
+	c := newCLI(t)
+	name := "shippable"
+	dir := filepath.Join(c.home, "Code", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A manifest with a passing check_command (tests) + a deploy_command.
+	writeF(t, filepath.Join(dir, "polaris.toml"),
+		fmt.Sprintf("name = %q\ncheck_command = \"true\"\ndeploy_command = \"echo shipped\"\n", name))
+	writeF(t, filepath.Join(dir, "main.go"), "package main\nfunc main() {}\n")
+	for _, a := range [][]string{
+		{"init", "-q"}, {"config", "user.email", "t@e.com"}, {"config", "user.name", "t"},
+		{"add", "-A"}, {"commit", "-q", "-m", "init"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", a, err, out)
+		}
+	}
+	if _, stderr, code := c.run("add", dir); code != 0 {
+		t.Fatalf("add exited %d: %s", code, stderr)
+	}
+
+	// Clean tree + passing tests on a trunk branch -> ready, exit 0, never deploys.
+	stdout, _, code := c.run("deploy", name, "--check")
+	if code != 0 {
+		t.Fatalf("deploy --check on a clean+passing project exited %d, want 0:\n%s", code, stdout)
+	}
+	if !strings.Contains(stdout, "Ready to deploy") {
+		t.Errorf("expected 'Ready to deploy', got:\n%s", stdout)
+	}
+
+	// JSON gate is well-formed and reports ready.
+	jout, _, _ := c.run("deploy", name, "--check", "--json")
+	var gate map[string]any
+	if err := json.Unmarshal([]byte(jout), &gate); err != nil {
+		t.Fatalf("deploy --json not valid JSON: %v\n%s", err, jout)
+	}
+	if gate["ready"] != true {
+		t.Errorf("expected ready=true on a clean+passing project, got %v", gate["ready"])
+	}
+
+	// A dirty working tree blocks: not ready, exit 1.
+	writeF(t, filepath.Join(dir, "main.go"), "package main\nfunc main() { _ = 1 }\n")
+	if _, _, code := c.run("deploy", name, "--check", "--skip-tests"); code != 1 {
+		t.Errorf("deploy --check on a dirty tree exited %d, want 1 (git-clean blocks)", code)
+	}
+}
+
 func TestSessionsAndStats(t *testing.T) {
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")
