@@ -18,6 +18,9 @@ struct RoadmapView: View {
     // Optional close handler -- the second-pane companion passes one (its header
     // shows an ×); the full Tab does not.
     var onClose: (() -> Void)? = nil
+    // Hermetic preview/snapshot seam: when set, the view renders this fixture
+    // instead of shelling the CLI, so the UI-audit harness is deterministic.
+    var preview: RoadmapPreview? = nil
 
     @State private var phases: [RoadmapPhase] = []
     @State private var loading = true
@@ -38,7 +41,16 @@ struct RoadmapView: View {
             Divider()
             content
         }
-        .task(id: project) { await reload() }
+        .task(id: project) {
+            if let preview {
+                phases = preview.phases
+                health = HealthSummary(passed: preview.passed, total: preview.total,
+                                       failing: preview.failing)
+                loading = false
+                return
+            }
+            await reload()
+        }
     }
 
     // MARK: header
@@ -356,19 +368,29 @@ private struct RoadmapPayload: Codable {
     let phases: [RoadmapPhase]
 }
 
+// RoadmapPreview is the hermetic fixture for the UI-audit harness: a set of
+// phases plus a pre-computed health summary, so a snapshot renders deterministic
+// content without a CLI subprocess.
+struct RoadmapPreview {
+    let phases: [RoadmapPhase]
+    let passed: Int
+    let total: Int
+    let failing: [HealthSummary.Failing]
+}
+
 // The `polaris health <proj> --json` shape: {projects:[{name,passed,total,checks}]}.
-private struct HealthPayload: Codable {
+struct HealthPayload: Codable {
     let projects: [HealthProject]
 }
 
-private struct HealthProject: Codable {
+struct HealthProject: Codable {
     let name: String
     let passed: Int
     let total: Int
     let checks: [HealthCheck]
 }
 
-private struct HealthCheck: Codable {
+struct HealthCheck: Codable {
     let name: String
     let status: String   // pass | warn | fail
     let message: String
@@ -376,7 +398,7 @@ private struct HealthCheck: Codable {
 
 // HealthSummary is the view model for the strip: a letter grade + the failing/
 // warning checks rendered as chips.
-private struct HealthSummary {
+struct HealthSummary {
     let passed: Int
     let total: Int
     let failing: [Failing]
@@ -386,6 +408,13 @@ private struct HealthSummary {
         let label: String
         let message: String
         let warn: Bool
+    }
+
+    // Direct init for the preview/snapshot fixture.
+    init(passed: Int, total: Int, failing: [Failing]) {
+        self.passed = passed
+        self.total = total
+        self.failing = failing
     }
 
     init(_ p: HealthProject) {
