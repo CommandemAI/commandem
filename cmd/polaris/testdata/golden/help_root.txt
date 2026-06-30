@@ -86,6 +86,7 @@ Registry & hygiene:
   notes                  Per-project scratchpad: append, show, or clear timestamped notes.
   recipe                 Reusable prompt library: render a curated/your-own template with project context.
   remove                 Un-track a project from polaris's registry (in-repo polaris.toml kept).
+  roadmap                Show or edit a project's roadmap phases (managed [[phase]] block in polaris.toml).
   scan                   Scan a directory tree for git repos and register them in bulk.
   tag                    Edit a project's tags in the registry index.
   tags                   List all tags in use across registered projects with counts.

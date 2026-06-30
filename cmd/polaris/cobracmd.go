@@ -154,7 +154,7 @@ var verbGroupID = map[string]string{
 	"health": "registry", "brief": "registry", "init": "registry", "new": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "recipe": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry",
-	"vscode": "registry",
+	"vscode": "registry", "roadmap": "registry",
 	// Channels & servers
 	"control": "channels", "web": "channels", "webhook": "channels", "slack": "channels",
 	"notify": "channels", "triggers": "channels", "sync": "channels", "sync-state": "channels", "mcp": "channels",
@@ -641,6 +641,21 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("clear", false, "Clear all notes for the matched project.")
 			}, cmdNotes)),
+		withProjectCompletion(leafCobra("roadmap [flags] <pattern>",
+			"Show or edit a project's roadmap phases (managed [[phase]] block in polaris.toml).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit the phases as JSON.")
+				fs.String("add", "", "Append a phase with this title.")
+				fs.Int("set", 0, "Edit phase N (1-indexed): --status/--title/--note.")
+				fs.Int("rm", 0, "Remove phase N (1-indexed).")
+				fs.Int("move", 0, "Move phase N (1-indexed)...")
+				fs.Int("to", 0, "...to position M (1-indexed). Used with --move.")
+				fs.String("status", "", "Phase status: done|now|next|later (with --add/--set).")
+				fs.String("note", "", "Phase note (with --add/--set).")
+				fs.String("title", "", "New phase title (with --set).")
+				fs.Bool("suggest", false, "LLM next-steps from the roadmap + engineering health.")
+				fs.String("model", "auto", "With --suggest: LLM provider (claude|gemini|openai|local|auto).")
+			}, cmdRoadmap)),
 		leafCobra("backup [flags]",
 			"Export all polaris state to a portable tar.gz archive (or restore from one).",
 			func(fs *pflag.FlagSet) {

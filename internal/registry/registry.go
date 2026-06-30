@@ -43,6 +43,19 @@ type CheckSpec struct {
 	Name          string `toml:"name"`
 }
 
+// Phase is one roadmap milestone in a project's polaris.toml ([[phase]]).
+// Phases are an ordered list; status is one of done|now|next|later. They live
+// in a managed block at the end of polaris.toml (the brief->CLAUDE.md pattern)
+// so editing them never disturbs the rest of the manifest.
+type Phase struct {
+	Title  string `toml:"title" json:"title"`
+	Status string `toml:"status" json:"status"`
+	Note   string `toml:"note,omitempty" json:"note,omitempty"`
+}
+
+// PhaseStatuses is the ordered, opinionated set of phase states.
+var PhaseStatuses = []string{"done", "now", "next", "later"}
+
 // ProjectConfig is the parsed shape of one TOML in the registry dir.
 // Combines the static config with the file's on-disk path so callers
 // can show "edit this" hints.
@@ -65,6 +78,7 @@ type ProjectConfig struct {
 	LinksCheckCommand    string
 	MemLimitMB           int
 	Tags                 []string
+	Phases               []Phase
 	Attention            AttentionConfig
 	ConfigPath           string
 }
@@ -100,6 +114,7 @@ type tomlProject struct {
 	Tags                 []string        `toml:"tags"`
 	Attention            AttentionConfig `toml:"attention"`
 	Agent                string          `toml:"agent"` // preferred agent CLI for `open` (P1)
+	Phases               []Phase         `toml:"phase"` // [[phase]] roadmap array
 }
 
 // Dir returns polaris's project registry directory:
