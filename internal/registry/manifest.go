@@ -109,12 +109,72 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		MemLimitMB:           tp.MemLimitMB,
 		Tags:                 tp.Tags,
 		Attention:            tp.Attention,
+		Phases:               tp.Phases,
 		ConfigPath:           mp,
 	}
 	if err := Validate(cfg); err != nil {
 		return ProjectConfig{}, fmt.Errorf("%s: %w", mp, err)
 	}
 	return cfg, nil
+}
+
+const (
+	phaseBlockStart = "# >>> polaris roadmap (managed: edit phases in the Polaris app or `polaris roadmap`) >>>"
+	phaseBlockEnd   = "# <<< polaris roadmap <<<"
+)
+
+// WritePhases replaces the managed roadmap block at the end of
+// <repoPath>/polaris.toml with the given phases, preserving everything else
+// byte-for-byte (the brief->CLAUDE.md managed-block pattern). The block holds
+// the [[phase]] array, which LoadManifest reads back. Phases are polaris-
+// managed: don't hand-write [[phase]] outside this block or they'll be read
+// twice. The manifest must already exist.
+func WritePhases(repoPath string, phases []Phase) error {
+	mp := ManifestPath(repoPath)
+	raw, err := os.ReadFile(mp)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", mp, err)
+	}
+	body := strings.TrimRight(stripManagedBlock(string(raw)), "\n")
+	var b strings.Builder
+	b.WriteString(body)
+	if len(phases) > 0 {
+		var pb bytes.Buffer
+		if err := toml.NewEncoder(&pb).Encode(struct {
+			Phase []Phase `toml:"phase"`
+		}{phases}); err != nil {
+			return fmt.Errorf("encode phases: %w", err)
+		}
+		b.WriteString("\n\n" + phaseBlockStart + "\n")
+		b.WriteString(strings.TrimRight(pb.String(), "\n") + "\n")
+		b.WriteString(phaseBlockEnd + "\n")
+	} else {
+		b.WriteString("\n")
+	}
+	return store.WriteAtomic(mp, []byte(b.String()), 0o644)
+}
+
+// stripManagedBlock removes a previously-written phases block (and the blank
+// line before it) from the manifest text. No-op if absent.
+func stripManagedBlock(s string) string {
+	start := strings.Index(s, phaseBlockStart)
+	if start < 0 {
+		return s
+	}
+	end := strings.Index(s, phaseBlockEnd)
+	if end < 0 || end < start {
+		return s // malformed; leave it untouched
+	}
+	end += len(phaseBlockEnd)
+	for end < len(s) && (s[end] == '\n' || s[end] == '\r') {
+		end++
+	}
+	before := strings.TrimRight(s[:start], "\n")
+	after := s[end:]
+	if after == "" {
+		return before + "\n"
+	}
+	return before + "\n" + after
 }
 
 // Validate enforces the SPEC contract: name + working_dir required, and a
