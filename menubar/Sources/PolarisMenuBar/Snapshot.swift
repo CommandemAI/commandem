@@ -371,6 +371,29 @@ enum Snapshot {
             SessionGraphCanvas(data: gData, onSelect: { _ in })
                 .background(Color(nsColor: .textBackgroundColor))
         }
+
+        // Roadmap: phases (mixed status), the engineering-health strip (a B grade
+        // with a couple of failing-check chips), and the add-phase row. Rendered
+        // from an injected fixture so it's hermetic (no CLI subprocess).
+        trace("21-roadmap")
+        let rmPreview = RoadmapPreview(
+            phases: [
+                RoadmapPhase(title: "Core CLI + status/dispatch", status: "done", note: "~80 verbs"),
+                RoadmapPhase(title: "Agent runtime (conductor v2)", status: "done", note: "P1-P6"),
+                RoadmapPhase(title: "Editable per-project roadmaps", status: "now", note: nil),
+                RoadmapPhase(title: "Roadmap milestones in digest", status: "next", note: nil),
+                RoadmapPhase(title: "Cross-project roadmap rollup", status: "later", note: nil),
+            ],
+            passed: 7, total: 9,
+            failing: [
+                .init(name: "trunk_based", label: "trunk based",
+                      message: "1 stale branch (>30 days)", warn: false),
+                .init(name: "coverage", label: "coverage",
+                      message: "no coverage report found", warn: true),
+            ])
+        shot("21-roadmap", into: dir, size: CGSize(width: 560, height: 620)) {
+            RoadmapView(project: "Polaris", model: m, preview: rmPreview)
+        }
     }
 
     @ViewBuilder
