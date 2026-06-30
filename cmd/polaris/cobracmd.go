@@ -374,6 +374,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("graph", false, "Show the session BRANCH graph (rewind/fork lineage) as a tree.")
 				fs.Bool("all", false, "With --graph: ONE combined graph across every project (all agents); no pattern needed.")
 				fs.Bool("dot", false, "With --graph: emit graphviz DOT (pipe to 'dot -Tpng' to render).")
+				fs.Bool("analyze", false, "With --graph --all: LLM analysis of cross-project work (themes, related work, opportunities).")
+				fs.String("model", "auto", "With --analyze: LLM provider (claude|gemini|openai|local|auto).")
 			}, cmdSessions)),
 		withProjectCompletion(leafCobra("trace [flags] <pattern>", "Replay what an agent did in a session: prompts + tool calls (key arg, errors, latency).",
 			func(fs *pflag.FlagSet) {

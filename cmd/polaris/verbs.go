@@ -29,6 +29,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/cache"
 	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/launchd"
+	"github.com/Scarcrux/polaris/internal/llm"
 	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/memory"
 	"github.com/Scarcrux/polaris/internal/project"
@@ -1085,7 +1086,7 @@ func gatherSessionData(cfg registry.ProjectConfig) ([]sessiongraph.SessionData, 
 // project's sessions (all agents). The payoff is the CROSS-project similarity
 // edges: conversations about the same thing in different repos / different
 // agents, surfaced in one map.
-func cmdSessionsGraphAll(jsonOut, dot bool) int {
+func cmdSessionsGraphAll(jsonOut, dot, analyze bool, model string) int {
 	configs, err := registry.Load()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
@@ -1118,6 +1119,10 @@ func cmdSessionsGraphAll(jsonOut, dot bool) int {
 		embedFn = func(t string) ([]float32, error) { return memory.Embed(context.Background(), t) }
 	}
 	g := sessiongraph.Generate("", data, branches, embedFn) // "" -> per-node project
+
+	if analyze {
+		return analyzeSessionGraph(g, model)
+	}
 
 	switch {
 	case jsonOut:
@@ -1179,6 +1184,95 @@ func cmdSessionsGraphAll(jsonOut, dot bool) int {
 	return 0
 }
 
+// analyzeSessionGraph runs an LLM over the combined cross-project session graph
+// and prints a concise, actionable markdown analysis: themes that span repos,
+// projects solving similar problems, and consolidation/coordination
+// opportunities. The graph's payoff is exactly the cross-project similarity a
+// per-node view can't summarize, so this turns the raw map into insight.
+func analyzeSessionGraph(g sessiongraph.Graph, model string) int {
+	titlesByProject := map[string][]string{}
+	nodeByID := map[string]sessiongraph.Node{}
+	for _, nd := range g.Nodes {
+		nodeByID[nd.ID] = nd
+		if nd.Project != "" && nd.Title != "" {
+			titlesByProject[nd.Project] = append(titlesByProject[nd.Project], nd.Title)
+		}
+	}
+	if len(titlesByProject) == 0 {
+		fmt.Fprintln(os.Stderr, "polaris: no project sessions to analyze.")
+		return 1
+	}
+
+	// Cross-project similar pairs (the unique signal), strongest first.
+	type xp struct {
+		ap, at, bp, bt string
+		w              float64
+	}
+	var cross []xp
+	for _, e := range g.Edges {
+		if e.Kind != "similar" {
+			continue
+		}
+		a, b := nodeByID[e.Parent], nodeByID[e.Child]
+		if a.Project == "" || a.Project == b.Project {
+			continue
+		}
+		if strings.EqualFold(shorten(a.Title, 32), shorten(b.Title, 32)) {
+			continue
+		}
+		cross = append(cross, xp{a.Project, a.Title, b.Project, b.Title, e.Weight})
+	}
+	sort.Slice(cross, func(i, j int) bool { return cross[i].w > cross[j].w })
+
+	var sb strings.Builder
+	sb.WriteString("You are analyzing one developer's coding work across multiple projects, ")
+	sb.WriteString("reconstructed from their AI coding sessions (claude/codex/gemini).\n\n")
+	sb.WriteString("Session topics per project:\n")
+	projs := make([]string, 0, len(titlesByProject))
+	for p := range titlesByProject {
+		projs = append(projs, p)
+	}
+	sort.Strings(projs)
+	for _, p := range projs {
+		ts := titlesByProject[p]
+		if len(ts) > 12 {
+			ts = ts[:12]
+		}
+		sb.WriteString(fmt.Sprintf("- %s: %s\n", p, strings.Join(ts, "; ")))
+	}
+	if len(cross) > 0 {
+		sb.WriteString("\nConversations that are SIMILAR across DIFFERENT projects (strongest first):\n")
+		for i, c := range cross {
+			if i >= 25 {
+				break
+			}
+			sb.WriteString(fmt.Sprintf("- [%s] %s ~ [%s] %s\n", c.ap, shorten(c.at, 50), c.bp, shorten(c.bt, 50)))
+		}
+	}
+	sb.WriteString("\nWrite a concise, actionable analysis in markdown (under ~250 words):\n")
+	sb.WriteString("1. **Cross-cutting themes** -- recurring problems/patterns showing up in multiple repos.\n")
+	sb.WriteString("2. **Related work** -- which projects are solving similar problems (could share code/approach).\n")
+	sb.WriteString("3. **Opportunities** -- concrete consolidation, shared-library extraction, or coordination worth doing.\n")
+	sb.WriteString("Be specific to the projects/topics above; skip generic advice.\n")
+
+	provider, err := llm.Resolve(model)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if !provider.Available() {
+		fmt.Fprintf(os.Stderr, "polaris: the %s provider isn't available (configure its CLI/credentials, or pass --model).\n", provider.Name())
+		return 1
+	}
+	out, err := provider.Query(sb.String(), 1200)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: analysis failed: %v\n", err)
+		return 1
+	}
+	fmt.Println(strings.TrimSpace(out))
+	return 0
+}
+
 func cmdSessions(cmd *cobra.Command, args []string) int {
 	view, _ := cmd.Flags().GetBool("view")
 	sessionID, _ := cmd.Flags().GetString("session")
@@ -1187,6 +1281,8 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	graph, _ := cmd.Flags().GetBool("graph")
 	dot, _ := cmd.Flags().GetBool("dot")
 	all, _ := cmd.Flags().GetBool("all")
+	analyze, _ := cmd.Flags().GetBool("analyze")
+	model, _ := cmd.Flags().GetString("model")
 
 	n, err := strconv.Atoi(nStr)
 	if err != nil {
@@ -1197,7 +1293,7 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	// --graph --all: one combined graph across EVERY registered project's
 	// sessions (all agents) -- no pattern needed.
 	if graph && all {
-		return cmdSessionsGraphAll(jsonOut, dot)
+		return cmdSessionsGraphAll(jsonOut, dot, analyze, model)
 	}
 
 	if len(args) != 1 {
