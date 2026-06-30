@@ -220,7 +220,7 @@ func messageText(m geminiMessage) string {
 
 func trunc(s string, n int) string {
 	s = strings.ReplaceAll(strings.TrimSpace(s), "\n", " ")
-	if r := []rune(s); len(r) > n {
+	if r := []rune(s); n >= 0 && len(r) > n {
 		return string(r[:n])
 	}
 	return s

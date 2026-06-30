@@ -11,6 +11,7 @@ package codex
 import (
 	"bufio"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -133,8 +134,16 @@ func parseFile(path string) (sessiongraph.SessionData, string, bool) {
 		return sessiongraph.SessionData{}, "", false
 	}
 	defer f.Close()
+	return parseReader(f, strings.TrimSuffix(filepath.Base(path), ".jsonl"))
+}
 
-	sc := bufio.NewScanner(f)
+// parseReader is the pure core of parseFile: it folds a codex session JSONL
+// stream into a SessionData, using idFallback when no session_meta id is found.
+// Total -- malformed lines and payloads are skipped, never fatal -- so a corrupt
+// or truncated transcript degrades to a partial/empty session rather than a
+// panic. Split out so the fold is fuzzable without a temp file.
+func parseReader(r io.Reader, idFallback string) (sessiongraph.SessionData, string, bool) {
+	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 
 	var sd sessiongraph.SessionData
@@ -189,7 +198,7 @@ func parseFile(path string) (sessiongraph.SessionData, string, bool) {
 	}
 
 	if sd.ID == "" {
-		sd.ID = strings.TrimSuffix(filepath.Base(path), ".jsonl")
+		sd.ID = idFallback
 	}
 	if turns == 0 {
 		return sessiongraph.SessionData{}, cwd, false // empty/aborted session
@@ -204,7 +213,7 @@ func parseFile(path string) (sessiongraph.SessionData, string, bool) {
 
 func trunc(s string, n int) string {
 	s = strings.ReplaceAll(strings.TrimSpace(s), "\n", " ")
-	if r := []rune(s); len(r) > n {
+	if r := []rune(s); n >= 0 && len(r) > n {
 		return string(r[:n])
 	}
 	return s
