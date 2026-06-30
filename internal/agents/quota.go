@@ -45,6 +45,16 @@ func rateLimitFlipsFrom(path string) []QuotaWindow {
 	if err != nil {
 		return nil
 	}
+	return flipsFromBytes(data)
+}
+
+// flipsFromBytes is the pure core of rateLimitFlipsFrom: it folds the
+// ratelimit.jsonl records into one QuotaWindow per reset window (earliest
+// overage timestamp), sorted newest-first. Total -- malformed lines, bad
+// timestamps, and unknown rate types are skipped, never fatal -- so a corrupt
+// telemetry file degrades to fewer windows rather than a panic. Split out so it
+// is fuzzable without a temp file.
+func flipsFromBytes(data []byte) []QuotaWindow {
 	// Per window (keyed by resets_at): earliest overage==true ts.
 	type agg struct {
 		resets, flip time.Time
