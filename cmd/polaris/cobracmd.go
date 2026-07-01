@@ -114,6 +114,10 @@ func newRootCmd() *cobra.Command {
 		}
 	}
 
+	// Enum flags (--mode/--effort/--agent/--model/--quality) complete to their
+	// candidate set instead of falling back to filename completion.
+	registerFlagValueCompletions(root)
+
 	return root
 }
 

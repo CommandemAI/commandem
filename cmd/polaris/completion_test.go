@@ -83,6 +83,39 @@ func TestCompletionHidden(t *testing.T) {
 	t.Error("completion command not found in root")
 }
 
+// TestFlagValueCompletion verifies enum flags (--mode/--effort/--agent)
+// complete to their candidate set rather than falling back to filenames.
+func TestFlagValueCompletion(t *testing.T) {
+	root := newRootCmd()
+	var buf bytes.Buffer
+	root.SetOut(&buf)
+	// cobra's hidden __complete verb drives shell completion; the trailing
+	// "" is the (empty) word being completed.
+	root.SetArgs([]string{"__complete", "ask", "proj", "--mode", ""})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("__complete: %v", err)
+	}
+	out := buf.String()
+	for _, want := range []string{"plan", "bypassPermissions"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("--mode completion missing %q; got:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "ShellCompDirectiveDefault") {
+		t.Error("--mode fell back to file completion")
+	}
+
+	// --effort on a different verb.
+	buf.Reset()
+	root.SetArgs([]string{"__complete", "autopilot", "proj", "goal", "--effort", ""})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("__complete effort: %v", err)
+	}
+	if out := buf.String(); !strings.Contains(out, "low") || !strings.Contains(out, "high") {
+		t.Errorf("--effort completion missing low/high; got:\n%s", out)
+	}
+}
+
 // TestProjectCompletionFunc verifies the ValidArgsFunction returns
 // cobra.ShellCompDirectiveNoFileComp and skips completion when
 // a positional arg is already present.
