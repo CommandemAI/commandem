@@ -522,7 +522,7 @@ menubar/
 │   ├── PolarisHealth.swift / PolarisMonitor.swift - health + monitor pane models
 │   ├── PolarisStreamTestShim.swift                - test-support stream shim
 │   ├── FSEventsWatcher.swift / LoginItem.swift    - fs watcher + launch-at-login
-│   └── Snapshot.swift                             - visual snapshot harness (24 views; `make snapshots`)
+│   └── Snapshot.swift                             - visual snapshot harness (25 views; `make snapshots`)
 └── Tests/PolarisMenuBarTests/                    - ~340 tests, 33 test files
 ```
 
@@ -1210,7 +1210,7 @@ closed by the **visual snapshot harness** -- a standing testing convention,
 not a one-off tool -- alongside the unit and e2e layers.
 
 `menubar/Sources/PolarisMenuBar/Snapshot.swift` renders every significant
-view (24 today: overview, detail, palette, sidebar, search, files, diff,
+view (25 today: overview, detail, palette, sidebar, search, files, diff,
 agents, monitor, terminal, roadmap, source editor, the light/accent theme,
 ...) into an OFF-SCREEN `NSHostingView` and writes each to a PNG. It runs
 when `POLARIS_SNAPSHOT=<dir>` is set: the app renders the set and exits

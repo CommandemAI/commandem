@@ -445,12 +445,17 @@ func (s *webServer) handleRoadmap(w http.ResponseWriter, _ *http.Request) {
 	if rows == nil {
 		rows = []rollupRow{}
 	}
+	cards := computeRoadmapBoard() // the kanban cards for the web board view
+	if cards == nil {
+		cards = []roadmapCard{}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"projects":     rows,
 		"active":       active,
 		"phases_done":  done,
 		"phases_total": total,
+		"cards":        cards,
 	})
 }
 
