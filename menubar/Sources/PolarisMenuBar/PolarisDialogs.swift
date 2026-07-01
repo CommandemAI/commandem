@@ -41,19 +41,28 @@ func agentPhaseColor(_ phase: String) -> Color {
     }
 }
 
-/// Determine the status-dot color for a project card.
-func projectDotColor(_ p: PolarisProject) -> Color {
-    if p.checkOK == false || p.error != nil { return .orange }
-    if p.runningPID != nil || p.vscodeOpen == true { return .blue }
-    return .secondary
+/// The semantic status bucket for a project card -- the single source both the
+/// dot color and the label derive from, so semantics are never re-read back
+/// out of a color (which breaks when StatusPalette swaps for color-blind-safe).
+func projectState(_ p: PolarisProject) -> StatusPalette.State {
+    if p.checkOK == false || p.error != nil { return .warn }
+    if p.runningPID != nil || p.vscodeOpen == true { return .info }
+    return .neutral
 }
 
-/// Human-readable status label derived from the dot color.
+/// Determine the status-dot color for a project card (via StatusPalette, so the
+/// color-blind-safe toggle reaches it).
+func projectDotColor(_ p: PolarisProject) -> Color {
+    StatusPalette.color(projectState(p))
+}
+
+/// Human-readable status label for the same semantic state.
 func projectStatusLabel(_ p: PolarisProject) -> String {
-    let c = projectDotColor(p)
-    if c == .orange { return "needs attention" }
-    if c == .blue { return "active" }
-    return "idle"
+    switch projectState(p) {
+    case .warn: return "needs attention"
+    case .info: return "active"
+    default: return "idle"
+    }
 }
 
 /// Event color-coding for the activity timeline: check_failed=red,
@@ -64,22 +73,22 @@ func projectStatusLabel(_ p: PolarisProject) -> String {
 func activityEventTone(event: String,
                        detailOK: Bool?) -> (Color, String) {
     if let ok = detailOK {
-        return ok ? (.green, "checkmark.circle.fill")
-                  : (.red, "xmark.octagon.fill")
+        return ok ? (StatusPalette.good, "checkmark.circle.fill")
+                  : (StatusPalette.bad, "xmark.octagon.fill")
     }
     let ev = event.lowercased()
     if ev.contains("check_failed") || ev.contains("fail") || ev.contains("error") {
-        return (.red, "xmark.octagon.fill")
+        return (StatusPalette.bad, "xmark.octagon.fill")
     }
     if ev.contains("recover") {
-        return (.green, "checkmark.circle.fill")
+        return (StatusPalette.good, "checkmark.circle.fill")
     }
     if ev.contains("finish") || ev.contains("complete") {
-        return (.orange, "flag.fill")
+        return (StatusPalette.warn, "flag.fill")
     }
     if ev.contains("planning") || ev.contains("executing")
         || ev.contains("agent") || ev.contains("enqueue") {
-        return (.blue, "brain")
+        return (StatusPalette.info, "brain")
     }
     return (.secondary, "circle.fill")
 }
