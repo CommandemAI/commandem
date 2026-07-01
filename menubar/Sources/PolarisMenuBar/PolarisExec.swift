@@ -21,7 +21,10 @@ enum PolarisExec {
     // /bin/zsh -c. Output is stdout + stderr interleaved (one pipe);
     // separating them would require two readers and complicates the
     // simple "show me what happened" UX every caller wants.
-    static func captureRaw(binary: String, args: [String], cwd: String?) async -> Result {
+    // `stdin`, when non-nil, is written to the child's stdin then closed --
+    // for verbs that read a patch (e.g. `manifest --write`).
+    static func captureRaw(binary: String, args: [String], cwd: String?,
+                           stdin: String? = nil) async -> Result {
         await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
                 let p = Process()
@@ -33,6 +36,11 @@ enum PolarisExec {
                 let pipe = Pipe()
                 p.standardOutput = pipe
                 p.standardError = pipe
+                var inPipe: Pipe?
+                if stdin != nil {
+                    inPipe = Pipe()
+                    p.standardInput = inPipe
+                }
                 do {
                     try p.run()
                 } catch {
@@ -41,6 +49,11 @@ enum PolarisExec {
                         output: "spawn failed: \(error.localizedDescription)",
                         exitCode: -1))
                     return
+                }
+                if let stdin, let inPipe {
+                    let h = inPipe.fileHandleForWriting
+                    h.write(Data(stdin.utf8))
+                    h.closeFile()
                 }
                 let handle = pipe.fileHandleForReading
                 let data = handle.readDataToEndOfFile()
@@ -59,12 +72,13 @@ enum PolarisExec {
     // capture is the polaris-flavored wrapper: takes a path the
     // window resolves once via `which polaris`, refuses cleanly if
     // it's missing. Most window features call this one.
-    static func capture(polarisPath: String?, _ args: [String]) async -> Result {
+    static func capture(polarisPath: String?, _ args: [String],
+                        stdin: String? = nil) async -> Result {
         guard let polarisPath else {
             return Result(ok: false,
                           output: "polaris path not resolved yet.",
                           exitCode: -1)
         }
-        return await captureRaw(binary: polarisPath, args: args, cwd: nil)
+        return await captureRaw(binary: polarisPath, args: args, cwd: nil, stdin: stdin)
     }
 }

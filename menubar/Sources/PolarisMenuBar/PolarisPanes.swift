@@ -412,6 +412,10 @@ struct ConfigPaneView: View {
     @State private var saveError: String?
     @State private var lastError: String?
     @State private var reload = 0
+    // polaris.toml gets a structured Form editor (default) with a Raw escape
+    // hatch (the tree-sitter TOML editor).
+    @State private var manifestView: ManifestViewMode = .form
+    private enum ManifestViewMode: String, CaseIterable { case form = "Form", raw = "Raw" }
 
     // Only polaris.toml is editable in v1; CLAUDE.md / settings /
     // mcp / etc. stay read-only. polaris.toml is the per-project
@@ -466,13 +470,20 @@ struct ConfigPaneView: View {
                             .lineLimit(1).truncationMode(.middle)
                         Spacer()
                         if isEditable && s.exists {
-                            if saving {
-                                ProgressView().controlSize(.small)
+                            Picker("", selection: $manifestView) {
+                                ForEach(ManifestViewMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                             }
-                            Button("Save") { Task { await save() } }
-                                .keyboardShortcut("s", modifiers: .command)
-                                .disabled(!isDirty || saving)
-                                .help("Save polaris.toml, then `polaris add` to re-sync the registry.")
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .fixedSize()
+                            // The raw editor saves from here; the Form has its own Save.
+                            if manifestView == .raw {
+                                if saving { ProgressView().controlSize(.small) }
+                                Button("Save") { Task { await save() } }
+                                    .keyboardShortcut("s", modifiers: .command)
+                                    .disabled(!isDirty || saving)
+                                    .help("Save polaris.toml, then `polaris add` to re-sync the registry.")
+                            }
                         }
                     }
                     .padding(8)
@@ -488,17 +499,16 @@ struct ConfigPaneView: View {
                             title: "Not present",
                             systemImage: "doc.badge.ellipsis",
                             description: "\(s.name) doesn't exist in this project.")
+                    } else if isEditable && manifestView == .form {
+                        // Structured convention editor: typed fields backed by
+                        // `polaris manifest --json`/`--write` (comment-preserving
+                        // Go writer). The friendly default; Raw is the escape hatch.
+                        PolarisManifestForm(project: project, model: model)
                     } else if isEditable {
-                        // Editable in-window: TextEditor on the
-                        // mutable `editing` buffer. Save writes the
-                        // file then re-runs `polaris add` so the
-                        // registry picks up any changed name / glob /
-                        // process_pattern / etc. without the user
-                        // dropping to the CLI.
-                        // PolarisSourceEditor: the real tree-sitter editor,
-                        // TOML-highlighted. Also TOML-safe (a code editor does no
-                        // smart-quote / dash substitution, unlike SwiftUI's
-                        // TextEditor which silently breaks structured formats).
+                        // Raw escape hatch: the real tree-sitter TOML editor on
+                        // the mutable `editing` buffer. TOML-safe (no smart-quote /
+                        // dash substitution, unlike SwiftUI's TextEditor). Save
+                        // writes the file then re-runs `polaris add`.
                         PolarisSourceEditor(text: $editing, languageHint: "toml")
                             .padding(4)
                     } else {
