@@ -126,7 +126,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Chat: finish Composer parity"
-  status = "now"
+  status = "done"
   note = "per-bubble inline edit/regenerate; code-block line numbers + expand"
   issue = 0
 
