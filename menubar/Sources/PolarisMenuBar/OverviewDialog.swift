@@ -37,7 +37,7 @@ struct OverviewView: View {
                     }
                     Spacer()
                     Circle()
-                        .fill(model.streamConnected ? .green : .orange)
+                        .fill(model.streamConnected ? StatusPalette.good : StatusPalette.warn)
                         .frame(width: 8, height: 8)
                         .accessibilityLabel(model.streamConnected ? "Connected" : "Reconnecting")
                     Text(connection).font(.caption).foregroundStyle(.secondary)
@@ -69,10 +69,10 @@ struct OverviewView: View {
                 }
 
                 HStack(spacing: 12) {
-                    stat("Needs attention", model.attentionProjects.count, .orange) {
+                    stat("Needs attention", model.attentionProjects.count, StatusPalette.warn) {
                         if let p = model.attentionProjects.first { onSelect(p.name) }
                     }
-                    stat("Active", model.activeProjects.count, .blue) {
+                    stat("Active", model.activeProjects.count, StatusPalette.info) {
                         if let p = model.activeProjects.first { onSelect(p.name) }
                     }
                     stat("Idle", model.quietProjects.count, .secondary) {
@@ -83,7 +83,7 @@ struct OverviewView: View {
 
                 let live = chatRegistry.activeChats
                 if !live.isEmpty {
-                    Text("Live sessions").font(.headline)
+                    SectionHeader("Live sessions")
                     ForEach(live, id: \.project) { entry in
                         LiveChatCard(project: entry.project,
                                      chat: entry.chat,
@@ -91,15 +91,15 @@ struct OverviewView: View {
                     }
                 }
 
-                Text("Needs attention").font(.headline)
+                SectionHeader("Needs attention")
                 if model.attentionProjects.isEmpty {
                     Text("Nothing needs you right now.")
                         .foregroundStyle(.secondary).font(.callout)
                 } else {
                     ForEach(model.attentionProjects) { p in
                         Button { onSelect(p.name) } label: {
-                            HStack {
-                                Circle().fill(.orange).frame(width: 7, height: 7)
+                            HStack(alignment: .firstTextBaseline) {
+                                Circle().fill(StatusPalette.warn).frame(width: 7, height: 7)
                                     .accessibilityHidden(true)
                                 Text(p.name)
                                 Spacer()
@@ -119,7 +119,7 @@ struct OverviewView: View {
                 // everything (not just attention).
                 if !model.projects.isEmpty {
                     Divider()
-                    Text("Home").font(.headline)
+                    SectionHeader("Home")
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 200),
                                                  spacing: 10)],
                               spacing: 10) {
@@ -130,7 +130,7 @@ struct OverviewView: View {
                 }
 
                 Divider()
-                Text("Recent activity").font(.headline)
+                SectionHeader("Recent activity")
                 if activity.isEmpty {
                     Text("No recent transitions.")
                         .foregroundStyle(.secondary).font(.callout)
@@ -141,8 +141,8 @@ struct OverviewView: View {
                             Image(systemName: ok == false
                                   ? "xmark.octagon.fill" : "circle.fill")
                                 .font(.caption2)
-                                .foregroundStyle(ok == false ? Color.red
-                                    : (ok == true ? .green : .secondary))
+                                .foregroundStyle(ok == false ? StatusPalette.bad
+                                    : (ok == true ? StatusPalette.good : Color.secondary))
                                 .accessibilityLabel(ok == false ? "Failed" : (ok == true ? "Passed" : "Event"))
                             Text(e.project).font(.callout)
                             Text(e.event.replacingOccurrences(of: "_", with: " "))
@@ -190,8 +190,8 @@ struct OverviewView: View {
                                 ZStack(alignment: .leading) {
                                     RoundedRectangle(cornerRadius: 4)
                                         .fill(Color.secondary.opacity(0.15))
-                                    RoundedRectangle(cornerRadius: 4)
-                                        .fill(pct > 80 ? Color.orange : Color.blue)
+                                    RoundedRectangle(cornerRadius: Radius.sm)
+                                        .fill(pct > 80 ? StatusPalette.warn : Color.accentColor)
                                         .frame(width: geo.size.width
                                                * CGFloat(min(pct, 100)) / 100)
                                 }
@@ -316,7 +316,7 @@ private struct LiveChatCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(chat.busy ? .green : .blue)
+                        .fill(chat.busy ? StatusPalette.good : StatusPalette.info)
                         .frame(width: 7, height: 7)
                         .accessibilityLabel(chat.busy ? "Actively processing" : "Connected")
                     Text(project).font(.callout).bold()

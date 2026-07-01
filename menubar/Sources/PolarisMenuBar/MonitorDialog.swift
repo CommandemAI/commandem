@@ -113,7 +113,7 @@ struct MonitorView: View {
             Divider()
             HStack {
                 Image(systemName: "link").foregroundStyle(.orange)
-                Text("Broken links").font(.headline)
+                SectionHeader("Broken links")
                 Spacer()
                 Text("\(broken.count) project(s)").font(.caption).foregroundStyle(.secondary)
             }

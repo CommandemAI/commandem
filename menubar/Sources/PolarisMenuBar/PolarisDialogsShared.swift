@@ -1,4 +1,26 @@
 import Foundation
+import SwiftUI
+
+// SectionHeader is the ONE in-pane section-label treatment (dialogs + overview).
+// Before this, section labels were a mix of `.headline` (dialogs/overview) and
+// tiny uppercased gray captions (sidebar/palette); this adopts the more refined
+// uppercased-caption style everywhere so the vertical rhythm is consistent.
+struct SectionHeader: View {
+    let title: String
+    var topPadding: CGFloat = Space.lg
+    init(_ title: String, topPadding: CGFloat = Space.lg) {
+        self.title = title
+        self.topPadding = topPadding
+    }
+    var body: some View {
+        Text(title.uppercased())
+            .font(.caption).fontWeight(.semibold)
+            .foregroundStyle(.secondary)
+            .kerning(0.4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, topPadding)
+    }
+}
 
 // Shared formatters for PolarisDialogs views. Hoisted to file-level
 // to avoid allocating new instances inside view bodies / computed

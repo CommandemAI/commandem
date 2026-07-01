@@ -61,7 +61,12 @@ struct PolarisSourceEditor: View {
                         : PolarisEditorTheme.light(accent: accentNS),
                     font: .monospacedSystemFont(ofSize: fontSize, weight: .regular),
                     wrapLines: true
-                )
+                ),
+                // The pathless config editors (Brief directives, the TOML/manifest
+                // buffers) are narrow; a minimap just steals ~15% of their width
+                // and clips text. Keep it only for real code files (fileURL set),
+                // where it aids navigation.
+                peripherals: .init(showMinimap: fileURL != nil)
             ),
             state: $editorState
         )

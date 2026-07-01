@@ -31,7 +31,7 @@ struct RunnerPanelView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Group {
-                        Text("Status").font(.headline)
+                        SectionHeader("Status", topPadding: 0)
                         if loading {
                             ProgressView().controlSize(.small)
                         } else if status.isEmpty {
@@ -47,7 +47,7 @@ struct RunnerPanelView: View {
                     Divider()
 
                     Group {
-                        Text("Configuration").font(.headline)
+                        SectionHeader("Configuration")
                         Toggle("Auto-execute (write permission)", isOn: $autoExecute)
                             .toggleStyle(.checkbox)
                         HStack {
@@ -65,7 +65,7 @@ struct RunnerPanelView: View {
                     Divider()
 
                     Group {
-                        Text("Actions").font(.headline)
+                        SectionHeader("Actions")
                         HStack(spacing: 12) {
                             Button("Start Runner") {
                                 Task { await startRunner() }
@@ -84,7 +84,7 @@ struct RunnerPanelView: View {
 
                     if !lastOutput.isEmpty {
                         Divider()
-                        Text("Output").font(.headline)
+                        SectionHeader("Output")
                         Text(lastOutput)
                             .font(.system(.caption, design: .monospaced))
                             .textSelection(.enabled)
