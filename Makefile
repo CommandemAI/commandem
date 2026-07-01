@@ -57,6 +57,18 @@ e2e:
 	go test -v -count=1 ./test/e2e/
 menubar-test:
 	cd menubar && swift test
+# Visual harness: render every menubar view off-screen to PNGs so a UI change
+# can be eyeballed (and diffed against a prior run) before shipping. macOS +
+# a debug build only; renders to $(SNAPDIR) (default ./menubar/.snapshots).
+# See "How the app is tested visually" in CLAUDE.md.
+SNAPDIR ?= menubar/.snapshots
+snapshots:
+	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all swift build -c debug
+	mkdir -p $(SNAPDIR)
+	rm -f $(SNAPDIR)/*.png
+	@POLARIS_SNAPSHOT=$(abspath $(SNAPDIR)) menubar/.build/debug/PolarisMenuBar >/dev/null 2>&1 & \
+	pid=$$!; for i in $$(seq 1 60); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; kill $$pid 2>/dev/null || true
+	@echo "polaris: rendered $$(ls -1 $(SNAPDIR)/*.png 2>/dev/null | wc -l | tr -d ' ') view(s) to $(SNAPDIR)"
 vet:
 	go vet ./...
 fmt:
