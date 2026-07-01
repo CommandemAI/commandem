@@ -236,6 +236,12 @@ struct FilesPaneView: View {
     // For markdown files: render formatted (default) vs view raw source.
     @State private var showMarkdownSource = false
     @State private var previewLoading = false
+    // Edit mode: the full file (NOT the 256KB-truncated preview -- saving a
+    // truncated buffer would destroy the file) loaded into an editable buffer.
+    @State private var editing = false
+    @State private var editBuffer = ""
+    @State private var editOriginal = ""
+    @State private var editError = ""
 
     var body: some View {
         HSplitView {
@@ -351,38 +357,70 @@ struct FilesPaneView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer()
-                    if isMarkdownFile(node.name) {
-                        Button {
-                            showMarkdownSource.toggle()
-                        } label: {
-                            Image(systemName: showMarkdownSource ? "doc.richtext" : "chevron.left.forwardslash.chevron.right")
+                    if editing {
+                        if editBuffer != editOriginal {
+                            Circle().fill(.orange).frame(width: 7, height: 7)
+                                .help("Unsaved changes")
+                        }
+                        Button { saveEdit(node) } label: {
+                            Label("Save", systemImage: "checkmark")
                         }
                         .buttonStyle(.borderless)
-                        .help(showMarkdownSource ? "Show rendered markdown" : "Show raw source")
+                        .keyboardShortcut("s", modifiers: .command)
+                        .help("Save (Cmd-S)")
+                        Button { cancelEdit() } label: { Text("Cancel") }
+                            .buttonStyle(.borderless)
+                            .help("Discard changes")
+                    } else {
+                        if isMarkdownFile(node.name) {
+                            Button {
+                                showMarkdownSource.toggle()
+                            } label: {
+                                Image(systemName: showMarkdownSource ? "doc.richtext" : "chevron.left.forwardslash.chevron.right")
+                            }
+                            .buttonStyle(.borderless)
+                            .help(showMarkdownSource ? "Show rendered markdown" : "Show raw source")
+                        }
+                        if !isImageFile(node.name) && !isBinaryFile(node.name) {
+                            Button { beginEdit(node) } label: {
+                                Image(systemName: "pencil")
+                            }
+                            .buttonStyle(.borderless)
+                            .help("Edit this file")
+                            .accessibilityLabel("Edit file")
+                        }
+                        Button {
+                            openInVSCode(node)
+                        } label: {
+                            Image(systemName: "arrow.up.right.square")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Open in VS Code")
+                        .accessibilityLabel("Open in VS Code")
+                        Button {
+                            previewNode = nil
+                            previewContent = nil
+                        } label: {
+                            Image(systemName: "xmark")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Close preview")
+                        .accessibilityLabel("Close preview")
                     }
-                    Button {
-                        openInVSCode(node)
-                    } label: {
-                        Image(systemName: "arrow.up.right.square")
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Open in VS Code")
-                    .accessibilityLabel("Open in VS Code")
-                    Button {
-                        previewNode = nil
-                        previewContent = nil
-                    } label: {
-                        Image(systemName: "xmark")
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Close preview")
-                    .accessibilityLabel("Close preview")
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
 
                 Divider()
 
-                if previewLoading {
+                if editing {
+                    if !editError.isEmpty {
+                        Text(editError).font(.caption).foregroundStyle(.red)
+                            .padding(.horizontal, 12).padding(.top, 6)
+                    }
+                    PolarisSourceEditor(
+                        text: $editBuffer,
+                        fileURL: URL(fileURLWithPath: "\(workingDir)/\(node.relativePath)"))
+                } else if previewLoading {
                     Spacer()
                     HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }
                     Spacer()
@@ -469,7 +507,50 @@ struct FilesPaneView: View {
                 "otf", "mp3", "mp4", "mov", "avi", "wav"].contains(ext)
     }
 
+    // beginEdit loads the FULL file (not the 256KB-truncated preview) into the
+    // edit buffer -- saving a truncated buffer would delete everything past the
+    // preview cap, so the whole file is essential.
+    private func beginEdit(_ node: FileNode) {
+        let path = "\(workingDir)/\(node.relativePath)"
+        editError = ""
+        do {
+            let full = try String(contentsOfFile: path, encoding: .utf8)
+            editBuffer = full
+            editOriginal = full
+            editing = true
+        } catch {
+            editBuffer = ""
+            editOriginal = ""
+            editError = "Can't open for editing: \(error.localizedDescription)"
+            editing = true
+        }
+    }
+
+    // saveEdit atomically writes the buffer back and refreshes the read-only view.
+    private func saveEdit(_ node: FileNode) {
+        let path = "\(workingDir)/\(node.relativePath)"
+        do {
+            try editBuffer.write(toFile: path, atomically: true, encoding: .utf8)
+            editing = false
+            editError = ""
+            loadPreview(node)
+        } catch {
+            editError = "Save failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func cancelEdit() {
+        editing = false
+        editError = ""
+        editBuffer = ""
+        editOriginal = ""
+    }
+
     private func loadPreview(_ node: FileNode) {
+        // Selecting another file leaves edit mode (unsaved edits are discarded --
+        // the dirty dot + Save button flag that before a switch).
+        editing = false
+        editError = ""
         previewNode = node
         previewLoading = true
         previewContent = nil
