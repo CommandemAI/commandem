@@ -6,6 +6,7 @@ package match
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -90,4 +91,106 @@ func gatherNames(names []string, idx []int) []string {
 		out[i] = names[j]
 	}
 	return out
+}
+
+// Suggest returns up to n names most similar to pattern, best first -- the
+// "did you mean?" list a caller prints when Match returns NotFound. Ranking
+// combines an edit-distance similarity with a subsequence bonus (so an
+// abbreviation like "plrs" still points at "polaris"); names below a
+// similarity floor are dropped so a wild miss suggests nothing rather than
+// noise. Ties break alphabetically for determinism.
+func Suggest(pattern string, names []string, n int) []string {
+	if pattern == "" || n <= 0 {
+		return nil
+	}
+	p := strings.ToLower(pattern)
+	type scored struct {
+		name  string
+		score float64
+	}
+	var ranked []scored
+	for _, name := range names {
+		if s := similarity(p, strings.ToLower(name)); s > 0 {
+			ranked = append(ranked, scored{name, s})
+		}
+	}
+	sort.SliceStable(ranked, func(i, j int) bool {
+		if ranked[i].score != ranked[j].score {
+			return ranked[i].score > ranked[j].score
+		}
+		return ranked[i].name < ranked[j].name
+	})
+	var out []string
+	for _, sc := range ranked {
+		if sc.score < 0.34 { // similarity floor: below this it's a wild miss
+			break
+		}
+		out = append(out, sc.name)
+		if len(out) >= n {
+			break
+		}
+	}
+	return out
+}
+
+// similarity scores two lowercased strings in [0,1.3], blending a normalized
+// Levenshtein similarity with a subsequence bonus.
+func similarity(p, name string) float64 {
+	if p == "" || name == "" {
+		return 0
+	}
+	d := levenshtein(p, name)
+	maxLen := len(p)
+	if len(name) > maxLen {
+		maxLen = len(name)
+	}
+	sim := 1 - float64(d)/float64(maxLen)
+	if isSubsequence(p, name) {
+		sim += 0.3
+	}
+	return sim
+}
+
+// isSubsequence reports whether every byte of p appears in name in order.
+func isSubsequence(p, name string) bool {
+	i := 0
+	for j := 0; j < len(name) && i < len(p); j++ {
+		if p[i] == name[j] {
+			i++
+		}
+	}
+	return i == len(p)
+}
+
+// levenshtein is the classic edit distance (single-row DP).
+func levenshtein(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	prev := make([]int, len(rb)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		cur := make([]int, len(rb)+1)
+		cur[0] = i
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			cur[j] = min3(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(rb)]
+}
+
+func min3(a, b, c int) int {
+	m := a
+	if b < m {
+		m = b
+	}
+	if c < m {
+		m = c
+	}
+	return m
 }
