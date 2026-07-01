@@ -142,6 +142,13 @@ check_interval_minutes = 15
   note = "sub-items per phase; each promotable to an issue"
   issue = 0
 
+  [[phase.task]]
+    title = "CLI add/toggle/rm task"
+    done = true
+
+  [[phase.task]]
+    title = "App checkboxes on the board"
+
 [[phase]]
   title = "Web roadmap board + harness fixtures"
   status = "next"

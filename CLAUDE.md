@@ -322,8 +322,10 @@ section above or in `polaris <verb> -h`.
   roadmap, also summarized in the weekly digest; `--board` emits every phase
   as kanban cards (the app's Roadmap board); `--promote N` creates a GitHub
   issue from phase N and links it, `--pull` reflects a closed issue back to
-  done -- the tracker-interop half of the roadmap-PM scope evolution);
-  `manifest` show/edit a
+  done; a phase carries a `[[phase.task]]` checklist edited via `--set N
+  --add-task/--toggle-task/--rm-task` (the app roadmap tab renders the
+  checkboxes) -- the tracker-interop + task-authoring halves of the
+  roadmap-PM scope evolution); `manifest` show/edit a
   project's polaris.toml convention fields (check/run/deploy commands,
   tags, agent, health_url, ...) -- `--json` reads them, `--write` applies a
   JSON patch from stdin COMMENT-PRESERVINGLY (only changed keys touched, via

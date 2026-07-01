@@ -56,6 +56,14 @@ type Phase struct {
 	// tracker, the phase is the local authoring surface (see the roadmap-PM
 	// scope note in CLAUDE.md).
 	Issue int `toml:"issue,omitempty" json:"issue,omitempty"`
+	// Tasks is the phase's checklist of concrete sub-items ([[phase.task]]).
+	Tasks []PhaseTask `toml:"task,omitempty" json:"tasks,omitempty"`
+}
+
+// PhaseTask is one checkable sub-item under a phase.
+type PhaseTask struct {
+	Title string `toml:"title" json:"title"`
+	Done  bool   `toml:"done,omitempty" json:"done,omitempty"`
 }
 
 // PhaseStatuses is the ordered, opinionated set of phase states.
