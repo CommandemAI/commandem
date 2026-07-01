@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/secrets"
 	"github.com/Scarcrux/polaris/internal/sources"
 )
 
@@ -138,6 +139,12 @@ func collectDiff(ctx context.Context, name, workingDir string, statOnly bool) di
 	}
 
 	r.Dirty = r.Unstaged != "" || r.Staged != ""
+	// Mask likely secrets in the diff content (an added .env line, a pasted
+	// key) before it's printed or JSON-emitted. Dirty is computed above from
+	// the raw text so redaction never changes clean/dirty. POLARIS_NO_REDACT=1
+	// opts out.
+	r.Unstaged = secrets.Apply(r.Unstaged)
+	r.Staged = secrets.Apply(r.Staged)
 	// A git failure must not masquerade as a clean tree.
 	if r.Err != "" {
 		fmt.Fprintf(os.Stderr, "polaris: warning: git diff failed in %s: %s\n", workingDir, r.Err)

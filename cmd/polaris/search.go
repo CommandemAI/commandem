@@ -29,6 +29,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/secrets"
 	"github.com/Scarcrux/polaris/internal/sources"
 )
 
@@ -86,6 +87,11 @@ func cmdSearch(cmd *cobra.Command, args []string) int {
 			}
 			matches, trunc := gitGrep(gctx, p.WorkingDir, query, ext,
 				maxPerProject, ignoreCase)
+			// Mask likely secrets in the matched line so a grep across every
+			// repo can't spill a key onto the terminal. POLARIS_NO_REDACT=1 opts out.
+			for i := range matches {
+				matches[i].Text = secrets.Apply(matches[i].Text)
+			}
 			if len(matches) > 0 {
 				mu.Lock()
 				results = append(results, searchResult{

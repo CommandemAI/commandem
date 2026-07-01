@@ -35,6 +35,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/rules"
+	"github.com/Scarcrux/polaris/internal/secrets"
 	"github.com/Scarcrux/polaris/internal/sessiongraph"
 	"github.com/Scarcrux/polaris/internal/snapshot"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
@@ -363,8 +364,34 @@ func cmdLog(cmd *cobra.Command, args []string) int {
 	}
 	tailArgs = append(tailArgs, logPath)
 	execCmd := exec.Command("tail", tailArgs...)
-	execCmd.Stdout = os.Stdout
 	execCmd.Stderr = os.Stderr
+
+	// Redact likely secrets from log content before it hits the terminal (or
+	// the app's Log tab, which shells this verb). Streamed line-by-line so
+	// --follow stays live. POLARIS_NO_REDACT=1 restores the raw passthrough.
+	if secrets.Enabled() {
+		pipe, perr := execCmd.StdoutPipe()
+		if perr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", perr)
+			return 1
+		}
+		if serr := execCmd.Start(); serr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: tail failed: %v\n", serr)
+			return 1
+		}
+		_ = secrets.CopyRedacted(os.Stdout, pipe)
+		if werr := execCmd.Wait(); werr != nil {
+			var exitErr *exec.ExitError
+			if errors.As(werr, &exitErr) {
+				return exitErr.ExitCode()
+			}
+			fmt.Fprintf(os.Stderr, "polaris: tail failed: %v\n", werr)
+			return 1
+		}
+		return 0
+	}
+
+	execCmd.Stdout = os.Stdout
 	if err := execCmd.Run(); err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
