@@ -516,7 +516,7 @@ menubar/
 │   ├── PolarisHealth.swift / PolarisMonitor.swift - health + monitor pane models
 │   ├── PolarisStreamTestShim.swift                - test-support stream shim
 │   ├── FSEventsWatcher.swift / LoginItem.swift    - fs watcher + launch-at-login
-│   └── Snapshot.swift                             - visual snapshot harness (23 views; `make snapshots`)
+│   └── Snapshot.swift                             - visual snapshot harness (24 views; `make snapshots`)
 └── Tests/PolarisMenuBarTests/                    - ~340 tests, 33 test files
 ```
 
@@ -1009,11 +1009,31 @@ standard `brief` was held to):
   same discipline as `notify`/`runner`). In scope as coordination glue over
   polaris's own events; if a future change adds a shell action, an auto-execute
   path, or a non-polaris event source, THAT is the line to stop at.
+- **Roadmap PM (`roadmap --board` + the app's Roadmap board/list)** —
+  SANCTIONED, and the one deliberate REFINEMENT of the old "not a PM tool"
+  line, recorded here in full because it moves a boundary. The old rule
+  ("reject PM/task-tracking creep") conflated two different things: being the
+  multi-user SYSTEM OF RECORD (still refused) vs. being a local-first
+  AUTHORING surface for the coding roadmap (now allowed). Polaris grows a
+  lightweight, SINGLE-USER PM layer OVER the existing roadmap phases: a
+  cross-project kanban board (drag a card to restatus, writing back through the
+  comment-preserving `roadmap --set` writer) with a Board|List toggle, plus the
+  `roadmap --board --json` data behind it. Three red lines keep it from
+  becoming a PM tracker: (1) STILL SINGLE-USER -- no assignees/teams/roles
+  (there is no one to assign to); (2) STILL CODING WORK -- phases of the coding
+  roadmap, never calendar/email/generic tasks; (3) STILL NOT THE SYSTEM OF
+  RECORD -- the data model is deliberately TRACKER-SHAPED (title/status/body +
+  an optional canonical link) so it INTEROPERATES with GitHub issues / Linear
+  (author locally, `gh issue create` / `sync` up, reflect open/closed back --
+  the git model: local authoring, GitHub canonical for sharing), rather than
+  siloing. If a future change adds assignees, a non-coding task type, or tries
+  to be the shared source of truth, THAT is the line to stop at.
 
-The boundary itself is unchanged: still NOT a PM/task tracker, still NOT
-a beacon replacement, still NOT non-coding work. What changed is that the
-*coding-coordination* surface is broader than first planned, and that is
-recorded rather than denied.
+The boundary itself is refined, not erased: still NOT a MULTI-USER PM tool or
+system of record, still NOT a beacon replacement, still NOT non-coding work.
+What changed is that the *coding-coordination* surface is broader than first
+planned (now including single-user, tracker-interoperable roadmap PM), and
+that is recorded rather than denied.
 
 ## Dependencies
 
@@ -1184,7 +1204,7 @@ closed by the **visual snapshot harness** -- a standing testing convention,
 not a one-off tool -- alongside the unit and e2e layers.
 
 `menubar/Sources/PolarisMenuBar/Snapshot.swift` renders every significant
-view (23 today: overview, detail, palette, sidebar, search, files, diff,
+view (24 today: overview, detail, palette, sidebar, search, files, diff,
 agents, monitor, terminal, roadmap, source editor, the light/accent theme,
 ...) into an OFF-SCREEN `NSHostingView` and writes each to a PNG. It runs
 when `POLARIS_SNAPSHOT=<dir>` is set: the app renders the set and exits
