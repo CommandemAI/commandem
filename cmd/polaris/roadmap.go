@@ -88,6 +88,24 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		if cmd.Flags().Changed("note") {
 			phases[i].Note = note
 		}
+		// Task sub-items on this phase.
+		if addTask, _ := cmd.Flags().GetString("add-task"); addTask != "" {
+			phases[i].Tasks = append(phases[i].Tasks, registry.PhaseTask{Title: addTask})
+		}
+		if tIdx, _ := cmd.Flags().GetInt("toggle-task"); tIdx > 0 {
+			if tIdx > len(phases[i].Tasks) {
+				fmt.Fprintf(os.Stderr, "polaris: phase %d has no task %d (have %d).\n", setIdx, tIdx, len(phases[i].Tasks))
+				return 1
+			}
+			phases[i].Tasks[tIdx-1].Done = !phases[i].Tasks[tIdx-1].Done
+		}
+		if rmTask, _ := cmd.Flags().GetInt("rm-task"); rmTask > 0 {
+			if rmTask > len(phases[i].Tasks) {
+				fmt.Fprintf(os.Stderr, "polaris: phase %d has no task %d.\n", setIdx, rmTask)
+				return 1
+			}
+			phases[i].Tasks = append(phases[i].Tasks[:rmTask-1], phases[i].Tasks[rmTask:]...)
+		}
 		mutated = true
 	case rmIdx > 0:
 		i := rmIdx - 1
@@ -128,10 +146,20 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	fmt.Printf("Roadmap for %s:\n", cfg.Name)
 	for i, ph := range phases {
 		line := fmt.Sprintf("  %d. %s %s", i+1, statusMark(ph.Status), ph.Title)
+		if ph.Issue > 0 {
+			line += fmt.Sprintf("  (#%d)", ph.Issue)
+		}
 		if ph.Note != "" {
 			line += "  -- " + ph.Note
 		}
 		fmt.Println(line)
+		for j, t := range ph.Tasks {
+			box := "[ ]"
+			if t.Done {
+				box = "[x]"
+			}
+			fmt.Printf("       %d.%d %s %s\n", i+1, j+1, box, t.Title)
+		}
 	}
 	return 0
 }
@@ -344,6 +372,8 @@ type roadmapCard struct {
 	Status     string `json:"status"`
 	Note       string `json:"note,omitempty"`
 	Issue      int    `json:"issue,omitempty"` // linked GitHub issue (0 = none)
+	TasksDone  int    `json:"tasks_done,omitempty"`
+	TasksTotal int    `json:"tasks_total,omitempty"`
 }
 
 // computeRoadmapBoard returns every phase across every registered project as a
@@ -361,9 +391,16 @@ func computeRoadmapBoard() []roadmapCard {
 			continue
 		}
 		for i, ph := range cfg.Phases {
+			done := 0
+			for _, t := range ph.Tasks {
+				if t.Done {
+					done++
+				}
+			}
 			cards = append(cards, roadmapCard{
 				Project: c.Name, WorkingDir: c.WorkingDir,
 				Index: i + 1, Title: ph.Title, Status: ph.Status, Note: ph.Note, Issue: ph.Issue,
+				TasksDone: done, TasksTotal: len(ph.Tasks),
 			})
 		}
 	}

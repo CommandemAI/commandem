@@ -189,6 +189,11 @@ private struct BoardCard: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 Text(card.project).font(.caption2).foregroundStyle(.secondary)
+                if let total = card.tasksTotal, total > 0 {
+                    Label("\(card.tasksDone ?? 0)/\(total)", systemImage: "checklist")
+                        .font(.caption2).foregroundStyle(.secondary)
+                        .help("\(card.tasksDone ?? 0) of \(total) tasks done")
+                }
                 if let issue = card.issue, issue > 0 {
                     Label("#\(issue)", systemImage: "link")
                         .font(.caption2).foregroundStyle(StatusPalette.info)
