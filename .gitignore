@@ -36,3 +36,6 @@ LIVE-TESTING.md
 launch/
 man/
 polaris.1
+
+# Visual snapshot harness render output (make snapshots)
+menubar/.snapshots/

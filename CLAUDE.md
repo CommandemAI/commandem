@@ -506,7 +506,7 @@ menubar/
 │   ├── PolarisHealth.swift / PolarisMonitor.swift - health + monitor pane models
 │   ├── PolarisStreamTestShim.swift                - test-support stream shim
 │   ├── FSEventsWatcher.swift / LoginItem.swift    - fs watcher + launch-at-login
-│   └── Snapshot.swift                             - UI-audit harness (21 views)
+│   └── Snapshot.swift                             - visual snapshot harness (23 views; `make snapshots`)
 └── Tests/PolarisMenuBarTests/                    - ~340 tests, 33 test files
 ```
 
@@ -1165,6 +1165,42 @@ Doctrine for it, so it stays trustworthy:
   passes" is explicitly NOT sufficient evidence the verb works. Keep the
   harness fast (the binary build is `go test`-cached; reuse it across
   cases) and hermetic (never reach the network or osascript).
+
+## How the app is tested visually (`make snapshots`)
+
+The unit + e2e harnesses prove the LOGIC and the CLI contract; they say
+nothing about whether the menubar app actually *looks* right. That gap is
+closed by the **visual snapshot harness** -- a standing testing convention,
+not a one-off tool -- alongside the unit and e2e layers.
+
+`menubar/Sources/PolarisMenuBar/Snapshot.swift` renders every significant
+view (23 today: overview, detail, palette, sidebar, search, files, diff,
+agents, monitor, terminal, roadmap, source editor, the light/accent theme,
+...) into an OFF-SCREEN `NSHostingView` and writes each to a PNG. It runs
+when `POLARIS_SNAPSHOT=<dir>` is set: the app renders the set and exits
+without ever opening or activating a window (the `.accessory` +
+snapshot-guard path -- this is also why a stray snapshot run must never
+steal focus; that regression already bit once and is guarded in
+`PolarisApp`/`LaunchWindowOpener`/`GlobalHotKey`).
+
+Run it with **`make snapshots`** (builds debug, renders to
+`menubar/.snapshots/`, hang-bounded). Doctrine, so it stays trustworthy and
+useful:
+
+- **A new or restyled view gets a snapshot case.** Add it to
+  `Snapshot.renderAll` with realistic fixture data (`Snapshot.fixtureModel`),
+  the same way a new verb gets an e2e case. "It compiles" is NOT evidence a
+  view looks right.
+- **Eyeball the renders before shipping a UI change.** `make snapshots`
+  then look at the PNGs (diff against a prior run if you kept one). This is
+  how a visual regression is caught locally rather than after install. It is
+  also the grounding surface for an AI design pass -- an agent reads the
+  PNGs and proposes concrete fixes against real pixels, not guesses.
+- **Dev-only, macOS-only, deliberately NOT in `go test`.** Rendering needs a
+  Mac + a GUI toolkit + a debug app build, so it's a `make` target a human
+  (or an agent) runs, not part of the hermetic Go/Swift unit suites. Keep
+  the harness itself hermetic otherwise: fixture data only, no network, no
+  real registry, no focus steal.
 
 ## Beacon-source retirement (EXECUTED 2026-05)
 
