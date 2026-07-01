@@ -82,7 +82,7 @@ struct GlobalActivityView: View {
                 }
             }
         }
-        .frame(width: 680, height: 520)
+        .frame(minWidth: 680, idealWidth: 680, minHeight: 520, idealHeight: 520)
         .task { await load() }
     }
 

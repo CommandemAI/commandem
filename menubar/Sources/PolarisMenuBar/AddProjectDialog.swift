@@ -45,7 +45,7 @@ struct AddProjectView: View {
                 // Real tree-sitter source editor, TOML-highlighted + TOML-safe.
                 PolarisSourceEditor(text: $manifestText, languageHint: "toml")
                     .frame(minHeight: 240)
-                    .overlay(RoundedRectangle(cornerRadius: 6)
+                    .overlay(RoundedRectangle(cornerRadius: Radius.sm)
                         .stroke(Color.secondary.opacity(0.3)))
             }
 
@@ -76,7 +76,7 @@ struct AddProjectView: View {
             }
         }
         .padding(20)
-        .frame(width: 620)
+        .frame(minWidth: 620, idealWidth: 620)
     }
 
     private func chooseDir() {

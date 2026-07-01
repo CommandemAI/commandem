@@ -207,7 +207,7 @@ private struct KBRow: View {
                     .font(.system(.body, design: .monospaced).weight(.semibold))
                     .padding(.horizontal, 8).padding(.vertical, 2)
                     .background(binding.hasModifier ? Color.secondary.opacity(0.15) : Color.orange.opacity(0.2))
-                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.sm))
             }
             HStack(spacing: 10) {
                 modToggle("⌘", \.cmd)

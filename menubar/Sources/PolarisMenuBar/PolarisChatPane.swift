@@ -673,7 +673,7 @@ struct ChatPaneView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(10)
                             .background(Color.secondary.opacity(0.08))
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .clipShape(RoundedRectangle(cornerRadius: Radius.lg))
                             .accessibilityElement(children: .combine)
                             .accessibilityLabel("Claude is thinking")
                             .id("thinking")
@@ -800,7 +800,7 @@ struct ChatPaneView: View {
                 }
                 .padding(10)
                 .background(Color.orange.opacity(0.08))
-                .overlay(RoundedRectangle(cornerRadius: 8)
+                .overlay(RoundedRectangle(cornerRadius: Radius.md)
                     .stroke(Color.orange.opacity(0.4)))
                 .padding(.horizontal, 8).padding(.top, 6)
             }
@@ -841,7 +841,7 @@ struct ChatPaneView: View {
                 }
                 .padding(10)
                 .background(Color.blue.opacity(0.06))
-                .overlay(RoundedRectangle(cornerRadius: 8)
+                .overlay(RoundedRectangle(cornerRadius: Radius.md)
                     .stroke(Color.blue.opacity(0.4)))
                 .padding(.horizontal, 8).padding(.top, 6)
             }
@@ -856,7 +856,7 @@ struct ChatPaneView: View {
                                     Image(nsImage: img)
                                         .resizable().scaledToFill()
                                         .frame(width: 56, height: 56)
-                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                        .clipShape(RoundedRectangle(cornerRadius: Radius.sm))
                                     Button {
                                         chat.pendingImages.remove(at: idx)
                                     } label: {
@@ -1171,10 +1171,10 @@ struct ChatPaneView: View {
             .padding(.vertical, 6)
         }
         .background(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: Radius.lg)
                 .fill(Color(nsColor: .textBackgroundColor))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12)
+                    RoundedRectangle(cornerRadius: Radius.lg)
                         .strokeBorder(.secondary.opacity(0.25))
                 )
         )
@@ -1335,9 +1335,9 @@ struct ChatPaneView: View {
             Text("/")
                 .font(.system(size: 13, weight: .semibold))
                 .frame(width: 21, height: 21)
-                .hoverFill(cornerRadius: 5) // fill the rounded square on hover
+                .hoverFill(cornerRadius: Radius.sm) // fill the rounded square on hover
                 .overlay(
-                    RoundedRectangle(cornerRadius: 5)
+                    RoundedRectangle(cornerRadius: Radius.sm)
                         .stroke(Color.secondary.opacity(0.5), lineWidth: 1.2)
                 )
                 .frame(width: 26, height: 26)
@@ -1519,8 +1519,8 @@ struct ChatPaneView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(Color(nsColor: .textBackgroundColor))
                     .frame(width: 26, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary))
-                    .contentShape(RoundedRectangle(cornerRadius: 7))
+                    .background(RoundedRectangle(cornerRadius: Radius.md).fill(Color.primary))
+                    .contentShape(RoundedRectangle(cornerRadius: Radius.md))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Stop generating")
@@ -1541,8 +1541,8 @@ struct ChatPaneView: View {
                 .foregroundStyle(glyph)
                 .frame(height: 26)
                 .padding(.horizontal, 10)
-                .background(RoundedRectangle(cornerRadius: 7).fill(fill))
-                .contentShape(RoundedRectangle(cornerRadius: 7))
+                .background(RoundedRectangle(cornerRadius: Radius.md).fill(fill))
+                .contentShape(RoundedRectangle(cornerRadius: Radius.md))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Send message")
@@ -1862,14 +1862,14 @@ struct ChatPaneView: View {
                 .frame(maxHeight: 220)
                 .padding(8)
                 .background(Color.secondary.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: 6))
+                            in: RoundedRectangle(cornerRadius: Radius.sm))
             }
         }
         .padding(8)
         .background(
             (m.toolError ? Color.red.opacity(0.06)
                 : Color.secondary.opacity(0.05)),
-            in: RoundedRectangle(cornerRadius: 8))
+            in: RoundedRectangle(cornerRadius: Radius.md))
         .opacity(m.historical ? 0.85 : 1)
     }
 
