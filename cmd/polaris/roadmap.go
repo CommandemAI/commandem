@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -19,8 +20,9 @@ import (
 // the manifest is preserved).
 func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "polaris: roadmap needs a <project> pattern.")
-		return 2
+		// No project -> a cross-project rollup of every registered roadmap.
+		jsonOut, _ := cmd.Flags().GetBool("json")
+		return roadmapRollup(jsonOut)
 	}
 	p, code := resolveProject(args[0])
 	if p == nil {
@@ -169,10 +171,23 @@ func suggestRoadmap(cfg registry.ProjectConfig, phases []registry.Phase, model s
 	for _, r := range hp.Checks {
 		sb.WriteString(fmt.Sprintf("- %s: %s -- %s\n", r.Name, r.Status, r.Message))
 	}
+
+	// Memory-ranked: pull relevant cross-project lessons (memory.Search via
+	// buildMemorySeed) keyed on the roadmap's live work, so the suggestion is
+	// informed by how you solved similar things in OTHER repos, not generic
+	// advice. Reference-only framing; degrades silently when memory is empty.
+	seededFrom := 0
+	if q := roadmapMemoryQuery(cfg.Name, phases); q != "" {
+		if seed, n := buildMemorySeed(q, 4); n > 0 {
+			sb.WriteString("\n" + seed)
+			seededFrom = n
+		}
+	}
+
 	sb.WriteString("\nWrite 3-5 concrete, prioritized next steps in markdown (under ~200 words). " +
 		"Be OPINIONATED about best practices: finishing the 'now' phase, the highest-value 'next' work, " +
 		"and the biggest engineering-health gaps (tests, coverage, linting, pre-commit, trunk-based). " +
-		"Be specific to this project; skip generic advice.\n")
+		"Be specific to this project; skip generic advice. If a cross-project lesson above is relevant, apply it.\n")
 
 	provider, err := llm.Resolve(model)
 	if err != nil {
@@ -189,5 +204,123 @@ func suggestRoadmap(cfg registry.ProjectConfig, phases []registry.Phase, model s
 		return 1
 	}
 	fmt.Println(strings.TrimSpace(out))
+	if seededFrom > 0 {
+		fmt.Fprintf(os.Stderr, "\n(informed by %d relevant cross-project lesson(s) from polaris memory)\n", seededFrom)
+	}
 	return 0
+}
+
+// roadmapMemoryQuery builds a memory-search query from a project's LIVE roadmap
+// work -- the "now" phase plus the first "next" titles -- so buildMemorySeed
+// surfaces lessons relevant to what's actually in flight, not the whole history.
+func roadmapMemoryQuery(project string, phases []registry.Phase) string {
+	var parts []string
+	for _, ph := range phases {
+		if ph.Status == "now" || ph.Status == "next" {
+			parts = append(parts, ph.Title)
+		}
+		if len(parts) >= 3 {
+			break
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return project + ": " + strings.Join(parts, "; ")
+}
+
+// rollupRow is one project's roadmap state in the cross-project rollup.
+type rollupRow struct {
+	Project string `json:"project"`
+	Now     string `json:"now,omitempty"`
+	Done    int    `json:"phases_done"`
+	Total   int    `json:"phases_total"`
+}
+
+// roadmapRollup renders a cross-project view of every registered project's
+// roadmap -- the command-center answer to "what's in flight everywhere": each
+// project's current "now" phase + done/total progress, projects with active work
+// first. `polaris roadmap` with no project pattern.
+func roadmapRollup(jsonOut bool) int {
+	configs, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: load registry: %v\n", err)
+		return 1
+	}
+	var rows []rollupRow
+	totalDone, totalPhases, active := 0, 0, 0
+	for _, c := range configs {
+		now, done, total := roadmapProgress(c.WorkingDir)
+		if total == 0 {
+			continue // no roadmap in this project
+		}
+		rows = append(rows, rollupRow{Project: c.Name, Now: now, Done: done, Total: total})
+		totalDone += done
+		totalPhases += total
+		if now != "" {
+			active++
+		}
+	}
+	// Active (has a "now" phase) first, then least-complete first (most work
+	// remaining = most in flight), then name.
+	sort.Slice(rows, func(i, j int) bool {
+		ai, aj := rows[i].Now != "", rows[j].Now != ""
+		if ai != aj {
+			return ai
+		}
+		fi := float64(rows[i].Done) / float64(rows[i].Total)
+		fj := float64(rows[j].Done) / float64(rows[j].Total)
+		if fi != fj {
+			return fi < fj
+		}
+		return rows[i].Project < rows[j].Project
+	})
+
+	if jsonOut {
+		return emitJSON(map[string]any{
+			"projects":     rows,
+			"active":       active,
+			"phases_done":  totalDone,
+			"phases_total": totalPhases,
+		})
+	}
+
+	if len(rows) == 0 {
+		fmt.Println("No project roadmaps yet. Add phases with `polaris roadmap <project> --add \"...\"`.")
+		return 0
+	}
+	fmt.Printf("Roadmaps across %d project(s):\n", len(rows))
+	w := 0
+	for _, r := range rows {
+		if len(r.Project) > w {
+			w = len(r.Project)
+		}
+	}
+	for _, r := range rows {
+		line := fmt.Sprintf("  %-*s  %s  %d/%d", w, r.Project, progressBar(r.Done, r.Total, 10), r.Done, r.Total)
+		switch {
+		case r.Now != "":
+			line += "  now: " + r.Now
+		case r.Done == r.Total:
+			line += "  (complete)"
+		}
+		fmt.Println(line)
+	}
+	fmt.Printf("\n%d project(s) with active work; %d/%d phases done overall.\n", active, totalDone, totalPhases)
+	return 0
+}
+
+// progressBar renders a [####......] bar of the given width from done/total.
+func progressBar(done, total, width int) string {
+	if total <= 0 {
+		return "[" + strings.Repeat("·", width) + "]"
+	}
+	filled := done * width / total
+	if filled > width {
+		filled = width
+	}
+	if filled < 0 {
+		filled = 0
+	}
+	return "[" + strings.Repeat("#", filled) + strings.Repeat("·", width-filled) + "]"
 }
