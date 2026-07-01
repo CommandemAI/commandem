@@ -697,10 +697,16 @@ struct FilesPaneView: View {
 
     @ViewBuilder
     private func filteredRows(_ root: FileNode) -> some View {
-        let matches = flatFiles(root).filter {
-            $0.name.localizedCaseInsensitiveContains(searchText) ||
-            $0.relativePath.localizedCaseInsensitiveContains(searchText)
-        }
+        // Fuzzy-rank by relative path (fzf-style), best match first, so a
+        // partial like "polfil" surfaces PolarisFiles.swift ahead of noise --
+        // not an unordered substring filter.
+        let all = flatFiles(root)
+        let ranked = Fuzzy.rank(searchText, all.map { $0.relativePath }, limit: 200)
+        let order = Dictionary(ranked.enumerated().map { ($0.element, $0.offset) },
+                               uniquingKeysWith: { first, _ in first })
+        let matches = all
+            .filter { order[$0.relativePath] != nil }
+            .sorted { (order[$0.relativePath] ?? 0) < (order[$1.relativePath] ?? 0) }
         if matches.isEmpty {
             Text("No matches for \"\(searchText)\"")
                 .font(.callout).foregroundStyle(.secondary)
