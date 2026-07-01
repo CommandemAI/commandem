@@ -294,7 +294,22 @@ func queueOnce(jsonOut, prune bool) int {
 	})
 
 	if jsonOut {
-		out, err := json.MarshalIndent(runs, "", "  ")
+		// Enrich in-flight runs with a plain live-activity line so the app's
+		// agents view can show what the agent is doing now, not just its phase.
+		dirByName := projectDirMap()
+		type runJSON struct {
+			*agents.AgentRun
+			Live string `json:"live,omitempty"`
+		}
+		enriched := make([]runJSON, len(runs))
+		for i, r := range runs {
+			rj := runJSON{AgentRun: r}
+			if r.Phase == agents.Planning || r.Phase == agents.Executing {
+				rj.Live = liveActivityPlain(dirByName[r.Project])
+			}
+			enriched[i] = rj
+		}
+		out, err := json.MarshalIndent(enriched, "", "  ")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 			return 1
@@ -354,11 +369,12 @@ func projectDirMap() map[string]string {
 	return m
 }
 
-// liveActivity returns a one-line "what the agent is doing now" summary for a
-// project's most-recent claude session -- the last transcript turn plus its
-// age -- but only when that session was touched recently (else it's stale, not
-// live). Empty when there's no fresh session or the dir is unknown.
-func liveActivity(workingDir string) string {
+// liveActivityPlain returns a one-line "what the agent is doing now" summary
+// for a project's most-recent claude session -- the last transcript turn plus
+// its age -- but only when that session was touched recently (else it's stale,
+// not live). Empty when there's no fresh session or the dir is unknown. Plain
+// text (no ANSI) so it's reusable in `--json`.
+func liveActivityPlain(workingDir string) string {
 	if workingDir == "" {
 		return ""
 	}
@@ -385,7 +401,16 @@ func liveActivity(workingDir string) string {
 	if snippet == "" {
 		snippet = last.Role
 	}
-	return dim("└ " + last.Role + ": " + snippet + "  (" + shortAge(age) + " ago)")
+	return last.Role + ": " + snippet + "  (" + shortAge(age) + " ago)"
+}
+
+// liveActivity is the terminal-rendered form: the plain summary with a dim
+// tree-branch prefix.
+func liveActivity(workingDir string) string {
+	if s := liveActivityPlain(workingDir); s != "" {
+		return dim("└ " + s)
+	}
+	return ""
 }
 
 // dim wraps s in a faint ANSI style when color is on (the queue monitor is a

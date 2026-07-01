@@ -191,6 +191,20 @@ struct AgentsView: View {
             }
             Text(r.task).font(.callout).lineLimit(2).truncationMode(.tail)
                 .foregroundStyle(.secondary)
+            // Live output: for an in-flight run, the latest transcript turn so
+            // you can see it working (refreshes on the 10s poll), not just its
+            // phase. A pulsing dot marks that it's actively moving.
+            if r.isInFlight, let live = r.live, !live.isEmpty {
+                HStack(spacing: 5) {
+                    Image(systemName: "waveform")
+                        .font(.caption2).foregroundStyle(.green)
+                        .accessibilityHidden(true)
+                    Text(live)
+                        .font(.system(.caption2, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+            }
             if let ts = r.enqueuedAt, !ts.isEmpty {
                 Text(ts).font(.caption2).foregroundStyle(.tertiary)
             }
