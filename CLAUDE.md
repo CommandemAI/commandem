@@ -974,8 +974,10 @@ standard `brief` was held to):
   A named, logged, off-by-default per-run exception to the egress floor (web
   fetch only); recorded in full under "How the agent runtime works". The
   guardrails-before-autonomy doctrine held: confirmed + logged, never silent.
-- **Richer remote dashboard (`polaris web` /api/project + /api/queue)** —
-  read-only drill-down (git/checks) + the agent-run monitor over the existing
+- **Richer remote dashboard (`polaris web` /api/project + /api/queue +
+  /api/roadmap)** — read-only drill-down (git/checks), the agent-run monitor,
+  and the cross-project roadmap rollup (P#13; a lazy-loaded dashboard section
+  backed by the shared `computeRoadmapRollup`) over the existing
   bearer-auth/rate-limited server. No new mutation authority (`--allow-dispatch`
   untouched); a status-surface extension, in scope.
 - **Declarative triggers (`internal/triggers` + `polaris triggers`)** —

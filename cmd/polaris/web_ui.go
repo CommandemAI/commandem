@@ -372,6 +372,13 @@ header h1 a#brand-home:hover { opacity: 0.75; }
       </div>
       <div class="section-body hidden" id="body-queue"></div>
     </div>
+    <div class="section roadmap">
+      <div class="section-header" data-section="roadmap">
+        <span>Roadmaps <span class="count" id="count-roadmap"></span></span>
+        <span class="chevron collapsed">&#9660;</span>
+      </div>
+      <div class="section-body hidden" id="body-roadmap"></div>
+    </div>
   </div>
 </div>
 
@@ -527,8 +534,9 @@ header h1 a#brand-home:hover { opacity: 0.75; }
         body.classList.add('hidden');
         chevron.classList.add('collapsed');
       }
-      // Lazy-load the agent queue the first time (and refresh) on expand.
+      // Lazy-load the agent queue / roadmaps the first time (and refresh) on expand.
       if (name === 'queue' && !body.classList.contains('hidden')) loadQueue();
+      if (name === 'roadmap' && !body.classList.contains('hidden')) loadRoadmap();
     });
   });
 
@@ -643,6 +651,31 @@ header h1 a#brand-home:hover { opacity: 0.75; }
         if (bits.length) h += ' <span class="muted">' + bits.join(' &middot; ') + '</span>';
         h += '</div>';
       }
+    }
+    el.innerHTML = h;
+  }
+
+  // ---- Roadmap rollup (/api/roadmap) ----
+  function loadRoadmap() {
+    apiFetch('/api/roadmap').then(function(r) { return r.json(); }).then(renderRoadmap).catch(function() {});
+  }
+  function renderRoadmap(d) {
+    var el = document.getElementById('body-roadmap');
+    var projs = d.projects || [];
+    document.getElementById('count-roadmap').textContent = '(' + projs.length + ')';
+    var h = '';
+    if (projs.length) {
+      for (var i = 0; i < projs.length; i++) {
+        var p = projs[i];
+        var pct = p.phases_total ? Math.round(100 * p.phases_done / p.phases_total) : 0;
+        h += '<div class="qrun"><b>' + esc(p.project) + '</b> <span class="muted">' + p.phases_done + '/' + p.phases_total + ' (' + pct + '%)</span>';
+        if (p.now) h += ' <span class="qphase">' + esc(p.now) + '</span>';
+        else if (p.phases_done === p.phases_total) h += ' <span class="muted">complete</span>';
+        h += '</div>';
+      }
+      h += '<div class="qhead">' + d.active + ' active &middot; ' + d.phases_done + '/' + d.phases_total + ' phases overall</div>';
+    } else {
+      h += '<div class="empty">(no project roadmaps)</div>';
     }
     el.innerHTML = h;
   }

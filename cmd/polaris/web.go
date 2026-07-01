@@ -238,6 +238,8 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleProject(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/queue":
 		s.handleQueue(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/roadmap":
+		s.handleRoadmap(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/dispatch":
 		s.handleDispatch(w, r)
 	default:
@@ -429,6 +431,22 @@ func (s *webServer) handleQueue(w http.ResponseWriter, _ *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// --- /api/roadmap: read-only cross-project roadmap rollup (P#13) ---
+
+func (s *webServer) handleRoadmap(w http.ResponseWriter, _ *http.Request) {
+	rows, done, total, active := computeRoadmapRollup()
+	if rows == nil {
+		rows = []rollupRow{}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"projects":     rows,
+		"active":       active,
+		"phases_done":  done,
+		"phases_total": total,
+	})
 }
 
 type webDispatchRequest struct {
