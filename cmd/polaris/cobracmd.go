@@ -170,6 +170,7 @@ var verbGroupID = map[string]string{
 	"tag": "registry", "tags": "registry", "group": "registry", "recipe": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry",
 	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
+	"redact": "registry",
 	// Channels & servers
 	"control": "channels", "web": "channels", "webhook": "channels", "slack": "channels",
 	"notify": "channels", "triggers": "channels", "sync": "channels", "sync-state": "channels", "mcp": "channels",
@@ -691,6 +692,11 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit the convention fields as JSON.")
 				fs.Bool("write", false, "Apply a JSON field patch read from stdin (comment-preserving).")
 			}, cmdManifest)),
+		leafCobra("redact [flags]",
+			"Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("count", false, "Report the number of redactions to stderr.")
+			}, cmdRedact),
 		leafCobra("backup [flags]",
 			"Export all polaris state to a portable tar.gz archive (or restore from one).",
 			func(fs *pflag.FlagSet) {

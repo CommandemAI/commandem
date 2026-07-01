@@ -34,15 +34,17 @@ final class PolarisDiff: ObservableObject {
             // refresh explicitly on appear / project change, but
             // setting mode shouldn't require the view to know that.
             if mode != oldValue, let dir = lastDir {
-                Task { await refresh(workingDir: dir) }
+                Task { await refresh(workingDir: dir, polarisPath: lastPolarisPath) }
             }
         }
     }
 
     private var lastDir: String?
+    private var lastPolarisPath: String?
 
-    func refresh(workingDir: String) async {
+    func refresh(workingDir: String, polarisPath: String? = nil) async {
         lastDir = workingDir
+        if let polarisPath { lastPolarisPath = polarisPath }
         guard !workingDir.isEmpty else {
             output = "(no working directory)"
             untracked = []
@@ -67,6 +69,14 @@ final class PolarisDiff: ObservableObject {
                 if !combined.isEmpty { combined += "\n" }
                 combined += "==== UNSTAGED ====\n" + worktree
             }
+        }
+        // Mask likely secrets (an added .env line, a pasted key) before the
+        // diff is shown -- the Diff tab reads git directly, so it can't inherit
+        // the `polaris diff` masking; pipe through `polaris redact` (one source
+        // of truth in Go, honoring POLARIS_NO_REDACT).
+        if let pp = polarisPath, !combined.isEmpty {
+            let r = await PolarisExec.capture(polarisPath: pp, ["redact"], stdin: combined)
+            if r.ok { combined = r.output }
         }
         output = combined
 
@@ -219,7 +229,7 @@ struct DiffPaneView: View {
                     ProgressView().controlSize(.small)
                 }
                 Button {
-                    Task { await diff.refresh(workingDir: workingDir) }
+                    Task { await diff.refresh(workingDir: workingDir, polarisPath: model.polarisPath) }
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
@@ -280,7 +290,7 @@ struct DiffPaneView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task(id: project) {
-            await diff.refresh(workingDir: workingDir)
+            await diff.refresh(workingDir: workingDir, polarisPath: model.polarisPath)
             await diff.loadFileList(workingDir: workingDir)
         }
         .onAppear {
@@ -292,7 +302,7 @@ struct DiffPaneView: View {
             // refresh is itself cheap (`git diff` is fast).
             watcher?.stop()
             let w = FSEventsWatcher(paths: [workingDir]) {
-                Task { await diff.refresh(workingDir: workingDir) }
+                Task { await diff.refresh(workingDir: workingDir, polarisPath: model.polarisPath) }
             }
             w.start()
             watcher = w
