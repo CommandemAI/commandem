@@ -151,7 +151,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Web roadmap board + harness fixtures"
-  status = "next"
+  status = "done"
   note = "read-only web board; fixture snapshots for reviews/board"
   issue = 0
 
