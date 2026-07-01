@@ -132,7 +132,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Diff tab: complete the review loop"
-  status = "next"
+  status = "done"
   note = "commit-from-here, accept-all, discard-hunk"
   issue = 0
 
