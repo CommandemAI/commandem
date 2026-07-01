@@ -685,6 +685,7 @@ func subcommands() []*cobra.Command {
 				fs.String("title", "", "New phase title (with --set).")
 				fs.Bool("suggest", false, "LLM next-steps from the roadmap + engineering health.")
 				fs.String("model", "auto", "With --suggest: LLM provider (claude|gemini|openai|local|auto).")
+				fs.Bool("board", false, "With no project: emit every phase as kanban cards (the board data).")
 			}, cmdRoadmap)),
 		withProjectCompletion(leafCobra("manifest [flags] <pattern>",
 			"Show or edit a project's polaris.toml convention fields (comment-preserving).",
