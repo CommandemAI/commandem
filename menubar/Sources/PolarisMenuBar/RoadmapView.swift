@@ -28,6 +28,7 @@ struct RoadmapView: View {
     @State private var loadError: String?
     @State private var newTitle = ""
     @State private var busy = false
+    @State private var taskDrafts: [Int: String] = [:]   // per-phase "add task" drafts
 
     @State private var health: HealthSummary?
     @State private var suggestion: String?
@@ -196,6 +197,15 @@ struct RoadmapView: View {
     }
 
     private func phaseRow(_ idx: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            phaseHeader(idx)
+            taskList(idx)
+        }
+        .padding(8)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+    }
+
+    private func phaseHeader(_ idx: Int) -> some View {
         HStack(spacing: 8) {
             Menu {
                 ForEach(statuses, id: \.self) { s in
@@ -231,8 +241,67 @@ struct RoadmapView: View {
             }
             .buttonStyle(.borderless).disabled(busy).help("Remove this phase")
         }
-        .padding(8)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+    }
+
+    // taskList renders the phase's checklist: toggleable checkboxes + an add
+    // field. Each edit shells `roadmap --set N --toggle-task/-add-task` and
+    // reloads, so the polaris.toml stays the source of truth.
+    @ViewBuilder private func taskList(_ idx: Int) -> some View {
+        let tasks = phases[idx].tasks ?? []
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(tasks.indices, id: \.self) { t in
+                HStack(spacing: 6) {
+                    Button { Task { await toggleTask(idx, t) } } label: {
+                        Image(systemName: (tasks[t].done ?? false) ? "checkmark.square.fill" : "square")
+                            .foregroundStyle((tasks[t].done ?? false) ? StatusPalette.good : .secondary)
+                    }
+                    .buttonStyle(.borderless).disabled(busy)
+                    Text(tasks[t].title).font(.caption)
+                        .strikethrough(tasks[t].done ?? false)
+                        .foregroundStyle((tasks[t].done ?? false) ? .secondary : .primary)
+                    Spacer(minLength: 4)
+                    Button { Task { await removeTask(idx, t) } } label: {
+                        Image(systemName: "xmark").font(.caption2).foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.borderless).disabled(busy)
+                }
+            }
+            HStack(spacing: 6) {
+                Image(systemName: "plus.circle").font(.caption2).foregroundStyle(.tertiary)
+                TextField("Add task…", text: taskDraftBinding(idx))
+                    .textFieldStyle(.plain).font(.caption)
+                    .onSubmit { Task { await addTask(idx) } }
+            }
+        }
+        .padding(.leading, 24)
+    }
+
+    private func taskDraftBinding(_ idx: Int) -> Binding<String> {
+        Binding(get: { taskDrafts[idx] ?? "" }, set: { taskDrafts[idx] = $0 })
+    }
+
+    private func toggleTask(_ idx: Int, _ t: Int) async {
+        busy = true
+        _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--toggle-task", "\(t + 1)"])
+        busy = false
+        await reload()
+    }
+
+    private func addTask(_ idx: Int) async {
+        let t = (taskDrafts[idx] ?? "").trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        busy = true
+        _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--add-task", t])
+        taskDrafts[idx] = ""
+        busy = false
+        await reload()
+    }
+
+    private func removeTask(_ idx: Int, _ t: Int) async {
+        busy = true
+        _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--rm-task", "\(t + 1)"])
+        busy = false
+        await reload()
     }
 
     private func statusBadge(_ status: String) -> some View {
@@ -361,6 +430,12 @@ struct RoadmapPhase: Codable, Hashable {
     var title: String
     var status: String
     var note: String?
+    var tasks: [RoadmapTask]?
+}
+
+struct RoadmapTask: Codable, Hashable {
+    var title: String
+    var done: Bool?
 }
 
 private struct RoadmapPayload: Codable {
