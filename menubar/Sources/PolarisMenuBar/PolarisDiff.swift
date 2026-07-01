@@ -253,6 +253,35 @@ final class PolarisDiff: ObservableObject {
         await runGit(["add", "-A"], action: "stage all", workingDir: workingDir)
     }
 
+    // commit runs `git commit -m` on the staged changes (the review loop's last
+    // step -- no need to drop to the terminal). No-op on an empty message.
+    func commit(message: String, workingDir: String) async {
+        let m = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !m.isEmpty else { return }
+        await runGit(["commit", "-m", m], action: "commit", workingDir: workingDir)
+    }
+
+    // discardHunk reverse-applies a hunk to the WORKTREE (no --cached), throwing
+    // the change away. Destructive -- the caller confirms first.
+    func discardHunk(_ hunk: Hunk, workingDir: String, polarisPath: String?) async {
+        let r = await PolarisExec.captureRaw(binary: "/usr/bin/git",
+            args: ["-C", workingDir, "apply", "--reverse", "--recount"],
+            cwd: workingDir, stdin: hunk.patch)
+        await refresh(workingDir: workingDir, polarisPath: polarisPath)
+        await loadFileList(workingDir: workingDir)
+        if !r.ok {
+            lastError = "discard hunk failed: " + (r.output.isEmpty ? "exit \(r.exitCode)" : r.output)
+        }
+    }
+
+    // draftCommitMessage shells `polaris commit <project>` (local-first LLM) to
+    // draft a Conventional Commit message from the staged diff. Returns "" on
+    // failure so the caller keeps whatever's typed.
+    func draftCommitMessage(polarisPath: String?, project: String) async -> String {
+        let r = await PolarisExec.capture(polarisPath: polarisPath, ["commit", project])
+        return r.ok ? r.output.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+    }
+
     func unstageAll(workingDir: String) async {
         await runGit(["reset", "HEAD"], action: "unstage all", workingDir: workingDir)
     }
@@ -331,6 +360,11 @@ struct DiffPaneView: View {
             if !diff.changedFiles.isEmpty {
                 DiffStagingBar(diff: diff, workingDir: workingDir)
                     .padding(.horizontal)
+                if diff.changedFiles.contains(where: { $0.staged }) {
+                    CommitBar(diff: diff, project: project, workingDir: workingDir,
+                              polarisPath: model.polarisPath)
+                        .padding(.horizontal)
+                }
             }
 
             // Inline error when a diff is still present (e.g. a failed
@@ -443,6 +477,7 @@ private struct HunkStagingView: View {
     @ObservedObject var diff: PolarisDiff
     let workingDir: String
     let polarisPath: String?
+    @State private var confirmDiscard: Int?   // raw-hunk index pending discard
 
     var body: some View {
         let display = diff.parseHunks(from: diff.output)
@@ -468,6 +503,13 @@ private struct HunkStagingView: View {
                                 }
                                 .controlSize(.small)
                                 .buttonStyle(.bordered)
+                                if !staged {
+                                    Button("Discard") { confirmDiscard = i }
+                                        .controlSize(.small)
+                                        .buttonStyle(.bordered)
+                                        .tint(.red)
+                                        .help("Throw this hunk away (reverts it in the working tree)")
+                                }
                             }
                         }
                         DiffText(raw: h.header + "\n" + h.body)
@@ -484,10 +526,73 @@ private struct HunkStagingView: View {
             .padding(.horizontal)
             .padding(.vertical, 6)
         }
+        .confirmationDialog("Discard this hunk?",
+                            isPresented: Binding(get: { confirmDiscard != nil },
+                                                 set: { if !$0 { confirmDiscard = nil } }),
+                            titleVisibility: .visible) {
+            Button("Discard hunk", role: .destructive) {
+                if let i = confirmDiscard {
+                    let raw = diff.parseHunks(from: diff.rawOutput)
+                    if i < raw.count {
+                        Task { await diff.discardHunk(raw[i], workingDir: workingDir, polarisPath: polarisPath) }
+                    }
+                }
+                confirmDiscard = nil
+            }
+            Button("Cancel", role: .cancel) { confirmDiscard = nil }
+        } message: {
+            Text("This reverts the change in your working tree. It can't be undone from here.")
+        }
     }
 }
 
 // MARK: - Staging controls
+
+// CommitBar closes the review loop in-app: a message field + AI-draft + Commit,
+// shown once something is staged. No more dropping to the terminal to `git
+// commit` after reviewing + staging hunks.
+private struct CommitBar: View {
+    @ObservedObject var diff: PolarisDiff
+    let project: String
+    let workingDir: String
+    let polarisPath: String?
+    @State private var message = ""
+    @State private var busy = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField("Commit message…", text: $message)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { doCommit() }
+            Button {
+                Task {
+                    busy = true
+                    let m = await diff.draftCommitMessage(polarisPath: polarisPath, project: project)
+                    if !m.isEmpty { message = m }
+                    busy = false
+                }
+            } label: { Image(systemName: "sparkles") }
+                .help("Draft a message from the staged diff (local model first)")
+                .disabled(busy)
+            if busy { ProgressView().controlSize(.small) }
+            Button("Commit") { doCommit() }
+                .buttonStyle(.borderedProminent)
+                .disabled(message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
+        }
+        .font(.caption)
+    }
+
+    private func doCommit() {
+        let m = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !m.isEmpty else { return }
+        Task {
+            busy = true
+            await diff.commit(message: m, workingDir: workingDir)
+            if diff.lastError == nil { message = "" }
+            busy = false
+        }
+    }
+}
 
 private struct DiffStagingBar: View {
     @ObservedObject var diff: PolarisDiff
