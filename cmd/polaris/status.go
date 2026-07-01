@@ -167,7 +167,12 @@ func cmdStatus(cmd *cobra.Command, _ []string) int {
 
 	ctx := context.Background()
 
+	// A cold snapshot (cache miss / first run) fans out to git+gh+claude and
+	// can take a couple of seconds; show a stderr spinner so the terminal
+	// isn't silent. No-op when piped or when the cache is warm.
+	sp := startSpinner("gathering status...")
 	snap, err := snapshot.Fetch(ctx)
+	sp.Stop()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
@@ -233,23 +238,26 @@ func cmdStatus(cmd *cobra.Command, _ []string) int {
 	attention, active, quiet, mutedAcked, mutedSnoozed := bucket(projects, state, time.Now())
 	defer persistDecay()
 
-	fmt.Println(i18n.T("status.attention_header", len(attention)))
+	fmt.Println(paint(i18n.T("status.attention_header", len(attention)), ansiBold, ansiRed))
 	if len(attention) > 0 {
 		for _, p := range attention {
-			fmt.Printf("  %-28s  %s%s%s\n",
-				p.Name, projectStateSummary(p), rules.Tags(p), groupTag(p))
-			fmt.Printf("  %-28s  -> %s\n", "", rules.Suggest(p))
+			// Pad-then-paint: %-28s must see the bare name, or the ANSI bytes
+			// would count toward the width and break the column.
+			fmt.Printf("  %s  %s%s%s\n",
+				paint(fmt.Sprintf("%-28s", p.Name), ansiBold),
+				colorizeStateSummary(projectStateSummary(p)), rules.Tags(p), groupTag(p))
+			fmt.Printf("  %-28s  -> %s\n", "", paint(rules.Suggest(p), ansiYellow))
 		}
 	} else {
 		fmt.Println("  (none)")
 	}
 
 	fmt.Println()
-	fmt.Println(i18n.T("status.active_header", len(active)))
+	fmt.Println(paint(i18n.T("status.active_header", len(active)), ansiBold, ansiCyan))
 	if len(active) > 0 {
 		for _, p := range active {
 			fmt.Printf("  %-28s  %s%s%s\n",
-				p.Name, projectStateSummary(p), rules.Tags(p), groupTag(p))
+				p.Name, colorizeStateSummary(projectStateSummary(p)), rules.Tags(p), groupTag(p))
 		}
 	} else {
 		fmt.Println("  (none)")
