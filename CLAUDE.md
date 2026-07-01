@@ -318,7 +318,9 @@ section above or in `polaris <verb> -h`.
   (notify/slack/enqueue-plan-only; dry-run unless `--watch`); `sync` push
   status to notion/linear; `sync-state` iCloud state sync; `mcp` MCP
   server over stdio; `plugins` list user plugins.
-- **Self-management:** `version`; `update` self-update; `backup`
+- **Self-management:** `version`; `update` self-update; `man` generate a
+  groff man page (POLARIS.1) for the whole verb surface from the live cobra
+  tree (dep-free roff, one comprehensive page); `backup`
   export/restore state; `prefs` global preferences; `focus` Pomodoro
   timer; `account` claude login state; `claude-check` claude-version
   watcher; `daemon` foreground check-runner loop; `statusline` Claude Code

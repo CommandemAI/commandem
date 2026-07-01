@@ -12,11 +12,17 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal test test-race e2e menubar-test vet fmt lint coverage vulncheck hooks
+.PHONY: build install universal test test-race e2e menubar-test vet fmt lint coverage vulncheck hooks man
 
 # Fast native single-arch build for local iteration.
 build:
 	CGO_ENABLED=0 go build $(LDFLAGS) -o ./polaris ./cmd/polaris
+
+# Generate the groff man page (man/polaris.1) from the live command tree.
+# Packagers install it into a $MANPATH/man1 directory.
+man: build
+	@mkdir -p man
+	./polaris man man/polaris.1
 
 # `make install` builds a UNIVERSAL (arm64 + x86_64) binary. A stock
 # `go install` follows the Go *toolchain's* arch — if Go itself is the
