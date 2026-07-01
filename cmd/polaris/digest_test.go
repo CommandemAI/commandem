@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -209,5 +211,42 @@ func TestDigestSend_UnknownMethod(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "carrier-pigeon") {
 		t.Errorf("error should mention the bad method, got: %v", err)
+	}
+}
+
+// --- roadmap progress (digest enrichment) ---
+
+func TestRoadmapProgress(t *testing.T) {
+	dir := t.TempDir()
+	manifest := `name = "x"
+working_dir = "~/x"
+
+[[phase]]
+title = "A"
+status = "done"
+
+[[phase]]
+title = "B"
+status = "done"
+
+[[phase]]
+title = "Ship it"
+status = "now"
+
+[[phase]]
+title = "C"
+status = "next"
+`
+	if err := os.WriteFile(filepath.Join(dir, "polaris.toml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	now, done, total := roadmapProgress(dir)
+	if now != "Ship it" || done != 2 || total != 4 {
+		t.Errorf("roadmapProgress = (%q, %d, %d), want (Ship it, 2, 4)", now, done, total)
+	}
+
+	// No manifest -> zero values, no error.
+	if n, d, tot := roadmapProgress(t.TempDir()); n != "" || d != 0 || tot != 0 {
+		t.Errorf("no-manifest roadmapProgress = (%q, %d, %d), want empty", n, d, tot)
 	}
 }
