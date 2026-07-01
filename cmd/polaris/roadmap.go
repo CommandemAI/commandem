@@ -241,22 +241,22 @@ type rollupRow struct {
 // roadmap -- the command-center answer to "what's in flight everywhere": each
 // project's current "now" phase + done/total progress, projects with active work
 // first. `polaris roadmap` with no project pattern.
-func roadmapRollup(jsonOut bool) int {
+// computeRoadmapRollup gathers every registered project's roadmap state, sorted
+// active-first then least-complete then name. Shared by the CLI rollup and the
+// web /api/roadmap endpoint so they never diverge.
+func computeRoadmapRollup() (rows []rollupRow, done, total, active int) {
 	configs, err := registry.Load()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: load registry: %v\n", err)
-		return 1
+		return nil, 0, 0, 0
 	}
-	var rows []rollupRow
-	totalDone, totalPhases, active := 0, 0, 0
 	for _, c := range configs {
-		now, done, total := roadmapProgress(c.WorkingDir)
-		if total == 0 {
+		now, d, t := roadmapProgress(c.WorkingDir)
+		if t == 0 {
 			continue // no roadmap in this project
 		}
-		rows = append(rows, rollupRow{Project: c.Name, Now: now, Done: done, Total: total})
-		totalDone += done
-		totalPhases += total
+		rows = append(rows, rollupRow{Project: c.Name, Now: now, Done: d, Total: t})
+		done += d
+		total += t
 		if now != "" {
 			active++
 		}
@@ -275,6 +275,11 @@ func roadmapRollup(jsonOut bool) int {
 		}
 		return rows[i].Project < rows[j].Project
 	})
+	return rows, done, total, active
+}
+
+func roadmapRollup(jsonOut bool) int {
+	rows, totalDone, totalPhases, active := computeRoadmapRollup()
 
 	if jsonOut {
 		return emitJSON(map[string]any{
