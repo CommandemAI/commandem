@@ -11,19 +11,41 @@ private let chatShortTimeFmt: DateFormatter = {
 }()
 
 enum ChatModePrefs {
-    static let all = ["default", "plan", "acceptEdits", "dontAsk", "auto", "bypassPermissions"]
+    // The CURATED set the UI offers, in escalating-autonomy order. claude has
+    // six --permission-mode values, but two overlap confusingly: "dontAsk" is
+    // effectively "bypassPermissions" once polaris's non-overridable
+    // RiskyToolDenylist floor applies either way, so we don't surface it here (a
+    // stored "dontAsk" gracefully falls back to "default"). The CLI's
+    // `--mode` still accepts every valid claude mode for power users.
+    static let all = ["plan", "default", "acceptEdits", "auto", "bypassPermissions"]
     static let defaultKey = "polaris.defaultChatMode"
     private static func key(_ p: String) -> String { "polaris.chatMode.\(p)" }
 
-    // Short display label so the composer pill doesn't show the full
-    // "bypassPermissions" / "acceptEdits" words (which dominate the bar).
-    // The selection value stays the raw claude --permission-mode string.
+    // Short display label for the compact composer trigger (the value stays the
+    // raw claude --permission-mode string).
     static func label(_ m: String) -> String {
         switch m {
-        case "acceptEdits": return "accept-edits"
-        case "dontAsk": return "don't-ask"
-        case "bypassPermissions": return "bypass"
-        default: return m // default, plan, auto
+        case "plan": return "Plan"
+        case "default": return "Ask each"
+        case "acceptEdits": return "Auto-edit"
+        case "auto": return "Auto"
+        case "bypassPermissions": return "Full auto"
+        case "dontAsk": return "Don't-ask"
+        default: return m
+        }
+    }
+
+    // One-line description shown after the name in the mode menu, so the six-way
+    // choice reads clearly instead of as opaque jargon.
+    static func description(_ m: String) -> String {
+        switch m {
+        case "plan": return "read-only; plans, never edits or runs"
+        case "default": return "prompts before every tool"
+        case "acceptEdits": return "applies edits; asks before running"
+        case "auto": return "claude approves safe actions itself"
+        case "bypassPermissions": return "no prompts (denylist still applies)"
+        case "dontAsk": return "auto-approve; honors deny rules + hooks"
+        default: return ""
         }
     }
 
@@ -38,6 +60,33 @@ enum ChatModePrefs {
     }
     static func setMode(_ m: String, for project: String) {
         UserDefaults.standard.set(m, forKey: key(project))
+    }
+}
+
+// ModeMenu is the shared permission-mode picker: a compact trigger showing the
+// current mode's short label, and a dropdown whose items pair each name with a
+// one-line description so the six-way choice is self-explanatory rather than
+// opaque. Used by the chat composer, the Actions pane, and Settings.
+struct ModeMenu: View {
+    @Binding var mode: String
+    var body: some View {
+        Menu {
+            ForEach(ChatModePrefs.all, id: \.self) { m in
+                Button {
+                    mode = m
+                } label: {
+                    let title = "\(ChatModePrefs.label(m)) — \(ChatModePrefs.description(m))"
+                    if m == mode {
+                        Label(title, systemImage: "checkmark")
+                    } else {
+                        Text(title)
+                    }
+                }
+            }
+        } label: {
+            Text(ChatModePrefs.label(mode))
+        }
+        .help("Claude permission mode")
     }
 }
 
@@ -395,7 +444,6 @@ struct ChatPaneView: View {
         return Array(chat.messages.dropFirst(hiddenHistoryCount))
     }
 
-    private let modes = ChatModePrefs.all
     private let models = ChatModelPrefs.all
     private let efforts = ChatEffortPrefs.all
 
@@ -1325,11 +1373,8 @@ struct ChatPaneView: View {
     // on a narrow window.
     private var composerControls: some View {
         HStack(spacing: 6) {
-            Picker("Mode", selection: $mode) {
-                ForEach(modes, id: \.self) { Text(ChatModePrefs.label($0)).tag($0) }
-            }
-            .pickerStyle(.menu).fixedSize().labelsHidden()
-            .help("claude permission mode")
+            ModeMenu(mode: $mode)
+                .fixedSize()
             sessionMenu
         }
         .font(.caption)

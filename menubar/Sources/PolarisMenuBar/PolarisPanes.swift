@@ -799,8 +799,6 @@ struct ActionsPaneView: View {
     @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
     @AppStorage("polaris.pinnedProjects") private var pinnedRaw = ""
 
-    private let agentModes = ["plan", "acceptEdits", "dontAsk", "bypassPermissions"]
-
     private var isHidden: Bool {
         HiddenProjects.parse(hiddenRaw).contains(project)
     }
@@ -903,10 +901,8 @@ struct ActionsPaneView: View {
             HStack {
                 TextField("Ask the agent to…", text: $agentTask)
                     .textFieldStyle(.roundedBorder)
-                Picker("", selection: $agentMode) {
-                    ForEach(agentModes, id: \.self) { Text($0).tag($0) }
-                }
-                .pickerStyle(.menu).fixedSize().labelsHidden()
+                ModeMenu(mode: $agentMode)
+                    .fixedSize()
                 Picker("", selection: $agentModel) {
                     ForEach(ChatModelPrefs.all, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
                 }
