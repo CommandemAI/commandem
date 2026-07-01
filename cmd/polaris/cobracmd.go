@@ -287,7 +287,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("skip-tests", false, "Skip the check_command (tests) gate.")
 				fs.Bool("force", false, "Deploy even if the gate has blocking failures.")
 				fs.Bool("yes", false, "Skip the confirmation prompt.")
-				fs.Bool("json", false, "Emit the gate as machine-readable JSON.")
+				fs.Bool("no-monitor", false, "Don't run the post-deploy monitor check.")
+				fs.Bool("history", false, "Show recent deploy receipts for the project and exit.")
+				fs.Bool("json", false, "Emit the gate (or --history) as machine-readable JSON.")
 			}, cmdDeploy)),
 		withProjectCompletion(leaf("next", "Dequeue + start the next queue_file entry for a project.", cmdNext)),
 		withProjectCompletion(leafCobra("ask [flags] <pattern> <task...>", "Run a headless claude agent in --mode plan (dry-run) by default.",
