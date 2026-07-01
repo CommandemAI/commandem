@@ -494,6 +494,23 @@ func TestDeployReadinessGate(t *testing.T) {
 		t.Errorf("expected ready=true on a clean+passing project, got %v", gate["ready"])
 	}
 
+	// The gate surfaces the version being shipped (advisory, from git describe).
+	if !strings.Contains(stdout, "version") {
+		t.Errorf("expected a 'version' gate item, got:\n%s", stdout)
+	}
+
+	// --history on a never-deployed project is the friendly empty state, exit 0.
+	hout, _, hcode := c.run("deploy", name, "--history")
+	if hcode != 0 || !strings.Contains(hout, "No deploys recorded") {
+		t.Errorf("deploy --history empty state: exit %d, out %q", hcode, hout)
+	}
+	// --history --json is well-formed.
+	hj, _, _ := c.run("deploy", name, "--history", "--json")
+	var hist map[string]any
+	if err := json.Unmarshal([]byte(hj), &hist); err != nil {
+		t.Errorf("deploy --history --json not valid JSON: %v\n%s", err, hj)
+	}
+
 	// A dirty working tree blocks: not ready, exit 1.
 	writeF(t, filepath.Join(dir, "main.go"), "package main\nfunc main() { _ = 1 }\n")
 	if _, _, code := c.run("deploy", name, "--check", "--skip-tests"); code != 1 {

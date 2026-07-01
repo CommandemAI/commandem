@@ -76,12 +76,20 @@ polaris run <pat>             # start the project's run_command (detached)
 polaris stop <pat>            # stop it (by process_pattern)
 polaris deploy <pat>          # pre-deploy readiness gate (git clean +
                               #   tests via check_command + engineering
-                              #   health) then run deploy_command. Outward-
-                              #   facing: confirms once unless --yes.
+                              #   health + the version being shipped from
+                              #   git describe) then run deploy_command.
+                              #   On success, VERIFIES the ship by running
+                              #   the project's monitor checks once
+                              #   (--no-monitor to skip) and writes a
+                              #   receipt. Outward-facing: confirms once
+                              #   unless --yes.
 polaris deploy <pat> --check  # gate only: report ready/not-ready, exit
                               #   0/1, never deploy. --json for the gate.
                               #   --skip-tests, --force (ship despite a
                               #   failing gate).
+polaris deploy <pat> --history # recent deploy receipts (ts, version,
+                              #   ok/failed, duration, forced) from
+                              #   deploys.jsonl. --json available.
 polaris next <pat>            # dequeue + start the next queue_file entry
 polaris remove <pat>          # un-track a project (registry entry; in-repo toml kept)
 
