@@ -240,7 +240,12 @@ enum Snapshot {
             }
         }
         shot("04-command-palette", into: dir, size: CGSize(width: 560, height: 460)) {
-            CommandPaletteView(model: m, selection: .constant(nil))
+            CommandPaletteView(model: m, selection: .constant(nil), appCommands: [
+                PaletteCommand(title: "Peer review inbox") {},
+                PaletteCommand(title: "Roadmap board") {},
+                PaletteCommand(title: "Agent runs") {},
+                PaletteCommand(title: "Engineering health") {},
+            ])
         }
         shot("05-add-project", into: dir, size: CGSize(width: 560, height: 280)) {
             AddProjectView(model: m)

@@ -428,6 +428,36 @@ struct PolarisWindowView: View {
         vs.tab = all[(idx + delta + all.count) % all.count]
     }
 
+    // paletteCommands are the app-level "do anything" entries for the command
+    // palette -- every dialog/view + a couple of layout toggles. Kept here (not
+    // in the palette) because they toggle this view's @State. Each dismisses
+    // the palette then runs on the next tick (see runItem), so opening another
+    // sheet doesn't collide with the palette's own sheet.
+    private var paletteCommands: [PaletteCommand] {
+        [
+            PaletteCommand(title: "Overview") { selection = nil },
+            PaletteCommand(title: "Peer review inbox") { showReviews = true },
+            PaletteCommand(title: "Roadmap board") { showRoadmapBoard = true },
+            PaletteCommand(title: "Agent runs") { showAgents = true },
+            PaletteCommand(title: "Runner control") { showRunner = true },
+            PaletteCommand(title: "Standing directives (brief)") { showBrief = true },
+            PaletteCommand(title: "Engineering health") { showHealth = true },
+            PaletteCommand(title: "HTTP monitor") { showMonitor = true },
+            PaletteCommand(title: "Claude usage") { showUsage = true },
+            PaletteCommand(title: "Activity chart") { showInsights = true },
+            PaletteCommand(title: "Activity log") { showActivity = true },
+            PaletteCommand(title: "Tool approvals") { showApprovals = true },
+            PaletteCommand(title: "Add project…") { showingAdd = true },
+            PaletteCommand(title: "Keyboard shortcuts") { showShortcuts = true },
+            PaletteCommand(title: "Toggle sidebar") {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
+                }
+            },
+            PaletteCommand(title: "Toggle second pane") { toggleSecondPane() },
+        ]
+    }
+
     // toggleSecondPane mirrors the title-bar split button: close the second
     // pane if open, else open the current project in it (Chat | Diff).
     private func toggleSecondPane() {
@@ -817,7 +847,8 @@ struct PolarisWindowView: View {
                 AddProjectView(model: model)
             }
             .sheet(isPresented: $showPalette) {
-                CommandPaletteView(model: model, selection: $selection)
+                CommandPaletteView(model: model, selection: $selection,
+                                   appCommands: paletteCommands)
             }
             .sheet(isPresented: $showUsage) {
                 UsageView(model: model)
