@@ -31,6 +31,14 @@ echo "Wrapping in ${APP}..."
 rm -rf "${APP}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
 cp ".build/${CONFIG}/PolarisMenuBar" "${APP}/Contents/MacOS/Polaris"
+# Copy SwiftPM per-target resource bundles (e.g. CodeEditLanguages' tree-sitter
+# grammars + highlight queries) next to the executable, where Bundle.module
+# resolves them at runtime. Without this the code editor loads no grammars and
+# highlights nothing -- the bundles live beside the binary in .build, not inside
+# the hand-wrapped .app.
+for b in .build/"${CONFIG}"/*.bundle; do
+  [ -e "$b" ] && cp -R "$b" "${APP}/Contents/MacOS/"
+done
 cp Resources/Info.plist "${APP}/Contents/Info.plist"
 # App/Dock icon (generate with: swift Tools/iconGen.swift). The menu
 # bar uses an SF Symbol directly in SwiftUI — no bundled image.
