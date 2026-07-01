@@ -143,6 +143,16 @@ header h1 a#brand-home:hover { opacity: 0.75; }
 .qphase { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 0.68rem; background: rgba(58,134,255,0.15); color: var(--accent-blue); text-transform: uppercase; margin-right: 4px; }
 .qhead { padding: 9px 12px 3px; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent-gray); }
 .qrcpt { padding: 4px 12px; font-size: 0.82rem; }
+/* Read-only roadmap board */
+.rmboard { display: flex; gap: 6px; padding: 8px 10px; overflow-x: auto; }
+.rmcol { flex: 1 0 42%; min-width: 130px; background: rgba(255,255,255,0.02); border-radius: 8px; padding: 6px; }
+.rmcolhead { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; padding: 2px 4px 6px; color: var(--text-dim); }
+.rmcolhead.now { color: var(--accent-orange); }
+.rmcolhead.next { color: var(--accent-blue); }
+.rmcolhead.done { color: var(--accent-green); }
+.rmcard { background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; }
+.rmtitle { font-size: 0.8rem; font-weight: 600; }
+.rmmeta { font-size: 0.68rem; margin-top: 2px; }
 .status-dot {
   width: 8px;
   height: 8px;
@@ -758,6 +768,27 @@ header h1 a#brand-home:hover { opacity: 0.75; }
         h += '</div>';
       }
       h += '<div class="qhead">' + d.active + ' active &middot; ' + d.phases_done + '/' + d.phases_total + ' phases overall</div>';
+      // Read-only kanban board of every phase, grouped by status.
+      var cards = d.cards || [];
+      if (cards.length) {
+        var cols = ['later', 'next', 'now', 'done'];
+        var labels = { later: 'Later', next: 'Next', now: 'Now', done: 'Done' };
+        h += '<div class="rmboard">';
+        for (var c = 0; c < cols.length; c++) {
+          var st = cols[c];
+          var inCol = cards.filter(function(k) { return k.status === st; });
+          h += '<div class="rmcol"><div class="rmcolhead ' + st + '">' + labels[st] + ' <span class="muted">' + inCol.length + '</span></div>';
+          for (var j = 0; j < inCol.length; j++) {
+            var k = inCol[j];
+            h += '<div class="rmcard"><div class="rmtitle">' + esc(k.title) + '</div><div class="rmmeta muted">' + esc(k.project);
+            if (k.tasks_total) h += ' &middot; ' + (k.tasks_done || 0) + '/' + k.tasks_total;
+            if (k.issue) h += ' &middot; #' + k.issue;
+            h += '</div></div>';
+          }
+          h += '</div>';
+        }
+        h += '</div>';
+      }
     } else {
       h += '<div class="empty">(no project roadmaps)</div>';
     }
