@@ -686,6 +686,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("suggest", false, "LLM next-steps from the roadmap + engineering health.")
 				fs.String("model", "auto", "With --suggest: LLM provider (claude|gemini|openai|local|auto).")
 				fs.Bool("board", false, "With no project: emit every phase as kanban cards (the board data).")
+				fs.Int("promote", 0, "Create a GitHub issue from phase N and link it (gh; confirms unless --yes).")
+				fs.Bool("pull", false, "Reflect linked issue state back: a closed issue moves its phase to done.")
+				fs.Bool("yes", false, "Skip the --promote confirmation.")
 			}, cmdRoadmap)),
 		withProjectCompletion(leafCobra("manifest [flags] <pattern>",
 			"Show or edit a project's polaris.toml convention fields (comment-preserving).",

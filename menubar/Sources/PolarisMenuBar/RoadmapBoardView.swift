@@ -69,7 +69,8 @@ struct RoadmapBoardView: View {
         HStack(alignment: .top, spacing: 12) {
             ForEach(PolarisRoadmapBoard.columns, id: \.self) { status in
                 BoardColumn(status: status, cards: column(status), working: working,
-                            onDrop: { id in Task { await move(id, to: status) } })
+                            onDrop: { id in Task { await move(id, to: status) } },
+                            onPromote: { card in Task { await promote(card) } })
             }
         }
     }
@@ -110,6 +111,14 @@ struct RoadmapBoardView: View {
         if ok { await refresh() }
         working = false
     }
+
+    private func promote(_ card: PolarisRoadmapBoard.Card) async {
+        working = true
+        let ok = await PolarisRoadmapBoard.promote(polarisPath: model.polarisPath, card: card)
+        model.flash(ok ? "Created a GitHub issue from \(card.title)" : "Couldn't create the issue (is gh authed?)")
+        if ok { await refresh() }
+        working = false
+    }
 }
 
 // BoardColumn is one status lane: a header + its draggable cards + a drop zone.
@@ -118,6 +127,7 @@ private struct BoardColumn: View {
     let cards: [PolarisRoadmapBoard.Card]
     let working: Bool
     let onDrop: (String) -> Void
+    let onPromote: (PolarisRoadmapBoard.Card) -> Void
     @State private var targeted = false
 
     var body: some View {
@@ -134,6 +144,15 @@ private struct BoardColumn: View {
                     ForEach(cards) { card in
                         BoardCard(card: card)
                             .draggable(card.id)
+                            .contextMenu {
+                                if (card.issue ?? 0) == 0 {
+                                    Button { onPromote(card) } label: {
+                                        Label("Promote to GitHub issue", systemImage: "arrow.up.forward.app")
+                                    }
+                                } else {
+                                    Label("Linked to issue #\(card.issue ?? 0)", systemImage: "link")
+                                }
+                            }
                     }
                     if cards.isEmpty {
                         Text("—").font(.caption2).foregroundStyle(.tertiary)
@@ -168,7 +187,14 @@ private struct BoardCard: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(card.title).font(.callout).fontWeight(.medium)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(card.project).font(.caption2).foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Text(card.project).font(.caption2).foregroundStyle(.secondary)
+                if let issue = card.issue, issue > 0 {
+                    Label("#\(issue)", systemImage: "link")
+                        .font(.caption2).foregroundStyle(StatusPalette.info)
+                        .help("Linked to GitHub issue #\(issue)")
+                }
+            }
             if let note = card.note, !note.isEmpty {
                 Text(note).font(.caption2).foregroundStyle(.tertiary).lineLimit(2)
             }

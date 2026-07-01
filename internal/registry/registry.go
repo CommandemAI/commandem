@@ -51,6 +51,11 @@ type Phase struct {
 	Title  string `toml:"title" json:"title"`
 	Status string `toml:"status" json:"status"`
 	Note   string `toml:"note,omitempty" json:"note,omitempty"`
+	// Issue is the GitHub issue number this phase was promoted to (0 = none).
+	// The canonical link once a phase is pushed up: GitHub stays the shared
+	// tracker, the phase is the local authoring surface (see the roadmap-PM
+	// scope note in CLAUDE.md).
+	Issue int `toml:"issue,omitempty" json:"issue,omitempty"`
 }
 
 // PhaseStatuses is the ordered, opinionated set of phase states.
