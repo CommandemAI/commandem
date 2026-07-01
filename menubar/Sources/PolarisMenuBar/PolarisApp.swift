@@ -91,8 +91,17 @@ private struct LaunchWindowOpener: View {
                 // Never open/activate the window under the snapshot harness --
                 // that process renders off-screen and must not steal focus.
                 guard ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] == nil else { return }
+                // Register the global summon hotkey (⌃⌥⌘P) once. Also guarded
+                // against the snapshot harness inside register().
+                GlobalHotKey.shared.register()
                 guard !PolarisApp.didOpenAtLaunch else { return }
                 PolarisApp.didOpenAtLaunch = true
+                openWindow(id: PolarisApp.windowID)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            // The global hotkey posts this; bring Polaris to the front from
+            // wherever the user is (the callback can't touch SwiftUI directly).
+            .onReceive(NotificationCenter.default.publisher(for: .polarisSummon)) { _ in
                 openWindow(id: PolarisApp.windowID)
                 NSApp.activate(ignoringOtherApps: true)
             }
@@ -679,6 +688,9 @@ struct MenuContent: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
+            Toggle("Global hotkey to summon Polaris (\(GlobalHotKey.label))", isOn: Binding(
+                get: { GlobalHotKeyPrefs.enabled },
+                set: { GlobalHotKeyPrefs.enabled = $0 }))
             Divider()
             HStack {
                 Text("Default agent mode")
