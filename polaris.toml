@@ -138,7 +138,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Tasks/checklist under roadmap phases"
-  status = "next"
+  status = "done"
   note = "sub-items per phase; each promotable to an issue"
   issue = 0
 
