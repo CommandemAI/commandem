@@ -495,12 +495,11 @@ struct ConfigPaneView: View {
                         // registry picks up any changed name / glob /
                         // process_pattern / etc. without the user
                         // dropping to the CLI.
-                        // CodeEditor (NSTextView wrapper) instead of
-                        // SwiftUI's TextEditor: the latter has smart
-                        // quotes / dashes / autocorrect ON by default
-                        // and no SwiftUI knob to disable them, which
-                        // silently turns `"` into `"` and breaks TOML.
-                        CodeEditor(text: $editing)
+                        // PolarisSourceEditor: the real tree-sitter editor,
+                        // TOML-highlighted. Also TOML-safe (a code editor does no
+                        // smart-quote / dash substitution, unlike SwiftUI's
+                        // TextEditor which silently breaks structured formats).
+                        PolarisSourceEditor(text: $editing, languageHint: "toml")
                             .padding(4)
                     } else {
                         ScrollView {
@@ -972,7 +971,7 @@ struct ActionsPaneView: View {
                     }
                 }
                 if editingToml {
-                    CodeEditor(text: $tomlContent)
+                    PolarisSourceEditor(text: $tomlContent, languageHint: "toml")
                         .frame(height: 200)
                         .overlay(RoundedRectangle(cornerRadius: 6)
                             .stroke(Color.secondary.opacity(0.3)))

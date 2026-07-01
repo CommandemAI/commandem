@@ -6,6 +6,16 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
+# The CodeEdit editor dependencies are fetched by SwiftPM from GitHub. If this
+# machine has git's safe.bareRepository=explicit (a common hardening), SwiftPM
+# can't operate on its bare-repo clones during a (re-)resolve and the build
+# fails. Scope safe.bareRepository=all to the git subprocesses SwiftPM spawns --
+# this changes NOTHING in the user's global/system git config, it only applies
+# to processes launched from this script.
+export GIT_CONFIG_COUNT="${GIT_CONFIG_COUNT:-1}"
+export GIT_CONFIG_KEY_0="${GIT_CONFIG_KEY_0:-safe.bareRepository}"
+export GIT_CONFIG_VALUE_0="${GIT_CONFIG_VALUE_0:-all}"
+
 # Usage: build.sh [debug|release] [install]
 #   install -> also copy to /Applications/Polaris.app (the durable
 #   location: a stable path so the Launch-at-Login registration and

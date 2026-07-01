@@ -394,6 +394,32 @@ enum Snapshot {
         shot("21-roadmap", into: dir, size: CGSize(width: 560, height: 620)) {
             RoadmapView(project: "Polaris", model: m, preview: rmPreview)
         }
+
+        // The real tree-sitter source editor (CodeEditSourceEditor) editing a
+        // sample polaris.toml. Confirms it lays out + highlights off-screen.
+        trace("22-source-editor")
+        shot("22-source-editor", into: dir, size: CGSize(width: 640, height: 460)) {
+            SourceEditorSnapshotHost(text:
+                """
+                name = "polaris"
+                mode = "periodic"
+                check_command = "go test ./..."
+                tags = ["go", "cli"]
+
+                [[phase]]
+                title = "Deployment lifecycle"
+                status = "now"  # git-clean + tests gate
+                """)
+        }
+    }
+
+    // A tiny host so the snapshot binds the editor's text to a @State (the editor
+    // requires a Binding). Kept in the harness, not shipped.
+    private struct SourceEditorSnapshotHost: View {
+        @State var text: String
+        var body: some View {
+            PolarisSourceEditor(text: $text, languageHint: "toml")
+        }
     }
 
     @ViewBuilder
