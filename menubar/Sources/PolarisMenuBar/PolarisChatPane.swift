@@ -513,7 +513,10 @@ struct ChatPaneView: View {
                 } label: {
                     Image(systemName: "magnifyingglass")
                 }
-                .help("Find in conversation")
+                // ⌘F toggles find; only registered while the chat pane is on
+                // screen, so it doesn't clash with the source editor's own find.
+                .keyboardShortcut("f", modifiers: .command)
+                .help("Find in conversation (⌘F)")
                 // "End session" moved off the header into the / menu (Chat
                 // section): it's a niche teardown (the session also tears down
                 // on window/app close) and was crowding the header. Stop-while-

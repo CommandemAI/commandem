@@ -374,17 +374,54 @@ struct PolarisWindowView: View {
             // conventional quick-open shortcut for jump-to-project.
             Button("") { showPalette = true }
                 .keyboardShortcut("p", modifiers: .command)
-            // ⌘1/2/3: switch the sidebar filter.
-            Button("") { filter = .all }.keyboardShortcut("1", modifiers: .command)
-            Button("") { filter = .attention }.keyboardShortcut("2", modifiers: .command)
-            Button("") { filter = .active }.keyboardShortcut("3", modifiers: .command)
+            // ⌃⌘1/2/3: switch the sidebar filter. Moved off plain ⌘1-3 so it no
+            // longer collides with the detail-tab ⌘1-9 accelerators (which win
+            // the digit chord -- one chord, one meaning).
+            Button("") { filter = .all }.keyboardShortcut("1", modifiers: [.command, .control])
+            Button("") { filter = .attention }.keyboardShortcut("2", modifiers: [.command, .control])
+            Button("") { filter = .active }.keyboardShortcut("3", modifiers: [.command, .control])
             // ⌘[ / ⌘]: move the sidebar selection to the prev/next project.
             Button("") { moveSelection(-1) }.keyboardShortcut("[", modifiers: .command)
             Button("") { moveSelection(1) }.keyboardShortcut("]", modifiers: .command)
+            // ⌘⇧[ / ⌘⇧]: prev/next detail tab (reaches all 13 tabs, incl. the
+            // ones past ⌘9, and gives keyboard tab navigation like Cursor).
+            Button("") { cycleTab(-1) }.keyboardShortcut("[", modifiers: [.command, .shift])
+            Button("") { cycleTab(1) }.keyboardShortcut("]", modifiers: [.command, .shift])
+            // ⌘B: toggle the sidebar. ⌘\: toggle the second pane. Both were
+            // title-bar-button-only before (a Cursor user reaches for these).
+            Button("") {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
+                }
+            }
+            .keyboardShortcut("b", modifiers: .command)
+            Button("") { toggleSecondPane() }
+                .keyboardShortcut("\\", modifiers: .command)
         }
         .opacity(0)
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
+    }
+
+    // cycleTab moves the selected project's detail tab by delta, wrapping, so
+    // ⌘⇧[ / ⌘⇧] page through every tab (not just the first nine ⌘-digit ones).
+    private func cycleTab(_ delta: Int) {
+        guard let sel = selection else { return }
+        let all = ProjectDetailView.Tab.allCases
+        let vs = chatRegistry.viewState(for: sel)
+        guard let idx = all.firstIndex(of: vs.tab) else { return }
+        vs.tab = all[(idx + delta + all.count) % all.count]
+    }
+
+    // toggleSecondPane mirrors the title-bar split button: close the second
+    // pane if open, else open the current project in it (Chat | Diff).
+    private func toggleSecondPane() {
+        if secondaryContent != nil {
+            secondaryContent = nil
+        } else if let sel = selection {
+            chatRegistry.viewState(for: sel, secondary: true).tab = .diff
+            secondaryContent = .project(sel)
+        }
     }
 
     // windowTopBar is the full-width bar across the top of the window (the
