@@ -832,3 +832,31 @@ func TestSharedPredicatesConsistency(t *testing.T) {
 		t.Error("monitorDown must not fire on a transient blip (<3 consecutive)")
 	}
 }
+
+// TestSuggestSharpened covers the sharper failing-check + finished-run
+// suggestions (names the checks + gives the exact command).
+func TestSuggestSharpened(t *testing.T) {
+	failing := project.Project{
+		Name: "api", IsPeriodic: true, CheckOK: boolp(false),
+		CheckResults: []project.CheckResult{
+			{Name: "build", OK: false}, {Name: "unit", OK: true}, {Name: "lint", OK: false},
+		},
+	}
+	got := Suggest(failing)
+	for _, want := range []string{"build", "lint", "polaris check api"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("failing-checks Suggest = %q, missing %q", got, want)
+		}
+	}
+	if strings.Contains(got, "unit") {
+		t.Errorf("failing-checks Suggest listed a passing check: %q", got)
+	}
+
+	finished := project.Project{Name: "job", LastCompletion: "run.log"}
+	g2 := Suggest(finished)
+	for _, want := range []string{"polaris log job", "polaris next job"} {
+		if !strings.Contains(g2, want) {
+			t.Errorf("finished-run Suggest = %q, missing %q", g2, want)
+		}
+	}
+}
