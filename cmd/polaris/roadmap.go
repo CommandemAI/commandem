@@ -81,10 +81,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "polaris: move out of range (have %d phases).\n", len(phases))
 			return 1
 		}
-		ph := phases[from]
-		phases = append(phases[:from], phases[from+1:]...)
-		rest := append([]registry.Phase{ph}, phases[to:]...)
-		phases = append(phases[:to], rest...)
+		phases = movePhase(phases, from, to)
 		mutated = true
 	}
 
@@ -115,6 +112,16 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		fmt.Println(line)
 	}
 	return 0
+}
+
+// movePhase relocates the phase at index from to index to, shifting the others,
+// and returns the reordered slice. Both indices must be in range (the caller
+// bounds-checks). Extracted from cmdRoadmap so the index math is unit-tested.
+func movePhase(phases []registry.Phase, from, to int) []registry.Phase {
+	ph := phases[from]
+	phases = append(phases[:from], phases[from+1:]...)
+	rest := append([]registry.Phase{ph}, phases[to:]...)
+	return append(phases[:to], rest...)
 }
 
 func normStatus(s, fallback string) string {
