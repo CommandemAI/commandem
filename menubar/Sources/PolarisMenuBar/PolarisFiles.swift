@@ -335,11 +335,20 @@ struct FilesPaneView: View {
                     }
                     .padding(.vertical, 4)
                 }
-            } else if !files.loading {
+            } else if files.loading {
+                // Loading with no tree yet: a centered placeholder, not a black
+                // void (previously neither branch rendered while loading).
+                VStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Loading files…").font(.caption).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
                 ContentUnavailableCompat(
                     title: "No files",
                     systemImage: "folder",
                     description: "Press refresh or open the project.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
