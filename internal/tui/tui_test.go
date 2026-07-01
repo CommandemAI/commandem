@@ -79,6 +79,92 @@ func TestKeyNavigation(t *testing.T) {
 	}
 }
 
+// space toggles the current row into the multi-select set; a second press
+// removes it; `c` clears the whole set.
+func TestMultiSelectToggle(t *testing.T) {
+	m := newTestModel()
+	nm, _ := m.Update(fetchedMsg{rows: []Row{{Name: "a"}, {Name: "b"}}})
+	m = nm.(Model)
+
+	press := func(k string) { n, _ := m.Update(key(k)); m = n.(Model) }
+
+	press(" ") // select a
+	if !m.selected["a"] || len(m.selected) != 1 {
+		t.Fatalf("after space: selected=%v want {a}", m.selected)
+	}
+	press("j")
+	press(" ") // select b
+	if !m.selected["b"] || len(m.selected) != 2 {
+		t.Fatalf("after j+space: selected=%v want {a,b}", m.selected)
+	}
+	press(" ") // deselect b
+	if m.selected["b"] || len(m.selected) != 1 {
+		t.Fatalf("toggle off b: selected=%v want {a}", m.selected)
+	}
+	press("c") // clear
+	if len(m.selected) != 0 {
+		t.Fatalf("after c: selected=%v want empty", m.selected)
+	}
+}
+
+// With a selection, `a` dispatches ack to every selected project, then clears
+// the selection and summarizes.
+func TestBulkAckDispatchesAll(t *testing.T) {
+	var mu struct {
+		calls []string
+	}
+	m := New(
+		func(context.Context) ([]Row, error) {
+			return []Row{{Name: "a"}, {Name: "b"}, {Name: "c"}}, nil
+		},
+		func(verb, project string) error {
+			mu.calls = append(mu.calls, verb+":"+project)
+			return nil
+		},
+		3*time.Second,
+	)
+	nm, _ := m.Update(fetchedMsg{rows: []Row{{Name: "a"}, {Name: "b"}, {Name: "c"}}})
+	m = nm.(Model)
+
+	press := func(k string) tea.Cmd { n, c := m.Update(key(k)); m = n.(Model); return c }
+	press(" ") // select a
+	press("j") //
+	press(" ") // select b (now {a,b})
+	cmd := press("a")
+	if cmd == nil {
+		t.Fatal("bulk ack should return a command")
+	}
+	// Run the dispatch command; it returns a bulkDoneMsg.
+	msg := cmd()
+	done, ok := msg.(bulkDoneMsg)
+	if !ok {
+		t.Fatalf("want bulkDoneMsg, got %T", msg)
+	}
+	if len(mu.calls) != 2 {
+		t.Errorf("dispatched %d, want 2: %v", len(mu.calls), mu.calls)
+	}
+	for _, want := range []string{"ack:a", "ack:b"} {
+		found := false
+		for _, c := range mu.calls {
+			if c == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("missing dispatch %q in %v", want, mu.calls)
+		}
+	}
+	// Feeding the result clears the selection.
+	nm, _ = m.Update(done)
+	m = nm.(Model)
+	if len(m.selected) != 0 {
+		t.Errorf("selection not cleared after bulk: %v", m.selected)
+	}
+	if !strings.Contains(m.status, "acked 2") {
+		t.Errorf("status = %q, want 'acked 2'", m.status)
+	}
+}
+
 func TestQuit(t *testing.T) {
 	m := newTestModel()
 	nm, cmd := m.Update(key("q"))
