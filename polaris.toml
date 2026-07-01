@@ -96,6 +96,6 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Post-release intelligence"
-  status = "now"
+  status = "done"
   note = "cross-project roadmap rollup in web/digest; memory-ranked suggestions"
 # <<< polaris roadmap <<<
