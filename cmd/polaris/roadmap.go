@@ -20,8 +20,12 @@ import (
 // the manifest is preserved).
 func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	if len(args) == 0 {
-		// No project -> a cross-project rollup of every registered roadmap.
 		jsonOut, _ := cmd.Flags().GetBool("json")
+		// --board: every phase across every project as kanban cards (the data
+		// behind the app/web roadmap board). Otherwise the cross-project rollup.
+		if board, _ := cmd.Flags().GetBool("board"); board {
+			return roadmapBoardOutput(jsonOut)
+		}
 		return roadmapRollup(jsonOut)
 	}
 	p, code := resolveProject(args[0])
@@ -312,6 +316,72 @@ func roadmapRollup(jsonOut bool) int {
 		fmt.Println(line)
 	}
 	fmt.Printf("\n%d project(s) with active work; %d/%d phases done overall.\n", active, totalDone, totalPhases)
+	return 0
+}
+
+// roadmapCard is one phase of one project as a kanban card.
+type roadmapCard struct {
+	Project    string `json:"project"`
+	WorkingDir string `json:"working_dir"`
+	Index      int    `json:"index"` // 1-based, so a drag maps to `roadmap <p> --set N`
+	Title      string `json:"title"`
+	Status     string `json:"status"`
+	Note       string `json:"note,omitempty"`
+}
+
+// computeRoadmapBoard returns every phase across every registered project as a
+// flat card list; the app/web groups them into columns by Status. The 1-based
+// Index lets a drag write back straight through `roadmap <project> --set N`.
+func computeRoadmapBoard() []roadmapCard {
+	configs, err := registry.Load()
+	if err != nil {
+		return nil
+	}
+	var cards []roadmapCard
+	for _, c := range configs {
+		cfg, err := registry.LoadManifest(c.WorkingDir)
+		if err != nil {
+			continue
+		}
+		for i, ph := range cfg.Phases {
+			cards = append(cards, roadmapCard{
+				Project: c.Name, WorkingDir: c.WorkingDir,
+				Index: i + 1, Title: ph.Title, Status: ph.Status, Note: ph.Note,
+			})
+		}
+	}
+	return cards
+}
+
+// roadmapBoardOutput prints the board -- JSON for the app/web, or a
+// status-grouped text view for the terminal.
+func roadmapBoardOutput(jsonOut bool) int {
+	cards := computeRoadmapBoard()
+	if jsonOut {
+		if cards == nil {
+			cards = []roadmapCard{}
+		}
+		return emitJSON(map[string]any{"cards": cards})
+	}
+	if len(cards) == 0 {
+		fmt.Println("No project roadmaps yet. Add phases with `polaris roadmap <project> --add \"...\"`.")
+		return 0
+	}
+	for _, st := range registry.PhaseStatuses {
+		var col []roadmapCard
+		for _, c := range cards {
+			if c.Status == st {
+				col = append(col, c)
+			}
+		}
+		if len(col) == 0 {
+			continue
+		}
+		fmt.Printf("\n%s (%d)\n", strings.ToUpper(st), len(col))
+		for _, c := range col {
+			fmt.Printf("  %-18s  %s\n", c.Project, c.Title)
+		}
+	}
 	return 0
 }
 

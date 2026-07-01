@@ -395,6 +395,20 @@ enum Snapshot {
             RoadmapView(project: "Polaris", model: m, preview: rmPreview)
         }
 
+        trace("23-roadmap-board")
+        let boardCards: [PolarisRoadmapBoard.Card] = [
+            .init(project: "polaris", workingDir: "", index: 3, title: "Roadmap PM board", status: "now", note: "kanban + list"),
+            .init(project: "web", workingDir: "", index: 2, title: "Fuzzy search", status: "now", note: nil),
+            .init(project: "api", workingDir: "", index: 4, title: "Retry race", status: "next", note: "backoff + jitter"),
+            .init(project: "web", workingDir: "", index: 5, title: "i18n pass", status: "next", note: nil),
+            .init(project: "api", workingDir: "", index: 6, title: "Response caching", status: "later", note: nil),
+            .init(project: "polaris", workingDir: "", index: 1, title: "Peer review", status: "done", note: "PR inbox + AI"),
+            .init(project: "polaris", workingDir: "", index: 2, title: "Secrets masking", status: "done", note: nil),
+        ]
+        shot("23-roadmap-board", into: dir, size: CGSize(width: 980, height: 620)) {
+            RoadmapBoardView(model: m, previewCards: boardCards)
+        }
+
         // The real tree-sitter source editor (CodeEditSourceEditor) editing a
         // sample polaris.toml. Confirms it lays out + highlights off-screen.
         trace("22-source-editor")
