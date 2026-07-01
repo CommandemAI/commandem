@@ -518,6 +518,20 @@ func TestDeployReadinessGate(t *testing.T) {
 	}
 }
 
+func TestCommitNoStaged(t *testing.T) {
+	c := newCLI(t)
+	name := "committer"
+	c.gitRepo(name) // clean tree -> nothing staged
+	// commit with nothing staged returns before any LLM call -- token-free path.
+	out, stderr, code := c.run("commit", name)
+	if code != 1 {
+		t.Fatalf("commit with nothing staged: exit %d, want 1\nstdout=%q stderr=%q", code, out, stderr)
+	}
+	if !strings.Contains(stderr, "nothing staged") {
+		t.Errorf("expected 'nothing staged' guidance, got: %q", stderr)
+	}
+}
+
 func TestSessionsAndStats(t *testing.T) {
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")
