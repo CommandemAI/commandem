@@ -454,7 +454,7 @@ Layout:
 
 ```
 menubar/
-├── Package.swift                               - SwiftPM manifest (macOS 13+)
+├── Package.swift                               - SwiftPM manifest (macOS 14+)
 ├── build.sh                                     - swift build + .app wrap
 ├── Resources/Info.plist                         - LSUIElement=true (no Dock icon)
 ├── Sources/PolarisMenuBar/                      - 60 files, ~15.4 kLOC
@@ -474,7 +474,7 @@ menubar/
 │   ├── PolarisAgentRuns.swift / PolarisUsage.swift - agent runs + usage models
 │   ├── PolarisExec.swift / PolarisDispatch.swift  - subprocess + fire-and-forget dispatch
 │   ├── SyntaxHighlight.swift / MarkdownText.swift - syntax coloring + markdown rendering
-│   ├── CodeEditor.swift / UsageWebView.swift      - raw-text editor + web view
+│   ├── PolarisSourceEditor.swift / UsageWebView.swift - tree-sitter code editor + web view
 │   ├── PolarisHealth.swift / PolarisMonitor.swift - health + monitor pane models
 │   ├── PolarisStreamTestShim.swift                - test-support stream shim
 │   ├── FSEventsWatcher.swift / LoginItem.swift    - fs watcher + launch-at-login
@@ -507,6 +507,34 @@ registry-owned view; theming stays in `PolarisTerminal` (the registry owns
 only process lifecycle). Sessions are torn down on window close + app quit
 (`stopAll`, alongside the chat one), NOT on switch -- an invisible background
 shell the user can't see would be a surprise.
+
+**Swift dependency (the menubar's second): `CodeEditSourceEditor`.** The config
+editors (Add-project TOML, the Brief directives, the Config-tab manifests) now
+use a REAL code editor -- `PolarisSourceEditor.swift`, a themed wrapper around
+CodeEditApp's `CodeEditSourceEditor` (TextKit2 + tree-sitter) -- replacing the
+plain-NSTextView `CodeEditor` (deleted). Same "don't hand-roll it" doctrine as
+SwiftTerm: live syntax highlighting for any tree-sitter language, a line-number
+gutter, minimap, and find are not worth re-implementing. It's a themed polaris
+surface, not a foreign box: dark/light follows `AppTheme`'s appearance mode, the
+caret + selection follow the accent, and the font follows the chat font-size
+pref (identical to the terminal). Language is detected from the file URL, or a
+short extension hint (`"toml"`, `"md"`) for the pathless config editors.
+Three integration facts a future maintainer needs:
+- **Platform is now macOS 14** (`Package.swift`), up from 13 -- the editor
+  requires it. The single user is on macOS 26, so this is free.
+- **`vendor/CodeEditSymbols` is a local stub-override.** The upstream
+  `CodeEditSymbols` (pulled transitively for cosmetic git/language icons polaris
+  never shows) ships an asset catalog whose implicit resource handling does NOT
+  generate `Bundle.module` under Swift 6.3's SwiftPM, breaking the build. The
+  stub reimplements the same public API (`Image(symbol:)` + statics) with system
+  SF-Symbol fallbacks, selected via a `.package(path:)` override (same package
+  identity "codeeditsymbols" wins). If upstream fixes the resource declaration,
+  delete the vendor dir + the override.
+- **`build.sh` exports `GIT_CONFIG_*` (safe.bareRepository=all), scoped.** The
+  editor deps are fetched from GitHub; a machine with git's
+  `safe.bareRepository=explicit` hardening blocks SwiftPM's bare-repo clones on a
+  (re-)resolve. The export scopes the relaxation to SwiftPM's git subprocesses --
+  it does NOT touch the user's global/system git config.
 
 Migration trigger: **OVERSHOT** (~15.4 kLOC, 60 files; PolarisChatPane.swift
 is now the largest at ~1,730 LOC, then PolarisWindow.swift ~1,300 -- the old

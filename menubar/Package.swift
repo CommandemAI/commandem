@@ -21,14 +21,24 @@ import PackageDescription
 // color-blind-safe ANSI palette rides the existing toggle).
 let package = Package(
     name: "PolarisMenuBar",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS(.v14)],
     dependencies: [
-        .package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.13.0")
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.13.0"),
+        .package(url: "https://github.com/CodeEditApp/CodeEditSourceEditor", from: "0.1.0"),
+        .package(url: "https://github.com/CodeEditApp/CodeEditLanguages", from: "0.1.0"),
+        // Local stub overriding the upstream CodeEditSymbols (same package
+        // identity), whose asset-catalog Bundle.module doesn't build under Swift
+        // 6.3 SwiftPM. See vendor/CodeEditSymbols/Package.swift.
+        .package(path: "vendor/CodeEditSymbols")
     ],
     targets: [
         .executableTarget(
             name: "PolarisMenuBar",
-            dependencies: [.product(name: "SwiftTerm", package: "SwiftTerm")],
+            dependencies: [
+                .product(name: "SwiftTerm", package: "SwiftTerm"),
+                .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor"),
+                .product(name: "CodeEditLanguages", package: "CodeEditLanguages"),
+            ],
             path: "Sources/PolarisMenuBar"
         ),
         // polaris-embed: a tiny CLI wrapping Apple's Natural Language on-device

@@ -42,8 +42,8 @@ struct AddProjectView: View {
                         .lineLimit(1).truncationMode(.middle)
                     Spacer()
                 }
-                // CodeEditor: TOML-safe (no smart-quote substitution).
-                CodeEditor(text: $manifestText)
+                // Real tree-sitter source editor, TOML-highlighted + TOML-safe.
+                PolarisSourceEditor(text: $manifestText, languageHint: "toml")
                     .frame(minHeight: 240)
                     .overlay(RoundedRectangle(cornerRadius: 6)
                         .stroke(Color.secondary.opacity(0.3)))

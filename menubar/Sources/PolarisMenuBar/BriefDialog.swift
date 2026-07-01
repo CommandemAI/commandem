@@ -36,7 +36,7 @@ struct BriefEditorView: View {
                 HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }
                     .padding()
             } else {
-                CodeEditor(text: $content)
+                PolarisSourceEditor(text: $content, languageHint: "md")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
