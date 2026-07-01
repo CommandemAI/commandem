@@ -139,8 +139,13 @@ struct KeyBindingsView: View {
     // Fixed shortcuts, shown for discoverability (not user-editable).
     static let builtins: [(String, String)] = [
         ("Command palette / quick-switch", "⌘K · ⌘P"),
-        ("Filter: All / Attention / Active", "⌘1 · ⌘2 · ⌘3"),
+        ("Filter: All / Attention / Active", "⌃⌘1 · ⌃⌘2 · ⌃⌘3"),
         ("Previous / next project", "⌘[ · ⌘]"),
+        ("Detail tab 1–9", "⌘1 … ⌘9"),
+        ("Previous / next tab", "⌘⇧[ · ⌘⇧]"),
+        ("Toggle sidebar / second pane", "⌘B · ⌘\\"),
+        ("Find in conversation", "⌘F"),
+        ("Recall last message (empty composer)", "↑"),
         ("Move selection", "↑ · ↓"),
         ("Send message", "⏎"),
         ("New line in message", "⇧⏎"),
