@@ -60,6 +60,7 @@ Agent runtime:
   autopilot              Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
   brief-me               Generate an AI daily briefing from your project state (reads state; not `brief`, which writes CLAUDE.md).
   changelog              Generate a changelog from conventional commits.
+  commit                 Draft a Conventional Commits message from the staged diff (local model first).
   enqueue                Queue a cross-project agent task (state-only; no run). --tag/--group queue for a whole set.
   eval                   Send a prompt to multiple models and compare outputs (dry-run by default).
   eval-codebase          Send a codebase summary to an LLM for independent quality assessment (dry-run by default).
@@ -71,6 +72,7 @@ Agent runtime:
   review                 AI code review on uncommitted changes (dry-run by default).
   route                  Pick the best available model for a task (the inspectable side of --model auto).
   runner                 Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).
+  testgap                Find missing tests for recent changes (local model first).
 
 Registry & hygiene:
   add                    Add a project to polaris's central registry from its polaris.toml.

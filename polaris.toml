@@ -71,18 +71,18 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Deployment lifecycle"
-  status = "now"
+  status = "done"
   note = "deploy hook + polaris deploy; pre-deploy readiness gate (health, tests, changelog, version); auto-arm monitor after ship"
+
+[[phase]]
+  title = "Local-AI analysis expansion"
+  status = "now"
+  note = "on-device diff review, test-gap detection from coverage, commit-message drafting; local/Apple providers first"
 
 [[phase]]
   title = "Sharper, quieter usefulness"
   status = "next"
   note = "tighten rules.Suggest; cut attention noise; richer weekly digest"
-
-[[phase]]
-  title = "Local-AI analysis expansion"
-  status = "next"
-  note = "on-device diff review, test-gap detection from coverage, commit-message drafting; local/Apple providers first"
 
 [[phase]]
   title = "Onboarding + docs for OSS"

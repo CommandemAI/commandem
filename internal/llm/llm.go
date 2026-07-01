@@ -151,8 +151,16 @@ func (claudeProvider) Query(prompt string, maxTokens int) (string, error) {
 type geminiProvider struct{}
 
 func (geminiProvider) Name() string { return "gemini" }
+
+// Available requires a usable API KEY, not merely the CLI on PATH. polaris only
+// queries gemini HEADLESSLY (queryGemini shells `gemini -p` or the HTTP API),
+// and both need a key -- GEMINI_API_KEY for the CLI, GOOGLE_AI_STUDIO_API_KEY
+// for the HTTP fallback. A keyless CLI reports "available" but fails every query,
+// which made auto-routing (Route / --model auto) pick a dead provider. An
+// explicit `--model gemini` still uses Resolve (bypasses Available), so a
+// CLI-only setup can still opt in directly.
 func (geminiProvider) Available() bool {
-	return geminiCLIPath() != "" || os.Getenv("GOOGLE_AI_STUDIO_API_KEY") != ""
+	return os.Getenv("GEMINI_API_KEY") != "" || os.Getenv("GOOGLE_AI_STUDIO_API_KEY") != ""
 }
 func (geminiProvider) CostPerMillionTokens() float64 { return 0.10 } // Flash pricing
 func (geminiProvider) Query(prompt string, maxTokens int) (string, error) {
