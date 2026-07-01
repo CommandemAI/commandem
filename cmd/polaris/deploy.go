@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -12,8 +13,11 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/health"
+	"github.com/Scarcrux/polaris/internal/monitor"
 	"github.com/Scarcrux/polaris/internal/registry"
 	gitsrc "github.com/Scarcrux/polaris/internal/sources/git"
+	"github.com/Scarcrux/polaris/internal/store"
+	"github.com/Scarcrux/polaris/internal/support"
 )
 
 // gateItem is one pre-deploy readiness check. blocking=true means a "fail" stops
@@ -64,7 +68,13 @@ func cmdDeploy(cmd *cobra.Command, args []string) int {
 	yes, _ := cmd.Flags().GetBool("yes")
 	force, _ := cmd.Flags().GetBool("force")
 	skipTests, _ := cmd.Flags().GetBool("skip-tests")
+	noMonitor, _ := cmd.Flags().GetBool("no-monitor")
+	history, _ := cmd.Flags().GetBool("history")
 	jsonOut, _ := cmd.Flags().GetBool("json")
+
+	if history {
+		return showDeployHistory(cfg.Name, jsonOut)
+	}
 
 	items := assessReadiness(*cfg, skipTests)
 	ready := gateReady(items)
@@ -118,6 +128,7 @@ func cmdDeploy(cmd *cobra.Command, args []string) int {
 		}
 	}
 
+	version := gitDescribe(cfg.WorkingDir)
 	fmt.Printf("\npolaris: deploying %s...\n", cfg.Name)
 	start := time.Now()
 	dc := exec.Command("/bin/sh", "-c", cfg.DeployCommand)
@@ -125,16 +136,27 @@ func cmdDeploy(cmd *cobra.Command, args []string) int {
 	dc.Stdout = os.Stdout
 	dc.Stderr = os.Stderr
 	dc.Stdin = os.Stdin
-	if err := dc.Run(); err != nil {
-		fmt.Fprintf(os.Stderr, "\npolaris: deploy FAILED after %s: %v\n", time.Since(start).Round(time.Second), err)
+	runErr := dc.Run()
+	elapsed := time.Since(start)
+
+	// Receipt for every attempt (success OR failure) -- `polaris deploy --history`
+	// reads these. Timestamp/duration are stamped here, not in the pure store.
+	writeDeployReceipt(deployReceipt{
+		TS: time.Now().UTC().Format(time.RFC3339), Project: cfg.Name, Version: version,
+		OK: runErr == nil, Forced: !ready, DurationS: elapsed.Round(time.Second).Seconds(),
+	})
+
+	if runErr != nil {
+		fmt.Fprintf(os.Stderr, "\npolaris: deploy FAILED after %s: %v\n", elapsed.Round(time.Second), runErr)
 		return 1
 	}
-	fmt.Printf("\npolaris: deployed %s in %s.\n", cfg.Name, time.Since(start).Round(time.Second))
+	fmt.Printf("\npolaris: deployed %s in %s.\n", cfg.Name, elapsed.Round(time.Second))
 
-	// Auto-arm monitoring: a project that declares synthetic checks gets watched
-	// right after ship, closing the dev -> ship -> watch loop.
-	if len(cfg.Checks) > 0 || cfg.HealthURL != "" {
-		fmt.Printf("polaris: watch the deploy with `polaris monitor %s --watch`.\n", cfg.Name)
+	// Auto-arm monitoring: a project that declares synthetic checks is VERIFIED
+	// right after ship (a real check run, not just a suggestion), closing the
+	// dev -> ship -> watch loop. --no-monitor opts out.
+	if !noMonitor && (len(cfg.Checks) > 0 || cfg.HealthURL != "") {
+		armMonitor(*cfg)
 	}
 	return 0
 }
@@ -171,6 +193,18 @@ func assessReadiness(cfg registry.ProjectConfig, skipTests bool) []gateItem {
 			items = append(items, gateItem{"tests", "pass", "check_command passed", true})
 		} else {
 			items = append(items, gateItem{"tests", "fail", "check_command failed: " + gateFirstLine(out), true})
+		}
+	}
+
+	// Version being shipped (advisory): surface what `git describe` reports so an
+	// untagged / past-the-last-tag / dirty deploy is at least VISIBLE. A clean
+	// tag (e.g. v1.2.0) passes; a bare hash, a "-N-g<sha>" (commits past a tag),
+	// or a "-dirty" suffix warns.
+	if ver := gitDescribe(cfg.WorkingDir); ver != "" {
+		if strings.Contains(ver, "-g") || strings.HasSuffix(ver, "-dirty") || !strings.Contains(ver, ".") {
+			items = append(items, gateItem{"version", "warn", "shipping " + ver + " (not a clean tagged release)", false})
+		} else {
+			items = append(items, gateItem{"version", "pass", "shipping " + ver, false})
 		}
 	}
 
@@ -222,4 +256,111 @@ func gateMark(status string) string {
 	default:
 		return "[ ]"
 	}
+}
+
+// gitDescribe returns `git describe --tags --always --dirty` for dir (the exact
+// version being shipped), or "" if git can't answer. Total: any error yields "".
+func gitDescribe(dir string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "describe", "--tags", "--always", "--dirty").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// armMonitor runs the project's synthetic checks ONCE right after a deploy, so a
+// freshly-shipped service is verified rather than merely suggested. Only called
+// when the project declares [[check]]s or a health_url.
+func armMonitor(cfg registry.ProjectConfig) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	pm := monitor.ProjectMonitor{Name: cfg.Name, HealthURL: cfg.HealthURL, Checks: monitorChecks(cfg.Checks)}
+	fmt.Printf("polaris: verifying %s post-deploy...\n", cfg.Name)
+	for _, r := range monitor.CheckAll(ctx, []monitor.ProjectMonitor{pm}) {
+		switch r.Status {
+		case monitor.StatusUp:
+			fmt.Printf("  [x] up (%dms)\n", r.Latency.Milliseconds())
+		case monitor.StatusDown:
+			fmt.Printf("  [!] DOWN: %s\n", gateFirstLine(r.Error))
+		default:
+			fmt.Printf("  [~] %s\n", r.Status)
+		}
+	}
+	fmt.Printf("polaris: keep watching with `polaris monitor %s --watch`.\n", cfg.Name)
+}
+
+// deployReceipt records one deploy for `polaris deploy --history` -- what shipped
+// (version), when, whether it succeeded, and whether the gate was forced. Written
+// to deploys.jsonl (append-only, capped), mirroring the agent-run receipts.
+type deployReceipt struct {
+	TS        string  `json:"ts"`
+	Project   string  `json:"project"`
+	Version   string  `json:"version"`
+	OK        bool    `json:"ok"`
+	Forced    bool    `json:"forced"`
+	DurationS float64 `json:"duration_s"`
+}
+
+func deploysPath() string { return support.Path("deploys.jsonl") }
+
+func writeDeployReceipt(r deployReceipt) {
+	data, err := json.Marshal(r)
+	if err != nil {
+		return
+	}
+	_ = store.AppendLineCapped(deploysPath(), data, 0o644, 2000)
+}
+
+// readDeployReceipts returns the receipts for project (all if empty), oldest
+// first, capped to the last n (0 = all). Tolerant: malformed lines are skipped.
+func readDeployReceipts(project string, n int) []deployReceipt {
+	data, err := os.ReadFile(deploysPath())
+	if err != nil {
+		return nil
+	}
+	var out []deployReceipt
+	for _, line := range store.SplitLines(data) {
+		var r deployReceipt
+		if json.Unmarshal(line, &r) != nil {
+			continue
+		}
+		if project == "" || strings.EqualFold(r.Project, project) {
+			out = append(out, r)
+		}
+	}
+	if n > 0 && len(out) > n {
+		out = out[len(out)-n:]
+	}
+	return out
+}
+
+// showDeployHistory prints the recent deploy receipts for project (--json for the
+// machine-readable shape). Backs `polaris deploy <pat> --history`.
+func showDeployHistory(project string, jsonOut bool) int {
+	receipts := readDeployReceipts(project, 20)
+	if jsonOut {
+		return emitJSON(map[string]any{"project": project, "deploys": receipts})
+	}
+	if len(receipts) == 0 {
+		fmt.Printf("No deploys recorded for %s yet.\n", project)
+		return 0
+	}
+	fmt.Printf("Recent deploys for %s:\n", project)
+	for _, r := range receipts {
+		mark := "[x]"
+		if !r.OK {
+			mark = "[!]"
+		}
+		line := fmt.Sprintf("  %s %s  %s", mark, r.TS, r.Version)
+		if r.DurationS > 0 {
+			line += fmt.Sprintf("  (%.0fs)", r.DurationS)
+		}
+		if r.Forced {
+			line += "  forced"
+		}
+		fmt.Println(line)
+	}
+	return 0
 }
