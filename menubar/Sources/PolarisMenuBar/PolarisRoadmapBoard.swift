@@ -17,11 +17,12 @@ enum PolarisRoadmapBoard {
         let title: String
         let status: String  // done | now | next | later
         let note: String?
+        let issue: Int?     // linked GitHub issue number (nil/0 = none)
 
         var id: String { "\(project)\t\(index)" }
 
         enum CodingKeys: String, CodingKey {
-            case project, index, title, status, note
+            case project, index, title, status, note, issue
             case workingDir = "working_dir"
         }
     }
@@ -52,5 +53,14 @@ enum PolarisRoadmapBoard {
         let parts = id.split(separator: "\t", maxSplits: 1)
         guard parts.count == 2, let idx = Int(parts[1]) else { return nil }
         return (String(parts[0]), idx)
+    }
+
+    // promote creates a GitHub issue from a phase (via `roadmap --promote`, the
+    // dialog is the confirmation so it passes --yes) and returns ok.
+    @discardableResult
+    static func promote(polarisPath: String?, card: Card) async -> Bool {
+        let r = await PolarisExec.capture(polarisPath: polarisPath,
+            ["roadmap", card.project, "--promote", String(card.index), "--yes"])
+        return r.ok
     }
 }

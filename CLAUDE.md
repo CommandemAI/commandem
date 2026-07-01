@@ -319,7 +319,11 @@ section above or in `polaris <verb> -h`.
   and `--suggest` for LLM next-steps from the phases + engineering health,
   MEMORY-RANKED via buildMemorySeed so cross-project lessons inform it;
   `polaris roadmap` with NO project = a cross-project rollup of every
-  roadmap, also summarized in the weekly digest); `manifest` show/edit a
+  roadmap, also summarized in the weekly digest; `--board` emits every phase
+  as kanban cards (the app's Roadmap board); `--promote N` creates a GitHub
+  issue from phase N and links it, `--pull` reflects a closed issue back to
+  done -- the tracker-interop half of the roadmap-PM scope evolution);
+  `manifest` show/edit a
   project's polaris.toml convention fields (check/run/deploy commands,
   tags, agent, health_url, ...) -- `--json` reads them, `--write` applies a
   JSON patch from stdin COMMENT-PRESERVINGLY (only changed keys touched, via

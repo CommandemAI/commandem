@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -51,6 +55,18 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	title, _ := cmd.Flags().GetString("title")
 	suggest, _ := cmd.Flags().GetBool("suggest")
 	model, _ := cmd.Flags().GetString("model")
+	promoteIdx, _ := cmd.Flags().GetInt("promote")
+	pull, _ := cmd.Flags().GetBool("pull")
+	yes, _ := cmd.Flags().GetBool("yes")
+
+	// GitHub issue interop: promote a phase to an issue, or pull linked issue
+	// state back onto the phases. Both are terminal (they write + return).
+	if promoteIdx > 0 {
+		return promotePhaseToIssue(wd, cfg.Name, phases, promoteIdx, yes)
+	}
+	if pull {
+		return pullPhaseIssues(wd, cfg.Name, phases)
+	}
 
 	mutated := false
 	switch {
@@ -327,6 +343,7 @@ type roadmapCard struct {
 	Title      string `json:"title"`
 	Status     string `json:"status"`
 	Note       string `json:"note,omitempty"`
+	Issue      int    `json:"issue,omitempty"` // linked GitHub issue (0 = none)
 }
 
 // computeRoadmapBoard returns every phase across every registered project as a
@@ -346,7 +363,7 @@ func computeRoadmapBoard() []roadmapCard {
 		for i, ph := range cfg.Phases {
 			cards = append(cards, roadmapCard{
 				Project: c.Name, WorkingDir: c.WorkingDir,
-				Index: i + 1, Title: ph.Title, Status: ph.Status, Note: ph.Note,
+				Index: i + 1, Title: ph.Title, Status: ph.Status, Note: ph.Note, Issue: ph.Issue,
 			})
 		}
 	}
@@ -383,6 +400,118 @@ func roadmapBoardOutput(jsonOut bool) int {
 		}
 	}
 	return 0
+}
+
+// promotePhaseToIssue creates a GitHub issue from a phase (`gh issue create`
+// in the repo) and stores the issue number back on the phase -- the local
+// authoring surface pushing up to the shared tracker. Outward-facing: confirms
+// unless yes.
+func promotePhaseToIssue(workingDir, project string, phases []registry.Phase, idx int, yes bool) int {
+	i := idx - 1
+	if i < 0 || i >= len(phases) {
+		fmt.Fprintf(os.Stderr, "polaris: no phase %d (have %d).\n", idx, len(phases))
+		return 1
+	}
+	ph := phases[i]
+	if ph.Issue > 0 {
+		fmt.Printf("Phase %d is already linked to issue #%d.\n", idx, ph.Issue)
+		return 0
+	}
+	if _, err := exec.LookPath("gh"); err != nil {
+		fmt.Fprintln(os.Stderr, "polaris: `gh` (GitHub CLI) is required. Install it: https://cli.github.com/")
+		return 1
+	}
+	if !yes {
+		fmt.Printf("Create a GitHub issue from phase %d %q in %s? [y/N] ", idx, ph.Title, project)
+		if !confirmYes() {
+			fmt.Println("Not created.")
+			return 0
+		}
+	}
+	body := strings.TrimSpace(ph.Note)
+	if body == "" {
+		body = "(no description)"
+	}
+	body += fmt.Sprintf("\n\n---\nPolaris roadmap phase (status: %s).", ph.Status)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	c := exec.CommandContext(ctx, "gh", "issue", "create", "--title", ph.Title, "--body", body)
+	c.Dir = workingDir
+	out, err := c.Output()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: gh issue create: %v\n", err)
+		return 1
+	}
+	url := strings.TrimSpace(string(out))
+	num := parseIssueNumber(url)
+	if num == 0 {
+		fmt.Fprintf(os.Stderr, "polaris: created the issue but couldn't parse its number from %q.\n", url)
+		return 1
+	}
+	phases[i].Issue = num
+	if err := registry.WritePhases(workingDir, phases); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: link write: %v\n", err)
+		return 1
+	}
+	fmt.Printf("Linked phase %d to issue #%d: %s\n", idx, num, url)
+	return 0
+}
+
+// pullPhaseIssues reflects each linked issue's state back onto the phases: a
+// CLOSED issue moves its phase to done (the round-trip that keeps the local
+// board honest with the shared tracker).
+func pullPhaseIssues(workingDir, project string, phases []registry.Phase) int {
+	if _, err := exec.LookPath("gh"); err != nil {
+		fmt.Fprintln(os.Stderr, "polaris: `gh` (GitHub CLI) is required. Install it: https://cli.github.com/")
+		return 1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	changed := 0
+	for i := range phases {
+		if phases[i].Issue <= 0 {
+			continue
+		}
+		if ghIssueState(ctx, workingDir, phases[i].Issue) == "CLOSED" && phases[i].Status != "done" {
+			fmt.Printf("  phase %d %q -> done (issue #%d closed)\n", i+1, phases[i].Title, phases[i].Issue)
+			phases[i].Status = "done"
+			changed++
+		}
+	}
+	if changed == 0 {
+		fmt.Println("No linked issues closed since the last pull.")
+		return 0
+	}
+	if err := registry.WritePhases(workingDir, phases); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	fmt.Printf("Updated %d phase(s) from GitHub.\n", changed)
+	return 0
+}
+
+// parseIssueNumber pulls the trailing number out of a `gh issue create` URL
+// (…/issues/NNN).
+func parseIssueNumber(url string) int {
+	parts := strings.Split(strings.TrimRight(url, "/"), "/")
+	if len(parts) == 0 {
+		return 0
+	}
+	n, _ := strconv.Atoi(parts[len(parts)-1])
+	return n
+}
+
+// ghIssueState returns the uppercased state (OPEN|CLOSED) of an issue, or "" on
+// error.
+func ghIssueState(ctx context.Context, workingDir string, number int) string {
+	c := exec.CommandContext(ctx, "gh", "issue", "view", strconv.Itoa(number), "--json", "state", "-q", ".state")
+	c.Dir = workingDir
+	out, err := c.Output()
+	if err != nil {
+		return ""
+	}
+	return strings.ToUpper(strings.TrimSpace(string(out)))
 }
 
 // progressBar renders a [####......] bar of the given width from done/total.
