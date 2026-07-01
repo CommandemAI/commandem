@@ -14,6 +14,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/polaris/internal/registry"
+	claudesrc "github.com/Scarcrux/polaris/internal/sources/claude"
 )
 
 // approveRuns is the aggregated-approval surface for runner-produced
@@ -313,6 +315,9 @@ func queueOnce(jsonOut, prune bool) int {
 	for _, r := range runs {
 		byPhase[r.Phase] = append(byPhase[r.Phase], r)
 	}
+	// Project name -> working dir, so an in-flight run can surface the live
+	// tail of the claude transcript the agent is actively writing.
+	dirByName := projectDirMap()
 	for _, ph := range order {
 		group := byPhase[ph]
 		if len(group) == 0 {
@@ -322,9 +327,81 @@ func queueOnce(jsonOut, prune bool) int {
 		for _, r := range group {
 			fmt.Printf("  %s  %-16s  %s%s\n",
 				r.RunID, r.Project, shorten(r.Task, 60), runMeta(r))
+			// Live output: for a running phase, show what the agent is doing
+			// right now (last transcript turn), not just its phase label.
+			if ph == agents.Planning || ph == agents.Executing {
+				if act := liveActivity(dirByName[r.Project]); act != "" {
+					fmt.Printf("  %s  %s\n", strings.Repeat(" ", len(r.RunID)), act)
+				}
+			}
 		}
 	}
 	return 0
+}
+
+// projectDirMap returns a name -> working_dir lookup from the registry
+// (best-effort: an unreadable registry yields an empty map, so the caller
+// just skips live activity).
+func projectDirMap() map[string]string {
+	m := map[string]string{}
+	configs, err := registry.Load()
+	if err != nil {
+		return m
+	}
+	for _, c := range configs {
+		m[c.Name] = c.WorkingDir
+	}
+	return m
+}
+
+// liveActivity returns a one-line "what the agent is doing now" summary for a
+// project's most-recent claude session -- the last transcript turn plus its
+// age -- but only when that session was touched recently (else it's stale, not
+// live). Empty when there's no fresh session or the dir is unknown.
+func liveActivity(workingDir string) string {
+	if workingDir == "" {
+		return ""
+	}
+	sessions, err := claudesrc.Sessions(workingDir)
+	if err != nil || len(sessions) == 0 {
+		return ""
+	}
+	latest := sessions[0]
+	for _, s := range sessions {
+		if s.LastActivity.After(latest.LastActivity) {
+			latest = s
+		}
+	}
+	age := time.Since(latest.LastActivity)
+	if age > 10*time.Minute { // not live
+		return ""
+	}
+	turns, err := claudesrc.Transcript(latest.Path, 1)
+	if err != nil || len(turns) == 0 {
+		return ""
+	}
+	last := turns[len(turns)-1]
+	snippet := shorten(last.Text, 56)
+	if snippet == "" {
+		snippet = last.Role
+	}
+	return dim("└ " + last.Role + ": " + snippet + "  (" + shortAge(age) + " ago)")
+}
+
+// dim wraps s in a faint ANSI style when color is on (the queue monitor is a
+// terminal surface), else returns it plain.
+func dim(s string) string { return paint(s, ansiDim) }
+
+// shortAge renders a duration compactly: 4s / 3m / 2h.
+func shortAge(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	default:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	}
 }
 
 // shorten trims s to n runes with an ellipsis, single-lined.
