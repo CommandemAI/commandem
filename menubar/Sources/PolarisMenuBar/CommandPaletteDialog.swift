@@ -1,79 +1,108 @@
 import AppKit
 import SwiftUI
 
-// CommandPaletteView is the ⌘K quick-switcher - the defining
-// "command center" interaction. Type to fuzzy-filter projects and
-// verbs; Enter runs the top match, click runs any. macOS-13-friendly
-// (no .onKeyPress): Enter = top result, click = that result, Esc =
-// close. Pure dispatch + selection; no logic in Swift.
+// A window-level command the palette can run (open a dialog/view). Supplied by
+// PolarisWindow, which owns the @State the action toggles.
+struct PaletteCommand: Identifiable {
+    var id: String { title }
+    let title: String
+    let action: () -> Void
+}
+
+// CommandPaletteView is the ⌘K / ⌘P universal palette - the defining
+// "command center" interaction. Type to FUZZY-rank across: app commands (open
+// any view/dialog), every project + its dispatch verbs, and - when a project is
+// selected - that project's files (jump-to-open in VS Code). Enter runs the top
+// match, click runs any. macOS-13-friendly key handling; pure dispatch, no logic.
 struct CommandPaletteView: View {
     @ObservedObject var model: PolarisModel
     @Binding var selection: String?
+    var appCommands: [PaletteCommand] = []
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var highlight = 0
+    @State private var files: [String] = []   // selected project's git-tracked files
     @FocusState private var focused: Bool
 
     private struct Item: Identifiable {
-        // STABLE id (the title is unique per project+verb). A fresh UUID here
-        // would change on every `items` recompute -- i.e. every body eval -- so
-        // the ForEach rebuilt all rows each keystroke and scrollTo chased an id
-        // that no longer existed, which crashed while scrolling.
+        // STABLE id (unique per title) so the ForEach doesn't rebuild every
+        // keystroke and scrollTo doesn't chase a vanished id.
         var id: String { title }
         let title: String
+        let hint: String   // dim right-aligned category
         let run: () -> Void
     }
 
-    private var items: [Item] {
-        var out: [Item] = []
+    // baseItems are always searchable + shown by default: app commands first
+    // (the "do anything" half), then each project's go/verbs.
+    private var baseItems: [Item] {
+        var out: [Item] = appCommands.map { c in Item(title: c.title, hint: "command", run: c.action) }
         for p in model.projects.sorted(by: { $0.name < $1.name }) {
             let n = p.name
-            out.append(Item(title: "Go to \(n)") { selection = n })
-            out.append(Item(title: "\(n) - Open in claude") {
+            out.append(Item(title: "Go to \(n)", hint: "project") { selection = n })
+            out.append(Item(title: "\(n) - Open in claude", hint: "open") {
                 PolarisDispatch.open(polarisPath: model.polarisPath, project: n)
                 model.flash("Opening \(n) in claude")
             })
-            out.append(Item(title: "\(n) - Open in VS Code") {
+            out.append(Item(title: "\(n) - Open in VS Code", hint: "open") {
                 PolarisDispatch.openCode(polarisPath: model.polarisPath, project: n)
             })
-            out.append(Item(title: "\(n) - Run") {
+            out.append(Item(title: "\(n) - Run", hint: "verb") {
                 PolarisDispatch.runJob(polarisPath: model.polarisPath, project: n)
                 model.flash("Started \(n)")
             })
-            out.append(Item(title: "\(n) - Stop") {
+            out.append(Item(title: "\(n) - Stop", hint: "verb") {
                 PolarisDispatch.stopJob(polarisPath: model.polarisPath, project: n)
                 model.flash("Stopping \(n)")
             })
-            out.append(Item(title: "\(n) - Dismiss") {
+            out.append(Item(title: "\(n) - Dismiss", hint: "verb") {
                 PolarisDispatch.ack(polarisPath: model.polarisPath, project: n)
                 model.flash("Dismissed \(n)")
             })
-            out.append(Item(title: "\(n) - Snooze 24h") {
-                PolarisDispatch.snooze(polarisPath: model.polarisPath,
-                                       project: n, duration: "24h")
+            out.append(Item(title: "\(n) - Snooze 24h", hint: "verb") {
+                PolarisDispatch.snooze(polarisPath: model.polarisPath, project: n, duration: "24h")
                 model.flash("Snoozed \(n) 24h")
             })
         }
         return out
     }
 
+    // fileItems are the selected project's files as jump-to-open actions. Only
+    // folded into the SEARCH set (not the default list) so they don't bury the
+    // commands when the query is empty.
+    private var fileItems: [Item] {
+        guard let dir = selectedWorkingDir else { return [] }
+        return files.map { rel in
+            Item(title: "Open \(rel)", hint: "file") {
+                openFileInVSCode("\(dir)/\(rel)") { model.flash($0) }
+            }
+        }
+    }
+
+    private var selectedWorkingDir: String? {
+        guard let sel = selection else { return nil }
+        return model.projects.first(where: { $0.name == sel })?.workingDir
+    }
+
     private var filtered: [Item] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return Array(items.prefix(50)) }
-        return items.filter { paletteMatch(title: $0.title, query: q) }
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if q.isEmpty { return Array(baseItems.prefix(50)) }
+        let all = baseItems + fileItems
+        let byTitle = Dictionary(all.map { ($0.title, $0) }, uniquingKeysWith: { a, _ in a })
+        return Fuzzy.rank(q, all.map { $0.title }, limit: 60).compactMap { byTitle[$0] }
     }
 
     var body: some View {
         let list = filtered
         VStack(spacing: 0) {
-            TextField("Jump to a project or run a verb…", text: $query)
+            TextField("Run a command, jump to a project or file…", text: $query)
                 .textFieldStyle(.plain)
                 .font(.title3)
                 .padding(14)
                 .focused($focused)
                 .onSubmit {
                     let idx = min(highlight, list.count - 1)
-                    if list.indices.contains(idx) { list[idx].run(); dismiss() }
+                    if list.indices.contains(idx) { runItem(list[idx]) }
                 }
                 .onChange(of: query) { _ in highlight = 0 }
             Divider()
@@ -81,12 +110,11 @@ struct CommandPaletteView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, it in
-                            Button {
-                                it.run(); dismiss()
-                            } label: {
+                            Button { runItem(it) } label: {
                                 HStack {
-                                    Text(it.title)
+                                    Text(it.title).lineLimit(1).truncationMode(.middle)
                                     Spacer()
+                                    Text(it.hint).font(.caption2).foregroundStyle(.tertiary)
                                 }
                                 .contentShape(Rectangle())
                                 .padding(.horizontal, 14)
@@ -94,7 +122,7 @@ struct CommandPaletteView: View {
                                 .background(i == highlight
                                     ? Color.accentColor.opacity(0.15)
                                     : Color.clear)
-                                .cornerRadius(4)
+                                .cornerRadius(Radius.sm)
                             }
                             .buttonStyle(.plain)
                             .id(it.id)
@@ -123,18 +151,43 @@ struct CommandPaletteView: View {
             }
             .padding(8)
         }
-        .frame(width: 520)
-        .onAppear { focused = true }
+        .frame(width: 560)
+        .onAppear { focused = true; loadFiles() }
         .background(PaletteKeyHandler(
             onUp: { highlight = max(0, highlight - 1) },
             onDown: { highlight = list.isEmpty ? 0 : min(list.count - 1, highlight + 1) }
         ))
     }
+
+    // runItem dismisses FIRST, then runs on the next tick -- so a command that
+    // opens another sheet doesn't collide with the palette's own sheet.
+    private func runItem(_ it: Item) {
+        dismiss()
+        DispatchQueue.main.async { it.run() }
+    }
+
+    // loadFiles pulls the selected project's git-tracked files off the main
+    // thread (for fuzzy file-open); no-op when nothing is selected.
+    private func loadFiles() {
+        guard let dir = selectedWorkingDir else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            p.arguments = ["-C", dir, "ls-files"]
+            let out = Pipe()
+            p.standardOutput = out
+            p.standardError = FileHandle.nullDevice
+            guard (try? p.run()) != nil else { return }
+            let data = out.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            let list = String(data: data, encoding: .utf8)?
+                .split(separator: "\n").map(String.init) ?? []
+            DispatchQueue.main.async { files = Array(list.prefix(5000)) }
+        }
+    }
 }
 
-// PaletteKeyHandler was `private` when it lived in the same file as
-// CommandPaletteView; it is only used by CommandPaletteView so keeping
-// it private here (within this file) is correct.
+// PaletteKeyHandler routes ↑/↓ to the highlight (macOS 13 has no .onKeyPress).
 private struct PaletteKeyHandler: NSViewRepresentable {
     let onUp: () -> Void
     let onDown: () -> Void
