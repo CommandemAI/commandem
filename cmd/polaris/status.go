@@ -278,12 +278,100 @@ func cmdStatus(cmd *cobra.Command, _ []string) int {
 		fmt.Println()
 		fmt.Println(i18n.T("status.muted", strings.Join(parts, ", ")))
 	}
+	if noisy := noisyFooter(snap.Projects, 7*24*time.Hour, 6); noisy != "" {
+		fmt.Println()
+		fmt.Println(noisy)
+	}
 	if snap.Offline {
 		fmt.Println()
 		fmt.Println("(offline: gh data unavailable, showing cached data where possible)")
 	}
 	warnInvalidConfigs()
 	return 0
+}
+
+// attentionFlaps counts alert-type transitions (check_failed / error) per project
+// since `since`, from the check-transition history -- a proxy for how much a
+// project churns the attention bucket. Reads the history once.
+func attentionFlaps(since time.Time) map[string]int {
+	history, err := checks.OpenHistory()
+	if err != nil {
+		return nil
+	}
+	entries, err := history.Tail(0)
+	if err != nil {
+		return nil
+	}
+	counts := map[string]int{}
+	for _, e := range entries {
+		if e.TS.Before(since) {
+			continue
+		}
+		if e.Event == "check_failed" || e.Event == "error" {
+			counts[e.Project]++
+		}
+	}
+	return counts
+}
+
+// noisyFooter detects attention NOISE without muting any trigger: it names the
+// projects that flapped into attention at least `threshold` times within
+// `window` and suggests snoozing them. Only projects in the current snapshot are
+// named; "" when nothing is noisy. This is a QoL surface -- see, then decide --
+// not an auto-mute.
+func noisyFooter(projects []project.Project, window time.Duration, threshold int) string {
+	// Exclude FOCUSED projects (VS Code open / recent claude activity): churn on a
+	// project you're working on RIGHT NOW is expected, not noise to snooze. Focus,
+	// not the bucket -- an actively-developed project is often in "attention"
+	// (a failing check, an agent plan) yet still focused, so the bucket would miss
+	// it. Noise is a project that keeps flapping that you've moved off of.
+	now := time.Now()
+	var eligible []string
+	for _, p := range projects {
+		if !rules.Focus(p, now) {
+			eligible = append(eligible, p.Name)
+		}
+	}
+	return noisyLine(attentionFlaps(now.Add(-window)), eligible, threshold)
+}
+
+// noisyLine is the pure formatter behind noisyFooter: given per-project flap
+// counts, the projects currently in the snapshot, and the threshold, it names the
+// noisy ones (count >= threshold AND present) strongest-first with a snooze hint,
+// or "" if none. Split out so the detection policy is unit-tested.
+func noisyLine(flaps map[string]int, present []string, threshold int) string {
+	if len(flaps) == 0 {
+		return ""
+	}
+	inSnap := make(map[string]bool, len(present))
+	for _, n := range present {
+		inSnap[n] = true
+	}
+	type nc struct {
+		name  string
+		count int
+	}
+	var noisy []nc
+	for name, c := range flaps {
+		if c >= threshold && inSnap[name] {
+			noisy = append(noisy, nc{name, c})
+		}
+	}
+	if len(noisy) == 0 {
+		return ""
+	}
+	sort.Slice(noisy, func(i, j int) bool {
+		if noisy[i].count != noisy[j].count {
+			return noisy[i].count > noisy[j].count
+		}
+		return noisy[i].name < noisy[j].name // stable tie-break
+	})
+	var parts []string
+	for _, n := range noisy {
+		parts = append(parts, fmt.Sprintf("%s (%d alerts/24h)", n.name, n.count))
+	}
+	return fmt.Sprintf("Noisy: %s -- flapping in/out of attention; `polaris snooze %s` to quiet.",
+		strings.Join(parts, ", "), noisy[0].name)
 }
 
 // groupTag is the per-row group annotation in the default (bucketed)
