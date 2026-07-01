@@ -20,6 +20,9 @@ struct ComposerField: NSViewRepresentable {
     var slashCommands: [String] = []
     var workingDir: String = ""
     var onSend: () -> Void
+    // Called when Up is pressed in an EMPTY composer: the shell/Cursor idiom
+    // for "recall my last message to edit". nil disables it.
+    var onRecall: (() -> Void)? = nil
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
@@ -31,6 +34,7 @@ struct ComposerField: NSViewRepresentable {
         let tv = ComposerTextView()
         tv.delegate = context.coordinator
         tv.onSend = onSend
+        tv.onRecall = onRecall
         tv.string = text
         tv.placeholderString = placeholder
         tv.font = .systemFont(ofSize: NSFont.systemFontSize)
@@ -64,6 +68,7 @@ struct ComposerField: NSViewRepresentable {
         guard let tv = nsView.documentView as? ComposerTextView else { return }
         if tv.string != text { tv.string = text }
         tv.onSend = onSend
+        tv.onRecall = onRecall
         // Only assign when actually changed: placeholderString's didSet
         // marks the view needsDisplay, and updateNSView runs on EVERY
         // parent re-render -- which is once per streamed delta while a
@@ -156,6 +161,17 @@ struct ComposerField: NSViewRepresentable {
 
         // Return sends; Shift/Option+Return inserts a newline.
         func textView(_ tv: NSTextView, doCommandBy sel: Selector) -> Bool {
+            // Up on an EMPTY composer recalls the last message to edit (the
+            // shell/Cursor history idiom). With text present, Up moves the
+            // caret as usual. Deferred like send() to avoid re-entrancy while
+            // the field editor is still processing the keystroke.
+            if sel == #selector(NSResponder.moveUp(_:)) {
+                if tv.string.isEmpty, let recall = (tv as? ComposerTextView)?.onRecall {
+                    Task { @MainActor in recall() }
+                    return true
+                }
+                return false
+            }
             guard sel == #selector(NSResponder.insertNewline(_:)) else { return false }
             let mods = NSApp.currentEvent?.modifierFlags ?? []
             if mods.contains(.shift) || mods.contains(.option) {
@@ -177,6 +193,7 @@ struct ComposerField: NSViewRepresentable {
 // @file / line-start-/command tokens through native completion.
 final class ComposerTextView: NSTextView {
     var onSend: (() -> Void)?
+    var onRecall: (() -> Void)?
     var placeholderString = "" { didSet { needsDisplay = true } }
 
     // The range NSTextView completes. Default is the current alphanumeric
