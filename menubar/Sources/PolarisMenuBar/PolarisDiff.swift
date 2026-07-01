@@ -333,14 +333,22 @@ struct DiffPaneView: View {
                     .padding(.horizontal)
             }
 
-            if let err = diff.lastError {
+            // Inline error when a diff is still present (e.g. a failed
+            // hunk-stage) -- you want to see both. A load failure (no diff at
+            // all) becomes a centered state below instead of red text + a void.
+            if let err = diff.lastError, !(diff.output.isEmpty && diff.untracked.isEmpty) {
                 Text(err)
-                    .font(.caption)
-                    .foregroundStyle(.red)
+                    .font(.caption).foregroundStyle(StatusPalette.bad)
                     .padding(.horizontal)
             }
 
-            if diff.lastError == nil && diff.output.isEmpty && diff.untracked.isEmpty {
+            if let err = diff.lastError, diff.output.isEmpty, diff.untracked.isEmpty {
+                ContentUnavailableCompat(
+                    title: "Couldn't load the diff",
+                    systemImage: "exclamationmark.triangle",
+                    description: err)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if diff.lastError == nil && diff.output.isEmpty && diff.untracked.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "checkmark.circle")
                         .font(.title)
