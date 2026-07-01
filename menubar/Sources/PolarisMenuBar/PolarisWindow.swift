@@ -142,6 +142,7 @@ struct PolarisWindowView: View {
     @State private var showHealth = false
     @State private var showMonitor = false
     @State private var showApprovals = false
+    @State private var showReviews = false
     @State private var showCreateGroup = false
     // Bulk "Select" mode: rows become checkable, a bulk action bar acts
     // on the set. Kept separate from the single navigation selection so
@@ -690,7 +691,13 @@ struct PolarisWindowView: View {
                     }
             }
             .help("Pending tool approvals across all chats")
+            Button { showReviews = true } label: {
+                Image(systemName: "checkmark.seal")
+            }
+            .help("Peer review: PRs awaiting you (review, AI-review, act)")
             Menu {
+                Button { showReviews = true } label: { Label("Peer review", systemImage: "checkmark.seal") }
+                Divider()
                 Button { selection = nil } label: { Label("Overview", systemImage: "house") }
                 Button { showInsights = true } label: { Label("Activity chart", systemImage: "chart.bar.xaxis") }
                 Button { showUsage = true } label: { Label("Usage", systemImage: "chart.bar") }
@@ -839,6 +846,9 @@ struct PolarisWindowView: View {
             }
             .sheet(isPresented: $showApprovals) {
                 ApprovalsInboxView(model: model)
+            }
+            .sheet(isPresented: $showReviews) {
+                ReviewsDialog(model: model)
             }
             .sheet(isPresented: $showShortcuts) {
                 KeyBindingsView()
