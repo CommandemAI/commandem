@@ -8,8 +8,50 @@ package main
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/registry"
 )
+
+// enumFlagValues maps a flag name to its fixed candidate set, so
+// `polaris ask foo --mode <TAB>` offers plan/acceptEdits/... instead of
+// falling back to filename completion. Suggestions, not validation: --model's
+// union covers every verb that takes it (providers differ per verb, but a
+// superset is the right completion behavior). ModeNames is the live source of
+// truth for --mode, so a new mode auto-appears here.
+func enumFlagValues() map[string][]string {
+	return map[string][]string{
+		"mode":    agents.ModeNames,
+		"effort":  {"low", "medium", "high"},
+		"agent":   {"claude", "codex", "gemini", "copilot", "aider"},
+		"model":   {"claude", "gemini", "openai", "local", "auto"},
+		"quality": {"high", "low"},
+	}
+}
+
+// registerFlagValueCompletions walks the command tree and attaches a static
+// completion function to every enum flag it recognizes. Done as a post-build
+// walk (not per-verb wiring) so a verb that adds a --mode/--effort/etc. flag
+// gets completion for free, with no risk of drift between the flag and its
+// candidate list.
+func registerFlagValueCompletions(root *cobra.Command) {
+	values := enumFlagValues()
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		for name, vals := range values {
+			if c.Flags().Lookup(name) == nil {
+				continue
+			}
+			vals := vals // capture
+			_ = c.RegisterFlagCompletionFunc(name, func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
+				return vals, cobra.ShellCompDirectiveNoFileComp
+			})
+		}
+		for _, sub := range c.Commands() {
+			walk(sub)
+		}
+	}
+	walk(root)
+}
 
 // completionCmd returns the hidden `polaris completion` parent with
 // per-shell subcommands. Hidden because it's plumbing, not a verb
