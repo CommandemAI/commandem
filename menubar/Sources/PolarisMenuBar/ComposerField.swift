@@ -147,9 +147,10 @@ struct ComposerField: NSViewRepresentable {
             guard charRange.location != NSNotFound, NSMaxRange(charRange) <= ns.length else { return [] }
             let partial = ns.substring(with: charRange)
             if partial.hasPrefix("@") {
-                let q = String(partial.dropFirst()).lowercased()
-                return files.filter { q.isEmpty || $0.lowercased().contains(q) }
-                    .prefix(25).map { String($0) }
+                // Fuzzy-rank (fzf-style) so "usrhlp" finds "user_helpers.swift"
+                // and the closest match sorts first -- not a raw substring list.
+                let q = String(partial.dropFirst())
+                return Fuzzy.rank(q, files, limit: 25)
             }
             if partial.hasPrefix("/") {
                 let q = String(partial.dropFirst()).lowercased()
