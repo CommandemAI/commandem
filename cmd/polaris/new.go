@@ -104,7 +104,7 @@ func cmdNew(cmd *cobra.Command, args []string) int {
 	}
 
 	// Register in polaris's central registry (minimal, like scan).
-	if err := registerMinimal(projName, dir); err != nil {
+	if err := registerMinimal(projName, dir, ""); err != nil {
 		fmt.Fprintf(os.Stderr,
 			"polaris: registered locally but failed to add to registry: %v\n", err)
 		fmt.Fprintln(os.Stderr,

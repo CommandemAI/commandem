@@ -104,9 +104,12 @@ macOS 13+.
 ## Quick start
 
 ```bash
-# Scan ~/Code for git repos and register them in bulk
+# Scan ~/Code for git repos and register them in bulk. Each project's
+# check_command is auto-detected from its build tooling (go test / cargo
+# test / npm test / pytest / make test), so they're CI-aware immediately.
 polaris scan
-polaris scan --path ~/Projects --yes   # no prompt
+polaris scan --dry-run                  # preview what it would register first
+polaris scan --path ~/Projects --yes    # different tree, no prompt
 
 # ...or, if you already use Claude Code, register every project you've
 # used it in (discovered from your claude history) in one command:

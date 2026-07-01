@@ -292,3 +292,44 @@ func TestDiscoverRepos_DepthBoundary(t *testing.T) {
 		t.Errorf("depth=2: repos = %v, want [%s] (depth-3 repo should be excluded)", got, d2)
 	}
 }
+
+// TestDetectCheckCommand verifies scan pre-fills a sensible check_command from
+// the repo's build tooling, and guesses nothing when it's unclear.
+func TestDetectCheckCommand(t *testing.T) {
+	byMarker := []struct{ file, want string }{
+		{"go.mod", "go test ./..."},
+		{"Cargo.toml", "cargo test"},
+		{"package.json", "npm test"},
+		{"pyproject.toml", "pytest"},
+		{"setup.py", "pytest"},
+		{"setup.cfg", "pytest"},
+	}
+	for _, c := range byMarker {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, c.file), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := detectCheckCommand(dir); got != c.want {
+			t.Errorf("%s -> %q, want %q", c.file, got, c.want)
+		}
+	}
+
+	// Makefile WITH a test target -> make test.
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "Makefile"), []byte("build:\n\tgo build\ntest:\n\tgo test\n"), 0o644)
+	if got := detectCheckCommand(dir); got != "make test" {
+		t.Errorf("Makefile with test target -> %q, want make test", got)
+	}
+
+	// Makefile WITHOUT a test target -> nothing (don't guess a broken command).
+	dir2 := t.TempDir()
+	os.WriteFile(filepath.Join(dir2, "Makefile"), []byte("build:\n\tgo build\n"), 0o644)
+	if got := detectCheckCommand(dir2); got != "" {
+		t.Errorf("Makefile without test target -> %q, want empty", got)
+	}
+
+	// Unknown project -> empty (no false check_command).
+	if got := detectCheckCommand(t.TempDir()); got != "" {
+		t.Errorf("bare dir -> %q, want empty", got)
+	}
+}

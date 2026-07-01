@@ -265,6 +265,7 @@ func subcommands() []*cobra.Command {
 				fs.String("path", "", "Root directory to scan (default: ~/Code).")
 				fs.String("depth", "2", "Maximum recursion depth.")
 				fs.Bool("yes", false, "Register all discovered repos without prompting.")
+				fs.Bool("dry-run", false, "Preview what would be registered (with detected check_commands); register nothing.")
 			}, cmdScan),
 		leafCobra("import", "Bootstrap polaris from your claude history: register every project you've used claude in.",
 			func(fs *pflag.FlagSet) {

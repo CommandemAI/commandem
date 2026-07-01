@@ -36,6 +36,7 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 	scanPath, _ := cmd.Flags().GetString("path")
 	depthStr, _ := cmd.Flags().GetString("depth")
 	autoYes, _ := cmd.Flags().GetBool("yes")
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
 
 	maxDepth, err := strconv.Atoi(depthStr)
 	if err != nil {
@@ -112,13 +113,34 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 
+	// Detect a sensible check_command per repo (Go/Rust/Node/Python/Make), so
+	// scanned projects are CI-aware out of the box instead of bare name+dir.
+	detected := make(map[string]string, len(newRepos))
+	withCheck := 0
+	for _, r := range newRepos {
+		if cc := detectCheckCommand(r); cc != "" {
+			detected[r] = cc
+			withCheck++
+		}
+	}
+
 	fmt.Fprintf(os.Stderr, "polaris: found %d repo(s), %d new, %d already registered.\n",
 		len(repos), len(newRepos), skipped)
 	fmt.Fprintln(os.Stderr, "")
 	for _, r := range newRepos {
-		fmt.Fprintf(os.Stderr, "  %s\n", r)
+		if cc := detected[r]; cc != "" {
+			fmt.Fprintf(os.Stderr, "  %s  (check: %s)\n", r, cc)
+		} else {
+			fmt.Fprintf(os.Stderr, "  %s\n", r)
+		}
 	}
 	fmt.Fprintln(os.Stderr, "")
+
+	if dryRun {
+		fmt.Printf("polaris: dry run -- would register %d project(s) (%d with a detected check_command). Re-run without --dry-run to apply.\n",
+			len(newRepos), withCheck)
+		return 0
+	}
 
 	if !autoYes {
 		fmt.Fprintf(os.Stderr, "Register %d project(s)? [y/N] ", len(newRepos))
@@ -136,11 +158,20 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 	registered := 0
 	for _, repoDir := range newRepos {
 		name := filepath.Base(repoDir)
+		checkCmd := detected[repoDir]
 
-		// Write polaris.toml manifest if it does not already exist.
+		// Write polaris.toml manifest if it does not already exist. The manifest
+		// is the source of truth (survives a later `polaris add`), so the detected
+		// check_command goes here ACTIVE, not just in the registry entry.
 		manifestPath := registry.ManifestPath(repoDir)
 		if _, err := os.Stat(manifestPath); err != nil {
 			content := fmt.Sprintf(registry.ManifestTemplate, name, repoDir)
+			if checkCmd != "" {
+				content = strings.Replace(content,
+					fmt.Sprintf("working_dir = %q", repoDir),
+					fmt.Sprintf("working_dir = %q\ncheck_command = %q", repoDir, checkCmd),
+					1)
+			}
 			if err := os.WriteFile(manifestPath, []byte(content), 0o644); err != nil {
 				fmt.Fprintf(os.Stderr,
 					"polaris: write manifest %s: %v\n", manifestPath, err)
@@ -148,12 +179,10 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 			}
 		}
 
-		// Write a minimal registry entry (name + working_dir only).
-		// This bypasses registry.Register (which requires a mode) so
-		// scan-onboarded projects appear in `polaris status` immediately.
-		// The user configures a mode later, then runs `polaris add` to
-		// re-sync with the full schema.
-		if err := registerMinimal(name, repoDir); err != nil {
+		// Registry entry: name + working_dir + the detected check_command, so the
+		// project appears in `polaris status` (as periodic when detected)
+		// immediately. Bypasses registry.Register's mode requirement.
+		if err := registerMinimal(name, repoDir, checkCmd); err != nil {
 			fmt.Fprintf(os.Stderr,
 				"polaris: register %s: %v\n", name, err)
 			continue
@@ -164,16 +193,44 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 	if registered > 0 {
 		cache.Invalidate() // refresh a running stream/sidebar promptly (see cmdAdd)
 	}
-	fmt.Printf("polaris: registered %d project(s), skipped %d (already tracked).\n",
-		registered, skipped)
+	fmt.Printf("polaris: registered %d project(s) (%d with a detected check_command), skipped %d (already tracked).\n",
+		registered, withCheck, skipped)
 	if registered > 0 {
-		fmt.Println("polaris: ready -- `polaris status` already shows git/PR/claude state,")
-		fmt.Println("  and `polaris open <project>` / `polaris chat <project>` work now.")
-		fmt.Println("  Optional: add a check_command to a project's polaris.toml for CI awareness,")
+		fmt.Println("polaris: ready -- `polaris status` shows git/PR/claude state now,")
+		fmt.Println("  and `polaris open <project>` / `polaris chat <project>` work.")
+		fmt.Println("  Detected check_commands are a best guess -- edit polaris.toml to refine,")
 		fmt.Println("  then `polaris add <path>` to re-sync.")
 	}
 	fmt.Println("polaris: already use claude in other repos? `polaris import` registers those too.")
 	return 0
+}
+
+// detectCheckCommand inspects a repo for its build/test tooling and returns a
+// sensible default check_command, or "" if none is obvious. Best-effort -- the
+// user refines it in polaris.toml. A non-JSON command's exit code becomes one
+// pass/fail check (see the manifest template's "Check output").
+func detectCheckCommand(dir string) string {
+	has := func(f string) bool { _, err := os.Stat(filepath.Join(dir, f)); return err == nil }
+	switch {
+	case has("go.mod"):
+		return "go test ./..."
+	case has("Cargo.toml"):
+		return "cargo test"
+	case has("package.json"):
+		return "npm test"
+	case has("pyproject.toml") || has("setup.py") || has("setup.cfg"):
+		return "pytest"
+	}
+	// A Makefile with an explicit `test:` target.
+	for _, mf := range []string{"Makefile", "makefile", "GNUmakefile"} {
+		if data, err := os.ReadFile(filepath.Join(dir, mf)); err == nil {
+			s := string(data)
+			if strings.HasPrefix(s, "test:") || strings.Contains(s, "\ntest:") {
+				return "make test"
+			}
+		}
+	}
+	return ""
 }
 
 // discoverRepos walks root up to maxDepth levels and returns absolute
@@ -257,7 +314,7 @@ func isGitRepoStrict(dir string) bool {
 // process_pattern), so scan-onboarded projects appear in status
 // immediately. The user later fills in mode fields and runs
 // `polaris add` to re-sync the full schema through Register().
-func registerMinimal(name, workingDir string) error {
+func registerMinimal(name, workingDir, checkCommand string) error {
 	dir := registry.Dir()
 	if dir == "" {
 		return fmt.Errorf("could not resolve registry directory")
@@ -266,6 +323,9 @@ func registerMinimal(name, workingDir string) error {
 		return fmt.Errorf("create registry dir: %w", err)
 	}
 	content := fmt.Sprintf("name = %q\nworking_dir = %q\n", name, workingDir)
+	if checkCommand != "" {
+		content += fmt.Sprintf("check_command = %q\n", checkCommand)
+	}
 	outPath := filepath.Join(dir, slugFromName(name)+".toml")
 	return store.WriteAtomic(outPath, []byte(content), 0o644)
 }
