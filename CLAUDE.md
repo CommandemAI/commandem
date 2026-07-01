@@ -313,7 +313,12 @@ section above or in `polaris <verb> -h`.
   and `--suggest` for LLM next-steps from the phases + engineering health,
   MEMORY-RANKED via buildMemorySeed so cross-project lessons inform it;
   `polaris roadmap` with NO project = a cross-project rollup of every
-  roadmap, also summarized in the weekly digest).
+  roadmap, also summarized in the weekly digest); `manifest` show/edit a
+  project's polaris.toml convention fields (check/run/deploy commands,
+  tags, agent, health_url, ...) -- `--json` reads them, `--write` applies a
+  JSON patch from stdin COMMENT-PRESERVINGLY (only changed keys touched, via
+  registry.WriteManifestFields; the structured-editor backend the app form
+  shells to).
 - **Channels & servers:** `control` loopback read-only HTTP; `web` mobile
   dashboard (status-only unless `--allow-dispatch`); `webhook` GitHub
   webhook receiver; `slack` post attention to Slack; `notify` macOS
