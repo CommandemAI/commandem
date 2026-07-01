@@ -1138,11 +1138,13 @@ struct ChatPaneView: View {
                          && chat.pendingImages.isEmpty) || !chat.connected
                         || chat.pendingConfirm != nil)
         return VStack(spacing: 0) {
+            rewindBar
             ComposerField(text: $draft, placeholder: "Message \(project)…",
                           isEnabled: chat.pendingConfirm == nil,
                           slashCommands: chat.slashCommands,
                           workingDir: projectWorkingDir,
-                          onSend: submit)
+                          onSend: submit,
+                          onRecall: recallLastUserMessage)
                 .frame(minHeight: 24, maxHeight: 120)
                 .padding(.horizontal, 10)
                 .padding(.top, 8)
@@ -1174,6 +1176,48 @@ struct ChatPaneView: View {
                 )
         )
         .padding(8)
+    }
+
+    // rewindBar sits atop the composer. In edit-rewind mode it shows which
+    // message will be branched, with a Cancel. Otherwise, when the last turn
+    // is a finished assistant reply, it surfaces the two inline actions Cursor
+    // users expect -- Regenerate, and a hint that Up edits your last message --
+    // so they aren't buried in the right-click menu.
+    @ViewBuilder
+    private var rewindBar: some View {
+        if let n = rewindBeforeIndex {
+            HStack(spacing: 8) {
+                Image(systemName: "pencil.and.outline")
+                Text("Editing message \(n) — send to rewind the conversation to here")
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Button("Cancel") {
+                    rewindBeforeIndex = nil
+                    draft = ""
+                }
+                .buttonStyle(.borderless)
+            }
+            .font(.caption)
+            .foregroundStyle(.orange)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+        } else if !chat.busy, let ex = lastUserExchange(),
+                  chat.messages.last(where: { !$0.historical && $0.role != "system" })?.role == "assistant" {
+            HStack(spacing: 10) {
+                Button {
+                    editAndRewind(text: ex.text, beforeUserIndex: ex.index)
+                } label: {
+                    Label("Regenerate", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                Text("↑ to edit your last message")
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+            }
+            .font(.caption)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+        }
     }
 
     // The + attach button (clipboard image, else file picker; drag/paste
@@ -1583,6 +1627,20 @@ struct ChatPaneView: View {
                        model: chatModel, effort: chatEffort)
             model.flash("Forked conversation; original kept")
         }
+    }
+
+    // recallLastUserMessage loads the most recent user turn into the composer
+    // and arms an edit-rewind to before it -- so pressing Up on an empty
+    // composer, then editing and sending, branches the session at that turn
+    // (the shell/Cursor "up to edit" idiom). No-op while a reply is streaming
+    // or if there's a non-empty draft to protect.
+    private func recallLastUserMessage() {
+        guard !chat.busy, draft.isEmpty else { return }
+        guard let last = chat.messages.last(where: { $0.role == "user" && !$0.historical }),
+              let n = userIndex(of: last) else { return }
+        draft = last.text
+        rewindBeforeIndex = n
+        model.flash("Editing your last message (↑); edit and send to rewind, or Cancel above")
     }
 
     private func submit() {
