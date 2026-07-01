@@ -98,4 +98,54 @@ check_interval_minutes = 15
   title = "Post-release intelligence"
   status = "done"
   note = "cross-project roadmap rollup in web/digest; memory-ranked suggestions"
+
+[[phase]]
+  title = "Universal command palette"
+  status = "now"
+  note = "app commands + fuzzy file-open (Cmd-P); widen beyond projects+verbs"
+
+[[phase]]
+  title = "Roadmap <-> GitHub issue interop"
+  status = "now"
+  note = "promote a phase to gh issue, store the link, reflect open/closed back"
+
+[[phase]]
+  title = "Chat: finish Composer parity"
+  status = "now"
+  note = "per-bubble inline edit/regenerate; code-block line numbers + expand"
+
+[[phase]]
+  title = "Diff tab: complete the review loop"
+  status = "next"
+  note = "commit-from-here, accept-all, discard-hunk"
+
+[[phase]]
+  title = "Tasks/checklist under roadmap phases"
+  status = "next"
+  note = "sub-items per phase; each promotable to an issue"
+
+[[phase]]
+  title = "Web roadmap board + harness fixtures"
+  status = "next"
+  note = "read-only web board; fixture snapshots for reviews/board"
+
+[[phase]]
+  title = "Chat rendering: inline images + table freeze"
+  status = "next"
+  note = "render response images; freeze first table column"
+
+[[phase]]
+  title = "Finish the design system (spacing tokens)"
+  status = "later"
+  note = "per-view Space adoption; retire remaining raw .system(size:)"
+
+[[phase]]
+  title = "Discoverability: shortcuts cheatsheet + dialog nav"
+  status = "later"
+  note = "Cmd-/ overlay; tab-between-fields; a light what's-new"
+
+[[phase]]
+  title = "Power-user nice-to-haves"
+  status = "later"
+  note = "per-session drafts; live token stream; app bulk-select; phase dates"
 # <<< polaris roadmap <<<
