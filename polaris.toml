@@ -81,7 +81,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Sharper, quieter usefulness"
-  status = "now"
+  status = "done"
   note = "tighten rules.Suggest; cut attention noise; richer weekly digest"
 
 [[phase]]
