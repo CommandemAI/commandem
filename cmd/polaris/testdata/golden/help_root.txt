@@ -94,6 +94,7 @@ Registry & hygiene:
   health                 Audit engineering hygiene across registered projects.
   import                 Bootstrap polaris from your claude history: register every project you've used claude in.
   init                   Scaffold a polaris.toml manifest in the current dir.
+  manifest               Show or edit a project's polaris.toml convention fields (comment-preserving).
   migrate                Import beacon's project registry into polaris's.
   new                    Bootstrap a new project directory with best-practice configuration.
   notes                  Per-project scratchpad: append, show, or clear timestamped notes.
