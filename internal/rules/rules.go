@@ -389,16 +389,20 @@ func Suggest(p project.Project) string {
 		return fmt.Sprintf("debug the error in %s", p.Name)
 	}
 	if failingChecks(p) {
-		fails := 0
+		var failed []string
 		for _, c := range p.CheckResults {
 			if !c.OK {
-				fails++
+				failed = append(failed, c.Name)
 			}
 		}
-		return fmt.Sprintf("investigate %d failing check(s) in %s", fails, p.WorkingDir)
+		// Name WHICH checks failed + the command to run them, not just a count.
+		if len(failed) > 0 {
+			return fmt.Sprintf("investigate failing check(s): %s - `polaris check %s`", strings.Join(failed, ", "), p.Name)
+		}
+		return fmt.Sprintf("checks are failing - `polaris check %s`", p.Name)
 	}
 	if p.LastCompletion != "" && p.RunningPID == nil {
-		return fmt.Sprintf("review results, then queue next run (working dir: %s)", p.WorkingDir)
+		return fmt.Sprintf("review the finished run: `polaris log %s`, then `polaris next %s`", p.Name, p.Name)
 	}
 	if s := customSuggest(p); s != "" {
 		return s

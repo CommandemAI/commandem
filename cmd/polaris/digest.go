@@ -27,6 +27,12 @@ type digestProject struct {
 	Branch        string  `json:"branch,omitempty"`
 	EstimatedH    float64 `json:"estimated_hours"`
 	AttentionHits int     `json:"attention_hits"`
+	// Roadmap + deploy activity (composed from the in-repo [[phase]] block and
+	// the deploy receipts). Zero values omit from JSON + the text render.
+	RoadmapNow  string `json:"roadmap_now,omitempty"`
+	PhasesDone  int    `json:"phases_done,omitempty"`
+	PhasesTotal int    `json:"phases_total,omitempty"`
+	Deploys     int    `json:"deploys,omitempty"`
 }
 
 type digestReport struct {
@@ -35,6 +41,10 @@ type digestReport struct {
 	Until     time.Time       `json:"until"`
 	Projects  []digestProject `json:"projects"`
 	IdleCount int             `json:"idle_count"`
+	// Roll-up totals across the active projects, for the digest header.
+	TotalCommits int `json:"total_commits"`
+	TotalDeploys int `json:"total_deploys"`
+	ActiveCount  int `json:"active_count"`
 }
 
 // gitDigest collects commit count, latest message, and diffstat for a
@@ -127,6 +137,40 @@ func countAttentionHits(projectName string, since time.Time) int {
 	return count
 }
 
+// roadmapProgress reads the project's in-repo [[phase]] block and returns the
+// current "now" phase title (if any) plus done/total phase counts. Zero values
+// when there's no manifest or no roadmap.
+func roadmapProgress(workingDir string) (nowPhase string, done, total int) {
+	cfg, err := registry.LoadManifest(workingDir)
+	if err != nil {
+		return "", 0, 0
+	}
+	total = len(cfg.Phases)
+	for _, ph := range cfg.Phases {
+		switch ph.Status {
+		case "done":
+			done++
+		case "now":
+			if nowPhase == "" {
+				nowPhase = ph.Title
+			}
+		}
+	}
+	return nowPhase, done, total
+}
+
+// deploysSince counts deploy receipts for project on/after since (from the
+// deploys.jsonl the deploy verb writes).
+func deploysSince(project string, since time.Time) int {
+	n := 0
+	for _, r := range readDeployReceipts(project, 0) {
+		if ts, err := time.Parse(time.RFC3339, r.TS); err == nil && !ts.Before(since) {
+			n++
+		}
+	}
+	return n
+}
+
 func cmdDigest(cmd *cobra.Command, args []string) int {
 	period, _ := cmd.Flags().GetString("period")
 	jsonOut, _ := cmd.Flags().GetBool("json")
@@ -174,6 +218,8 @@ func cmdDigest(cmd *cobra.Command, args []string) int {
 
 		branch := gitCurrentBranch(c.WorkingDir)
 		attnHits := countAttentionHits(c.Name, since)
+		nowPhase, pDone, pTotal := roadmapProgress(c.WorkingDir)
+		deploys := deploysSince(c.Name, since)
 
 		dp := digestProject{
 			Name:          c.Name,
@@ -185,6 +231,10 @@ func cmdDigest(cmd *cobra.Command, args []string) int {
 			Branch:        branch,
 			EstimatedH:    hours,
 			AttentionHits: attnHits,
+			RoadmapNow:    nowPhase,
+			PhasesDone:    pDone,
+			PhasesTotal:   pTotal,
+			Deploys:       deploys,
 		}
 		rep.Projects = append(rep.Projects, dp)
 	}
@@ -196,8 +246,12 @@ func cmdDigest(cmd *cobra.Command, args []string) int {
 
 	idle := 0
 	for _, p := range rep.Projects {
-		if p.Commits == 0 {
+		if p.Commits == 0 && p.Deploys == 0 {
 			idle++
+		} else {
+			rep.ActiveCount++
+			rep.TotalCommits += p.Commits
+			rep.TotalDeploys += p.Deploys
 		}
 	}
 	rep.IdleCount = idle
@@ -228,10 +282,12 @@ func renderDigestText(rep digestReport, since, now time.Time) string {
 	var b strings.Builder
 	sinceStr := since.Format("Jan 2")
 	nowStr := now.Format("Jan 2, 2006")
-	fmt.Fprintf(&b, "Polaris Digest: %s - %s\n\n", sinceStr, nowStr)
+	fmt.Fprintf(&b, "Polaris Digest: %s - %s\n", sinceStr, nowStr)
+	fmt.Fprintf(&b, "%d active project(s), %d commit(s), %d deploy(s).\n\n",
+		rep.ActiveCount, rep.TotalCommits, rep.TotalDeploys)
 
 	for _, p := range rep.Projects {
-		if p.Commits == 0 {
+		if p.Commits == 0 && p.Deploys == 0 {
 			continue
 		}
 		fmt.Fprintf(&b, "%s (%d commits, ~%.1fh estimated)\n", p.Name, p.Commits, p.EstimatedH)
@@ -245,13 +301,23 @@ func renderDigestText(rep digestReport, since, now time.Time) string {
 		if p.Branch != "" {
 			fmt.Fprintf(&b, "  Branch: %s\n", p.Branch)
 		}
+		if p.PhasesTotal > 0 {
+			line := fmt.Sprintf("  Roadmap: %d/%d phases done", p.PhasesDone, p.PhasesTotal)
+			if p.RoadmapNow != "" {
+				line += ", now: " + p.RoadmapNow
+			}
+			fmt.Fprintln(&b, line)
+		}
+		if p.Deploys > 0 {
+			fmt.Fprintf(&b, "  Deploys: %d\n", p.Deploys)
+		}
 		if p.AttentionHits > 0 {
 			fmt.Fprintf(&b, "  Attention events: %d\n", p.AttentionHits)
 		}
 		fmt.Fprintln(&b)
 	}
 	if rep.IdleCount > 0 {
-		fmt.Fprintf(&b, "%d project(s) idle (no commits in period)\n", rep.IdleCount)
+		fmt.Fprintf(&b, "%d project(s) idle (no commits or deploys in period)\n", rep.IdleCount)
 	}
 	return b.String()
 }
