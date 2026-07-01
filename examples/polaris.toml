@@ -1,0 +1,54 @@
+# Example polaris.toml -- the per-project manifest polaris reads.
+#
+# Drop this at a repo root, edit it, then `polaris add .` to register the
+# project. Only `name` and `working_dir` are required; everything else is
+# optional and turns on a capability. A project declares AT MOST one mode:
+# check_command (periodic) OR process_pattern (long-running), never both.
+
+name = "my-service"                 # required: display name in polaris
+working_dir = "~/Code/my-service"   # required: repo root (~ is expanded)
+icon_emoji = "🚀"                    # optional: shown in the menubar/TUI
+tags = ["backend", "go"]            # optional: filter/group with these
+
+# --- Periodic mode: run a check on a cadence; failures enter attention ---
+# The check_command is your tests/lint/build. Non-zero exit = failing.
+check_command = "go test ./... && go vet ./..."
+check_interval_minutes = 15         # how often the daemon runs it
+
+# --- Long-running mode (mutually exclusive with check_command) ---
+# Track a background job: polaris watches process_pattern + tails log_glob,
+# and marks the run finished when completion_marker appears in the log.
+# process_pattern = "my-worker"
+# log_glob = "~/Library/Logs/my-service-*.log"
+# completion_marker = "run complete"
+# progress_regex = "processed (\\d+)/"   # optional live progress
+# progress_total = 1000
+# queue_file = "~/Code/my-service/.queue" # `polaris next` dequeues a line
+
+# --- Dispatch ---
+run_command = "go run ./cmd/server"                 # `polaris run`
+deploy_command = "./scripts/deploy.sh"              # `polaris deploy`
+agent = "claude"                                    # preferred `polaris open` agent
+
+# --- Monitoring: synthetic HTTP checks (`polaris monitor`) ---
+# A single default check:
+# health_url = "https://my-service.example.com/health"
+# ...or multiple, with assertions. 3+ consecutive failures enter attention.
+[[check]]
+url = "https://my-service.example.com/health"
+expect_status = 200
+expect_body = "ok"
+ssl_expiry_days = 14                # warn if the TLS cert expires within N days
+
+# --- Custom attention rules (add to, never replace, the built-in policy) ---
+[attention]
+stale_branch_days = 30              # flag if no commit in N days
+max_uncommitted_files = 25          # flag if the tree is this dirty
+require_recent_commit = "72h"       # flag if no commit within this Go duration
+
+# --- Broken-link checking (`polaris links`) ---
+# links_check_command = "npx linkinator ./public --recurse"
+
+# NOTE: the roadmap [[phase]] block is polaris-MANAGED. Don't hand-write it here;
+# edit phases with `polaris roadmap <project>` or the Polaris app, which own the
+# delimited block at the end of this file.

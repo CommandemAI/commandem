@@ -113,6 +113,7 @@ Self-management:
   claude-check           Check the claude CLI version vs latest; --install an hourly notifier.
   daemon                 Foreground check-runner loop (launchd-managed in production).
   focus                  Start a focus session on a project (default 25m Pomodoro).
+  man                    Generate a groff man page (POLARIS.1) for the command surface.
   prefs                  Get or set global polaris preferences (e.g. default_mode).
   statusline             Claude Code statusLine provider: caches REAL subscription usage (rate_limits) + prints a status line. Set in ~/.claude/settings.json.
   update                 Explicit self-update via go install @latest (never automatic).
