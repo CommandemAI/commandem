@@ -465,7 +465,9 @@ private struct DiffStagingBar: View {
 // runs across newlines, so each line is its own Text in a VStack --
 // trivial for any diff that fits in memory (which any code diff
 // does; this isn't a 10M-line file viewer).
-private struct DiffText: View {
+// DiffText is the +/-/context-colored unified-diff renderer, shared by the
+// Diff tab and the peer-review inbox.
+struct DiffText: View {
     let raw: String
     var body: some View {
         let lines = raw.split(separator: "\n", omittingEmptySubsequences: false)

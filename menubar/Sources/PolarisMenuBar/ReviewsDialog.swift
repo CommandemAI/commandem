@@ -1,0 +1,216 @@
+import SwiftUI
+
+// ReviewsDialog is the cross-project peer-review inbox: every GitHub PR
+// awaiting your review, and everything you need to act on it without leaving
+// Polaris -- the diff, an on-demand AI review, and approve / request-changes /
+// comment / merge. It mirrors AgentsDialog's shape (a polling sheet over a
+// polaris --json feed) and shells the `reviews`/`review --pr`/`pr` verbs.
+struct ReviewsDialog: View {
+    @ObservedObject var model: PolarisModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var prs: [PolarisReviews.PR] = []
+    @State private var loading = true
+    @State private var expanded: String?          // PR.id currently open
+    @State private var working = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "checkmark.seal")
+                Text("Peer review").font(.title2).bold()
+                Spacer()
+                Button {
+                    Task { await refresh() }
+                } label: { Image(systemName: "arrow.clockwise") }
+                    .help("Refresh")
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+
+            if loading {
+                Spacer()
+                ProgressView("Loading PRs…").frame(maxWidth: .infinity)
+                Spacer()
+            } else if prs.isEmpty {
+                ContentUnavailableCompat(
+                    title: "No PRs awaiting you",
+                    systemImage: "checkmark.seal",
+                    description: "PRs review-requested from or assigned to you across all repos show up here.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        ForEach(prs) { pr in
+                            PRRow(pr: pr, model: model,
+                                  isExpanded: expanded == pr.id,
+                                  working: $working,
+                                  onToggle: { expanded = (expanded == pr.id) ? nil : pr.id },
+                                  onActed: { Task { await refresh() } })
+                        }
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .frame(width: 780, height: 600)
+        .task {
+            await refresh()
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 20_000_000_000) // 20s
+                if Task.isCancelled { break }
+                await refresh()
+            }
+        }
+    }
+
+    private func refresh() async {
+        let list = await PolarisReviews.list(polarisPath: model.polarisPath)
+        prs = list
+        loading = false
+    }
+}
+
+// PRRow is one PR: a header with meta + quick actions, and (when expanded) the
+// diff, an on-demand AI review, and a comment box.
+private struct PRRow: View {
+    let pr: PolarisReviews.PR
+    @ObservedObject var model: PolarisModel
+    let isExpanded: Bool
+    @Binding var working: Bool
+    let onToggle: () -> Void
+    let onActed: () -> Void
+
+    @State private var diff: String = ""
+    @State private var diffLoading = false
+    @State private var aiFindings: [String] = []
+    @State private var aiLoading = false
+    @State private var comment = ""
+    @State private var actionMsg: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button(action: onToggle) {
+                HStack(spacing: 8) {
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.caption).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("#\(pr.number)  \(pr.title)").font(.callout).bold()
+                            .lineLimit(1)
+                        Text("\(pr.project) · \(pr.author) · \(pr.age) · \(pr.baseRefName) ← \(pr.headRefName)")
+                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if isExpanded {
+                actionBar
+                if let actionMsg {
+                    Text(actionMsg).font(.caption).foregroundStyle(.secondary)
+                }
+                aiSection
+                diffSection
+            }
+        }
+        .padding(10)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.md))
+        .task(id: isExpanded) { if isExpanded { await loadDiff() } }
+    }
+
+    private var actionBar: some View {
+        HStack(spacing: 8) {
+            Button {
+                run(.approve, "Approved")
+            } label: { Label("Approve", systemImage: "checkmark.circle") }
+                .tint(.green)
+            Button {
+                run(.requestChanges, "Requested changes", body: comment)
+            } label: { Label("Request changes", systemImage: "exclamationmark.bubble") }
+                .tint(.orange)
+            Button {
+                run(.merge, "Merged")
+            } label: { Label("Merge", systemImage: "arrow.triangle.merge") }
+            Spacer()
+            Link(destination: URL(string: pr.url) ?? URL(string: "https://github.com")!) {
+                Label("GitHub", systemImage: "arrow.up.forward.square")
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .disabled(working)
+    }
+
+    private var aiSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Button {
+                    Task {
+                        aiLoading = true
+                        aiFindings = await PolarisReviews.aiReview(
+                            polarisPath: model.polarisPath, project: pr.project, number: pr.number)
+                        aiLoading = false
+                    }
+                } label: { Label("AI review", systemImage: "sparkles") }
+                    .buttonStyle(.borderedProminent).controlSize(.small)
+                    .disabled(aiLoading)
+                if aiLoading { ProgressView().controlSize(.small) }
+                Spacer()
+            }
+            if !aiFindings.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(aiFindings.enumerated()), id: \.offset) { _, f in
+                        Text(f).font(.caption).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(8)
+                .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+                HStack {
+                    TextField("Comment (used with Request changes)…", text: $comment)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Post AI as comment") {
+                        run(.comment, "Commented", body: aiFindings.joined(separator: "\n"))
+                    }
+                    .controlSize(.small).disabled(working)
+                }
+            }
+        }
+    }
+
+    private var diffSection: some View {
+        Group {
+            if diffLoading {
+                HStack { ProgressView().controlSize(.small); Text("Loading diff…").font(.caption) }
+            } else if !diff.isEmpty {
+                ScrollView {
+                    DiffText(raw: diff)
+                }
+                .frame(maxHeight: 260)
+                .background(Color.black.opacity(0.15), in: RoundedRectangle(cornerRadius: Radius.sm))
+            }
+        }
+    }
+
+    private func loadDiff() async {
+        guard diff.isEmpty else { return }
+        diffLoading = true
+        diff = await PolarisReviews.diff(polarisPath: model.polarisPath,
+                                         project: pr.project, number: pr.number)
+        diffLoading = false
+    }
+
+    private func run(_ action: PolarisReviews.Action, _ verb: String, body: String? = nil) {
+        Task {
+            working = true
+            let r = await PolarisReviews.act(polarisPath: model.polarisPath,
+                                             project: pr.project, number: pr.number,
+                                             action: action, body: body)
+            working = false
+            actionMsg = r.ok ? "\(verb) #\(pr.number)." : "Failed: \(r.message)"
+            if r.ok { onActed() }
+        }
+    }
+}
