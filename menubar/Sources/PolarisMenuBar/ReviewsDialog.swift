@@ -53,7 +53,7 @@ struct ReviewsDialog: View {
             }
         }
         .padding(18)
-        .frame(width: 780, height: 600)
+        .frame(minWidth: 780, idealWidth: 780, minHeight: 600, idealHeight: 600)
         .task {
             await refresh()
             while !Task.isCancelled {

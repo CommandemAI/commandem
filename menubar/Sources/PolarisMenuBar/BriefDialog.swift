@@ -73,12 +73,12 @@ struct BriefEditorView: View {
                 }
                 .frame(maxHeight: 200)
                 .background(Color.secondary.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: 6))
+                            in: RoundedRectangle(cornerRadius: Radius.sm))
                 .padding(.horizontal)
                 .padding(.bottom)
             }
         }
-        .frame(width: 700, height: 600)
+        .frame(minWidth: 700, idealWidth: 700, minHeight: 600, idealHeight: 600)
         .task { loadDirectives() }
     }
 

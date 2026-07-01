@@ -193,7 +193,7 @@ struct AllSessionsGraphView: View {
                                 .font(.callout)
                                 .padding(.vertical, 4).padding(.horizontal, 6)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+                                .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
                             }
                             .buttonStyle(.plain)
                             .help("Jump to \(c.pa)")

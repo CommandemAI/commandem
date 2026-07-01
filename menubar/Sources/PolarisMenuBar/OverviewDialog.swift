@@ -28,7 +28,7 @@ struct OverviewView: View {
                     // reflect live state (! attention, ? waiting, etc.).
                     PolarBearView(mood: bearMood(model), size: 44)
                         .background(Color.white)
-                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.md))
                         .help(bearMood(model).label)
                     VStack(alignment: .leading, spacing: 0) {
                         Text("Polaris").font(.title).bold()
@@ -188,7 +188,7 @@ struct OverviewView: View {
                             }
                             GeometryReader { geo in
                                 ZStack(alignment: .leading) {
-                                    RoundedRectangle(cornerRadius: 4)
+                                    RoundedRectangle(cornerRadius: Radius.sm)
                                         .fill(Color.secondary.opacity(0.15))
                                     RoundedRectangle(cornerRadius: Radius.sm)
                                         .fill(pct > 80 ? StatusPalette.warn : Color.accentColor)
@@ -211,7 +211,7 @@ struct OverviewView: View {
                         }
                         .padding(10)
                         .background(Color.secondary.opacity(0.05),
-                                    in: RoundedRectangle(cornerRadius: 8))
+                                    in: RoundedRectangle(cornerRadius: Radius.md))
                     }
                 }
 
@@ -277,7 +277,7 @@ struct OverviewView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(Color.secondary.opacity(0.08),
-                        in: RoundedRectangle(cornerRadius: 8))
+                        in: RoundedRectangle(cornerRadius: Radius.md))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
@@ -338,9 +338,9 @@ private struct LiveChatCard: View {
             }
             .padding(10)
             .background(Color.secondary.opacity(0.06),
-                        in: RoundedRectangle(cornerRadius: 8))
+                        in: RoundedRectangle(cornerRadius: Radius.md))
             .overlay(
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: Radius.md)
                     .strokeBorder(chat.busy ? Color.green.opacity(0.3)
                                   : Color.secondary.opacity(0.15),
                                   lineWidth: 1))
@@ -384,7 +384,7 @@ private struct ProjectCard: View {
             }
             .padding(8)
             .background(Color.secondary.opacity(0.05),
-                        in: RoundedRectangle(cornerRadius: 6))
+                        in: RoundedRectangle(cornerRadius: Radius.sm))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

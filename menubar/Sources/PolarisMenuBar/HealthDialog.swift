@@ -95,7 +95,7 @@ struct HealthView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(width: 720, height: 540)
+        .frame(minWidth: 720, idealWidth: 720, minHeight: 540, idealHeight: 540)
         .task { await refresh() }
     }
 

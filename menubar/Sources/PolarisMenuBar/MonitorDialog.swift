@@ -95,7 +95,7 @@ struct MonitorView: View {
             }
             linksSection
         }
-        .frame(width: 720, height: 480)
+        .frame(minWidth: 720, idealWidth: 720, minHeight: 480, idealHeight: 480)
         .task { await refresh() }
     }
 

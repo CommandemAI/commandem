@@ -782,7 +782,7 @@ struct PolarisWindowView: View {
             }
             .overlay {
                 if dropTargeted {
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: Radius.md)
                         .strokeBorder(Color.accentColor, lineWidth: 3)
                         .padding(4)
                         .allowsHitTesting(false)
@@ -1558,7 +1558,7 @@ struct ProjectDetailView: View {
                     .buttonStyle(.borderedProminent)
                 }
                 .padding(10)
-                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.md))
                 .padding(.horizontal).padding(.bottom, 8)
             }
 
@@ -1585,7 +1585,7 @@ struct ProjectDetailView: View {
                 }
                 .padding(10)
                 .background(Color.secondary.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: 8))
+                            in: RoundedRectangle(cornerRadius: Radius.md))
                 .padding(.horizontal).padding(.bottom, 8)
             }
 

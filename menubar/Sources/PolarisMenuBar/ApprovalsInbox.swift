@@ -103,7 +103,7 @@ private struct ApprovalCard: View {
         .padding(10)
         .background(Color.orange.opacity(0.08))
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: Radius.md)
                 .stroke(Color.orange.opacity(0.4))
         )
     }
@@ -137,7 +137,7 @@ struct DiffPreview: View {
             .padding(6)
         }
         .background(Color.secondary.opacity(0.06))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.sm))
     }
 
     private var lines: [String] {

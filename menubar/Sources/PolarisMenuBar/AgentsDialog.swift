@@ -108,7 +108,7 @@ struct AgentsView: View {
             }
         }
         .padding(18)
-        .frame(width: 760, height: 560)
+        .frame(minWidth: 760, idealWidth: 760, minHeight: 560, idealHeight: 560)
         .task {
             await refresh()
             // Poll every 10s while the sheet is open. refresh() shells
@@ -276,7 +276,7 @@ struct AgentsView: View {
                 }
                 .padding(.horizontal, 6).padding(.vertical, 4)
                 .background(stage.count > 0 ? stage.color.opacity(0.08) : Color.clear,
-                            in: RoundedRectangle(cornerRadius: 4))
+                            in: RoundedRectangle(cornerRadius: Radius.sm))
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("\(stage.label): \(stage.count)")
             }

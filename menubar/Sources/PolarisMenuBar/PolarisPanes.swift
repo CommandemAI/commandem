@@ -947,7 +947,7 @@ struct ActionsPaneView: View {
                 }
                 .frame(maxHeight: 220)
                 .background(Color.secondary.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: 6))
+                            in: RoundedRectangle(cornerRadius: Radius.sm))
             }
 
             Divider()
@@ -979,7 +979,7 @@ struct ActionsPaneView: View {
                 if editingToml {
                     PolarisSourceEditor(text: $tomlContent, languageHint: "toml")
                         .frame(height: 200)
-                        .overlay(RoundedRectangle(cornerRadius: 6)
+                        .overlay(RoundedRectangle(cornerRadius: Radius.sm)
                             .stroke(Color.secondary.opacity(0.3)))
                     if !tomlSaveError.isEmpty {
                         Text(tomlSaveError).font(.caption).foregroundStyle(.red)
@@ -1053,7 +1053,7 @@ struct ActionsPaneView: View {
                 }
                 .frame(maxHeight: 280)
                 .background(Color.secondary.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: 6))
+                            in: RoundedRectangle(cornerRadius: Radius.sm))
             }
             Text("Sends uncommitted diff (review) or codebase summary (evaluate) to Gemini for an independent assessment. Requires gemini CLI or GOOGLE_AI_STUDIO_API_KEY.")
                 .font(.caption2).foregroundStyle(.secondary)

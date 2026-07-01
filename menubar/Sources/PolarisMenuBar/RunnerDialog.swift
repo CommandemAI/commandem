@@ -91,13 +91,13 @@ struct RunnerPanelView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(8)
                             .background(Color.secondary.opacity(0.08),
-                                        in: RoundedRectangle(cornerRadius: 6))
+                                        in: RoundedRectangle(cornerRadius: Radius.sm))
                     }
                 }
                 .padding()
             }
         }
-        .frame(width: 680, height: 520)
+        .frame(minWidth: 680, idealWidth: 680, minHeight: 520, idealHeight: 520)
         .task { await loadStatus() }
     }
 
