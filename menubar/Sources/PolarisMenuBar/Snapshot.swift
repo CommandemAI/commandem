@@ -312,7 +312,7 @@ enum Snapshot {
                     VStack {
                         PolarBearView(mood: mood, size: 110)
                             .background(Color.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .clipShape(RoundedRectangle(cornerRadius: Radius.lg))
                         Text(k).font(.caption2)
                     }
                 }

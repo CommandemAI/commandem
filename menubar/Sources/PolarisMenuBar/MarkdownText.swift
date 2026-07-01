@@ -118,7 +118,7 @@ struct MarkdownText: View {
                 }
             }
             .background(Color.primary.opacity(0.04),
-                        in: RoundedRectangle(cornerRadius: 6))
+                        in: RoundedRectangle(cornerRadius: Radius.sm))
         }
 
         private func swiftAlignment(_ a: TableAlignment) -> Alignment {
@@ -139,45 +139,50 @@ struct MarkdownText: View {
 
         var body: some View {
             VStack(alignment: .leading, spacing: 0) {
-                // Top bar: language label + copy button.
-                if language != nil {
-                    HStack {
-                        if let lang = language {
-                            Text(lang)
-                                .font(.system(.caption2, design: .monospaced))
-                                .foregroundStyle(.secondary)
+                // Header bar: a tinted strip with the language as an UPPERCASED,
+                // non-monospaced caption + a copy button -- visually distinct
+                // from the code so it doesn't read as the snippet's first line.
+                // Always shown (so copy is always available, even without a lang).
+                HStack {
+                    Text((language ?? "code").uppercased())
+                        .font(.caption2).fontWeight(.medium)
+                        .foregroundStyle(.secondary)
+                        .kerning(0.6)
+                    Spacer()
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(code, forType: .string)
+                        copied = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                            copied = false
                         }
-                        Spacer()
-                        Button {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(code, forType: .string)
-                            copied = true
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                                copied = false
-                            }
-                        } label: {
-                            Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                                .font(.caption2)
-                                .foregroundStyle(copied ? .green : .secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Copy code")
+                    } label: {
+                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                            .font(.caption2)
+                            .foregroundStyle(copied ? StatusPalette.good : Color.secondary)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.top, 6)
-                    .padding(.bottom, 2)
+                    .buttonStyle(.plain)
+                    .help("Copy code")
                 }
+                .padding(.horizontal, Space.sm)
+                .padding(.vertical, 4)
+                .background(Color.white.opacity(0.05))
+                Divider().opacity(0.4)
                 // Code body.
                 ScrollView(.horizontal, showsIndicators: false) {
                     Text(SyntaxHighlight.highlight(code: code, language: language))
                         .font(.system(.callout, design: .monospaced))
                         .textSelection(.enabled)
-                        .padding(.horizontal, 8)
-                        .padding(.bottom, 8)
+                        .padding(.horizontal, Space.sm)
+                        .padding(.vertical, Space.sm)
                 }
             }
             .background(Color.black.opacity(0.20),
-                        in: RoundedRectangle(cornerRadius: 6))
+                        in: RoundedRectangle(cornerRadius: Radius.sm))
+            .overlay(
+                RoundedRectangle(cornerRadius: Radius.sm)
+                    .strokeBorder(.secondary.opacity(0.15))
+            )
         }
     }
 
@@ -578,6 +583,6 @@ struct MarkdownImageView: View {
         }
         .padding(6)
         .background(Color.secondary.opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.sm))
     }
 }

@@ -33,8 +33,8 @@ struct RealUsageBars: View {
                     }
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
-                            RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.15))
-                            RoundedRectangle(cornerRadius: 4)
+                            RoundedRectangle(cornerRadius: Radius.sm).fill(Color.secondary.opacity(0.15))
+                            RoundedRectangle(cornerRadius: Radius.sm)
                                 .fill(pct > 80 ? Color.orange : Color.green)
                                 .frame(width: geo.size.width * CGFloat(min(pct, 100)) / 100)
                         }
@@ -45,7 +45,7 @@ struct RealUsageBars: View {
             }
         }
         .padding(10)
-        .background(Color.green.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+        .background(Color.green.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.lg))
     }
 }
 
@@ -183,7 +183,7 @@ struct UsageView: View {
                     description: "Couldn't read usage.")
             }
         }
-        .frame(width: 780, height: 700)
+        .frame(minWidth: 780, idealWidth: 780, minHeight: 700, idealHeight: 700)
         .task {
             report = await PolarisUsage.fetch(polarisPath: model.polarisPath)
             loading = false

@@ -556,7 +556,7 @@ private struct DiffStagingBar: View {
         }
         .padding(8)
         .background(Color.secondary.opacity(0.06),
-                    in: RoundedRectangle(cornerRadius: 6))
+                    in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
     private func statusDescription(_ s: String) -> String {

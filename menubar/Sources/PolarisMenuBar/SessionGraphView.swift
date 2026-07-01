@@ -125,7 +125,7 @@ struct SessionGraphView: View {
                         }
                         .padding(8)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+                        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.md))
                     }
                     .buttonStyle(.plain)
                     .help((node.source ?? "claude") == "claude"

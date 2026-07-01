@@ -119,7 +119,7 @@ struct RoadmapView: View {
                 Text(h.grade).font(.title3.bold().monospaced())
                     .foregroundStyle(h.gradeColor)
                     .frame(width: 34, height: 28)
-                    .background(h.gradeColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
+                    .background(h.gradeColor.opacity(0.14), in: RoundedRectangle(cornerRadius: Radius.sm))
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Engineering health").font(.caption.bold())
                     Text("\(h.passed)/\(h.total) checks passing").font(.caption2).foregroundStyle(.secondary)
@@ -144,7 +144,7 @@ struct RoadmapView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.md))
     }
 
     // MARK: AI suggestion
@@ -168,7 +168,7 @@ struct RoadmapView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(10)
-            .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.md))
         }
     }
 
@@ -232,7 +232,7 @@ struct RoadmapView: View {
             .buttonStyle(.borderless).disabled(busy).help("Remove this phase")
         }
         .padding(8)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
     private func statusBadge(_ status: String) -> some View {
