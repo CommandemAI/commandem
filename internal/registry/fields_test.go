@@ -1,0 +1,150 @@
+package registry
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func writeManifest(t *testing.T, body string) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ManifestName), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestReadManifestFields(t *testing.T) {
+	dir := writeManifest(t, `name = "Demo"
+working_dir = "."
+check_command = "go test ./..."
+tags = ["go", "cli"]
+mem_limit_mb = 512
+`)
+	f, err := ReadManifestFields(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Name != "Demo" || f.CheckCommand != "go test ./..." {
+		t.Errorf("read wrong: %+v", f)
+	}
+	if len(f.Tags) != 2 || f.Tags[0] != "go" || f.MemLimitMB != 512 {
+		t.Errorf("tags/mem wrong: %+v", f)
+	}
+}
+
+func TestWriteManifestFieldsPreservesComments(t *testing.T) {
+	dir := writeManifest(t, `# a leading comment
+name = "Demo"
+working_dir = "."
+
+# --- checks ---
+# check_command = "./scripts/check.sh"
+run_command = "make run"
+
+[attention]
+stale_branch_days = 14
+`)
+	f, _ := ReadManifestFields(dir)
+	f.CheckCommand = "go test ./..." // was commented -> should activate
+	f.RunCommand = "make serve"      // change existing
+	f.DeployCommand = "make deploy"  // new key
+	if err := WriteManifestFields(dir, f); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := os.ReadFile(filepath.Join(dir, ManifestName))
+	s := string(out)
+
+	// Comments + the table survive.
+	if !strings.Contains(s, "# a leading comment") || !strings.Contains(s, "# --- checks ---") {
+		t.Errorf("comments dropped:\n%s", s)
+	}
+	if !strings.Contains(s, "[attention]") || !strings.Contains(s, "stale_branch_days = 14") {
+		t.Errorf("table dropped:\n%s", s)
+	}
+	// The commented check_command became active (exactly once, uncommented).
+	if !strings.Contains(s, "\ncheck_command = \"go test ./...\"") {
+		t.Errorf("check_command not activated:\n%s", s)
+	}
+	// run_command updated in place.
+	if !strings.Contains(s, `run_command = "make serve"`) || strings.Contains(s, `run_command = "make run"`) {
+		t.Errorf("run_command not updated:\n%s", s)
+	}
+	// deploy_command appended in the top-level region (before [attention]).
+	if !strings.Contains(s, `deploy_command = "make deploy"`) {
+		t.Errorf("deploy_command not added:\n%s", s)
+	}
+	if strings.Index(s, "deploy_command") > strings.Index(s, "[attention]") {
+		t.Errorf("deploy_command leaked past the table:\n%s", s)
+	}
+
+	// Round-trips back through the reader.
+	got, err := ReadManifestFields(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.CheckCommand != "go test ./..." || got.RunCommand != "make serve" || got.DeployCommand != "make deploy" {
+		t.Errorf("round-trip mismatch: %+v", got)
+	}
+}
+
+func TestWriteManifestFieldsClearRemovesLine(t *testing.T) {
+	dir := writeManifest(t, `name = "Demo"
+working_dir = "."
+run_command = "make run"
+tags = ["go", "cli"]
+`)
+	f, _ := ReadManifestFields(dir)
+	f.RunCommand = "" // clear
+	f.Tags = nil      // clear
+	if err := WriteManifestFields(dir, f); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := os.ReadFile(filepath.Join(dir, ManifestName))
+	s := string(out)
+	if strings.Contains(s, "run_command") {
+		t.Errorf("run_command not removed:\n%s", s)
+	}
+	if strings.Contains(s, "tags") {
+		t.Errorf("tags not removed:\n%s", s)
+	}
+	if !strings.Contains(s, `name = "Demo"`) {
+		t.Errorf("name clobbered:\n%s", s)
+	}
+}
+
+func TestWriteManifestFieldsRefusesTwoModes(t *testing.T) {
+	dir := writeManifest(t, `name = "Demo"
+working_dir = "."
+check_command = "go test ./..."
+`)
+	f, _ := ReadManifestFields(dir)
+	f.ProcessPattern = "train.py" // now both modes
+	err := WriteManifestFields(dir, f)
+	if err == nil {
+		t.Fatal("expected refusal for two modes")
+	}
+	// File left untouched (no process_pattern written).
+	out, _ := os.ReadFile(filepath.Join(dir, ManifestName))
+	if strings.Contains(string(out), "process_pattern") {
+		t.Errorf("file was mutated despite refusal:\n%s", out)
+	}
+}
+
+func TestWriteManifestFieldsNoOpWhenUnchanged(t *testing.T) {
+	body := `name = "Demo"
+working_dir = "."
+check_command = "go test ./..."
+`
+	dir := writeManifest(t, body)
+	f, _ := ReadManifestFields(dir)
+	if err := WriteManifestFields(dir, f); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := os.ReadFile(filepath.Join(dir, ManifestName))
+	if string(out) != body {
+		t.Errorf("no-op write changed the file:\nwant %q\ngot  %q", body, string(out))
+	}
+}

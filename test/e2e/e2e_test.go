@@ -62,9 +62,18 @@ func newCLI(t *testing.T) *cli {
 // run executes the real binary with a minimal, deterministic env (HOME + PATH
 // only -- no POLARIS_* / API keys leak in) and returns stdout, stderr, exit code.
 func (c *cli) run(args ...string) (string, string, int) {
+	return c.runStdin("", args...)
+}
+
+// runStdin is run with a stdin string (for verbs that read a patch, like
+// `manifest --write`).
+func (c *cli) runStdin(stdin string, args ...string) (string, string, int) {
 	c.t.Helper()
 	cmd := exec.Command(binPath, args...)
 	cmd.Env = []string{"HOME=" + c.home, "PATH=" + os.Getenv("PATH")}
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errb
@@ -217,6 +226,33 @@ func TestRecipe(t *testing.T) {
 	}
 	if !strings.Contains(out, "alpha") {
 		t.Errorf("recipe run did not substitute the project:\n%s", out)
+	}
+}
+
+// TestManifestReadWrite drives the convention editor's CLI backend end to
+// end: read the fields as JSON, apply a patch from stdin, confirm it landed.
+func TestManifestReadWrite(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha") // writes polaris.toml with name = "alpha"
+
+	// Read (JSON).
+	out, _, code := c.run("manifest", "alpha", "--json")
+	if code != 0 || !strings.Contains(out, `"manifest"`) {
+		t.Fatalf("manifest --json exit %d:\n%s", code, out)
+	}
+
+	// Write a patch from stdin, then confirm it round-trips.
+	patch := `{"check_command":"go test ./...","tags":["go"]}`
+	out, stderr, code := c.runStdin(patch, "manifest", "alpha", "--write", "--json")
+	if code != 0 {
+		t.Fatalf("manifest --write exit %d: %s", code, stderr)
+	}
+	if !strings.Contains(out, "go test ./...") {
+		t.Errorf("write echo missing new check_command:\n%s", out)
+	}
+	out, _, _ = c.run("manifest", "alpha")
+	if !strings.Contains(out, "periodic") || !strings.Contains(out, "go test ./...") {
+		t.Errorf("manifest did not persist the patch:\n%s", out)
 	}
 }
 

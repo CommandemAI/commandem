@@ -1,0 +1,238 @@
+package registry
+
+// Comment-preserving edits to a project's in-repo polaris.toml, so a
+// structured "project conventions" editor (the Polaris app form, and the
+// `polaris manifest` verb) can change the common fields WITHOUT reformatting
+// the file or dropping the user's comments and unmodeled keys. Same doctrine
+// as WritePhases: a targeted line rewrite, not a marshal-and-overwrite.
+//
+// Only top-level scalar fields + tags are handled here (the fields a form
+// exposes). name/working_dir are intentionally NOT rewritten -- changing a
+// project's name is a rename that needs a registry re-sync, out of scope for
+// an in-place field edit. The [[check]] array and [attention] table are left
+// to the raw-TOML escape hatch for now.
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/Scarcrux/polaris/internal/store"
+)
+
+// ManifestFields is the JSON-friendly view of the editable convention fields.
+// It round-trips through `polaris manifest <pattern> --json` (read) and
+// `--write` (apply a patch from stdin), and backs the app's structured editor.
+type ManifestFields struct {
+	Name                 string   `json:"name"`        // read-only (rename is separate)
+	WorkingDir           string   `json:"working_dir"` // read-only
+	IconEmoji            string   `json:"icon_emoji"`
+	CheckCommand         string   `json:"check_command"`
+	CheckIntervalMinutes int      `json:"check_interval_minutes"`
+	ProcessPattern       string   `json:"process_pattern"`
+	LogGlob              string   `json:"log_glob"`
+	CompletionMarker     string   `json:"completion_marker"`
+	RunCommand           string   `json:"run_command"`
+	DeployCommand        string   `json:"deploy_command"`
+	LinksCheckCommand    string   `json:"links_check_command"`
+	HealthURL            string   `json:"health_url"`
+	Agent                string   `json:"agent"`
+	Tags                 []string `json:"tags"`
+	MemLimitMB           int      `json:"mem_limit_mb"`
+}
+
+// ReadManifestFields decodes the editable fields from a project's in-repo
+// polaris.toml (raw values as written -- working_dir is NOT resolved here, so
+// the form shows what's actually on disk).
+func ReadManifestFields(repoPath string) (ManifestFields, error) {
+	mp := ManifestPath(repoPath)
+	var tp tomlProject
+	if _, err := toml.DecodeFile(mp, &tp); err != nil {
+		return ManifestFields{}, fmt.Errorf("read %s: %w", mp, err)
+	}
+	return ManifestFields{
+		Name:                 tp.Name,
+		WorkingDir:           tp.WorkingDir,
+		IconEmoji:            tp.IconEmoji,
+		CheckCommand:         tp.CheckCommand,
+		CheckIntervalMinutes: tp.CheckIntervalMinutes,
+		ProcessPattern:       tp.ProcessPattern,
+		LogGlob:              tp.LogGlob,
+		CompletionMarker:     tp.CompletionMarker,
+		RunCommand:           tp.RunCommand,
+		DeployCommand:        tp.DeployCommand,
+		LinksCheckCommand:    tp.LinksCheckCommand,
+		HealthURL:            tp.HealthURL,
+		Agent:                tp.Agent,
+		Tags:                 tp.Tags,
+		MemLimitMB:           tp.MemLimitMB,
+	}, nil
+}
+
+// WriteManifestFields applies the desired field values to the in-repo
+// polaris.toml, touching ONLY the keys that actually changed (diffed against
+// the current on-disk values), so comments, blank lines, unmodeled keys, and
+// the managed roadmap block are preserved. A field cleared to its zero value
+// removes its active line (reverting to any commented template guidance).
+// The result is decoded before writing; if it would be invalid TOML or would
+// declare both a check_command and a process_pattern (two modes), the write
+// is refused and the file is left untouched.
+func WriteManifestFields(repoPath string, f ManifestFields) error {
+	mp := ManifestPath(repoPath)
+	raw, err := os.ReadFile(mp)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", mp, err)
+	}
+	cur, err := ReadManifestFields(repoPath)
+	if err != nil {
+		return err
+	}
+
+	lines := strings.Split(string(raw), "\n")
+	str := func(key, want, have string) {
+		if want == have {
+			return
+		}
+		if strings.TrimSpace(want) == "" {
+			lines = removeTopLevelKey(lines, key)
+			return
+		}
+		lines = setTopLevelKey(lines, key, encTOMLString(want))
+	}
+	intf := func(key string, want, have int) {
+		if want == have {
+			return
+		}
+		if want == 0 {
+			lines = removeTopLevelKey(lines, key)
+			return
+		}
+		lines = setTopLevelKey(lines, key, strconv.Itoa(want))
+	}
+
+	str("icon_emoji", f.IconEmoji, cur.IconEmoji)
+	str("check_command", f.CheckCommand, cur.CheckCommand)
+	intf("check_interval_minutes", f.CheckIntervalMinutes, cur.CheckIntervalMinutes)
+	str("process_pattern", f.ProcessPattern, cur.ProcessPattern)
+	str("log_glob", f.LogGlob, cur.LogGlob)
+	str("completion_marker", f.CompletionMarker, cur.CompletionMarker)
+	str("run_command", f.RunCommand, cur.RunCommand)
+	str("deploy_command", f.DeployCommand, cur.DeployCommand)
+	str("links_check_command", f.LinksCheckCommand, cur.LinksCheckCommand)
+	str("health_url", f.HealthURL, cur.HealthURL)
+	str("agent", f.Agent, cur.Agent)
+	intf("mem_limit_mb", f.MemLimitMB, cur.MemLimitMB)
+	if !equalStrings(f.Tags, cur.Tags) {
+		if len(f.Tags) == 0 {
+			lines = removeTopLevelKey(lines, "tags")
+		} else {
+			lines = setTopLevelKey(lines, "tags", encTOMLStringArray(f.Tags))
+		}
+	}
+
+	out := strings.Join(lines, "\n")
+
+	// Guardrails: the result must decode, and must not declare two modes.
+	var check tomlProject
+	if _, derr := toml.Decode(out, &check); derr != nil {
+		return fmt.Errorf("refusing to write: result would be invalid TOML: %w", derr)
+	}
+	if strings.TrimSpace(check.CheckCommand) != "" && strings.TrimSpace(check.ProcessPattern) != "" {
+		return fmt.Errorf("refusing to write: a project is periodic (check_command) OR long-running (process_pattern), not both")
+	}
+	return store.WriteAtomic(mp, []byte(out), 0o644)
+}
+
+// topLevelBound returns the index of the first line that ends the top-level
+// key region -- a table/array header ("[...") or the managed roadmap block.
+// Top-level keys must live before any of those, so edits and inserts stay
+// within [0, bound).
+func topLevelBound(lines []string) int {
+	for i, ln := range lines {
+		t := strings.TrimSpace(ln)
+		if strings.HasPrefix(t, "[") {
+			return i
+		}
+		if strings.HasPrefix(t, phaseBlockStart) {
+			return i
+		}
+	}
+	return len(lines)
+}
+
+// isKeyLine reports whether a line assigns key (whether active or commented).
+func isKeyLine(line, key string) bool {
+	t := strings.TrimSpace(line)
+	t = strings.TrimSpace(strings.TrimPrefix(t, "#"))
+	if !strings.HasPrefix(t, key) {
+		return false
+	}
+	return strings.HasPrefix(strings.TrimSpace(t[len(key):]), "=")
+}
+
+func isActiveKeyLine(line, key string) bool {
+	if strings.HasPrefix(strings.TrimSpace(line), "#") {
+		return false
+	}
+	return isKeyLine(line, key)
+}
+
+// setTopLevelKey sets key = encoded within the top-level region: it replaces
+// the first existing (active or commented) assignment, else inserts a new
+// line at the end of the region.
+func setTopLevelKey(lines []string, key, encoded string) []string {
+	bound := topLevelBound(lines)
+	for i := 0; i < bound; i++ {
+		if isKeyLine(lines[i], key) {
+			lines[i] = key + " = " + encoded
+			return lines
+		}
+	}
+	newLine := key + " = " + encoded
+	out := make([]string, 0, len(lines)+1)
+	out = append(out, lines[:bound]...)
+	out = append(out, newLine)
+	out = append(out, lines[bound:]...)
+	return out
+}
+
+// removeTopLevelKey deletes the first ACTIVE assignment of key in the
+// top-level region (commented template lines are left as guidance).
+func removeTopLevelKey(lines []string, key string) []string {
+	bound := topLevelBound(lines)
+	for i := 0; i < bound; i++ {
+		if isActiveKeyLine(lines[i], key) {
+			return append(lines[:i:i], lines[i+1:]...)
+		}
+	}
+	return lines
+}
+
+// encTOMLString renders a TOML basic string.
+func encTOMLString(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\t", `\t`, "\r", `\r`)
+	return `"` + r.Replace(s) + `"`
+}
+
+func encTOMLStringArray(xs []string) string {
+	parts := make([]string, len(xs))
+	for i, x := range xs {
+		parts[i] = encTOMLString(x)
+	}
+	return "[" + strings.Join(parts, ", ") + "]"
+}
+
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
