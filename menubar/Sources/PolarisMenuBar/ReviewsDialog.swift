@@ -8,6 +8,8 @@ import SwiftUI
 struct ReviewsDialog: View {
     @ObservedObject var model: PolarisModel
     @Environment(\.dismiss) private var dismiss
+    // Injected fixture PRs for the snapshot harness (skips the async load).
+    var previewPRs: [PolarisReviews.PR]? = nil
 
     @State private var prs: [PolarisReviews.PR] = []
     @State private var loading = true
@@ -55,6 +57,7 @@ struct ReviewsDialog: View {
         .padding(18)
         .frame(minWidth: 780, idealWidth: 780, minHeight: 600, idealHeight: 600)
         .task {
+            if let previewPRs { prs = previewPRs; loading = false; return }
             await refresh()
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 20_000_000_000) // 20s

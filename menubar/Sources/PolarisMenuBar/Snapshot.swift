@@ -414,6 +414,19 @@ enum Snapshot {
             RoadmapBoardView(model: m, previewCards: boardCards)
         }
 
+        trace("24-peer-review")
+        let prs: [PolarisReviews.PR] = [
+            .init(project: "api", workingDir: "", number: 128, title: "Fix the retry race in the worker pool",
+                  url: "https://github.com/x/api/pull/128", author: "alex", age: "2h ago",
+                  baseRefName: "main", headRefName: "fix/retry-race"),
+            .init(project: "web", workingDir: "", number: 214, title: "Add i18n scaffolding for the settings pane",
+                  url: "https://github.com/x/web/pull/214", author: "sam", age: "1d ago",
+                  baseRefName: "main", headRefName: "feat/i18n"),
+        ]
+        shot("24-peer-review", into: dir, size: CGSize(width: 780, height: 600)) {
+            ReviewsDialog(model: m, previewPRs: prs)
+        }
+
         // The real tree-sitter source editor (CodeEditSourceEditor) editing a
         // sample polaris.toml. Confirms it lays out + highlights off-screen.
         trace("22-source-editor")
