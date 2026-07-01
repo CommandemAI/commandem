@@ -136,26 +136,29 @@ struct MarkdownText: View {
         let code: String
         let language: String?
         @State private var copied = false
+        @State private var expanded = false
+
+        private var lineCount: Int { code.split(separator: "\n", omittingEmptySubsequences: false).count }
 
         var body: some View {
             VStack(alignment: .leading, spacing: 0) {
                 // Header bar: a tinted strip with the language as an UPPERCASED,
-                // non-monospaced caption + a copy button -- visually distinct
-                // from the code so it doesn't read as the snippet's first line.
-                // Always shown (so copy is always available, even without a lang).
-                HStack {
+                // non-monospaced caption + expand/copy buttons -- visually
+                // distinct from the code so it doesn't read as the first line.
+                HStack(spacing: 10) {
                     Text((language ?? "code").uppercased())
                         .font(.caption2).fontWeight(.medium)
                         .foregroundStyle(.secondary)
                         .kerning(0.6)
                     Spacer()
+                    Button { expanded = true } label: {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right").font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Expand")
                     Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(code, forType: .string)
-                        copied = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                            copied = false
-                        }
+                        copyCode()
                     } label: {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc")
                             .font(.caption2)
@@ -168,14 +171,7 @@ struct MarkdownText: View {
                 .padding(.vertical, 4)
                 .background(Color.white.opacity(0.05))
                 Divider().opacity(0.4)
-                // Code body.
-                ScrollView(.horizontal, showsIndicators: false) {
-                    Text(SyntaxHighlight.highlight(code: code, language: language))
-                        .font(.system(.callout, design: .monospaced))
-                        .textSelection(.enabled)
-                        .padding(.horizontal, Space.sm)
-                        .padding(.vertical, Space.sm)
-                }
+                Self.codeBody(code: code, language: language, showLineNumbers: lineCount > 1)
             }
             .background(Color.black.opacity(0.20),
                         in: RoundedRectangle(cornerRadius: Radius.sm))
@@ -183,6 +179,56 @@ struct MarkdownText: View {
                 RoundedRectangle(cornerRadius: Radius.sm)
                     .strokeBorder(.secondary.opacity(0.15))
             )
+            .sheet(isPresented: $expanded) {
+                VStack(spacing: 0) {
+                    HStack {
+                        Text((language ?? "code").uppercased())
+                            .font(.caption).fontWeight(.medium).foregroundStyle(.secondary).kerning(0.6)
+                        Spacer()
+                        Button { copyCode() } label: {
+                            Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        }
+                        Button("Done") { expanded = false }.keyboardShortcut(.cancelAction)
+                    }
+                    .padding(10)
+                    Divider()
+                    ScrollView([.horizontal, .vertical]) {
+                        Self.codeBody(code: code, language: language, showLineNumbers: lineCount > 1)
+                    }
+                }
+                .frame(minWidth: 640, idealWidth: 820, minHeight: 400, idealHeight: 640)
+            }
+        }
+
+        private func copyCode() {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(code, forType: .string)
+            copied = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+        }
+
+        // codeBody renders the syntax-highlighted code with an optional pinned
+        // line-number gutter (the gutter stays put while the code scrolls
+        // horizontally). Shared by the inline block and the expanded sheet.
+        @ViewBuilder
+        static func codeBody(code: String, language: String?, showLineNumbers: Bool) -> some View {
+            let mono = Font.system(.callout, design: .monospaced)
+            HStack(alignment: .top, spacing: 8) {
+                if showLineNumbers {
+                    let n = code.split(separator: "\n", omittingEmptySubsequences: false).count
+                    Text((1...max(n, 1)).map(String.init).joined(separator: "\n"))
+                        .font(mono).foregroundStyle(.tertiary)
+                        .multilineTextAlignment(.trailing)
+                        .padding(.leading, Space.sm).padding(.vertical, Space.sm)
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    Text(SyntaxHighlight.highlight(code: code, language: language))
+                        .font(mono)
+                        .textSelection(.enabled)
+                        .padding(.trailing, Space.sm).padding(.vertical, Space.sm)
+                        .padding(.leading, showLineNumbers ? 0 : Space.sm)
+                }
+            }
         }
     }
 
