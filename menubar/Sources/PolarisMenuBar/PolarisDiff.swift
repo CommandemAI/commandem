@@ -24,6 +24,10 @@ final class PolarisDiff: ObservableObject {
     }
 
     @Published var output: String = ""
+    // rawOutput is the UNREDACTED diff, kept only for building per-hunk patches
+    // (a patch must match the real file bytes; the redacted `output` would fail
+    // `git apply`). Never displayed.
+    @Published var rawOutput: String = ""
     @Published var untracked: [String] = []
     @Published var loading: Bool = false
     @Published var lastError: String?
@@ -70,6 +74,8 @@ final class PolarisDiff: ObservableObject {
                 combined += "==== UNSTAGED ====\n" + worktree
             }
         }
+        // Keep the raw diff for per-hunk patch construction (before masking).
+        rawOutput = combined
         // Mask likely secrets (an added .env line, a pasted key) before the
         // diff is shown -- the Diff tab reads git directly, so it can't inherit
         // the `polaris diff` masking; pipe through `polaris redact` (one source
@@ -151,6 +157,87 @@ final class PolarisDiff: ObservableObject {
         if !r.ok {
             let detail = r.output.isEmpty ? "exit \(r.exitCode)" : r.output
             lastError = "git \(action) failed: \(detail)"
+        }
+    }
+
+    // A single hunk of a single file, carrying enough header to be a valid
+    // standalone patch (git accepts a subset of a file's hunks).
+    struct Hunk: Identifiable {
+        let id = UUID()
+        let filePath: String   // display path (b-side)
+        let fileHeader: String // "diff --git ...\n...\n+++ b/..."
+        let header: String     // "@@ -a,b +c,d @@ ..."
+        let body: String       // the +/-/context lines (no trailing newline)
+        // patch reassembles a minimal, apply-able patch for just this hunk.
+        var patch: String { fileHeader + "\n" + header + "\n" + body + "\n" }
+        // A compact one-line summary for the stage button row.
+        var summary: String {
+            let adds = body.split(separator: "\n").filter { $0.hasPrefix("+") }.count
+            let dels = body.split(separator: "\n").filter { $0.hasPrefix("-") }.count
+            return "+\(adds) -\(dels)"
+        }
+    }
+
+    // parseHunks splits a unified diff into per-file, per-hunk patches. Pass
+    // rawOutput to build apply-able patches (matches the real bytes) or the
+    // redacted `output` to render (secrets hidden) -- redaction preserves line
+    // and hunk structure, so the two parse to index-aligned lists. Only
+    // meaningful for a single-mode diff; "both" interleaves markers.
+    func parseHunks(from source: String) -> [Hunk] {
+        guard mode != .both else { return [] }
+        let lines = source.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        var hunks: [Hunk] = []
+        var fileHeader: [String] = []
+        var filePath = ""
+        var curHeader = ""
+        var curBody: [String] = []
+
+        func flush() {
+            if !curHeader.isEmpty {
+                hunks.append(Hunk(filePath: filePath,
+                                  fileHeader: fileHeader.joined(separator: "\n"),
+                                  header: curHeader,
+                                  body: curBody.joined(separator: "\n")))
+            }
+            curHeader = ""; curBody = []
+        }
+
+        for line in lines {
+            if line.hasPrefix("diff --git") {
+                flush()
+                fileHeader = [line]
+                filePath = line.components(separatedBy: " b/").last ?? line
+            } else if line.hasPrefix("@@") {
+                flush()
+                curHeader = line
+            } else if curHeader.isEmpty {
+                // Still in the file header (---, +++, index, mode lines).
+                if !fileHeader.isEmpty { fileHeader.append(line) }
+            } else {
+                curBody.append(line)
+            }
+        }
+        flush()
+        return hunks
+    }
+
+    // applyHunk stages (or, reverse=true, unstages) a single hunk by piping its
+    // patch to `git apply --cached [--reverse] --recount`. --recount tolerates
+    // line-number drift from other already-applied hunks. Refreshes after.
+    func applyHunk(_ hunk: Hunk, reverse: Bool, workingDir: String, polarisPath: String?) async {
+        // --recount tolerates line-number drift from sibling hunks already
+        // applied. NOT --unidiff-zero: these are normal context diffs, and
+        // that flag disables context matching (verified: plain --recount
+        // stages exactly one hunk and leaves the rest).
+        var args = ["-C", workingDir, "apply", "--cached", "--recount"]
+        if reverse { args.append("--reverse") }
+        let r = await PolarisExec.captureRaw(binary: "/usr/bin/git", args: args, cwd: workingDir,
+                                             stdin: hunk.patch)
+        await refresh(workingDir: workingDir, polarisPath: polarisPath)
+        await loadFileList(workingDir: workingDir)
+        if !r.ok {
+            lastError = "git apply (\(reverse ? "unstage" : "stage") hunk) failed: "
+                + (r.output.isEmpty ? "exit \(r.exitCode)" : r.output)
         }
     }
 
@@ -271,6 +358,11 @@ struct DiffPaneView: View {
                 .accessibilityLabel("Working tree is clean. No changes vs HEAD in this mode.")
             } else if diff.displayMode == .split {
                 SplitDiffView(raw: diff.output, untracked: diff.untracked)
+            } else if diff.mode != .both && !diff.output.isEmpty {
+                // Single-mode unified view: render per hunk with an inline
+                // Stage/Unstage button (the Cursor accept-hunk affordance).
+                HunkStagingView(diff: diff, workingDir: workingDir,
+                                polarisPath: model.polarisPath)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
@@ -331,6 +423,58 @@ private struct UntrackedFilesView: View {
                     .foregroundStyle(.green)
                     .textSelection(.enabled)
             }
+        }
+    }
+}
+
+// HunkStagingView renders a single-mode diff hunk-by-hunk with an inline
+// Stage/Unstage button per hunk (the Cursor accept-hunk affordance). It shows
+// the REDACTED hunk (from diff.output) but stages the index-aligned RAW hunk
+// (from rawOutput), so secrets stay hidden while the patch still applies.
+private struct HunkStagingView: View {
+    @ObservedObject var diff: PolarisDiff
+    let workingDir: String
+    let polarisPath: String?
+
+    var body: some View {
+        let display = diff.parseHunks(from: diff.output)
+        let raw = diff.parseHunks(from: diff.rawOutput)
+        let staged = diff.mode == .staged
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(display.enumerated()), id: \.element.id) { i, h in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            Text(h.filePath)
+                                .font(.caption.monospaced()).foregroundStyle(.secondary)
+                                .lineLimit(1).truncationMode(.middle)
+                            Text(h.summary).font(.caption2).foregroundStyle(.secondary)
+                            Spacer()
+                            if i < raw.count {
+                                Button(staged ? "Unstage hunk" : "Stage hunk") {
+                                    Task {
+                                        await diff.applyHunk(raw[i], reverse: staged,
+                                                             workingDir: workingDir,
+                                                             polarisPath: polarisPath)
+                                    }
+                                }
+                                .controlSize(.small)
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                        DiffText(raw: h.header + "\n" + h.body)
+                    }
+                    .padding(8)
+                    .background(Color.secondary.opacity(0.05),
+                                in: RoundedRectangle(cornerRadius: Radius.sm))
+                }
+                if !diff.untracked.isEmpty {
+                    UntrackedFilesView(files: diff.untracked)
+                        .padding(.top, 4)
+                }
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 6)
         }
     }
 }
