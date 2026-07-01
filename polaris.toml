@@ -86,7 +86,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Onboarding + docs for OSS"
-  status = "next"
+  status = "now"
   note = "scan/import polish, quickstart, man pages, examples"
 
 [[phase]]
