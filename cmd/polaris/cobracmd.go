@@ -147,6 +147,7 @@ var verbGroupID = map[string]string{
 	"autopilot": "agent", "orchestrate": "agent",
 	"agents": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
+	"commit": "agent", "testgap": "agent",
 	"eval": "agent", "eval-codebase": "agent", "route": "agent", "changelog": "agent",
 	"analyze":  "agent",
 	"remember": "agent", "recall": "agent",
@@ -729,6 +730,20 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Restrict to projects in this group.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdReview)),
+		withProjectCompletion(leafCobra("commit [flags] <pattern>",
+			"Draft a Conventional Commits message from the staged diff (local model first).",
+			func(fs *pflag.FlagSet) {
+				fs.String("model", "", "LLM provider (empty = local-first: local > gemini > openai > claude).")
+				fs.Bool("commit", false, "Apply the drafted message with `git commit` (confirms unless --yes).")
+				fs.Bool("yes", false, "Skip the --commit confirmation.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdCommit)),
+		withProjectCompletion(leafCobra("testgap [flags] <pattern>",
+			"Find missing tests for recent changes (local model first).",
+			func(fs *pflag.FlagSet) {
+				fs.String("model", "", "LLM provider (empty = local-first: local > gemini > openai > claude).")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdTestgap)),
 		leafCobra("eval [flags] \"<prompt>\"",
 			"Send a prompt to multiple models and compare outputs (dry-run by default).",
 			func(fs *pflag.FlagSet) {

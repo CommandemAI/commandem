@@ -67,6 +67,13 @@ polaris stream --interval 1s  # custom polling cadence (250ms floor)
 # Agent / chat / inspection (also back the desktop window's tabs)
 polaris ask <pat> "<task>"    # headless agent, --mode plan (dry-run) default
 polaris approve <pat>         # execute the plan a prior `ask` stored
+polaris commit <pat>          # draft a Conventional Commits message from the
+                              #   staged diff (local model first: local >
+                              #   gemini > openai > claude). --commit applies
+                              #   it (git commit, confirms unless --yes).
+polaris testgap <pat>         # find missing tests for recent changes
+                              #   (uncommitted diff, else last commit) via a
+                              #   local-first model. --json.
 polaris chat <pat>            # live bidirectional Claude proxy (NDJSON)
 polaris chat <pat> [--resume <id>]  # continue a prior session (History->Chat)
 polaris sessions <pat>        # list Claude sessions; --view [--session ID] tails one
@@ -273,7 +280,10 @@ section above or in `polaris <verb> -h`.
   independent sub-tasks (each an isolated autopilot run; deliberate, not
   a swarm); `agents` list .claude/agents; `approvals`
   cross-project approval inbox; `approve-tool` allow/deny one; `review` AI
-  review of a diff; `auto-triage` AI session on attention projects;
+  review of a diff; `commit` draft a Conventional Commits message from the
+  staged diff (local model first; `--commit` applies it); `testgap` find
+  missing tests for recent changes (local model first); `auto-triage` AI
+  session on attention projects;
   `brief-me` AI daily briefing (reads state); `eval` multi-model compare
   (+ `--check` provider switch-safety); `eval-codebase` LLM codebase
   assessment; `route` pick the best available model for a task (the
