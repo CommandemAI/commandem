@@ -139,6 +139,42 @@ enum StatusPalette {
     static var good: Color { cbSafe ? Color(hex: "0072B2") : .green }   // pass / up / done
     static var bad: Color { cbSafe ? Color(hex: "D55E00") : .red }      // fail / down
     static var warn: Color { cbSafe ? Color(hex: "E69F00") : .orange }  // mixed / warning
+    static var info: Color { cbSafe ? Color(hex: "56B4E9") : .blue }    // active / live / running
+
+    // stateColor maps a semantic status bucket to its palette color, so a
+    // caller never re-derives semantics from a raw color (the old
+    // `if color == .orange` anti-pattern that silently broke when the palette
+    // swapped for color-blind-safe mode).
+    enum State { case good, bad, warn, info, neutral }
+    static func color(_ s: State) -> Color {
+        switch s {
+        case .good: return good
+        case .bad: return bad
+        case .warn: return warn
+        case .info: return info
+        case .neutral: return .secondary
+        }
+    }
+}
+
+// Space / Radius are the app's spacing + corner-radius scale. Views were
+// hand-picking padding from ~12 distinct values and radii from ~10; new and
+// touched code snaps to these tokens so the rhythm and roundings stay
+// consistent. Values match the most common existing choices, so adopting them
+// is a no-op visually where the view was already on-scale.
+enum Space {
+    static let xs: CGFloat = 4
+    static let sm: CGFloat = 8
+    static let md: CGFloat = 12
+    static let lg: CGFloat = 16
+    static let xl: CGFloat = 24
+}
+
+enum Radius {
+    static let sm: CGFloat = 6    // inline chips / bars / small controls
+    static let md: CGFloat = 8    // cards / list rows
+    static let lg: CGFloat = 12   // sheets / large panels
+    static let pill: CGFloat = 999
 }
 
 enum ThemePrefs {

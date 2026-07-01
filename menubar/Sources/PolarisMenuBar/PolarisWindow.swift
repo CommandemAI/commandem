@@ -307,11 +307,24 @@ struct PolarisWindowView: View {
     // chat waiting for your input, blue = working, dim = quiet.
     private func statusColor(_ p: PolarisProject) -> Color {
         // O(1) set lookups (precomputed in PolarisModel.didSet) instead of
-        // re-filtering all projects + .contains(where:) per row.
-        if model.attentionNames.contains(p.name) { return .orange }
-        if p.claude?.waitingInput == true { return .yellow }
-        if model.activeNames.contains(p.name) { return .blue }
+        // re-filtering all projects + .contains(where:) per row. Routed through
+        // StatusPalette so the color-blind-safe toggle reaches the sidebar dots;
+        // waiting-for-input keeps its distinct yellow in normal mode and falls
+        // back to warn (distinguishable) under CVD-safe.
+        if model.attentionNames.contains(p.name) { return StatusPalette.warn }
+        if p.claude?.waitingInput == true { return StatusPalette.cbSafe ? StatusPalette.warn : .yellow }
+        if model.activeNames.contains(p.name) { return StatusPalette.info }
         return .secondary
+    }
+
+    // statusText is the a11y/label counterpart of statusColor -- derived from
+    // the SAME buckets, never re-read from the color (which is now a palette
+    // value that may not == .orange under color-blind-safe).
+    private func statusText(_ p: PolarisProject) -> String {
+        if model.attentionNames.contains(p.name) { return "needs attention" }
+        if p.claude?.waitingInput == true { return "waiting for input" }
+        if model.activeNames.contains(p.name) { return "active" }
+        return "idle"
     }
 
     private func kbBinding(_ raw: String, _ action: KBAction) -> KeyBinding {
@@ -1086,6 +1099,7 @@ struct PolarisWindowView: View {
                     Image(systemName: on ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(on ? Color.accentColor : .secondary)
                     ProjectRow(name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
+                               statusText: statusText(p),
                                group: model.effectiveGroup(p),
                                terminalLive: TerminalRegistry.shared.isLive(p.name))
                     Spacer(minLength: 0)
@@ -1096,6 +1110,7 @@ struct PolarisWindowView: View {
         } else {
             ProjectRow(
                 name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
+                statusText: statusText(p),
                 group: model.effectiveGroup(p),
                 terminalLive: TerminalRegistry.shared.isLive(p.name),
                 onOpen: {
@@ -1344,6 +1359,10 @@ struct ProjectRow: View {
     let name: String
     let detail: String
     let dotColor: Color
+    // Semantic status text for the a11y label. Defaulted so existing call
+    // sites (and the snapshot harness) stay valid; the real sidebar passes the
+    // bucket-derived text so it's correct under color-blind-safe.
+    var statusText: String? = nil
     // Group membership shown as a small chip next to the name (all
     // sidebar modes), so adding a project to a group gives instant,
     // visible feedback even in the Status view. nil/"" = ungrouped.
@@ -1363,6 +1382,9 @@ struct ProjectRow: View {
     @State private var hovering = false
 
     private var statusLabel: String {
+        // Prefer the semantic text the caller passed; fall back to the legacy
+        // color check only for call sites that don't supply it.
+        if let statusText { return statusText }
         if dotColor == .orange { return "needs attention" }
         if dotColor == .yellow { return "waiting for input" }
         if dotColor == .blue { return "active" }
