@@ -157,6 +157,27 @@ header h1 a#brand-home:hover { opacity: 0.75; }
   color: var(--text-dim);
 }
 
+/* ---- Filter bar ---- */
+#filter-row {
+  position: sticky;
+  top: 53px;
+  z-index: 90;
+  background: var(--bg);
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+#filter-input {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-input);
+  color: var(--text);
+  outline: none;
+}
+#filter-input:focus { border-color: var(--accent-blue); }
+
 /* ---- Sections ---- */
 .section { margin: 0; }
 .section-header {
@@ -342,6 +363,10 @@ header h1 a#brand-home:hover { opacity: 0.75; }
     <span id="last-updated"></span>
   </header>
 
+  <div id="filter-row" style="display:none">
+    <input type="text" id="filter-input" placeholder="Filter projects..." autocomplete="off" autocapitalize="off" spellcheck="false">
+  </div>
+
   <div id="loading"><div class="spinner"></div><p>Loading projects...</p></div>
   <div id="sections" style="display:none">
     <div class="section attention">
@@ -368,9 +393,9 @@ header h1 a#brand-home:hover { opacity: 0.75; }
     <div class="section queue">
       <div class="section-header" data-section="queue">
         <span>Agent Queue <span class="count" id="count-queue"></span></span>
-        <span class="chevron collapsed">&#9660;</span>
+        <span class="chevron">&#9660;</span>
       </div>
-      <div class="section-body hidden" id="body-queue"></div>
+      <div class="section-body" id="body-queue"></div>
     </div>
     <div class="section roadmap">
       <div class="section-header" data-section="roadmap">
@@ -388,9 +413,14 @@ header h1 a#brand-home:hover { opacity: 0.75; }
 (function() {
   var token = '';
   var refreshTimer = null;
+  var intervalMs = 5000;   // default until the server reports its --interval
+  var lastData = null;     // last /api/status payload, for re-filtering without a refetch
+  var filterText = '';
 
   // ---- Auth ----
-  var stored = sessionStorage.getItem('polaris_token');
+  // localStorage (not sessionStorage) so the token survives a tab close --
+  // a phone dashboard shouldn't re-prompt on every visit.
+  var stored = localStorage.getItem('polaris_token');
   if (stored) {
     token = stored;
     showDashboard();
@@ -408,7 +438,7 @@ header h1 a#brand-home:hover { opacity: 0.75; }
     // Test token by hitting /api/status.
     apiFetch('/api/status').then(function(resp) {
       if (resp.ok) {
-        sessionStorage.setItem('polaris_token', token);
+        localStorage.setItem('polaris_token', token);
         showDashboard();
       } else {
         document.getElementById('auth-error').textContent =
@@ -424,8 +454,27 @@ header h1 a#brand-home:hover { opacity: 0.75; }
   function showDashboard() {
     document.getElementById('auth-screen').style.display = 'none';
     document.getElementById('dashboard').style.display = 'block';
+    document.getElementById('filter-row').style.display = 'block';
+    refreshAll();
+    // Queue + roadmaps are visible by default now, so load them up front
+    // rather than only on first expand.
+    loadQueue();
+    loadRoadmap();
+    startTimer();
+  }
+
+  // startTimer (re)arms the poll at the current intervalMs.
+  function startTimer() {
+    if (refreshTimer) clearInterval(refreshTimer);
+    refreshTimer = setInterval(refreshAll, intervalMs);
+  }
+
+  // refreshAll polls status every tick, plus the queue/roadmap sections when
+  // they're expanded (so their at-a-glance state stays live).
+  function refreshAll() {
     loadStatus();
-    refreshTimer = setInterval(loadStatus, 5000);
+    if (!document.getElementById('body-queue').classList.contains('hidden')) loadQueue();
+    if (!document.getElementById('body-roadmap').classList.contains('hidden')) loadRoadmap();
   }
 
   // ---- API helpers ----
@@ -456,26 +505,55 @@ header h1 a#brand-home:hover { opacity: 0.75; }
 
   // ---- Rendering ----
   function render(data) {
+    lastData = data;
     document.getElementById('loading').style.display = 'none';
     document.getElementById('sections').style.display = 'block';
 
-    document.getElementById('count-attention').textContent = '(' + data.attention.length + ')';
-    document.getElementById('count-active').textContent = '(' + data.active.length + ')';
-    document.getElementById('count-idle').textContent = '(' + data.idle.length + ')';
+    // Honor the server's --interval: if it differs from our poll cadence,
+    // adopt it and re-arm the timer.
+    if (data.refresh_ms && data.refresh_ms !== intervalMs) {
+      intervalMs = data.refresh_ms;
+      startTimer();
+    }
 
-    renderSection('body-attention', data.attention, true);
-    renderSection('body-active', data.active, false);
-    renderSection('body-idle', data.idle, false);
+    var att = filterProjects(data.attention);
+    var act = filterProjects(data.active);
+    var idle = filterProjects(data.idle);
+
+    setCount('count-attention', att.length, data.attention.length);
+    setCount('count-active', act.length, data.active.length);
+    setCount('count-idle', idle.length, data.idle.length);
+
+    renderSection('body-attention', att, true);
+    renderSection('body-active', act, false);
+    renderSection('body-idle', idle, false);
 
     var ts = data.ts ? new Date(data.ts) : new Date();
     document.getElementById('last-updated').textContent =
       ts.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   }
 
+  // filterProjects narrows a bucket by the current filter (name/summary/tags).
+  function filterProjects(list) {
+    if (!filterText) return list || [];
+    var q = filterText.toLowerCase();
+    return (list || []).filter(function(p) {
+      return (p.name && p.name.toLowerCase().indexOf(q) !== -1) ||
+             (p.summary && p.summary.toLowerCase().indexOf(q) !== -1) ||
+             (p.tags && p.tags.toLowerCase().indexOf(q) !== -1);
+    });
+  }
+
+  // setCount shows the visible count, plus "/total" when a filter hides some.
+  function setCount(id, shown, total) {
+    document.getElementById(id).textContent =
+      (filterText && shown !== total) ? '(' + shown + '/' + total + ')' : '(' + shown + ')';
+  }
+
   function renderSection(id, projects, showSuggest) {
     var container = document.getElementById(id);
     if (!projects || projects.length === 0) {
-      container.innerHTML = '<div class="empty">(none)</div>';
+      container.innerHTML = '<div class="empty">' + (filterText ? '(no matches)' : '(none)') + '</div>';
       return;
     }
     var html = '';
@@ -520,6 +598,12 @@ header h1 a#brand-home:hover { opacity: 0.75; }
     // can escape the quote we add and break out of the JS string.
     return s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
   }
+
+  // ---- Filter ----
+  document.getElementById('filter-input').addEventListener('input', function(e) {
+    filterText = e.target.value.trim();
+    if (lastData) render(lastData); // re-render locally, no refetch
+  });
 
   // ---- Section toggle ----
   document.querySelectorAll('.section-header').forEach(function(el) {

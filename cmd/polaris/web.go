@@ -11,7 +11,8 @@ package main
 //
 //   - Bearer-token authentication on every request except /healthz.
 //     The browser prompts for the token on first load and stores it
-//     in sessionStorage (survives refresh, not tab close).
+//     in localStorage (survives refresh AND tab close, so a phone
+//     dashboard doesn't re-prompt every visit).
 //
 //   - Dispatch is by subprocess (same as control.go): each accepted
 //     /api/dispatch request spawns `polaris <verb> <project>` and
@@ -265,6 +266,9 @@ type webStatusResponse struct {
 	Active    []webProjectJSON `json:"active"`
 	Idle      []webProjectJSON `json:"idle"`
 	TS        string           `json:"ts"`
+	// RefreshMS lets the browser honor the server's --interval instead of a
+	// hardcoded client poll (the two used to disagree).
+	RefreshMS int64 `json:"refresh_ms"`
 }
 
 func projectToWebJSON(p project.Project, bucket string) webProjectJSON {
@@ -313,6 +317,7 @@ func (s *webServer) handleStatus(w http.ResponseWriter, _ *http.Request) {
 		Active:    make([]webProjectJSON, 0, len(active)),
 		Idle:      make([]webProjectJSON, 0, len(quiet)),
 		TS:        time.Now().UTC().Format(time.RFC3339),
+		RefreshMS: s.cfg.Interval.Milliseconds(),
 	}
 	for _, p := range attention {
 		resp.Attention = append(resp.Attention, projectToWebJSON(p, "attention"))
