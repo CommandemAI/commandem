@@ -38,114 +38,137 @@ check_interval_minutes = 15
   title = "Core CLI: status, dispatch, registry"
   status = "done"
   note = "~80 verbs, parallel source fan-out, attention buckets"
+  issue = 0
 
 [[phase]]
   title = "Agent runtime (conductor v2)"
   status = "done"
   note = "autopilot, orchestrate, runner; guardrails before autonomy"
+  issue = 0
 
 [[phase]]
   title = "macOS menubar app"
   status = "done"
   note = "chat proxy, panes, real terminal, themes; ~15k LOC Swift"
+  issue = 0
 
 [[phase]]
   title = "Local-AI foundations"
   status = "done"
   note = "memory embeddings, code RAG, on-device Apple/Foundation models"
+  issue = 0
 
 [[phase]]
   title = "Editable roadmaps + engineering health"
   status = "done"
   note = "this view; opinionated best-practice checks"
+  issue = 0
 
 [[phase]]
   title = "Stability hardening"
   status = "done"
   note = "audit every state-file + source path; no panic/hang on malformed input; fuzz the JSONL readers"
+  issue = 0
 
 [[phase]]
   title = "Performance pass"
   status = "done"
   note = "profile the snapshot fan-out; benchmark + lock sub-second status and sub-10ms cold-start; cut hot-path allocations"
+  issue = 0
 
 [[phase]]
   title = "Deployment lifecycle"
   status = "done"
   note = "deploy hook + polaris deploy; pre-deploy readiness gate (health, tests, changelog, version); auto-arm monitor after ship"
+  issue = 0
 
 [[phase]]
   title = "Local-AI analysis expansion"
   status = "done"
   note = "on-device diff review, test-gap detection from coverage, commit-message drafting; local/Apple providers first"
+  issue = 0
 
 [[phase]]
   title = "Sharper, quieter usefulness"
   status = "done"
   note = "tighten rules.Suggest; cut attention noise; richer weekly digest"
+  issue = 0
 
 [[phase]]
   title = "Onboarding + docs for OSS"
   status = "done"
   note = "scan/import polish, quickstart, man pages, examples"
+  issue = 0
 
 [[phase]]
   title = "v1.0 public release"
   status = "later"
   note = "rotate the live API key, add LICENSE, tag v1.0.0, announce"
+  issue = 0
 
 [[phase]]
   title = "Post-release intelligence"
   status = "done"
   note = "cross-project roadmap rollup in web/digest; memory-ranked suggestions"
+  issue = 0
 
 [[phase]]
   title = "Universal command palette"
-  status = "now"
+  status = "done"
   note = "app commands + fuzzy file-open (Cmd-P); widen beyond projects+verbs"
+  issue = 0
 
 [[phase]]
   title = "Roadmap <-> GitHub issue interop"
-  status = "now"
+  status = "done"
   note = "promote a phase to gh issue, store the link, reflect open/closed back"
+  issue = 0
 
 [[phase]]
   title = "Chat: finish Composer parity"
   status = "now"
   note = "per-bubble inline edit/regenerate; code-block line numbers + expand"
+  issue = 0
 
 [[phase]]
   title = "Diff tab: complete the review loop"
   status = "next"
   note = "commit-from-here, accept-all, discard-hunk"
+  issue = 0
 
 [[phase]]
   title = "Tasks/checklist under roadmap phases"
   status = "next"
   note = "sub-items per phase; each promotable to an issue"
+  issue = 0
 
 [[phase]]
   title = "Web roadmap board + harness fixtures"
   status = "next"
   note = "read-only web board; fixture snapshots for reviews/board"
+  issue = 0
 
 [[phase]]
   title = "Chat rendering: inline images + table freeze"
   status = "next"
   note = "render response images; freeze first table column"
+  issue = 0
 
 [[phase]]
   title = "Finish the design system (spacing tokens)"
   status = "later"
   note = "per-view Space adoption; retire remaining raw .system(size:)"
+  issue = 0
 
 [[phase]]
   title = "Discoverability: shortcuts cheatsheet + dialog nav"
   status = "later"
   note = "Cmd-/ overlay; tab-between-fields; a light what's-new"
+  issue = 0
 
 [[phase]]
   title = "Power-user nice-to-haves"
   status = "later"
   note = "per-session drafts; live token stream; app bulk-select; phase dates"
+  issue = 0
 # <<< polaris roadmap <<<
