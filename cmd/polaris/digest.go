@@ -45,6 +45,11 @@ type digestReport struct {
 	TotalCommits int `json:"total_commits"`
 	TotalDeploys int `json:"total_deploys"`
 	ActiveCount  int `json:"active_count"`
+	// Cross-project roadmap rollup (across ALL projects with a roadmap, not just
+	// the active ones): phases done / total, and how many have a "now" phase.
+	RoadmapDone   int `json:"roadmap_phases_done"`
+	RoadmapTotal  int `json:"roadmap_phases_total"`
+	RoadmapActive int `json:"roadmap_active"`
 }
 
 // gitDigest collects commit count, latest message, and diffstat for a
@@ -221,6 +226,13 @@ func cmdDigest(cmd *cobra.Command, args []string) int {
 		nowPhase, pDone, pTotal := roadmapProgress(c.WorkingDir)
 		deploys := deploysSince(c.Name, since)
 
+		// Roadmap rollup accumulates across ALL projects with a roadmap.
+		rep.RoadmapDone += pDone
+		rep.RoadmapTotal += pTotal
+		if nowPhase != "" {
+			rep.RoadmapActive++
+		}
+
 		dp := digestProject{
 			Name:          c.Name,
 			Commits:       commits,
@@ -283,8 +295,13 @@ func renderDigestText(rep digestReport, since, now time.Time) string {
 	sinceStr := since.Format("Jan 2")
 	nowStr := now.Format("Jan 2, 2006")
 	fmt.Fprintf(&b, "Polaris Digest: %s - %s\n", sinceStr, nowStr)
-	fmt.Fprintf(&b, "%d active project(s), %d commit(s), %d deploy(s).\n\n",
+	fmt.Fprintf(&b, "%d active project(s), %d commit(s), %d deploy(s).\n",
 		rep.ActiveCount, rep.TotalCommits, rep.TotalDeploys)
+	if rep.RoadmapTotal > 0 {
+		fmt.Fprintf(&b, "Roadmaps: %d/%d phases done across %d project(s) with active work.\n",
+			rep.RoadmapDone, rep.RoadmapTotal, rep.RoadmapActive)
+	}
+	b.WriteString("\n")
 
 	for _, p := range rep.Projects {
 		if p.Commits == 0 && p.Deploys == 0 {

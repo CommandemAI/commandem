@@ -71,3 +71,46 @@ func TestStatusMark(t *testing.T) {
 		t.Errorf("fallback: %q", statusMark("bogus"))
 	}
 }
+
+func TestProgressBar(t *testing.T) {
+	if n := strings.Count(progressBar(10, 10, 10), "#"); n != 10 {
+		t.Errorf("10/10 filled = %d, want 10", n)
+	}
+	if n := strings.Count(progressBar(0, 10, 10), "#"); n != 0 {
+		t.Errorf("0/10 filled = %d, want 0", n)
+	}
+	if n := strings.Count(progressBar(5, 10, 10), "#"); n != 5 {
+		t.Errorf("5/10 filled = %d, want 5", n)
+	}
+	if n := strings.Count(progressBar(0, 0, 4), "#"); n != 0 {
+		t.Errorf("0/0 must not panic + be empty, got %d filled", n)
+	}
+	if n := strings.Count(progressBar(99, 10, 10), "#"); n != 10 {
+		t.Errorf("overflow should cap at width, got %d", n)
+	}
+	if b := progressBar(3, 10, 10); !strings.HasPrefix(b, "[") || !strings.HasSuffix(b, "]") {
+		t.Errorf("bar should be bracket-wrapped: %q", b)
+	}
+}
+
+func TestRoadmapMemoryQuery(t *testing.T) {
+	phases := []registry.Phase{
+		{Title: "Done thing", Status: "done"},
+		{Title: "Current work", Status: "now"},
+		{Title: "Next A", Status: "next"},
+		{Title: "Later stuff", Status: "later"},
+	}
+	q := roadmapMemoryQuery("MyProj", phases)
+	for _, want := range []string{"MyProj", "Current work", "Next A"} {
+		if !strings.Contains(q, want) {
+			t.Errorf("query %q missing %q", q, want)
+		}
+	}
+	if strings.Contains(q, "Done thing") || strings.Contains(q, "Later stuff") {
+		t.Errorf("query should exclude done/later phases: %q", q)
+	}
+	// No active (now/next) phases -> empty query (nothing to seed on).
+	if got := roadmapMemoryQuery("X", []registry.Phase{{Title: "a", Status: "done"}}); got != "" {
+		t.Errorf("no active phases should yield empty query, got %q", got)
+	}
+}

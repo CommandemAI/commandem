@@ -310,7 +310,10 @@ section above or in `polaris <verb> -h`.
   automated git bisect; `vscode` scaffold .vscode/tasks.json with
   polaris/claude tasks; `roadmap` show/edit a project's phases (managed
   `[[phase]]` block in polaris.toml; `--add/--set/--rm/--move`, `--json`,
-  and `--suggest` for LLM next-steps from the phases + engineering health).
+  and `--suggest` for LLM next-steps from the phases + engineering health,
+  MEMORY-RANKED via buildMemorySeed so cross-project lessons inform it;
+  `polaris roadmap` with NO project = a cross-project rollup of every
+  roadmap, also summarized in the weekly digest).
 - **Channels & servers:** `control` loopback read-only HTTP; `web` mobile
   dashboard (status-only unless `--allow-dispatch`); `webhook` GitHub
   webhook receiver; `slack` post attention to Slack; `notify` macOS
