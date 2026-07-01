@@ -318,7 +318,11 @@ section above or in `polaris <verb> -h`.
   tags, agent, health_url, ...) -- `--json` reads them, `--write` applies a
   JSON patch from stdin COMMENT-PRESERVINGLY (only changed keys touched, via
   registry.WriteManifestFields; the structured-editor backend the app form
-  shells to).
+  shells to); `redact` a stdin->stdout filter that masks likely secrets
+  (API keys, tokens, private keys) via `internal/secrets` -- the shared
+  masking primitive the app's Diff tab pipes through, and applied
+  automatically to `log`/`diff`/`search` output (opt out with
+  POLARIS_NO_REDACT=1).
 - **Channels & servers:** `control` loopback read-only HTTP; `web` mobile
   dashboard (status-only unless `--allow-dispatch`); `webhook` GitHub
   webhook receiver; `slack` post attention to Slack; `notify` macOS
