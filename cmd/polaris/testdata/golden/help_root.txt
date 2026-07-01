@@ -6,6 +6,16 @@ dispatch verbs (open/run/ask/approve/chat/...) act on it.
 New here? Run `polaris scan` to register the repos in ~/Code
 (or `polaris import` if you already use claude), then `polaris status`.
 
+Flag conventions (consistent across the surface):
+  <pattern>    project by exact name, unique prefix, or substring
+  --json       machine-readable output (object with a named key)
+  --apply      WRITE files (brief/doctor/health); default is dry-run
+  --execute    SPEND tokens (review/eval/orchestrate); default dry-run
+  --dry-run    preview a dispatch verb (run/pull/sync) that else acts
+  --watch      re-poll a loop (kubectl sense); --follow tails a file
+  --yes        skip the confirmation prompt
+
+Color follows the terminal (NO_COLOR / POLARIS_COLOR=always|never).
 See `polaris <verb> -h` for per-verb help.
 
 Usage:
