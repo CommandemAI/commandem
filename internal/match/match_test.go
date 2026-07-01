@@ -2,8 +2,64 @@ package match
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
+
+func TestSuggest(t *testing.T) {
+	names := []string{"Polaris", "polaris-docs", "Claimer", "beacon", "stellar-research"}
+
+	// A close typo puts the intended name first.
+	got := Suggest("polariz", names, 5)
+	if len(got) == 0 || got[0] != "Polaris" {
+		t.Errorf("typo 'polariz': want Polaris first, got %v", got)
+	}
+
+	// An abbreviation (subsequence) still surfaces the match.
+	got = Suggest("clmr", names, 5)
+	if len(got) == 0 || got[0] != "Claimer" {
+		t.Errorf("abbrev 'clmr': want Claimer first, got %v", got)
+	}
+
+	// A wild miss suggests nothing (below the floor).
+	if got := Suggest("zzzzzzzz", names, 5); len(got) != 0 {
+		t.Errorf("wild miss: want no suggestions, got %v", got)
+	}
+
+	// n caps the list.
+	if got := Suggest("a", names, 2); len(got) > 2 {
+		t.Errorf("n=2 cap violated: got %d", len(got))
+	}
+
+	// Empty pattern / n<=0 are no-ops.
+	if got := Suggest("", names, 3); got != nil {
+		t.Errorf("empty pattern: want nil, got %v", got)
+	}
+	if got := Suggest("polaris", names, 0); got != nil {
+		t.Errorf("n=0: want nil, got %v", got)
+	}
+}
+
+func TestSubsequenceAndLevenshtein(t *testing.T) {
+	if !isSubsequence("plrs", "polaris") {
+		t.Error("plrs should be a subsequence of polaris")
+	}
+	if isSubsequence("xyz", "polaris") {
+		t.Error("xyz is not a subsequence of polaris")
+	}
+	if d := levenshtein("kitten", "sitting"); d != 3 {
+		t.Errorf("levenshtein(kitten,sitting) = %d, want 3", d)
+	}
+	if d := levenshtein("same", "same"); d != 0 {
+		t.Errorf("identical strings: want 0, got %d", d)
+	}
+}
+
+// ensure Suggest output is join-able (used in the CLI error string).
+func TestSuggestJoinable(t *testing.T) {
+	got := Suggest("polar", []string{"Polaris", "solar"}, 3)
+	_ = strings.Join(got, ", ")
+}
 
 func TestMatch(t *testing.T) {
 	names := []string{"Polaris", "polaris-docs", "Claimer", "beacon"}

@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"sort"
 	"strings"
 
 	"github.com/Scarcrux/polaris/internal/match"
@@ -40,9 +39,13 @@ func matchProject(pattern string, projects []project.Project) *project.Project {
 			fmt.Fprintln(os.Stderr, "polaris: be more specific.")
 			fmt.Fprintln(os.Stderr, "polaris: patterns match by: exact name, unique prefix, or unique substring (case-insensitive).")
 		} else {
-			sort.Strings(names)
 			fmt.Fprintf(os.Stderr, "polaris: no project matches '%s'.\n", pattern)
-			fmt.Fprintf(os.Stderr, "polaris: known projects: %s\n", strings.Join(names, ", "))
+			// Point at the nearest names (typo/abbreviation), then give an
+			// actionable next command instead of dumping the whole registry.
+			if sugg := match.Suggest(pattern, names, 5); len(sugg) > 0 {
+				fmt.Fprintf(os.Stderr, "polaris: did you mean: %s?\n", strings.Join(sugg, ", "))
+			}
+			fmt.Fprintf(os.Stderr, "polaris: run `polaris projects` to list all %d.\n", len(names))
 			fmt.Fprintln(os.Stderr, "polaris: patterns match by: exact name, unique prefix, or unique substring (case-insensitive).")
 		}
 		return nil

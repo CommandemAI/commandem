@@ -66,6 +66,15 @@ func newRootCmd() *cobra.Command {
 			"dispatch verbs (open/run/ask/approve/chat/...) act on it.\n\n" +
 			"New here? Run `polaris scan` to register the repos in ~/Code\n" +
 			"(or `polaris import` if you already use claude), then `polaris status`.\n\n" +
+			"Flag conventions (consistent across the surface):\n" +
+			"  <pattern>    project by exact name, unique prefix, or substring\n" +
+			"  --json       machine-readable output (object with a named key)\n" +
+			"  --apply      WRITE files (brief/doctor/health); default is dry-run\n" +
+			"  --execute    SPEND tokens (review/eval/orchestrate); default dry-run\n" +
+			"  --dry-run    preview a dispatch verb (run/pull/sync) that else acts\n" +
+			"  --watch      re-poll a loop (kubectl sense); --follow tails a file\n" +
+			"  --yes        skip the confirmation prompt\n\n" +
+			"Color follows the terminal (NO_COLOR / POLARIS_COLOR=always|never).\n" +
 			"See `polaris <verb> -h` for per-verb help.",
 		Version: resolveVersion(),
 		// Each subcommand below uses DisableFlagParsing and delegates
