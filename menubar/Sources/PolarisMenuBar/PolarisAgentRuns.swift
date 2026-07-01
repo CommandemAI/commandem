@@ -19,12 +19,16 @@ enum PolarisAgentRuns {
         let enqueuedAt: String?
         let startedAt: String?
         let endedAt: String?
+        // live is the last transcript turn for an in-flight run ("what the
+        // agent is doing now"), populated by `queue --json` only while
+        // planning/executing and the session is fresh.
+        let live: String?
 
         var id: String { runID }
 
         enum CodingKeys: String, CodingKey {
             case runID = "run_id"
-            case project, task, mode, phase, plan, err, unattended, pid
+            case project, task, mode, phase, plan, err, unattended, pid, live
             case enqueuedAt = "enqueued_at"
             case startedAt = "started_at"
             case endedAt = "ended_at"
