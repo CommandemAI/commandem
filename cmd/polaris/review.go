@@ -44,6 +44,8 @@ func cmdReview(cmd *cobra.Command, args []string) int {
 	asJSON, _ := cmd.Flags().GetBool("json")
 	tag, _ := cmd.Flags().GetString("tag")
 	group, _ := cmd.Flags().GetString("group")
+	prNum, _ := cmd.Flags().GetInt("pr")
+	diffRange, _ := cmd.Flags().GetString("range")
 
 	budget, _ := strconv.Atoi(budgetStr)
 	if budget < 1 {
@@ -55,6 +57,13 @@ func cmdReview(cmd *cobra.Command, args []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 2
+	}
+
+	// PR / range targeting: AI-review a specific PR (or commit range) instead
+	// of the uncommitted working tree, and optionally post the findings back
+	// as a GitHub review. The AI becomes a participant in the peer review.
+	if prNum > 0 || diffRange != "" {
+		return reviewTarget(cmd, args, provider, execute, asJSON, prNum, diffRange)
 	}
 
 	// Validate provider is available before gathering diffs.

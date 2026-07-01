@@ -148,7 +148,7 @@ var verbGroupID = map[string]string{
 	"status": "status", "log": "status", "stream": "status", "ui": "status",
 	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status",
 	"history": "status", "search": "status", "context": "status", "monitor": "status", "links": "status", "diff": "status", "screenshots": "status",
-	"stash": "status", "reviews": "status", "deps": "status", "time": "status",
+	"stash": "status", "reviews": "status", "deps": "status", "time": "status", "pr": "agent",
 	"digest": "status", "cost": "status", "projects": "status",
 	// Dispatch
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
@@ -750,7 +750,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("reset", false, "Abort a bisect in progress.")
 			}, cmdBisect)),
 		withProjectCompletion(leafCobra("review [flags] [<pattern>]",
-			"AI code review on uncommitted changes (dry-run by default).",
+			"AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("execute", false, "Actually send to model (costs tokens).")
 				fs.String("budget", "5", "Maximum projects to review per run.")
@@ -758,7 +758,24 @@ func subcommands() []*cobra.Command {
 				fs.String("tag", "", "Restrict to projects with this tag.")
 				fs.String("group", "", "Restrict to projects in this group.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Int("pr", 0, "AI-review this PR number (needs a pattern; via gh pr diff).")
+				fs.String("range", "", "AI-review a git commit range instead (e.g. main..HEAD).")
+				fs.String("post", "", "Post the findings to the PR as approve|comment|request-changes.")
+				fs.String("body", "", "Extra text prepended to a --post review body.")
+				fs.Bool("yes", false, "Skip the confirmation before --post.")
 			}, cmdReview)),
+		withProjectCompletion(leafCobra("pr [flags] <pattern>",
+			"Act on a GitHub PR (diff/view/approve/request-changes/comment/merge) via gh.",
+			func(fs *pflag.FlagSet) {
+				fs.Int("number", 0, "PR number to act on (required).")
+				fs.Bool("diff", false, "Print the PR diff (secrets masked).")
+				fs.Bool("view", false, "Show the PR overview (gh pr view).")
+				fs.Bool("approve", false, "Approve the PR.")
+				fs.Bool("request-changes", false, "Request changes on the PR (with --comment as the body).")
+				fs.String("comment", "", "Post a review comment with this body.")
+				fs.Bool("merge", false, "Merge the PR (squash; confirms unless --yes).")
+				fs.Bool("yes", false, "Skip the confirmation for an outward-facing action.")
+			}, cmdPR)),
 		withProjectCompletion(leafCobra("commit [flags] <pattern>",
 			"Draft a Conventional Commits message from the staged diff (local model first).",
 			func(fs *pflag.FlagSet) {

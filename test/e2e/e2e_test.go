@@ -256,6 +256,30 @@ func TestManifestReadWrite(t *testing.T) {
 	}
 }
 
+// TestPRVerbValidation exercises the PR verbs' argument contracts (which run
+// before any gh call), so they're covered without a GitHub remote.
+func TestPRVerbValidation(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+
+	// `pr` needs --number.
+	if _, _, code := c.run("pr", "alpha"); code != 2 {
+		t.Errorf("pr with no --number: want exit 2, got %d", code)
+	}
+	// A bad --post mode is rejected before gh.
+	if _, _, code := c.run("review", "alpha", "--pr", "1", "--post", "bogus"); code != 2 {
+		t.Errorf("review --post bogus: want exit 2, got %d", code)
+	}
+	// --pr with no pattern can't locate a repo.
+	if _, _, code := c.run("review", "--pr", "1"); code != 2 {
+		t.Errorf("review --pr with no pattern: want exit 2, got %d", code)
+	}
+	// --post without --pr is refused.
+	if _, _, code := c.run("review", "alpha", "--range", "a..b", "--post", "approve"); code != 2 {
+		t.Errorf("review --post without --pr: want exit 2, got %d", code)
+	}
+}
+
 func TestRouteDeterministic(t *testing.T) {
 	c := newCLI(t)
 	// Minimal env: no API keys -> only claude (on PATH) is available, so the

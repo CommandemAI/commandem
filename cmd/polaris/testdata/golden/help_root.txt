@@ -76,10 +76,11 @@ Agent runtime:
   eval-codebase          Send a codebase summary to an LLM for independent quality assessment (dry-run by default).
   kill                   Hard kill the agent runtime + drop a cross-process stop sentinel.
   orchestrate            Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm).
+  pr                     Act on a GitHub PR (diff/view/approve/request-changes/comment/merge) via gh.
   queue                  List queued/in-flight/finished runner runs.
   recall                 Search memory across every project (the cross-project moat).
   remember               Record a cross-project lesson from a project (decision/mistake/pattern/fix).
-  review                 AI code review on uncommitted changes (dry-run by default).
+  review                 AI code review of uncommitted changes, a PR (--pr N), or a range (dry-run by default).
   route                  Pick the best available model for a task (the inspectable side of --model auto).
   runner                 Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).
   testgap                Find missing tests for recent changes (local model first).

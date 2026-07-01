@@ -280,7 +280,13 @@ section above or in `polaris <verb> -h`.
   independent sub-tasks (each an isolated autopilot run; deliberate, not
   a swarm); `agents` list .claude/agents; `approvals`
   cross-project approval inbox; `approve-tool` allow/deny one; `review` AI
-  review of a diff; `commit` draft a Conventional Commits message from the
+  review of a diff -- also `--pr N` (AI-review a specific GitHub PR via `gh
+  pr diff`) or `--range A..B`, with `--post approve|comment|request-changes`
+  to submit the findings back as a GitHub review (the AI becomes a peer-
+  review participant; confirms unless --yes); `pr` the raw PR dispatch
+  surface (`--number N` + `--diff`/`--view`/`--approve`/`--request-changes`/
+  `--comment`/`--merge`, all `gh`-backed, outward-facing actions confirm);
+  `commit` draft a Conventional Commits message from the
   staged diff (local model first; `--commit` applies it); `testgap` find
   missing tests for recent changes (local model first); `auto-triage` AI
   session on attention projects;
