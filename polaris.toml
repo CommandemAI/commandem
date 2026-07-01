@@ -76,12 +76,12 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Local-AI analysis expansion"
-  status = "now"
+  status = "done"
   note = "on-device diff review, test-gap detection from coverage, commit-message drafting; local/Apple providers first"
 
 [[phase]]
   title = "Sharper, quieter usefulness"
-  status = "next"
+  status = "now"
   note = "tighten rules.Suggest; cut attention noise; richer weekly digest"
 
 [[phase]]
