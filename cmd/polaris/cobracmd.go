@@ -163,6 +163,7 @@ var verbGroupID = map[string]string{
 	"plugins": "channels",
 	// Self-management
 	"version": "self", "update": "self", "backup": "self", "prefs": "self",
+	"man":   "self",
 	"focus": "self", "account": "self", "claude-check": "self", "daemon": "self",
 	"statusline": "self",
 }
@@ -240,6 +241,8 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("restart-daemon", false, "Also `launchctl kickstart -k` the polaris daemon.")
 			}, cmdUpdate),
+		leafCobra("man [outfile]", "Generate a groff man page (POLARIS.1) for the command surface.",
+			func(fs *pflag.FlagSet) {}, cmdMan),
 		leafCobra("projects", "List all projects in polaris's registry.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
