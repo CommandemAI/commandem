@@ -680,8 +680,10 @@ struct MenuContent: View {
                     .foregroundStyle(.secondary)
             }
             Divider()
-            Picker("Default agent mode", selection: $defaultMode) {
-                ForEach(ChatModePrefs.all, id: \.self) { Text($0).tag($0) }
+            HStack {
+                Text("Default agent mode")
+                Spacer()
+                ModeMenu(mode: $defaultMode)
             }
             Picker("Default model", selection: $defaultModel) {
                 ForEach(ChatModelPrefs.all, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
