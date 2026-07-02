@@ -20,11 +20,12 @@ enum PolarisRoadmapBoard {
         let issue: Int?     // linked GitHub issue number (nil/0 = none)
         let tasksDone: Int?
         let tasksTotal: Int?
+        let due: String?
 
         var id: String { "\(project)\t\(index)" }
 
         enum CodingKeys: String, CodingKey {
-            case project, index, title, status, note, issue
+            case project, index, title, status, note, issue, due
             case workingDir = "working_dir"
             case tasksDone = "tasks_done"
             case tasksTotal = "tasks_total"

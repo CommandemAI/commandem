@@ -783,6 +783,7 @@ header h1 a#brand-home:hover { opacity: 0.75; }
             h += '<div class="rmcard"><div class="rmtitle">' + esc(k.title) + '</div><div class="rmmeta muted">' + esc(k.project);
             if (k.tasks_total) h += ' &middot; ' + (k.tasks_done || 0) + '/' + k.tasks_total;
             if (k.issue) h += ' &middot; #' + k.issue;
+            if (k.due) h += ' &middot; ' + esc(k.due);
             h += '</div></div>';
           }
           h += '</div>';

@@ -692,6 +692,7 @@ func subcommands() []*cobra.Command {
 				fs.String("add-task", "", "With --set N: add a checklist task to phase N.")
 				fs.Int("toggle-task", 0, "With --set N: toggle task M of phase N done/undone.")
 				fs.Int("rm-task", 0, "With --set N: remove task M from phase N.")
+				fs.String("due", "", "With --set/--add: a target date (YYYY-MM-DD) for the phase.")
 			}, cmdRoadmap)),
 		withProjectCompletion(leafCobra("manifest [flags] <pattern>",
 			"Show or edit a project's polaris.toml convention fields (comment-preserving).",
