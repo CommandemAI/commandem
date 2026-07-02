@@ -374,6 +374,8 @@ header h1 a#brand-home:hover { opacity: 0.75; }
 <div id="dashboard">
   <header>
     <h1><span class="status-dot disconnected" id="conn-dot"></span> <a href="/" id="brand-home">Polaris</a></h1>
+    <button id="push-btn" type="button" title="Enable attention alerts on this device"
+            style="display:none;background:none;border:1px solid var(--border);color:var(--text-dim);border-radius:6px;padding:2px 9px;cursor:pointer;font-size:15px;line-height:1">🔕</button>
     <span id="last-updated"></span>
   </header>
 
@@ -687,6 +689,71 @@ header h1 a#brand-home:hover { opacity: 0.75; }
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(function() {});
   }
+
+  // ---- Web Push: attention alerts to THIS device (iOS 16.4+ needs the PWA
+  // added to the home screen first). The Go watcher sends on attention-enter. ----
+  var pushBtn = document.getElementById('push-btn');
+  function pushSupported() {
+    return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+  }
+  function urlBase64ToUint8Array(b64) {
+    var pad = '='.repeat((4 - b64.length % 4) % 4);
+    var s = (b64 + pad).replace(/-/g, '+').replace(/_/g, '/');
+    var raw = atob(s), arr = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+    return arr;
+  }
+  function setPushBtn(on) {
+    if (!pushBtn) return;
+    pushBtn.textContent = on ? '🔔' : '🔕';
+    pushBtn.title = on ? 'Attention alerts ON (tap to turn off)' : 'Enable attention alerts on this device';
+  }
+  function refreshPush() {
+    if (!pushSupported() || !pushBtn) { if (pushBtn) pushBtn.style.display = 'none'; return; }
+    pushBtn.style.display = 'inline-block';
+    navigator.serviceWorker.ready
+      .then(function(reg) { return reg.pushManager.getSubscription(); })
+      .then(function(sub) { setPushBtn(!!sub); })
+      .catch(function() {});
+  }
+  function togglePush() {
+    if (!pushSupported()) return;
+    navigator.serviceWorker.ready.then(function(reg) {
+      return reg.pushManager.getSubscription().then(function(existing) {
+        if (existing) {
+          var ep = existing.endpoint;
+          return existing.unsubscribe().then(function() {
+            apiFetch('/api/push/unsubscribe', { method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ endpoint: ep }) });
+            setPushBtn(false); showToast('Alerts off');
+          });
+        }
+        return Notification.requestPermission().then(function(perm) {
+          if (perm !== 'granted') { showToast('Permission denied'); return; }
+          return apiFetch('/api/push/key')
+            .then(function(r) { return r.ok ? r.json() : null; })
+            .then(function(j) {
+              if (!j || !j.key) { showToast('Push unavailable'); return; }
+              return reg.pushManager.subscribe({ userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(j.key) });
+            })
+            .then(function(sub) {
+              if (!sub) return;
+              return apiFetch('/api/push/subscribe', { method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(sub) })
+                .then(function(r) {
+                  if (r.ok) { setPushBtn(true); showToast('Alerts on'); }
+                  else { showToast('Subscribe failed'); }
+                });
+            });
+        });
+      });
+    }).catch(function() { showToast('Push not available (add to Home Screen first)'); });
+  }
+  if (pushBtn) pushBtn.addEventListener('click', togglePush);
+  refreshPush();
 
   // ---- Project detail drill-down (/api/project) ----
   function toggleDetail(name, detailId) {

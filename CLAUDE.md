@@ -229,8 +229,17 @@ polaris web --token-file F    # mobile web dashboard: status + dispatch
                               #   PUBLIC (a browser fetches manifest/sw with
                               #   no Authorization header, so gating them
                               #   breaks install); all /api/* data + dispatch
-                              #   stay token-gated. iOS web push (16.4+) is
-                              #   the planned follow-on.
+                              #   stay token-gated. WEB PUSH (iOS 16.4+, no
+                              #   Apple Developer account) SHIPPED: a bell
+                              #   toggle subscribes the device; a background
+                              #   watcher pushes an encrypted notification when
+                              #   a project ENTERS attention (deduped per
+                              #   episode, dead subs pruned). VAPID keys +
+                              #   subscriptions live in the support dir;
+                              #   /api/push/* is token-gated; sw.js gained
+                              #   push + notificationclick handlers. iOS
+                              #   requires the PWA be added to the home screen
+                              #   first.
 ```
 
 Diagnostic env var: **POLARIS_CHAT_TIMING=1** turns on per-phase
@@ -1118,6 +1127,11 @@ old claim was wrong):
   original trigger list; justified by the manifest feature.
 - `github.com/charmbracelet/bubbletea` + `lipgloss` - the `polaris ui`
   TUI. Trigger ("TUI becomes a real need") fired.
+- `github.com/SherClockHolmes/webpush-go` - the `polaris web` PWA's Web
+  Push. The encrypted Web Push wire format (RFC 8291 aes128gcm + RFC 8292
+  VAPID ES256 JWT) is exactly the "don't hand-roll crypto" case the dep
+  doctrine allows; pulls in `golang-jwt/jwt` + `x/crypto`. Justified by the
+  push feature; the only place the web surface leaves stdlib.
 
 Direct deps added since: `github.com/spf13/cobra` (verb dispatch,
 shipped `abe1392`) and `github.com/spf13/pflag` (cobra's flag
