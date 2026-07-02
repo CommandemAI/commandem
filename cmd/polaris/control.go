@@ -453,7 +453,9 @@ func (s *controlServer) audit(e controlAuditEntry) {
 	if err != nil {
 		return
 	}
-	_ = store.AppendLine(s.cfg.AuditPath, data, 0o600) // best-effort audit; don't fail requests on log I/O
+	// Best-effort audit; don't fail requests on log I/O. Capped so a days-up
+	// server with steady traffic can't grow the file without bound.
+	_ = store.AppendLineCapped(s.cfg.AuditPath, data, 0o600, 5000)
 }
 
 func remoteIP(r *http.Request) string {

@@ -705,6 +705,22 @@ func RunTurn(ctx context.Context, workingDir, task, mode, model, effort, resumeI
 	return runClaudeTurn(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB, allowWeb)
 }
 
+// defaultTurnTimeout is the per-turn wall-clock cap for a headless claude turn.
+// A real autopilot turn can run many minutes (lots of tool calls), so it is
+// deliberately generous -- the point is to bound a HUNG turn, not a busy one.
+const defaultTurnTimeout = 20 * time.Minute
+
+// turnTimeout returns the per-turn cap, overridable with POLARIS_TURN_TIMEOUT
+// (a Go duration, e.g. "45m") for unusually long-horizon runs.
+func turnTimeout() time.Duration {
+	if v := os.Getenv("POLARIS_TURN_TIMEOUT"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			return d
+		}
+	}
+	return defaultTurnTimeout
+}
+
 // runClaudeTurn is the core single-turn run: spawn one headless claude
 // (optionally resuming `resumeID`), parse its stream-json, and return the
 // result text + session id + cost. runClaude wraps it for the plain
@@ -736,7 +752,16 @@ func runClaudeTurn(ctx context.Context, workingDir, task, mode, model, effort, r
 	withResume = append(withResume, base[n-1])
 	args := withStreamJSON(withResume)
 
-	cmd := exec.CommandContext(ctx, claudeBin, args...)
+	// Per-turn deadline: a wedged claude (a hung MCP server holding the stdout
+	// pipe, an agent-spawned command blocking on stdin) would otherwise stall an
+	// unattended runner/autopilot run FOREVER while holding the single-flight
+	// lock above -- freezing the whole queue with only `polaris kill` to recover.
+	// context.WithTimeout takes the min of any deadline the caller already set,
+	// so a shorter caller deadline still wins. reapProcessGroup + WaitDelay then
+	// reap the process group when this fires.
+	turnCtx, cancelTurn := context.WithTimeout(ctx, turnTimeout())
+	defer cancelTurn()
+	cmd := exec.CommandContext(turnCtx, claudeBin, args...)
 	cmd.Dir = workingDir
 	cmd.Env = claudeEnv()
 	reapProcessGroup(cmd)

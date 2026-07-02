@@ -12,6 +12,7 @@ package snapshot
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"time"
 
@@ -126,6 +127,21 @@ func sourceMapsFromProjects(projects []project.Project) (map[string]project.GitS
 // reflects fresh source state at the requested interval; the cache-first
 // Fetch otherwise capped effective stream freshness at the cache TTL.
 // CLI/web/MCP keep cache-first Fetch.
+// defaultFanoutTimeout bounds the whole source fan-out. Generous enough for a
+// cold gh cache across many repos (~10s/call at concurrency 8, so ~70s for ~50
+// repos), but finite so a wedged source can't stall a stream tick forever.
+// Override with POLARIS_SNAPSHOT_TIMEOUT (a Go duration).
+const defaultFanoutTimeout = 90 * time.Second
+
+func fanoutTimeout() time.Duration {
+	if v := os.Getenv("POLARIS_SNAPSHOT_TIMEOUT"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			return d
+		}
+	}
+	return defaultFanoutTimeout
+}
+
 func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	log.Debugf("FetchFresh: full source fan-out")
 
@@ -167,7 +183,14 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	// (network).
 	ghOnPath := ghIsOnPath()
 
-	g, gctx := errgroup.WithContext(ctx)
+	// Bound the whole fan-out so a wedged source (a hung gh/git) degrades to
+	// "skipped this tick" rather than stalling status/stream indefinitely. Each
+	// source already has its own shorter per-call timeout; this is the aggregate
+	// backstop. g.Wait's error is ignored below, so a source cancelled by this
+	// deadline simply merges as empty data.
+	fctx, fcancel := context.WithTimeout(ctx, fanoutTimeout())
+	defer fcancel()
+	g, gctx := errgroup.WithContext(fctx)
 	g.Go(func() error {
 		snap.GitData = git.Fetch(gctx, workingDirs)
 		return nil

@@ -26,6 +26,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Scarcrux/polaris/internal/project"
@@ -182,41 +183,95 @@ func readCWD(path string) string {
 // newest mtime — no transcript is opened or parsed (titles/per-session
 // detail live behind `polaris sessions`). Returns a map keyed by
 // working_dir; projects with no Claude history are absent.
-func Fetch(ctx context.Context, workingDirs []string) map[string]project.ClaudeStatus {
+func Fetch(_ context.Context, workingDirs []string) map[string]project.ClaudeStatus {
 	out := make(map[string]project.ClaudeStatus, len(workingDirs))
 	for _, wd := range workingDirs {
 		dir, ok := sessionDir(wd)
 		if !ok {
 			continue
 		}
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue
+		if cs, present := scanSessionDir(dir); present {
+			out[wd] = cs
 		}
-		var cs project.ClaudeStatus
-		var newest os.FileInfo
-		for _, e := range entries {
-			if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
-				continue
-			}
-			cs.SessionCount++
-			info, err := e.Info()
-			if err != nil {
-				continue
-			}
-			if newest == nil || info.ModTime().After(newest.ModTime()) {
-				newest = info
-			}
-		}
-		if cs.SessionCount == 0 {
-			continue
-		}
-		if newest != nil {
-			cs.LastActivity = newest.ModTime()
-		}
-		out[wd] = cs
 	}
 	return out
+}
+
+// claudeStatEntry memoizes one session dir's stat-only scan across the
+// long-lived stream/daemon process.
+type claudeStatEntry struct {
+	dirMod     time.Time
+	newestPath string // "" for an empty dir
+	newestMod  time.Time
+	status     project.ClaudeStatus
+	present    bool // has >=1 transcript
+}
+
+// claudeStatCache is keyed by session dir (bounded by the project count, so it
+// doesn't grow unbounded). For a one-shot CLI it starts empty (one full scan,
+// no regression); the win is for the long-lived stream/daemon that calls Fetch
+// every few seconds.
+var (
+	claudeStatMu    sync.Mutex
+	claudeStatCache = map[string]claudeStatEntry{}
+)
+
+// scanSessionDir returns the stat-only ClaudeStatus for one session dir, reusing
+// the cached scan when BOTH the dir's entry set (dir mtime) and its newest
+// transcript (one stat) are unchanged -- 2 stats instead of ReadDir + N stats.
+// Correctness: the ACTIVE dir's newest transcript is appended each tick, so its
+// stat differs and it is fully rescanned -> LastActivity (the signal rules.Focus
+// reads) stays fresh. Only IDLE dirs -- the majority -- hit the fast path.
+func scanSessionDir(dir string) (project.ClaudeStatus, bool) {
+	di, err := os.Stat(dir)
+	if err != nil {
+		return project.ClaudeStatus{}, false
+	}
+	dirMod := di.ModTime()
+
+	claudeStatMu.Lock()
+	ent, cached := claudeStatCache[dir]
+	claudeStatMu.Unlock()
+	if cached && ent.dirMod.Equal(dirMod) {
+		if ent.newestPath == "" {
+			return ent.status, ent.present // dir was empty; entry set unchanged
+		}
+		if fi, serr := os.Stat(ent.newestPath); serr == nil && fi.ModTime().Equal(ent.newestMod) {
+			return ent.status, ent.present
+		}
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return project.ClaudeStatus{}, false
+	}
+	var cs project.ClaudeStatus
+	var newest os.FileInfo
+	var newestPath string
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
+			continue
+		}
+		cs.SessionCount++
+		info, ierr := e.Info()
+		if ierr != nil {
+			continue
+		}
+		if newest == nil || info.ModTime().After(newest.ModTime()) {
+			newest = info
+			newestPath = filepath.Join(dir, e.Name())
+		}
+	}
+	entry := claudeStatEntry{dirMod: dirMod, newestPath: newestPath, status: cs, present: cs.SessionCount > 0}
+	if newest != nil {
+		cs.LastActivity = newest.ModTime()
+		entry.newestMod = newest.ModTime()
+		entry.status = cs
+	}
+	claudeStatMu.Lock()
+	claudeStatCache[dir] = entry
+	claudeStatMu.Unlock()
+	return cs, entry.present
 }
 
 // Session is one Claude Code transcript, summarized for `polaris

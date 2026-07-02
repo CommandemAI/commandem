@@ -69,9 +69,26 @@ func (l *rateLimiter) allow(ip string, now time.Time) bool {
 	b, ok := l.buckets[ip]
 	if !ok {
 		if len(l.buckets) >= rateLimitMaxBuckets {
+			freed := 0
 			for k, v := range l.buckets {
 				if now.Sub(v.last) > rateLimitBucketTTL {
 					delete(l.buckets, k)
+					freed++
+				}
+			}
+			// If nothing was idle enough to sweep, evict the least-recently-used
+			// bucket so the cap is HARD -- otherwise a burst of >cap distinct IPs
+			// within the TTL window grows the map unbounded.
+			if freed == 0 {
+				var lruKey string
+				var lruAt time.Time
+				for k, v := range l.buckets {
+					if lruKey == "" || v.last.Before(lruAt) {
+						lruKey, lruAt = k, v.last
+					}
+				}
+				if lruKey != "" {
+					delete(l.buckets, lruKey)
 				}
 			}
 		}

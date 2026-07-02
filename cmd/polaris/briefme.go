@@ -7,21 +7,16 @@ package main
 // `claude -p` and returns a 3-5 sentence actionable briefing.
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
-	"os/signal"
-	"strings"
-	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/claudebin"
+	"github.com/Scarcrux/polaris/internal/llm"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/rules"
 	"github.com/Scarcrux/polaris/internal/snapshot"
@@ -51,19 +46,24 @@ const briefMeSystemPrompt = "You are a developer productivity assistant. " +
 func cmdBriefMe(cmd *cobra.Command, args []string) int {
 	execute, _ := cmd.Flags().GetBool("execute")
 	period, _ := cmd.Flags().GetString("period")
-	_, _ = cmd.Flags().GetString("model") // declared in register; not yet used in body
+	model, _ := cmd.Flags().GetString("model")
 
 	if len(args) > 0 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris brief-me` takes no positional arguments.")
 		return 2
 	}
 
-	// Validate claude is available before gathering context.
-	if execute {
-		if claudebin.Path() == "" {
-			fmt.Fprintln(os.Stderr, "polaris: "+claudebin.NotFoundMsg)
-			return 1
-		}
+	// The --model flag is now honored (was previously read + discarded, silently
+	// always running Claude). Route through the provider layer so a free
+	// on-device/local model can draft the daily briefing too.
+	provider, perr := llm.Resolve(model)
+	if perr != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", perr)
+		return 2
+	}
+	if execute && !provider.Available() {
+		fmt.Fprintf(os.Stderr, "polaris: the %s provider isn't available (configure it, or pass --model).\n", provider.Name())
+		return 1
 	}
 
 	bctx, err := gatherBriefMeContext(period)
@@ -80,17 +80,17 @@ func cmdBriefMe(cmd *cobra.Command, args []string) int {
 		fmt.Println(prompt)
 		fmt.Println("--- end prompt ---")
 		fmt.Printf("\nEstimated input tokens: ~%d\n", tokens)
-		fmt.Printf("Add --execute to send to Claude (estimated cost: ~$%.2f)\n",
-			estimateBriefMeCost(tokens))
+		if provider.CostPerMillionTokens() > 0 {
+			fmt.Printf("Add --execute to send to %s (estimated cost: ~$%.2f)\n",
+				provider.Name(), estimateBriefMeCost(tokens))
+		} else {
+			fmt.Printf("Add --execute to send to %s (on-device / local -- free)\n", provider.Name())
+		}
 		return 0
 	}
 
-	// Execute: spawn claude -p.
-	ctx, cancel := signal.NotifyContext(context.Background(),
-		os.Interrupt, syscall.SIGTERM)
-	defer cancel()
-
-	result, err := runBriefMeClaude(ctx, prompt)
+	// Execute via the resolved provider; its Query is self-bounded by a timeout.
+	result, err := provider.Query(prompt, 500)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
@@ -230,32 +230,3 @@ func estimateTokens(text string) int {
 func estimateBriefMeCost(tokens int) float64 {
 	return float64(tokens) * 3.0 / 1_000_000
 }
-
-// runBriefMeClaude spawns `claude -p` with the briefing prompt.
-func runBriefMeClaude(ctx context.Context, prompt string) (string, error) {
-	bin := claudebin.Path()
-	if bin == "" {
-		return "", errors.New(claudebin.NotFoundMsg)
-	}
-	cmd := exec.CommandContext(ctx, bin,
-		"-p",
-		"--output-format", "text",
-		"--max-tokens", "500",
-		prompt,
-	)
-	cmd.Env = claudeEnvForBriefMe()
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		return "", fmt.Errorf("claude failed: %s", msg)
-	}
-	return strings.TrimSpace(stdout.String()), nil
-}
-
-// claudeEnvForBriefMe strips nested-session markers (same as agents).
-func claudeEnvForBriefMe() []string { return claudebin.CleanEnv() }

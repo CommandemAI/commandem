@@ -399,7 +399,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("view", false, "Show recent conversation turns of a session.")
 				fs.String("session", "", "With --view: target this session id (default: most recent).")
-				fs.StringP("n", "n", "0", "Limit: sessions listed, or turns shown with --view (0 = sensible default).")
+				fs.StringP("limit", "n", "0", "Limit: sessions listed, or turns shown with --view (0 = sensible default).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("graph", false, "Show the session BRANCH graph (rewind/fork lineage) as a tree.")
 				fs.Bool("all", false, "With --graph: ONE combined graph across every project (all agents); no pattern needed.")
@@ -412,7 +412,7 @@ func subcommands() []*cobra.Command {
 				fs.String("session", "", "Trace this session id (prefix ok; default: most recent).")
 				fs.Bool("stats", false, "Tool-frequency histogram (across ALL the project's sessions, or one with --session).")
 				fs.Bool("all", false, "Show the full trace, not just the last -n events.")
-				fs.IntP("n", "n", 40, "Tail the last N events (0 = all).")
+				fs.IntP("limit", "n", 40, "Tail the last N events (0 = all).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdTrace)),
 		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional Claude proxy as NDJSON.",
@@ -512,7 +512,7 @@ func subcommands() []*cobra.Command {
 			}, cmdDaemon),
 		leafCobra("history", "Tail polaris's check transition log (history.jsonl).",
 			func(fs *pflag.FlagSet) {
-				fs.StringP("n", "n", "20", "Number of trailing entries to show (0 for all).")
+				fs.StringP("limit", "n", "20", "Number of trailing entries to show (0 for all).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdHistory),
 		leafCobra("control", "HTTP control surface (loopback-only, bearer-token, read-only verbs).",
@@ -556,7 +556,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("suggest [flags] <pattern> [query]",
 			"Suggest your next chat message from a project's own tracked conversations (retrieval; --generate for a local model).",
 			func(fs *pflag.FlagSet) {
-				fs.IntP("n", "n", 5, "Number of suggestions to return.")
+				fs.IntP("limit", "n", 5, "Number of suggestions to return.")
 				fs.Bool("generate", false, "Synthesize fresh suggestions with a model (opt-in; routes cost-first, prefers on-device Apple/local -- free).")
 				fs.String("model", "auto", "Model for --generate (auto prefers on-device: apple|local before gemini|openai|claude).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -746,7 +746,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("execute", false, "Actually send to model (costs tokens).")
 				fs.String("period", "1d", "Time window for digest data (e.g. 1d, 7d, 12h).")
-				fs.String("model", "claude", "LLM provider (claude, gemini, openai).")
+				fs.String("model", "claude", "LLM provider (claude|gemini|openai|local|apple|auto).")
 			}, cmdBriefMe),
 		withProjectCompletion(leafCobra("auto-triage [flags] [<pattern>]",
 			"Run a diagnostic AI session on attention-bucket projects (dry-run by default).",

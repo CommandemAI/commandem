@@ -29,7 +29,7 @@ func cmdTrace(cmd *cobra.Command, args []string) int {
 	sessionID, _ := cmd.Flags().GetString("session")
 	stats, _ := cmd.Flags().GetBool("stats")
 	all, _ := cmd.Flags().GetBool("all")
-	n, _ := cmd.Flags().GetInt("n")
+	n, _ := cmd.Flags().GetInt("limit")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 
 	if len(args) != 1 {
