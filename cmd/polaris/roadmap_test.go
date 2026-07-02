@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -112,5 +114,33 @@ func TestRoadmapMemoryQuery(t *testing.T) {
 	// No active (now/next) phases -> empty query (nothing to seed on).
 	if got := roadmapMemoryQuery("X", []registry.Phase{{Title: "a", Status: "done"}}); got != "" {
 		t.Errorf("no active phases should yield empty query, got %q", got)
+	}
+}
+
+func TestFindRoadmapDoc(t *testing.T) {
+	// No doc -> nil.
+	empty := t.TempDir()
+	if findRoadmapDoc(empty) != nil {
+		t.Error("empty dir should have no roadmap doc")
+	}
+	// Root ROADMAP.md wins.
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "ROADMAP.md"), []byte("# Plan\n- ship it"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d := findRoadmapDoc(root)
+	if d == nil || d.Path != "ROADMAP.md" || !strings.Contains(d.Content, "ship it") {
+		t.Errorf("root ROADMAP.md not resolved: %+v", d)
+	}
+	// docs/ROADMAP.md fallback.
+	nested := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(nested, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nested, "docs", "ROADMAP.md"), []byte("# Docs plan"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if d := findRoadmapDoc(nested); d == nil || d.Path != filepath.Join("docs", "ROADMAP.md") {
+		t.Errorf("docs/ROADMAP.md fallback not resolved: %+v", d)
 	}
 }
