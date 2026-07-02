@@ -412,6 +412,9 @@ struct PolarisWindowView: View {
             .keyboardShortcut("b", modifiers: .command)
             Button("") { toggleSecondPane() }
                 .keyboardShortcut("\\", modifiers: .command)
+            // ⌘/ : the keyboard-shortcut cheatsheet (discoverability).
+            Button("") { showShortcuts = true }
+                .keyboardShortcut("/", modifiers: .command)
         }
         .opacity(0)
         .frame(width: 0, height: 0)
