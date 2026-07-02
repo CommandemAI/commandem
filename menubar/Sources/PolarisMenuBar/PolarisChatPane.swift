@@ -941,13 +941,9 @@ struct ChatPaneView: View {
                                    && chat.thinking.isEmpty))
             .allowsHitTesting(false)
             // Next-message suggestions from this project's own tracked
-            // conversations (Go-side `polaris suggest`); tap to load into the
-            // composer. Draft-aware: chips adapt to what you're typing (the
-            // draft becomes the query), and step aside during a rewind edit.
-            ChatSuggestionBar(project: project, polarisPath: model.polarisPath,
-                              draft: draft, active: rewindBeforeIndex == nil) { picked in
-                draft = picked
-            }
+            // conversations; extracted to a property to keep the body's
+            // type-check tractable.
+            suggestionBar
             composerBox
         }
         // Finder drag-drop: drop image files anywhere on the chat
@@ -1165,6 +1161,15 @@ struct ChatPaneView: View {
     // LEFT: attach (+), the / command menu, and the color-coded usage ring;
     // RIGHT: the mode/model/effort/session controls (moved down out of the
     // old header row) and the send/stop button.
+    // Draft-aware suggestion chips: adapt to what you're typing (the draft
+    // becomes the retrieval query) and step aside during a rewind edit.
+    private var suggestionBar: some View {
+        ChatSuggestionBar(project: project, polarisPath: model.polarisPath,
+                          draft: draft, active: rewindBeforeIndex == nil,
+                          onPick: { picked in draft = picked },
+                          onNotice: { model.flash($0) })
+    }
+
     private var composerBox: some View {
         let canSend = !((draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                          && chat.pendingImages.isEmpty) || !chat.connected

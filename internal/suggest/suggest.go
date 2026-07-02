@@ -171,7 +171,8 @@ func cleanContext(s string) string {
 	s = bracketPlaceholderRE.ReplaceAllString(s, " ")
 	s = strings.Join(strings.Fields(s), " ")
 	low := strings.ToLower(s)
-	if strings.Contains(low, "<ide_") || strings.Contains(low, "<system-reminder") {
+	if strings.Contains(low, "<ide_") || strings.Contains(low, "<system-reminder") ||
+		strings.Contains(low, "<command-") || strings.Contains(low, "<local-command") {
 		return ""
 	}
 	for _, p := range injectedPrefixes {
@@ -186,6 +187,11 @@ func cleanContext(s string) string {
 // calls / results / attachments (bounded length so it can't eat real prose in
 // brackets across a whole line).
 var bracketPlaceholderRE = regexp.MustCompile(`\[[^\]]{0,40}\]`)
+
+// listPrefixRE matches ONE leading list marker a model may prepend to a
+// suggestion ("1. ", "2) ", "- ", "* ", "## "). Anchored + requires a trailing
+// space so it can't strip real content ("3D...", "500 errors", "16-bit").
+var listPrefixRE = regexp.MustCompile(`^\s*(?:[-*#•]+\s+|\d{1,3}[.)]\s+)`)
 
 // injectedTagRE matches harness/IDE-injected XML blocks that appear inside user
 // turns (opened-file notices, system reminders, slash-command echoes).
@@ -286,7 +292,10 @@ func Retrieve(prompts []Prompt, query string, n int, embed EmbedFn) []Suggestion
 // embedRerank re-orders the top candidates by cosine similarity to the query.
 // Bounded to embedCap embeds; any embed failure leaves the input order intact.
 func embedRerank(in []Suggestion, query string, embed EmbedFn) []Suggestion {
-	ctx := context.Background()
+	// Bound the (up to embedCap) sequential embed calls so a wedged embedding
+	// provider can't hang an interactive suggest.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	qv, err := embed(ctx, query)
 	if err != nil || len(qv) == 0 {
 		return in
@@ -379,13 +388,18 @@ func parseGenerated(out string, n int) []Suggestion {
 	seen := map[string]bool{}
 	for _, raw := range strings.Split(out, "\n") {
 		line := strings.TrimSpace(raw)
-		line = strings.TrimLeft(line, "-*0123456789.)# \t")
+		// Strip a SINGLE leading list marker ("1. ", "- ", "* ", "2) ", "## ").
+		// NOT a character cutset -- TrimLeft("-*0123456789.)# ") ate real content
+		// like "3D export is broken" -> "D export..." or "500 errors" -> "errors".
+		line = listPrefixRE.ReplaceAllString(line, "")
 		line = strings.Trim(line, "\"'`")
 		line = strings.TrimSpace(line)
 		// Reject tool-call placeholders the model may have parroted from context.
+		// Match the bracketed placeholder forms only, so a legitimate line that
+		// merely mentions "tool_use" (e.g. "add a tool_use test") survives.
 		low := strings.ToLower(line)
 		if strings.HasPrefix(line, "[") ||
-			strings.Contains(low, "tool_use") || strings.Contains(low, "tool_result") {
+			strings.Contains(low, "[tool_use") || strings.Contains(low, "[tool_result") {
 			continue
 		}
 		if len([]rune(line)) < minPromptLen {
@@ -478,8 +492,6 @@ func cosine(a, b []float32) float64 {
 	}
 	return dot / (math.Sqrt(na) * math.Sqrt(nb))
 }
-
-func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 func clip(s string, max int) string {
 	r := []rune(s)

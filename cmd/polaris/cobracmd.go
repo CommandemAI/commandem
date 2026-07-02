@@ -770,7 +770,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("execute", false, "Actually send to model (costs tokens).")
 				fs.String("budget", "5", "Maximum projects to review per run.")
-				fs.String("model", "claude", "LLM provider (claude, gemini, openai).")
+				fs.String("model", "claude", "LLM provider (claude|gemini|openai|local|apple|auto).")
 				fs.String("tag", "", "Restrict to projects with this tag.")
 				fs.String("group", "", "Restrict to projects in this group.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -820,7 +820,7 @@ func subcommands() []*cobra.Command {
 			"Send a codebase summary to an LLM for independent quality assessment (dry-run by default).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("execute", false, "Actually send to model (costs tokens).")
-				fs.String("model", "gemini", "LLM provider (gemini, openai, claude).")
+				fs.String("model", "gemini", "LLM provider (gemini|openai|claude|local|apple|auto).")
 				fs.Int("max-tokens", 2000, "Maximum output tokens.")
 				fs.String("focus", "quality", "Evaluation focus: quality, architecture, security, completeness, all.")
 			}, cmdEvalCodebase)),

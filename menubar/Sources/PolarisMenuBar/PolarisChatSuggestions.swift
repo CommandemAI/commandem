@@ -33,11 +33,18 @@ struct ChatSuggestionBar: View {
     // noise there).
     let active: Bool
     let onPick: (String) -> Void
+    // Surface a transient message (the explicit ✨ generate can fail; don't fail
+    // silently on a user action).
+    var onNotice: (String) -> Void = { _ in }
 
     @State private var suggestions: [ChatSuggestion] = []
     @State private var generating = false
     @State private var debounce: Task<Void, Never>?
     @State private var loadedQuery = "\u{0}"   // sentinel: nothing loaded yet
+    // Monotonic token: a load discards its result if a newer load started while
+    // it awaited the subprocess (project switch / fresher keystroke). @State is
+    // shared backing store, so an in-flight load sees the current value.
+    @State private var loadSeq = 0
 
     private static let queryMaxLen = 80
     private static let debounceNanos: UInt64 = 350_000_000
@@ -51,7 +58,10 @@ struct ChatSuggestionBar: View {
                 content
             }
         }
-        .task(id: project) {
+        // Keyed on path too: on a cold start polarisPath resolves AFTER first
+        // appearance, and the initial load would otherwise fail silently and the
+        // starter chips would never appear until the user typed.
+        .task(id: "\(project)\u{1}\(polarisPath ?? "")") {
             // Fresh project: reset and load starter chips (no query).
             loadedQuery = "\u{0}"
             await load(query: query, generate: false)
@@ -131,6 +141,8 @@ struct ChatSuggestionBar: View {
         // Skip a redundant retrieval reload when the query is unchanged and we
         // already have chips (generate always runs -- it's an explicit tap).
         if !generate && q == loadedQuery && !suggestions.isEmpty { return }
+        loadSeq += 1
+        let seq = loadSeq
         if generate { generating = true }
         defer { if generate { generating = false } }
         var args = ["suggest", project, "--json", "-n", "6"]
@@ -139,10 +151,15 @@ struct ChatSuggestionBar: View {
         // can't be misparsed as a flag.
         if !q.isEmpty { args.append(contentsOf: ["--", q]) }
         let r = await PolarisExec.capture(polarisPath: polarisPath, args)
+        // A newer load started while we awaited -> this result is stale; drop it
+        // so it can't overwrite fresher chips.
+        guard seq == loadSeq else { return }
         guard r.ok, let data = r.output.data(using: .utf8),
               let env = try? JSONDecoder().decode(SuggestEnvelope.self, from: data)
         else {
-            // On a generate failure keep whatever chips were showing.
+            // Retrieval failing silently is fine (keep current chips); an
+            // explicit ✨ generate should tell the user something went wrong.
+            if generate { onNotice("Couldn't generate suggestions (is a model available?)") }
             return
         }
         suggestions = env.suggestions

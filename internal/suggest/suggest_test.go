@@ -145,6 +145,33 @@ func TestParseGeneratedRejectsToolPlaceholders(t *testing.T) {
 	}
 }
 
+func TestParseGeneratedPreservesLeadingDigitsAndGlyphs(t *testing.T) {
+	// The old TrimLeft cutset ate real content; verify list markers are stripped
+	// but genuine leading digits/letters survive.
+	q := &fakeQuerier{out: "1. Add 3D export regression coverage\n" +
+		"- Fix 500 errors on submit\n" +
+		"Investigate 16-bit color handling\n" +
+		"Add a tool_use validation test\n"} // must NOT be dropped (no bracket)
+	got, err := Generate(context.Background(), q, nil, "p", "", 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"Add 3D export regression coverage",
+		"Fix 500 errors on submit",
+		"Investigate 16-bit color handling",
+		"Add a tool_use validation test",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d suggestions, want %d: %+v", len(got), len(want), got)
+	}
+	for i, w := range want {
+		if got[i].Text != w {
+			t.Errorf("suggestion %d = %q, want %q", i, got[i].Text, w)
+		}
+	}
+}
+
 func TestCleanContextStripsToolNoise(t *testing.T) {
 	if cleanContext("[tool_result]") != "" {
 		t.Errorf("a tool-result placeholder should clean to empty")
