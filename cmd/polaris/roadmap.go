@@ -26,11 +26,21 @@ type roadmapDocInfo struct {
 	Content string `json:"content"` // markdown (capped)
 }
 
-// findRoadmapDoc resolves a project's markdown roadmap by convention: ROADMAP.md
-// at the repo root, else docs/ROADMAP.md. Returns nil when none exists.
-func findRoadmapDoc(workingDir string) *roadmapDocInfo {
-	for _, rel := range []string{"ROADMAP.md", filepath.Join("docs", "ROADMAP.md")} {
-		b, err := os.ReadFile(filepath.Join(workingDir, rel))
+// findRoadmapDoc resolves a project's markdown roadmap: an explicit configured
+// path (roadmap_doc) first, then the conventions ROADMAP.md / docs/ROADMAP.md.
+// Returns nil when none exists.
+func findRoadmapDoc(workingDir, explicit string) *roadmapDocInfo {
+	var rels []string
+	if e := strings.TrimSpace(explicit); e != "" {
+		rels = append(rels, e)
+	}
+	rels = append(rels, "ROADMAP.md", filepath.Join("docs", "ROADMAP.md"))
+	for _, rel := range rels {
+		p := rel
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(workingDir, rel)
+		}
+		b, err := os.ReadFile(p)
 		if err != nil {
 			continue
 		}
@@ -42,6 +52,23 @@ func findRoadmapDoc(workingDir string) *roadmapDocInfo {
 		return &roadmapDocInfo{Path: rel, Content: content}
 	}
 	return nil
+}
+
+// roadmapDocOverride returns the roadmap_doc configured for the project at
+// workingDir (from its registry entry), or "". This lets a project WITHOUT an
+// in-repo polaris.toml (added via `polaris add`, e.g. HearthSim) still point the
+// app roadmap at a markdown doc whose name isn't a convention (ENGINE_ROADMAP.md).
+func roadmapDocOverride(workingDir string) string {
+	configs, err := registry.Load()
+	if err != nil {
+		return ""
+	}
+	for _, c := range configs {
+		if c.WorkingDir == workingDir {
+			return c.RoadmapDoc
+		}
+	}
+	return ""
 }
 
 // cmdRoadmap lists/edits a project's roadmap phases (stored as a managed
@@ -70,7 +97,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		// it (the read-only "bridge both" companion) for --json rather than
 		// erroring -- so a markdown roadmap with no structured phases still shows.
 		if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
-			if doc := findRoadmapDoc(wd); doc != nil {
+			if doc := findRoadmapDoc(wd, roadmapDocOverride(wd)); doc != nil {
 				return emitJSON(map[string]any{"project": p.Name, "phases": []registry.Phase{}, "doc": doc})
 			}
 		}
@@ -176,8 +203,18 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		return suggestRoadmap(cfg, phases, model)
 	}
 	if jsonOut {
-		out := map[string]any{"project": cfg.Name, "phases": phases}
-		if doc := findRoadmapDoc(wd); doc != nil {
+		// Emit an empty ARRAY, never null, so a phase-less project (that still has
+		// a ROADMAP.md doc) decodes cleanly Swift-side instead of failing.
+		ph := phases
+		if ph == nil {
+			ph = []registry.Phase{}
+		}
+		out := map[string]any{"project": cfg.Name, "phases": ph}
+		explicit := cfg.RoadmapDoc
+		if explicit == "" {
+			explicit = roadmapDocOverride(wd)
+		}
+		if doc := findRoadmapDoc(wd, explicit); doc != nil {
 			out["doc"] = doc
 		}
 		return emitJSON(out)
