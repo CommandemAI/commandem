@@ -309,7 +309,12 @@ section above or in `polaris <verb> -h`.
   coding-relevant analysis; `remember` record a cross-project lesson
   from a project (or `--import` to mine existing claude sessions via
   LLM extraction); `recall` search memory across every project (the v2
-  conductor P4 cross-project moat; `internal/memory`).
+  conductor P4 cross-project moat; `internal/memory`); `suggest` propose
+  your NEXT chat message from a project's OWN tracked conversations --
+  retrieval over your prior prompts by default (relevant/frequent/recent,
+  free; embeddings sharpen it), `--generate` synthesizes fresh ones with a
+  cost-first-routed (local-preferred) model (the interactive analog of
+  `autopilot --seed`; `internal/suggest`, backs the chat pane's chips).
 - **Registry & hygiene:** `add` register; `remove` un-track; `scan` bulk-
   register a tree; `import` bootstrap the registry from your existing agent
   history (every project you've used claude/codex/gemini in, discovered via

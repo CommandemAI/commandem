@@ -1,0 +1,145 @@
+package suggest
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Scarcrux/polaris/internal/sources/claude"
+)
+
+func TestCleanPrompt(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"  add a retry to the backtest  ", "add a retry to the backtest"},
+		{"/clear", ""},                 // slash command
+		{"/compact keep the plan", ""}, // slash command with args
+		{"[image #1 320x240]", ""},     // attachment placeholder
+		{"ok", ""},                     // ack
+		{"Do it.", ""},                 // ack with punctuation
+		{"go", ""},                     // too short + ack
+		{"why", ""},                    // too short
+		{"run the rebalance\nand summarize", "run the rebalance and summarize"}, // collapse newlines
+		// Harness-injected pseudo-messages drop out entirely.
+		{"This session is being continued from a previous conversation that ran out of context. Summary: ...", ""},
+		{"Continue from where you left off.", ""},
+		{"<system-reminder>hooks fired</system-reminder>", ""},
+		// A real prompt merely wrapped in an IDE notice still survives.
+		{"<ide_opened_file>The user opened foo.go</ide_opened_file> add a dark mode toggle to settings", "add a dark mode toggle to settings"},
+	}
+	for _, c := range cases {
+		if got := cleanPrompt(c.in); got != c.want {
+			t.Errorf("cleanPrompt(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestRetrieveNoQueryFavorsRecurrenceAndRecency(t *testing.T) {
+	now := time.Now()
+	prompts := []Prompt{
+		{Text: "run the rebalance backtest", TS: now.Add(-1 * time.Hour)},
+		{Text: "run the rebalance backtest", TS: now.Add(-48 * time.Hour)}, // asked twice
+		{Text: "run the rebalance backtest", TS: now.Add(-72 * time.Hour)}, // thrice
+		{Text: "explain the causal graph edges once", TS: now.Add(-2 * time.Hour)},
+	}
+	got := Retrieve(prompts, "", 5, nil)
+	if len(got) != 2 {
+		t.Fatalf("want 2 deduped suggestions, got %d: %+v", len(got), got)
+	}
+	// The thrice-asked prompt should rank first (recurrence + recency).
+	if !strings.Contains(got[0].Text, "rebalance backtest") {
+		t.Errorf("expected the recurring prompt first, got %q", got[0].Text)
+	}
+	if !strings.Contains(got[0].Reason, "asked 3 times") {
+		t.Errorf("reason = %q, want it to note 3 occurrences", got[0].Reason)
+	}
+	for _, s := range got {
+		if s.Source != "history" {
+			t.Errorf("source = %q, want history", s.Source)
+		}
+	}
+}
+
+func TestRetrieveWithQueryDropsIrrelevant(t *testing.T) {
+	now := time.Now()
+	prompts := []Prompt{
+		{Text: "fix the rebalance drift calculation", TS: now.Add(-1 * time.Hour)},
+		{Text: "update the readme installation section", TS: now.Add(-2 * time.Hour)},
+		{Text: "add a rebalance unit test for drift", TS: now.Add(-3 * time.Hour)},
+	}
+	got := Retrieve(prompts, "rebalance drift", 5, nil)
+	if len(got) != 2 {
+		t.Fatalf("query should keep only the 2 rebalance/drift prompts, got %d: %+v", len(got), got)
+	}
+	for _, s := range got {
+		if strings.Contains(s.Text, "readme") {
+			t.Errorf("irrelevant readme prompt should have been dropped: %q", s.Text)
+		}
+	}
+}
+
+func TestRetrieveRespectsLimit(t *testing.T) {
+	now := time.Now()
+	var prompts []Prompt
+	for _, w := range []string{"alpha", "bravo", "charlie", "delta", "echo"} {
+		prompts = append(prompts, Prompt{Text: "investigate the " + w + " module thoroughly", TS: now})
+	}
+	if got := Retrieve(prompts, "", 3, nil); len(got) != 3 {
+		t.Errorf("limit 3 not honored: got %d", len(got))
+	}
+}
+
+// fakeQuerier returns a canned model response for Generate.
+type fakeQuerier struct {
+	out    string
+	prompt string
+}
+
+func (f *fakeQuerier) Query(prompt string, _ int) (string, error) {
+	f.prompt = prompt
+	return f.out, nil
+}
+
+func TestGenerateParsesLinesAndStripsDecoration(t *testing.T) {
+	q := &fakeQuerier{out: "1. Add a regression test for the drift edge case\n" +
+		"- \"Wire the rebalance into CI\"\n" +
+		"ok\n" + // too short/ack -> dropped
+		"Investigate why the causal graph loses edges\n" +
+		"Add a regression test for the drift edge case\n"} // dup -> dropped
+	recent := []claude.Turn{{Role: "user", Text: "the drift metric looks off"}}
+	got, err := Generate(context.Background(), q, recent, "causalfingnn", "", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("want 3 parsed suggestions, got %d: %+v", len(got), got)
+	}
+	if strings.HasPrefix(got[0].Text, "1.") || strings.Contains(got[1].Text, "\"") {
+		t.Errorf("numbering/quotes not stripped: %+v", got[:2])
+	}
+	for _, s := range got {
+		if s.Source != "generated" {
+			t.Errorf("source = %q, want generated", s.Source)
+		}
+	}
+	// The prompt should carry the project name and recent turn as context.
+	if !strings.Contains(q.prompt, "causalfingnn") || !strings.Contains(q.prompt, "drift metric") {
+		t.Errorf("generate prompt missing context: %q", q.prompt)
+	}
+}
+
+func TestFreqAndRecencyMonotonic(t *testing.T) {
+	if freqNorm(1) != 0 {
+		t.Errorf("a single occurrence should get no frequency credit, got %v", freqNorm(1))
+	}
+	if !(freqNorm(3) > freqNorm(2) && freqNorm(2) > freqNorm(1)) {
+		t.Error("freqNorm should increase with count")
+	}
+	now := time.Now()
+	if !(recencyScore(now, now) > recencyScore(now.Add(-100*time.Hour), now)) {
+		t.Error("recencyScore should decay with age")
+	}
+}

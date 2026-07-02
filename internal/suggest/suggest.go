@@ -1,0 +1,463 @@
+// Package suggest proposes the developer's next chat message to their coding
+// agent, derived from a project's OWN tracked Claude conversation history.
+//
+// Two modes, both local-first (the doctrine):
+//
+//   - Retrieval (default, zero-cost): harvest the user's prior prompts from
+//     the project's session transcripts, rank them by relevance-to-draft +
+//     recency + how often they recur, collapse near-duplicates, return the
+//     top few. With no draft it surfaces "what you usually ask here". An
+//     optional embedding re-rank sharpens it when POLARIS_EMBED_MODEL is set
+//     (bounded, falls back cleanly) -- the same infra `recall`/`context` use.
+//
+//   - Generation (opt-in, may spend tokens): a model reads the recent
+//     conversation and synthesizes fresh next-prompts. The caller routes this
+//     cost-first (local > gemini > openai > claude) so it prefers a free
+//     on-device model. This is the interactive analog of `autopilot --seed`.
+//
+// The package is pure: session reading is injected via the claude reader, and
+// generation via the minimal Querier interface, so ranking + parsing are
+// unit-tested without spawning anything.
+package suggest
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/Scarcrux/polaris/internal/sources/claude"
+)
+
+// Prompt is one user-authored message harvested from a session transcript.
+type Prompt struct {
+	Text      string
+	SessionID string
+	TS        time.Time
+}
+
+// Suggestion is a proposed next chat message. Source is "history" (a real
+// prior prompt surfaced by retrieval) or "generated" (synthesized by a model).
+type Suggestion struct {
+	Text   string  `json:"text"`
+	Source string  `json:"source"`
+	Reason string  `json:"reason,omitempty"`
+	Score  float64 `json:"score,omitempty"`
+}
+
+// EmbedFn matches memory.Embed: embed text to a vector. nil == term-overlap
+// only (no embeddings configured).
+type EmbedFn = func(context.Context, string) ([]float32, error)
+
+// Querier is the minimal slice of llm.Provider that Generate needs, so this
+// package doesn't import internal/llm and stays testable with a fake.
+type Querier interface {
+	Query(prompt string, maxTokens int) (string, error)
+}
+
+const (
+	// maxHarvestSessions/maxPrompts bound the scan: cheap IO, but a project
+	// with hundreds of sessions must not stall an interactive suggest call.
+	maxHarvestSessions = 40
+	maxPrompts         = 400
+	// minPromptLen drops trivially short turns ("ok", "go on") that carry no
+	// reusable intent.
+	minPromptLen = 10
+	// embedCap bounds how many candidates the optional embedding re-rank
+	// embeds per call, so the semantic path stays cheap.
+	embedCap = 24
+)
+
+// HarvestPrompts reads a project's Claude sessions (newest first) and returns
+// the user's own prompts -- cleaned of slash-commands, acks, and tool-result
+// noise -- sorted newest first for recency ranking.
+func HarvestPrompts(workingDir string) ([]Prompt, error) {
+	sessions, err := claude.Sessions(workingDir)
+	if err != nil {
+		return nil, err
+	}
+	var out []Prompt
+	for i, s := range sessions {
+		if i >= maxHarvestSessions || len(out) >= maxPrompts {
+			break
+		}
+		turns, terr := claude.Transcript(s.Path, 0) // 0 == all turns
+		if terr != nil {
+			continue
+		}
+		for _, t := range turns {
+			if t.Role != "user" {
+				continue
+			}
+			text := cleanPrompt(t.Text)
+			if text == "" {
+				continue
+			}
+			out = append(out, Prompt{Text: text, SessionID: s.ID, TS: t.TS})
+		}
+	}
+	// Sessions come newest-first but each transcript is oldest-first; sort the
+	// whole pool newest-first so recency ranking is correct across sessions.
+	sort.SliceStable(out, func(i, j int) bool { return out[i].TS.After(out[j].TS) })
+	if len(out) > maxPrompts {
+		out = out[:maxPrompts]
+	}
+	return out, nil
+}
+
+// cleanPrompt normalizes a raw user turn to a reusable one-line prompt, or ""
+// if it's noise: a slash command, a tool-result placeholder, a bare ack, too
+// short, or a HARNESS-injected pseudo-message (compaction re-injection, auto-
+// continue, IDE/system reminders) that the developer never actually typed.
+func cleanPrompt(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	// Slash-command turns ("/clear", "/compact ...") are commands, not prompts.
+	if strings.HasPrefix(s, "/") {
+		return ""
+	}
+	// Tool-result / attachment placeholders flatten() left behind, e.g. "[image]".
+	if strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]") {
+		return ""
+	}
+	// Strip harness/IDE-injected XML blocks that ride along inside a user turn.
+	// A turn that is ONLY such a block becomes empty and drops; a real prompt
+	// merely PREFIXED with one (e.g. an opened-file notice) still survives.
+	s = strings.TrimSpace(injectedTagRE.ReplaceAllString(s, " "))
+	if s == "" {
+		return ""
+	}
+	// Collapse whitespace/newlines so a multi-line prompt reads as one chip.
+	s = strings.Join(strings.Fields(s), " ")
+	low := strings.ToLower(s)
+	// Any injected tag markers still present (unpaired/malformed) => not a real
+	// prompt.
+	if strings.Contains(low, "<ide_") || strings.Contains(low, "<system-reminder") ||
+		strings.Contains(low, "<command-") || strings.Contains(low, "<local-command") {
+		return ""
+	}
+	// Harness-generated turns (compaction summary, auto-continue, caveats).
+	for _, p := range injectedPrefixes {
+		if strings.HasPrefix(low, p) {
+			return ""
+		}
+	}
+	if isAck(s) {
+		return ""
+	}
+	if len([]rune(s)) < minPromptLen {
+		return ""
+	}
+	return s
+}
+
+// injectedTagRE matches harness/IDE-injected XML blocks that appear inside user
+// turns (opened-file notices, system reminders, slash-command echoes).
+var injectedTagRE = regexp.MustCompile(`(?s)<(ide_opened_file|ide_selection|ide_diagnostics|system-reminder|command-name|command-message|command-args|local-command-stdout|local-command-stderr|user-prompt-submit-hook)>.*?</[a-z_-]+>`)
+
+// injectedPrefixes flag whole user turns the harness generated, not the
+// developer -- compaction re-injection, auto-continue, and command caveats.
+var injectedPrefixes = []string{
+	"this session is being continued from a previous conversation",
+	"continue from where you left off",
+	"continue the conversation from where it left off",
+	"caveat: the messages below were generated by the user while running",
+	"your task is to create a detailed summary of the conversation",
+}
+
+// Retrieve ranks harvested prompts as history suggestions. With a query, term
+// relevance dominates (irrelevant prompts drop out); without one, recency +
+// recurrence choose "what you usually ask here". Near-duplicates collapse,
+// counting recurrence. When embed != nil and a query is present, the top
+// candidates are re-ranked by embedding cosine (bounded; falls back on error).
+func Retrieve(prompts []Prompt, query string, n int, embed EmbedFn) []Suggestion {
+	if n <= 0 {
+		n = 5
+	}
+	// Collapse near-duplicates by a normalized key; keep the most-recent
+	// instance and count how often the prompt recurs.
+	type agg struct {
+		p     Prompt
+		count int
+	}
+	byKey := map[string]*agg{}
+	var order []string
+	for _, p := range prompts {
+		k := normalize(p.Text)
+		if k == "" {
+			continue
+		}
+		if a, ok := byKey[k]; ok {
+			a.count++
+			if p.TS.After(a.p.TS) {
+				a.p = p
+			}
+		} else {
+			byKey[k] = &agg{p: p, count: 1}
+			order = append(order, k)
+		}
+	}
+	if len(byKey) == 0 {
+		return nil
+	}
+
+	now := time.Now()
+	var newest time.Time
+	for _, a := range byKey {
+		if a.p.TS.After(newest) {
+			newest = a.p.TS
+		}
+	}
+
+	qTerms := tokenize(query)
+	var results []Suggestion
+	for _, k := range order {
+		a := byKey[k]
+		rec := recencyScore(a.p.TS, now)
+		freq := freqNorm(a.count)
+		var total float64
+		var reason string
+		if len(qTerms) > 0 {
+			rel := overlap(qTerms, tokenize(a.p.Text))
+			if rel == 0 {
+				continue // with a query, drop prompts that don't relate
+			}
+			total = 0.6*rel + 0.25*rec + 0.15*freq
+			reason = "relevant to your draft"
+		} else {
+			total = 0.6*rec + 0.4*freq
+			if a.count > 1 {
+				reason = fmt.Sprintf("asked %d times", a.count)
+			} else {
+				reason = "recent"
+			}
+		}
+		results = append(results, Suggestion{
+			Text: a.p.Text, Source: "history", Reason: reason, Score: total,
+		})
+	}
+	sort.SliceStable(results, func(i, j int) bool { return results[i].Score > results[j].Score })
+
+	if embed != nil && len(qTerms) > 0 && len(results) > 1 {
+		results = embedRerank(results, query, embed)
+	}
+	if len(results) > n {
+		results = results[:n]
+	}
+	return results
+}
+
+// embedRerank re-orders the top candidates by cosine similarity to the query.
+// Bounded to embedCap embeds; any embed failure leaves the input order intact.
+func embedRerank(in []Suggestion, query string, embed EmbedFn) []Suggestion {
+	ctx := context.Background()
+	qv, err := embed(ctx, query)
+	if err != nil || len(qv) == 0 {
+		return in
+	}
+	lim := len(in)
+	if lim > embedCap {
+		lim = embedCap
+	}
+	type sc struct {
+		s   Suggestion
+		cos float64
+	}
+	head := make([]sc, 0, lim)
+	for i := 0; i < lim; i++ {
+		v, verr := embed(ctx, in[i].Text)
+		if verr != nil || len(v) == 0 {
+			head = append(head, sc{s: in[i], cos: -1})
+			continue
+		}
+		head = append(head, sc{s: in[i], cos: cosine(qv, v)})
+	}
+	sort.SliceStable(head, func(i, j int) bool { return head[i].cos > head[j].cos })
+	out := make([]Suggestion, 0, len(in))
+	for _, h := range head {
+		s := h.s
+		if h.cos >= 0 {
+			s.Score = h.cos
+		}
+		out = append(out, s)
+	}
+	return append(out, in[lim:]...)
+}
+
+// Generate synthesizes fresh next-message suggestions from the recent
+// conversation using q (a model the caller has routed, cost-first). Returns up
+// to n suggestions, source "generated".
+func Generate(ctx context.Context, q Querier, recent []claude.Turn, projectName, state string, n int) ([]Suggestion, error) {
+	if n <= 0 {
+		n = 3
+	}
+	out, err := q.Query(buildGeneratePrompt(recent, projectName, state, n), 400)
+	if err != nil {
+		return nil, err
+	}
+	return parseGenerated(out, n), nil
+}
+
+// buildGeneratePrompt assembles a compact instruction: recent turns as context
+// plus a request for n concise, imperative next-messages, one per line.
+func buildGeneratePrompt(recent []claude.Turn, projectName, state string, n int) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "You are helping a developer decide their next message to a coding agent working on the %q project.\n", projectName)
+	if strings.TrimSpace(state) != "" {
+		fmt.Fprintf(&b, "Current state: %s\n", strings.TrimSpace(state))
+	}
+	if len(recent) > 0 {
+		b.WriteString("\nRecent conversation (oldest to newest):\n")
+		for _, t := range recent {
+			role := t.Role
+			if role == "" {
+				role = "user"
+			}
+			b.WriteString(role)
+			b.WriteString(": ")
+			b.WriteString(clip(oneLine(t.Text), 240))
+			b.WriteString("\n")
+		}
+	}
+	fmt.Fprintf(&b, "\nPropose %d distinct next messages the developer might send. Each must be a concrete, imperative instruction (<= 16 words), on its own line, with NO numbering, bullets, or quotes. Output only the %d lines.\n", n, n)
+	return b.String()
+}
+
+// parseGenerated turns a model's line-per-suggestion output into Suggestions,
+// stripping numbering/bullets/quotes and dropping empties/dupes.
+func parseGenerated(out string, n int) []Suggestion {
+	var res []Suggestion
+	seen := map[string]bool{}
+	for _, raw := range strings.Split(out, "\n") {
+		line := strings.TrimSpace(raw)
+		line = strings.TrimLeft(line, "-*0123456789.)# \t")
+		line = strings.Trim(line, "\"'`")
+		line = strings.TrimSpace(line)
+		if len([]rune(line)) < minPromptLen {
+			continue
+		}
+		key := normalize(line)
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		res = append(res, Suggestion{Text: line, Source: "generated"})
+		if len(res) >= n {
+			break
+		}
+	}
+	return res
+}
+
+// --- ranking helpers ---
+
+func normalize(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	s = strings.Join(strings.Fields(s), " ")
+	return strings.TrimRight(s, ".!?, ")
+}
+
+func tokenize(s string) []string {
+	var out []string
+	for _, f := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r)
+	}) {
+		if len(f) >= 3 && !stopword[f] {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// overlap is the fraction of query terms present in the prompt.
+func overlap(q, p []string) float64 {
+	if len(q) == 0 {
+		return 0
+	}
+	set := make(map[string]bool, len(p))
+	for _, t := range p {
+		set[t] = true
+	}
+	hit := 0
+	for _, t := range q {
+		if set[t] {
+			hit++
+		}
+	}
+	return float64(hit) / float64(len(q))
+}
+
+// recencyScore decays from 1.0 (now) with a ~1-week half-life, floor 0.
+func recencyScore(t, now time.Time) float64 {
+	if t.IsZero() {
+		return 0
+	}
+	age := now.Sub(t).Hours()
+	if age < 0 {
+		age = 0
+	}
+	return 1.0 / (1.0 + age/168.0)
+}
+
+// freqNorm gives a single occurrence no credit and diminishing credit after:
+// 1->0, 2->0.5, 3->0.67, ...
+func freqNorm(count int) float64 {
+	if count < 1 {
+		return 0
+	}
+	return 1.0 - 1.0/float64(count)
+}
+
+func cosine(a, b []float32) float64 {
+	if len(a) != len(b) || len(a) == 0 {
+		return 0
+	}
+	var dot, na, nb float64
+	for i := range a {
+		dot += float64(a[i]) * float64(b[i])
+		na += float64(a[i]) * float64(a[i])
+		nb += float64(b[i]) * float64(b[i])
+	}
+	if na == 0 || nb == 0 {
+		return 0
+	}
+	return dot / (math.Sqrt(na) * math.Sqrt(nb))
+}
+
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+func clip(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[:max-1]) + "…"
+}
+
+// isAck reports whether s is a bare acknowledgement with no reusable intent.
+func isAck(s string) bool {
+	return ackWords[strings.ToLower(strings.TrimRight(s, ".!? "))]
+}
+
+var ackWords = map[string]bool{
+	"ok": true, "okay": true, "yes": true, "yep": true, "yeah": true, "yup": true,
+	"no": true, "nope": true, "sure": true, "go": true, "go on": true, "do it": true,
+	"continue": true, "keep going": true, "proceed": true, "next": true, "done": true,
+	"thanks": true, "thank you": true, "ty": true, "k": true, "kk": true, "cool": true,
+	"nice": true, "great": true, "perfect": true, "yes please": true, "please do": true,
+}
+
+// stopword is a small function-word set excluded from term matching so overlap
+// keys on content, not glue.
+var stopword = map[string]bool{
+	"the": true, "and": true, "for": true, "you": true, "our": true, "can": true,
+	"are": true, "was": true, "with": true, "that": true, "this": true, "have": true,
+	"from": true, "into": true, "your": true, "how": true, "why": true, "what": true,
+	"when": true, "where": true, "will": true, "should": true, "would": true, "could": true,
+}

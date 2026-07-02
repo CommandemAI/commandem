@@ -318,6 +318,37 @@ func TestContextRetrieval(t *testing.T) {
 	}
 }
 
+func TestSuggestFromHistory(t *testing.T) {
+	c := newCLI(t)
+	repo := c.gitRepo("alpha")
+	c.seedClaudeSession(repo, "sess-alpha")
+
+	// Retrieval surfaces the developer's own prior prompt.
+	out, _, code := c.run("suggest", "alpha")
+	if code != 0 {
+		t.Fatalf("suggest exit %d:\n%s", code, out)
+	}
+	if !strings.Contains(out, "please run the tests") {
+		t.Errorf("suggest did not surface the prior prompt:\n%s", out)
+	}
+
+	// --json shape the chat pane decodes.
+	out, _, code = c.run("suggest", "alpha", "--json", "-n", "3")
+	if code != 0 {
+		t.Fatalf("suggest --json exit %d:\n%s", code, out)
+	}
+	if !strings.Contains(out, `"suggestions"`) || !strings.Contains(out, "please run the tests") {
+		t.Errorf("suggest --json missing expected shape:\n%s", out)
+	}
+
+	// A project with no history: graceful (exit 0), points at --generate.
+	c.gitRepo("bravo")
+	out, _, code = c.run("suggest", "bravo")
+	if code != 0 || !strings.Contains(out, "--generate") {
+		t.Fatalf("suggest (no history) exit %d:\n%s", code, out)
+	}
+}
+
 func TestTraceAndImport(t *testing.T) {
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")
