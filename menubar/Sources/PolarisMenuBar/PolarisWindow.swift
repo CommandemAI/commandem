@@ -124,6 +124,10 @@ struct PolarisWindowView: View {
     // opens on the current project's Diff -- the review split -- unless the user
     // turned it off or already has a second pane. Toggle lives in the View menu.
     @AppStorage("polaris.dualPaneDefault") private var dualPaneDefault = true
+    // What the auto-opened second pane shows by default: "roadmap" (the selected
+    // project's roadmap alongside its detail -- plan-driven), "diff" (the review
+    // split), or "none". Defaults to roadmap.
+    @AppStorage("polaris.defaultSecondPane") private var defaultSecondPane = "roadmap"
     @State private var didDefaultPanes = false
     @State private var showingAdd = false
     @State private var showHidden = false
@@ -203,13 +207,33 @@ struct PolarisWindowView: View {
     }
 
     // applyDefaultPanesIfNeeded opens the second pane once per session when the
-    // two-pane default is on: it splits the current project to its Diff (the
-    // review split). Guarded so it fires once and never fights the user after
-    // they close the pane.
+    // two-pane default is on. The content follows the defaultSecondPane pref:
+    //   - "roadmap": leave secondaryContent nil so the roadmap companion fills
+    //     the free pane (project detail + its roadmap). Falls back to the Diff
+    //     review split only when the project has no roadmap (no polaris.toml).
+    //   - "diff": the review split (project detail + its Diff).
+    //   - "none": don't auto-open.
+    // Guarded so it fires once and never fights the user after they close a pane.
     private func applyDefaultPanesIfNeeded() {
         guard dualPaneDefault, !didDefaultPanes,
               secondaryContent == nil, let sel = selection else { return }
         didDefaultPanes = true
+        switch defaultSecondPane {
+        case "none":
+            return
+        case "diff":
+            openDiffReviewSplit(sel)
+        default: // "roadmap"
+            // roadmapCompanionProject is non-nil iff sel has a polaris.toml; when
+            // it does, leaving secondaryContent nil lets detailPanes show the
+            // roadmap companion. Otherwise fall back to the review split.
+            if roadmapCompanionProject == nil {
+                openDiffReviewSplit(sel)
+            }
+        }
+    }
+
+    private func openDiffReviewSplit(_ sel: String) {
         chatRegistry.viewState(for: sel, secondary: true).tab = .diff
         secondaryContent = .project(sel)
     }
@@ -620,6 +644,12 @@ struct PolarisWindowView: View {
                 }
                 Divider()
                 Toggle("Open in two panes by default", isOn: $dualPaneDefault)
+                Picker("Second pane", selection: $defaultSecondPane) {
+                    Text("Roadmap").tag("roadmap")
+                    Text("Diff (review)").tag("diff")
+                    Text("None").tag("none")
+                }
+                .disabled(!dualPaneDefault)
                 Button { showAllGraph = true } label: {
                     Label("All-projects session graph…", systemImage: "point.3.connected.trianglepath.dotted")
                 }
