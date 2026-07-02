@@ -906,7 +906,7 @@ final class ChatRegistry: ObservableObject {
     func viewState(for project: String, secondary: Bool = false) -> ProjectViewState {
         let key = secondary ? project + "\u{1}secondary" : project
         if let s = viewStates[key] { return s }
-        let s = ProjectViewState(project: project)
+        let s = ProjectViewState(project: project, prefKey: key)
         viewStates[key] = s
         return s
     }
