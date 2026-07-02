@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -60,7 +61,9 @@ func TestWebRootServesHTML(t *testing.T) {
 	}
 }
 
-// ---- Auth required (401 without token) ----
+// ---- Auth required for the /api/* data + dispatch surface (401 without
+// token). The static PWA shell (/, manifest, sw, icons) is deliberately
+// public -- see TestWebPublicAssetsNoToken -- so it's not in this list.
 
 func TestWebAuthRequired(t *testing.T) {
 	s := newTestWebServer(t)
@@ -68,8 +71,10 @@ func TestWebAuthRequired(t *testing.T) {
 		method string
 		path   string
 	}{
-		{"GET", "/"},
 		{"GET", "/api/status"},
+		{"GET", "/api/project"},
+		{"GET", "/api/queue"},
+		{"GET", "/api/roadmap"},
 		{"POST", "/api/dispatch"},
 	}
 	for _, p := range paths {
@@ -84,9 +89,55 @@ func TestWebAuthRequired(t *testing.T) {
 
 func TestWebWrongToken(t *testing.T) {
 	s := newTestWebServer(t)
-	w := webReq(t, s, "GET", "/", "wrong-token", "")
+	w := webReq(t, s, "GET", "/api/status", "wrong-token", "")
 	if w.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401 (wrong token)", w.Code)
+	}
+}
+
+// ---- The PWA shell + install assets must be reachable WITHOUT a bearer
+// token (the browser fetches the manifest/sw with no Authorization header;
+// gating them breaks "Add to Home Screen" install). None carry project data.
+
+func TestWebPublicAssetsNoToken(t *testing.T) {
+	s := newTestWebServer(t)
+	for _, path := range []string{
+		"/", "/manifest.json", "/sw.js",
+		"/icon-192.png", "/icon-512.png", "/apple-touch-icon.png",
+	} {
+		w := webReq(t, s, "GET", path, "", "") // no token
+		if w.Code != http.StatusOK {
+			t.Errorf("%s (no token): status = %d, want 200 (public)", path, w.Code)
+		}
+	}
+}
+
+// The generated icons must be real PNGs (valid magic) and the manifest must
+// reference them (non-empty icons array) so the install is not iconless.
+func TestWebIconsArePNG(t *testing.T) {
+	s := newTestWebServer(t)
+	pngMagic := []byte{0x89, 0x50, 0x4e, 0x47} // "\x89PNG"
+	for _, path := range []string{"/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"} {
+		w := webReq(t, s, "GET", path, "", "")
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200", path, w.Code)
+		}
+		if ct := w.Header().Get("Content-Type"); ct != "image/png" {
+			t.Errorf("%s: Content-Type = %q, want image/png", path, ct)
+		}
+		if b := w.Body.Bytes(); len(b) < 4 || !bytes.Equal(b[:4], pngMagic) {
+			t.Errorf("%s: body is not a PNG (magic %v)", path, w.Body.Bytes()[:min(4, len(w.Body.Bytes()))])
+		}
+	}
+
+	w := webReq(t, s, "GET", "/manifest.json", "", "")
+	var m map[string]interface{}
+	if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
+		t.Fatalf("manifest not valid JSON: %v", err)
+	}
+	icons, _ := m["icons"].([]interface{})
+	if len(icons) == 0 {
+		t.Error("manifest icons array is empty; install would be iconless")
 	}
 }
 

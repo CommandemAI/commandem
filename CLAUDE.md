@@ -220,6 +220,17 @@ polaris web --token-file F    # mobile web dashboard: status + dispatch
                               #   (ack/snooze/open/run/stop) requires the
                               #   opt-in --allow-dispatch (+ a >=32-char
                               #   token). Prefer a Tailscale/TLS front.
+                              #   Installable as a home-screen PWA (manifest
+                              #   + service worker + runtime-generated icons,
+                              #   offline shell cache) -- so "Polaris on my
+                              #   phone" needs no Apple Developer account.
+                              #   AUTH MODEL: the static shell + install
+                              #   assets (/, manifest, sw.js, icons) are
+                              #   PUBLIC (a browser fetches manifest/sw with
+                              #   no Authorization header, so gating them
+                              #   breaks install); all /api/* data + dispatch
+                              #   stay token-gated. iOS web push (16.4+) is
+                              #   the planned follow-on.
 ```
 
 Diagnostic env var: **POLARIS_CHAT_TIMING=1** turns on per-phase
