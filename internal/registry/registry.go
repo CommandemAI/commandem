@@ -58,6 +58,8 @@ type Phase struct {
 	Issue int `toml:"issue,omitempty" json:"issue,omitempty"`
 	// Tasks is the phase's checklist of concrete sub-items ([[phase.task]]).
 	Tasks []PhaseTask `toml:"task,omitempty" json:"tasks,omitempty"`
+	// Due is an optional target date (YYYY-MM-DD) for the phase.
+	Due string `toml:"due,omitempty" json:"due,omitempty"`
 }
 
 // PhaseTask is one checkable sub-item under a phase.

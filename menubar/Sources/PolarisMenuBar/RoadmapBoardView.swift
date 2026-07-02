@@ -199,6 +199,12 @@ private struct BoardCard: View {
                         .font(.caption2).foregroundStyle(StatusPalette.info)
                         .help("Linked to GitHub issue #\(issue)")
                 }
+                if let due = card.due, !due.isEmpty {
+                    Label(due, systemImage: "calendar")
+                        .font(.caption2)
+                        .foregroundStyle(dueIsOverdue(due) ? StatusPalette.bad : .secondary)
+                        .help(dueIsOverdue(due) ? "Overdue" : "Due \(due)")
+                }
             }
             if let note = card.note, !note.isEmpty {
                 Text(note).font(.caption2).foregroundStyle(.tertiary).lineLimit(2)
@@ -235,4 +241,17 @@ private func statusColor(_ status: String) -> Color {
     case "done": return StatusPalette.good
     default: return .secondary
     }
+}
+
+// dueIsOverdue parses a YYYY-MM-DD phase date and reports whether it's before
+// today (for the red-badge treatment).
+private let dueDateFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "yyyy-MM-dd"
+    f.locale = Locale(identifier: "en_US_POSIX")
+    return f
+}()
+private func dueIsOverdue(_ due: String) -> Bool {
+    guard let d = dueDateFormatter.date(from: due) else { return false }
+    return d < Calendar.current.startOfDay(for: Date())
 }
