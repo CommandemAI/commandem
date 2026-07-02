@@ -4,25 +4,31 @@ Living document. The cobra command tree in `cmd/polaris/cobracmd.go`
 is the authoritative command list (75+ verbs); this doc tracks
 direction, not inventory.
 
-## Current state (v1.0.0, 2026-05-29)
+## Current state (2026-07-02)
 
-Polaris is a Go single-binary CLI (22K LOC, 27 packages) plus a
-native macOS menubar + window app (Swift/SwiftUI, 11K LOC). 278
-commits, 944 tests (643 Go + 301 Swift), all passing.
+Polaris is a Go single-binary CLI (22K+ LOC, 27 packages) plus a
+native macOS menubar + window app (Swift/SwiftUI, 11K LOC) and a
+native iOS app (SwiftUI, v0.1). 430+ commits, 950+ tests, all passing.
 
 **Core loop:** parallel source fan-out (git/gh/claude/vscode) ->
 attention rules engine -> bucketed status -> dispatch back to tools.
 Event-driven git watching (~1s latency), file-backed snapshot cache
 (5s TTL), structured logging, daemon consolidation.
 
-**Surfaces:** CLI, interactive TUI, macOS menubar + window, mobile
-web dashboard (PWA), MCP server (JSON-RPC 2.0), Raycast extension,
-macOS Shortcuts (App Intents), Slack webhook, Linear sync.
+**Surfaces:** CLI, interactive TUI, macOS menubar + window, native
+iOS app, installable PWA (mobile web dashboard), Web Push notifications
+(no Apple Developer account required), MCP server (JSON-RPC 2.0),
+Raycast extension, macOS Shortcuts (App Intents), Slack webhook,
+Linear sync.
 
 **Agent runtime:** queue + runner with safety guardrails (plan-only
 default, non-overridable tool denylist, quota-gated, kill switch,
 memory watchdog). AI features (brief-me, auto-triage, review) are
 credit-gated (dry-run default, --execute to call Claude).
+
+**On-device LLM:** Apple MLX provider for suggest/commit/testgap --
+free, private, no quota. Falls back to local -> cloud when the
+on-device model is unavailable.
 
 **Developer tools:** cross-project git (diff/pull/stash/bisect),
 time tracking, cost tracking, weekly digest, changelog generation,
@@ -31,35 +37,53 @@ review queue, health audit, HTTP monitoring, shell completions,
 custom attention rules, project tags, archival, focus timer,
 multi-machine sync (iCloud), plugin system.
 
-## Next (v1.1)
+**PM layer:** phase due dates + overdue flagging per project; roadmap
+tab defaults in the second pane; per-project + per-pane tab persistence
+across relaunches.
 
-High-value items that don't require external dependencies or API
-stabilization. Ordered by impact.
+## v1.1 -- shipped
 
-1. **Smarter attention decay.** Projects that stay in attention for
-   >24h without interaction should auto-snooze with a "stale
-   attention" tag. Prevents the bucket from becoming noise.
+All six planned items shipped. Also shipped several unplanned items
+this cycle (noted below).
 
-2. **Project groups in the menubar.** Group sidebar projects by tag
-   (work/personal/client) with collapsible sections. The tags
-   infrastructure exists; the UI doesn't use it yet.
+1. **Smarter attention decay.** Auto-snooze projects that stay in
+   attention >24h without interaction. Configurable via
+   `polaris prefs set attention_decay_hours`. Done.
 
-3. **Digest email/push.** `polaris digest --send` delivering the
-   weekly summary via email (SMTP) or push notification (ntfy.sh).
-   Currently digest is CLI-only.
+2. **Project groups in the menubar.** Tag-based sidebar grouping
+   with collapsible sections. The Status/Tags toggle is in the
+   sidebar picker. Done.
 
-4. **Focus integration with notifications.** When `polaris focus` is
-   active, suppress Slack/notify/menubar notifications for
-   non-focused projects. The focus.json state exists; the
-   notification paths don't check it yet.
+3. **Digest email/push.** `polaris digest --send ntfy|email`
+   delivers the weekly summary via SMTP or ntfy.sh. Done.
 
-5. **Plugin marketplace / examples.** Ship 3-5 example plugins
-   (polaris-deploy, polaris-lint-all, polaris-pr-create) as
-   `examples/plugins/` to demonstrate the plugin system.
+4. **Focus integration with notifications.** Non-focused project
+   notifications suppressed when `polaris focus` is active. Done.
 
-6. **Offline mode.** When network sources (gh, claude) are
-   unreachable, gracefully degrade to git-only state without error
-   spam. The cache helps; explicit offline detection would be better.
+5. **Plugin marketplace / examples.** Five example plugins shipped
+   in `examples/plugins/`: polaris-deploy, polaris-lint-all,
+   polaris-pr-create, polaris-clean, polaris-standup. Done.
+
+6. **Offline mode.** Graceful gh/claude degradation when unreachable.
+   Stale cache served; clean "offline" footer. Done.
+
+**Also shipped this cycle (not on the v1.1 list):**
+
+- **Native iOS app.** SwiftUI client of the HTTP API (v0.1): status,
+  attention buckets, per-project detail, dispatch.
+- **Web Push notifications.** Attention alerts to the phone; no Apple
+  Developer account required. VAPID keys; subscription management.
+- **Installable PWA.** Mobile web dashboard is now installable
+  (iOS 16.4+ and Android).
+- **On-device LLM.** Apple MLX generation provider for suggest /
+  commit / testgap. Free, private, no quota. Auto-falls-back to
+  local -> cloud.
+- **Chat message suggestions.** `polaris suggest` proposes the next
+  chat message from tracked conversation history.
+- **PM phase dates.** Phase due dates + overdue flagging per project;
+  roadmap tab as the default second pane.
+- **UI persistence.** Per-project, per-pane tab selection and
+  second-pane session persist across relaunches.
 
 ## Later (v1.2+)
 
@@ -100,6 +124,40 @@ Larger efforts that need design discussion or external triggers.
     non-Go users. A tap is just a GitHub repo with a Formula
     pointing at the release binary. Build when user demand justifies
     maintaining the tap.
+
+## Next milestone (v2 completion)
+
+The v2 P1-P6 items each have a first cut shipped but several have
+meaningful remaining work. Recommended execution order (each item
+unblocks or improves the next):
+
+1. **`.polarisignore`** -- the smallest change with the highest
+   leverage. Blocks secrets from leaking into seeded sessions and
+   auto-captured lessons. Must land before P4 auto-capture and P5
+   default-on seeding are safe to turn on.
+
+2. **P2: wire `--worktree` into `runner` and `ask`** -- autopilot
+   already proven; adding the flag to runner and ask is the same
+   plumbing. The safety floor everything unattended sits on.
+
+3. **P4: auto-capture** -- once `.polarisignore` gates secrets,
+   record a lesson automatically on verified autopilot completion
+   (the trigger already fires in the P3 verify hook) and on commit.
+   Turns the memory system from manual to ambient.
+
+4. **P5: state-aware seeding** -- enrich the turn-1 seed with live
+   project state (failing checks, open PRs) alongside the memory
+   results. Natural follow-on once auto-capture is feeding the store.
+   Flip seeding default-on after a short soak.
+
+5. **P3: wire `--verify` into the runner** -- consistent verify
+   semantics across ask / runner / autopilot. The reviewer-agent gate
+   (an agent that vetoes "done" instead of a shell check) comes after.
+
+6. **P6: runner receipts + menubar panel** -- wire receipt writes for
+   the runner (autopilot already done), add the real-$ vs Max-quota
+   cost split, and build the menubar review surface. Closes the audit
+   trail for the full overnight loop.
 
 ## v2 — the cross-project conductor (meta-analysis, 2026-06)
 
@@ -154,10 +212,10 @@ which is left for review (`autopilot --worktree`: commit -> print
 review/merge/discard). The local-first sandbox; the right-sized answer vs the
 k8s sandboxes (agenttier / centaur / scion). Borrowed from agentbox /
 parallel-code / Orca / crystal / vibe-tree / Fusion.
-*Remaining:* wire it into `runner --auto-execute` + `ask --execute`, an
-auto-merge convenience (clean-tree fast-path), and a menubar review/merge
-surface (pairs with the existing diff pane). *The safety floor everything
-unattended sits on.*
+*Remaining:* wire `--worktree` into `runner --auto-execute` + `ask --execute`;
+an auto-merge convenience (clean-tree fast-path); and a menubar worktree
+branch review/merge surface (the diff tab exists but has no merge controls).
+*The safety floor everything unattended sits on.*
 
 **P3. Verification-gated completion. SHIPPED (autopilot).** autopilot used to
 stop on `AUTOPILOT_DONE` -- trusting the model's word. Add a `Verify` hook to
@@ -170,8 +228,8 @@ so it composes with `--worktree` -- the tests verify the *isolated branch*
 before it's accepted. The quality bar the strong loop-runners share, borrowed
 from kodo (architect + tester veto), Loki Mode ("completion council that can
 veto done"), Bernstein ("verifies with tests"), AI-Agents-Orchestrator
-(PM-gated completion). *Remaining:* a reviewer-agent gate (not just a shell
-check) and wiring into the runner.
+(PM-gated completion). *Remaining:* wire `--verify` into the runner (currently autopilot-only);
+a reviewer-agent gate (an agent that vetoes "done," not just a shell check).
 
 **P4. Cross-project memory. FIRST CUT SHIPPED.** The moat. `internal/memory`
 is an append-only JSONL store (`memory.jsonl`) of lessons -- decisions /
@@ -185,9 +243,9 @@ deliberately lightweight (distinct-term overlap + a recency boost, no
 embeddings/graph), per "start simple, grow only if retrieval quality demands
 it." `memory.Search(query, project, limit)` keeps a project arg for P5's
 per-project seeding. Tested incl. the cross-project-ranking assertion.
-*Remaining:* auto-capture (record a lesson from a verified autopilot run / a
-commit), and `.polarisignore` so seeded context can't leak secrets (a P5
-dependency).
+*Remaining:* `.polarisignore` so seeded context can't leak secrets (a P5
+dependency; must land first); auto-capture (record a lesson automatically
+from a verified autopilot run or a commit).
 
 **P5. Session seeding + memory import. FIRST CUT SHIPPED.** Two halves, both
 in: (a) `autopilot --seed` injects the relevant cross-project lessons
@@ -197,11 +255,10 @@ context injection at launch, not protocol-level). (b) `remember <pat> --import`
 bootstraps the memory FROM your real history: it mines the project's existing
 claude sessions (`claude.Sessions` + `claude.Transcript`) and runs an LLM
 extraction pass (dry-run lists sessions / no spend; `--execute` calls the
-model + stores the lessons), so the store isn't empty on day one. *Remaining:*
-the state-aware half of seeding (failing checks / open PR injected alongside
-the memory), default-on seeding once proven, seeding `open --agent` (needs
-per-agent injection), and `.polarisignore` so neither seeding nor import can
-surface a secret.
+model + stores the lessons), so the store isn't empty on day one. *Remaining:* `.polarisignore` so neither seeding nor import can surface a
+secret (shared with P4; must land first); the state-aware half of seeding
+(failing checks / open PR injected alongside the memory); default-on seeding
+once proven; seeding `open --agent` launches (currently autopilot-only).
 
 **P6. Run monitor + receipts. FIRST CUT SHIPPED.** `polaris queue --watch`
 re-renders the agent queue every 2s until Ctrl-C -- the live run monitor, so
@@ -213,8 +270,9 @@ cost, duration, verify-fails, and the worktree branch + diffstat to review);
 isolated, verified runs, and P6 makes them watchable + auditable. Borrowed
 from kodo (live table + cost), agenttrace (cost/latency/failures), MartinLoop
 ("rollback evidence" -> the branch + diffstat), Dex ("inspectable run
-receipts"). *Remaining:* wire receipts for the runner too (autopilot done),
-the real-$ vs Max-quota cost split, and a menubar review surface.
+receipts"). *Remaining:* wire receipts for the runner (autopilot already done); the
+real-$ vs Max-quota cost split in receipt output; a menubar receipt/review
+surface (the web queue view exists; no menubar panel yet).
 
 **Supporting borrows (slot in alongside):**
 
@@ -222,9 +280,9 @@ the real-$ vs Max-quota cost split, and a menubar review surface.
   `.dvalincodeignore`). Privacy-relevant on its own, and *load-bearing* for
   P5 -- it stops secrets in project A bleeding into project B's seeded
   session.
-- **Cloud -> local fallback.** Route to the `local` provider when a cloud
-  agent fails (borrow: AI-Agents-Orchestrator). Cheap now that the `local`
-  provider exists.
+- **Cloud -> local fallback. DONE.** Offline mode now serves stale cache
+  and degrades cleanly when gh/claude are unreachable. The `local` provider
+  also acts as a cost-free fallback for AI features.
 - **Issue / failing-check -> agent task** (borrow: sortie). Turn a GitHub
   issue or a red check into an `enqueue`d task -- feeds the existing
   attention -> dispatch loop.
