@@ -120,15 +120,15 @@ func TestRoadmapMemoryQuery(t *testing.T) {
 func TestFindRoadmapDoc(t *testing.T) {
 	// No doc -> nil.
 	empty := t.TempDir()
-	if findRoadmapDoc(empty) != nil {
+	if findRoadmapDoc(empty, "") != nil {
 		t.Error("empty dir should have no roadmap doc")
 	}
-	// Root ROADMAP.md wins.
+	// Root ROADMAP.md wins by convention.
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "ROADMAP.md"), []byte("# Plan\n- ship it"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	d := findRoadmapDoc(root)
+	d := findRoadmapDoc(root, "")
 	if d == nil || d.Path != "ROADMAP.md" || !strings.Contains(d.Content, "ship it") {
 		t.Errorf("root ROADMAP.md not resolved: %+v", d)
 	}
@@ -140,7 +140,19 @@ func TestFindRoadmapDoc(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(nested, "docs", "ROADMAP.md"), []byte("# Docs plan"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if d := findRoadmapDoc(nested); d == nil || d.Path != filepath.Join("docs", "ROADMAP.md") {
+	if d := findRoadmapDoc(nested, ""); d == nil || d.Path != filepath.Join("docs", "ROADMAP.md") {
 		t.Errorf("docs/ROADMAP.md fallback not resolved: %+v", d)
+	}
+	// An explicit non-convention path (roadmap_doc) is honored FIRST.
+	custom := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(custom, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rel := filepath.Join("docs", "ENGINE_ROADMAP.md")
+	if err := os.WriteFile(filepath.Join(custom, rel), []byte("# Engine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if d := findRoadmapDoc(custom, rel); d == nil || d.Path != rel || !strings.Contains(d.Content, "Engine") {
+		t.Errorf("explicit roadmap_doc not honored: %+v", d)
 	}
 }

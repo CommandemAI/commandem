@@ -95,6 +95,7 @@ type ProjectConfig struct {
 	MemLimitMB           int
 	Tags                 []string
 	Phases               []Phase
+	RoadmapDoc           string // optional ROADMAP.md companion path (relative to WorkingDir)
 	Attention            AttentionConfig
 	ConfigPath           string
 }
@@ -130,8 +131,9 @@ type tomlProject struct {
 	MemLimitMB           int             `toml:"mem_limit_mb"`
 	Tags                 []string        `toml:"tags"`
 	Attention            AttentionConfig `toml:"attention"`
-	Agent                string          `toml:"agent"` // preferred agent CLI for `open` (P1)
-	Phases               []Phase         `toml:"phase"` // [[phase]] roadmap array
+	Agent                string          `toml:"agent"`       // preferred agent CLI for `open` (P1)
+	Phases               []Phase         `toml:"phase"`       // [[phase]] roadmap array
+	RoadmapDoc           string          `toml:"roadmap_doc"` // markdown roadmap companion (path)
 }
 
 // Dir returns polaris's project registry directory:
@@ -237,6 +239,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 			Tags:                 tp.Tags,
 			Attention:            tp.Attention,
 			Agent:                tp.Agent,
+			RoadmapDoc:           tp.RoadmapDoc,
 			ConfigPath:           path,
 		})
 	}

@@ -355,8 +355,12 @@ section above or in `polaris <verb> -h`.
   `--json` (and the app's per-project Roadmap view) ALSO surfaces the project's
   `ROADMAP.md` read-only alongside the structured phases -- the "bridge both" so
   a markdown-roadmap edit (a `ROADMAP.md` an agent updates) shows in the app
-  without touching, or being clobbered by, the `[[phase]]` entries (resolved by
-  convention: `ROADMAP.md`, else `docs/ROADMAP.md`; findRoadmapDoc). `manifest` show/edit a
+  without touching, or being clobbered by, the `[[phase]]` entries. The doc is
+  resolved by an explicit `roadmap_doc` (a polaris.toml / registry-entry field,
+  so a project with a non-standard doc name like `docs/ENGINE_ROADMAP.md` or no
+  in-repo polaris.toml at all can still point at one), else by convention
+  (`ROADMAP.md`, then `docs/ROADMAP.md`); findRoadmapDoc + roadmapDocOverride.
+  `manifest` show/edit a
   project's polaris.toml convention fields (check/run/deploy commands,
   tags, agent, health_url, ...) -- `--json` reads them, `--write` applies a
   JSON patch from stdin COMMENT-PRESERVINGLY (only changed keys touched, via

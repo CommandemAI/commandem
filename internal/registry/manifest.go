@@ -110,6 +110,7 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		Tags:                 tp.Tags,
 		Attention:            tp.Attention,
 		Phases:               tp.Phases,
+		RoadmapDoc:           tp.RoadmapDoc,
 		ConfigPath:           mp,
 	}
 	if err := Validate(cfg); err != nil {
