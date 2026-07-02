@@ -65,7 +65,9 @@ func (h *History) Append(e HistoryEntry) error {
 	if err != nil {
 		return fmt.Errorf("marshal history entry: %w", err)
 	}
-	return store.AppendLine(h.path, data, 0o644)
+	// Capped so a long-lived daemon's transition log can't grow without bound
+	// (Tail reads the whole file). 5000 entries is ample history.
+	return store.AppendLineCapped(h.path, data, 0o644, 5000)
 }
 
 // Tail returns the last n entries from history.jsonl, oldest-first.
