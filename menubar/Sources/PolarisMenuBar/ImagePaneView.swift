@@ -12,6 +12,30 @@ enum PaneContent: Equatable {
     case image(URL)             // a standalone image preview
     case file(String, String)   // (project, relativePath) -> FilePaneView, from the
                                 // sidebar file browser
+
+    // encoded / init?(encoded:) serialize a pane to a string so the window can
+    // persist the second pane across a relaunch (a \u{1} separator can't appear
+    // in a project name). A transient image preview is deliberately NOT persisted
+    // (restoring a stale screenshot on launch would be surprising) -> "".
+    var encoded: String {
+        switch self {
+        case .project(let n):      return "project\u{1}\(n)"
+        case .file(let p, let rel): return "file\u{1}\(p)\u{1}\(rel)"
+        case .image:               return ""
+        }
+    }
+
+    init?(encoded: String) {
+        let parts = encoded.components(separatedBy: "\u{1}")
+        switch parts.first {
+        case "project" where parts.count == 2:
+            self = .project(parts[1])
+        case "file" where parts.count == 3:
+            self = .file(parts[1], parts[2])
+        default:
+            return nil
+        }
+    }
 }
 
 // ImagePaneView previews an image inside a pane and offers the review actions

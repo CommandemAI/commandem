@@ -112,11 +112,17 @@ struct PolarisWindowView: View {
     // image preview (PaneContent). Phase 2 generalized this from a bare project
     // name so panes can host review artifacts, not just project tabs.
     @State private var secondaryContent: PaneContent?
+    // Persisted encoding of secondaryContent so the exact 2nd-pane composition
+    // survives a relaunch (restored once projects load; see restoreSecondaryContent).
+    @AppStorage("polaris.lastSecondary") private var lastSecondaryRaw = ""
+    // Guards the one-time session restore so it doesn't fight the user afterward.
+    @State private var didRestoreSession = false
     // When the second pane is otherwise free, it defaults to the selected
     // project's roadmap (the "featured prominently if it's not being used"
-    // companion). Dismissable per session via the roadmap pane's × or the
-    // title-bar map toggle; an explicit secondaryContent always wins.
-    @State private var roadmapCompanionHidden = false
+    // companion). Dismissable via the roadmap pane's × or the title-bar map
+    // toggle; an explicit secondaryContent always wins. PERSISTED, so a dismissed
+    // companion (single-pane layout) is restored on relaunch too.
+    @AppStorage("polaris.roadmapCompanionHidden") private var roadmapCompanionHidden = false
     // Sidebar collapse, driven by a button in our own top bar (the automatic
     // NavigationSplitView toggle is hidden -- it rendered as its own stray row).
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
@@ -236,6 +242,44 @@ struct PolarisWindowView: View {
     private func openDiffReviewSplit(_ sel: String) {
         chatRegistry.viewState(for: sel, secondary: true).tab = .diff
         secondaryContent = .project(sel)
+    }
+
+    // restoreOrDefaultPanes runs the once-per-launch pane setup. It restores the
+    // persisted 2nd-pane session FIRST (so the auto-default can't stomp it), but
+    // only once model.projects is loaded -- we must validate the restored pane's
+    // project still exists. Callers fire it from onAppear, when projects load,
+    // and on selection change; the didRestoreSession guard makes it idempotent.
+    private func restoreOrDefaultPanes() {
+        if !didRestoreSession {
+            // Wait for projects so a restored pane can be validated; retried by
+            // the projects-count onChange below.
+            guard !model.projects.isEmpty else { return }
+            didRestoreSession = true
+            restoreSecondaryContent()
+        }
+        applyDefaultPanesIfNeeded() // no-ops if restore established a layout
+    }
+
+    // restoreSecondaryContent brings back the exact 2nd pane from the last
+    // session (a project detail or a file), dropping it if that project is gone.
+    // When there's nothing to restore, it still honors an explicitly dismissed
+    // roadmap companion (single-pane) by blocking the auto-default.
+    private func restoreSecondaryContent() {
+        guard let pane = PaneContent(encoded: lastSecondaryRaw) else {
+            if roadmapCompanionHidden { didDefaultPanes = true }
+            return
+        }
+        switch pane {
+        case .project(let n), .file(let n, _):
+            guard model.projects.contains(where: { $0.name == n }) else {
+                if roadmapCompanionHidden { didDefaultPanes = true }
+                return
+            }
+        case .image:
+            break // never persisted; unreachable
+        }
+        secondaryContent = pane
+        didDefaultPanes = true
     }
 
     // openImageInPane shows an image-file picker and previews the result in the
@@ -1033,8 +1077,8 @@ struct PolarisWindowView: View {
                 }
             }
             // @SceneStorage selection may already be set on relaunch (no
-            // onChange fires), so default the panes here too.
-            applyDefaultPanesIfNeeded()
+            // onChange fires), so restore/default the panes here too.
+            restoreOrDefaultPanes()
             // Seed the dock badge from current attention count;
             // onChange below catches subsequent deltas. Inert
             // under the snapshot harness (no Dock presence to label,
@@ -1048,8 +1092,18 @@ struct PolarisWindowView: View {
         .onChange(of: selection) { sel in
             if let sel { lastProject = sel }
             // Projects often load AFTER onAppear, so selection is set here for
-            // the first time -- default the second pane once it is.
-            applyDefaultPanesIfNeeded()
+            // the first time -- restore/default the second pane once it is.
+            restoreOrDefaultPanes()
+        }
+        // Persist the exact 2nd-pane composition so it restores next launch
+        // (a transient image encodes to "" -> not restored).
+        .onChange(of: secondaryContent) { content in
+            lastSecondaryRaw = content?.encoded ?? ""
+        }
+        // Projects usually arrive after onAppear; retry the one-time restore the
+        // moment they do (guarded by didRestoreSession, so it runs once).
+        .onChange(of: model.projects.count) { _ in
+            restoreOrDefaultPanes()
         }
         .onChange(of: model.pendingNavigation) { nav in
             guard let nav, !nav.isEmpty else { return }
