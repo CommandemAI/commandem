@@ -2,10 +2,15 @@ import SwiftUI
 
 // ChatSuggestionBar renders tap-to-insert "next message" chips above the chat
 // composer. It is pure transport + presentation: the Go core owns the logic
-// (`polaris suggest <project> --json`), which derives suggestions from the
-// project's OWN tracked Claude conversations -- relevant/frequent/recent prior
-// prompts by default (free), or model-synthesized ones on the ✨ button
-// (opt-in). Tapping a chip loads its full text into the composer draft.
+// (`polaris suggest <project> [query] --json`), which derives suggestions from
+// the project's OWN tracked Claude conversations.
+//
+// DRAFT-AWARE: an empty composer shows starter prompts (relevant/frequent/
+// recent); as you type, the current draft becomes the retrieval query (debounced)
+// so the chips adapt to what you're writing -- a history autocomplete. A long
+// draft (you're mid-compose) hides the bar. Tapping a chip loads its full text
+// into the draft. The ✨ button synthesizes fresh ones with a (cost-first, on-
+// device-preferred) model.
 //
 // Deliberately dumb, like every menubar surface: no ranking, no session
 // parsing, no model choice Swift-side.
@@ -21,22 +26,50 @@ struct ChatSuggestion: Decodable, Identifiable, Hashable {
 struct ChatSuggestionBar: View {
     let project: String
     let polarisPath: String?
-    // The composer is empty: chips only show then, so tapping one can't clobber
-    // text the user is mid-typing. The view stays MOUNTED across typing (the
-    // parent renders it unconditionally) so its load .task isn't torn down.
-    let visible: Bool
+    // The current composer text: a short draft becomes the query; a long one
+    // (> queryMaxLen) means the user is composing, so the bar steps aside.
+    let draft: String
+    // False during rewind/confirm etc. -> the bar hides (suggestions would be
+    // noise there).
+    let active: Bool
     let onPick: (String) -> Void
 
     @State private var suggestions: [ChatSuggestion] = []
     @State private var generating = false
+    @State private var debounce: Task<Void, Never>?
+    @State private var loadedQuery = "\u{0}"   // sentinel: nothing loaded yet
+
+    private static let queryMaxLen = 80
+    private static let debounceNanos: UInt64 = 350_000_000
+
+    private var query: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var shouldShow: Bool { active && query.count <= Self.queryMaxLen }
 
     var body: some View {
         Group {
-            if visible && (!suggestions.isEmpty || generating) {
+            if shouldShow && (!suggestions.isEmpty || generating) {
                 content
             }
         }
-        .task(id: project) { await load(generate: false) }
+        .task(id: project) {
+            // Fresh project: reset and load starter chips (no query).
+            loadedQuery = "\u{0}"
+            await load(query: query, generate: false)
+        }
+        .onChange(of: draft) { _, _ in scheduleReload() }
+    }
+
+    // scheduleReload debounces draft edits into one reload keyed on the new
+    // query, so chips re-rank to what you're typing without a call per keystroke.
+    private func scheduleReload() {
+        debounce?.cancel()
+        guard shouldShow else { return }
+        let q = query
+        debounce = Task {
+            try? await Task.sleep(nanoseconds: Self.debounceNanos)
+            if Task.isCancelled { return }
+            await load(query: q, generate: false)
+        }
     }
 
     private var content: some View {
@@ -54,7 +87,7 @@ struct ChatSuggestionBar: View {
                 }
                 .padding(.vertical, 1)
             }
-            Button { Task { await load(generate: true) } } label: {
+            Button { Task { await load(query: query, generate: true) } } label: {
                 if generating {
                     ProgressView().controlSize(.small)
                 } else {
@@ -94,19 +127,26 @@ struct ChatSuggestionBar: View {
         return s.text
     }
 
-    private func load(generate: Bool) async {
+    private func load(query q: String, generate: Bool) async {
+        // Skip a redundant retrieval reload when the query is unchanged and we
+        // already have chips (generate always runs -- it's an explicit tap).
+        if !generate && q == loadedQuery && !suggestions.isEmpty { return }
         if generate { generating = true }
         defer { if generate { generating = false } }
         var args = ["suggest", project, "--json", "-n", "6"]
         if generate { args.append("--generate") }
+        // Pass the draft as the query after `--` so a draft starting with '-'
+        // can't be misparsed as a flag.
+        if !q.isEmpty { args.append(contentsOf: ["--", q]) }
         let r = await PolarisExec.capture(polarisPath: polarisPath, args)
         guard r.ok, let data = r.output.data(using: .utf8),
               let env = try? JSONDecoder().decode(SuggestEnvelope.self, from: data)
         else {
-            // On a generate failure, keep whatever history chips were showing.
+            // On a generate failure keep whatever chips were showing.
             return
         }
         suggestions = env.suggestions
+        if !generate { loadedQuery = q }
     }
 
     private struct SuggestEnvelope: Decodable { let suggestions: [ChatSuggestion] }
