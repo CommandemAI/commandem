@@ -1,0 +1,74 @@
+import Foundation
+
+// PolarisAPI is the HTTP client + connection config. The base URL (the user's
+// LAN/Tailscale address for `polaris web`) lives in UserDefaults; the bearer
+// token in the Keychain. Every screen talks to the Go core through this.
+@MainActor
+final class PolarisAPI: ObservableObject {
+    @Published var baseURL: String {
+        didSet { UserDefaults.standard.set(baseURL, forKey: "polaris.baseURL") }
+    }
+    @Published var token: String {
+        didSet { Keychain.save(token) }
+    }
+    @Published var configured: Bool
+
+    init() {
+        let url = UserDefaults.standard.string(forKey: "polaris.baseURL") ?? ""
+        let tok = Keychain.load() ?? ""
+        baseURL = url
+        token = tok
+        configured = !url.isEmpty && !tok.isEmpty
+    }
+
+    // normalizedBase trims a trailing slash so path concatenation is clean.
+    private var normalizedBase: String {
+        var b = baseURL.trimmingCharacters(in: .whitespaces)
+        if b.hasSuffix("/") { b.removeLast() }
+        return b
+    }
+
+    func status() async throws -> StatusResponse { try await get("/api/status") }
+
+    // testConnection validates the URL + token (used by the setup screen).
+    func testConnection() async throws { _ = try await status() }
+
+    // dispatch POSTs an ack/snooze/open/run/stop (requires the server to be
+    // started with --allow-dispatch; otherwise the core returns an error).
+    func dispatch(action: String, project: String, flags: [String: String]? = nil) async throws {
+        guard let url = URL(string: normalizedBase + "/api/dispatch") else { throw APIError.badURL }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var body: [String: Any] = ["action": action, "project": project]
+        if let flags { body["flags"] = flags }
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        if let http = resp as? HTTPURLResponse, http.statusCode == 401 { throw APIError.status(401) }
+        if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if let ok = obj["ok"] as? Bool, !ok {
+                throw APIError.message((obj["error"] as? String) ?? "Dispatch failed (is the server started with --allow-dispatch?)")
+            }
+        }
+    }
+
+    func signOut() {
+        Keychain.clear()
+        token = ""
+        configured = false
+    }
+
+    // get is the shared authed JSON GET.
+    private func get<T: Decodable>(_ path: String) async throws -> T {
+        guard let url = URL(string: normalizedBase + path) else { throw APIError.badURL }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 15
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse else { throw APIError.message("No response from the server.") }
+        guard http.statusCode == 200 else { throw APIError.status(http.statusCode) }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+}

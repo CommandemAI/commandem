@@ -1,0 +1,5 @@
+Polaris.xcodeproj/
+build/
+DerivedData/
+*.xcuserstate
+Sources/Info.plist

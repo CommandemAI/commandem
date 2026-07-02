@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Generate the Xcode project from project.yml and (optionally) build it.
+#   ./build.sh            -> xcodegen generate (open Polaris.xcodeproj after)
+#   ./build.sh build      -> also compile for the iOS Simulator
+#
+# The .xcodeproj is GENERATED, not committed (see .gitignore) -- the same
+# "no committed Xcode project" doctrine the macOS app follows. project.yml is
+# the git-friendly source of truth.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+if ! command -v xcodegen >/dev/null 2>&1; then
+  echo "xcodegen not found. Install it: brew install xcodegen" >&2
+  exit 1
+fi
+
+echo "Generating Polaris.xcodeproj from project.yml…"
+xcodegen generate
+
+if [ "${1:-}" = "build" ]; then
+  # Compile-only against the simulator SDK (no signing, no device runtime
+  # needed). Requires the matching iOS simulator runtime for a runnable build.
+  echo "Building for the iOS Simulator…"
+  xcodebuild -project Polaris.xcodeproj -scheme Polaris \
+    -sdk iphonesimulator -derivedDataPath build \
+    CODE_SIGNING_ALLOWED=NO build
+fi
+
+echo "Done. Open Polaris.xcodeproj in Xcode, set your Team (the \$99 membership),"
+echo "pick a simulator or your iPhone, and Run."

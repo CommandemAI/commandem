@@ -1041,6 +1041,21 @@ What changed is that the *coding-coordination* surface is broader than first
 planned (now including single-user, tracker-interoperable roadmap PM), and
 that is recorded rather than denied.
 
+- **Native iOS app (`ios/`)** — SANCTIONED, a THIRD rendering shell alongside
+  the CLI and the macOS menubar. It's a thin SwiftUI iPhone/iPad client of the
+  Go core's HTTP API (`polaris web`/`control`: /api/status, /api/dispatch,
+  ...), the SAME "shell owns no business logic" contract the menubar has with
+  `polaris stream` -- the only difference is it reaches the core over the
+  network (a phone can't shell the Go binary), not via subprocess. v0.1 is
+  setup (URL + Keychain token) + the attention-bucketed status view +
+  ack/snooze/open dispatch. Build: XcodeGen from `ios/project.yml` (the
+  .xcodeproj is generated, not committed -- same "no committed Xcode project"
+  doctrine as the macOS app); verified via `swiftc -typecheck` against the iOS
+  SDK (a runnable simulator build needs the matching iOS runtime installed).
+  Distribution is personal/self-hosted (install to your own device or
+  TestFlight), NOT the public App Store -- so it stays a coordination client,
+  not a shipped consumer product.
+
 ## Dependencies
 
 Stdlib-first; a dep is added only when stdlib genuinely doesn't fit
