@@ -1032,6 +1032,14 @@ standard `brief` was held to):
   local-first thesis at its purest -- generation with no cloud, no key, no
   server. The menubar's display-only FM usage above is unchanged; this is a
   separate Go-provider seam in the eval/generate layer, not attention policy.
+  One real constraint the layer now handles: the on-device model has a SMALL
+  4096-token window (vs the cloud providers' huge one), so a 16 KB diff
+  overflows it. `llm.ContextTokens` / `llm.InputCharBudget` make the analysis
+  verbs size their input to the CHOSEN provider (commit/testgap cap the diff to
+  `min(16000, InputCharBudget(provider, reservedOut))`), so on-device actually
+  works instead of erroring -- the point of routing to it. `suggest` also has a
+  ZERO-SPEND fallback: with no history it synthesizes starter chips, but ONLY on
+  a cost-0 provider (apple/local), never silently on cloud quota.
 - **Opt-in agent web egress (`autopilot --allow-web`)** — SANCTIONED, guarded.
   A named, logged, off-by-default per-run exception to the egress floor (web
   fetch only); recorded in full under "How the agent runtime works". The

@@ -795,7 +795,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("commit [flags] <pattern>",
 			"Draft a Conventional Commits message from the staged diff (local model first).",
 			func(fs *pflag.FlagSet) {
-				fs.String("model", "", "LLM provider (empty = local-first: local > gemini > openai > claude).")
+				fs.String("model", "", "LLM provider (empty = on-device-first: apple > local > gemini > openai > claude).")
 				fs.Bool("commit", false, "Apply the drafted message with `git commit` (confirms unless --yes).")
 				fs.Bool("yes", false, "Skip the --commit confirmation.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -803,7 +803,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("testgap [flags] <pattern>",
 			"Find missing tests for recent changes (local model first).",
 			func(fs *pflag.FlagSet) {
-				fs.String("model", "", "LLM provider (empty = local-first: local > gemini > openai > claude).")
+				fs.String("model", "", "LLM provider (empty = on-device-first: apple > local > gemini > openai > claude).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdTestgap)),
 		leafCobra("eval [flags] \"<prompt>\"",

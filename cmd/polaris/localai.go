@@ -16,8 +16,9 @@ import (
 
 // resolveLocalFirst picks an LLM provider preferring LOCAL -- the "local/Apple
 // providers first" doctrine for the analysis verbs. An explicit --model wins;
-// otherwise it routes cheapest-first (local > gemini > openai > claude), so an
-// on-device/local model is used when configured and cloud is only the fallback.
+// otherwise it routes cheapest-first (apple > local > gemini > openai > claude),
+// so the free on-device Apple model is used when available and cloud is only the
+// fallback.
 func resolveLocalFirst(model string) (llm.Provider, error) {
 	if model != "" && model != "auto" {
 		return llm.Resolve(model)
@@ -85,7 +86,7 @@ func cmdCommit(cmd *cobra.Command, args []string) int {
 		"- type is one of: feat, fix, refactor, chore, docs, test, style.\n" +
 		"- Then a blank line, then a body wrapped at ~72 columns explaining WHY (not what).\n" +
 		"- Output ONLY the commit message. No preamble, no explanation, no code fences.\n\n" +
-		"Diff:\n" + capDiff(staged, 16000)
+		"Diff:\n" + capDiff(staged, min(16000, llm.InputCharBudget(provider, 500)))
 
 	out, err := provider.Query(prompt, 500)
 	if err != nil {
@@ -164,7 +165,7 @@ func cmdTestgap(cmd *cobra.Command, args []string) int {
 		"plus what it should assert -- prioritized by risk (bug-prone or user-facing first). " +
 		"Be specific to THIS code; skip generic advice. If the diff already adds adequate " +
 		"tests, say so briefly. Output markdown.\n\n" +
-		"Diff:\n" + capDiff(diff, 16000)
+		"Diff:\n" + capDiff(diff, min(16000, llm.InputCharBudget(provider, 1200)))
 
 	out, err := provider.Query(prompt, 1200)
 	if err != nil {
