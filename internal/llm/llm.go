@@ -63,11 +63,13 @@ func Resolve(model string) (Provider, error) {
 		return openaiProvider{}, nil
 	case "local":
 		return localProvider{}, nil
+	case "apple":
+		return appleProvider{}, nil
 	case "auto":
 		p, _, err := Route(RoutePref{})
 		return p, err
 	default:
-		return nil, fmt.Errorf("unsupported model: %q (valid: claude, gemini, openai, local, auto)", model)
+		return nil, fmt.Errorf("unsupported model: %q (valid: claude, gemini, openai, local, apple, auto)", model)
 	}
 }
 
@@ -121,10 +123,14 @@ func Route(pref RoutePref) (Provider, string, error) {
 	var order []string
 	var why string
 	if strings.EqualFold(pref.Quality, "low") {
-		order = []string{"local", "gemini", "openai", "claude"}
+		// Cost-first: on-device (free, private) before local server before the
+		// cloud CLIs. `apple` is the zero-config on-device path (no ollama).
+		order = []string{"apple", "local", "gemini", "openai", "claude"}
 		why = "cost-first"
 	} else {
-		order = []string{"claude", "openai", "gemini", "local"}
+		// Quality-first: strongest coding model first; the small on-device
+		// model is a last resort, only if nothing better is available.
+		order = []string{"claude", "openai", "gemini", "local", "apple"}
 		why = "quality-first"
 	}
 	for _, name := range order {
@@ -137,7 +143,7 @@ func Route(pref RoutePref) (Provider, string, error) {
 
 // Models lists the provider ids Resolve understands, in a stable order. Used
 // by the switch-safety self-check (SelfCheck) so every backend is exercised.
-func Models() []string { return []string{"claude", "gemini", "openai", "local"} }
+func Models() []string { return []string{"claude", "gemini", "openai", "local", "apple"} }
 
 type claudeProvider struct{}
 

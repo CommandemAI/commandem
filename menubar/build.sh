@@ -65,6 +65,17 @@ if [ "${DO_INSTALL}" = "install" ]; then
     cp "${HELPER_SRC}" "${HELPER_DEST}"
     echo "Installed ${HELPER_DEST} (Apple on-device embeddings for the session graph + code RAG)"
   fi
+
+  # Install the on-device GENERATION helper the same way, so the Go core's
+  # `apple` LLM provider finds it beside the polaris binary (the generation
+  # analog of polaris-embed; powers `suggest --generate` + cost-first routing).
+  GEN_SRC=".build/${CONFIG}/PolarisGenerate"
+  GEN_DEST="${HOME}/go/bin/polaris-generate"
+  if [ -f "${GEN_SRC}" ]; then
+    mkdir -p "${HOME}/go/bin"
+    cp "${GEN_SRC}" "${GEN_DEST}"
+    echo "Installed ${GEN_DEST} (Apple on-device generation for the apple LLM provider)"
+  fi
 fi
 
 echo ""

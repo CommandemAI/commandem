@@ -157,6 +157,36 @@ func cleanPrompt(s string) string {
 	return s
 }
 
+// cleanContext prepares one transcript turn for the generate prompt: it strips
+// harness/IDE-injected blocks AND flatten()'s tool-call placeholders
+// ("[tool_use: Bash]", "[tool_result]", "[image]"), collapses whitespace, and
+// returns "" if nothing conversational remains -- so the model sees dialogue,
+// not plumbing.
+func cleanContext(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	s = injectedTagRE.ReplaceAllString(s, " ")
+	s = bracketPlaceholderRE.ReplaceAllString(s, " ")
+	s = strings.Join(strings.Fields(s), " ")
+	low := strings.ToLower(s)
+	if strings.Contains(low, "<ide_") || strings.Contains(low, "<system-reminder") {
+		return ""
+	}
+	for _, p := range injectedPrefixes {
+		if strings.HasPrefix(low, p) {
+			return ""
+		}
+	}
+	return s
+}
+
+// bracketPlaceholderRE matches flatten()'s short bracketed placeholders for tool
+// calls / results / attachments (bounded length so it can't eat real prose in
+// brackets across a whole line).
+var bracketPlaceholderRE = regexp.MustCompile(`\[[^\]]{0,40}\]`)
+
 // injectedTagRE matches harness/IDE-injected XML blocks that appear inside user
 // turns (opened-file notices, system reminders, slash-command echoes).
 var injectedTagRE = regexp.MustCompile(`(?s)<(ide_opened_file|ide_selection|ide_diagnostics|system-reminder|command-name|command-message|command-args|local-command-stdout|local-command-stderr|user-prompt-submit-hook)>.*?</[a-z_-]+>`)
@@ -312,16 +342,29 @@ func buildGeneratePrompt(recent []claude.Turn, projectName, state string, n int)
 	if strings.TrimSpace(state) != "" {
 		fmt.Fprintf(&b, "Current state: %s\n", strings.TrimSpace(state))
 	}
-	if len(recent) > 0 {
+	// Feed only CONVERSATIONAL turns: strip flatten()'s tool-call placeholders
+	// ("[tool_use: Bash]", "[tool_result]") and harness-injected noise, so a
+	// small on-device model isn't derailed into echoing them back. Keep the
+	// last few non-empty turns.
+	var convo []string
+	for _, t := range recent {
+		c := cleanContext(t.Text)
+		if c == "" {
+			continue
+		}
+		role := t.Role
+		if role == "" {
+			role = "user"
+		}
+		convo = append(convo, role+": "+clip(c, 240))
+	}
+	if len(convo) > 6 {
+		convo = convo[len(convo)-6:]
+	}
+	if len(convo) > 0 {
 		b.WriteString("\nRecent conversation (oldest to newest):\n")
-		for _, t := range recent {
-			role := t.Role
-			if role == "" {
-				role = "user"
-			}
-			b.WriteString(role)
-			b.WriteString(": ")
-			b.WriteString(clip(oneLine(t.Text), 240))
+		for _, line := range convo {
+			b.WriteString(line)
 			b.WriteString("\n")
 		}
 	}
@@ -339,6 +382,12 @@ func parseGenerated(out string, n int) []Suggestion {
 		line = strings.TrimLeft(line, "-*0123456789.)# \t")
 		line = strings.Trim(line, "\"'`")
 		line = strings.TrimSpace(line)
+		// Reject tool-call placeholders the model may have parroted from context.
+		low := strings.ToLower(line)
+		if strings.HasPrefix(line, "[") ||
+			strings.Contains(low, "tool_use") || strings.Contains(low, "tool_result") {
+			continue
+		}
 		if len([]rune(line)) < minPromptLen {
 			continue
 		}
