@@ -163,7 +163,7 @@ var verbGroupID = map[string]string{
 	"commit": "agent", "testgap": "agent",
 	"eval": "agent", "eval-codebase": "agent", "route": "agent", "changelog": "agent",
 	"analyze":  "agent",
-	"remember": "agent", "recall": "agent",
+	"remember": "agent", "recall": "agent", "suggest": "agent",
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "init": "registry", "new": "registry",
@@ -553,6 +553,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("reindex", false, "Drop the cached embeddings and rebuild the index.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdContext)),
+		withProjectCompletion(leafCobra("suggest [flags] <pattern> [query]",
+			"Suggest your next chat message from a project's own tracked conversations (retrieval; --generate for a local model).",
+			func(fs *pflag.FlagSet) {
+				fs.IntP("n", "n", 5, "Number of suggestions to return.")
+				fs.Bool("generate", false, "Synthesize fresh suggestions with a model (opt-in; may spend tokens; routes cost-first).")
+				fs.String("model", "auto", "Model for --generate (auto routes local-first; claude|gemini|openai|local).")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdSuggest)),
 		withProjectCompletion(leafCobra("monitor [pattern]",
 			"HTTP health checks against projects with health_url configured.",
 			func(fs *pflag.FlagSet) {

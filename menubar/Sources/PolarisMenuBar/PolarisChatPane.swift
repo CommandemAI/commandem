@@ -919,6 +919,13 @@ struct ChatPaneView: View {
             .accessibilityHidden(!(chat.busy && chat.streaming.isEmpty
                                    && chat.thinking.isEmpty))
             .allowsHitTesting(false)
+            // Next-message suggestions from this project's own tracked
+            // conversations (Go-side `polaris suggest`); tap to load into the
+            // composer. Only shown on an empty draft.
+            ChatSuggestionBar(project: project, polarisPath: model.polarisPath,
+                              visible: draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) { picked in
+                draft = picked
+            }
             composerBox
         }
         // Finder drag-drop: drop image files anywhere on the chat
