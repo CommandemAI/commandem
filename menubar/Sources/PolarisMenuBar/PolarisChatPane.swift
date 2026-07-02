@@ -921,9 +921,10 @@ struct ChatPaneView: View {
             .allowsHitTesting(false)
             // Next-message suggestions from this project's own tracked
             // conversations (Go-side `polaris suggest`); tap to load into the
-            // composer. Only shown on an empty draft.
+            // composer. Draft-aware: chips adapt to what you're typing (the
+            // draft becomes the query), and step aside during a rewind edit.
             ChatSuggestionBar(project: project, polarisPath: model.polarisPath,
-                              visible: draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) { picked in
+                              draft: draft, active: rewindBeforeIndex == nil) { picked in
                 draft = picked
             }
             composerBox
