@@ -101,6 +101,12 @@ func cmdWeb(cmd *cobra.Command, _ []string) int {
 		os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
+	// Start the Web Push attention watcher (tied to the shutdown ctx). Inert
+	// until a browser subscribes; recovered from the server's Handler.
+	if ws, ok := httpSrv.Handler.(*webServer); ok && ws.push != nil {
+		go ws.push.Watch(ctx)
+	}
+
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, c2 := context.WithTimeout(context.Background(), 3*time.Second)
@@ -187,12 +193,17 @@ type webServer struct {
 	// Embedded for the promoted allow / buckets; auth + limiter live in
 	// httpauth.go, shared with the control surface.
 	*rateLimiter
+	// push backs the PWA's Web Push (attention alerts to a phone). Always
+	// present; inert until a browser subscribes. Its watcher is started by
+	// cmdWeb (tied to the shutdown ctx).
+	push *pushManager
 }
 
 func newWebServer(cfg webConfig) *webServer {
 	return &webServer{
 		cfg:         cfg,
 		rateLimiter: newRateLimiter(cfg.Rate),
+		push:        newPushManager(),
 	}
 }
 
@@ -242,6 +253,14 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Routes (all authenticated).
 	switch {
+	case r.Method == http.MethodGet && r.URL.Path == "/api/push/key":
+		s.push.handleKey(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/push/subscribe":
+		s.push.handleSubscribe(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/push/unsubscribe":
+		s.push.handleUnsubscribe(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/push/test":
+		s.push.handleTest(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/status":
 		s.handleStatus(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/project":
@@ -682,6 +701,34 @@ self.addEventListener('fetch', function(e) {
         caches.open(CACHE).then(function(c) { c.put(req, copy); });
         return resp;
       });
+    })
+  );
+});
+
+// Web Push: render the notification the Go watcher sent.
+self.addEventListener('push', function(e) {
+  var data = {};
+  try { data = e.data ? e.data.json() : {}; } catch (err) {}
+  var title = data.title || 'Polaris';
+  var body = data.body || 'A project needs attention.';
+  e.waitUntil(self.registration.showNotification(title, {
+    body: body,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    tag: data.project || 'polaris',   // same project replaces, not stacks
+    data: { project: data.project || '' }
+  }));
+});
+
+// Tapping a notification focuses an open dashboard or opens one.
+self.addEventListener('notificationclick', function(e) {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(list) {
+      for (var i = 0; i < list.length; i++) {
+        if ('focus' in list[i]) return list[i].focus();
+      }
+      if (self.clients.openWindow) return self.clients.openWindow('/');
     })
   );
 });`
