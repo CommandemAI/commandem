@@ -323,11 +323,29 @@ func formatRateReset(_ date: Date) -> String {
     return "in \(days) day" + (days == 1 ? "" : "s")
 }
 
+// ChatTabPrefs persists which detail TAB a (project, pane) was last on, keyed by
+// the registry's viewState key -- so the primary and secondary panes of the same
+// project remember their tabs independently AND each survives a relaunch. This
+// replaces a single global "polaris.lastTab" that made every project reopen on
+// whatever tab was last used anywhere (and let the auto-Diff pane clobber it).
+enum ChatTabPrefs {
+    private static func storeKey(_ k: String) -> String { "polaris.tab.\(k)" }
+    static func tab(forKey k: String) -> String? {
+        UserDefaults.standard.string(forKey: storeKey(k))
+    }
+    static func setTab(_ t: String, forKey k: String) {
+        UserDefaults.standard.set(t, forKey: storeKey(k))
+    }
+}
+
 @MainActor
 final class ProjectViewState: ObservableObject {
     let project: String
+    // The registry key (project, or project+"secondary"); scopes the tab pref so
+    // the two panes don't share -- and persists it per project across relaunch.
+    let prefKey: String
     @Published var tab: ProjectDetailView.Tab {
-        didSet { UserDefaults.standard.set(tab.rawValue, forKey: "polaris.lastTab") }
+        didSet { ChatTabPrefs.setTab(tab.rawValue, forKey: prefKey) }
     }
     @Published var chatMode: String {
         didSet { ChatModePrefs.setMode(chatMode, for: project) }
@@ -342,12 +360,15 @@ final class ProjectViewState: ObservableObject {
         didSet { ChatPickPrefs.setPick(chatPick, for: project) }
     }
 
-    init(project: String) {
+    init(project: String, prefKey: String? = nil) {
         self.project = project
-        // Global "last tab opened" seeds a first visit. Per-project tab
-        // memory after that lives here.
-        let last = UserDefaults.standard.string(forKey: "polaris.lastTab")
-        self.tab = ProjectDetailView.Tab(rawValue: last ?? "") ?? .chat
+        let pk = prefKey ?? project
+        self.prefKey = pk
+        // Per-(project, pane) tab memory; fall back to the legacy global "last
+        // tab" for a first visit (one-time migration), then .chat.
+        let saved = ChatTabPrefs.tab(forKey: pk)
+            ?? UserDefaults.standard.string(forKey: "polaris.lastTab")
+        self.tab = ProjectDetailView.Tab(rawValue: saved ?? "") ?? .chat
         self.chatMode = ChatModePrefs.mode(for: project)
         self.chatModel = ChatModelPrefs.model(for: project)
         self.chatEffort = ChatEffortPrefs.effort(for: project)
