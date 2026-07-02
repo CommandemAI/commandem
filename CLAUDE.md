@@ -909,11 +909,13 @@ standard `brief` was held to):
   on stdlib (no MCP SDK), consistent with the dep discipline.
 - **Multi-provider LLM layer (`internal/llm` + `eval` /
   `eval-codebase`)** — SANCTIONED. polaris can call claude (via CLI),
-  gemini, openai/codex, or a **local** model (`local` provider: any
+  gemini, openai/codex, a **local** model (`local` provider: any
   OpenAI-compatible server -- ollama / LM Studio / llama.cpp / vLLM --
   via `POLARIS_LOCAL_LLM_URL` + `POLARIS_LOCAL_LLM_MODEL`, reusing the
-  OpenAI request+parser), and run a model-comparison harness over a
-  codebase. This is the one feature family that reads as "consuming AI
+  OpenAI request+parser), or an **on-device Apple** model (`apple`
+  provider: shells the `polaris-generate` Foundation-Models helper, macOS
+  26; free/private/zero-config -- see the on-device-generation scope
+  bullet), and run a model-comparison harness over a codebase. This is the one feature family that reads as "consuming AI
   itself" rather than "dispatching AI work," and it touches non-Claude
   providers. It is allowed as a deliberate coordination/eval capability
   for the command center, NOT a general-purpose LLM gateway: providers
@@ -985,7 +987,12 @@ standard `brief` was held to):
   Go binary, where `memory.appleHelperPath` finds it. This is the
   embedding-PROVIDER seam (like the `local` LLM provider), DISTINCT from the
   menubar's display-only Foundation Models carve-out: a shelled helper that
-  legitimately feeds Go-owned state, vs. on-device generation that must not.
+  legitimately feeds Go-owned state. It now has a GENERATION sibling --
+  `polaris-generate` (`Sources/PolarisGenerate`, Foundation + FoundationModels
+  only), the on-device text-generation analog, exposed to the Go core as the
+  `apple` LLM provider (see the Foundation-Models scope bullet below). Both are
+  provider seams that feed Go state; the earlier "on-device generation must
+  not" line is superseded by that deliberate, recorded extension.
   NB on quality: `sentenceEmbedding` is the default because mean-pooled
   `NLContextualEmbedding` is anisotropic (every cosine clusters near ~0.9, so
   a similarity threshold can't separate topics); sentence embeddings separate
@@ -1004,10 +1011,27 @@ standard `brief` was held to):
   Swift-side. `FoundationModelSupport` (the capability gate) +
   `FoundationModelSummarizer` use Apple's on-device model (a system framework,
   not a SPM dep) for DISPLAY-ONLY niceties (a one-line diff/status gloss),
-  gated + graceful (nil → cloud/heuristic fallback). It must never feed
-  attention policy or Go-owned state -- the same carve-out as syntax
+  gated + graceful (nil → cloud/heuristic fallback). This MENUBAR usage must
+  never feed attention policy or Go-owned state -- the same carve-out as syntax
   highlighting. Free, private, no network; the most on-thesis "local-first AI"
   surface. Availability is shown in Settings.
+- **On-device generation as the `apple` LLM provider (`polaris-generate`)** —
+  SANCTIONED, and a DELIBERATE, recorded refinement of the line above. The prior
+  doctrine said on-device generation "must not feed Go-owned state"; that was too
+  broad. The invariant that actually matters is that ATTENTION POLICY + SAFETY
+  state stay deterministic Go (rules.Bucket, the denylist, etc.) -- NOT that the
+  already-sanctioned `internal/llm` eval/consume-AI layer can't have a local
+  backend. So the Go `llm` provider set gains an `apple` provider that shells the
+  `polaris-generate` helper (Apple Foundation Models, macOS 26), exactly parallel
+  to the `polaris-embed` embeddings seam: a tiny Foundation-only Swift executable
+  the Go core calls, `Available()` gated on a real `--check` probe, off unless the
+  helper is installed + Apple Intelligence is ready. It joins Route's COST-FIRST
+  order FIRST (free, private, zero-config -- no ollama), so `suggest --generate`
+  and any `--model auto`/cost-first task prefer it; it's LAST in quality-first
+  (a small model is a last resort behind claude/openai/gemini). This is the
+  local-first thesis at its purest -- generation with no cloud, no key, no
+  server. The menubar's display-only FM usage above is unchanged; this is a
+  separate Go-provider seam in the eval/generate layer, not attention policy.
 - **Opt-in agent web egress (`autopilot --allow-web`)** — SANCTIONED, guarded.
   A named, logged, off-by-default per-run exception to the egress floor (web
   fetch only); recorded in full under "How the agent runtime works". The

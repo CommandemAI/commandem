@@ -131,6 +131,29 @@ func TestGenerateParsesLinesAndStripsDecoration(t *testing.T) {
 	}
 }
 
+func TestParseGeneratedRejectsToolPlaceholders(t *testing.T) {
+	// A small model may parrot flatten()'s tool placeholders from context;
+	// those must never surface as suggestions.
+	q := &fakeQuerier{out: "[tool_result]\n[tool_use: Bash]\n" +
+		"Add a regression test for the drift edge case\n"}
+	got, err := Generate(context.Background(), q, nil, "p", "", 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || strings.HasPrefix(got[0].Text, "[") {
+		t.Fatalf("placeholder lines should be dropped, got %+v", got)
+	}
+}
+
+func TestCleanContextStripsToolNoise(t *testing.T) {
+	if cleanContext("[tool_result]") != "" {
+		t.Errorf("a tool-result placeholder should clean to empty")
+	}
+	if got := cleanContext("[tool_use: Bash] investigate the failing check"); got != "investigate the failing check" {
+		t.Errorf("cleanContext kept tool placeholder: %q", got)
+	}
+}
+
 func TestFreqAndRecencyMonotonic(t *testing.T) {
 	if freqNorm(1) != 0 {
 		t.Errorf("a single occurrence should get no frequency credit, got %v", freqNorm(1))

@@ -557,8 +557,8 @@ func subcommands() []*cobra.Command {
 			"Suggest your next chat message from a project's own tracked conversations (retrieval; --generate for a local model).",
 			func(fs *pflag.FlagSet) {
 				fs.IntP("n", "n", 5, "Number of suggestions to return.")
-				fs.Bool("generate", false, "Synthesize fresh suggestions with a model (opt-in; may spend tokens; routes cost-first).")
-				fs.String("model", "auto", "Model for --generate (auto routes local-first; claude|gemini|openai|local).")
+				fs.Bool("generate", false, "Synthesize fresh suggestions with a model (opt-in; routes cost-first, prefers on-device Apple/local -- free).")
+				fs.String("model", "auto", "Model for --generate (auto prefers on-device: apple|local before gemini|openai|claude).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdSuggest)),
 		withProjectCompletion(leafCobra("monitor [pattern]",

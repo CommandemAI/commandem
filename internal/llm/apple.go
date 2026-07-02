@@ -1,0 +1,84 @@
+package llm
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// appleProvider is polaris's ON-DEVICE generation provider: it shells the
+// polaris-generate helper, which wraps Apple's Foundation Models (macOS 26
+// Apple Intelligence). Free, local, no API key, no network. It is the
+// generation analog of the internal/memory `apple` EMBEDDINGS helper -- a
+// shelled Swift helper that legitimately feeds Go-owned state, distinct from
+// the menubar's display-only Foundation Models usage.
+//
+// Available() verifies the model is ACTUALLY ready (helper present AND its
+// --check probe passes), so routing that prefers it (cost-first) never picks a
+// dead provider. When the helper isn't found it returns false without spawning,
+// which also keeps routing deterministic under `go test` (a test binary has no
+// helper beside it).
+type appleProvider struct{}
+
+func (appleProvider) Name() string                  { return "apple" }
+func (appleProvider) CostPerMillionTokens() float64 { return 0 } // on-device, no API cost
+
+func (appleProvider) Available() bool {
+	helper := appleGenerateHelperPath()
+	if helper == "" {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	// --check exits 0 iff the on-device model is downloaded + enabled.
+	return exec.CommandContext(ctx, helper, "--check").Run() == nil
+}
+
+func (appleProvider) Query(prompt string, _ int) (string, error) {
+	helper := appleGenerateHelperPath()
+	if helper == "" {
+		return "", errors.New("llm: polaris-generate helper not found (build the menubar to install it, or set POLARIS_GENERATE_HELPER)")
+	}
+	// The first call may block while the model warms; give it room.
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, helper)
+	cmd.Stdin = strings.NewReader(prompt)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return "", fmt.Errorf("llm: polaris-generate: %s", msg)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// appleGenerateHelperPath locates polaris-generate: an explicit
+// POLARIS_GENERATE_HELPER (if it exists), else next to the running binary
+// (~/go/bin, where build.sh installs it beside polaris). Deliberately NO PATH
+// fallback -- that keeps the provider unavailable to a test binary (which has
+// no helper beside it), so routing tests stay deterministic. "" if not found.
+func appleGenerateHelperPath() string {
+	if p := strings.TrimSpace(os.Getenv("POLARIS_GENERATE_HELPER")); p != "" {
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			return p
+		}
+	}
+	if exe, err := os.Executable(); err == nil {
+		cand := filepath.Join(filepath.Dir(exe), "polaris-generate")
+		if st, err := os.Stat(cand); err == nil && !st.IsDir() {
+			return cand
+		}
+	}
+	return ""
+}

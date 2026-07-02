@@ -50,6 +50,15 @@ let package = Package(
             name: "PolarisEmbed",
             path: "Sources/PolarisEmbed"
         ),
+        // polaris-generate: a tiny CLI wrapping Apple's on-device Foundation
+        // Models (macOS 26 Apple Intelligence) for text generation. The Go core
+        // shells out to it as the `apple` LLM provider -- the generation analog
+        // of PolarisEmbed. Just Foundation + FoundationModels, no UI deps.
+        // build.sh installs the built product as ~/go/bin/polaris-generate.
+        .executableTarget(
+            name: "PolarisGenerate",
+            path: "Sources/PolarisGenerate"
+        ),
         .testTarget(
             name: "PolarisMenuBarTests",
             dependencies: ["PolarisMenuBar"],
