@@ -1020,7 +1020,7 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 // history.jsonl. Useful as a post-mortem ("what happened overnight")
 // without needing to keep the menubar open.
 func cmdHistory(cmd *cobra.Command, _ []string) int {
-	nStr, _ := cmd.Flags().GetString("n")
+	nStr, _ := cmd.Flags().GetString("limit")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 
 	n, err := strconv.Atoi(nStr)
@@ -1303,7 +1303,7 @@ func analyzeSessionGraph(g sessiongraph.Graph, model string) int {
 func cmdSessions(cmd *cobra.Command, args []string) int {
 	view, _ := cmd.Flags().GetBool("view")
 	sessionID, _ := cmd.Flags().GetString("session")
-	nStr, _ := cmd.Flags().GetString("n")
+	nStr, _ := cmd.Flags().GetString("limit")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	graph, _ := cmd.Flags().GetBool("graph")
 	dot, _ := cmd.Flags().GetBool("dot")

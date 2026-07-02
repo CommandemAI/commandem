@@ -30,7 +30,7 @@ import (
 // Backs the chat pane's suggestion chips; useful standalone (`polaris suggest
 // <p> | ...`) too.
 func cmdSuggest(cmd *cobra.Command, args []string) int {
-	n, _ := cmd.Flags().GetInt("n")
+	n, _ := cmd.Flags().GetInt("limit")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	generate, _ := cmd.Flags().GetBool("generate")
 	model, _ := cmd.Flags().GetString("model")
