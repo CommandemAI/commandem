@@ -306,6 +306,38 @@ func TestWebUnknownRoute(t *testing.T) {
 	}
 }
 
+// ---- Web Push endpoints ----
+
+func TestWebPushKeyEndpoint(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // isolate the lazily-generated VAPID keypair
+	s := newTestWebServer(t)
+	w := webReq(t, s, "GET", "/api/push/key", "test-web-token", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", w.Code)
+	}
+	var m map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
+		t.Fatal(err)
+	}
+	if m["key"] == "" {
+		t.Error("push key endpoint returned no VAPID public key")
+	}
+}
+
+func TestWebPushRequiresAuth(t *testing.T) {
+	s := newTestWebServer(t)
+	// The push data/subscription endpoints stay behind the bearer gate.
+	for _, p := range []struct{ method, path string }{
+		{"GET", "/api/push/key"},
+		{"POST", "/api/push/subscribe"},
+	} {
+		w := webReq(t, s, p.method, p.path, "", "")
+		if w.Code != http.StatusUnauthorized {
+			t.Errorf("%s %s without token = %d, want 401", p.method, p.path, w.Code)
+		}
+	}
+}
+
 // ---- PWA manifest ----
 
 func TestWebManifestJSON(t *testing.T) {
