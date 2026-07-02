@@ -88,6 +88,21 @@ func cmdSuggest(cmd *cobra.Command, args []string) int {
 			embed = memory.Embed
 		}
 		suggestions = suggest.Retrieve(prompts, query, n, embed)
+		// Zero-spend fallback: with no prior prompts to draw on, synthesize a
+		// few from recent context -- but ONLY on a free (on-device apple /
+		// local) provider, so a fresh project gets useful starter chips without
+		// ever silently spending cloud quota.
+		if len(suggestions) == 0 && query == "" {
+			if prov, ok := freeProvider(); ok {
+				var recent []claude.Turn
+				if sess, _ := claude.Sessions(cfg.WorkingDir); len(sess) > 0 {
+					recent, _ = claude.Transcript(sess[0].Path, 8)
+				}
+				if gen, gerr := suggest.Generate(context.Background(), prov, recent, cfg.Name, "", n); gerr == nil {
+					suggestions = gen
+				}
+			}
+		}
 	}
 
 	if jsonOut {
@@ -123,13 +138,25 @@ func cmdSuggest(cmd *cobra.Command, args []string) int {
 }
 
 // resolveSuggestProvider picks the model for --generate. Default (""/"auto")
-// routes COST-FIRST (local > gemini > openai > claude) so suggestions prefer a
-// free on-device model and don't silently burn Claude quota; an explicit
-// --model is honored as given.
+// routes COST-FIRST (apple > local > gemini > openai > claude) so suggestions
+// prefer the free on-device model and don't silently burn Claude quota; an
+// explicit --model is honored as given.
 func resolveSuggestProvider(model string) (llm.Provider, string, error) {
 	if model == "" || strings.EqualFold(model, "auto") {
 		return llm.Route(llm.RoutePref{Quality: "low"})
 	}
 	p, err := llm.Resolve(model)
 	return p, "explicit --model", err
+}
+
+// freeProvider returns a cost-0, actually-available provider (on-device apple
+// or a configured local server) for the zero-spend auto-generate fallback --
+// or ok=false when only paid cloud providers are available, so the fallback
+// never silently burns quota.
+func freeProvider() (llm.Provider, bool) {
+	p, _, err := llm.Route(llm.RoutePref{Quality: "low"})
+	if err != nil || p == nil || !p.Available() || p.CostPerMillionTokens() != 0 {
+		return nil, false
+	}
+	return p, true
 }
