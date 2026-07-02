@@ -181,7 +181,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Native iOS app"
-  status = "now"
+  status = "done"
   note = "SwiftUI client of the HTTP API: status + dispatch; scaffolded + type-checked"
   issue = 0
 # <<< polaris roadmap <<<
