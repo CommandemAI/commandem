@@ -157,7 +157,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Chat rendering: inline images + table freeze"
-  status = "next"
+  status = "done"
   note = "render response images; freeze first table column"
   issue = 0
 
