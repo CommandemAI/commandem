@@ -198,14 +198,32 @@ func newWebServer(cfg webConfig) *webServer {
 
 func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ip := webRemoteIP(r)
+	now := time.Now()
 
-	// Unauthenticated healthz.
+	// Unauthenticated healthz (liveness probe; no rate limit).
 	if r.Method == http.MethodGet && r.URL.Path == "/healthz" {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 
-	// Auth gate.
+	// Public, non-sensitive PWA assets: the HTML shell, the install
+	// manifest, the service worker, and the icons. These MUST be reachable
+	// WITHOUT the bearer token -- a browser fetches the manifest and the
+	// service worker with no Authorization header (and can't attach one), so
+	// gating them breaks "Add to Home Screen" install, and the token-entry
+	// form in the shell would be unreachable on a fresh load. They carry no
+	// project data; every sensitive read/write stays behind the auth gate
+	// below. Still rate-limited so an unauthenticated peer can't flood them.
+	if r.Method == http.MethodGet && webPublicAsset(r.URL.Path) {
+		if !s.allow(ip, now) {
+			http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+			return
+		}
+		s.servePublicAsset(w, r.URL.Path)
+		return
+	}
+
+	// Auth gate (everything else: the /api/* data + dispatch surface).
 	if !bearerAuth(r, s.cfg.Token) {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="polaris-web"`)
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -213,7 +231,7 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Rate limit.
-	if !s.allow(ip, time.Now()) {
+	if !s.allow(ip, now) {
 		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
 		return
 	}
@@ -222,17 +240,8 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
 
-	// Routes.
+	// Routes (all authenticated).
 	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/":
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write([]byte(webDashboardHTML))
-	case r.Method == http.MethodGet && r.URL.Path == "/manifest.json":
-		w.Header().Set("Content-Type", "application/manifest+json")
-		w.Write([]byte(webManifestJSON))
-	case r.Method == http.MethodGet && r.URL.Path == "/sw.js":
-		w.Header().Set("Content-Type", "application/javascript")
-		w.Write([]byte(webServiceWorkerJS))
 	case r.Method == http.MethodGet && r.URL.Path == "/api/status":
 		s.handleStatus(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/project":
@@ -564,22 +573,115 @@ func webRemoteIP(r *http.Request) string {
 	return host
 }
 
+// webPublicAsset reports whether a path is a non-sensitive static asset that
+// must be served WITHOUT the bearer token (the PWA shell + install assets).
+func webPublicAsset(path string) bool {
+	switch path {
+	case "/", "/manifest.json", "/sw.js",
+		"/icon-192.png", "/icon-512.png", "/apple-touch-icon.png":
+		return true
+	}
+	return false
+}
+
+// servePublicAsset writes one of the public PWA assets. Called only for paths
+// webPublicAsset accepts, so a missing case is unreachable.
+func (s *webServer) servePublicAsset(w http.ResponseWriter, path string) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	i192, i512, iApple := webIcons()
+	switch path {
+	case "/":
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write([]byte(webDashboardHTML))
+	case "/manifest.json":
+		w.Header().Set("Content-Type", "application/manifest+json")
+		w.Write([]byte(webManifestJSON))
+	case "/sw.js":
+		// no-cache so the browser picks up a service-worker update promptly
+		// (the byte-for-byte SW check that drives updates still runs, but we
+		// don't want a stale copy pinned for a day).
+		w.Header().Set("Content-Type", "application/javascript")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write([]byte(webServiceWorkerJS))
+	case "/icon-192.png":
+		writePNG(w, i192)
+	case "/icon-512.png":
+		writePNG(w, i512)
+	case "/apple-touch-icon.png":
+		writePNG(w, iApple)
+	}
+}
+
+func writePNG(w http.ResponseWriter, b []byte) {
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Write(b)
+}
+
 // webManifestJSON is the PWA web app manifest, making the dashboard
-// installable as a home screen app on iOS and Android.
+// installable as a home screen app on iOS and Android. Icons are generated at
+// runtime (web_icons.go) and served from the paths below.
 var webManifestJSON = `{
   "name": "Polaris",
   "short_name": "Polaris",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#1a1a2e",
   "theme_color": "#1a1a2e",
   "description": "Project command center",
-  "icons": []
+  "icons": [
+    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
 }`
 
-// webServiceWorkerJS is a minimal service worker that satisfies the
-// browser's installability requirement without implementing offline
-// caching (the dashboard requires live auth and status data).
-var webServiceWorkerJS = `self.addEventListener('fetch', function(event) {
-  event.respondWith(fetch(event.request));
+// webServiceWorkerJS caches the app shell + icons for an offline/instant open,
+// while NEVER caching the authenticated /api/* data (it always goes to the
+// network, headers intact). Navigations are network-first with a cached-shell
+// fallback so the app still opens with no connection.
+var webServiceWorkerJS = `const CACHE = 'polaris-v1';
+const SHELL = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
+
+self.addEventListener('install', function(e) {
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(function(c) { return c.addAll(SHELL); })
+      .then(function() { return self.skipWaiting(); })
+  );
+});
+
+self.addEventListener('activate', function(e) {
+  e.waitUntil(
+    caches.keys().then(function(keys) {
+      return Promise.all(keys.filter(function(k) { return k !== CACHE; })
+        .map(function(k) { return caches.delete(k); }));
+    }).then(function() { return self.clients.claim(); })
+  );
+});
+
+self.addEventListener('fetch', function(e) {
+  var req = e.request;
+  var url = new URL(req.url);
+  // Never cache the API/data or non-GET: always network, so auth + freshness
+  // are preserved. (Returning without respondWith = default browser fetch.)
+  if (req.method !== 'GET' || url.pathname.indexOf('/api/') === 0) {
+    return;
+  }
+  // Navigations: network-first, fall back to the cached shell when offline.
+  if (req.mode === 'navigate') {
+    e.respondWith(fetch(req).catch(function() { return caches.match('/'); }));
+    return;
+  }
+  // Static assets: cache-first, then network (populating the cache).
+  e.respondWith(
+    caches.match(req).then(function(hit) {
+      return hit || fetch(req).then(function(resp) {
+        var copy = resp.clone();
+        caches.open(CACHE).then(function(c) { c.put(req, copy); });
+        return resp;
+      });
+    })
+  );
 });`
