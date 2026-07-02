@@ -77,48 +77,69 @@ struct MarkdownText: View {
     }
 
     /// Renders a GFM table as a Grid (macOS 13+) with header styling,
-    /// column alignment, and subtle row separators.
+    /// column alignment, and subtle row separators. A wide table FREEZES its
+    /// first column (the label column) while the rest scroll horizontally, so
+    /// you never lose context of what a row is when scanning far-right columns.
     struct TableBlockView: View {
         let table: ParsedTable
         let inlineMarkdown: (String) -> AttributedString
 
+        // Uniform min row height so the frozen column and the scrolling columns
+        // (two separate Grids) line up row-for-row.
+        private let rowMinHeight: CGFloat = 22
+
         var body: some View {
-            ScrollView(.horizontal, showsIndicators: false) {
-                Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
-                    // Header row.
-                    GridRow {
-                        ForEach(Array(table.headers.enumerated()), id: \.offset) { col, hdr in
-                            Text(inlineMarkdown(hdr))
-                                .font(.callout.bold())
-                                .textSelection(.enabled)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .frame(maxWidth: .infinity,
-                                       alignment: swiftAlignment(table.alignments[safe: col] ?? .leading))
-                        }
+            Group {
+                if table.headers.count <= 1 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        grid(cols: Array(table.headers.indices))
                     }
-                    Divider()
-                    // Data rows.
-                    ForEach(Array(table.rows.enumerated()), id: \.offset) { rowIdx, row in
-                        GridRow {
-                            ForEach(Array(row.enumerated()), id: \.offset) { col, cell in
-                                Text(inlineMarkdown(cell))
-                                    .font(.callout)
-                                    .textSelection(.enabled)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .frame(maxWidth: .infinity,
-                                           alignment: swiftAlignment(table.alignments[safe: col] ?? .leading))
-                            }
-                        }
-                        if rowIdx < table.rows.count - 1 {
-                            Divider().opacity(0.4)
+                } else {
+                    HStack(alignment: .top, spacing: 0) {
+                        grid(cols: [0])
+                            .background(Color.primary.opacity(0.04))
+                        Divider()
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            grid(cols: Array(1..<table.headers.count))
                         }
                     }
                 }
             }
             .background(Color.primary.opacity(0.04),
                         in: RoundedRectangle(cornerRadius: Radius.sm))
+        }
+
+        // grid renders the given column indices (a sub-table). Both the frozen
+        // column and the scrolling remainder go through this, so header styling,
+        // padding, and row dividers match exactly.
+        private func grid(cols: [Int]) -> some View {
+            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+                GridRow {
+                    ForEach(cols, id: \.self) { col in
+                        cell(table.headers[safe: col] ?? "", col: col, header: true)
+                    }
+                }
+                Divider()
+                ForEach(Array(table.rows.enumerated()), id: \.offset) { rowIdx, row in
+                    GridRow {
+                        ForEach(cols, id: \.self) { col in
+                            cell(row[safe: col] ?? "", col: col, header: false)
+                        }
+                    }
+                    if rowIdx < table.rows.count - 1 {
+                        Divider().opacity(0.4)
+                    }
+                }
+            }
+        }
+
+        private func cell(_ text: String, col: Int, header: Bool) -> some View {
+            Text(inlineMarkdown(text))
+                .font(header ? .callout.bold() : .callout)
+                .textSelection(.enabled)
+                .padding(.horizontal, 8)
+                .frame(minHeight: rowMinHeight,
+                       alignment: swiftAlignment(table.alignments[safe: col] ?? .leading))
         }
 
         private func swiftAlignment(_ a: TableAlignment) -> Alignment {
