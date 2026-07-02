@@ -68,12 +68,12 @@ polaris stream --interval 1s  # custom polling cadence (250ms floor)
 polaris ask <pat> "<task>"    # headless agent, --mode plan (dry-run) default
 polaris approve <pat>         # execute the plan a prior `ask` stored
 polaris commit <pat>          # draft a Conventional Commits message from the
-                              #   staged diff (local model first: local >
+                              #   staged diff (on-device first: apple > local >
                               #   gemini > openai > claude). --commit applies
                               #   it (git commit, confirms unless --yes).
 polaris testgap <pat>         # find missing tests for recent changes
-                              #   (uncommitted diff, else last commit) via a
-                              #   local-first model. --json.
+                              #   (uncommitted diff, else last commit) via an
+                              #   on-device / local-first model. --json.
 polaris chat <pat>            # live bidirectional Claude proxy (NDJSON)
 polaris chat <pat> [--resume <id>]  # continue a prior session (History->Chat)
 polaris sessions <pat>        # list Claude sessions; --view [--session ID] tails one

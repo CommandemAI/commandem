@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -39,12 +40,17 @@ func gitCapture(dir string, args ...string) string {
 }
 
 // capDiff bounds a diff sent to the model; oversized diffs are truncated with a
-// visible marker so the model (and the reader) know context was cut.
+// visible marker so the model (and the reader) know context was cut. Truncation
+// lands on a UTF-8 rune boundary so a multibyte diff never emits a broken rune.
 func capDiff(diff string, max int) string {
 	if len(diff) <= max {
 		return diff
 	}
-	return diff[:max] + "\n\n[... diff truncated at " + fmt.Sprintf("%d", max) + " bytes ...]"
+	cut := max
+	for cut > 0 && !utf8.RuneStart(diff[cut]) {
+		cut--
+	}
+	return diff[:cut] + "\n\n[... diff truncated at " + fmt.Sprintf("%d", max) + " bytes ...]"
 }
 
 // cmdCommit drafts a Conventional Commits message from the STAGED diff using a

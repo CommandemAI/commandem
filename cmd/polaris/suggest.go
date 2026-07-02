@@ -154,8 +154,11 @@ func resolveSuggestProvider(model string) (llm.Provider, string, error) {
 // or ok=false when only paid cloud providers are available, so the fallback
 // never silently burns quota.
 func freeProvider() (llm.Provider, bool) {
+	// Route already returns only an AVAILABLE provider, so we must NOT re-call
+	// p.Available() here -- for apple that re-spawns the `--check` subprocess a
+	// second time on this interactive path. Trust Route; gate only on cost.
 	p, _, err := llm.Route(llm.RoutePref{Quality: "low"})
-	if err != nil || p == nil || !p.Available() || p.CostPerMillionTokens() != 0 {
+	if err != nil || p == nil || p.CostPerMillionTokens() != 0 {
 		return nil, false
 	}
 	return p, true

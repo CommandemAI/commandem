@@ -270,8 +270,16 @@ struct PolarisWindowView: View {
             return
         }
         switch pane {
-        case .project(let n), .file(let n, _):
+        case .project(let n):
             guard model.projects.contains(where: { $0.name == n }) else {
+                if roadmapCompanionHidden { didDefaultPanes = true }
+                return
+            }
+        case .file(let n, let rel):
+            // Drop the restore if the project is gone OR the file was
+            // deleted/renamed between launches (a broken FilePaneView otherwise).
+            guard let p = model.projects.first(where: { $0.name == n }),
+                  FileManager.default.fileExists(atPath: "\(p.workingDir)/\(rel)") else {
                 if roadmapCompanionHidden { didDefaultPanes = true }
                 return
             }
@@ -1095,10 +1103,16 @@ struct PolarisWindowView: View {
             // the first time -- restore/default the second pane once it is.
             restoreOrDefaultPanes()
         }
-        // Persist the exact 2nd-pane composition so it restores next launch
-        // (a transient image encodes to "" -> not restored).
+        // Persist the exact 2nd-pane composition so it restores next launch.
+        // A transient image encodes to "" but is NOT an explicit close -- keep
+        // the last persistable pane so it still restores; only clear on nil.
         .onChange(of: secondaryContent) { content in
-            lastSecondaryRaw = content?.encoded ?? ""
+            if let content {
+                let enc = content.encoded
+                if !enc.isEmpty { lastSecondaryRaw = enc }
+            } else {
+                lastSecondaryRaw = ""
+            }
         }
         // Projects usually arrive after onAppear; retry the one-time restore the
         // moment they do (guarded by didRestoreSession, so it runs once).
