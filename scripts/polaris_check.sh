@@ -9,9 +9,17 @@
 # script) regardless of the daemon's cwd. PATH is normalized so go +
 # homebrew binaries resolve under launchd's minimal environment.
 #
-# Checks run in parallel (background jobs) to cut wall-clock from ~20s
-# to ~10s. Each job writes its JSON result to a temp file; the main
-# process collects them after all jobs finish.
+# Checks run in parallel (background jobs); each writes its JSON result
+# to a temp file, collected after all jobs finish.
+#
+# This is a deliberately FAST smoke check (build + vet + gofmt), NOT the
+# full test suite. The daemon polls it continuously, so `go test ./...`
+# and especially `swift test` must NOT run here: `swift test` launches
+# the menubar app (SnapshotTests), and the combined ~30s Swift+Go build
+# spiked CPU enough to (a) pop up that transient app instance and (b)
+# starve the live app's `polaris stream` past its 20s reconnect
+# watchdog -- i.e. the app "randomly loads up and says reconnecting".
+# The full suite runs via pre-commit / `make test` / the deploy gate.
 
 set -uo pipefail
 
@@ -40,11 +48,7 @@ run_check() {
 
 run_check "go_build"   0 go build ./... &
 run_check "go_vet"     1 go vet ./... &
-run_check "go_test"    2 go test ./... &
-run_check "gofmt"      3 sh -c '[ -z "$(gofmt -l cmd/ internal/)" ] || (echo "needs gofmt:"; gofmt -l cmd/ internal/; exit 1)' &
-if command -v swift >/dev/null 2>&1; then
-    run_check "swift_test" 4 sh -c 'cd menubar && swift test 2>&1' &
-fi
+run_check "gofmt"      2 sh -c '[ -z "$(gofmt -l cmd/ internal/)" ] || (echo "needs gofmt:"; gofmt -l cmd/ internal/; exit 1)' &
 
 wait
 
