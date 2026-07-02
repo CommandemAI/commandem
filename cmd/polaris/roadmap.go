@@ -71,7 +71,8 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	mutated := false
 	switch {
 	case addTitle != "":
-		phases = append(phases, registry.Phase{Title: addTitle, Status: normStatus(status, "next"), Note: note})
+		due, _ := cmd.Flags().GetString("due")
+		phases = append(phases, registry.Phase{Title: addTitle, Status: normStatus(status, "next"), Note: note, Due: due})
 		mutated = true
 	case setIdx > 0:
 		i := setIdx - 1
@@ -87,6 +88,10 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		}
 		if cmd.Flags().Changed("note") {
 			phases[i].Note = note
+		}
+		if cmd.Flags().Changed("due") {
+			due, _ := cmd.Flags().GetString("due")
+			phases[i].Due = due
 		}
 		// Task sub-items on this phase.
 		if addTask, _ := cmd.Flags().GetString("add-task"); addTask != "" {
@@ -146,6 +151,9 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	fmt.Printf("Roadmap for %s:\n", cfg.Name)
 	for i, ph := range phases {
 		line := fmt.Sprintf("  %d. %s %s", i+1, statusMark(ph.Status), ph.Title)
+		if ph.Due != "" {
+			line += "  [due " + ph.Due + dueSuffix(ph.Due) + "]"
+		}
 		if ph.Issue > 0 {
 			line += fmt.Sprintf("  (#%d)", ph.Issue)
 		}
@@ -374,6 +382,7 @@ type roadmapCard struct {
 	Issue      int    `json:"issue,omitempty"` // linked GitHub issue (0 = none)
 	TasksDone  int    `json:"tasks_done,omitempty"`
 	TasksTotal int    `json:"tasks_total,omitempty"`
+	Due        string `json:"due,omitempty"` // target date (YYYY-MM-DD)
 }
 
 // computeRoadmapBoard returns every phase across every registered project as a
@@ -400,7 +409,7 @@ func computeRoadmapBoard() []roadmapCard {
 			cards = append(cards, roadmapCard{
 				Project: c.Name, WorkingDir: c.WorkingDir,
 				Index: i + 1, Title: ph.Title, Status: ph.Status, Note: ph.Note, Issue: ph.Issue,
-				TasksDone: done, TasksTotal: len(ph.Tasks),
+				TasksDone: done, TasksTotal: len(ph.Tasks), Due: ph.Due,
 			})
 		}
 	}
@@ -526,6 +535,28 @@ func pullPhaseIssues(workingDir, project string, phases []registry.Phase) int {
 	}
 	fmt.Printf("Updated %d phase(s) from GitHub.\n", changed)
 	return 0
+}
+
+// dueSuffix annotates a YYYY-MM-DD date with " overdue" / " today" / " in Nd"
+// relative to today, or "" if the date is unparseable.
+func dueSuffix(due string) string {
+	t, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(due), time.Local)
+	if err != nil {
+		return ""
+	}
+	now := time.Now()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
+	days := int(t.Sub(today).Hours() / 24)
+	switch {
+	case days < 0:
+		return ", overdue"
+	case days == 0:
+		return ", today"
+	case days == 1:
+		return ", tomorrow"
+	default:
+		return fmt.Sprintf(", in %dd", days)
+	}
 }
 
 // parseIssueNumber pulls the trailing number out of a `gh issue create` URL

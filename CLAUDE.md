@@ -324,8 +324,9 @@ section above or in `polaris <verb> -h`.
   issue from phase N and links it, `--pull` reflects a closed issue back to
   done; a phase carries a `[[phase.task]]` checklist edited via `--set N
   --add-task/--toggle-task/--rm-task` (the app roadmap tab renders the
-  checkboxes) -- the tracker-interop + task-authoring halves of the
-  roadmap-PM scope evolution); `manifest` show/edit a
+  checkboxes) + an optional `--due YYYY-MM-DD` target date (overdue/due-soon
+  flagged in the text roadmap + board card) -- the tracker-interop +
+  task-authoring halves of the roadmap-PM scope evolution); `manifest` show/edit a
   project's polaris.toml convention fields (check/run/deploy commands,
   tags, agent, health_url, ...) -- `--json` reads them, `--write` applies a
   JSON patch from stdin COMMENT-PRESERVINGLY (only changed keys touched, via
