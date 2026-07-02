@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,6 +17,32 @@ import (
 	"github.com/Scarcrux/polaris/internal/llm"
 	"github.com/Scarcrux/polaris/internal/registry"
 )
+
+// roadmapDocInfo is the project's ROADMAP.md surfaced READ-ONLY alongside the
+// structured [[phase]] entries -- the "bridge both" so a markdown roadmap edit
+// shows in the app without touching (or being clobbered by) the phases.
+type roadmapDocInfo struct {
+	Path    string `json:"path"`    // path relative to the working dir
+	Content string `json:"content"` // markdown (capped)
+}
+
+// findRoadmapDoc resolves a project's markdown roadmap by convention: ROADMAP.md
+// at the repo root, else docs/ROADMAP.md. Returns nil when none exists.
+func findRoadmapDoc(workingDir string) *roadmapDocInfo {
+	for _, rel := range []string{"ROADMAP.md", filepath.Join("docs", "ROADMAP.md")} {
+		b, err := os.ReadFile(filepath.Join(workingDir, rel))
+		if err != nil {
+			continue
+		}
+		content := string(b)
+		const maxDoc = 64 * 1024
+		if len(content) > maxDoc {
+			content = content[:maxDoc] + "\n\n[... truncated ...]"
+		}
+		return &roadmapDocInfo{Path: rel, Content: content}
+	}
+	return nil
+}
 
 // cmdRoadmap lists/edits a project's roadmap phases (stored as a managed
 // [[phase]] block in its in-repo polaris.toml) and, with --suggest, asks an
@@ -39,6 +66,14 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	wd := p.WorkingDir
 	cfg, err := registry.LoadManifest(wd)
 	if err != nil {
+		// No in-repo polaris.toml. If the project has a ROADMAP.md, still surface
+		// it (the read-only "bridge both" companion) for --json rather than
+		// erroring -- so a markdown roadmap with no structured phases still shows.
+		if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
+			if doc := findRoadmapDoc(wd); doc != nil {
+				return emitJSON(map[string]any{"project": p.Name, "phases": []registry.Phase{}, "doc": doc})
+			}
+		}
 		fmt.Fprintf(os.Stderr, "polaris: %v (a roadmap needs a polaris.toml -- run `polaris init` in the project)\n", err)
 		return 1
 	}
@@ -141,7 +176,11 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		return suggestRoadmap(cfg, phases, model)
 	}
 	if jsonOut {
-		return emitJSON(map[string]any{"project": cfg.Name, "phases": phases})
+		out := map[string]any{"project": cfg.Name, "phases": phases}
+		if doc := findRoadmapDoc(wd); doc != nil {
+			out["doc"] = doc
+		}
+		return emitJSON(out)
 	}
 
 	if len(phases) == 0 {

@@ -351,7 +351,12 @@ section above or in `polaris <verb> -h`.
   --add-task/--toggle-task/--rm-task` (the app roadmap tab renders the
   checkboxes) + an optional `--due YYYY-MM-DD` target date (overdue/due-soon
   flagged in the text roadmap + board card) -- the tracker-interop +
-  task-authoring halves of the roadmap-PM scope evolution); `manifest` show/edit a
+  task-authoring halves of the roadmap-PM scope evolution). The single-project
+  `--json` (and the app's per-project Roadmap view) ALSO surfaces the project's
+  `ROADMAP.md` read-only alongside the structured phases -- the "bridge both" so
+  a markdown-roadmap edit (a `ROADMAP.md` an agent updates) shows in the app
+  without touching, or being clobbered by, the `[[phase]]` entries (resolved by
+  convention: `ROADMAP.md`, else `docs/ROADMAP.md`; findRoadmapDoc). `manifest` show/edit a
   project's polaris.toml convention fields (check/run/deploy commands,
   tags, agent, health_url, ...) -- `--json` reads them, `--write` applies a
   JSON patch from stdin COMMENT-PRESERVINGLY (only changed keys touched, via

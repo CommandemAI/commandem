@@ -33,6 +33,10 @@ struct RoadmapView: View {
     @State private var health: HealthSummary?
     @State private var suggestion: String?
     @State private var suggesting = false
+    // The project's ROADMAP.md, surfaced read-only below the phases (the "bridge
+    // both": a markdown roadmap edit shows here without touching the phases).
+    @State private var doc: RoadmapDoc?
+    @State private var docExpanded = false
 
     private let statuses = ["now", "next", "later", "done"]
 
@@ -47,6 +51,7 @@ struct RoadmapView: View {
                 phases = preview.phases
                 health = HealthSummary(passed: preview.passed, total: preview.total,
                                        failing: preview.failing)
+                if let dc = preview.docContent { doc = RoadmapDoc(path: "ROADMAP.md", content: dc) }
                 loading = false
                 return
             }
@@ -108,8 +113,32 @@ struct RoadmapView: View {
             if let health { healthStrip(health) }
             suggestionPanel
             phaseList
+            docCompanion
         }
         .padding(14)
+    }
+
+    // docCompanion renders the project's ROADMAP.md read-only, collapsed by
+    // default so it never crowds the editable phases. This is the "bridge both":
+    // editing the markdown roadmap (in the repo or by an agent) shows up here.
+    @ViewBuilder private var docCompanion: some View {
+        if let doc {
+            DisclosureGroup(isExpanded: $docExpanded) {
+                MarkdownText(text: doc.content)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 6)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "doc.text")
+                    Text(doc.path).font(.caption.bold())
+                    Text("read-only").font(.caption2).foregroundStyle(.tertiary)
+                    Spacer()
+                }
+            }
+            .padding(10)
+            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.md))
+        }
     }
 
     // MARK: engineering-health strip
@@ -355,6 +384,7 @@ struct RoadmapView: View {
         if let data = r.output.data(using: .utf8),
            let decoded = try? JSONDecoder().decode(RoadmapPayload.self, from: data) {
             phases = decoded.phases
+            doc = decoded.doc
         }
         loading = false
         await loadHealth()
@@ -441,6 +471,13 @@ struct RoadmapTask: Codable, Hashable {
 private struct RoadmapPayload: Codable {
     let project: String
     let phases: [RoadmapPhase]
+    let doc: RoadmapDoc?
+}
+
+// RoadmapDoc mirrors the Go roadmapDocInfo: the project's ROADMAP.md content.
+struct RoadmapDoc: Codable, Hashable {
+    let path: String
+    let content: String
 }
 
 // RoadmapPreview is the hermetic fixture for the UI-audit harness: a set of
@@ -451,6 +488,7 @@ struct RoadmapPreview {
     let passed: Int
     let total: Int
     let failing: [HealthSummary.Failing]
+    var docContent: String? = nil
 }
 
 // The `polaris health <proj> --json` shape: {projects:[{name,passed,total,checks}]}.
