@@ -169,13 +169,13 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Discoverability: shortcuts cheatsheet + dialog nav"
-  status = "later"
+  status = "done"
   note = "Cmd-/ overlay; tab-between-fields; a light what's-new"
   issue = 0
 
 [[phase]]
   title = "Power-user nice-to-haves"
-  status = "later"
+  status = "done"
   note = "per-session drafts; live token stream; app bulk-select; phase dates"
   issue = 0
 
