@@ -176,8 +176,21 @@ struct ChatSuggestionBar: View {
 // --reply`) and pushed here via PolarisChat.smartReplies -- this view is pure
 // presentation: it renders the strings and reports a tap. Distinct accent
 // styling + a reply glyph mark it apart from the history/starter chips.
+// ChatReply is one smart-reply chip. `insert`, when present, marks a DRAFT
+// STARTER: tapping loads `insert` into the composer (ready to finish) instead
+// of the shown `text` -- e.g. a "Yes, but ..." chip displays the ellipsis but
+// seeds the composer with "Yes, but ". Mirrors suggest.Suggestion's text/insert
+// on the Go `--reply` JSON; an absent `insert` is a normal load-the-text chip.
+struct ChatReply: Decodable, Identifiable, Hashable {
+    let text: String
+    let insert: String?
+    var id: String { text + "\t" + (insert ?? "") }
+    var loadText: String { insert ?? text }
+    var isDraft: Bool { insert != nil }
+}
+
 struct ChatReplyBar: View {
-    let replies: [String]
+    let replies: [ChatReply]
     let onPick: (String) -> Void
 
     var body: some View {
@@ -190,10 +203,10 @@ struct ChatReplyBar: View {
                     .foregroundStyle(StatusPalette.info)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
-                        ForEach(replies, id: \.self) { r in
-                            Button { onPick(r) } label: { chip(r) }
+                        ForEach(replies) { r in
+                            Button { onPick(r.loadText) } label: { chip(r.text) }
                                 .buttonStyle(.plain)
-                                .help("Reply: \(r)")
+                                .help(r.isDraft ? "Draft: \(r.text)" : "Reply: \(r.text)")
                         }
                     }
                     .padding(.vertical, 1)

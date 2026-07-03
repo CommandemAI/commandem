@@ -450,8 +450,10 @@ enum Snapshot {
         trace("25-smart-replies")
         shot("25-smart-replies", into: dir, size: CGSize(width: 560, height: 90)) {
             ChatReplyBar(
-                replies: ["Ship it", "Add the regression test first",
-                          "Explain the tradeoff", "What's the next step?"],
+                replies: [ChatReply(text: "Yes", insert: nil),
+                          ChatReply(text: "No", insert: nil),
+                          ChatReply(text: "Yes, but ...", insert: "Yes, but "),
+                          ChatReply(text: "Add the regression test first", insert: nil)],
                 onPick: { _ in })
                 .padding(.vertical, 10)
         }

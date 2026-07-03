@@ -41,12 +41,22 @@ type Prompt struct {
 }
 
 // Suggestion is a proposed next chat message. Source is "history" (a real
-// prior prompt surfaced by retrieval) or "generated" (synthesized by a model).
+// prior prompt surfaced by retrieval), "generated" (synthesized by a model),
+// "reply" (an LLM smart-reply), or "answer" (a heuristic answer to a question
+// the assistant posed -- see AnswerChips).
+//
+// Insert, when non-empty, means the chip is a DRAFT STARTER: tapping it places
+// Insert in the composer with the cursor at the end (for the user to finish)
+// instead of sending Text. "Yes, but ..." is the canonical case -- the label
+// (Text) reads "Yes, but ..." but tapping seeds the composer with "Yes, but ".
+// An empty Insert is the normal tap-to-send chip. The field is additive +
+// omitempty, so older JSON consumers that ignore it just tap-to-send Text.
 type Suggestion struct {
 	Text   string  `json:"text"`
 	Source string  `json:"source"`
 	Reason string  `json:"reason,omitempty"`
 	Score  float64 `json:"score,omitempty"`
+	Insert string  `json:"insert,omitempty"`
 }
 
 // EmbedFn matches memory.Embed: embed text to a vector. nil == term-overlap
@@ -379,6 +389,175 @@ func buildGeneratePrompt(recent []claude.Turn, projectName, state string, n int)
 	}
 	fmt.Fprintf(&b, "\nPropose %d distinct next messages the developer might send. Each must be a concrete, imperative instruction (<= 16 words), on its own line, with NO numbering, bullets, or quotes. Output only the %d lines.\n", n, n)
 	return b.String()
+}
+
+// optionLineRE matches one item of a menu the assistant offered: a numbered
+// ("1." / "1)" / "(1)"), lettered ("a." / "(b)"), or bulleted ("- " / "* " /
+// "• ") line. Group 1 is the option text after the marker.
+var optionLineRE = regexp.MustCompile(`(?m)^\s*(?:\(?[0-9]{1,2}[.)]|\(?[a-zA-Z][.)]|[-*•])\s+(\S.*?)\s*$`)
+
+// choiceCueRE signals the assistant is asking the developer to CHOOSE (so a
+// nearby list is a menu of options, not just a bulleted explanation).
+var choiceCueRE = regexp.MustCompile(`(?i)\b(which (one|option|approach|do you)|prefer|choose|pick one|option [0-9a-z]|approach|go with|your call|either one|which\?)\b`)
+
+// proposalOpenerRE signals a yes/no PROPOSAL ("Should I ...?", "Want me to
+// ...?") -- the class of question whose natural replies are Yes / No / "Yes,
+// but ...". Deliberately narrow (openers, not any "?"), so an open question
+// ("what do you think?") falls through to the LLM instead of getting Yes/No.
+var proposalOpenerRE = regexp.MustCompile(`(?i)\b(should i|should we|shall i|shall we|do you want me to|want me to|would you like me to|would you like me|can i go ahead|should i go ahead|go ahead and|ok(ay)? to|is it ok|does (that|this) (work|sound good)|sound good|shall i proceed|proceed\?|want me to proceed)\b`)
+
+// AnswerChips returns heuristic reply Suggestions that directly ANSWER a
+// question the assistant just posed -- WITHOUT calling a model. Two shapes are
+// detected:
+//
+//   - An option MENU (a numbered/lettered/bulleted list plus a "which do you
+//     prefer?"-style choice cue): one tap-to-send chip per option (up to a
+//     small cap), plus a "Something else ..." draft starter.
+//   - A yes/no PROPOSAL ("Should I ...?", "Want me to ...?"): Yes / No /
+//     "Yes, but ..." (the last a draft starter that seeds the composer).
+//
+// It returns nil for anything else -- an open question, or a plain statement --
+// so the caller falls back to the LLM SmartReplies path. Being deterministic
+// and free, this is both the token-efficient path (no per-turn spend) AND the
+// only path that works when no on-device model is configured.
+func AnswerChips(assistantMsg string, n int) []Suggestion {
+	if n <= 0 {
+		n = 3
+	}
+	// Line-preserving clean: strip harness/tool noise but KEEP newlines, since
+	// option-menu detection anchors on line starts (cleanContext flattens
+	// whitespace, which would collapse a menu into one line and hide it).
+	msg := cleanForAnswer(assistantMsg)
+	if msg == "" {
+		return nil
+	}
+	if chips := optionMenuChips(msg, n); chips != nil {
+		return chips
+	}
+	return yesNoChips(msg, n)
+}
+
+// cleanForAnswer strips injected-tag blocks and bracketed tool placeholders and
+// collapses intra-line whitespace, but preserves newlines (the list structure
+// AnswerChips reads). Distinct from cleanContext, which flattens everything for
+// the generate prompt.
+func cleanForAnswer(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	s = injectedTagRE.ReplaceAllString(s, " ")
+	s = bracketPlaceholderRE.ReplaceAllString(s, " ")
+	lines := strings.Split(s, "\n")
+	for i, ln := range lines {
+		lines[i] = strings.Join(strings.Fields(ln), " ")
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+// optionMenuChips extracts an option menu, or returns nil. It requires >= 2
+// list items AND either a choice cue or a trailing "?", to avoid firing on a
+// bulleted explanation of work already done.
+func optionMenuChips(msg string, n int) []Suggestion {
+	m := optionLineRE.FindAllStringSubmatch(msg, -1)
+	if len(m) < 2 {
+		return nil
+	}
+	if !choiceCueRE.MatchString(msg) && !endsWithQuestion(msg) {
+		return nil
+	}
+	// Menus are short; show every option (capped) rather than silently
+	// truncating a choice below n. Hard cap 5 so a huge bulleted list (likely
+	// not a real menu) can't flood the bar.
+	cap := n
+	if len(m) > cap {
+		cap = len(m)
+	}
+	if cap > 5 {
+		cap = 5
+	}
+	var res []Suggestion
+	seen := map[string]bool{}
+	for _, g := range m {
+		label := optionLabel(g[1])
+		if label == "" {
+			continue
+		}
+		key := normalize(label)
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		res = append(res, Suggestion{Text: label, Source: "answer"})
+		if len(res) >= cap {
+			break
+		}
+	}
+	if len(res) < 2 {
+		return nil // couldn't recover two distinct options -> not a real menu
+	}
+	// Leave a redirect if there's room; developers rarely want ONLY the menu.
+	if len(res) < 5 {
+		res = append(res, Suggestion{Text: "Something else ...", Insert: "Actually, ", Source: "answer"})
+	}
+	return res
+}
+
+// yesNoChips returns Yes / No / "Yes, but ..." when msg reads as a yes/no
+// proposal, else nil. A proposal is an opener match with a question mark or a
+// soft confirm cue nearby (checked on the tail, where the ask usually sits).
+func yesNoChips(msg string, n int) []Suggestion {
+	tail := msg
+	if r := []rune(tail); len(r) > 280 {
+		tail = string(r[len(r)-280:])
+	}
+	if !proposalOpenerRE.MatchString(tail) {
+		return nil
+	}
+	if !strings.Contains(tail, "?") && !softConfirmCue(tail) {
+		return nil
+	}
+	chips := []Suggestion{
+		{Text: "Yes", Source: "answer"},
+		{Text: "No", Source: "answer"},
+		{Text: "Yes, but ...", Insert: "Yes, but ", Source: "answer"},
+	}
+	if n < len(chips) {
+		chips = chips[:n]
+	}
+	return chips
+}
+
+// optionLabel turns a raw menu-item body into a short chip label: first line
+// only, trailing punctuation trimmed, clipped so a long item can't overflow.
+func optionLabel(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexAny(s, "\n"); i >= 0 {
+		s = s[:i]
+	}
+	// Drop a leading "**Bold**:" or "Title -" prefix down to its essence only
+	// if it's short; otherwise keep the whole (clipped) line.
+	s = strings.TrimSpace(strings.Trim(s, "*`"))
+	s = strings.TrimRight(s, " .:;,-")
+	return clip(strings.TrimSpace(s), 52)
+}
+
+// endsWithQuestion reports whether the last sentence-bearing char is '?'.
+func endsWithQuestion(s string) bool {
+	s = strings.TrimRight(s, " \t\r\n)]*`\"'")
+	return strings.HasSuffix(s, "?")
+}
+
+// softConfirmCue catches yes/no proposals that omit the "?" ("let me know if
+// that works", "sound good").
+func softConfirmCue(s string) bool {
+	low := strings.ToLower(s)
+	for _, cue := range []string{"let me know if", "sound good", "lmk", "if that works", "does that work", "if you're good"} {
+		if strings.Contains(low, cue) {
+			return true
+		}
+	}
+	return false
 }
 
 // SmartReplies proposes SHORT tap-to-send developer replies to the coding

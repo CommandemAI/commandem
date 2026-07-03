@@ -247,3 +247,76 @@ func TestFreqAndRecencyMonotonic(t *testing.T) {
 		t.Error("recencyScore should decay with age")
 	}
 }
+
+func TestAnswerChipsYesNoProposal(t *testing.T) {
+	// A yes/no proposal -- including "should I do X or Y?" -- yields Yes / No /
+	// "Yes, but ...", with the last a draft starter (Insert set), never an
+	// option split of X vs Y.
+	for _, msg := range []string{
+		"I can refactor the parser now. Should I go ahead?",
+		"Should I do this inline or extract a helper?",
+		"Want me to add a test for that edge case?",
+		"I'll bump the timeout to 30s. Sound good?",
+	} {
+		got := AnswerChips(msg, 3)
+		if len(got) != 3 {
+			t.Fatalf("%q: want 3 chips, got %d: %+v", msg, len(got), got)
+		}
+		if got[0].Text != "Yes" || got[1].Text != "No" {
+			t.Errorf("%q: want Yes/No first, got %q/%q", msg, got[0].Text, got[1].Text)
+		}
+		if got[2].Insert != "Yes, but " {
+			t.Errorf("%q: want draft Insert %q, got %q", msg, "Yes, but ", got[2].Insert)
+		}
+		for _, c := range got {
+			if c.Source != "answer" {
+				t.Errorf("%q: want source answer, got %q", msg, c.Source)
+			}
+		}
+	}
+}
+
+func TestAnswerChipsOptionMenu(t *testing.T) {
+	msg := "There are a few ways to fix this. Which do you prefer?\n" +
+		"1. Add a caching layer in front of the query\n" +
+		"2. Rewrite the query with an index\n" +
+		"3. Precompute the aggregate nightly\n"
+	got := AnswerChips(msg, 3)
+	if len(got) < 3 {
+		t.Fatalf("want >=3 option chips, got %d: %+v", len(got), got)
+	}
+	if got[0].Text != "Add a caching layer in front of the query" {
+		t.Errorf("option 1 label wrong: %q", got[0].Text)
+	}
+	// A redirect draft starter should be appended when there's room.
+	last := got[len(got)-1]
+	if last.Insert == "" {
+		t.Errorf("want a trailing draft redirect chip, got %+v", last)
+	}
+}
+
+func TestAnswerChipsLetteredMenu(t *testing.T) {
+	msg := "Two options, your call:\n(a) block on the mutex\n(b) use a channel\n"
+	got := AnswerChips(msg, 3)
+	if len(got) < 2 {
+		t.Fatalf("want >=2 chips, got %d: %+v", len(got), got)
+	}
+	if got[0].Text != "block on the mutex" || got[1].Text != "use a channel" {
+		t.Errorf("lettered options wrong: %q / %q", got[0].Text, got[1].Text)
+	}
+}
+
+func TestAnswerChipsDeclinesOpenAndStatements(t *testing.T) {
+	// Open questions and plain statements (including a bulleted list with NO
+	// choice cue) must return nil so the LLM path handles them.
+	for _, msg := range []string{
+		"What do you think we should do about the flaky test?",
+		"Done. I refactored the parser and all tests pass.",
+		"Here's what I changed:\n- renamed foo to bar\n- added a guard\n- updated the docs",
+		"",
+	} {
+		if got := AnswerChips(msg, 3); got != nil {
+			t.Errorf("%q: want nil (defer to LLM), got %+v", msg, got)
+		}
+	}
+}
