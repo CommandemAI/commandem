@@ -335,21 +335,34 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	}
 
 	// Plan view (this IS the dry-run output).
-	fmt.Printf("polaris: orchestrate --goal across %d project(s), up to %d concurrent, each isolated in its own worktree:\n", len(targets), fanout)
-	fmt.Printf("  goal: %s\n", goal)
-	for _, p := range targets {
-		fmt.Printf("  - %s (%s)\n", p.Name, p.WorkingDir)
+	// Plan view (human dry-run output). Suppressed in --json mode so stdout
+	// carries only the JSON payload (the menubar parses it).
+	if !o.jsonOut {
+		fmt.Printf("polaris: orchestrate --goal across %d project(s), up to %d concurrent, each isolated in its own worktree:\n", len(targets), fanout)
+		fmt.Printf("  goal: %s\n", goal)
+		for _, p := range targets {
+			fmt.Printf("  - %s (%s)\n", p.Name, p.WorkingDir)
+		}
+		caps := fmt.Sprintf("each: max %d turns", o.maxTurns)
+		if o.maxBudget > 0 {
+			caps += fmt.Sprintf(", $%.2f", o.maxBudget)
+		}
+		if o.verifyCmd != "" {
+			caps += fmt.Sprintf(", verify(%s)", o.verifyCmd)
+		}
+		fmt.Printf("  caps: %s; stops on AUTOPILOT_DONE or `polaris kill`.\n", caps)
 	}
-	caps := fmt.Sprintf("each: max %d turns", o.maxTurns)
-	if o.maxBudget > 0 {
-		caps += fmt.Sprintf(", $%.2f", o.maxBudget)
-	}
-	if o.verifyCmd != "" {
-		caps += fmt.Sprintf(", verify(%s)", o.verifyCmd)
-	}
-	fmt.Printf("  caps: %s; stops on AUTOPILOT_DONE or `polaris kill`.\n", caps)
 
 	if !o.execute {
+		if o.jsonOut {
+			names := make([]string, len(targets))
+			for i, p := range targets {
+				names[i] = p.Name
+			}
+			return emitJSON(map[string]any{
+				"goal": goal, "projects": names, "fanout": fanout, "dry_run": true,
+			})
+		}
 		fmt.Println("\npolaris: dry run. Re-run with --execute to fan out (worktree-isolated, denylist floor).")
 		return 0
 	}
@@ -426,13 +439,16 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		return res
 	}
 
-	fmt.Printf("\npolaris: orchestrating %d project(s) (fan-out %d)...\n", len(targets), fanout)
+	if !o.jsonOut {
+		fmt.Printf("\npolaris: orchestrating %d project(s) (fan-out %d)...\n", len(targets), fanout)
+	}
 	var logMu sync.Mutex
 	results := orchestrate.Run(ctx, orchestrate.Config{Fanout: fanout}, subtasks, runOne, orchestrate.Hooks{
 		Log: func(msg string) {
 			logMu.Lock()
 			defer logMu.Unlock()
-			fmt.Printf("polaris: orchestrate: %s\n", msg)
+			// Progress is diagnostic -> stderr, so --json stdout stays clean.
+			fmt.Fprintf(os.Stderr, "polaris: orchestrate: %s\n", msg)
 		},
 		ShouldStop: agents.StopRequested,
 	})
