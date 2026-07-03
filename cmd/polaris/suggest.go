@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -33,6 +34,7 @@ func cmdSuggest(cmd *cobra.Command, args []string) int {
 	n, _ := cmd.Flags().GetInt("limit")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	generate, _ := cmd.Flags().GetBool("generate")
+	reply, _ := cmd.Flags().GetBool("reply")
 	model, _ := cmd.Flags().GetString("model")
 
 	if len(args) < 1 {
@@ -54,6 +56,13 @@ func cmdSuggest(cmd *cobra.Command, args []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
+	}
+
+	// --reply: reactive smart-replies to the assistant's LAST message (the
+	// analog of a messaging app's suggested responses), distinct from the
+	// next-message retrieval/generate paths below.
+	if reply {
+		return suggestReplies(cfg, model, n, jsonOut)
 	}
 
 	var suggestions []suggest.Suggestion
@@ -147,6 +156,96 @@ func resolveSuggestProvider(model string) (llm.Provider, string, error) {
 	}
 	p, err := llm.Resolve(model)
 	return p, "explicit --model", err
+}
+
+// suggestReplies generates SHORT tap-to-send replies to the coding agent's most
+// recent message. The target message comes from stdin (the menubar pipes the
+// exact assistant text it is showing) or, failing that, the last assistant turn
+// of the newest session. Default routing is FREE-ONLY (on-device apple / local)
+// because this fires on every completed turn -- it must never silently spend
+// cloud quota; an explicit --model opts into a paid provider.
+func suggestReplies(cfg *registry.ProjectConfig, model string, n int, jsonOut bool) int {
+	if n <= 0 {
+		n = 3
+	}
+	msg := readReplyTarget(cfg.WorkingDir)
+	if strings.TrimSpace(msg) == "" {
+		return emitReplies(cfg, nil, jsonOut) // nothing to reply to
+	}
+
+	var prov llm.Provider
+	if model != "" && !strings.EqualFold(model, "auto") {
+		p, rerr := llm.Resolve(model) // explicit --model: paid spend is a choice
+		if rerr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", rerr)
+			return 1
+		}
+		prov = p
+	} else if p, ok := freeProvider(); ok {
+		prov = p
+	} else {
+		// No on-device/local model available: emit empty rather than spend
+		// cloud quota per turn. The chips simply don't appear.
+		return emitReplies(cfg, nil, jsonOut)
+	}
+
+	reps, err := suggest.SmartReplies(context.Background(), prov, msg, cfg.Name, n)
+	if err != nil {
+		// A per-turn nicety failing shouldn't be loud: report to stderr, emit
+		// an empty (still-valid) payload so the caller degrades cleanly.
+		fmt.Fprintf(os.Stderr, "polaris: reply suggestions via %s: %v\n", prov.Name(), err)
+		return emitReplies(cfg, nil, jsonOut)
+	}
+	return emitReplies(cfg, reps, jsonOut)
+}
+
+// readReplyTarget returns the assistant message to reply to: piped stdin wins
+// (the menubar passes the exact text on screen), else the last assistant turn
+// of the newest session (standalone-CLI + test path).
+func readReplyTarget(workingDir string) string {
+	if fi, err := os.Stdin.Stat(); err == nil && (fi.Mode()&os.ModeCharDevice) == 0 {
+		b, _ := io.ReadAll(io.LimitReader(os.Stdin, 64*1024))
+		if s := strings.TrimSpace(string(b)); s != "" {
+			return s
+		}
+	}
+	sess, _ := claude.Sessions(workingDir)
+	if len(sess) == 0 {
+		return ""
+	}
+	turns, _ := claude.Transcript(sess[0].Path, 0)
+	for i := len(turns) - 1; i >= 0; i-- {
+		if turns[i].Role == "assistant" {
+			if c := strings.TrimSpace(turns[i].Text); c != "" {
+				return c
+			}
+		}
+	}
+	return ""
+}
+
+// emitReplies prints reply suggestions as JSON (the same {suggestions:[...]}
+// envelope the chips decode) or a terse human list.
+func emitReplies(cfg *registry.ProjectConfig, reps []suggest.Suggestion, jsonOut bool) int {
+	if reps == nil {
+		reps = []suggest.Suggestion{}
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{
+			"project":     cfg.Name,
+			"reply":       true,
+			"suggestions": reps,
+		})
+	}
+	if len(reps) == 0 {
+		fmt.Printf("%s: no reply suggestions.\n", cfg.Name)
+		return 0
+	}
+	fmt.Printf("%s - suggested replies:\n", cfg.Name)
+	for _, s := range reps {
+		fmt.Printf("  - %s\n", s.Text)
+	}
+	return 0
 }
 
 // freeProvider returns a cost-0, actually-available provider (on-device apple

@@ -93,6 +93,20 @@ final class PolarisChat: ObservableObject {
     // so a staged image also survives a tab/project switch.
     @Published var pendingImages: [String] = []  // base64 PNG
 
+    // Smart-replies: SHORT tap-to-send suggestions reacting to the agent's LAST
+    // message (the analog of a messaging app's suggested responses). Populated
+    // on turn completion by shelling `polaris suggest <p> --reply` (which the Go
+    // core routes FREE-ONLY -- on-device Apple / local -- so it never spends
+    // cloud quota per turn); empty when idle, no model is available, or the
+    // draft is non-empty. Cleared on the next send()/stop(). Logic stays
+    // Go-side; this holds the rendered strings only.
+    @Published var smartReplies: [String] = []
+    // Monotonic token so a slow reply fetch from turn N can't overwrite the
+    // chips for turn N+1 (a fresh turn started while we awaited the subprocess).
+    private var replySeq = 0
+    // Resolved once in start(); reused to shell the smart-reply fetch.
+    private var polarisBinaryPath: String?
+
     // Set when the proxy reports the just-finished turn was flagged
     // (claude stop_reason == "refusal"): the safety system declined it.
     // Carries the flagged user prompt so the view can offer a one-click
@@ -250,6 +264,7 @@ final class PolarisChat: ObservableObject {
             notice = "Connecting… (resolving the polaris binary)"
             return
         }
+        polarisBinaryPath = polarisPath  // reused for the smart-reply fetch
         // Phase timing for chat-resume perf diagnosis. Enabled by
         // POLARIS_CHAT_TIMING=1 in the app's environment. Run the
         // app from a terminal so stderr is visible:
@@ -414,6 +429,7 @@ final class PolarisChat: ObservableObject {
         busy = true
         pendingPlan = nil // sending a turn supersedes any pending plan card
         flaggedTurn = nil // ...and clears a prior flag banner
+        clearSmartReplies() // a new turn supersedes the last turn's tap-replies
         thinkingBuf = ""; flushRender()
         var payload: [String: Any] = ["text": trimmed]
         if !images.isEmpty { payload["images"] = images }
@@ -501,6 +517,51 @@ final class PolarisChat: ObservableObject {
         if thinkingBuf != thinking { thinking = thinkingBuf }
     }
 
+    // clearSmartReplies drops the last turn's tap-replies and invalidates any
+    // in-flight fetch (so its result can't land after the state moved on).
+    func clearSmartReplies() {
+        replySeq &+= 1
+        if !smartReplies.isEmpty { smartReplies = [] }
+    }
+
+    // scheduleSmartReplies fetches SHORT tap-to-send replies to the agent's last
+    // message once a turn completes. Pure transport: the Go core (`polaris
+    // suggest --reply`) owns generation + routing (FREE-ONLY, so no per-turn
+    // cloud spend) + parsing. Silent on any failure -- an ambient nicety, never
+    // an error surface.
+    private func scheduleSmartReplies() {
+        // Bump first so a prior in-flight fetch is invalidated even if we bail.
+        replySeq &+= 1
+        let seq = replySeq
+        guard let assistant = messages.last(where: { $0.role == "assistant" })?.text,
+              !assistant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let path = polarisBinaryPath else {
+            if !smartReplies.isEmpty { smartReplies = [] }
+            return
+        }
+        let project = startedProject
+        guard !project.isEmpty else { return }
+        Task { [weak self] in
+            let r = await PolarisExec.capture(
+                polarisPath: path,
+                ["suggest", project, "--reply", "--json", "-n", "3"],
+                stdin: assistant)
+            guard let self else { return }
+            // A newer turn started while we awaited -> this result is stale.
+            guard seq == self.replySeq else { return }
+            guard r.ok, let data = r.output.data(using: .utf8),
+                  let env = try? JSONDecoder().decode(ReplyEnvelope.self, from: data)
+            else { return }
+            let texts = env.suggestions.map(\.text).filter { !$0.isEmpty }
+            if texts != self.smartReplies { self.smartReplies = texts }
+        }
+    }
+
+    private struct ReplyEnvelope: Decodable {
+        struct Item: Decodable { let text: String }
+        let suggestions: [Item]
+    }
+
     func stop() {
         // Invalidate any stdout-reader work already dispatched to the main
         // actor: a line split before this cancel can still be mid-hop, and
@@ -529,6 +590,7 @@ final class PolarisChat: ObservableObject {
         pendingPlan = nil
         rateLimit = nil
         flaggedTurn = nil
+        clearSmartReplies()
         // pendingResend is intentionally NOT cleared here: the model-switch
         // flow sets it and then triggers a stop()+restart, and it must
         // survive that stop to fire on the new session's `ready`.
@@ -730,6 +792,10 @@ final class PolarisChat: ObservableObject {
                 flaggedTurn = FlaggedTurn(text: lastUser, reason: ev.stopReason ?? "refusal")
             }
             advanceQueue()
+            // A turn just completed: offer tap-to-send replies to what the
+            // agent said (skipped if more turns are queued -- advanceQueue set
+            // busy back to true, and a fresh turn supersedes this).
+            if !busy { scheduleSmartReplies() }
         case "error":
             lastError = ev.message ?? "chat error"
             loading = false
