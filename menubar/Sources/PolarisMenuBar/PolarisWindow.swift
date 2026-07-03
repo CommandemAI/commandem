@@ -870,7 +870,8 @@ struct PolarisWindowView: View {
     }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
+        let _ = RenderWatch.tick("PolarisWindow")
+        return NavigationSplitView(columnVisibility: $columnVisibility) {
             Group {
             if sidebarFiles, let fsel = selection,
                let fp = model.projects.first(where: { $0.name == fsel }) {
