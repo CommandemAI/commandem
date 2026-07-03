@@ -147,7 +147,7 @@ var verbGroupID = map[string]string{
 	// Status & observation
 	"status": "status", "log": "status", "stream": "status", "ui": "status",
 	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status",
-	"history": "status", "search": "status", "context": "status", "monitor": "status", "links": "status", "diff": "status", "screenshots": "status",
+	"history": "status", "search": "status", "context": "status", "monitor": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
 	"stash": "status", "reviews": "status", "deps": "status", "time": "status", "pr": "agent",
 	"digest": "status", "cost": "status", "projects": "status",
 	// Dispatch
@@ -566,6 +566,15 @@ func subcommands() []*cobra.Command {
 				fs.StringP("max", "n", "50", "Maximum matches per project (0 = unlimited).")
 				fs.BoolP("i", "i", false, "Case-insensitive match.")
 			}, cmdSearch),
+		leafCobra("repos",
+			"Cross-project git-state rollup: which repos are dirty, ahead/behind origin, or carry extra branches. Parallel; read-only.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("all", false, "All registered projects (the default).")
+				fs.String("group", "", "Restrict to a group.")
+				fs.String("tag", "", "Restrict to a tag.")
+				fs.Bool("dirty", false, "Only repos with uncommitted changes or unpushed commits.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdRepos),
 		withProjectCompletion(leafCobra("context [flags] <pattern> \"<query>\"",
 			"Semantic retrieval over ONE project's code/docs (relevance-ranked; vs `search`'s exact grep).",
 			func(fs *pflag.FlagSet) {

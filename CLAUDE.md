@@ -300,7 +300,12 @@ section above or in `polaris <verb> -h`.
   `context` semantic retrieval over one project's code/docs (RAG;
   relevance-ranked, vs `search`'s exact grep); `monitor` HTTP health
   checks; `links` run link-check hooks; `diff`
-  uncommitted changes; `stash` git stashes; `reviews` PRs awaiting review;
+  uncommitted changes; `repos` cross-project git-state rollup (dirty /
+  ahead / behind origin / extra-branch counts across every project in
+  parallel; `--all`/`--group`/`--tag`, `--dirty`, `--json`) -- the
+  situational-awareness counterpart to `exec --all "git status"`, and it
+  surfaces the branches an orchestrate broadcast left behind; `stash` git
+  stashes; `reviews` PRs awaiting review;
   `deps` inter-project dependencies; `time` est. time from commits;
   `digest` weekly work summary; `cost` est. Claude cost; `projects` list
   the registry; `screenshots` list recent screenshots / `--watch` for new
