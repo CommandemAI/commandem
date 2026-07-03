@@ -221,6 +221,25 @@ func TestAttentionHash_LongRunSensitive(t *testing.T) {
 // upgrade -- a fail-safe but invisible regression. If this test fails
 // because of a deliberate format change, update the constant AND note in
 // the commit that existing acks will re-surface once.
+func TestBucket_PendingApprovals(t *testing.T) {
+	// A tool gate awaiting Allow/Deny blocks the turn -> attention.
+	p := project.Project{Name: "pathem", PendingApprovals: 1}
+	if got := Bucket(p); got != BucketAttention {
+		t.Errorf("pending approval bucket = %q, want %q", got, BucketAttention)
+	}
+	if s := Suggest(p); !strings.Contains(s, "Allow/Deny") {
+		t.Errorf("suggest should headline the approval: %q", s)
+	}
+	// Zero -> not surfaced by this signal.
+	if got := Bucket(project.Project{Name: "pathem"}); got == BucketAttention {
+		t.Errorf("no pending approvals should not be attention, got %q", got)
+	}
+	// The hash folds the count in so an ack invalidates when a new gate lands.
+	if Hash(p) == Hash(project.Project{Name: "pathem"}) {
+		t.Error("pending-approval count should change the ack hash")
+	}
+}
+
 func TestBucket_BrokenLinks(t *testing.T) {
 	// Broken links on the last run -> attention.
 	if got := Bucket(project.Project{Name: "x", Links: &project.LinksInfo{OK: false, BrokenCount: 2}}); got != BucketAttention {

@@ -328,6 +328,13 @@ func baseBucket(p project.Project) string {
 	if linksBroken(p) {
 		return BucketAttention
 	}
+	// A live chat/agent has a tool GATED on your Allow/Deny: the turn is
+	// blocked until you answer, so the project needs you now. Checked before
+	// the in-motion agent phases below (a running agent that hits a gate is
+	// waiting, not making progress).
+	if p.PendingApprovals > 0 {
+		return BucketAttention
+	}
 	// Checked before periodic/long-run state so a quiet project with a
 	// pending review still surfaces.
 	if reviewRequested(p) {
@@ -365,6 +372,16 @@ func baseBucket(p project.Project) string {
 // hold), distinct from baseBucket's order-independent OR -- using the same
 // shared condition predicates so the checks can't drift from the bucket's.
 func Suggest(p project.Project) string {
+	// A blocked-on-approval chat is the most urgent state: you're mid-session,
+	// the turn can't proceed until you answer. Headline it above everything.
+	if p.PendingApprovals > 0 {
+		noun := "approvals"
+		if p.PendingApprovals == 1 {
+			noun = "approval"
+		}
+		return fmt.Sprintf("%d tool %s awaiting Allow/Deny - open the chat or the Approvals inbox",
+			p.PendingApprovals, noun)
+	}
 	if monitorDown(p) {
 		return fmt.Sprintf("service is down (check deployment) - `polaris monitor --history %s`", p.Name)
 	}
@@ -476,6 +493,11 @@ func Hash(p project.Project) string {
 	// service goes down (or recovers), re-surfacing it for review.
 	if p.Monitor != nil {
 		fmt.Fprintf(h, "monitor=%s:%d\n", p.Monitor.Status, p.Monitor.ConsecutiveDown)
+	}
+	// pending-approval count folded in so an ack auto-invalidates when a new
+	// tool gate appears (or is answered), re-surfacing the blocked chat.
+	if p.PendingApprovals > 0 {
+		fmt.Fprintf(h, "pending_approvals=%d\n", p.PendingApprovals)
 	}
 	// Custom attention rule inputs folded in so an ack auto-invalidates
 	// when the underlying state changes (e.g., a commit lands and
