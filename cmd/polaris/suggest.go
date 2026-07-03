@@ -173,6 +173,15 @@ func suggestReplies(cfg *registry.ProjectConfig, model string, n int, jsonOut bo
 		return emitReplies(cfg, nil, jsonOut) // nothing to reply to
 	}
 
+	// Heuristic-first: if the assistant posed a yes/no proposal ("Should I
+	// ...?") or an option menu, answer it deterministically -- Yes / No / "Yes,
+	// but ..." or one chip per option. Instant, free (no per-turn spend), and
+	// the ONLY path that works when no on-device model is configured. The LLM
+	// fallback below handles open-ended messages the heuristic declines.
+	if chips := suggest.AnswerChips(msg, n); len(chips) > 0 {
+		return emitReplies(cfg, chips, jsonOut)
+	}
+
 	var prov llm.Provider
 	if model != "" && !strings.EqualFold(model, "auto") {
 		p, rerr := llm.Resolve(model) // explicit --model: paid spend is a choice
