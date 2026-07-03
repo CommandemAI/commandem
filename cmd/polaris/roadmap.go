@@ -225,7 +225,13 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 	fmt.Printf("Roadmap for %s:\n", cfg.Name)
-	for i, ph := range phases {
+	// Display in workflow order (now -> next -> later -> done) so active work
+	// reads first and finished work last. Each line keeps its STORED number
+	// (index+1) so `--set N` / `--rm N` / `--move` still address the right
+	// phase -- the numbers may run out of order, which is intentional: they're
+	// stable IDs, not positions.
+	for _, i := range phaseDisplayOrderIdx(phases) {
+		ph := phases[i]
 		line := fmt.Sprintf("  %d. %s %s", i+1, statusMark(ph.Status), ph.Title)
 		if ph.Due != "" {
 			line += "  [due " + ph.Due + dueSuffix(ph.Due) + "]"
@@ -246,6 +252,22 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		}
 	}
 	return 0
+}
+
+// phaseDisplayOrderIdx returns the phase indices sorted into workflow display
+// order (now -> next -> later -> done), stable within a status so equal-status
+// phases keep their authored order. It returns INDICES (not phases) so callers
+// preserve each phase's stored position for edit addressing.
+func phaseDisplayOrderIdx(phases []registry.Phase) []int {
+	idx := make([]int, len(phases))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.SliceStable(idx, func(a, b int) bool {
+		return registry.PhaseStatusRank(phases[idx[a]].Status) <
+			registry.PhaseStatusRank(phases[idx[b]].Status)
+	})
+	return idx
 }
 
 // movePhase relocates the phase at index from to index to, shifting the others,
