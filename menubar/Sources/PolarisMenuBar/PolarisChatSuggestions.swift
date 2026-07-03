@@ -168,3 +168,52 @@ struct ChatSuggestionBar: View {
 
     private struct SuggestEnvelope: Decodable { let suggestions: [ChatSuggestion] }
 }
+
+// ChatReplyBar renders tap-to-insert SMART-REPLY chips: short responses to the
+// agent's LAST message, like a messaging app's suggested replies. It's the
+// REACTIVE sibling of ChatSuggestionBar (which proposes what to ask NEXT). The
+// strings are generated Go-side by a free on-device model (`polaris suggest
+// --reply`) and pushed here via PolarisChat.smartReplies -- this view is pure
+// presentation: it renders the strings and reports a tap. Distinct accent
+// styling + a reply glyph mark it apart from the history/starter chips.
+struct ChatReplyBar: View {
+    let replies: [String]
+    let onPick: (String) -> Void
+
+    var body: some View {
+        if replies.isEmpty {
+            EmptyView()
+        } else {
+            HStack(spacing: 6) {
+                Image(systemName: "arrowshape.turn.up.left")
+                    .font(.caption2)
+                    .foregroundStyle(StatusPalette.info)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(replies, id: \.self) { r in
+                            Button { onPick(r) } label: { chip(r) }
+                                .buttonStyle(.plain)
+                                .help("Reply: \(r)")
+                        }
+                    }
+                    .padding(.vertical, 1)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 3)
+        }
+    }
+
+    private func chip(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: 280, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(StatusPalette.info.opacity(0.12)))
+            .overlay(Capsule().strokeBorder(StatusPalette.info.opacity(0.35)))
+            .foregroundStyle(.primary)
+    }
+}
