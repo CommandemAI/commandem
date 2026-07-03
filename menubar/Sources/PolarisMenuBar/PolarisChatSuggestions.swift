@@ -90,7 +90,7 @@ struct ChatSuggestionBar: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(suggestions) { s in
-                        Button { onPick(s.text) } label: { chip(s) }
+                        Button { recordAccept(s.text); onPick(s.text) } label: { chip(s) }
                             .buttonStyle(.plain)
                             .help(chipHelp(s))
                     }
@@ -128,6 +128,15 @@ struct ChatSuggestionBar: View {
                     (s.isGenerated ? StatusPalette.info : Color.secondary).opacity(0.25))
             )
             .foregroundStyle(.primary)
+    }
+
+    // recordAccept logs (fire-and-forget) that the user tapped this chip, so the
+    // Go core re-ranks future retrieval toward what they actually pick. Local +
+    // free; a failure is silent (this is a nicety, never blocks the tap).
+    private func recordAccept(_ text: String) {
+        guard let path = polarisPath else { return }
+        let proj = project
+        Task { _ = await PolarisExec.capture(polarisPath: path, ["suggest", proj, "--accept", text]) }
     }
 
     private func chipHelp(_ s: ChatSuggestion) -> String {

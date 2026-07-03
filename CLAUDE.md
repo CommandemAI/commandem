@@ -346,6 +346,12 @@ section above or in `polaris <verb> -h`.
   free; embeddings sharpen it), `--generate` synthesizes fresh ones with a
   cost-first-routed (local-preferred) model (the interactive analog of
   `autopilot --seed`; `internal/suggest`, backs the chat pane's chips).
+  `--accept "<text>"` records that you TAPPED a suggestion (the chat pane
+  fires it fire-and-forget on tap); a bounded local log
+  (`suggest_feedback.jsonl`) aggregates into a normalized-text -> count map
+  that gives retrieval a BOUNDED re-rank boost, so what you keep picking
+  rises over the merely-frequent/recent -- the deterministic, local "help
+  it learn from you" lever (no model, no training, global across projects).
   `--reply` is the REACTIVE sibling: SHORT tap-to-send smart-replies to
   the agent's LAST message (the analog of a messaging app's suggested
   responses), target from stdin (the menubar pipes the on-screen assistant
