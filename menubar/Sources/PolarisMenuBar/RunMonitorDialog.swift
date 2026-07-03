@@ -1,0 +1,149 @@
+import SwiftUI
+
+// RunMonitorView is the live agent-run monitor: the companion to launching a
+// cross-project broadcast. It polls `polaris queue --json` and shows in-flight
+// orchestrate/autopilot/runner runs (project, phase, what they're doing now,
+// tokens), with a per-run kill and a stop-all. Pure transport: the Go core owns
+// the run state; this renders it and reports a kill.
+struct RunMonitorView: View {
+    @ObservedObject var model: PolarisModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var runs: [AgentRunJSON] = []
+    @State private var loadedOnce = false
+
+    private var inFlight: [AgentRunJSON] { runs.filter { $0.isInFlight } }
+    private var pending: [AgentRunJSON] { runs.filter { $0.isPending } }
+    private var finishedCount: Int { runs.filter { $0.isTerminal }.count }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Label("Agent Runs", systemImage: "gauge.with.dots.needle.67percent")
+                    .font(.title2).bold()
+                if !inFlight.isEmpty {
+                    Text("\(inFlight.count) running")
+                        .font(.caption).padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(Capsule().fill(StatusPalette.info.opacity(0.18)))
+                }
+                Spacer()
+                if !inFlight.isEmpty {
+                    Button("Stop all", role: .destructive) { Task { await killAll() } }
+                }
+                Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            .padding()
+            Text("Live view of unattended agent runs (auto-refreshes). Kill halts a run between turns.")
+                .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
+            Divider().padding(.top, 8)
+
+            if !loadedOnce {
+                HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }.padding()
+            } else if inFlight.isEmpty && pending.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "moon.zzz").font(.title).foregroundStyle(.secondary)
+                    Text("No agents running.").foregroundStyle(.secondary)
+                    if finishedCount > 0 {
+                        Text("\(finishedCount) finished run(s) in the queue -- review branches in Review & Merge.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if !inFlight.isEmpty {
+                            sectionHeader("In flight")
+                            ForEach(inFlight) { runRow($0, live: true) }
+                        }
+                        if !pending.isEmpty {
+                            sectionHeader("Queued / awaiting approval")
+                            ForEach(pending) { runRow($0, live: false) }
+                        }
+                    }
+                    .padding()
+                }
+            }
+        }
+        .frame(minWidth: 600, idealWidth: 720, minHeight: 420, idealHeight: 520)
+        .task {
+            // Poll every 2s; assign only on change so an unchanged tick is a
+            // no-op (the render-storm lesson: don't invalidate on every poll).
+            while !Task.isCancelled {
+                await load()
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+        }
+    }
+
+    private func sectionHeader(_ s: String) -> some View {
+        Text(s).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+    }
+
+    private func runRow(_ r: AgentRunJSON, live: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                Circle().fill(live ? StatusPalette.info : StatusPalette.warn)
+                    .frame(width: 7, height: 7)
+                Text(r.project).font(.callout.weight(.semibold))
+                Text(r.phase).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if let m = r.model, !m.isEmpty { Text(m).font(.caption2).foregroundStyle(.secondary) }
+                if let t = r.out_tokens, t > 0 { Text("\(t) tok").font(.caption2).foregroundStyle(.secondary) }
+                Button("Kill", role: .destructive) { Task { await kill(r) } }
+                    .controlSize(.small)
+            }
+            Text(r.task).font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1).truncationMode(.tail)
+            if live, let l = r.live, !l.isEmpty {
+                Text(l).font(.system(.caption2, design: .monospaced)).foregroundStyle(StatusPalette.info)
+                    .lineLimit(1).truncationMode(.tail)
+            }
+        }
+        .padding(10)
+        .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.md))
+    }
+
+    // MARK: data
+
+    private func load() async {
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath, ["queue", "--json"])
+        guard let data = r.output.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([AgentRunJSON].self, from: data) else {
+            loadedOnce = true
+            return
+        }
+        if decoded != runs { runs = decoded }
+        loadedOnce = true
+    }
+
+    private func kill(_ r: AgentRunJSON) async {
+        _ = await PolarisExec.capture(polarisPath: model.polarisPath, ["kill", "--run", r.run_id])
+        model.flash("Killed \(r.project) run")
+        await load()
+    }
+
+    private func killAll() async {
+        _ = await PolarisExec.capture(polarisPath: model.polarisPath, ["kill", "--all"])
+        model.flash("Stopped all runs (halt between turns)")
+        await load()
+    }
+}
+
+// Matches an element of `polaris queue --json` (a bare array of enriched runs).
+struct AgentRunJSON: Decodable, Identifiable, Equatable {
+    let run_id: String
+    let project: String
+    let task: String
+    let phase: String
+    let model: String?
+    let out_tokens: Int?
+    let started_at: String?
+    let live: String?
+
+    var id: String { run_id }
+    var isInFlight: Bool { phase == "planning" || phase == "executing" }
+    var isPending: Bool { phase == "queued" || phase == "awaiting_approval" || phase == "awaiting-approval" }
+    var isTerminal: Bool { phase == "done" || phase == "failed" || phase == "killed" }
+}

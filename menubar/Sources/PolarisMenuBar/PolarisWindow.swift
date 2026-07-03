@@ -156,6 +156,7 @@ struct PolarisWindowView: View {
     @State private var showRunner = false
     @State private var showCommandCenter = false
     @State private var showBranchReview = false
+    @State private var showRunMonitor = false
     @State private var showActivity = false
     @State private var showHealth = false
     @State private var showMonitor = false
@@ -529,6 +530,7 @@ struct PolarisWindowView: View {
             PaletteCommand(title: "Runner control") { showRunner = true },
             PaletteCommand(title: "Command Center (broadcast)") { showCommandCenter = true },
             PaletteCommand(title: "Review & merge agent branches") { showBranchReview = true },
+            PaletteCommand(title: "Agent runs (live monitor)") { showRunMonitor = true },
             PaletteCommand(title: "Standing directives (brief)") { showBrief = true },
             PaletteCommand(title: "Engineering health") { showHealth = true },
             PaletteCommand(title: "HTTP monitor") { showMonitor = true },
@@ -856,6 +858,7 @@ struct PolarisWindowView: View {
                 Button { showRunner = true } label: { Label("Runner", systemImage: "play.circle") }
                 Button { showCommandCenter = true } label: { Label("Command Center", systemImage: "square.stack.3d.up") }
                 Button { showBranchReview = true } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
+                Button { showRunMonitor = true } label: { Label("Agent runs", systemImage: "gauge.with.dots.needle.67percent") }
                 Button { showBrief = true } label: { Label("Directives", systemImage: "doc.text.magnifyingglass") }
                 Divider()
                 Button { showHealth = true } label: { Label("Health", systemImage: "stethoscope") }
@@ -993,6 +996,9 @@ struct PolarisWindowView: View {
             }
             .sheet(isPresented: $showBranchReview) {
                 BranchReviewView(model: model)
+            }
+            .sheet(isPresented: $showRunMonitor) {
+                RunMonitorView(model: model)
             }
             .sheet(isPresented: $showActivity) {
                 GlobalActivityView(model: model)
