@@ -131,6 +131,60 @@ func TestGenerateParsesLinesAndStripsDecoration(t *testing.T) {
 	}
 }
 
+func TestSmartRepliesAllowsShortDropsLong(t *testing.T) {
+	// The model returns a mix: short replies (an ack IS valid here, unlike the
+	// next-message path), a numbered one, a duplicate, and an over-long
+	// paragraph the model wrote instead of a reply.
+	q := &fakeQuerier{out: "Ship it\n" +
+		"1. Add a test first\n" +
+		"\"Explain the tradeoff\"\n" +
+		"Ship it\n" + // dup -> dropped
+		"Actually, let me reconsider the whole approach here because there are several edge cases that might matter for the rebalance and we should probably enumerate them before committing to anything at all\n"} // too long -> dropped
+	got, err := SmartReplies(context.Background(), q,
+		"I've refactored the rebalance loop. Want me to add tests?", "causalfingnn", 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("want 3 replies (short kept, dup+long dropped), got %d: %+v", len(got), got)
+	}
+	if got[0].Text != "Ship it" {
+		t.Errorf("short reply not preserved: %q", got[0].Text)
+	}
+	if strings.HasPrefix(got[1].Text, "1.") || strings.Contains(got[2].Text, "\"") {
+		t.Errorf("numbering/quotes not stripped: %+v", got[1:])
+	}
+	for _, s := range got {
+		if s.Source != "reply" {
+			t.Errorf("source = %q, want reply", s.Source)
+		}
+	}
+	// The prompt should carry the assistant message + project + a developer-voice
+	// instruction so the model doesn't reply in the assistant's own words.
+	if !strings.Contains(q.prompt, "rebalance loop") || !strings.Contains(q.prompt, "causalfingnn") {
+		t.Errorf("reply prompt missing context: %q", q.prompt)
+	}
+	if !strings.Contains(strings.ToLower(q.prompt), "developer") {
+		t.Errorf("reply prompt should instruct developer voice: %q", q.prompt)
+	}
+}
+
+func TestSmartRepliesEmptyTargetNoQuery(t *testing.T) {
+	// Nothing to reply to (empty/tool-only message) -> nil, and the model is
+	// never queried (no spend on an empty turn).
+	q := &fakeQuerier{out: "should not be used"}
+	got, err := SmartReplies(context.Background(), q, "[tool_result]", "p", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != nil {
+		t.Errorf("empty target should yield nil, got %+v", got)
+	}
+	if q.prompt != "" {
+		t.Errorf("model should not be queried for an empty target, prompt=%q", q.prompt)
+	}
+}
+
 func TestParseGeneratedRejectsToolPlaceholders(t *testing.T) {
 	// A small model may parrot flatten()'s tool placeholders from context;
 	// those must never surface as suggestions.

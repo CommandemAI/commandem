@@ -381,6 +381,83 @@ func buildGeneratePrompt(recent []claude.Turn, projectName, state string, n int)
 	return b.String()
 }
 
+// SmartReplies proposes SHORT tap-to-send developer replies to the coding
+// agent's most recent message -- the "smart reply" analog of a messaging app's
+// suggested responses. Unlike Generate (which proposes what to ask NEXT from
+// scratch), this is REACTIVE: it reads what the assistant just said and offers
+// natural, distinct replies the developer might tap. q is routed cost-first by
+// the caller (on-device preferred, since this fires on every completed turn).
+// Returns up to n, source "reply"; nil when there's nothing to reply to.
+func SmartReplies(ctx context.Context, q Querier, assistantMsg, projectName string, n int) ([]Suggestion, error) {
+	if n <= 0 {
+		n = 3
+	}
+	// Strip tool-call placeholders + harness noise so the model replies to the
+	// prose the developer actually saw, not plumbing.
+	msg := cleanContext(assistantMsg)
+	if strings.TrimSpace(msg) == "" {
+		return nil, nil
+	}
+	out, err := q.Query(buildReplyPrompt(msg, projectName, n), 200)
+	if err != nil {
+		return nil, err
+	}
+	return parseReplies(out, n), nil
+}
+
+// buildReplyPrompt asks the model for short, developer-voiced replies to the
+// assistant's last message. The message is clipped so a long assistant turn
+// can't overflow a small on-device context window.
+func buildReplyPrompt(assistantMsg, projectName string, n int) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "A developer is pair-programming with an AI coding assistant on the %q project.\n", projectName)
+	b.WriteString("The assistant just sent this message:\n\"\"\"\n")
+	b.WriteString(clip(assistantMsg, 1200))
+	b.WriteString("\n\"\"\"\n\n")
+	fmt.Fprintf(&b, "Suggest %d SHORT replies the DEVELOPER might tap to send back, like a messaging app's smart-reply suggestions. Each reply must be:\n", n)
+	b.WriteString("- in the developer's voice, talking TO the assistant (never the assistant's own words)\n")
+	b.WriteString("- 2 to 8 words, natural and specific to the message above\n")
+	b.WriteString("- distinct from the others: prefer one that approves/proceeds, one that redirects or requests a change, and one that asks for detail or the next step -- but only if they fit\n")
+	fmt.Fprintf(&b, "Output exactly %d lines, one reply per line, with NO numbering, bullets, or quotes.\n", n)
+	return b.String()
+}
+
+// parseReplies turns a model's line-per-reply output into short reply
+// Suggestions. Unlike parseGenerated it ALLOWS short lines ("Ship it", "Add a
+// test") -- an ack is a legitimate smart reply -- and drops over-long ones (the
+// model explaining instead of replying).
+func parseReplies(out string, n int) []Suggestion {
+	const (
+		minReplyLen = 2
+		maxReplyLen = 80
+	)
+	var res []Suggestion
+	seen := map[string]bool{}
+	for _, raw := range strings.Split(out, "\n") {
+		line := strings.TrimSpace(raw)
+		line = listPrefixRE.ReplaceAllString(line, "")
+		line = strings.Trim(line, "\"'`")
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "[") {
+			continue
+		}
+		r := []rune(line)
+		if len(r) < minReplyLen || len(r) > maxReplyLen {
+			continue // too short to mean anything, or the model wrote a paragraph
+		}
+		key := normalize(line)
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		res = append(res, Suggestion{Text: line, Source: "reply"})
+		if len(res) >= n {
+			break
+		}
+	}
+	return res
+}
+
 // parseGenerated turns a model's line-per-suggestion output into Suggestions,
 // stripping numbering/bullets/quotes and dropping empties/dupes.
 func parseGenerated(out string, n int) []Suggestion {

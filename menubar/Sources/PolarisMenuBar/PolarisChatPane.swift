@@ -945,10 +945,10 @@ struct ChatPaneView: View {
             .accessibilityHidden(!(chat.busy && chat.streaming.isEmpty
                                    && chat.thinking.isEmpty))
             .allowsHitTesting(false)
-            // Next-message suggestions from this project's own tracked
-            // conversations; extracted to a property to keep the body's
-            // type-check tractable.
-            suggestionBar
+            // Reactive smart-replies to the agent's last message, or (once you
+            // type) draft-aware next-message suggestions. Extracted to a
+            // property to keep the body's type-check tractable.
+            chipBar
             composerBox
         }
         // Finder drag-drop: drop image files anywhere on the chat
@@ -1166,6 +1166,35 @@ struct ChatPaneView: View {
     // LEFT: attach (+), the / command menu, and the color-coded usage ring;
     // RIGHT: the mode/model/effort/session controls (moved down out of the
     // old header row) and the send/stop button.
+    // The chip row above the composer. Right after the agent replies (composer
+    // empty, replies available), show tap-to-send SMART REPLIES to what it just
+    // said -- the Messages-style reactive suggestions. The moment you start
+    // typing (or after you send), fall back to the draft-aware NEXT-message
+    // suggestion bar. One row at a time, never both -- avoids a stacked clutter.
+    @ViewBuilder private var chipBar: some View {
+        if showReplyBar {
+            replyBar
+        } else {
+            suggestionBar
+        }
+    }
+
+    private var showReplyBar: Bool {
+        rewindBeforeIndex == nil
+            && !chat.smartReplies.isEmpty
+            && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    // Smart-reply chips: tap loads the reply into the composer (editable before
+    // sending, the safe default for steering real work) and clears the row.
+    private var replyBar: some View {
+        ChatReplyBar(replies: chat.smartReplies,
+                     onPick: { picked in
+                         draft = picked
+                         chat.clearSmartReplies()
+                     })
+    }
+
     // Draft-aware suggestion chips: adapt to what you're typing (the draft
     // becomes the retrieval query) and step aside during a rewind edit.
     private var suggestionBar: some View {

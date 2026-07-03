@@ -443,6 +443,18 @@ enum Snapshot {
                 status = "now"  # git-clean + tests gate
                 """)
         }
+
+        // Smart-reply chips: the Messages-style tap-to-send replies to the
+        // agent's last message (accent-tinted, reply glyph). Confirms the row
+        // lays out + truncates a long reply.
+        trace("25-smart-replies")
+        shot("25-smart-replies", into: dir, size: CGSize(width: 560, height: 90)) {
+            ChatReplyBar(
+                replies: ["Ship it", "Add the regression test first",
+                          "Explain the tradeoff", "What's the next step?"],
+                onPick: { _ in })
+                .padding(.vertical, 10)
+        }
     }
 
     // A tiny host so the snapshot binds the editor's text to a @State (the editor
