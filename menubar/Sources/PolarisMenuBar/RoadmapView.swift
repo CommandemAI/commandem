@@ -124,10 +124,17 @@ struct RoadmapView: View {
     @ViewBuilder private var docCompanion: some View {
         if let doc {
             DisclosureGroup(isExpanded: $docExpanded) {
-                MarkdownText(text: doc.content)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 6)
+                // Build the heavy MarkdownText (100+ nodes for a 10-18KB doc)
+                // ONLY when expanded. A DisclosureGroup evaluates its content
+                // builder even while collapsed, so this view is otherwise
+                // reconstructed on every parent re-render -- and RoadmapView is
+                // the DEFAULT second pane that re-renders on each stream tick.
+                if docExpanded {
+                    MarkdownText(text: doc.content)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 6)
+                }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "doc.text")

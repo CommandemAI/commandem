@@ -113,7 +113,12 @@ enum ChatAppearancePrefs {
 
     static func renderNanos(_ name: String) -> UInt64 {
         switch name {
-        case "Instant": return 0
+        // "Instant" is a 2ms floor, NOT 0. A true 0 bypassed the debounce and
+        // published `streaming` synchronously on every stdout delta -- a token
+        // burst that lands in one runloop tick fired N whole-pane re-renders
+        // instead of one. 2ms (~500Hz) still reads as instant to a human but
+        // coalesces same-tick bursts, so it can't drive the update-storm.
+        case "Instant": return 2_000_000  // ~500Hz floor
         case "Fast":    return 4_000_000   // ~250Hz
         case "Slow":    return 33_333_333  // ~30Hz
         default:        return 8_333_333   // ~120Hz ("Normal")
