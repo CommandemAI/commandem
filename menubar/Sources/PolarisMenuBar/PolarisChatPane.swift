@@ -412,6 +412,10 @@ struct ChatPaneView: View {
     // 1-based user-message index to rewind the session to BEFORE on the next
     // send. Cleared after that send (or a fresh compose).
     @State private var rewindBeforeIndex: Int?
+    // The message currently hovered, so its bubble reveals the ellipsis menu
+    // affordance (makes the per-message action menu discoverable without a
+    // right-click). Only one at a time.
+    @State private var hoveredMessageID: UUID?
     // Find-in-chat state: the visible find bar, the query, the current
     // match index, and the message id to scroll to (watched inside the
     // ScrollViewReader so navigation re-centers the match).
@@ -1993,68 +1997,19 @@ struct ChatPaneView: View {
                     }
                 }
                 .contextMenu {
-                    Button("Copy") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(text, forType: .string)
-                    }
-                    if !isSystem {
-                        // Reply: quote this message (capped) into the composer as
-                        // a markdown blockquote so you can respond to a specific
-                        // earlier message; your reply goes below the quote. Sent
-                        // inline, the quote also gives claude the context of what
-                        // you're replying to.
-                        Button("Reply") {
-                            let snippet = text.count > 400
-                                ? String(text.prefix(400)) + "…" : text
-                            let quoted = snippet
-                                .split(separator: "\n", omittingEmptySubsequences: false)
-                                .map { "> \($0)" }
-                                .joined(separator: "\n")
-                            draft = draft.isEmpty
-                                ? quoted + "\n\n"
-                                : quoted + "\n\n" + draft
-                            model.flash("Quoted; type your reply below the quote")
-                        }
-                    }
-                    if isUser {
-                        // True edit + rewind: load the text to edit, mark this
-                        // message as the rewind point; the next send branches
-                        // the session to before here and re-sends the edit.
-                        if let m = message, let n = userIndex(of: m), !chat.busy {
-                            Button("Edit & rewind to here") {
-                                draft = text
-                                rewindBeforeIndex = n
-                                model.flash("Editing message \(n); send to rewind the conversation to here")
-                            }
-                        }
-                        Button("Copy to composer") { draft = text }
-                        Button("Resend") { chat.send(text) }
-                    } else if !isSystem {
-                        Button("Retry") {
-                            if let last = lastUserText() { chat.send(last) }
-                        }
-                        // Regenerate: rewind to before the last user turn and
-                        // resend it, so this answer is replaced (in a branched
-                        // session) rather than a fresh turn appended. Reuses
-                        // the edit/rewind engine.
-                        if !chat.busy, let ex = lastUserExchange() {
-                            Button("Regenerate") {
-                                editAndRewind(text: ex.text, beforeUserIndex: ex.index)
-                            }
-                        }
-                    }
+                    messageMenuItems(role: role, text: text, message: message)
                 }
-                if queued {
-                    Label("queued", systemImage: "clock")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 4)
-                } else if let timestamp, !isSystem {
-                    Text(chatTimestamp(timestamp))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 4)
-                }
+                messageFooter(role: role, text: text, message: message,
+                              timestamp: timestamp, queued: queued)
+            }
+            // Reveal the visible message menu (below) while hovering this bubble.
+            // Single shared ID (only one message is hovered at a time); clear on
+            // exit only if it's still ours, so moving between bubbles doesn't
+            // race the incoming hover to nil.
+            .contentShape(Rectangle())
+            .onHover { h in
+                if h { hoveredMessageID = message?.id }
+                else if hoveredMessageID == message?.id { hoveredMessageID = nil }
             }
             // Dim replayed history (context, not the live thread) and
             // queued turns (held by the proxy, not sent yet) so both
@@ -2065,6 +2020,102 @@ struct ChatPaneView: View {
             .accessibilityHint(historical ? "Earlier message from history" : (queued ? "Queued, not yet sent" : ""))
             if !isUser { Spacer(minLength: 48) }
         }
+    }
+
+    // messageMenuItems is the shared action set for a message, used by BOTH the
+    // right-click context menu and the hover-revealed ellipsis button (so the
+    // menu is discoverable without a right-click). Actions are gated by role,
+    // identical to the prior inline context menu.
+    @ViewBuilder
+    private func messageMenuItems(role: String, text: String,
+                                  message: PolarisChat.ChatMessage?) -> some View {
+        let isUser = role == "user"
+        let isSystem = role == "system"
+        Button("Copy") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
+        if !isSystem {
+            // Reply: quote this message (capped) into the composer as a markdown
+            // blockquote so you can respond to a specific earlier message; your
+            // reply goes below the quote. Sent inline, the quote also gives
+            // claude the context of what you're replying to.
+            Button("Reply") {
+                let snippet = text.count > 400
+                    ? String(text.prefix(400)) + "…" : text
+                let quoted = snippet
+                    .split(separator: "\n", omittingEmptySubsequences: false)
+                    .map { "> \($0)" }
+                    .joined(separator: "\n")
+                draft = draft.isEmpty
+                    ? quoted + "\n\n"
+                    : quoted + "\n\n" + draft
+                model.flash("Quoted; type your reply below the quote")
+            }
+        }
+        if isUser {
+            // True edit + rewind: load the text to edit, mark this message as the
+            // rewind point; the next send branches the session to before here and
+            // re-sends the edit.
+            if let m = message, let n = userIndex(of: m), !chat.busy {
+                Button("Edit & rewind to here") {
+                    draft = text
+                    rewindBeforeIndex = n
+                    model.flash("Editing message \(n); send to rewind the conversation to here")
+                }
+            }
+            Button("Copy to composer") { draft = text }
+            Button("Resend") { chat.send(text) }
+        } else if !isSystem {
+            Button("Retry") {
+                if let last = lastUserText() { chat.send(last) }
+            }
+            // Regenerate: rewind to before the last user turn and resend it, so
+            // this answer is replaced (in a branched session) rather than a fresh
+            // turn appended. Reuses the edit/rewind engine.
+            if !chat.busy, let ex = lastUserExchange() {
+                Button("Regenerate") {
+                    editAndRewind(text: ex.text, beforeUserIndex: ex.index)
+                }
+            }
+        }
+    }
+
+    // messageFooter is the row under a bubble: a hover-revealed ellipsis menu
+    // (the SAME actions as the right-click menu, now discoverable) plus the
+    // timestamp / queued label. The menu keeps its layout slot when hidden
+    // (opacity, not removal) so revealing it never shifts the timestamp.
+    @ViewBuilder
+    private func messageFooter(role: String, text: String,
+                               message: PolarisChat.ChatMessage?,
+                               timestamp: Date?, queued: Bool) -> some View {
+        let isSystem = role == "system"
+        let showMenu = message != nil && hoveredMessageID == message?.id
+        HStack(spacing: 4) {
+            Menu {
+                messageMenuItems(role: role, text: text, message: message)
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .opacity(showMenu ? 1 : 0)
+            .disabled(!showMenu)
+            .help("Message actions")
+            if queued {
+                Label("queued", systemImage: "clock")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            } else if let timestamp, !isSystem {
+                Text(chatTimestamp(timestamp))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 4)
     }
 
     /// Lightweight streaming bubble: plain Text (no markdown parse) while
