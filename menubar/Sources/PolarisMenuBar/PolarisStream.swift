@@ -244,27 +244,39 @@ final class PolarisStream {
         case "snapshot":
             do {
                 let snap = try JSONDecoder().decode(SnapshotPayload.self, from: data)
+                var changed = false
                 // Only reassign (and trigger the full SwiftUI re-diff +
                 // didSet bucket recompute) when the decoded state actually
-                // changed. The Go side dedups most idle snapshots, but the
-                // 15s keepalive still arrives with a fresh fetched_at on
-                // the wire -- which the menubar doesn't decode, so the
-                // decoded projects are identical here and this skips a
-                // no-op re-render. (PolarisProject is Hashable -> Equatable.)
+                // changed. The 15s keepalive arrives with a fresh fetched_at
+                // the menubar doesn't decode, so the decoded projects are
+                // identical here. (PolarisProject is Hashable -> Equatable.)
                 if snap.projects != model.projects {
                     model.projects = snap.projects
+                    changed = true
                 }
-                model.lastUpdated = Date()
-                // A lossy decode kept the good projects; report any
-                // dropped ones (one malformed project no longer freezes
-                // the whole sidebar) instead of clearing the error.
-                model.lastError = snap.dropped > 0
+                // A lossy decode kept the good projects; report any dropped
+                // ones instead of clearing the error. Guard the write: an
+                // unconditional `= nil` still fires objectWillChange.
+                let newErr: String? = snap.dropped > 0
                     ? "snapshot: dropped \(snap.dropped) malformed project(s) (schema drift?)"
                     : nil
+                if model.lastError != newErr {
+                    model.lastError = newErr
+                    changed = true
+                }
+                // Stamp lastUpdated ONLY on a real change. It's read by the
+                // always-visible header (connectionStatus), so an unconditional
+                // per-tick `Date()` invalidated the WHOLE window every few
+                // seconds -- the engine behind the update-storm. An unchanged
+                // keepalive tick now causes ZERO re-renders.
+                if changed {
+                    model.lastUpdated = Date()
+                }
             } catch {
                 // Schema drift between Go and this decoder: surface it
                 // instead of silently blanking the project list.
-                model.lastError = "snapshot decode failed: \(error)"
+                let msg = "snapshot decode failed: \(error)"
+                if model.lastError != msg { model.lastError = msg }
             }
         case "attention_enter":
             if let payload = try? JSONDecoder().decode(ProjectPayload.self, from: data) {
@@ -276,11 +288,17 @@ final class PolarisStream {
             }
         case "approvals":
             if let payload = try? JSONDecoder().decode(ApprovalsPayload.self, from: data) {
-                model.pendingApprovals = payload.items
+                // Guard: the approvals event can arrive per tick unchanged; a
+                // wholesale reassign would re-render the badge + inbox each time.
+                if payload.items != model.pendingApprovals {
+                    model.pendingApprovals = payload.items
+                }
             }
         case "error":
             if let payload = try? JSONDecoder().decode(ErrorPayload.self, from: data) {
-                model.lastError = payload.message
+                if model.lastError != payload.message {
+                    model.lastError = payload.message
+                }
             }
         default:
             break

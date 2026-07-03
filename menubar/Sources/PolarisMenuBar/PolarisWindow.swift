@@ -123,6 +123,12 @@ struct PolarisWindowView: View {
     // toggle; an explicit secondaryContent always wins. PERSISTED, so a dismissed
     // companion (single-pane layout) is restored on relaunch too.
     @AppStorage("polaris.roadmapCompanionHidden") private var roadmapCompanionHidden = false
+    // Cache of "does the selected project have a polaris.toml" so the
+    // roadmapCompanionProject body-property is syscall-free on every re-render.
+    // Refreshed only when the selection changes (refreshCompanionToml), not per
+    // render -- a FileManager.fileExists in a hot view body was an anti-pattern.
+    @State private var companionTomlName: String?
+    @State private var companionTomlExists = false
     // Sidebar collapse, driven by a button in our own top bar (the automatic
     // NavigationSplitView toggle is hidden -- it rendered as its own stray row).
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
@@ -590,9 +596,31 @@ struct PolarisWindowView: View {
         guard !roadmapCompanionHidden, let name = selection,
               let p = model.projects.first(where: { $0.name == name }),
               !p.workingDir.isEmpty,
-              FileManager.default.fileExists(atPath: "\(p.workingDir)/polaris.toml")
+              hasPolarisToml(name, p.workingDir)
         else { return nil }
         return name
+    }
+
+    // Cache-hit path for the steady state (same selection re-rendering on data
+    // ticks): no syscall. A miss (the frame right after a selection change,
+    // before refreshCompanionToml runs) falls back to a single live stat so the
+    // companion never flickers; the refresh then populates the cache.
+    private func hasPolarisToml(_ name: String, _ workingDir: String) -> Bool {
+        if companionTomlName == name { return companionTomlExists }
+        return FileManager.default.fileExists(atPath: "\(workingDir)/polaris.toml")
+    }
+
+    // Populate the polaris.toml cache for the selected project. Called from the
+    // selection onChange (and the post-load restore), never from a view body.
+    private func refreshCompanionToml(_ sel: String?) {
+        companionTomlName = sel
+        guard let sel, let p = model.projects.first(where: { $0.name == sel }),
+              !p.workingDir.isEmpty else {
+            companionTomlExists = false
+            return
+        }
+        companionTomlExists = FileManager.default.fileExists(
+            atPath: "\(p.workingDir)/polaris.toml")
     }
 
     @ViewBuilder private var primaryPane: some View {
@@ -1099,6 +1127,9 @@ struct PolarisWindowView: View {
         }
         .onChange(of: selection) { sel in
             if let sel { lastProject = sel }
+            // Refresh the polaris.toml cache once per selection change so the
+            // roadmap-companion body-property stays syscall-free per render.
+            refreshCompanionToml(sel)
             // Projects often load AFTER onAppear, so selection is set here for
             // the first time -- restore/default the second pane once it is.
             restoreOrDefaultPanes()
@@ -1117,6 +1148,9 @@ struct PolarisWindowView: View {
         // Projects usually arrive after onAppear; retry the one-time restore the
         // moment they do (guarded by didRestoreSession, so it runs once).
         .onChange(of: model.projects.count) { _ in
+            // A relaunch-restored selection had no workingDir when onAppear ran;
+            // seed the toml cache now that projects (and their dirs) are loaded.
+            if companionTomlName != selection { refreshCompanionToml(selection) }
             restoreOrDefaultPanes()
         }
         .onChange(of: model.pendingNavigation) { nav in
