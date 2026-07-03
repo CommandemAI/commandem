@@ -922,3 +922,49 @@ func TestCheckCLAUDEMDBrief_HasCLAUDEMDNoMarkers(t *testing.T) {
 		t.Errorf("CLAUDE.md without brief markers should not pass; message: %s", r.Message)
 	}
 }
+
+// ---- polaris-readiness checks + fixes -----------------------------------
+
+func TestCheckPolarisManifestAndRoadmap(t *testing.T) {
+	dir := t.TempDir()
+	// Bare dir: both fail, both fixable.
+	if r := checkPolarisManifest(dir); r.Status != StatusFail || !r.Fixable {
+		t.Errorf("bare dir manifest = %+v, want fail+fixable", r)
+	}
+	if r := checkRoadmap(dir); r.Status != StatusFail || !r.Fixable {
+		t.Errorf("bare dir roadmap = %+v, want fail+fixable", r)
+	}
+
+	// Fix the manifest -> pass.
+	mc := checkPolarisManifest(dir)
+	if !applyFixPolarisManifest(dir, &mc) || mc.Status != StatusPass {
+		t.Fatalf("manifest fix failed: %+v", mc)
+	}
+	if r := checkPolarisManifest(dir); r.Status != StatusPass {
+		t.Errorf("manifest should pass after fix: %+v", r)
+	}
+	// Manifest exists but no phases/doc -> roadmap still fails.
+	if r := checkRoadmap(dir); r.Status != StatusFail {
+		t.Errorf("roadmap should still fail with an empty manifest: %+v", r)
+	}
+
+	// Fix the roadmap -> seeds a [[phase]] -> pass.
+	rc := checkRoadmap(dir)
+	if !applyFixRoadmap(dir, &rc) || rc.Status != StatusPass {
+		t.Fatalf("roadmap fix failed: %+v", rc)
+	}
+	if r := checkRoadmap(dir); r.Status != StatusPass {
+		t.Errorf("roadmap should pass after seeding a phase: %+v", r)
+	}
+}
+
+func TestCheckRoadmapAcceptsROADMAPMd(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ROADMAP.md"), []byte("# Plan\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A ROADMAP.md alone satisfies the roadmap check (no [[phase]] needed).
+	if r := checkRoadmap(dir); r.Status != StatusPass {
+		t.Errorf("ROADMAP.md should satisfy the roadmap check: %+v", r)
+	}
+}

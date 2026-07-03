@@ -4,8 +4,9 @@ Usage:
   polaris health [pattern] [flags]
 
 Flags:
-      --apply          Auto-fix what's fixable (e.g. install pre-commit hooks).
-      --group string   Filter to projects in this group.
-  -h, --help           help for health
-      --json           Emit machine-readable JSON.
-      --tag string     Filter to projects with this tag.
+      --apply           Auto-fix what's fixable (e.g. install pre-commit hooks).
+      --check strings   With --apply, fix ONLY these check(s) by name (repeatable), e.g. --check roadmap. Empty = all fixable.
+      --group string    Filter to projects in this group.
+  -h, --help            help for health
+      --json            Emit machine-readable JSON.
+      --tag string      Filter to projects with this tag.

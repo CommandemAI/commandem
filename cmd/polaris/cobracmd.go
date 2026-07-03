@@ -535,6 +535,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("apply", false, "Auto-fix what's fixable (e.g. install pre-commit hooks).")
+				fs.StringSlice("check", nil, "With --apply, fix ONLY these check(s) by name (repeatable), e.g. --check roadmap. Empty = all fixable.")
 				fs.String("tag", "", "Filter to projects with this tag.")
 				fs.String("group", "", "Filter to projects in this group.")
 			}, cmdHealth)),

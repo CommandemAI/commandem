@@ -14,6 +14,9 @@ struct HealthView: View {
     @State private var lastError: String?
     @State private var expanded: Set<String> = []
     @State private var lastUpdated: Date?
+    // Checks currently being auto-fixed, keyed "project\tcheck", so the row
+    // shows a spinner + disables its Fix button while the fix runs.
+    @State private var fixing: Set<String> = []
 
     private var totalChecks: Int {
         (report?.projects ?? []).reduce(0) { $0 + $1.total }
@@ -130,7 +133,7 @@ struct HealthView: View {
 
             if isExpanded {
                 ForEach(p.checks) { c in
-                    checkRow(c)
+                    checkRow(c, project: p.name)
                 }
             }
 
@@ -139,7 +142,10 @@ struct HealthView: View {
     }
 
     @ViewBuilder
-    private func checkRow(_ c: PolarisHealth.Check) -> some View {
+    private func checkRow(_ c: PolarisHealth.Check, project: String) -> some View {
+        let isFailing = c.status == CheckStatus.fail.rawValue
+        let canFix = isFailing && (c.fixable ?? false)
+        let fixKey = "\(project)\t\(c.name)"
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Image(systemName: checkIcon(c.status))
@@ -153,8 +159,18 @@ struct HealthView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                if canFix {
+                    if fixing.contains(fixKey) {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Fix") { Task { await applyFix(project: project, check: c.name) } }
+                            .buttonStyle(.borderless)
+                            .font(.caption)
+                            .help("Auto-fix this check")
+                    }
+                }
             }
-            if c.status == CheckStatus.fail.rawValue, let hint = c.fixHint, !hint.isEmpty {
+            if isFailing, let hint = c.fixHint, !hint.isEmpty {
                 Text(hint)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -164,6 +180,18 @@ struct HealthView: View {
         .padding(.horizontal, 14).padding(.leading, 18).padding(.vertical, 4)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(checkLabel(c.name)): \(c.status), \(c.message)")
+    }
+
+    // applyFix runs the surgical single-check auto-fix, then refreshes so the
+    // row flips to pass (or shows what remains).
+    private func applyFix(project: String, check: String) async {
+        let key = "\(project)\t\(check)"
+        fixing.insert(key)
+        let ok = await PolarisHealth.applyFix(
+            polarisPath: model.polarisPath, project: project, check: check)
+        if !ok { model.flash("Couldn't apply the \(checkLabel(check)) fix") }
+        await refresh()
+        fixing.remove(key)
     }
 
     private func checkIcon(_ status: String) -> String {
@@ -186,6 +214,8 @@ struct HealthView: View {
 
     private func checkLabel(_ name: String) -> String {
         let labels: [String: String] = [
+            "polaris_manifest":  "polaris.toml",
+            "roadmap":           "Roadmap",
             "pre_commit_hooks":  "Pre-commit hooks",
             "test_files":        "Test files",
             "linter_configured": "Linter configured",
@@ -193,6 +223,8 @@ struct HealthView: View {
             "git_clean":         "Git",
             "claudemd_brief":    "CLAUDE.md brief",
             "gitignore":         "Gitignore",
+            "large_files":       "Large files",
+            "backup_status":     "Backup",
             "working_dir":       "Working directory",
         ]
         return labels[name] ?? name
