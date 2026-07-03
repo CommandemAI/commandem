@@ -528,9 +528,14 @@ private struct MenuBarLabel: View {
     }
 
     private func badgeText(_ m: PolarisModel) -> String {
-        // "Needs you" total: projects in the attention bucket + pending tool
-        // approvals, so the menubar number reflects everything waiting on you.
-        let n = m.attentionProjects.count + m.pendingApprovals.count
+        // "Needs you" total: attention-bucket projects PLUS pending tool
+        // approvals whose project ISN'T already in attention. A pending-approval
+        // project now enters the attention bucket (Go-side rules.Bucket), so
+        // adding both counts whole would double it; an approval from an
+        // unregistered project still counts (it needs you too).
+        let attnNames = Set(m.attentionProjects.map(\.name))
+        let extraApprovals = m.pendingApprovals.filter { !attnNames.contains($0.project) }.count
+        let n = m.attentionProjects.count + extraApprovals
         return n == 0 ? "" : "\(n)"
     }
 }

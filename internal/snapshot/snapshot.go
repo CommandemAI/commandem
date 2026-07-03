@@ -18,6 +18,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/polaris/internal/approvals"
 	"github.com/Scarcrux/polaris/internal/cache"
 	"github.com/Scarcrux/polaris/internal/links"
 	"github.com/Scarcrux/polaris/internal/log"
@@ -241,6 +242,11 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 		mergeMonitorState(snap.Projects, configs)
 		mergeLinksState(snap.Projects, configs)
 	}
+	// Merge pending interactive tool-approvals (chat/agent Allow/Deny gates)
+	// from the approvals registry. A positive count elevates a project to
+	// attention (rules.Bucket): the gate blocks the turn until you answer.
+	// Cheap dir scan; approvals.List prunes gates whose owning proxy has died.
+	mergeApprovalCounts(snap.Projects)
 
 	// Warm the cache so subsequent callers within the TTL skip the full
 	// fan-out. Only the merged Projects are stored; the per-source maps
@@ -249,6 +255,26 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	_ = cache.Write(&cache.Entry{Projects: snap.Projects})
 
 	return snap, nil
+}
+
+// mergeApprovalCounts sets project.PendingApprovals from the approvals
+// registry (keyed by project name -- the canonical cfg.Name the chat proxy
+// records). A read/parse error is non-fatal: counts stay zero, so a broken
+// approvals dir never blanks the whole snapshot.
+func mergeApprovalCounts(projects []project.Project) {
+	items, err := approvals.List()
+	if err != nil || len(items) == 0 {
+		return
+	}
+	counts := make(map[string]int, len(items))
+	for _, a := range items {
+		counts[a.Project]++
+	}
+	for i := range projects {
+		if n := counts[projects[i].Name]; n > 0 {
+			projects[i].PendingApprovals = n
+		}
+	}
 }
 
 // mergeMonitorState populates project.MonitorInfo on each project that
