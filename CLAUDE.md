@@ -364,7 +364,13 @@ section above or in `polaris <verb> -h`.
   auth);
   `health` engineering-hygiene audit; `brief` write standing directives
   into CLAUDE.md (+ `--mirrors` for AGENTS.md/GEMINI.md); `init` scaffold
-  polaris.toml; `new` bootstrap a project; `tag`/`tags` manage tags;
+  polaris.toml; `new` bootstrap a project; `adopt` adopt an existing repo
+  (e.g. one teleported from a claude.ai/code web session) as a tracked
+  project, seeding a `[[phase]]` roadmap from its most recent local Claude
+  conversation (cost-first/on-device model; heuristic fallback; `--dry-run`,
+  `--json`, `--model`) -- the web-session -> project onramp (teleport is the
+  only bridge that pulls a cloud session local; polaris picks up from the
+  resulting repo + transcript); `tag`/`tags` manage tags;
   `group` manage project groups; `recipe` reusable prompt library
   (curated + your own templates, rendered with project context: diff,
   files, status); `migrate` import from beacon; `archive`
