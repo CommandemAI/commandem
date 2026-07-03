@@ -901,6 +901,12 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 	}
 
 	checks := []Result{
+		// Polaris-readiness first: a registered project should carry the
+		// committed contract (polaris.toml) and a roadmap. Manifest before
+		// roadmap so a single --apply scaffolds the manifest, then seeds
+		// phases into it.
+		checkPolarisManifest(c.WorkingDir),
+		checkRoadmap(c.WorkingDir),
 		checkPreCommitHooks(c.WorkingDir),
 		checkTestDirectory(c.WorkingDir),
 		checkLinterConfigured(c.WorkingDir),
@@ -920,6 +926,59 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		}
 	}
 	return hp
+}
+
+// checkPolarisManifest verifies the project carries its committed polaris
+// contract (an in-repo polaris.toml). A registered project without one is
+// tracked by the registry entry alone; scaffolding the manifest makes the
+// contract explicit + version-controlled. Fixable.
+func checkPolarisManifest(workingDir string) Result {
+	r := Result{Name: "polaris_manifest"}
+	if _, err := os.Stat(registry.ManifestPath(workingDir)); err == nil {
+		r.Status = StatusPass
+		r.Message = "polaris.toml present"
+		return r
+	}
+	r.Status = StatusFail
+	r.Message = "no polaris.toml (the committed polaris contract)"
+	r.Fixable = true
+	r.FixHint = "scaffold it: `polaris init` (or health --apply)"
+	return r
+}
+
+// checkRoadmap verifies the project has a roadmap the app can surface: either
+// structured [[phase]] entries in polaris.toml OR a ROADMAP.md doc (root or
+// docs/). Fixable by seeding a starter phase.
+func checkRoadmap(workingDir string) Result {
+	r := Result{Name: "roadmap"}
+	hasPhases := false
+	if m, err := registry.LoadManifest(workingDir); err == nil && len(m.Phases) > 0 {
+		hasPhases = true
+	}
+	hasDoc := false
+	for _, name := range []string{"ROADMAP.md", filepath.Join("docs", "ROADMAP.md")} {
+		if _, err := os.Stat(filepath.Join(workingDir, name)); err == nil {
+			hasDoc = true
+			break
+		}
+	}
+	switch {
+	case hasPhases && hasDoc:
+		r.Status = StatusPass
+		r.Message = "roadmap present ([[phase]] + ROADMAP.md)"
+	case hasPhases:
+		r.Status = StatusPass
+		r.Message = "roadmap present ([[phase]] entries)"
+	case hasDoc:
+		r.Status = StatusPass
+		r.Message = "roadmap present (ROADMAP.md)"
+	default:
+		r.Status = StatusFail
+		r.Message = "no roadmap (no [[phase]] entries and no ROADMAP.md)"
+		r.Fixable = true
+		r.FixHint = "seed one: `polaris roadmap <p> --add ...` (or health --apply)"
+	}
+	return r
 }
 
 // detectProjectLang returns "go", "python", "js", or "" based on
@@ -953,8 +1012,60 @@ func ApplyFix(workingDir string, c *Result) bool {
 		return applyFixLinter(workingDir, c)
 	case "large_files":
 		return applyFixLargeFiles(workingDir, c)
+	case "polaris_manifest":
+		return applyFixPolarisManifest(workingDir, c)
+	case "roadmap":
+		return applyFixRoadmap(workingDir, c)
 	}
 	return false
+}
+
+// scaffoldManifest writes a starter polaris.toml at workingDir if one does not
+// already exist, using the directory basename as the project name (the user
+// edits + re-runs `polaris add .`). Returns nil if it already exists.
+func scaffoldManifest(workingDir string) error {
+	path := registry.ManifestPath(workingDir)
+	if _, err := os.Stat(path); err == nil {
+		return nil // already present
+	}
+	name := filepath.Base(workingDir)
+	content := fmt.Sprintf(registry.ManifestTemplate, name, workingDir)
+	return os.WriteFile(path, []byte(content), 0o644)
+}
+
+// applyFixPolarisManifest scaffolds the committed polaris.toml contract.
+func applyFixPolarisManifest(workingDir string, c *Result) bool {
+	if err := scaffoldManifest(workingDir); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: scaffold polaris.toml for %s: %v\n", workingDir, err)
+		return false
+	}
+	c.Status = StatusPass
+	c.Message = "polaris.toml scaffolded (edit it, then `polaris add .`)"
+	fmt.Printf("    (applied) scaffolded polaris.toml in %s\n", workingDir)
+	return true
+}
+
+// applyFixRoadmap seeds a starter [[phase]] so the project has a roadmap the
+// app can surface. It ensures a manifest exists first (WritePhases edits it in
+// place), so it works even when run standalone.
+func applyFixRoadmap(workingDir string, c *Result) bool {
+	if err := scaffoldManifest(workingDir); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: seed roadmap for %s: %v\n", workingDir, err)
+		return false
+	}
+	starter := []registry.Phase{{
+		Title:  "Define the roadmap",
+		Status: "now",
+		Note:   "Replace with real phases: `polaris roadmap <project> --add ...`",
+	}}
+	if err := registry.WritePhases(workingDir, starter); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: seed roadmap for %s: %v\n", workingDir, err)
+		return false
+	}
+	c.Status = StatusPass
+	c.Message = "seeded a starter [[phase]] (edit via `polaris roadmap`)"
+	fmt.Printf("    (applied) seeded a starter roadmap phase in %s\n", workingDir)
+	return true
 }
 
 func applyFixPreCommit(workingDir string, c *Result) bool {

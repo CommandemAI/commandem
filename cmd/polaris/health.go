@@ -39,8 +39,16 @@ import (
 func cmdHealth(cmd *cobra.Command, args []string) int {
 	asJSON, _ := cmd.Flags().GetBool("json")
 	apply, _ := cmd.Flags().GetBool("apply")
+	onlyChecks, _ := cmd.Flags().GetStringSlice("check")
 	tag, _ := cmd.Flags().GetString("tag")
 	group, _ := cmd.Flags().GetString("group")
+
+	// --check scopes --apply to specific check names (surgical fixes from the
+	// app's per-check button). Empty = fix everything fixable.
+	onlySet := make(map[string]bool, len(onlyChecks))
+	for _, n := range onlyChecks {
+		onlySet[strings.TrimSpace(n)] = true
+	}
 
 	configs, err := registry.Load()
 	if err != nil {
@@ -118,6 +126,9 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 		for i := range projectResults {
 			for j := range projectResults[i].Checks {
 				c := &projectResults[i].Checks[j]
+				if len(onlySet) > 0 && !onlySet[c.Name] {
+					continue // --check scoped this out
+				}
 				if c.Fixable && c.Status == health.StatusFail {
 					if health.ApplyFix(projectResults[i].WorkingDir, c) {
 						fixCount++
@@ -215,6 +226,8 @@ func glyphFor(status string) string {
 func checkLabel(c health.Result) string {
 	// Map internal check names to human-readable labels.
 	labels := map[string]string{
+		"polaris_manifest":  "polaris.toml",
+		"roadmap":           "roadmap",
 		"pre_commit_hooks":  "pre-commit hooks",
 		"test_files":        "test files",
 		"linter_configured": "linter configured",
