@@ -74,6 +74,14 @@ type Project struct {
 	// values mean "disabled". These rules add to (never replace) the
 	// built-in attention policy.
 	AttentionRules AttentionRules `json:"attention_rules,omitempty"`
+
+	// PendingApprovals is the number of interactive tool-approvals
+	// (chat/agent "Allow bash?" gates) this project currently has awaiting
+	// the user's Allow/Deny. Merged from the approvals registry during
+	// snapshot assembly; a positive count elevates the project to attention
+	// (the gate blocks progress until answered). Additive/omitempty: zero
+	// leaves the JSON unchanged.
+	PendingApprovals int `json:"pending_approvals,omitempty"`
 }
 
 // AttentionRules is the project-level view of custom attention config
