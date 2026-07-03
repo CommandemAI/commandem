@@ -28,6 +28,22 @@ struct CommandCenterView: View {
     @State private var taskGroup = ""
     @State private var queuing = false
 
+    // Cross-project agent broadcast (orchestrate --goal).
+    enum OrchScope: String, CaseIterable, Identifiable {
+        case group = "Group", all = "All projects"
+        var id: String { rawValue }
+    }
+    @State private var orchScope: OrchScope = .group
+    @State private var orchGroup = ""
+    @State private var goal = ""
+    @State private var fanout = 3
+    @State private var orchTargets: [String] = []
+    @State private var orchResults: [OrchestrateResult] = []
+    @State private var orchCost = 0.0
+    @State private var orchRunning = false
+    @State private var orchError = ""
+    @State private var confirmRun = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -44,6 +60,8 @@ struct CommandCenterView: View {
                     runCommandSection
                     Divider()
                     broadcastTaskSection
+                    Divider()
+                    orchestrateSection
                 }
                 .padding()
             }
@@ -149,6 +167,84 @@ struct CommandCenterView: View {
         }
     }
 
+    // MARK: run a goal across projects (agents)
+
+    private var orchestrateSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Run a goal across projects (agents)").font(.headline)
+            Text("Broadcasts ONE goal to each selected project as an UNATTENDED autopilot run in its own git worktree. Preview the targets first; each run lands on a branch you review before merge. `polaris orchestrate --goal`.")
+                .font(.caption).foregroundStyle(.secondary)
+
+            HStack(spacing: 8) {
+                Picker("", selection: $orchScope) {
+                    ForEach(OrchScope.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 240)
+                if orchScope == .group {
+                    TextField("group", text: $orchGroup)
+                        .textFieldStyle(.roundedBorder).frame(maxWidth: 160)
+                }
+                Spacer()
+                Stepper("fan-out \(fanout)", value: $fanout, in: 1...6).frame(width: 140)
+            }
+
+            TextField("goal, e.g. add a CI badge and fix lint", text: $goal)
+                .textFieldStyle(.roundedBorder)
+
+            HStack(spacing: 12) {
+                Button("Preview targets") { Task { await previewOrch() } }
+                    .disabled(orchRunning || !orchScopeReady || goal.trimmingCharacters(in: .whitespaces).isEmpty)
+                if !orchTargets.isEmpty {
+                    Button("Run agents (\(orchTargets.count))") { confirmRun = true }
+                        .disabled(orchRunning)
+                }
+                if orchRunning {
+                    ProgressView().controlSize(.small)
+                    Button("Stop (kill)", role: .destructive) { Task { await stopOrch() } }
+                }
+                Spacer()
+                if orchCost > 0 {
+                    Text(String(format: "~$%.2f", orchCost)).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
+            if !orchError.isEmpty {
+                Text(orchError).font(.caption).foregroundStyle(.red)
+            }
+            if !orchTargets.isEmpty && orchResults.isEmpty {
+                Text("Targets (\(orchTargets.count)): " + orchTargets.joined(separator: ", "))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(orchResults) { r in orchResultRow(r) }
+        }
+        .confirmationDialog("Run \(orchTargets.count) unattended agents?",
+                            isPresented: $confirmRun, titleVisibility: .visible) {
+            Button("Run \(orchTargets.count) agents", role: .destructive) { Task { await runOrch() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Each project gets an autopilot run that auto-approves tools (under the egress denylist) and spends Claude quota. Changes land on a branch per repo for you to review before merge. Stop anytime with the kill button.")
+        }
+    }
+
+    private func orchResultRow(_ r: OrchestrateResult) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Circle().fill(r.ok ? StatusPalette.good : StatusPalette.warn)
+                    .frame(width: 7, height: 7)
+                Text(r.project).font(.callout.weight(.semibold))
+                Text(r.statusLabel).font(.caption).foregroundStyle(.secondary)
+            }
+            if let b = r.branch, !b.isEmpty {
+                Text("branch \(b) \(r.diffstat ?? "")")
+                    .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+            }
+            if let n = r.note, !n.isEmpty {
+                Text(n).font(.caption).foregroundStyle(.orange)
+            }
+        }
+    }
+
     // MARK: actions
 
     private var scopeReady: Bool {
@@ -217,6 +313,91 @@ struct CommandCenterView: View {
 
     private func firstLine(_ s: String) -> String {
         s.split(separator: "\n").first.map(String.init) ?? s
+    }
+
+    // MARK: orchestrate actions
+
+    private var orchScopeReady: Bool {
+        orchScope == .all || !orchGroup.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private func orchArgs(execute: Bool) -> [String] {
+        var a = ["orchestrate", "--goal", goal.trimmingCharacters(in: .whitespaces)]
+        switch orchScope {
+        case .all: a.append("--all")
+        case .group: a += ["--group", orchGroup.trimmingCharacters(in: .whitespaces)]
+        }
+        a += ["--fanout", String(fanout)]
+        if execute { a += ["--execute", "--yes"] }
+        a.append("--json")
+        return a
+    }
+
+    private func previewOrch() async {
+        orchError = ""; orchResults = []; orchCost = 0; orchTargets = []
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath, orchArgs(execute: false))
+        guard let data = r.output.data(using: .utf8),
+              let env = try? JSONDecoder().decode(OrchestratePreview.self, from: data) else {
+            orchError = r.output.isEmpty ? "orchestrate exited \(r.exitCode)" : firstLine(r.output)
+            return
+        }
+        orchTargets = env.projects
+        if orchTargets.isEmpty { orchError = "no matching projects" }
+    }
+
+    private func runOrch() async {
+        orchRunning = true; orchError = ""; orchResults = []
+        defer { orchRunning = false }
+        model.flash("Orchestrating \(orchTargets.count) project(s) -- runs until done or kill")
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath, orchArgs(execute: true))
+        guard let data = r.output.data(using: .utf8),
+              let env = try? JSONDecoder().decode(OrchestrateEnvelope.self, from: data) else {
+            orchError = r.output.isEmpty ? "orchestrate exited \(r.exitCode)" : firstLine(r.output)
+            return
+        }
+        orchResults = env.results
+        orchCost = env.total_cost_usd
+        model.flash(String(format: "Orchestrated %d project(s), ~$%.2f", env.results.count, env.total_cost_usd))
+    }
+
+    private func stopOrch() async {
+        _ = await PolarisExec.capture(polarisPath: model.polarisPath, ["kill", "--all"])
+        model.flash("Sent polaris kill (agents halt between turns)")
+    }
+}
+
+// Matches `polaris orchestrate --goal ... --json` (dry-run: the target list).
+struct OrchestratePreview: Decodable {
+    let goal: String
+    let projects: [String]
+    let fanout: Int
+    let dry_run: Bool
+}
+
+// Matches `polaris orchestrate --goal ... --execute --json`.
+struct OrchestrateEnvelope: Decodable {
+    let goal: String
+    let fanout: Int
+    let total_cost_usd: Double
+    let results: [OrchestrateResult]
+}
+
+struct OrchestrateResult: Decodable, Identifiable {
+    let project: String
+    let reason: String
+    let turns: Int?
+    let cost_usd: Double?
+    let branch: String?
+    let diffstat: String?
+    let note: String?
+    let error: String?
+
+    var id: String { project }
+    var ok: Bool { (error ?? "").isEmpty }
+    var statusLabel: String {
+        if let e = error, !e.isEmpty { return "error: \(e)" }
+        let hasChanges = !(branch ?? "").isEmpty
+        return hasChanges ? reason : "\(reason), no changes"
     }
 }
 
