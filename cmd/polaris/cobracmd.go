@@ -166,7 +166,7 @@ var verbGroupID = map[string]string{
 	"remember": "agent", "recall": "agent", "suggest": "agent",
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
-	"health": "registry", "brief": "registry", "init": "registry", "new": "registry",
+	"health": "registry", "brief": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "recipe": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry",
 	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
@@ -273,6 +273,12 @@ func subcommands() []*cobra.Command {
 				fs.Bool("force", false, "Proceed even if the directory already exists.")
 				fs.Bool("list", false, "List available templates and exit.")
 			}, cmdNew),
+		leafCobra("adopt", "Adopt an existing repo (e.g. one teleported from a claude.ai/code web session) as a tracked project, seeding a roadmap from its conversation.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("dry-run", false, "Preview what would be registered/seeded; write nothing.")
+				fs.Bool("json", false, "Emit the adoption plan as JSON.")
+				fs.String("model", "", "Model for roadmap seeding (default: cost-first free/on-device; 'auto' routes).")
+			}, cmdAdopt),
 		leaf("add", "Add a project to polaris's central registry from its polaris.toml.", cmdAdd),
 		leafCobra("scan", "Scan a directory tree for git repos and register them in bulk.",
 			func(fs *pflag.FlagSet) {

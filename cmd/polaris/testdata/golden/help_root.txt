@@ -88,6 +88,7 @@ Agent runtime:
 
 Registry & hygiene:
   add                    Add a project to polaris's central registry from its polaris.toml.
+  adopt                  Adopt an existing repo (e.g. one teleported from a claude.ai/code web session) as a tracked project, seeding a roadmap from its conversation.
   archive                Archive a project (hide from status); --restore to un-archive; --list to show archived.
   bisect                 Automated git bisect run for a registered project.
   brief                  Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).
