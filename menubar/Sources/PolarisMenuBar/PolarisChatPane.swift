@@ -512,6 +512,7 @@ struct ChatPaneView: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("ChatPaneView")
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 // Upper bar (claude-chat style): the conversation title on

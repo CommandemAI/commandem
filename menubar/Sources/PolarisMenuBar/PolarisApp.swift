@@ -435,6 +435,13 @@ struct PolarisApp: App {
                     s.start()
                     stream = s
                     PolarisStream.active = s
+                    // Render-storm watchdog (POLARIS_TRACE_RENDERS=1; no-op
+                    // otherwise). Real-time surface is a background osascript
+                    // notification (fires even while main is pegged); the flash
+                    // is the in-app echo, shown once the main thread frees.
+                    RenderWatch.start { view, rate in
+                        model.flash("\u{26A0} \(view) render storm (\(rate)x/s). See Console.")
+                    }
                     // Honor the initial opt-in; re-point the login item if the
                     // bundle moved (e.g. into /Applications). Never re-enables a
                     // user who turned it off.

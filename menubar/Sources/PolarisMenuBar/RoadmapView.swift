@@ -41,6 +41,7 @@ struct RoadmapView: View {
     private let statuses = ["now", "next", "later", "done"]
 
     var body: some View {
+        let _ = RenderWatch.tick("RoadmapView")
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
