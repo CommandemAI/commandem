@@ -33,6 +33,7 @@ Status & observation:
   log                    Tail the most recent log file for a project.
   monitor                HTTP health checks against projects with health_url configured.
   projects               List all projects in polaris's registry.
+  repos                  Cross-project git-state rollup: which repos are dirty, ahead/behind origin, or carry extra branches. Parallel; read-only.
   reviews                Show GitHub PRs awaiting your review across all (or one) registered project(s).
   screenshots            List recent screenshots, or --watch for new ones to analyze.
   search                 git grep across every registered project, in parallel.
