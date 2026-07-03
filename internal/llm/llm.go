@@ -99,8 +99,14 @@ func init() { resolveForRoute = Resolve }
 //
 // Policy (first available wins, after the Local + MaxCost filters):
 //   - Local: only the local provider qualifies.
-//   - high quality: claude > openai > gemini > local (best coding first).
-//   - low/cost:     local > gemini > openai > claude (cheapest first).
+//   - high quality:  claude > openai > gemini > local > apple (best coding first).
+//   - medium:        local > gemini > apple > openai > claude (balanced).
+//   - low/cost:      apple > local > gemini > openai > claude (cheapest first).
+//
+// Complexity-aware callers set Quality from EstimateComplexity (trivial/simple
+// -> low, moderate -> medium, hard -> high). If the operator's local server is
+// capable enough for the band (EffectiveLocalTier, auto-detected from the model
+// name or POLARIS_LOCAL_LLM_TIER), local is promoted to the front.
 func Route(pref RoutePref) (Provider, string, error) {
 	avail := func(name string) Provider {
 		p, err := resolveForRoute(name)
@@ -122,16 +128,29 @@ func Route(pref RoutePref) (Provider, string, error) {
 
 	var order []string
 	var why string
-	if strings.EqualFold(pref.Quality, "low") {
+	switch {
+	case strings.EqualFold(pref.Quality, "low"):
 		// Cost-first: on-device (free, private) before local server before the
 		// cloud CLIs. `apple` is the zero-config on-device path (no ollama).
 		order = []string{"apple", "local", "gemini", "openai", "claude"}
 		why = "cost-first"
-	} else {
+	case strings.EqualFold(pref.Quality, "medium"):
+		// Balanced: a capable local server, then a cheap cloud model, before the
+		// small on-device model and the pricier clouds. Moderate tasks don't
+		// need Opus but want more than a 4K-window on-device model.
+		order = []string{"local", "gemini", "apple", "openai", "claude"}
+		why = "balanced"
+	default:
 		// Quality-first: strongest coding model first; the small on-device
 		// model is a last resort, only if nothing better is available.
 		order = []string{"claude", "openai", "gemini", "local", "apple"}
 		why = "quality-first"
+	}
+	// Lean on local: if the operator's local model is capable enough for this
+	// band (auto-detected from its name, or POLARIS_LOCAL_LLM_TIER), prefer it.
+	if localLeanCovers(pref.Quality) {
+		order = promoteLocal(order)
+		why += " (local-preferred)"
 	}
 	for _, name := range order {
 		if p := avail(name); p != nil {

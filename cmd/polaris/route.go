@@ -28,8 +28,20 @@ func cmdRoute(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 
 	task := strings.TrimSpace(strings.Join(args, " "))
+	// Complexity-aware: with no explicit --quality, estimate the task's tier
+	// (free, no model) and route accordingly -- trivial work to a cheap/on-device
+	// model, hard work to the strongest. With a task but forced --quality, we
+	// still estimate for display so the choice is inspectable.
+	var cx *llm.Complexity
+	if task != "" {
+		c := llm.EstimateComplexity(task)
+		cx = &c
+		if quality == "" {
+			quality = llm.QualityForTier(c.Tier)
+		}
+	}
 	if quality == "" {
-		quality = inferQuality(task)
+		quality = "high" // no task to estimate from: default to strongest
 	}
 
 	pref := llm.RoutePref{Quality: quality, Local: local, MaxCost: maxCost}
@@ -69,6 +81,12 @@ func cmdRoute(cmd *cobra.Command, args []string) int {
 			"task": task, "quality": quality, "local": local,
 			"chosen": chosen, "reason": reason, "providers": providers,
 		}
+		if cx != nil {
+			out["complexity"] = cx
+		}
+		if note := llm.LocalAdequacyNote(quality); note != "" && chosen == "local" {
+			out["local_note"] = note
+		}
 		if err != nil {
 			out["error"] = err.Error()
 		}
@@ -86,7 +104,15 @@ func cmdRoute(cmd *cobra.Command, args []string) int {
 	}
 
 	fmt.Printf("route: %s  (%s)\n", chosen, reason)
-	fmt.Printf("task quality: %s\n\n", quality)
+	if cx != nil {
+		fmt.Printf("task quality: %s  (complexity %s)\n", quality, cx.Reason)
+	} else {
+		fmt.Printf("task quality: %s\n", quality)
+	}
+	if note := llm.LocalAdequacyNote(quality); note != "" && chosen == "local" {
+		fmt.Printf("note: %s\n", note)
+	}
+	fmt.Println()
 	printProviderTable(providers, chosen)
 	if run {
 		fmt.Printf("\n--- %s response ---\n%s\n", chosen, response)
@@ -115,19 +141,4 @@ func printProviderTable(providers []providerRow, chosen string) {
 		}
 		fmt.Printf("  %s %-8s $%5.2f/1M  %s\n", mark, p.Name, p.Cost, status)
 	}
-}
-
-// inferQuality guesses a task's quality tier from its wording when --quality is
-// unset: deep coding work routes to the strongest model, quick transforms to
-// the cheapest. Defaults to high (better to overspend than under-think).
-func inferQuality(task string) string {
-	t := strings.ToLower(task)
-	low := []string{"summarize", "summary", "classify", "extract", "list ", "format",
-		"translate", "title", "rename", "tldr", "categorize", "tag "}
-	for _, kw := range low {
-		if strings.Contains(t, kw) {
-			return "low"
-		}
-	}
-	return "high"
 }
