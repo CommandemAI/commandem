@@ -218,7 +218,7 @@ struct RoadmapView: View {
                 Text("No phases yet — add the first one below.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            ForEach(phases.indices, id: \.self) { idx in
+            ForEach(displayOrder, id: \.self) { idx in
                 phaseRow(idx)
             }
             HStack(spacing: 6) {
@@ -229,6 +229,20 @@ struct RoadmapView: View {
                     .disabled(busy || newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding(.top, 2)
+        }
+    }
+
+    // displayOrder lists the phase indices in WORKFLOW order -- now, then next,
+    // then later, then done -- so active work reads first and finished work last.
+    // It returns the ORIGINAL stored indices (with the index as a stable
+    // tiebreaker, since Swift's sort isn't guaranteed stable), so phaseRow still
+    // edits the right phase: only the display order changes, never the mapping
+    // the `--set N` / move / remove commands rely on.
+    private var displayOrder: [Int] {
+        phases.indices.sorted {
+            let ra = statuses.firstIndex(of: phases[$0].status) ?? statuses.count
+            let rb = statuses.firstIndex(of: phases[$1].status) ?? statuses.count
+            return ra != rb ? ra < rb : $0 < $1
         }
     }
 

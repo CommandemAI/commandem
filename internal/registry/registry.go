@@ -71,6 +71,26 @@ type PhaseTask struct {
 // PhaseStatuses is the ordered, opinionated set of phase states.
 var PhaseStatuses = []string{"done", "now", "next", "later"}
 
+// phaseDisplayOrder is the WORKFLOW order for reading a roadmap top-to-bottom:
+// what's being done now, what's up next, what's deferred, then what's finished.
+// Distinct from PhaseStatuses (the storage/board-column order); this is purely
+// for display sorting.
+var phaseDisplayOrder = []string{"now", "next", "later", "done"}
+
+// PhaseStatusRank returns a phase status's DISPLAY ordinal (now=0, next=1,
+// later=2, done=3); an unknown status sorts last. Callers sort a roadmap by
+// this so active work reads first and finished work last -- WITHOUT reordering
+// the stored phases (so the numeric [[phase]] index the CLI/app edit by is
+// unchanged; sort a copy or an index view, never the manifest).
+func PhaseStatusRank(status string) int {
+	for i, s := range phaseDisplayOrder {
+		if status == s {
+			return i
+		}
+	}
+	return len(phaseDisplayOrder)
+}
+
 // ProjectConfig is the parsed shape of one TOML in the registry dir.
 // Combines the static config with the file's on-disk path so callers
 // can show "edit this" hints.

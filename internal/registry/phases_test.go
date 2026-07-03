@@ -108,3 +108,16 @@ func TestStripManagedBlock(t *testing.T) {
 		t.Errorf("strip touched a malformed block: %q", got)
 	}
 }
+
+func TestPhaseStatusRank(t *testing.T) {
+	// Workflow display order: now < next < later < done; unknown sorts last.
+	order := []string{"now", "next", "later", "done"}
+	for i := 1; i < len(order); i++ {
+		if PhaseStatusRank(order[i-1]) >= PhaseStatusRank(order[i]) {
+			t.Errorf("%s should rank before %s", order[i-1], order[i])
+		}
+	}
+	if PhaseStatusRank("bogus") <= PhaseStatusRank("done") {
+		t.Errorf("unknown status should sort last, got rank %d", PhaseStatusRank("bogus"))
+	}
+}
