@@ -464,6 +464,14 @@ enum Snapshot {
         shot("26-command-center", into: dir, size: CGSize(width: 720, height: 640)) {
             CommandCenterView(model: m)
         }
+
+        // Mission Control: the command-center home (attention + agents + git +
+        // recent runs). Renders the attention card from the fixture model; the
+        // shelled cards show their loading state under the snapshot harness.
+        trace("27-mission-control")
+        shot("27-mission-control", into: dir, size: CGSize(width: 640, height: 640)) {
+            MissionControlView(model: m)
+        }
     }
 
     // A tiny host so the snapshot binds the editor's text to a @State (the editor
