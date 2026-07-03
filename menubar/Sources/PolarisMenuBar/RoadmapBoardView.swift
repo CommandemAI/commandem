@@ -23,6 +23,7 @@ struct RoadmapBoardView: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("RoadmapBoard")
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Image(systemName: "square.grid.3x1.below.line.grid.1x2")

@@ -260,6 +260,22 @@ Prints `polaris-chat-timing: <ms> <phase>` lines to stderr at each
 boundary (acquire-lock / spawn-claude / replay-N / hello / ready /
 first-byte / flush). Cheap when off (one env lookup at start).
 
+Diagnostic env var: **POLARIS_TRACE_RENDERS=1** turns on the menubar's
+SwiftUI render-storm watchdog (`RenderWatch`). A release build inlines
+view bodies, so a sample of a 100%-CPU freeze shows only AttributeGraph
+internals and never *which* view is churning -- the blindness that made
+the recurring freeze take hours to root-cause. This names the culprit:
+key container views (`PolarisWindow` / `ChatPaneView` / `RoadmapView` /
+`RoadmapBoard`) `tick()` on every body eval; a BACKGROUND sampler (off
+the main thread on purpose -- a storm pegs main, so a main-thread timer
+or an in-app banner would itself be frozen) wakes each second and, when
+a view exceeds the storm threshold (`120`/s default, override with
+POLARIS_RENDER_STORM_THRESHOLD), fires a macOS notification naming the
+view + rate AND logs `polaris-renderwatch: STORM <view> re-rendered
+<n>x in 1s` to stderr. The notification lands even while the UI is
+wedged (it spawns `osascript`); the in-app `flash` echoes it once main
+frees. Cheap when off (one env lookup; `tick()` returns immediately).
+
 ## Project layout (current)
 
 Polaris is **Go** (one binary). `cmd/polaris/*.go` is the verb surface;
