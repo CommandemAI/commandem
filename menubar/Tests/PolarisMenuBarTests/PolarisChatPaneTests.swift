@@ -251,8 +251,13 @@ final class PolarisChatPaneTests: XCTestCase {
 
     // MARK: - ChatAppearancePrefs.renderNanos
 
-    func testRenderNanosInstantIsZero() {
-        XCTAssertEqual(ChatAppearancePrefs.renderNanos("Instant"), 0)
+    func testRenderNanosInstantIsNonZeroFloor() {
+        // "Instant" is a small NON-zero coalescing floor, not 0: a true 0
+        // bypassed the render debounce and published on every stdout delta,
+        // driving a re-render storm. It must be > 0 and the fastest setting.
+        let instant = ChatAppearancePrefs.renderNanos("Instant")
+        XCTAssertGreaterThan(instant, 0)
+        XCTAssertLessThan(instant, ChatAppearancePrefs.renderNanos("Fast"))
     }
 
     func testRenderNanosFastIsSubNormal() {
