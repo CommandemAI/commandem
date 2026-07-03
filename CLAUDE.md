@@ -309,7 +309,13 @@ section above or in `polaris <verb> -h`.
   codex|gemini|copilot|aider` or a per-project `agent =` in polaris.toml --
   the v2 "conductor" P1, `internal/agentcli`) / VS Code / Terminal; `ack` mute;
   `snooze` defer; `check` run check_command; `run` start run_command;
-  `stop` stop it; `deploy` pre-deploy readiness gate (git clean + tests +
+  `stop` stop it; `exec` run a shell command ACROSS projects in parallel and
+  aggregate the output -- the cross-project broadcast console (`--all` /
+  `--group` / `--tag`, or an `exec <pattern> "<cmd>"` name-substring match;
+  `--dry-run` previews targets, a multi-project run confirms once unless
+  `--yes`, output secret-redacted like log/diff/search, `--json`); it runs a
+  command you typed, not an agent task, so no denylist/quota -- you own the
+  command; `deploy` pre-deploy readiness gate (git clean + tests +
   health) then run deploy_command (`--check` gate-only, `--force`,
   `--skip-tests`, `--yes`, `--json`); `next` dequeue queue_file;
   `ask` headless plan agent;
