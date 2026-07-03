@@ -172,8 +172,8 @@ struct CommandCenterView: View {
     private var orchestrateSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                Image(systemName: "sailboat")
-                Text("Fleet").font(.headline)
+                Image(systemName: "wave.3.forward")
+                Text("Engage").font(.headline)
                 Text("run a goal across projects").font(.headline).foregroundStyle(.secondary)
             }
             Text("Broadcasts ONE goal to each selected project as an UNATTENDED autopilot run in its own git worktree. Preview the targets first; each run lands on a branch you review before merge. `polaris orchestrate --goal`.")
@@ -199,7 +199,7 @@ struct CommandCenterView: View {
                 Button("Preview targets") { Task { await previewOrch() } }
                     .disabled(orchRunning || !orchScopeReady || goal.trimmingCharacters(in: .whitespaces).isEmpty)
                 if !orchTargets.isEmpty {
-                    Button("Launch Fleet (\(orchTargets.count))") { confirmRun = true }
+                    Button("Engage (\(orchTargets.count))") { confirmRun = true }
                         .disabled(orchRunning)
                 }
                 if orchRunning {
@@ -222,9 +222,9 @@ struct CommandCenterView: View {
             }
             ForEach(orchResults) { r in orchResultRow(r) }
         }
-        .confirmationDialog("Launch a \(orchTargets.count)-project Fleet?",
+        .confirmationDialog("Engage across \(orchTargets.count) projects?",
                             isPresented: $confirmRun, titleVisibility: .visible) {
-            Button("Launch Fleet (\(orchTargets.count))", role: .destructive) { Task { await runOrch() } }
+            Button("Engage (\(orchTargets.count))", role: .destructive) { Task { await runOrch() } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Each project gets an autopilot run that auto-approves tools (under the egress denylist) and spends Claude quota. Changes land on a branch per repo for you to review before merge. Stop anytime with the kill button.")
@@ -352,7 +352,7 @@ struct CommandCenterView: View {
     private func runOrch() async {
         orchRunning = true; orchError = ""; orchResults = []
         defer { orchRunning = false }
-        model.flash("Fleet launched across \(orchTargets.count) project(s). Runs until done or kill.")
+        model.flash("Engaged across \(orchTargets.count) project(s). Runs until done or kill.")
         let r = await PolarisExec.capture(polarisPath: model.polarisPath, orchArgs(execute: true))
         guard let data = r.output.data(using: .utf8),
               let env = try? JSONDecoder().decode(OrchestrateEnvelope.self, from: data) else {
@@ -361,7 +361,7 @@ struct CommandCenterView: View {
         }
         orchResults = env.results
         orchCost = env.total_cost_usd
-        model.flash(String(format: "Fleet done: %d project(s), ~$%.2f", env.results.count, env.total_cost_usd))
+        model.flash(String(format: "Engage complete: %d project(s), ~$%.2f", env.results.count, env.total_cost_usd))
     }
 
     private func stopOrch() async {
