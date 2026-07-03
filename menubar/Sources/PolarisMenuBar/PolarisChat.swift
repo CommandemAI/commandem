@@ -100,7 +100,7 @@ final class PolarisChat: ObservableObject {
     // cloud quota per turn); empty when idle, no model is available, or the
     // draft is non-empty. Cleared on the next send()/stop(). Logic stays
     // Go-side; this holds the rendered strings only.
-    @Published var smartReplies: [String] = []
+    @Published var smartReplies: [ChatReply] = []
     // Monotonic token so a slow reply fetch from turn N can't overwrite the
     // chips for turn N+1 (a fresh turn started while we awaited the subprocess).
     private var replySeq = 0
@@ -552,13 +552,18 @@ final class PolarisChat: ObservableObject {
             guard r.ok, let data = r.output.data(using: .utf8),
                   let env = try? JSONDecoder().decode(ReplyEnvelope.self, from: data)
             else { return }
-            let texts = env.suggestions.map(\.text).filter { !$0.isEmpty }
-            if texts != self.smartReplies { self.smartReplies = texts }
+            let reps = env.suggestions
+                .map { ChatReply(text: $0.text, insert: $0.insert) }
+                .filter { !$0.text.isEmpty }
+            if reps != self.smartReplies { self.smartReplies = reps }
         }
     }
 
     private struct ReplyEnvelope: Decodable {
-        struct Item: Decodable { let text: String }
+        struct Item: Decodable {
+            let text: String
+            let insert: String?
+        }
         let suggestions: [Item]
     }
 
