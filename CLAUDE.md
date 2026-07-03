@@ -991,13 +991,31 @@ standard `brief` was held to):
   reply (`llm.SelfCheck`). **Model routing (`--model auto` + `polaris
   route`)** sits on the same stateless `Provider` set: `llm.Route` picks
   the best AVAILABLE backend by a fixed policy (quality-first claude >
-  openai > gemini > local, or cheapest-first with `--quality low`,
-  filtered by `--local` / `--max-cost`), reading only Available() + cost
-  -- it spends NO tokens to decide. `--model auto` resolves through it so
-  every eval/review/analysis verb can defer the choice; `polaris route`
-  is the inspectable surface (shows the decision + the availability
-  table, `--run` to execute). It is routing, not a new authority: same
-  EVAL/REVIEW providers, no SDK. NB: this multi-provider layer is the
+  openai > gemini > local > apple, a middle `medium` band local > gemini >
+  apple > openai > claude, or cost-first apple > local > gemini > openai >
+  claude with `--quality low`, filtered by `--local` / `--max-cost`),
+  reading only Available() + cost -- it spends NO tokens to decide.
+  `--model auto` resolves through it so every eval/review/analysis verb
+  can defer the choice; `polaris route` is the inspectable surface (shows
+  the decision + the availability table, `--run` to execute). It is
+  routing, not a new authority: same EVAL/REVIEW providers, no SDK.
+  COMPLEXITY-AWARE + LOCAL-LEAN (the token-efficiency layer): with no
+  explicit `--quality`, `route` estimates the task's tier via
+  `llm.EstimateComplexity` (a free, deterministic NLP scorer -- length +
+  code/file/step structure + deep-work vs simple-transform wording; NOT a
+  model call) and maps trivial/simple -> low, moderate -> medium, hard ->
+  high. So a rename routes to a cheap/on-device model and a concurrency
+  refactor to the strongest, automatically. The `local` server is
+  auto-trusted per its declared capability: `EffectiveLocalTier` reads
+  `POLARIS_LOCAL_LLM_TIER` (low|medium|high) if set, else INFERS it from
+  the model name's parameter count (`...:32b` -> high, `:7b` -> medium,
+  `:3b` -> low), and a capable-enough local model is PROMOTED to the front
+  of its band (lean-on-local without config). `LocalAdequacyNote` warns
+  when a too-small local model is actually chosen for a harder task (e.g.
+  `--local` forcing a 3B onto a hard task) so an underpowered model is
+  flagged BEFORE it answers, not discovered after. Apple's fixed-small
+  on-device model is never promoted this way -- only the variable-
+  capability `local` server. NB: this multi-provider layer is the
   EVAL/REVIEW surface only -- the interactive `chat` / `autopilot` /
   `runner` agent runtime is claude-bound (claude stream-json + the
   PreToolUse hook); switching `--model` (or `auto`) does not change those.
