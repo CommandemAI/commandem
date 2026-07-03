@@ -937,7 +937,10 @@ and **no silent execution**:
   injected -- so the concurrency bound + stop-skips-remaining behavior is
   race-tested without spawning claude.
   CROSS-PROJECT mode (`orchestrate --goal "..." --all|--group|--tag`,
-  `orchestrateAcross`) is the deliberate, guardrail-preserving answer to
+  `orchestrateAcross`; the app's Command Center surfaces it under the brand
+  name "Fleet" -- the CLI verb stays `orchestrate` per the predictable-verb
+  doctrine, branding lives at the UI layer only) is the deliberate,
+  guardrail-preserving answer to
   "agents across ALL my projects" -- it broadcasts ONE goal to a selected
   SET of projects, each an isolated autopilot run in its OWN worktree in
   its OWN repo, instead of N sub-tasks in one project. It is the SAME
