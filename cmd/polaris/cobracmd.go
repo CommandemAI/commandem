@@ -567,6 +567,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("generate", false, "Synthesize fresh suggestions with a model (opt-in; routes cost-first, prefers on-device Apple/local -- free).")
 				fs.Bool("reply", false, "Smart-replies to the agent's LAST message (target from stdin, else the newest session). Free-only unless --model is given.")
 				fs.String("model", "auto", "Model for --generate/--reply (auto prefers on-device: apple|local before gemini|openai|claude).")
+				fs.String("accept", "", "Record that you tapped this suggestion (re-ranks future retrieval toward what you pick); logs and exits.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdSuggest)),
 		withProjectCompletion(leafCobra("monitor [pattern]",

@@ -45,7 +45,7 @@ func TestRetrieveNoQueryFavorsRecurrenceAndRecency(t *testing.T) {
 		{Text: "run the rebalance backtest", TS: now.Add(-72 * time.Hour)}, // thrice
 		{Text: "explain the causal graph edges once", TS: now.Add(-2 * time.Hour)},
 	}
-	got := Retrieve(prompts, "", 5, nil)
+	got := Retrieve(prompts, "", 5, nil, nil)
 	if len(got) != 2 {
 		t.Fatalf("want 2 deduped suggestions, got %d: %+v", len(got), got)
 	}
@@ -70,7 +70,7 @@ func TestRetrieveWithQueryDropsIrrelevant(t *testing.T) {
 		{Text: "update the readme installation section", TS: now.Add(-2 * time.Hour)},
 		{Text: "add a rebalance unit test for drift", TS: now.Add(-3 * time.Hour)},
 	}
-	got := Retrieve(prompts, "rebalance drift", 5, nil)
+	got := Retrieve(prompts, "rebalance drift", 5, nil, nil)
 	if len(got) != 2 {
 		t.Fatalf("query should keep only the 2 rebalance/drift prompts, got %d: %+v", len(got), got)
 	}
@@ -87,7 +87,7 @@ func TestRetrieveRespectsLimit(t *testing.T) {
 	for _, w := range []string{"alpha", "bravo", "charlie", "delta", "echo"} {
 		prompts = append(prompts, Prompt{Text: "investigate the " + w + " module thoroughly", TS: now})
 	}
-	if got := Retrieve(prompts, "", 3, nil); len(got) != 3 {
+	if got := Retrieve(prompts, "", 3, nil, nil); len(got) != 3 {
 		t.Errorf("limit 3 not honored: got %d", len(got))
 	}
 }
@@ -318,5 +318,38 @@ func TestAnswerChipsDeclinesOpenAndStatements(t *testing.T) {
 		if got := AnswerChips(msg, 3); got != nil {
 			t.Errorf("%q: want nil (defer to LLM), got %+v", msg, got)
 		}
+	}
+}
+
+func TestRetrieveAcceptanceBoostReordersToWhatYouPick(t *testing.T) {
+	now := time.Now()
+	// Two candidates asked equally often + equally recent, so base score ties.
+	// The accepted one must sort first.
+	prompts := []Prompt{
+		{Text: "run the linter", TS: now.Add(-2 * time.Minute)},
+		{Text: "run the tests", TS: now.Add(-1 * time.Minute)},
+	}
+	accepts := map[string]int{Normalize("run the linter"): 3}
+	got := Retrieve(prompts, "", 5, nil, accepts)
+	if len(got) < 2 {
+		t.Fatalf("want 2 suggestions, got %d", len(got))
+	}
+	if got[0].Text != "run the linter" {
+		t.Errorf("accepted suggestion not boosted to top: got %q first (%+v)", got[0].Text, got)
+	}
+	if !strings.Contains(got[0].Reason, "you pick this") {
+		t.Errorf("boosted reason missing the pick signal: %q", got[0].Reason)
+	}
+}
+
+func TestAcceptBoostBoundedAndMonotonic(t *testing.T) {
+	if acceptBoost(0) != 0 {
+		t.Error("zero accepts must give zero boost")
+	}
+	if acceptBoost(1) <= 0 || acceptBoost(5) <= acceptBoost(1) {
+		t.Error("boost must be positive and increase with count")
+	}
+	if acceptBoost(1000) >= acceptWeight+0.001 {
+		t.Errorf("boost must stay under acceptWeight (%.2f), got %.4f", acceptWeight, acceptBoost(1000))
 	}
 }

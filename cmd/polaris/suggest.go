@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -14,7 +17,9 @@ import (
 	"github.com/Scarcrux/polaris/internal/memory"
 	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
+	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/suggest"
+	"github.com/Scarcrux/polaris/internal/support"
 )
 
 // cmdSuggest proposes the developer's next chat message to their coding agent,
@@ -36,6 +41,7 @@ func cmdSuggest(cmd *cobra.Command, args []string) int {
 	generate, _ := cmd.Flags().GetBool("generate")
 	reply, _ := cmd.Flags().GetBool("reply")
 	model, _ := cmd.Flags().GetString("model")
+	accept, _ := cmd.Flags().GetString("accept")
 
 	if len(args) < 1 {
 		fmt.Fprintln(os.Stderr, "polaris: `polaris suggest <project> [query]` needs a project.")
@@ -56,6 +62,19 @@ func cmdSuggest(cmd *cobra.Command, args []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
+	}
+
+	// --accept: record that the user tapped a suggestion (the feedback signal
+	// that re-ranks future retrieval toward what they pick), then exit.
+	if strings.TrimSpace(accept) != "" {
+		if aerr := recordAcceptFeedback(cfg.Name, accept); aerr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: record feedback: %v\n", aerr)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{"project": cfg.Name, "accepted": accept})
+		}
+		return 0
 	}
 
 	// --reply: reactive smart-replies to the assistant's LAST message (the
@@ -96,7 +115,7 @@ func cmdSuggest(cmd *cobra.Command, args []string) int {
 		if memory.EmbedAvailable() {
 			embed = memory.Embed
 		}
-		suggestions = suggest.Retrieve(prompts, query, n, embed)
+		suggestions = suggest.Retrieve(prompts, query, n, embed, loadAcceptFeedback())
 		// Zero-spend fallback: with no prior prompts to draw on, synthesize a
 		// few from recent context -- but ONLY on a free (on-device apple /
 		// local) provider, so a fresh project gets useful starter chips without
@@ -270,4 +289,61 @@ func freeProvider() (llm.Provider, bool) {
 		return nil, false
 	}
 	return p, true
+}
+
+// suggestFeedbackPath is the local, bounded log of accepted suggestion chips --
+// the "help it learn from you" signal. Local-only, no model, no network.
+func suggestFeedbackPath() string { return support.Path("suggest_feedback.jsonl") }
+
+// recordAcceptFeedback appends one acceptance record (the user tapped a chip).
+// Capped so the log can't grow without bound; the normalized key is stored so a
+// reader boosts the SAME candidates Retrieve aggregates.
+func recordAcceptFeedback(project, text string) error {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
+	}
+	rec := struct {
+		Project string `json:"project"`
+		Text    string `json:"text"`
+		Norm    string `json:"norm"`
+		TS      string `json:"ts"`
+	}{project, text, suggest.Normalize(text), time.Now().UTC().Format(time.RFC3339)}
+	b, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	return store.AppendLineCapped(suggestFeedbackPath(), b, 0o644, 5000)
+}
+
+// loadAcceptFeedback aggregates the acceptance log into normalized-text -> count.
+// GLOBAL across projects on purpose: a phrasing you keep tapping ("run the
+// tests") transfers to every project's suggestions. Best-effort -- a missing or
+// torn log just yields no boosts (nil), leaving retrieval unchanged.
+func loadAcceptFeedback() map[string]int {
+	f, err := os.Open(suggestFeedbackPath())
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	counts := map[string]int{}
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for sc.Scan() {
+		var rec struct {
+			Norm string `json:"norm"`
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(sc.Bytes(), &rec) != nil {
+			continue // skip a torn/partial line
+		}
+		key := rec.Norm
+		if key == "" {
+			key = suggest.Normalize(rec.Text)
+		}
+		if key != "" {
+			counts[key]++
+		}
+	}
+	return counts
 }

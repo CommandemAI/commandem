@@ -222,7 +222,10 @@ var injectedPrefixes = []string{
 // recurrence choose "what you usually ask here". Near-duplicates collapse,
 // counting recurrence. When embed != nil and a query is present, the top
 // candidates are re-ranked by embedding cosine (bounded; falls back on error).
-func Retrieve(prompts []Prompt, query string, n int, embed EmbedFn) []Suggestion {
+// accepts (normalized text -> how many times you've tapped that suggestion)
+// gives a bounded re-rank boost, so what you actually pick rises over what's
+// merely frequent/recent. nil disables it (the retrieval path is unchanged).
+func Retrieve(prompts []Prompt, query string, n int, embed EmbedFn, accepts map[string]int) []Suggestion {
 	if n <= 0 {
 		n = 5
 	}
@@ -282,6 +285,14 @@ func Retrieve(prompts []Prompt, query string, n int, embed EmbedFn) []Suggestion
 				reason = fmt.Sprintf("asked %d times", a.count)
 			} else {
 				reason = "recent"
+			}
+		}
+		if boost := acceptBoost(accepts[k]); boost > 0 {
+			total += boost
+			if reason != "" {
+				reason += ", you pick this"
+			} else {
+				reason = "you pick this"
 			}
 		}
 		results = append(results, Suggestion{
@@ -680,6 +691,25 @@ func normalize(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	s = strings.Join(strings.Fields(s), " ")
 	return strings.TrimRight(s, ".!?, ")
+}
+
+// Normalize exposes the key normalization Retrieve uses to collapse duplicate
+// prompts, so a caller building an acceptance map keys it the same way the
+// candidates are keyed (otherwise the boost would never match).
+func Normalize(s string) string { return normalize(s) }
+
+// acceptWeight bounds the acceptance re-rank: an accepted suggestion can gain at
+// most this much, so "what you pick" lifts a candidate above merely-frequent or
+// merely-recent ones without ever overriding relevance-to-draft.
+const acceptWeight = 0.35
+
+// acceptBoost turns an acceptance count into a bounded score bump, asymptoting
+// to acceptWeight (1 tap ~0.18, 2 ~0.23, 5 ~0.29). Zero/negative -> no boost.
+func acceptBoost(count int) float64 {
+	if count <= 0 {
+		return 0
+	}
+	return acceptWeight * (1 - 1/float64(1+count))
 }
 
 func tokenize(s string) []string {
