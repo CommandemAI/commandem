@@ -53,6 +53,7 @@ Dispatch:
   chat                   Live bidirectional Claude proxy as NDJSON.
   check                  Run a project's check_command on demand (or --tag/--group to run a whole set).
   deploy                 Run the pre-deploy readiness gate (git clean, tests, health), then the project's deploy_command.
+  exec                   Run a shell command across projects in parallel and aggregate the output (the cross-project broadcast console). Or `exec <pattern> "<cmd>"`.
   next                   Dequeue + start the next queue_file entry for a project.
   open                   Open a project in a coding agent (claude default), VS Code, or Terminal.
   pull                   Run git pull across all (or one) registered project(s).

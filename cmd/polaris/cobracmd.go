@@ -152,7 +152,7 @@ var verbGroupID = map[string]string{
 	"digest": "status", "cost": "status", "projects": "status",
 	// Dispatch
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
-	"run": "dispatch", "stop": "dispatch", "next": "dispatch", "ask": "dispatch",
+	"run": "dispatch", "stop": "dispatch", "exec": "dispatch", "next": "dispatch", "ask": "dispatch",
 	"deploy":  "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
@@ -306,6 +306,15 @@ func subcommands() []*cobra.Command {
 			}, cmdCheck)),
 		withProjectCompletion(leaf("run", "Start a project's run_command (detached, in its own process group; not `runner`, the agent loop).", cmdRun)),
 		withProjectCompletion(leaf("stop", "Stop a project's running command (by process_pattern).", cmdStop)),
+		leafCobra("exec [--all|--group G|--tag T] \"<command>\"", "Run a shell command across projects in parallel and aggregate the output (the cross-project broadcast console). Or `exec <pattern> \"<cmd>\"`.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("all", false, "Run in every registered project.")
+				fs.String("group", "", "Run in every project in this group.")
+				fs.String("tag", "", "Run in every project with this tag.")
+				fs.Bool("dry-run", false, "List the target projects + the command; run nothing.")
+				fs.Bool("yes", false, "Skip the multi-project confirmation.")
+				fs.Bool("json", false, "Emit per-project results as JSON.")
+			}, cmdExec),
 		withProjectCompletion(leafCobra("deploy [flags] <pattern>", "Run the pre-deploy readiness gate (git clean, tests, health), then the project's deploy_command.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("check", false, "Gate only: report readiness and exit (0 ready, 1 not); never deploy.")
