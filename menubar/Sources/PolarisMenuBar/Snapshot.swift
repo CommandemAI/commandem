@@ -457,6 +457,13 @@ enum Snapshot {
                 onPick: { _ in })
                 .padding(.vertical, 10)
         }
+
+        // Command Center: the cross-project broadcast console (run a command
+        // across projects + queue a plan-only task to a group).
+        trace("26-command-center")
+        shot("26-command-center", into: dir, size: CGSize(width: 720, height: 640)) {
+            CommandCenterView(model: m)
+        }
     }
 
     // A tiny host so the snapshot binds the editor's text to a @State (the editor
