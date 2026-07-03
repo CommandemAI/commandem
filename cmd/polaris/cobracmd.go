@@ -373,10 +373,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("seed", false, "Seed the prompt with relevant cross-project lessons from polaris memory (P5).")
 				fs.Bool("allow-web", false, "Let the agent read the web this run (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.")
 			}, cmdAutopilot)),
-		withProjectCompletion(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm).",
+		withProjectCompletion(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.",
 			func(fs *pflag.FlagSet) {
 				fs.StringArray("task", nil, "A sub-task to run (repeatable; at least 2). Each runs in its own worktree.")
-				fs.Int("fanout", 3, fmt.Sprintf("Max concurrent sub-tasks (ceiling %d).", maxFanout))
+				fs.String("goal", "", "Cross-project mode: broadcast this ONE goal to each project selected by --all/--group/--tag (one isolated autopilot run per project).")
+				fs.Bool("all", false, "Cross-project: broadcast --goal to every registered project.")
+				fs.String("group", "", "Cross-project: broadcast --goal to every project in this group.")
+				fs.String("tag", "", "Cross-project: broadcast --goal to every project with this tag.")
+				fs.Int("fanout", 3, fmt.Sprintf("Max concurrent sub-tasks/projects (ceiling %d).", maxFanout))
 				fs.Bool("execute", false, "Actually fan out (default: dry-run shows the plan).")
 				fs.Int("max-turns", 25, "Per-sub-task hard cap on continuation turns.")
 				fs.Float64("max-budget-usd", 10.0, "Per-sub-task cumulative cost cap (0 = no cap).")

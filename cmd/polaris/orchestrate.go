@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/autopilot"
 	"github.com/Scarcrux/polaris/internal/orchestrate"
+	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/worktree"
 )
 
@@ -48,8 +50,25 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	force, _ := cmd.Flags().GetBool("force")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 
+	// Cross-project mode: broadcast ONE --goal to a selected set of projects
+	// (--all/--group/--tag), each an isolated autopilot run in its own worktree.
+	// The competitive "agents across projects" capability with every guardrail
+	// kept (bounded fan-out, confirm-once, kill-switch, review-the-branches).
+	goal, _ := cmd.Flags().GetString("goal")
+	all, _ := cmd.Flags().GetBool("all")
+	group, _ := cmd.Flags().GetString("group")
+	tag, _ := cmd.Flags().GetString("tag")
+	if all || group != "" || tag != "" || goal != "" {
+		return orchestrateAcross(orchestrateAcrossOpts{
+			all: all, group: group, tag: tag, goal: goal,
+			fanout: fanout, execute: execute, maxTurns: maxTurns, maxBudget: maxBudget,
+			model: model, effort: effort, verifyCmd: verifyCmd, allowWeb: allowWeb,
+			yes: yes, force: force, jsonOut: jsonOut,
+		})
+	}
+
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "polaris: usage: polaris orchestrate [flags] <pattern> --task \"...\" --task \"...\"")
+		fmt.Fprintln(os.Stderr, "polaris: usage: polaris orchestrate [flags] <pattern> --task \"...\" --task \"...\"  (or `--goal \"...\" --all/--group/--tag` to broadcast across projects)")
 		return 2
 	}
 	cfg, code := resolveConfig(args[0])
@@ -251,4 +270,210 @@ func truncTask(s string, n int) string {
 		return string(r[:n-1]) + "…"
 	}
 	return s
+}
+
+// orchestrateAcrossOpts carries the cross-project orchestrate flags.
+type orchestrateAcrossOpts struct {
+	all              bool
+	group, tag, goal string
+	fanout           int
+	execute          bool
+	maxTurns         int
+	maxBudget        float64
+	model, effort    string
+	verifyCmd        string
+	allowWeb         bool
+	yes, force       bool
+	jsonOut          bool
+}
+
+// orchestrateAcross broadcasts ONE goal to a selected set of projects
+// (--all/--group/--tag), each an isolated autopilot run in its OWN git worktree
+// in its OWN repo. This is the "agents across projects" capability WITH every
+// guardrail kept: bounded fan-out (maxFanout ceiling), dry-run by default,
+// confirm-once, the RiskyToolDenylist floor, `polaris kill`, per-run turn/budget
+// caps, receipts, and changes that land on branches you review before merge. It
+// is user-invoked and one-shot -- deliberately NOT an always-on swarm.
+func orchestrateAcross(o orchestrateAcrossOpts) int {
+	goal := strings.TrimSpace(o.goal)
+	if goal == "" {
+		fmt.Fprintln(os.Stderr, "polaris: cross-project orchestrate needs --goal \"<goal>\".")
+		return 2
+	}
+	if !o.all && o.group == "" && o.tag == "" {
+		fmt.Fprintln(os.Stderr, "polaris: --goal needs a target: --all, --group <g>, or --tag <t>.")
+		return 2
+	}
+	projects, err := selectExecProjects(o.all, o.tag, o.group, "")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	// Per-project health gate: drop unhealthy ones with a note (unless --force),
+	// so one failing project doesn't block the whole broadcast.
+	var targets []registry.ProjectConfig
+	for _, p := range projects {
+		if herr := checkHealthy(p.Name, o.force); herr != nil {
+			fmt.Printf("polaris: skipping %s (%v)\n", p.Name, herr)
+			continue
+		}
+		targets = append(targets, p)
+	}
+	if len(targets) == 0 {
+		fmt.Fprintln(os.Stderr, "polaris: no eligible projects (all filtered by health; --force to include).")
+		return 1
+	}
+	sort.Slice(targets, func(i, j int) bool { return targets[i].Name < targets[j].Name })
+
+	fanout := o.fanout
+	if fanout <= 0 {
+		fanout = 3
+	}
+	if fanout > maxFanout {
+		fmt.Printf("polaris: capping fan-out at %d (the bounded-orchestration ceiling).\n", maxFanout)
+		fanout = maxFanout
+	}
+
+	// Plan view (this IS the dry-run output).
+	fmt.Printf("polaris: orchestrate --goal across %d project(s), up to %d concurrent, each isolated in its own worktree:\n", len(targets), fanout)
+	fmt.Printf("  goal: %s\n", goal)
+	for _, p := range targets {
+		fmt.Printf("  - %s (%s)\n", p.Name, p.WorkingDir)
+	}
+	caps := fmt.Sprintf("each: max %d turns", o.maxTurns)
+	if o.maxBudget > 0 {
+		caps += fmt.Sprintf(", $%.2f", o.maxBudget)
+	}
+	if o.verifyCmd != "" {
+		caps += fmt.Sprintf(", verify(%s)", o.verifyCmd)
+	}
+	fmt.Printf("  caps: %s; stops on AUTOPILOT_DONE or `polaris kill`.\n", caps)
+
+	if !o.execute {
+		fmt.Println("\npolaris: dry run. Re-run with --execute to fan out (worktree-isolated, denylist floor).")
+		return 0
+	}
+	if agents.StopRequested() {
+		fmt.Fprintln(os.Stderr, "polaris: a stop sentinel is set (`polaris kill`); clear it with `polaris kill --clear` first.")
+		return 1
+	}
+	if !o.yes {
+		fmt.Printf("\npolaris: this runs %d UNATTENDED claude agents (up to %d at once), one per project, auto-approving\n", len(targets), fanout)
+		fmt.Println("  every tool (bypassPermissions) under the egress denylist floor. Each runs in an isolated")
+		fmt.Println("  worktree branch in its own repo, which you review afterward. It spends Claude quota.")
+		if o.allowWeb {
+			fmt.Println("  WEB ACCESS ENABLED (--allow-web): agents MAY fetch the web (can also send data out).")
+		}
+		fmt.Print("Proceed? [y/N] ")
+		if !confirmYes() {
+			fmt.Println("polaris: aborted.")
+			return 0
+		}
+	}
+	if o.allowWeb {
+		fmt.Println("polaris: --allow-web ACTIVE: web fetch is enabled for every project this run.")
+	}
+
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	// One SubTask per project; map ID -> project so runOne isolates in the
+	// right repo and the receipt/summary name the right project.
+	var subtasks []orchestrate.SubTask
+	projByID := map[int]registry.ProjectConfig{}
+	for i, p := range targets {
+		id := i + 1
+		subtasks = append(subtasks, orchestrate.SubTask{ID: id, Task: goal})
+		projByID[id] = p
+	}
+
+	var wtMu sync.Mutex
+	uniq := time.Now().Format("20060102-150405")
+
+	runOne := func(ctx context.Context, st orchestrate.SubTask) orchestrate.SubResult {
+		p := projByID[st.ID]
+		wtMu.Lock()
+		w, werr := worktree.Create(p.WorkingDir, fmt.Sprintf("orch-%s", p.Name), uniq+"-"+strconv.Itoa(st.ID))
+		wtMu.Unlock()
+		if werr != nil {
+			return orchestrate.SubResult{Reason: "error", Err: werr.Error()}
+		}
+		memLimit := resolveMemLimit(&p)
+		turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
+			return agents.RunTurn(ctx, w.Dir, task, "bypassPermissions", o.model, o.effort, resumeID, memLimit, o.allowWeb)
+		}
+		hooks := autopilot.Hooks{ShouldStop: agents.StopRequested}
+		if o.verifyCmd != "" {
+			hooks.Verify = func() (bool, string) {
+				c := exec.CommandContext(ctx, "sh", "-c", o.verifyCmd)
+				c.Dir = w.Dir
+				out, verr := c.CombinedOutput()
+				return verr == nil, string(out)
+			}
+		}
+		out := autopilot.Run(ctx, autopilot.Config{
+			Goal: goal, MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
+		}, turn, hooks)
+
+		branch, stat, note := commitWorktreeQuiet(w)
+		res := orchestrate.SubResult{
+			Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
+			Branch: branch, DiffStat: stat, Note: note,
+		}
+		if out.Reason == "error" && out.Err != nil {
+			res.Err = out.Err.Error()
+		}
+		return res
+	}
+
+	fmt.Printf("\npolaris: orchestrating %d project(s) (fan-out %d)...\n", len(targets), fanout)
+	var logMu sync.Mutex
+	results := orchestrate.Run(ctx, orchestrate.Config{Fanout: fanout}, subtasks, runOne, orchestrate.Hooks{
+		Log: func(msg string) {
+			logMu.Lock()
+			defer logMu.Unlock()
+			fmt.Printf("polaris: orchestrate: %s\n", msg)
+		},
+		ShouldStop: agents.StopRequested,
+	})
+
+	var totalCost float64
+	for _, r := range results {
+		totalCost += r.CostUSD
+		p := projByID[r.ID]
+		if rerr := agents.AppendReceipt(agents.Receipt{
+			Project: p.Name, Task: goal, Kind: "orchestrate", Model: o.model,
+			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
+		}); rerr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: warning: receipt not saved for %s (%v)\n", p.Name, rerr)
+		}
+	}
+
+	if o.jsonOut {
+		type acrossResult struct {
+			orchestrate.SubResult
+			Project string `json:"project"`
+		}
+		out := make([]acrossResult, 0, len(results))
+		for _, r := range results {
+			out = append(out, acrossResult{SubResult: r, Project: projByID[r.ID].Name})
+		}
+		return emitJSON(map[string]any{
+			"goal": goal, "fanout": fanout, "total_cost_usd": totalCost, "results": out,
+		})
+	}
+
+	fmt.Printf("\npolaris: cross-project orchestration complete -- %d project(s), ~$%.2f total.\n", len(results), totalCost)
+	for _, r := range results {
+		p := projByID[r.ID]
+		fmt.Printf("  %-24s %s\n", p.Name, orchestrateStatus(r))
+		if r.Branch != "" {
+			fmt.Printf("       branch %s (%s) in %s\n", r.Branch, r.DiffStat, p.WorkingDir)
+		}
+		if r.Note != "" {
+			fmt.Printf("       note: %s\n", r.Note)
+		}
+	}
+	fmt.Println("\npolaris: review each project's branch, then merge the ones you want (git -C <dir> merge <branch>).")
+	return 0
 }

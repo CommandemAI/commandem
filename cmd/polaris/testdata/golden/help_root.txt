@@ -76,7 +76,7 @@ Agent runtime:
   eval                   Send a prompt to multiple models and compare outputs (dry-run by default).
   eval-codebase          Send a codebase summary to an LLM for independent quality assessment (dry-run by default).
   kill                   Hard kill the agent runtime + drop a cross-process stop sentinel.
-  orchestrate            Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm).
+  orchestrate            Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.
   pr                     Act on a GitHub PR (diff/view/approve/request-changes/comment/merge) via gh.
   queue                  List queued/in-flight/finished runner runs.
   recall                 Search memory across every project (the cross-project moat).

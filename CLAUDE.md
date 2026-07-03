@@ -326,7 +326,9 @@ section above or in `polaris <verb> -h`.
   plan-only queue drainer; `kill` hard-stop the runtime; `autopilot`
   unattended run-to-goal; `orchestrate` bounded parallel fan-out of
   independent sub-tasks (each an isolated autopilot run; deliberate, not
-  a swarm); `agents` list .claude/agents; `approvals`
+  a swarm) -- OR cross-project with `--goal "..." --all/--group/--tag`
+  (broadcast one goal to a SET of projects, one isolated worktree run
+  each; same guardrails); `agents` list .claude/agents; `approvals`
   cross-project approval inbox; `approve-tool` allow/deny one; `review` AI
   review of a diff -- also `--pr N` (AI-review a specific GitHub PR via `gh
   pr diff`) or `--range A..B`, with `--post approve|comment|request-changes`
@@ -929,6 +931,21 @@ and **no silent execution**:
   (`orchestrate.Run`) is pure -- the per-sub-task agent execution is
   injected -- so the concurrency bound + stop-skips-remaining behavior is
   race-tested without spawning claude.
+  CROSS-PROJECT mode (`orchestrate --goal "..." --all|--group|--tag`,
+  `orchestrateAcross`) is the deliberate, guardrail-preserving answer to
+  "agents across ALL my projects" -- it broadcasts ONE goal to a selected
+  SET of projects, each an isolated autopilot run in its OWN worktree in
+  its OWN repo, instead of N sub-tasks in one project. It is the SAME
+  bounded fan-out (reuses `orchestrate.Run` + the worktree/autopilot
+  machinery, capped at `maxFanout`), so every guardrail is inherited
+  UNCHANGED: dry-run by default, confirm-once, the RiskyToolDenylist floor,
+  `polaris kill`, per-run turn/budget caps, a receipt per project, and
+  changes that land on per-repo branches you review before merge. It is
+  STILL user-invoked + one-shot -- NOT the always-on swarm (that door stays
+  shut). A per-project health gate drops unhealthy projects with a note
+  (unless `--force`) so one bad project can't block the broadcast. This is
+  the line held deliberately: broadcast a bounded, isolated, reviewable
+  fan-out YES; a self-starting auto-merging swarm NO.
 
 State lives in `agents.json` (schema v2: per-project `State`
 unchanged for back-compat + a `runs` array).
