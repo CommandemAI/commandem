@@ -47,4 +47,19 @@ enum PolarisHealth {
         guard let data = r.output.data(using: .utf8) else { return nil }
         return decodeJSON(Report.self, from: data, context: "health")
     }
+
+    // applyFix runs the surgical auto-fix for ONE check on one project
+    // (`polaris health <project> --apply --check <name>`). The Go core owns the
+    // fix (scaffold polaris.toml, seed a roadmap phase, install hooks, ...);
+    // this is pure transport. Returns true on a clean exit.
+    static func applyFix(polarisPath: String?, project: String,
+                         check: String) async -> Bool {
+        let r = await PolarisExec.capture(
+            polarisPath: polarisPath,
+            ["health", project, "--apply", "--check", check, "--json"])
+        // Exit 1 means "some check still fails" (expected while others are
+        // unfixed); the requested fix can still have applied. Treat a spawn
+        // failure (exitCode < 0) as the only hard failure.
+        return r.exitCode >= 0
+    }
 }

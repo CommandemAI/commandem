@@ -157,14 +157,20 @@ polaris doctor                # audit registry for stale working_dirs,
                               #   whose real file exists); dry-run.
 polaris doctor --apply        # write working_dir fixes + remove the
                               #   iCloud conflicted copies (real file kept).
-polaris health [<pat>]        # audit engineering hygiene (pre-commit,
-                              #   tests, linting, trunk-based, gitignore,
-                              #   CLAUDE.md brief currency); dry-run.
-polaris health --apply        # auto-fix fixable checks: install
-                              #   pre-commit hooks, append missing
-                              #   .gitignore patterns, sync CLAUDE.md
-                              #   brief, scaffold linter configs
-                              #   (ruff.toml / .eslintrc.json).
+polaris health [<pat>]        # audit engineering hygiene (POLARIS-
+                              #   READINESS: polaris.toml present + a
+                              #   roadmap ([[phase]] or ROADMAP.md); plus
+                              #   pre-commit, tests, linting, trunk-based,
+                              #   gitignore, CLAUDE.md brief currency);
+                              #   dry-run.
+polaris health --apply        # auto-fix fixable checks: scaffold a
+                              #   missing polaris.toml, seed a starter
+                              #   [[phase]] roadmap, install pre-commit
+                              #   hooks, append missing .gitignore
+                              #   patterns, sync CLAUDE.md brief, scaffold
+                              #   linter configs (ruff.toml/.eslintrc.json).
+                              #   --check <name> scopes --apply to one
+                              #   check (the app's per-check Fix button).
                               #   --json for machine output.
                               #   Tracked in health.json.
 polaris monitor [<pat>]       # synthetic HTTP checks: a [[check]] array
@@ -474,7 +480,11 @@ audit-trail patterns. See "Migration trigger status" below.
    vscode augment it (the beacon `--json` source was retired).
 2. `internal/rules`: `rules.Bucket` sorts each project into
    **attention** (failing checks / finished long-run awaiting review /
-   error / agent-planned / PR to review), **active**, or **idle**
+   error / agent-planned / PR to review / a pending interactive
+   tool-approval -- a chat/agent "Allow bash?" gate blocks the turn
+   until you answer, so `project.PendingApprovals > 0`, merged from the
+   approvals registry in `internal/snapshot`, elevates it), **active**,
+   or **idle**
    (displayed "Idle"; the internal bucket token is still `quiet`).
    "active" is presence-inclusive: a running long-run OR a *focused*
    project. `rules.Focus` = open in VS Code (the `vscode` source) or
