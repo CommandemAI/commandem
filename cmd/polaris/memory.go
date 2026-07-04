@@ -17,6 +17,7 @@ import (
 
 	"github.com/Scarcrux/polaris/internal/llm"
 	"github.com/Scarcrux/polaris/internal/memory"
+	"github.com/Scarcrux/polaris/internal/polarisignore"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
 	"github.com/Scarcrux/polaris/internal/strutil"
 )
@@ -220,6 +221,7 @@ Transcript:
 // --execute calls the model per session, prints each extracted lesson, and
 // adds it. Bounded by maxSessions and a per-session transcript cap.
 func importFromSessions(workingDir, projectName string, execute bool, maxSessions int, model string) int {
+	ignorePatterns, _ := polarisignore.Load(workingDir)
 	sessions, err := claude.Sessions(workingDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: list sessions: %v\n", err)
@@ -264,6 +266,12 @@ func importFromSessions(workingDir, projectName string, execute bool, maxSession
 		if err != nil || len(turns) == 0 {
 			continue
 		}
+		if len(ignorePatterns) > 0 {
+			turns = filterIgnoredTurns(turns, ignorePatterns)
+		}
+		if len(turns) == 0 {
+			continue
+		}
 		resp, err := prov.Query(importExtractPrompt+transcriptText(turns), 600)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: extract %s: %v\n", shortSessionID(s.ID), err)
@@ -298,6 +306,18 @@ func transcriptText(turns []claude.Turn) string {
 		b.WriteString(role + ": " + txt + "\n")
 	}
 	return b.String()
+}
+
+// filterIgnoredTurns removes turns whose text references any ignored path
+// basename, preventing sensitive content from reaching the LLM extraction pass.
+func filterIgnoredTurns(turns []claude.Turn, patterns []string) []claude.Turn {
+	out := turns[:0]
+	for _, t := range turns {
+		if !polarisignore.MatchAny(patterns, t.Text) {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // parseImportEntries pulls the JSON array of lessons out of the model's reply

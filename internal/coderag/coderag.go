@@ -23,6 +23,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Scarcrux/polaris/internal/polarisignore"
 	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
 )
@@ -72,6 +73,7 @@ type Stats struct {
 // gather walks the project's git-tracked files (so .gitignore is respected for
 // free) and chunks the indexable ones.
 func gather(root string) ([]Chunk, Stats, error) {
+	ignorePatterns, _ := polarisignore.Load(root)
 	out, err := exec.Command("git", "-C", root, "ls-files", "-z").Output()
 	if err != nil {
 		return nil, Stats{}, err
@@ -80,6 +82,9 @@ func gather(root string) ([]Chunk, Stats, error) {
 	st := Stats{}
 	for _, rel := range strings.Split(strings.TrimRight(string(out), "\x00"), "\x00") {
 		if rel == "" || !codeExts[strings.ToLower(filepath.Ext(rel))] {
+			continue
+		}
+		if polarisignore.MatchRel(ignorePatterns, rel) {
 			continue
 		}
 		full := filepath.Join(root, rel)

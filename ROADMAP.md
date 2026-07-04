@@ -131,10 +131,12 @@ The v2 P1-P6 items each have a first cut shipped but several have
 meaningful remaining work. Recommended execution order (each item
 unblocks or improves the next):
 
-1. **`.polarisignore`** -- the smallest change with the highest
-   leverage. Blocks secrets from leaking into seeded sessions and
-   auto-captured lessons. Must land before P4 auto-capture and P5
-   default-on seeding are safe to turn on.
+1. **`.polarisignore`. DONE.** Gates sensitive paths out of the coderag
+   index and session-import ingestion. Patterns without `/` match the
+   basename anywhere in the tree (gitignore semantics); patterns with `/`
+   are anchored to the root. Enforced in `coderag.gather()` and
+   `importFromSessions()`. P4 auto-capture and P5 default-on seeding are
+   now safe to enable.
 
 2. **P2: wire `--worktree` into `runner` and `ask`** -- autopilot
    already proven; adding the flag to runner and ask is the same
@@ -243,9 +245,8 @@ deliberately lightweight (distinct-term overlap + a recency boost, no
 embeddings/graph), per "start simple, grow only if retrieval quality demands
 it." `memory.Search(query, project, limit)` keeps a project arg for P5's
 per-project seeding. Tested incl. the cross-project-ranking assertion.
-*Remaining:* `.polarisignore` so seeded context can't leak secrets (a P5
-dependency; must land first); auto-capture (record a lesson automatically
-from a verified autopilot run or a commit).
+*Remaining:* auto-capture (record a lesson automatically from a verified
+autopilot run or a commit).
 
 **P5. Session seeding + memory import. FIRST CUT SHIPPED.** Two halves, both
 in: (a) `autopilot --seed` injects the relevant cross-project lessons
@@ -255,10 +256,9 @@ context injection at launch, not protocol-level). (b) `remember <pat> --import`
 bootstraps the memory FROM your real history: it mines the project's existing
 claude sessions (`claude.Sessions` + `claude.Transcript`) and runs an LLM
 extraction pass (dry-run lists sessions / no spend; `--execute` calls the
-model + stores the lessons), so the store isn't empty on day one. *Remaining:* `.polarisignore` so neither seeding nor import can surface a
-secret (shared with P4; must land first); the state-aware half of seeding
-(failing checks / open PR injected alongside the memory); default-on seeding
-once proven; seeding `open --agent` launches (currently autopilot-only).
+model + stores the lessons), so the store isn't empty on day one. *Remaining:* the state-aware half of seeding (failing checks / open PR
+injected alongside the memory); default-on seeding once proven; seeding
+`open --agent` launches (currently autopilot-only).
 
 **P6. Run monitor + receipts. FIRST CUT SHIPPED.** `polaris queue --watch`
 re-renders the agent queue every 2s until Ctrl-C -- the live run monitor, so
@@ -276,10 +276,9 @@ surface (the web queue view exists; no menubar panel yet).
 
 **Supporting borrows (slot in alongside):**
 
-- **`.polarisignore` for sensitive files** (borrow: DvalinCode's
-  `.dvalincodeignore`). Privacy-relevant on its own, and *load-bearing* for
-  P5 -- it stops secrets in project A bleeding into project B's seeded
-  session.
+- **`.polarisignore` for sensitive files. DONE.** (borrow: DvalinCode's
+  `.dvalincodeignore`). Gitignore-style patterns gate the coderag index and
+  session-import ingestion; basename patterns match anywhere in the tree.
 - **Cloud -> local fallback. DONE.** Offline mode now serves stale cache
   and degrades cleanly when gh/claude are unreachable. The `local` provider
   also acts as a cost-free fallback for AI features.
