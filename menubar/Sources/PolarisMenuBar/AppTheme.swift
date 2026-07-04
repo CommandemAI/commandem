@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // AppTheme is polaris's app-wide theming: an appearance mode (force
@@ -208,6 +209,18 @@ enum StatusPalette {
         case .neutral: return .secondary
         }
     }
+}
+
+// Motion gates every animation site on the system Reduce Motion accessibility
+// setting: under Reduce Motion a site collapses to an instant state change
+// (the animation is nil'd), never removed outright. Views could read
+// \.accessibilityReduceMotion instead, but a single live query works from any
+// context (button styles, onHover closures, scroll helpers) and keeps one
+// idiom across the app -- `withAnimation(Motion.animation(.easeOut)) { ... }`
+// and `.animation(Motion.animation(x), value:)`.
+enum Motion {
+    static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static func animation(_ a: Animation?) -> Animation? { reduced ? nil : a }
 }
 
 // Space / Radius are the app's spacing + corner-radius scale. Views were

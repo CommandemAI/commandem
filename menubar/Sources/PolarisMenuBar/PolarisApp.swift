@@ -583,7 +583,7 @@ struct MenuContent: View {
         }
         if !model.streamConnected, let err = model.lastError {
             Text(err)
-                .font(.system(size: 11))
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
 
@@ -698,7 +698,7 @@ struct MenuContent: View {
                 }))
             if let e = loginItemError {
                 Text("login item: \(e)")
-                    .font(.system(size: 11))
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
             Toggle("Global hotkey to summon Polaris (\(GlobalHotKey.label))", isOn: Binding(
@@ -766,7 +766,7 @@ struct MenuContent: View {
                 }
                 Divider()
                 Text("Higher contrast and color-blind-safe (Okabe-Ito) presets.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(.secondary)
                 ForEach(ThemeCatalog.accessibility) { p in
                     Button("\(themePreset == p.id ? "✔︎ " : "")\(p.name)") { ThemePrefs.apply(p) }
                 }
@@ -778,7 +778,7 @@ struct MenuContent: View {
             // private summarizer is usable -- and if not, the reason, so the
             // user knows to enable Apple Intelligence or wait for the download.
             Text("On-device AI: \(FoundationModelSupport.status().reason)")
-                .font(.system(size: 11))
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
         } label: {
             Label("Settings", systemImage: "gearshape")
@@ -809,10 +809,10 @@ struct MenuContent: View {
                 Image(systemName: icon)
                     .foregroundStyle(tint)
                 Text(p.name)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(.callout, weight: .medium))
                 Spacer()
                 Text(summary(of: p))
-                    .font(.system(size: 11))
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
         }

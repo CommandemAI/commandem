@@ -270,7 +270,7 @@ struct OverviewView: View {
                       _ tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(n)").font(.system(size: 30, weight: .bold))
+                Text("\(n)").font(.system(.largeTitle, weight: .bold))
                     .foregroundStyle(color)
                 Text(label).font(.caption).foregroundStyle(.secondary)
             }

@@ -101,7 +101,7 @@ struct SessionGraphCanvas: View {
                 guard geo.size.width > 20, geo.size.height > 20 else { return }
                 let nodes = displayNodes, edges = displayEdges, size = geo.size
                 let computed = await Task.detached { Self.layout(nodes: nodes, edges: edges, size: size) }.value
-                withAnimation(.easeOut(duration: 0.45)) { pos = computed }
+                withAnimation(Motion.animation(.easeOut(duration: 0.45))) { pos = computed }
                 laidOut = true
             }
         }

@@ -107,7 +107,7 @@ struct HealthView: View {
         let isExpanded = expanded.contains(p.name)
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(.easeInOut(duration: 0.15)) {
+                withAnimation(Motion.animation(.easeInOut(duration: 0.15))) {
                     if isExpanded { expanded.remove(p.name) }
                     else { expanded.insert(p.name) }
                 }

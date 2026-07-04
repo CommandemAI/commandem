@@ -10,7 +10,7 @@ struct ContentUnavailableCompat: View {
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: systemImage)
-                .font(.system(size: 36)).foregroundStyle(.secondary)
+                .font(.largeTitle).foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(title).font(.title3)
             Text(description).font(.callout).foregroundStyle(.secondary)

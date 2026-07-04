@@ -612,7 +612,7 @@ struct FilesPaneView: View {
     private func dirRow(_ node: FileNode, depth: Int) -> some View {
         let expanded = expandedDirs.contains(node.id)
         return Button {
-            withAnimation(.easeInOut(duration: 0.15)) {
+            withAnimation(Motion.animation(.easeInOut(duration: 0.15))) {
                 if expanded {
                     expandedDirs.remove(node.id)
                 } else {
