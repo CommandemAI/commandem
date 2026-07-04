@@ -219,9 +219,10 @@ struct BranchReviewView: View {
     }
 }
 
-// Matches `polaris queue --receipts --json`.
+// Matches `polaris queue --receipts --json`. Equatable so Mission Control's
+// change-detected polling can skip a no-op assign.
 struct ReceiptEnvelope: Decodable { let receipts: [AgentReceipt] }
-struct AgentReceipt: Decodable {
+struct AgentReceipt: Decodable, Equatable {
     let project: String
     let task: String?
     let kind: String?

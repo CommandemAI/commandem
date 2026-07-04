@@ -153,7 +153,8 @@ struct RepoState: Decodable, Identifiable {
     }
 }
 
-struct ReposSummary: Decodable {
+// Equatable so Mission Control's change-detected refresh can skip a no-op assign.
+struct ReposSummary: Decodable, Equatable {
     let total: Int
     let git: Int
     let dirty: Int
