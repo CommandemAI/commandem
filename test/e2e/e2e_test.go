@@ -30,6 +30,18 @@ import (
 var binPath string
 
 func TestMain(m *testing.M) {
+	// Scrub GIT_* from the test process before anything runs. pre-commit
+	// exports GIT_INDEX_FILE while hooks run; inherited, it corrupts the git
+	// fixture repos AND makes the `go build` below (buildvcs stamping shells
+	// `git` against the real repo) collide with pre-commit's own index lock.
+	// This was the whole "fails only under pre-commit" flake class.
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, "GIT_") {
+			if i := strings.IndexByte(kv, '='); i > 0 {
+				os.Unsetenv(kv[:i])
+			}
+		}
+	}
 	dir, err := os.MkdirTemp("", "polaris-e2e-bin")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "e2e: mktemp:", err)
