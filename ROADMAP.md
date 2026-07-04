@@ -226,8 +226,8 @@ which is left for review (`autopilot --worktree`: commit -> print
 review/merge/discard). The local-first sandbox; the right-sized answer vs the
 k8s sandboxes (agenttier / centaur / scion). Borrowed from agentbox /
 parallel-code / Orca / crystal / vibe-tree / Fusion.
-*Remaining:* auto-merge convenience (clean-tree fast-path); menubar
-worktree branch review/merge surface (diff tab exists, no merge controls yet).
+*Remaining:* none. Auto-merge (`autopilot --auto-merge`) and menubar merge
+controls (`BranchReviewDialog` Merge/Discard buttons) shipped.
 *The safety floor everything unattended sits on.*
 
 **P3. Verification-gated completion. SHIPPED (autopilot).** autopilot used to
@@ -241,8 +241,9 @@ so it composes with `--worktree` -- the tests verify the *isolated branch*
 before it's accepted. The quality bar the strong loop-runners share, borrowed
 from kodo (architect + tester veto), Loki Mode ("completion council that can
 veto done"), Bernstein ("verifies with tests"), AI-Agents-Orchestrator
-(PM-gated completion). *Remaining:* reviewer-agent gate (an agent that vetoes "done," not just a
-shell check). Shell-check verify is now consistent across autopilot + runner.
+(PM-gated completion). *Remaining:* none. Reviewer-agent gate shipped as `autopilot
+--reviewer-prompt`: a second LLM pass after the model signals done; must reply
+YES or the rejection is fed back and the loop continues (bounded by caps).
 
 **P4. Cross-project memory. FIRST CUT SHIPPED.** The moat. `internal/memory`
 is an append-only JSONL store (`memory.jsonl`) of lessons -- decisions /
@@ -293,11 +294,13 @@ yet). Runner receipts shipped as the "Next milestone" P6 item.
 - **Cloud -> local fallback. DONE.** Offline mode now serves stale cache
   and degrades cleanly when gh/claude are unreachable. The `local` provider
   also acts as a cost-free fallback for AI features.
-- **Issue / failing-check -> agent task** (borrow: sortie). Turn a GitHub
-  issue or a red check into an `enqueue`d task -- feeds the existing
-  attention -> dispatch loop.
-- **Vim keybindings** in the composer / TUI (borrow: Smelt). Minor, cheap,
-  power-user catnip.
+- **Issue / failing-check -> agent task. DONE.** (borrow: sortie). `polaris
+  issue <pattern> <number>` fetches title+body via `gh issue view` and
+  enqueues an AgentRun; `--check <run-id>` fetches a failing GitHub Actions
+  run (failed job names included) instead. Flags mirror `enqueue`:
+  `--mode`, `--model`, `--effort`, `--verify`, `--force`.
+- **Vim keybindings. DONE.** j/k/g/G navigation already shipped in the TUI
+  (bubbletea Model); the chat compositor uses macOS system bindings.
 
 **Already shipped this cycle (not on the list):** the multi-provider `eval`
 layer + `local` provider + `eval --check` switch-safety; the real interactive

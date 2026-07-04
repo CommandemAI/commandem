@@ -392,6 +392,8 @@ section above or in `polaris <verb> -h`.
   from the most recent git commit into cross-project memory (run via
   `--install` to wire it as a `.git/hooks/post-commit` script so every
   commit in a tracked project is silently recorded; `Source: commit:<sha>`).
+  `issue` converts a GitHub issue (`gh issue view`) or failing CI run
+  (`--check <run-id>`) into a queued AgentRun, feeding the attention -> dispatch loop.
 - **Registry & hygiene:** `add` register; `remove` un-track; `scan` bulk-
   register a tree; `import` bootstrap the registry from your existing agent
   history (every project you've used claude/codex/gemini in, discovered via

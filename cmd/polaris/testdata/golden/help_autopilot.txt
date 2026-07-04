@@ -4,16 +4,18 @@ Usage:
   polaris autopilot [flags] <pattern> <goal...>
 
 Flags:
-      --allow-web              Let the agent read the web this run (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.
-      --continue string        Custom continuation prompt (default nudges toward the goal).
-      --effort string          Claude effort (low|medium|high; empty = default).
-      --force                  Run even if the project's checks are failing.
-  -h, --help                   help for autopilot
-      --max-budget-usd float   Cumulative cost cap across turns (0 = no cap). (default 10)
-      --max-turns int          Hard cap on continuation turns. (default 25)
-      --model string           Claude model (empty = default).
-      --seed                   Prepend the turn-1 prompt with live project state (failing checks, open PRs) and cross-project lessons (polaris memory). Use --no-seed to disable. (default true)
-      --until string           Shell goal-check; exit 0 ends the run (e.g. "go test ./...").
-      --verify string          Gate AUTOPILOT_DONE: this check must pass to accept completion (e.g. "go test ./..."); a failure is fed back and the run continues.
-      --worktree               Isolate the run in a throwaway git worktree on a fresh branch (review/merge after; never touches your working tree).
-      --yes                    Skip the confirmation prompt (it is autonomous + auto-approving).
+      --allow-web                Let the agent read the web this run (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.
+      --auto-merge               After a successful --worktree run, fast-forward merge the branch into the main checkout and delete it. Skipped (with a warning) if not fast-forwardable.
+      --continue string          Custom continuation prompt (default nudges toward the goal).
+      --effort string            Claude effort (low|medium|high; empty = default).
+      --force                    Run even if the project's checks are failing.
+  -h, --help                     help for autopilot
+      --max-budget-usd float     Cumulative cost cap across turns (0 = no cap). (default 10)
+      --max-turns int            Hard cap on continuation turns. (default 25)
+      --model string             Claude model (empty = default).
+      --reviewer-prompt string   Run a second LLM pass after the model claims done: the reviewer must reply YES or explain what is missing. Useful when a shell --verify is not practical.
+      --seed                     Prepend the turn-1 prompt with live project state (failing checks, open PRs) and cross-project lessons (polaris memory). Use --no-seed to disable. (default true)
+      --until string             Shell goal-check; exit 0 ends the run (e.g. "go test ./...").
+      --verify string            Gate AUTOPILOT_DONE: this check must pass to accept completion (e.g. "go test ./..."); a failure is fed back and the run continues.
+      --worktree                 Isolate the run in a throwaway git worktree on a fresh branch (review/merge after; never touches your working tree).
+      --yes                      Skip the confirmation prompt (it is autonomous + auto-approving).
