@@ -169,6 +169,27 @@ enum ChatAppearancePrefs {
     static func size(_ name: String) -> CGFloat {
         basePointSize * CGFloat(percent(name)) / 100
     }
+
+    // chromeFont scales the chat surface's CHROME text (plan-card headers,
+    // session-id monospace, banners, composer hints, the Send button) with
+    // the SAME zoom pref as the message text, so the whole pane zooms
+    // together instead of the chrome staying frozen at 100%. Reading the
+    // pref directly is fresh by construction: the pane's parent views
+    // observe the key via @AppStorage, so every child re-inits on a zoom
+    // change and re-evaluates this.
+    static func chromeFont(_ base: CGFloat, weight: Font.Weight = .regular,
+                           design: Font.Design = .default) -> Font {
+        let name = UserDefaults.standard.string(forKey: sizeKey) ?? "100"
+        return .system(size: base * CGFloat(percent(name)) / 100,
+                       weight: weight, design: design)
+    }
+
+    // chromeScale is the bare zoom factor, for sizes that aren't fonts here
+    // (MarkdownText's heading ramp).
+    static var chromeScale: CGFloat {
+        let name = UserDefaults.standard.string(forKey: sizeKey) ?? "100"
+        return CGFloat(percent(name)) / 100
+    }
 }
 
 // ChatDraftPrefs persists the unsent composer text PER PROJECT.
@@ -801,14 +822,14 @@ struct ChatPaneView: View {
                             .foregroundStyle(.orange)
                             .accessibilityHidden(true)
                         Text("Allow \(pc.tool)?")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
                         Spacer()
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Permission request: allow \(pc.tool)?")
                     if !pc.preview.isEmpty {
                         Text(pc.preview)
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
                             .foregroundStyle(.secondary)
                             .lineLimit(pc.diff.isEmpty ? 3 : 1)
                             .textSelection(.enabled)
@@ -844,12 +865,12 @@ struct ChatPaneView: View {
                             .foregroundStyle(.blue)
                             .accessibilityHidden(true)
                         Text("Plan ready")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
                         Spacer()
                     }
                     ScrollView {
                         Text(plan)
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -1306,7 +1327,7 @@ struct ChatPaneView: View {
             attachImage()
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 15, weight: .medium))
+                .font(ChatAppearancePrefs.chromeFont(15, weight: .medium))
                 .frame(width: 26, height: 26)
                 .contentShape(Rectangle())
         }
@@ -1408,7 +1429,7 @@ struct ChatPaneView: View {
             // command button (the old slash.circle read as a different
             // shape from everything else in the bar).
             Text("/")
-                .font(.system(size: 13, weight: .semibold))
+                .font(ChatAppearancePrefs.chromeFont(13, weight: .semibold))
                 .frame(width: 21, height: 21)
                 .hoverFill(cornerRadius: Radius.sm) // fill the rounded square on hover
                 .overlay(
@@ -1591,7 +1612,7 @@ struct ChatPaneView: View {
                 stopGenerating()
             } label: {
                 Image(systemName: "stop.fill")
-                    .font(.system(size: 11))
+                    .font(ChatAppearancePrefs.chromeFont(11))
                     .foregroundStyle(Color(nsColor: .textBackgroundColor))
                     .frame(width: 26, height: 26)
                     .background(RoundedRectangle(cornerRadius: Radius.md).fill(Color.primary))
@@ -1610,8 +1631,8 @@ struct ChatPaneView: View {
                 : AnyShapeStyle(Color.secondary.opacity(0.20))
             Button(action: submit) {
                 HStack(spacing: 4) {
-                    Text("Send").font(.system(size: 12, weight: .semibold))
-                    Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold))
+                    Text("Send").font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
+                    Image(systemName: "arrow.up").font(ChatAppearancePrefs.chromeFont(11, weight: .bold))
                 }
                 .foregroundStyle(glyph)
                 .frame(height: 26)
@@ -1900,10 +1921,10 @@ struct ChatPaneView: View {
                     Image(systemName: "gearshape.2")
                         .font(.caption).foregroundStyle(.secondary)
                     Text(m.toolName)
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
                     if !m.toolInput.isEmpty {
                         Text(m.toolInput)
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
                             .foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle)
                     }
@@ -1930,7 +1951,7 @@ struct ChatPaneView: View {
             if expanded, let r = m.toolResult {
                 ScrollView {
                     Text(r.isEmpty ? "(no output)" : r)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -1983,7 +2004,7 @@ struct ChatPaneView: View {
                             .foregroundStyle(.secondary)
                             .padding(6)
                     } else if isUser {
-                        MarkdownText(text: text)
+                        MarkdownText(text: text, scale: ChatAppearancePrefs.chromeScale)
                             .font(chatFont)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 12)
@@ -1991,7 +2012,7 @@ struct ChatPaneView: View {
                             .background(sentColor,
                                         in: RoundedRectangle(cornerRadius: 16))
                     } else {
-                        MarkdownText(text: text)
+                        MarkdownText(text: text, scale: ChatAppearancePrefs.chromeScale)
                             .font(chatFont)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)

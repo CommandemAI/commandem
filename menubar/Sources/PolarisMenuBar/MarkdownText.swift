@@ -16,6 +16,11 @@ struct MarkdownText: View {
     // Base directory for resolving relative/local image paths (the doc's
     // own folder in the Files viewer). nil in chat (only remote images).
     var baseURL: URL? = nil
+    // Zoom factor for the heading ramp. Body text inherits the ambient font
+    // (which the chat pane already scales with its zoom pref), but headings
+    // are an absolute size ramp -- without this, a 150% chat zoom left h3s
+    // SMALLER than body text. 1 everywhere outside chat.
+    var scale: CGFloat = 1
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -284,12 +289,14 @@ struct MarkdownText: View {
     }
 
     private func headingSize(_ level: Int) -> CGFloat {
+        let base: CGFloat
         switch level {
-        case 1: return 22
-        case 2: return 19
-        case 3: return 17
-        default: return 15
+        case 1: base = 22
+        case 2: base = 19
+        case 3: base = 17
+        default: base = 15
         }
+        return base * scale
     }
 
     // Process-wide block-parse cache. SwiftUI evaluates `body` per
