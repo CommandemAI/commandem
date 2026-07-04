@@ -142,6 +142,7 @@ struct PolarisWindowView: View {
     @AppStorage("polaris.defaultSecondPane") private var defaultSecondPane = "roadmap"
     @State private var didDefaultPanes = false
     @State private var showingAdd = false
+    @State private var showGuidedNew = false
     @State private var showHidden = false
     @State private var removeTarget: String?
     // "New group…" from a row: the project to add to the group being
@@ -555,6 +556,7 @@ struct PolarisWindowView: View {
             PaletteCommand(title: "Tool approvals") { showApprovals = true },
             PaletteCommand(title: "Run receipts") { showReceipts = true },
             PaletteCommand(title: "Add project…") { showingAdd = true },
+            PaletteCommand(title: "New project (guided)") { showGuidedNew = true },
             PaletteCommand(title: "Keyboard shortcuts") { showShortcuts = true },
             PaletteCommand(title: "Toggle sidebar") {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
@@ -738,6 +740,7 @@ struct PolarisWindowView: View {
             .disabled(selection == nil && !sidebarFiles)
             Menu {
                 Button { showingAdd = true } label: { Label("Add project…", systemImage: "plus") }
+                Button { showGuidedNew = true } label: { Label("New project (guided)…", systemImage: "wand.and.stars") }
                 Button {
                     selectMode.toggle()
                     if !selectMode { bulkSelected.removeAll() }
@@ -988,6 +991,9 @@ struct PolarisWindowView: View {
             .sheet(isPresented: $showingAdd) {
                 AddProjectView(model: model)
             }
+            .sheet(isPresented: $showGuidedNew) {
+                GuidedNewView(model: model)
+            }
             .sheet(isPresented: $showPalette) {
                 CommandPaletteView(model: model, selection: $selection,
                                    appCommands: paletteCommands)
@@ -1232,6 +1238,7 @@ struct PolarisWindowView: View {
             case "activity": showActivity = true
             case "approvals": showApprovals = true
             case "reviewMerge": showBranchReview = true
+            case "missionControl": showMissionControl = true
             default: break
             }
         }
