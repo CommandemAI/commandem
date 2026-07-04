@@ -105,10 +105,12 @@ func cmdKill(cmd *cobra.Command, args []string) int {
 		if !inFlight(r.Phase) || !sel(r) {
 			continue
 		}
-		if r.PID > 0 {
+		if killShouldSignal(r, targeted) {
 			// Best-effort: the process may already be gone (reconcile
 			// would have caught a dead one; this covers the live case).
 			_ = syscall.Kill(r.PID, syscall.SIGTERM)
+		} else if targeted && r.PID > 0 {
+			fmt.Printf("polaris: %s is a fleet worker; marked killed, stops at its next turn boundary.\n", r.RunID)
 		}
 		r.Phase = agents.Killed
 		r.Err = "killed via polaris kill"
@@ -135,4 +137,23 @@ func cmdKill(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Printf("polaris: killed %d run(s).\n", killed)
 	return 0
+}
+
+// killShouldSignal decides whether killing this run may SIGTERM its recorded
+// pid. Fleet workers (conduct/orchestrate) all carry the SHARED parent
+// process's pid -- signaling it on a TARGETED kill (--run <id> or a project
+// pattern) would cancel the parent's context and take down every sibling
+// worker, not the one the user aimed at. So a targeted kill of a fleet run
+// only marks it Killed; the worker's between-turns halt poll stops exactly
+// that worker at its next turn boundary. The untargeted emergency brake
+// (bare kill / --all) still signals everything, fleet parent included --
+// that IS the intent there.
+func killShouldSignal(r *agents.AgentRun, targeted bool) bool {
+	if r.PID <= 0 {
+		return false
+	}
+	if targeted && (r.Kind == "conduct" || r.Kind == "orchestrate") {
+		return false
+	}
+	return true
 }

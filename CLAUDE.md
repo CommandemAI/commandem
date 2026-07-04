@@ -333,7 +333,22 @@ section above or in `polaris <verb> -h`.
   independent sub-tasks (each an isolated autopilot run; deliberate, not
   a swarm) -- OR cross-project with `--goal "..." --all/--group/--tag`
   (broadcast one goal to a SET of projects, one isolated worktree run
-  each; same guardrails); `agents` list .claude/agents; `approvals`
+  each; same guardrails); `conduct` the multi-agent conductor (v2 stage 2,
+  `internal/conductor`): LLM-DECOMPOSE one goal into TAILORED per-project
+  sub-tasks (vs orchestrate's verbatim broadcast), DISPATCH each as an
+  isolated worktree autopilot run in its own repo (the shared
+  runAcrossProjects core in cmd/polaris/orchestrate.go, every guardrail
+  inherited), INTEGRATE the outcomes into a synthesis; `--all/--group/
+  --tag`, `--fanout`, per-run caps, `--verify`, `--json`; dry-run by
+  default, honest that the plan itself spends a small LLM call
+  (`--execute` is what dispatches the fleet); `--assign "<project>=<task>"`
+  (repeatable) executes a previously PREVIEWED plan verbatim (skips
+  Decompose entirely; the app's confirmed plan is byte-for-byte the
+  executed plan), `--execute --json` requires `--yes` (no interactive
+  confirm in JSON mode), and every dispatched worker registers a
+  queue-visible AgentRun (created before spawn, done/failed on finish)
+  so `polaris queue` shows the fleet live and `kill --run <id>` stops
+  one worker between turns; `agents` list .claude/agents; `approvals`
   cross-project approval inbox; `approve-tool` allow/deny one; `review` AI
   review of a diff -- also `--pr N` (AI-review a specific GitHub PR via `gh
   pr diff`) or `--range A..B`, with `--post approve|comment|request-changes`

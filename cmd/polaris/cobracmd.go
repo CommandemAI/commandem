@@ -157,7 +157,7 @@ var verbGroupID = map[string]string{
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
 	"enqueue": "agent", "queue": "agent", "runner": "agent", "kill": "agent",
-	"autopilot": "agent", "orchestrate": "agent",
+	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent",
 	"agents": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
 	"commit": "agent", "testgap": "agent",
@@ -392,6 +392,41 @@ func subcommands() []*cobra.Command {
 				fs.Bool("force", false, "Run even if the project's checks are failing.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdOrchestrate)),
+		withLong(leafCobra("conduct [flags] <goal...>", "Multi-agent conductor: LLM-decompose ONE goal into tailored per-project tasks, dispatch each as an isolated autopilot run, integrate a review (not `orchestrate`'s verbatim broadcast).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("all", false, "Conduct across every registered project (the default candidate pool when no --group/--tag).")
+				fs.String("group", "", "Conduct across the projects in this group.")
+				fs.String("tag", "", "Conduct across the projects with this tag.")
+				fs.Int("fanout", 3, fmt.Sprintf("Max concurrent project runs (ceiling %d).", maxFanout))
+				fs.Bool("execute", false, "Dispatch the agent fleet (default: dry-run prints the plan; the plan itself already costs a small LLM call).")
+				fs.Int("max-turns", 25, "Per-project hard cap on continuation turns.")
+				fs.Float64("max-budget-usd", 10.0, "Per-project cumulative cost cap (0 = no cap).")
+				fs.String("verify", "", "Per-project gate on AUTOPILOT_DONE (e.g. \"go test ./...\").")
+				fs.StringArray("assign", nil, "Dispatch EXACTLY \"<project>=<task>\" (repeatable), skipping the LLM decomposition -- execute a previously previewed plan verbatim.")
+				fs.Bool("yes", false, "Skip the confirmation prompt (it is autonomous + auto-approving). REQUIRED with --execute --json.")
+				fs.Bool("force", false, "Include projects whose checks are failing (default: skipped with a note).")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdConduct),
+			"polaris conduct is the multi-agent conductor: it DECOMPOSES one goal into\n"+
+				"per-project sub-tasks (a routed LLM tailors a task to each relevant candidate\n"+
+				"project), DISPATCHES each as an isolated autopilot run in its own git worktree\n"+
+				"in its own repo (the same machinery + guardrails as `orchestrate --goal`:\n"+
+				"denylist floor, per-run turn/budget caps, `polaris kill`, receipts, branches\n"+
+				"you review before merge), then INTEGRATES the outcomes into a short synthesis.\n"+
+				"Every dispatched worker is a queue-visible AgentRun (`polaris queue` shows it\n"+
+				"live; `polaris kill --run <id>` stops exactly that worker between turns).\n\n"+
+				"--assign \"<project>=<task>\" (repeatable) skips the decomposition and dispatches\n"+
+				"EXACTLY the given plan -- the desktop app and scripts use it to execute a\n"+
+				"previously PREVIEWED plan verbatim (each project must be in the resolved,\n"+
+				"health-gated target set; the task is everything after the first '=').\n"+
+				"With --execute --json, --yes is required: JSON mode has no interactive confirm,\n"+
+				"and conduct's unattended-agent confirmation may not be silently waived.\n\n"+
+				"Related verbs: `orchestrate` runs sub-tasks YOU list (--task) or broadcasts one\n"+
+				"verbatim --goal across projects; `autopilot` is a single unattended run in one\n"+
+				"project. `conduct` adds the LLM planning layer over the same dispatch.\n\n"+
+				"Honest cost note: the DEFAULT DRY-RUN already spends a small number of LLM\n"+
+				"tokens (the plan IS model output; --assign spends none). --execute is what\n"+
+				"dispatches the agent fleet."),
 		leafCobra("queue", "List queued/in-flight/finished runner runs.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -875,6 +910,15 @@ func subcommands() []*cobra.Command {
 // the same pointer for inline chaining in the subcommands() list.
 func withProjectCompletion(c *cobra.Command) *cobra.Command {
 	c.ValidArgsFunction = projectCompletionFunc
+	return c
+}
+
+// withLong attaches a Long help body (shown by `polaris <verb> -h` above the
+// usage) to a leaf, for verbs whose one-line Short can't carry the needed
+// cross-references. Mutates and returns the same pointer for inline chaining,
+// like withProjectCompletion.
+func withLong(c *cobra.Command, long string) *cobra.Command {
+	c.Long = long
 	return c
 }
 

@@ -93,7 +93,13 @@ type AgentRun struct {
 	Plan       string `json:"plan,omitempty"`
 	Err        string `json:"err,omitempty"`
 	Unattended bool   `json:"unattended,omitempty"`
-	PID        int    `json:"pid,omitempty"`
+	// Kind tags where the run came from: "conduct" | "orchestrate" for a
+	// cross-project fleet worker (registered by runAcrossProjects so the
+	// dispatch is queue-visible); empty for enqueue/ask-originated runs.
+	// Additive optional field per the state-file evolution doctrine (no
+	// schema bump; old binaries ignore it).
+	Kind string `json:"kind,omitempty"`
+	PID  int    `json:"pid,omitempty"`
 	// ProcStarted is `ps -p PID -o lstart=` at the time PID was set,
 	// defending against pid reuse across crashes/reboots. Matches the
 	// holder.ProcStarted pattern in lock.go. Empty for legacy runs
