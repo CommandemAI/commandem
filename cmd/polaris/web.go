@@ -34,6 +34,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"regexp"
 	"sort"
 	"strings"
 	"syscall"
@@ -116,7 +117,7 @@ func cmdWeb(cmd *cobra.Command, _ []string) int {
 
 	dispatchState := "status-only (dispatch disabled)"
 	if allowDispatch {
-		dispatchState = "DISPATCH ENABLED (ack/snooze/open/run/stop)"
+		dispatchState = "DISPATCH ENABLED (ack/snooze/open/run/stop/kill)"
 	}
 	fmt.Fprintf(os.Stderr,
 		"polaris: web dashboard listening on %s (bearer-token auth; refresh %s; %s)\n",
@@ -181,7 +182,7 @@ type webConfig struct {
 	Interval time.Duration
 	Rate     int
 	// AllowDispatch gates the mutating /api/dispatch endpoint
-	// (ack/snooze/open/run/stop, which spawn `polaris <verb>`
+	// (ack/snooze/open/run/stop/kill, which spawn `polaris <verb>`
 	// subprocesses). Default false: the LAN-exposed dashboard is
 	// status-only unless the operator explicitly opts in, so a stray
 	// network peer with the token still cannot run/stop processes.
@@ -430,13 +431,21 @@ func (s *webServer) handleProject(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
 }
 
-// --- /api/queue: read-only agent-run monitor + recent receipts ---
+// --- /api/queue: agent-run monitor + recent receipts (the iOS fleet
+// view polls this; kill dispatch rides /api/dispatch behind
+// --allow-dispatch) ---
 
 type webRunJSON struct {
 	RunID   string `json:"run_id"`
 	Project string `json:"project"`
 	Task    string `json:"task"`
 	Phase   string `json:"phase"`
+	// Additive fields (never rename/remove: the iOS client decodes these).
+	Kind      string `json:"kind,omitempty"`       // conduct | orchestrate | autopilot | "" (enqueue/ask)
+	Err       string `json:"err,omitempty"`        // terminal failure reason
+	OutTokens int64  `json:"out_tokens,omitempty"` // cumulative output tokens
+	StartedAt string `json:"started_at,omitempty"` // RFC3339; empty while queued
+	Live      string `json:"live,omitempty"`       // one-line current activity; in-flight runs only
 }
 
 type webQueueResponse struct {
@@ -449,11 +458,24 @@ func (s *webServer) handleQueue(w http.ResponseWriter, _ *http.Request) {
 	if store, err := agents.LoadStore(); err == nil {
 		runs := store.ListRuns()
 		sort.Slice(runs, func(i, j int) bool { return runs[i].EnqueuedAt.After(runs[j].EnqueuedAt) })
+		dirByName := projectDirMap()
 		for _, run := range runs {
-			resp.Runs = append(resp.Runs, webRunJSON{
+			rj := webRunJSON{
 				RunID: run.RunID, Project: run.Project,
 				Task: shorten(run.Task, 80), Phase: string(run.Phase),
-			})
+				Kind: run.Kind, Err: run.Err, OutTokens: run.OutTokens,
+			}
+			if !run.StartedAt.IsZero() {
+				rj.StartedAt = run.StartedAt.Format(time.RFC3339)
+			}
+			// Live activity for in-flight runs only, resolved through the
+			// registry working-dir map (same enrichment as `polaris queue
+			// --json` -- reuses liveActivityPlain, no second implementation).
+			switch run.Phase {
+			case agents.Queued, agents.Planning, agents.Executing:
+				rj.Live = liveActivityPlain(dirByName[run.Project])
+			}
+			resp.Runs = append(resp.Runs, rj)
 		}
 	}
 	if rc, err := agents.RecentReceipts(15); err == nil && rc != nil {
@@ -504,6 +526,63 @@ var webAllowedActions = map[string]bool{
 	"open":   true,
 	"run":    true,
 	"stop":   true,
+	"kill":   true, // the emergency brake, reachable from the phone
+}
+
+// webRunIDRe validates a kill --run target before it reaches the argv:
+// alphanumeric first char (never "-", so it can't be parsed as an option
+// by the spawned verb), then a bounded id alphabet. NewRunID output
+// ("<unix>-<hex>") always matches.
+var webRunIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+// webDispatchArgv validates a dispatch request and builds the subprocess
+// argv. Returns a non-empty error message (-> 400) when the request is
+// rejected. Pure so the argv shapes are unit-testable without spawning.
+func webDispatchArgv(req webDispatchRequest) ([]string, string) {
+	if req.Action == "" {
+		return nil, "action is required"
+	}
+	if !webAllowedActions[req.Action] {
+		return nil, fmt.Sprintf("unknown action %q", req.Action)
+	}
+	// kill carve-out: a run-targeted ("run" flag present) or fleet-wide
+	// ("all") kill needs no project. Every other action requires one.
+	_, killByRun := req.Flags["run"]
+	killTargeted := req.Action == "kill" && (killByRun || req.Flags["all"] == "true")
+	if req.Project == "" && !killTargeted {
+		return nil, "project is required"
+	}
+	// Reject a flag-like project name: argv dispatch isn't a shell (no
+	// command injection), but a project starting with "-" would be parsed
+	// as an OPTION by the spawned `polaris <verb>` rather than a project
+	// pattern (argument injection). Registry project names never start
+	// with "-" and resolveProject wouldn't match one anyway -- and the
+	// verbs don't honor a "--" terminator, so reject it here.
+	if strings.HasPrefix(req.Project, "-") {
+		return nil, "invalid project name"
+	}
+	if req.Action == "kill" {
+		if killByRun {
+			id := req.Flags["run"]
+			if !webRunIDRe.MatchString(id) {
+				return nil, "invalid run id"
+			}
+			return []string{"kill", "--run", id}, ""
+		}
+		if req.Flags["all"] == "true" {
+			return []string{"kill", "--all"}, ""
+		}
+		return []string{"kill", req.Project}, ""
+	}
+	argv := []string{req.Action, req.Project}
+	if req.Action == "open" {
+		if v, ok := req.Flags["code"]; ok && v == "true" {
+			argv = append(argv, "--code")
+		} else if v, ok := req.Flags["terminal"]; ok && v == "true" {
+			argv = append(argv, "--terminal")
+		}
+	}
+	return argv, ""
 }
 
 func (s *webServer) handleDispatch(w http.ResponseWriter, r *http.Request) {
@@ -525,38 +604,10 @@ func (s *webServer) handleDispatch(w http.ResponseWriter, r *http.Request) {
 			webDispatchResponse{Error: "dispatch is disabled; start `polaris web` with --allow-dispatch to enable it"})
 		return
 	}
-	if req.Action == "" {
-		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: "action is required"})
+	argv, errMsg := webDispatchArgv(req)
+	if errMsg != "" {
+		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: errMsg})
 		return
-	}
-	if !webAllowedActions[req.Action] {
-		webJSON(w, http.StatusBadRequest,
-			webDispatchResponse{Error: fmt.Sprintf("unknown action %q", req.Action)})
-		return
-	}
-	if req.Project == "" {
-		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: "project is required"})
-		return
-	}
-	// Reject a flag-like project name: argv dispatch isn't a shell (no
-	// command injection), but a project starting with "-" would be parsed
-	// as an OPTION by the spawned `polaris <verb>` rather than a project
-	// pattern (argument injection). Registry project names never start
-	// with "-" and resolveProject wouldn't match one anyway -- and the
-	// verbs don't honor a "--" terminator, so reject it here.
-	if strings.HasPrefix(req.Project, "-") {
-		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: "invalid project name"})
-		return
-	}
-
-	// Build subprocess argv.
-	argv := []string{req.Action, req.Project}
-	if req.Action == "open" {
-		if v, ok := req.Flags["code"]; ok && v == "true" {
-			argv = append(argv, "--code")
-		} else if v, ok := req.Flags["terminal"]; ok && v == "true" {
-			argv = append(argv, "--terminal")
-		}
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)

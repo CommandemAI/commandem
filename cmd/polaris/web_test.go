@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/polaris/internal/agents"
 )
 
 func newTestWebServer(t *testing.T, opts ...func(*webConfig)) *webServer {
@@ -190,11 +192,22 @@ func TestWebDispatchRejectsFlagLikeProject(t *testing.T) {
 // is status-only.
 func TestWebDispatchGated(t *testing.T) {
 	s := newTestWebServer(t, func(c *webConfig) { c.AllowDispatch = false })
-	for _, action := range []string{"ack", "snooze", "open", "run", "stop"} {
+	for _, action := range []string{"ack", "snooze", "open", "run", "stop", "kill"} {
 		w := webReq(t, s, "POST", "/api/dispatch", "test-web-token",
 			`{"action":"`+action+`","project":"foo"}`)
 		if w.Code != http.StatusForbidden {
 			t.Errorf("action %q: status = %d, want 403 (dispatch disabled)", action, w.Code)
+		}
+	}
+	// kill's project-optional shapes are gated too: the 403 fires before
+	// any validation or argv construction.
+	for _, body := range []string{
+		`{"action":"kill","flags":{"run":"123-abc"}}`,
+		`{"action":"kill","flags":{"all":"true"}}`,
+	} {
+		w := webReq(t, s, "POST", "/api/dispatch", "test-web-token", body)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("body %s: status = %d, want 403 (dispatch disabled)", body, w.Code)
 		}
 	}
 }
@@ -389,14 +402,194 @@ func TestWebServiceWorkerJS(t *testing.T) {
 // ---- Allowed actions list ----
 
 func TestWebAllowedActions(t *testing.T) {
-	for _, a := range []string{"ack", "snooze", "open", "run", "stop"} {
+	for _, a := range []string{"ack", "snooze", "open", "run", "stop", "kill"} {
 		if !webAllowedActions[a] {
 			t.Errorf("action %q should be allowed", a)
 		}
 	}
-	for _, a := range []string{"kill", "ask", "approve", "chat", "remove"} {
+	for _, a := range []string{"ask", "approve", "chat", "remove"} {
 		if webAllowedActions[a] {
 			t.Errorf("action %q should NOT be allowed", a)
+		}
+	}
+}
+
+// ---- /api/queue: enriched run fields (iOS fleet monitor contract) ----
+
+// The queue payload carries the additive per-run fields the iOS fleet view
+// decodes: kind, err, out_tokens, started_at (RFC3339). Seed a store fixture
+// under an isolated HOME and assert the raw JSON keys.
+func TestWebQueueEnrichedRunFields(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := time.Date(2026, 7, 1, 12, 30, 0, 0, time.UTC)
+	if err := store.PutRun(&agents.AgentRun{
+		RunID: "1000-aaaaaa", Project: "alpha", Task: "refactor the frobnicator",
+		Phase: agents.Executing, Kind: "orchestrate", OutTokens: 1234,
+		EnqueuedAt: started.Add(-time.Minute), StartedAt: started,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.PutRun(&agents.AgentRun{
+		RunID: "1001-bbbbbb", Project: "beta", Task: "doomed task",
+		Phase: agents.Failed, Err: "exit status 1",
+		EnqueuedAt: started,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	s := newTestWebServer(t)
+	w := webReq(t, s, "GET", "/api/queue", "test-web-token", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", w.Code)
+	}
+	var resp struct {
+		Runs []map[string]any `json:"runs"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Runs) != 2 {
+		t.Fatalf("runs = %d, want 2", len(resp.Runs))
+	}
+	byID := map[string]map[string]any{}
+	for _, r := range resp.Runs {
+		byID[r["run_id"].(string)] = r
+	}
+	exec := byID["1000-aaaaaa"]
+	if exec == nil {
+		t.Fatal("executing run missing from payload")
+	}
+	if exec["kind"] != "orchestrate" {
+		t.Errorf("kind = %v, want orchestrate", exec["kind"])
+	}
+	if got := exec["out_tokens"]; got != float64(1234) {
+		t.Errorf("out_tokens = %v, want 1234", got)
+	}
+	if exec["started_at"] != "2026-07-01T12:30:00Z" {
+		t.Errorf("started_at = %v, want RFC3339 2026-07-01T12:30:00Z", exec["started_at"])
+	}
+	if exec["phase"] != "executing" {
+		t.Errorf("phase = %v, want executing", exec["phase"])
+	}
+	failed := byID["1001-bbbbbb"]
+	if failed == nil {
+		t.Fatal("failed run missing from payload")
+	}
+	if failed["err"] != "exit status 1" {
+		t.Errorf("err = %v, want 'exit status 1'", failed["err"])
+	}
+	// omitempty: zero fields stay absent (additive contract, no nulls).
+	for _, key := range []string{"kind", "out_tokens", "started_at", "live"} {
+		if _, present := failed[key]; present {
+			t.Errorf("failed run: key %q should be omitted when zero", key)
+		}
+	}
+	// live is only ever set for in-flight runs; with no registry/session
+	// fixture it must be absent, never an empty-string key.
+	if _, present := exec["live"]; present {
+		t.Errorf("live should be omitted when there is no fresh session")
+	}
+}
+
+// ---- kill dispatch: argv shapes + run-id validation ----
+
+func TestWebDispatchKillArgv(t *testing.T) {
+	cases := []struct {
+		name string
+		req  webDispatchRequest
+		want []string
+	}{
+		{"by run id",
+			webDispatchRequest{Action: "kill", Flags: map[string]string{"run": "1751500000-a1b2c3"}},
+			[]string{"kill", "--run", "1751500000-a1b2c3"}},
+		{"all",
+			webDispatchRequest{Action: "kill", Flags: map[string]string{"all": "true"}},
+			[]string{"kill", "--all"}},
+		{"by project",
+			webDispatchRequest{Action: "kill", Project: "alpha"},
+			[]string{"kill", "alpha"}},
+		{"run wins over all",
+			webDispatchRequest{Action: "kill", Flags: map[string]string{"run": "1-a", "all": "true"}},
+			[]string{"kill", "--run", "1-a"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			argv, errMsg := webDispatchArgv(c.req)
+			if errMsg != "" {
+				t.Fatalf("unexpected error %q", errMsg)
+			}
+			if strings.Join(argv, " ") != strings.Join(c.want, " ") {
+				t.Errorf("argv = %v, want %v", argv, c.want)
+			}
+		})
+	}
+}
+
+// A run id is interpolated into argv, so it must never be able to smuggle
+// an option: reject anything not matching ^[A-Za-z0-9][A-Za-z0-9._-]*$.
+func TestWebDispatchKillRunIDValidation(t *testing.T) {
+	for _, id := range []string{"--all-injection", "-r", "", ".hidden", "a b", "x;y", "id\n--all"} {
+		_, errMsg := webDispatchArgv(webDispatchRequest{
+			Action: "kill", Flags: map[string]string{"run": id},
+		})
+		if errMsg == "" {
+			t.Errorf("run id %q: accepted, want rejection", id)
+		}
+	}
+	// And over HTTP: a flag-like run id is a 400, never an argv.
+	s := newTestWebServer(t)
+	w := webReq(t, s, "POST", "/api/dispatch", "test-web-token",
+		`{"action":"kill","flags":{"run":"--all-injection"}}`)
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400 (invalid run id)", w.Code)
+	}
+}
+
+// The project-optional carve-out is kill-only: every other action still
+// requires a project even when flags.run/flags.all ride along -- and a
+// kill with NO target at all is rejected too.
+func TestWebDispatchProjectRequiredExceptTargetedKill(t *testing.T) {
+	for _, action := range []string{"ack", "snooze", "open", "run", "stop"} {
+		_, errMsg := webDispatchArgv(webDispatchRequest{
+			Action: action, Flags: map[string]string{"run": "1-a", "all": "true"},
+		})
+		if errMsg == "" {
+			t.Errorf("action %q without project: accepted, want rejection", action)
+		}
+	}
+	if _, errMsg := webDispatchArgv(webDispatchRequest{Action: "kill"}); errMsg == "" {
+		t.Error("kill with no run/all/project: accepted, want rejection")
+	}
+	// The flag-like project rejection holds for kill like every action.
+	if _, errMsg := webDispatchArgv(webDispatchRequest{Action: "kill", Project: "--clear"}); errMsg == "" {
+		t.Error("kill with flag-like project: accepted, want rejection")
+	}
+}
+
+// Happy path over HTTP: a well-formed kill dispatch reaches the subprocess
+// (BinPath=/usr/bin/true) and reports ok.
+func TestWebDispatchKillHTTP(t *testing.T) {
+	s := newTestWebServer(t)
+	for _, body := range []string{
+		`{"action":"kill","flags":{"run":"1751500000-a1b2c3"}}`,
+		`{"action":"kill","flags":{"all":"true"}}`,
+		`{"action":"kill","project":"alpha"}`,
+	} {
+		w := webReq(t, s, "POST", "/api/dispatch", "test-web-token", body)
+		if w.Code != http.StatusOK {
+			t.Errorf("body %s: status = %d, want 200", body, w.Code)
+			continue
+		}
+		var resp webDispatchResponse
+		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+			t.Fatal(err)
+		}
+		if !resp.OK {
+			t.Errorf("body %s: ok = false, error = %q", body, resp.Error)
 		}
 	}
 }
