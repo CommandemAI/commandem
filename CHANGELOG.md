@@ -5,7 +5,20 @@ All notable changes to Polaris are documented here. Versions follow semver tags.
 ## [Unreleased]
 
 ### Added
+- `polaris conduct`: the multi-agent conductor. LLM-decomposes ONE goal into tailored per-project sub-tasks, dispatches each as an isolated worktree autopilot run (shared guardrail core with `orchestrate --goal`), and integrates the outcomes into a synthesis. Plan-binding `--assign` executes a previewed plan verbatim; every worker is a queue-visible AgentRun; targeted `kill --run` stops one fleet worker without touching its siblings.
+- Mission Control (macOS) is now the conductor centerpiece: a command inlet (Goal | Command modes, scope chips, plan preview -> Dispatch fleet), a live conductor stage, and an actionable feed (attention alerts, tool approvals, review branches, git chips) with the on-device AI briefing.
+- The phone commands the fleet: `/api/queue` enriched (kind/live/tokens/started_at), dispatch gains `kill` (per-run/all/project) and `enqueue` (stage-only), and `/api/conduct/plan` + `/api/conduct/execute` bring plan-approved fleet dispatch to iOS. New FleetView (live monitor + kill), ComposeTaskView (dictatable staged tasks), ConductView (goal -> plan -> dispatch), demo mode for App Review, and an auto-refreshing status home.
+- iOS test harness: 12 logic tests (wire-contract decodes, RFC3339 edges, demo coherence, API request construction) via `make ios-test` (SwiftPM, ~1s) with a simulator lane (`make ios-test-sim`) sharing the same Tests/ dir.
+- Status-color schemes: Standard / Stoplight (true traffic-light semantics) / Color-blind safe, replacing the lone color-blind toggle; legacy setting migrates.
+- On-device AI glosses: per-branch "what this change does" in Review & Merge; a "what matters now" briefing in Mission Control (Foundation Models, display-only).
 - `polaris ask --worktree` and `polaris runner --worktree`: isolate each run in a throwaway git worktree on a fresh branch, never touching the live working tree. Same isolation as `autopilot --worktree`. `AgentRun.WorktreeBranch` persists the branch name for post-run review.
+
+### Fixed
+- The "fails only under pre-commit" test-flake class: pre-commit's exported GIT_INDEX_FILE poisoned fixture repos, in-process git children, and the e2e binary build; both test harnesses now scrub GIT_* in TestMain.
+- Chat action-bar render storm (100% CPU scrolling history with multiple chats live): the hover-gated animated opacity was replaced with an always-visible bar.
+- Approve & proceed now auto-sends the approved plan with write permission; switching to full-auto no longer re-pops a replayed plan card.
+- The post-commit menubar build is debounced: a burst of commits coalesces into sequential builds instead of N concurrent CPU-saturating ones.
+- `polaris web`'s WriteTimeout (90s) was below /api/conduct/plan's 120s decompose ceiling, which would kill a slow plan response mid-write; raised to 150s.
 - `polaris runner --install` now embeds `--worktree` in the launchd plist when the flag is set, so the installed job inherits the isolation choice.
 - `.polarisignore` per-project file gates sensitive paths out of coderag indexing and session-import ingestion (gitignore-style basename matching).
 - `polaris post-commit`: new verb captures a lesson from the most recent git commit into cross-project memory (resolves project by CWD match; `--install` appends the hook script to `.git/hooks/post-commit`). Source tag: `commit:<sha>`.
