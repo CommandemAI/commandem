@@ -53,14 +53,14 @@ struct ManageGroupsView: View {
             if loading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).padding(40)
             } else if loadFailed {
-                VStack(spacing: 8) {
+                VStack(spacing: Space.sm) {
                     Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(.secondary)
                     Text("Couldn't load groups.").foregroundStyle(.secondary)
                     Button("Reload") { Task { await reload() } }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).padding(40)
             } else if groups.isEmpty {
-                VStack(spacing: 8) {
+                VStack(spacing: Space.sm) {
                     Image(systemName: "folder").font(.largeTitle).foregroundStyle(.secondary)
                     Text("No groups yet").foregroundStyle(.secondary)
                     Text("Create one from the Group menu or a project's right-click menu.")
@@ -70,7 +70,7 @@ struct ManageGroupsView: View {
             } else {
                 List {
                     ForEach(groups) { g in
-                        HStack(spacing: 8) {
+                        HStack(spacing: Space.sm) {
                             Text(g.emoji?.isEmpty == false ? g.emoji! : "📁")
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(g.name)

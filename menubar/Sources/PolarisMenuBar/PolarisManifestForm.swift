@@ -63,7 +63,7 @@ struct PolarisManifestForm: View {
                     .disabled(!dirty || saving)
                     .buttonStyle(.borderedProminent)
             }
-            .padding(8)
+            .padding(Space.sm)
             if let error {
                 Text(error).font(.caption).foregroundStyle(.red)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -208,7 +208,7 @@ private struct WrapChips: View {
     var body: some View {
         FlowLayout(spacing: 6) {
             ForEach(tags, id: \.self) { tag in
-                HStack(spacing: 4) {
+                HStack(spacing: Space.xs) {
                     Text(tag).font(.caption)
                     Button {
                         onRemove(tag)
@@ -217,7 +217,7 @@ private struct WrapChips: View {
                     }
                     .buttonStyle(.borderless)
                 }
-                .padding(.horizontal, 8).padding(.vertical, 3)
+                .padding(.horizontal, Space.sm).padding(.vertical, 3)
                 .background(Color.accentColor.opacity(0.18), in: Capsule())
             }
         }

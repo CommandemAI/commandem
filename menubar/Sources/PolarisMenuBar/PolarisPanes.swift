@@ -118,12 +118,12 @@ struct ActivityPaneView: View {
                 Spacer()
                 Button("Refresh") { Task { await load() } }
             }
-            .padding(8)
+            .padding(Space.sm)
             Divider()
             if loading {
                 ProgressView().controlSize(.small).padding(); Spacer()
             } else if let err = lastError {
-                VStack(spacing: 8) {
+                VStack(spacing: Space.sm) {
                     Text(err).font(.caption).foregroundStyle(.red)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button("Retry") { Task { await load() } }
@@ -144,8 +144,8 @@ struct ActivityPaneView: View {
                             Text(group.label)
                                 .font(.caption).bold()
                                 .foregroundStyle(.secondary)
-                                .padding(.horizontal, 12)
-                                .padding(.top, 10).padding(.bottom, 4)
+                                .padding(.horizontal, Space.md)
+                                .padding(.top, 10).padding(.bottom, Space.xs)
                             ForEach(group.entries) { e in
                                 let (col, icon) = tone(e)
                                 HStack(spacing: 10) {
@@ -166,7 +166,7 @@ struct ActivityPaneView: View {
                                     }
                                     Spacer()
                                 }
-                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .padding(.horizontal, Space.md).padding(.vertical, 6)
                                 .accessibilityElement(children: .combine)
                                 Divider()
                             }
@@ -245,11 +245,11 @@ struct LogPaneView: View {
                     .accessibilityLabel("Log is streaming live")
                 }
             }
-            .padding(8)
+            .padding(Space.sm)
             if let e = log.lastError {
                 Text(e).font(.caption).foregroundStyle(.red)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, Space.sm)
             }
             Divider()
             if log.lines.isEmpty && !log.running {
@@ -269,7 +269,7 @@ struct LogPaneView: View {
                             }
                             Color.clear.frame(height: 1).id("logEnd")
                         }
-                        .padding(8)
+                        .padding(Space.sm)
                     }
                     .onChange(of: log.lines.count) { _ in
                         proxy.scrollTo("logEnd", anchor: .bottom)
@@ -308,7 +308,7 @@ struct StatsPaneView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: Space.lg) {
                 HStack {
                     Spacer()
                     Button("Refresh") { reload += 1 }
@@ -316,7 +316,7 @@ struct StatsPaneView: View {
                 if loading {
                     ProgressView().controlSize(.small).padding()
                 } else if let err = lastError {
-                    VStack(spacing: 8) {
+                    VStack(spacing: Space.sm) {
                         Text(err).font(.caption).foregroundStyle(.red)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Button("Retry") { reload += 1 }
@@ -439,7 +439,7 @@ struct ConfigPaneView: View {
                 .padding(.horizontal, 6).padding(.top, 6)
                 if loadingList { ProgressView().controlSize(.small).padding() }
                 if let err = lastError {
-                    VStack(spacing: 8) {
+                    VStack(spacing: Space.sm) {
                         Text(err).font(.caption).foregroundStyle(.red)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Button("Retry") { reload += 1 }
@@ -486,10 +486,10 @@ struct ConfigPaneView: View {
                             }
                         }
                     }
-                    .padding(8)
+                    .padding(Space.sm)
                     if let err = saveError {
                         Text(err).font(.caption).foregroundStyle(.red)
-                            .padding(.horizontal, 8)
+                            .padding(.horizontal, Space.sm)
                     }
                     Divider()
                     if loadingFile {
@@ -510,7 +510,7 @@ struct ConfigPaneView: View {
                         // dash substitution, unlike SwiftUI's TextEditor). Save
                         // writes the file then re-runs `polaris add`.
                         PolarisSourceEditor(text: $editing, languageHint: "toml")
-                            .padding(4)
+                            .padding(Space.xs)
                     } else {
                         ScrollView {
                             Text(contents.isEmpty ? "(empty)" : contents)
@@ -696,7 +696,7 @@ struct HistoryPaneView: View {
                         }
                         .font(.caption2)
                     }
-                    .padding(.horizontal, 6).padding(.bottom, 4)
+                    .padding(.horizontal, 6).padding(.bottom, Space.xs)
                 }
             }
             .frame(minWidth: 240)
@@ -713,7 +713,7 @@ struct HistoryPaneView: View {
                             Label("Resume in Chat", systemImage: "arrow.uturn.backward")
                         }
                     }
-                    .padding(8)
+                    .padding(Space.sm)
                     Divider()
                     if turnsLoading {
                         ProgressView().controlSize(.small).padding()
@@ -724,7 +724,7 @@ struct HistoryPaneView: View {
                         Spacer()
                     } else {
                         ScrollView {
-                            LazyVStack(alignment: .leading, spacing: 8) {
+                            LazyVStack(alignment: .leading, spacing: Space.sm) {
                                 ForEach(filteredTurns) { t in
                                     VStack(alignment: .leading, spacing: 2) {
                                         HStack {
@@ -834,7 +834,7 @@ struct ActionsPaneView: View {
 
     var body: some View {
         ScrollView {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.md) {
             Text("Dispatch").font(.headline)
             HStack {
                 Button("Open in claude") {
@@ -922,7 +922,7 @@ struct ActionsPaneView: View {
                 }
                 .pickerStyle(.menu).fixedSize().labelsHidden().help("claude --effort")
             }
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 Button(agentMode == "plan" ? "Plan (dry-run)" : "Run agent (\(agentMode))") {
                     Task { await runAsk() }
                 }
@@ -943,7 +943,7 @@ struct ActionsPaneView: View {
                         .font(.system(.caption, design: .monospaced))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(8)
+                        .padding(Space.sm)
                 }
                 .frame(maxHeight: 220)
                 .background(Color.secondary.opacity(0.08),
@@ -1049,7 +1049,7 @@ struct ActionsPaneView: View {
                         .font(.system(.caption, design: .monospaced))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(8)
+                        .padding(Space.sm)
                 }
                 .frame(maxHeight: 280)
                 .background(Color.secondary.opacity(0.08),

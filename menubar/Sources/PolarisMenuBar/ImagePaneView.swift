@@ -63,7 +63,7 @@ struct ImagePaneView: View {
                     Text(analysisFailed ? "Analysis failed: \(analysis)" : analysis)
                         .font(.callout).textSelection(.enabled)
                         .foregroundStyle(analysisFailed ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(Space.sm)
                 }
                 .frame(maxHeight: 180)
             }
@@ -95,7 +95,7 @@ struct ImagePaneView: View {
                 .buttonStyle(.borderless).help("Close pane")
                 .accessibilityLabel("Close pane")
         }
-        .padding(.horizontal, 8).padding(.vertical, 4).background(.bar)
+        .padding(.horizontal, Space.sm).padding(.vertical, Space.xs).background(.bar)
     }
 
     @ViewBuilder private var preview: some View {
@@ -104,7 +104,7 @@ struct ImagePaneView: View {
                 Image(nsImage: image)
                     .resizable().scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(8)
+                    .padding(Space.sm)
             }
         } else if loadError {
             VStack(spacing: 6) {

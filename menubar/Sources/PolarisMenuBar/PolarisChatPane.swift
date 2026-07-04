@@ -531,7 +531,7 @@ struct ChatPaneView: View {
     var body: some View {
         let _ = RenderWatch.tick("ChatPaneView")
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 // Upper bar (claude-chat style): the conversation title on
                 // the left, then status + appearance/actions on the right.
                 // Mode/Model/Effort/session live in the composer bar now.
@@ -585,14 +585,14 @@ struct ChatPaneView: View {
                     .frame(width: 8, height: 8)
                     .accessibilityLabel(chat.connected ? "Chat connected" : "Chat disconnected")
             }
-            .padding(8)
+            .padding(Space.sm)
 
             if let flagged = chat.flaggedTurn {
                 flaggedBanner(flagged)
             }
 
             if let err = chat.lastError {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     Text(err).font(.caption).foregroundStyle(.red)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityLabel("Chat error: \(err)")
@@ -600,11 +600,11 @@ struct ChatPaneView: View {
                         .font(.caption)
                         .help("Restart the chat session, resuming the latest conversation")
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, Space.sm)
             } else if let n = chat.notice {
                 Text(n).font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, Space.sm)
                     .accessibilityLabel("Notice: \(n)")
             }
 
@@ -635,7 +635,7 @@ struct ChatPaneView: View {
                 .font(.caption)
                 .foregroundStyle(color)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, Space.sm)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(label)
             }
@@ -654,7 +654,7 @@ struct ChatPaneView: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 8).padding(.vertical, 4)
+                .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
                 .background(Color.blue.opacity(0.08))
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Project is open in VS Code. A Claude session there may edit the same files.")
@@ -701,7 +701,7 @@ struct ChatPaneView: View {
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                                     .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 4)
+                                    .padding(.vertical, Space.xs)
                                     .accessibilityLabel("Resumed session. Earlier messages are above.")
                             }
                         }
@@ -709,7 +709,7 @@ struct ChatPaneView: View {
                             // Live reasoning - distinct dimmed/italic
                             // block so the user plainly sees the command
                             // IS being processed (not the final answer).
-                            VStack(alignment: .leading, spacing: 4) {
+                            VStack(alignment: .leading, spacing: Space.xs) {
                                 Label("thinking", systemImage: "brain")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
@@ -734,7 +734,7 @@ struct ChatPaneView: View {
                         // out to the composer area (see below the
                         // ScrollView), where it's always visible.
                     }
-                    .padding(12)
+                    .padding(Space.md)
                 }
                 .onChange(of: chat.messages.count) { _ in
                     // History now arrives as ONE batch (PolarisChat
@@ -795,7 +795,7 @@ struct ChatPaneView: View {
                                 && chat.lastError == nil {
                         // Ready, but no messages yet: invite the first turn so a
                         // fresh session doesn't read as broken/blank.
-                        VStack(spacing: 8) {
+                        VStack(spacing: Space.sm) {
                             Image(systemName: "bubble.left.and.bubble.right")
                                 .font(.largeTitle).foregroundStyle(.tertiary)
                             Text("Start a conversation with \(project)")
@@ -850,7 +850,7 @@ struct ChatPaneView: View {
                 .background(Color.orange.opacity(0.08))
                 .overlay(RoundedRectangle(cornerRadius: Radius.md)
                     .stroke(Color.orange.opacity(0.4)))
-                .padding(.horizontal, 8).padding(.top, 6)
+                .padding(.horizontal, Space.sm).padding(.top, 6)
             }
             if let plan = chat.pendingPlan {
                 // A plan-mode turn finished (ExitPlanMode). "Approve &
@@ -897,11 +897,11 @@ struct ChatPaneView: View {
                 .background(Color.blue.opacity(0.06))
                 .overlay(RoundedRectangle(cornerRadius: Radius.md)
                     .stroke(Color.blue.opacity(0.4)))
-                .padding(.horizontal, 8).padding(.top, 6)
+                .padding(.horizontal, Space.sm).padding(.top, 6)
             }
             if !chat.pendingImages.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: Space.sm) {
                         ForEach(Array(chat.pendingImages.enumerated()),
                                 id: \.offset) { idx, b64 in
                             if let data = Data(base64Encoded: b64),
@@ -928,7 +928,7 @@ struct ChatPaneView: View {
                         Button("Clear all") { chat.pendingImages.removeAll() }
                             .font(.caption)
                     }
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, Space.sm)
                 }
                 .padding(.top, 6)
             }
@@ -964,7 +964,7 @@ struct ChatPaneView: View {
                 }
                 Spacer()
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, Space.sm)
             .padding(.top, 6)
             .opacity(chat.busy && chat.streaming.isEmpty
                      && chat.thinking.isEmpty ? 1 : 0)
@@ -1246,8 +1246,8 @@ struct ChatPaneView: View {
                           onRecall: recallLastUserMessage)
                 .frame(minHeight: 24, maxHeight: 120)
                 .padding(.horizontal, 10)
-                .padding(.top, 8)
-                .padding(.bottom, 4)
+                .padding(.top, Space.sm)
+                .padding(.bottom, Space.xs)
 
             Divider().opacity(0.6)
 
@@ -1263,7 +1263,7 @@ struct ChatPaneView: View {
                 composerControls
                 composerActionButton(canSend: canSend)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, Space.sm)
             .padding(.vertical, 6)
         }
         .background(
@@ -1274,7 +1274,7 @@ struct ChatPaneView: View {
                         .strokeBorder(.secondary.opacity(0.25))
                 )
         )
-        .padding(8)
+        .padding(Space.sm)
     }
 
     // rewindBar sits atop the composer. In edit-rewind mode it shows which
@@ -1285,7 +1285,7 @@ struct ChatPaneView: View {
     @ViewBuilder
     private var rewindBar: some View {
         if let n = rewindBeforeIndex {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 Image(systemName: "pencil.and.outline")
                 Text("Editing message \(n) — send to rewind the conversation to here")
                     .lineLimit(1)
@@ -1298,7 +1298,7 @@ struct ChatPaneView: View {
             }
             .font(.caption)
             .foregroundStyle(.orange)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, Space.md)
             .padding(.vertical, 5)
         } else if !chat.busy, let ex = lastUserExchange(),
                   chat.messages.last(where: { !$0.historical && $0.role != "system" })?.role == "assistant" {
@@ -1314,8 +1314,8 @@ struct ChatPaneView: View {
                 Spacer(minLength: 4)
             }
             .font(.caption)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 4)
+            .padding(.horizontal, Space.md)
+            .padding(.vertical, Space.xs)
         }
     }
 
@@ -1528,7 +1528,7 @@ struct ChatPaneView: View {
     // one-click retry on the fallback model (hidden when already on it).
     @ViewBuilder
     private func flaggedBanner(_ flagged: PolarisChat.FlaggedTurn) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.sm) {
             Image(systemName: "exclamationmark.shield.fill").foregroundStyle(.orange)
             Text("This message was flagged by Claude's safety system.")
                 .font(.caption)
@@ -1546,7 +1546,7 @@ struct ChatPaneView: View {
             .foregroundStyle(.secondary)
             .accessibilityLabel("Dismiss flag")
         }
-        .padding(8)
+        .padding(Space.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.orange.opacity(0.12))
     }
@@ -1630,7 +1630,7 @@ struct ChatPaneView: View {
                 ? AnyShapeStyle(Color.accentColor)
                 : AnyShapeStyle(Color.secondary.opacity(0.20))
             Button(action: submit) {
-                HStack(spacing: 4) {
+                HStack(spacing: Space.xs) {
                     Text("Send").font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
                     Image(systemName: "arrow.up").font(ChatAppearancePrefs.chromeFont(11, weight: .bold))
                 }
@@ -1652,7 +1652,7 @@ struct ChatPaneView: View {
     // magnifier). Match navigation re-centers the current hit.
     private var findBar: some View {
         let matches = findMatches
-        return HStack(spacing: 8) {
+        return HStack(spacing: Space.sm) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("Find in conversation", text: $findQuery)
                 .textFieldStyle(.plain)
@@ -1912,7 +1912,7 @@ struct ChatPaneView: View {
     private func toolRow(_ m: PolarisChat.ChatMessage) -> some View {
         let expanded = expandedTools.contains(m.id)
         let hasResult = m.toolResult != nil
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.xs) {
             Button {
                 if expanded { expandedTools.remove(m.id) }
                 else { expandedTools.insert(m.id) }
@@ -1956,12 +1956,12 @@ struct ChatPaneView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 220)
-                .padding(8)
+                .padding(Space.sm)
                 .background(Color.secondary.opacity(0.08),
                             in: RoundedRectangle(cornerRadius: Radius.sm))
             }
         }
-        .padding(8)
+        .padding(Space.sm)
         .background(
             (m.toolError ? Color.red.opacity(0.06)
                 : Color.secondary.opacity(0.05)),
@@ -2007,15 +2007,15 @@ struct ChatPaneView: View {
                         MarkdownText(text: text, scale: ChatAppearancePrefs.chromeScale)
                             .font(chatFont)
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
+                            .padding(.horizontal, Space.md)
+                            .padding(.vertical, Space.sm)
                             .background(sentColor,
                                         in: RoundedRectangle(cornerRadius: 16))
                     } else {
                         MarkdownText(text: text, scale: ChatAppearancePrefs.chromeScale)
                             .font(chatFont)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
+                            .padding(.horizontal, Space.md)
+                            .padding(.vertical, Space.sm)
                             .background(Color.gray.opacity(0.22),
                                         in: RoundedRectangle(cornerRadius: 16))
                     }
@@ -2127,7 +2127,7 @@ struct ChatPaneView: View {
         let isUser = role == "user"
         HStack(spacing: 6) {
             if !isSystem {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     actionBarButton("Copy", "doc.on.doc") { copyMessage(text) }
                     actionBarButton("Reply", "arrowshape.turn.up.left") { replyTo(text) }
                     if isUser {
@@ -2161,7 +2161,7 @@ struct ChatPaneView: View {
                     .font(.caption2).foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, Space.xs)
     }
 
     /// Lightweight streaming bubble: plain Text (no markdown parse) while
@@ -2175,8 +2175,8 @@ struct ChatPaneView: View {
             Text(text)
                 .font(chatFont)
                 .textSelection(.enabled)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .padding(.horizontal, Space.md)
+                .padding(.vertical, Space.sm)
                 .background(Color.gray.opacity(0.22),
                             in: RoundedRectangle(cornerRadius: 16))
             Spacer(minLength: 48)

@@ -36,7 +36,7 @@ struct ReceiptsView: View {
             .padding()
             Text("Finished unattended runs -- cost, duration, and branch to review.")
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
-            Divider().padding(.top, 8)
+            Divider().padding(.top, Space.sm)
 
             // Filter bar
             HStack {
@@ -50,7 +50,7 @@ struct ReceiptsView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal).padding(.vertical, 8)
+            .padding(.horizontal).padding(.vertical, Space.sm)
             .background(Color.secondary.opacity(0.06))
 
             if !loadedOnce {
@@ -81,8 +81,8 @@ struct ReceiptsView: View {
     }
 
     private func receiptRow(_ r: ReceiptJSON) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(spacing: Space.sm) {
                 Circle()
                     .fill(reasonColor(r.reason))
                     .frame(width: 7, height: 7)
@@ -101,7 +101,7 @@ struct ReceiptsView: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .lineLimit(1).truncationMode(.middle)
             if let branch = r.branch, !branch.isEmpty {
-                HStack(spacing: 4) {
+                HStack(spacing: Space.xs) {
                     Image(systemName: "arrow.triangle.branch").font(.caption2)
                     Text(branch).font(.system(.caption2, design: .monospaced))
                     if let stat = r.diff_stat, !stat.isEmpty {

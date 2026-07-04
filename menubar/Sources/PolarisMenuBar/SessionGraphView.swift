@@ -50,7 +50,7 @@ struct SessionGraphView: View {
                     .buttonStyle(.borderless).help("Reload the graph")
                     .accessibilityLabel("Reload graph")
             }
-            .padding(.horizontal, 8).padding(.vertical, 4).background(.bar)
+            .padding(.horizontal, Space.sm).padding(.vertical, Space.xs).background(.bar)
             Divider()
             content
         }
@@ -94,7 +94,7 @@ struct SessionGraphView: View {
         for k in relatedOf.keys { relatedOf[k]?.sort { $0.1 > $1.1 } }
 
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 8) {
+            LazyVStack(alignment: .leading, spacing: Space.sm) {
                 ForEach(data.nodes) { node in
                     Button {
                         // Only claude sessions resume in polaris's chat (the
@@ -123,7 +123,7 @@ struct SessionGraphView: View {
                                     .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
                             }
                         }
-                        .padding(8)
+                        .padding(Space.sm)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.md))
                     }
@@ -133,7 +133,7 @@ struct SessionGraphView: View {
                           : "\(node.source ?? "") session (view-only; polaris chat is claude)")
                 }
             }
-            .padding(8)
+            .padding(Space.sm)
         }
     }
 
@@ -143,7 +143,7 @@ struct SessionGraphView: View {
         if let s = source, !s.isEmpty, s != "claude" {
             Text(s)
                 .font(.caption2).foregroundStyle(.secondary)
-                .padding(.horizontal, 4).padding(.vertical, 1)
+                .padding(.horizontal, Space.xs).padding(.vertical, 1)
                 .background(badgeColor(s).opacity(0.18), in: Capsule())
         }
     }

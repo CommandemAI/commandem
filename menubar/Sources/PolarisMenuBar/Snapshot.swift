@@ -309,7 +309,7 @@ enum Snapshot {
 
         trace("17-polar-bear")
         shot("17-polar-bear", into: dir, size: CGSize(width: 560, height: 220)) {
-            HStack(spacing: 16) {
+            HStack(spacing: Space.lg) {
                 ForEach(["quiet", "attn", "wait", "appr"], id: \.self) { k in
                     let mood: BearMood = k == "quiet" ? .quiet
                         : k == "attn" ? .attention(3)

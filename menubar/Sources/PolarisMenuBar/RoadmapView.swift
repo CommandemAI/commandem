@@ -63,7 +63,7 @@ struct RoadmapView: View {
     // MARK: header
 
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.sm) {
             Label("Roadmap", systemImage: "map").font(.headline)
             Spacer()
             Button { Task { await suggest() } } label: {
@@ -79,7 +79,7 @@ struct RoadmapView: View {
                     .buttonStyle(.borderless).help("Hide the roadmap pane")
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 9)
+        .padding(.horizontal, Space.md).padding(.vertical, 9)
     }
 
     @ViewBuilder private var content: some View {
@@ -100,17 +100,17 @@ struct RoadmapView: View {
     }
 
     private var noManifestView: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: Space.sm) {
             Image(systemName: "map").font(.largeTitle).foregroundStyle(.secondary)
             Text("No polaris.toml yet").font(.headline)
             Text("A roadmap lives in the project's polaris.toml. Run `polaris init` in the project to start one.")
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity).padding(Space.xl)
     }
 
     private var body_: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.md) {
             if let health { healthStrip(health) }
             suggestionPanel
             phaseList
@@ -153,7 +153,7 @@ struct RoadmapView: View {
 
     private func healthStrip(_ h: HealthSummary) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 Text(h.grade).font(.title3.bold().monospaced())
                     .foregroundStyle(h.gradeColor)
                     .frame(width: 34, height: 28)
@@ -194,7 +194,7 @@ struct RoadmapView: View {
                 Text("Thinking about next steps… (LLM)").font(.caption).foregroundStyle(.secondary)
             }
         } else if let suggestion {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 HStack {
                     Label("Suggested next steps", systemImage: "sparkles")
                         .font(.caption.bold()).foregroundStyle(.secondary)
@@ -213,7 +213,7 @@ struct RoadmapView: View {
     // MARK: phases
 
     private var phaseList: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.sm) {
             Text("Phases").font(.headline)
             if phases.isEmpty {
                 Text("No phases yet — add the first one below.")
@@ -252,12 +252,12 @@ struct RoadmapView: View {
             phaseHeader(idx)
             taskList(idx)
         }
-        .padding(8)
+        .padding(Space.sm)
         .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
     private func phaseHeader(_ idx: Int) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.sm) {
             Menu {
                 ForEach(statuses, id: \.self) { s in
                     Button {
@@ -324,7 +324,7 @@ struct RoadmapView: View {
                     .onSubmit { Task { await addTask(idx) } }
             }
         }
-        .padding(.leading, 24)
+        .padding(.leading, Space.xl)
     }
 
     private func taskDraftBinding(_ idx: Int) -> Binding<String> {

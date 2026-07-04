@@ -27,7 +27,7 @@ struct ApprovalsInboxView: View {
             Divider()
 
             if model.pendingApprovals.isEmpty {
-                VStack(spacing: 8) {
+                VStack(spacing: Space.sm) {
                     Image(systemName: "checkmark.circle")
                         .font(.largeTitle)
                         .foregroundStyle(.secondary)
@@ -41,7 +41,7 @@ struct ApprovalsInboxView: View {
                 .padding(40)
             } else {
                 ScrollView {
-                    VStack(spacing: 8) {
+                    VStack(spacing: Space.sm) {
                         ForEach(model.pendingApprovals) { item in
                             ApprovalCard(model: model, item: item)
                         }

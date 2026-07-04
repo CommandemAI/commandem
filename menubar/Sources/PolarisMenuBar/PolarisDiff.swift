@@ -319,7 +319,7 @@ struct DiffPaneView: View {
     @State private var watcher: FSEventsWatcher?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.sm) {
             HStack {
                 Picker("", selection: $diff.mode) {
                     ForEach(PolarisDiff.Mode.allCases, id: \.self) {
@@ -355,7 +355,7 @@ struct DiffPaneView: View {
                 .keyboardShortcut("r", modifiers: .command)
             }
             .padding(.horizontal)
-            .padding(.top, 8)
+            .padding(.top, Space.sm)
 
             if !diff.changedFiles.isEmpty {
                 DiffStagingBar(diff: diff, workingDir: workingDir)
@@ -416,7 +416,7 @@ struct DiffPaneView: View {
                             Divider().padding(.vertical, 6)
                             UntrackedFilesView(files: diff.untracked)
                                 .padding(.horizontal)
-                                .padding(.bottom, 8)
+                                .padding(.bottom, Space.sm)
                         }
                     }
                 }
@@ -486,8 +486,8 @@ private struct HunkStagingView: View {
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
                 ForEach(Array(display.enumerated()), id: \.element.id) { i, h in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        HStack(spacing: Space.sm) {
                             Text(h.filePath)
                                 .font(.caption.monospaced()).foregroundStyle(.secondary)
                                 .lineLimit(1).truncationMode(.middle)
@@ -514,13 +514,13 @@ private struct HunkStagingView: View {
                         }
                         DiffText(raw: h.header + "\n" + h.body)
                     }
-                    .padding(8)
+                    .padding(Space.sm)
                     .background(Color.secondary.opacity(0.05),
                                 in: RoundedRectangle(cornerRadius: Radius.sm))
                 }
                 if !diff.untracked.isEmpty {
                     UntrackedFilesView(files: diff.untracked)
-                        .padding(.top, 4)
+                        .padding(.top, Space.xs)
                 }
             }
             .padding(.horizontal)
@@ -560,7 +560,7 @@ private struct CommitBar: View {
     @State private var busy = false
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.sm) {
             TextField("Commit message…", text: $message)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { doCommit() }
@@ -607,14 +607,14 @@ private struct DiffStagingBar: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(spacing: Space.sm) {
                 Button {
                     withAnimation(Motion.animation(.easeInOut(duration: 0.15))) {
                         expanded.toggle()
                     }
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Space.xs) {
                         Image(systemName: expanded ? "chevron.down" : "chevron.right")
                             .font(.caption2)
                             .accessibilityHidden(true)
@@ -659,7 +659,7 @@ private struct DiffStagingBar: View {
                 }
             }
         }
-        .padding(8)
+        .padding(Space.sm)
         .background(Color.secondary.opacity(0.06),
                     in: RoundedRectangle(cornerRadius: Radius.sm))
     }
@@ -908,7 +908,7 @@ private struct SplitDiffView: View {
                         Divider().padding(.vertical, 6)
                         UntrackedFilesView(files: untracked)
                             .padding(.horizontal)
-                            .padding(.bottom, 8)
+                            .padding(.bottom, Space.sm)
                     }
                 }
             }
@@ -936,8 +936,8 @@ private struct SplitDiffView: View {
             Text(side == .left ? "Old" : "New")
                 .font(.caption).bold()
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+                .padding(.horizontal, Space.sm)
+                .padding(.vertical, Space.xs)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.secondary.opacity(0.08))
 
@@ -957,12 +957,12 @@ private struct SplitDiffView: View {
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .frame(width: 44, alignment: .trailing)
-                    .padding(.trailing, 4)
+                    .padding(.trailing, Space.xs)
             } else {
                 Text(" ")
                     .font(.system(.caption, design: .monospaced))
                     .frame(width: 44, alignment: .trailing)
-                    .padding(.trailing, 4)
+                    .padding(.trailing, Space.xs)
             }
 
             // Content
@@ -972,7 +972,7 @@ private struct SplitDiffView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, Space.xs)
         .padding(.vertical, 0.5)
         .background(splitCellBackground(cell.kind))
     }

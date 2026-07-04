@@ -29,7 +29,7 @@ struct RoadmapBoardView: View {
 
     var body: some View {
         let _ = RenderWatch.tick("RoadmapBoard")
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.md) {
             HStack {
                 Image(systemName: "square.grid.3x1.below.line.grid.1x2")
                 Text("Roadmap").font(.title2).bold()
@@ -77,7 +77,7 @@ struct RoadmapBoardView: View {
     }
 
     private var boardView: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: Space.md) {
             ForEach(PolarisRoadmapBoard.columns, id: \.self) { status in
                 BoardColumn(status: status, cards: column(status), tasks: tasks, working: working,
                             onDrop: { id in Task { await move(id, to: status) } },
@@ -89,13 +89,13 @@ struct RoadmapBoardView: View {
 
     private var listView: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 ForEach(PolarisRoadmapBoard.columns, id: \.self) { status in
                     let col = column(status)
                     if !col.isEmpty {
                         SectionHeader(boardLabel(status))
                         ForEach(col) { c in
-                            HStack(spacing: 8) {
+                            HStack(spacing: Space.sm) {
                                 Circle().fill(statusColor(status)).frame(width: 7, height: 7)
                                 Text(c.project).font(.callout).foregroundStyle(.secondary)
                                     .frame(width: 150, alignment: .leading)
@@ -107,7 +107,7 @@ struct RoadmapBoardView: View {
                     }
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, Space.xs)
         }
     }
 
@@ -170,7 +170,7 @@ private struct BoardColumn: View {
     @State private var targeted = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: 6) {
                 Circle().fill(statusColor(status)).frame(width: 8, height: 8)
                 Text(boardLabel(status)).font(.caption).fontWeight(.semibold)
@@ -179,7 +179,7 @@ private struct BoardColumn: View {
                 Spacer()
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Space.sm) {
                     ForEach(cards) { card in
                         BoardCard(card: card, tasks: tasks[card.id] ?? [],
                                   onToggleTask: { t in onToggleTask(card, t) })
@@ -202,7 +202,7 @@ private struct BoardColumn: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(8)
+        .padding(Space.sm)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: Radius.md)
@@ -258,7 +258,7 @@ private struct BoardCard: View {
                     ForEach(tasks.indices, id: \.self) { t in
                         let done = tasks[t].done ?? false
                         Button { onToggleTask(t + 1) } label: {
-                            HStack(spacing: 4) {
+                            HStack(spacing: Space.xs) {
                                 Image(systemName: done ? "checkmark.square.fill" : "square")
                                     .font(.caption2)
                                     .foregroundStyle(done ? StatusPalette.good : .secondary)
@@ -275,7 +275,7 @@ private struct BoardCard: View {
                 .padding(.top, 1)
             }
         }
-        .padding(8)
+        .padding(Space.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: Radius.sm)

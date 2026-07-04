@@ -42,8 +42,8 @@ struct CreateGroupView: View {
             .padding()
             Divider()
 
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: Space.sm) {
+                HStack(spacing: Space.sm) {
                     TextField("⭐︎", text: $emoji).frame(width: 48)
                     TextField("Group name", text: $name)
                 }

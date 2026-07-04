@@ -17,7 +17,7 @@ struct ReviewsDialog: View {
     @State private var working = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.md) {
             HStack {
                 Image(systemName: "checkmark.seal")
                 Text("Peer review").font(.title2).bold()
@@ -42,7 +42,7 @@ struct ReviewsDialog: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) {
+                    LazyVStack(alignment: .leading, spacing: Space.sm) {
                         ForEach(prs) { pr in
                             PRRow(pr: pr, model: model,
                                   isExpanded: expanded == pr.id,
@@ -92,9 +92,9 @@ private struct PRRow: View {
     @State private var actionMsg: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.sm) {
             Button(action: onToggle) {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.caption).foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 2) {
@@ -124,7 +124,7 @@ private struct PRRow: View {
     }
 
     private var actionBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.sm) {
             Button {
                 run(.approve, "Approved")
             } label: { Label("Approve", systemImage: "checkmark.circle") }
@@ -147,7 +147,7 @@ private struct PRRow: View {
     }
 
     private var aiSection: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.xs) {
             HStack {
                 Button {
                     Task {
@@ -169,7 +169,7 @@ private struct PRRow: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                .padding(8)
+                .padding(Space.sm)
                 .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
                 HStack {
                     TextField("Comment (used with Request changes)…", text: $comment)

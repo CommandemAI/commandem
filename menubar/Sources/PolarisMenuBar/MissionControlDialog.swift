@@ -290,7 +290,7 @@ struct MissionControlView: View {
                     }
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, Space.xs)
         } label: {
             Text("Output · \(execSummary)").font(.subheadline.weight(.semibold))
         }
@@ -414,7 +414,7 @@ struct MissionControlView: View {
     private func approvalRow(_ a: ApprovalEntryJSON) -> some View {
         HStack(alignment: .center, spacing: Space.sm) {
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
+                HStack(spacing: Space.xs) {
                     Text(a.project).font(.caption.weight(.semibold))
                     Text(a.tool).font(.caption).foregroundStyle(.secondary)
                 }

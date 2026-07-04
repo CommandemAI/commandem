@@ -53,13 +53,13 @@ struct MonitorView: View {
                 }
                 .font(.caption)
                 .padding(.horizontal)
-                .padding(.bottom, 8)
+                .padding(.bottom, Space.sm)
             }
 
             Divider()
 
             if let err = lastError {
-                VStack(spacing: 8) {
+                VStack(spacing: Space.sm) {
                     Text(err).font(.caption).foregroundStyle(.red)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button("Retry") { Task { await refresh() } }
@@ -119,7 +119,7 @@ struct MonitorView: View {
             }
             .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 2)
             ForEach(broken) { p in
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     Circle().fill(Color.red).frame(width: 9, height: 9).accessibilityHidden(true)
                     Text(p.name).font(.callout).bold()
                     Spacer()
@@ -141,8 +141,8 @@ struct MonitorView: View {
     @ViewBuilder
     private func monitorRow(_ r: PolarisMonitor.CheckResult) -> some View {
         let isDown = r.status == MonitorStatus.down.rawValue
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(spacing: Space.sm) {
                 Circle()
                     .fill(monitorDotColor(r.status))
                     .frame(width: 9, height: 9)
@@ -206,7 +206,7 @@ struct MonitorView: View {
                 }
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 8)
+        .padding(.horizontal, 14).padding(.vertical, Space.sm)
         .background(isDown ? Color.red.opacity(0.06) : Color.clear)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(r.project): \(r.status)")

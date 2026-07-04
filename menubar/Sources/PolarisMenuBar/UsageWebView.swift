@@ -49,7 +49,7 @@ struct ClaudeUsagePane: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 Text("claude.ai · subscription usage")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -61,14 +61,14 @@ struct ClaudeUsagePane: View {
                 }
                 .help("Use if login needs Google SSO (blocked in embedded webviews)")
             }
-            .padding(8)
+            .padding(Space.sm)
             Divider()
             UsageWebView(url: usageURL, reloadToken: $reloadToken)
             Divider()
             Text("Live, authenticated claude.ai page rendered in-app. Sign in once here; the session persists. polaris's Go core never sees these credentials.")
                 .font(.caption2).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(8)
+                .padding(Space.sm)
         }
     }
 

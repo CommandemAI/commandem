@@ -108,7 +108,7 @@ struct ChatSuggestionBar: View {
             .disabled(generating)
             .help("Suggest fresh messages from recent context (uses a local model if configured)")
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, Space.md)
         .padding(.bottom, 3)
     }
 
@@ -221,7 +221,7 @@ struct ChatReplyBar: View {
                     .padding(.vertical, 1)
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, Space.md)
             .padding(.bottom, 3)
         }
     }

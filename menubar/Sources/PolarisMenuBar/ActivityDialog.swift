@@ -53,8 +53,8 @@ struct GlobalActivityView: View {
                             Text(group.label)
                                 .font(.caption).bold()
                                 .foregroundStyle(.secondary)
-                                .padding(.horizontal, 12)
-                                .padding(.top, 10).padding(.bottom, 4)
+                                .padding(.horizontal, Space.md)
+                                .padding(.top, 10).padding(.bottom, Space.xs)
                             ForEach(group.entries) { e in
                                 let (col, icon) = eventTone(e)
                                 HStack(spacing: 10) {
@@ -73,7 +73,7 @@ struct GlobalActivityView: View {
                                     }
                                     Spacer()
                                 }
-                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .padding(.horizontal, Space.md).padding(.vertical, 6)
                                 .accessibilityElement(children: .combine)
                                 Divider()
                             }

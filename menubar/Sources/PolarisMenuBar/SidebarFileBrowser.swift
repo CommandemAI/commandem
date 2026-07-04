@@ -25,7 +25,7 @@ struct SidebarFileBrowser: View {
             searchField
             Divider()
             if let err = files.lastError {
-                Text(err).font(.caption).foregroundStyle(.red).padding(8)
+                Text(err).font(.caption).foregroundStyle(.red).padding(Space.sm)
             }
             if let root = files.root {
                 ScrollView {
@@ -36,7 +36,7 @@ struct SidebarFileBrowser: View {
                             filteredRows(root)
                         }
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, Space.xs)
                 }
             } else if files.loading {
                 ProgressView().controlSize(.small)
@@ -87,7 +87,7 @@ struct SidebarFileBrowser: View {
     }
 
     private var searchField: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.sm) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.caption)
             TextField("Filter files…", text: $searchText)
                 .textFieldStyle(.plain).font(.callout)
@@ -121,7 +121,7 @@ struct SidebarFileBrowser: View {
                 if expanded { expandedDirs.remove(node.id) } else { expandedDirs.insert(node.id) }
             }
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: Space.xs) {
                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
                     .font(.caption2).foregroundStyle(.secondary).frame(width: 11)
                 Image(systemName: expanded ? "folder.fill" : "folder")
@@ -137,7 +137,7 @@ struct SidebarFileBrowser: View {
 
     private func fileRow(_ node: FileNode, depth: Int) -> some View {
         Button { onOpenFile(node.relativePath) } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: Space.xs) {
                 Color.clear.frame(width: 11)
                 Image(systemName: node.icon).font(.caption).foregroundStyle(node.iconColor)
                     .accessibilityHidden(true)
@@ -175,7 +175,7 @@ struct SidebarFileBrowser: View {
         }
         if matches.isEmpty {
             Text("No matches for \"\(searchText)\"")
-                .font(.callout).foregroundStyle(.secondary).padding(12)
+                .font(.callout).foregroundStyle(.secondary).padding(Space.md)
         } else {
             ForEach(matches) { node in
                 Button { onOpenFile(node.relativePath) } label: {
@@ -188,7 +188,7 @@ struct SidebarFileBrowser: View {
                         }
                         Spacer()
                     }
-                    .padding(.horizontal, 8).padding(.vertical, 3).contentShape(Rectangle())
+                    .padding(.horizontal, Space.sm).padding(.vertical, 3).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(node.name)
@@ -259,7 +259,7 @@ struct FilePaneView: View {
             Button(action: onClose) { Image(systemName: "xmark.circle.fill") }
                 .buttonStyle(.borderless).help("Close file pane").accessibilityLabel("Close file pane")
         }
-        .padding(.horizontal, 8).padding(.vertical, 5).background(.bar)
+        .padding(.horizontal, Space.sm).padding(.vertical, 5).background(.bar)
     }
 
     @ViewBuilder
@@ -275,14 +275,14 @@ struct FilePaneView: View {
                 ScrollView {
                     MarkdownText(text: content,
                                  baseURL: URL(fileURLWithPath: fullPath).deletingLastPathComponent())
-                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
                 ScrollView([.horizontal, .vertical]) {
                     Text(SyntaxHighlight.highlight(code: content, language: fileLanguage(fileName)))
                         .font(.system(.caption, design: .monospaced))
                         .textSelection(.enabled)
-                        .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(Space.sm).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         } else {
@@ -300,10 +300,10 @@ struct FilePaneView: View {
         if let img = NSImage(contentsOfFile: fullPath) {
             ScrollView([.horizontal, .vertical]) {
                 Image(nsImage: img).resizable().aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: 700, maxHeight: 700).padding(8)
+                    .frame(maxWidth: 700, maxHeight: 700).padding(Space.sm)
             }
         } else {
-            Text("Cannot render image").font(.callout).foregroundStyle(.secondary).padding(8)
+            Text("Cannot render image").font(.callout).foregroundStyle(.secondary).padding(Space.sm)
         }
     }
 

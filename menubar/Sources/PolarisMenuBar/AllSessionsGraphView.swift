@@ -45,7 +45,7 @@ struct AllSessionsGraphView: View {
                     .buttonStyle(.borderless).help("Close").accessibilityLabel("Close")
                     .keyboardShortcut(.cancelAction)
             }
-            .padding(12)
+            .padding(Space.md)
             Divider()
             content
         }
@@ -72,7 +72,7 @@ struct AllSessionsGraphView: View {
 
     @ViewBuilder private var analysisView: some View {
         if analyzing {
-            VStack(spacing: 8) {
+            VStack(spacing: Space.sm) {
                 ProgressView()
                 Text("Analyzing cross-project work… (LLM, ~30s)")
                     .font(.caption).foregroundStyle(.secondary)
@@ -83,7 +83,7 @@ struct AllSessionsGraphView: View {
                 MarkdownText(text: analysis)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(16)
+                    .padding(Space.lg)
             }
         } else {
             Text("No analysis yet.").foregroundStyle(.secondary)
@@ -141,7 +141,7 @@ struct AllSessionsGraphView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
             }
-            .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 4)
+            .padding(.horizontal, Space.md).padding(.top, Space.sm).padding(.bottom, Space.xs)
 
             // The actual node-link map (force-directed): nodes are sessions
             // colored by project, edges are branch/similar links. Hover a node
@@ -153,10 +153,10 @@ struct AllSessionsGraphView: View {
 
             if !canvas.legend.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
+                    HStack(spacing: Space.md) {
                         ForEach(canvas.legend, id: \.project) { item in
                             Button { onSelectProject(item.project) } label: {
-                                HStack(spacing: 4) {
+                                HStack(spacing: Space.xs) {
                                     Circle().fill(item.color).frame(width: 8, height: 8)
                                     Text(item.project).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                                 }
@@ -164,7 +164,7 @@ struct AllSessionsGraphView: View {
                             .buttonStyle(.plain).help("Jump to \(item.project)")
                         }
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .padding(.horizontal, Space.md).padding(.vertical, 6)
                 }
                 Divider()
             }
@@ -175,7 +175,7 @@ struct AllSessionsGraphView: View {
                 Text("No cross-project connections found.")
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
@@ -191,7 +191,7 @@ struct AllSessionsGraphView: View {
                                     Text(String(format: "%.2f", c.w)).font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
                                 }
                                 .font(.callout)
-                                .padding(.vertical, 4).padding(.horizontal, 6)
+                                .padding(.vertical, Space.xs).padding(.horizontal, 6)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
                             }
@@ -199,7 +199,7 @@ struct AllSessionsGraphView: View {
                             .help("Jump to \(c.pa)")
                         }
                     }
-                    .padding(12)
+                    .padding(Space.md)
                 }
                 .frame(maxHeight: 170)
             }
@@ -208,7 +208,7 @@ struct AllSessionsGraphView: View {
 
     private func tag(_ s: String) -> some View {
         Text(s).font(.caption2).foregroundStyle(.secondary)
-            .padding(.horizontal, 4).padding(.vertical, 1)
+            .padding(.horizontal, Space.xs).padding(.vertical, 1)
             .background(Color.accentColor.opacity(0.15), in: Capsule())
     }
 
