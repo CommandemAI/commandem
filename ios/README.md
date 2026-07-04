@@ -11,6 +11,17 @@ This is the same architecture as the menubar app: a rendering shell over the Go
 core. It talks to the core over the network (your Mac's LAN/Tailscale address)
 rather than shelling a local binary, since a phone can't run the Go binary.
 
+## Tests
+
+`make ios-test` (repo root) runs the logic tests -- wire-contract decode
+round-trips against JSON copied from the Go emitters, RFC3339 edges, demo
+fixture coherence, API request construction (URLProtocol stub) -- in seconds
+via the SwiftPM harness (`Package.swift`, macOS, no simulator). Once the iOS
+platform components are installed in Xcode, `make ios-test-sim` runs the SAME
+`Tests/` files under a real simulator (the xcodegen `PolarisTests` target).
+Doctrine, same as every other layer: a new view/model gets a test case
+alongside; "it typechecks" is not evidence.
+
 ## Demo mode
 
 "Try the demo" on the setup screen explores the whole app with sample data --

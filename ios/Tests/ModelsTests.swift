@@ -1,0 +1,89 @@
+import XCTest
+@testable import Polaris
+
+// ModelsTests pins the WIRE CONTRACT: the JSON literals here are copied from
+// the Go emitters (webProjectJSON / webStatusResponse / webRunJSON /
+// agents.Receipt), so a field rename on either side fails a test instead of
+// silently blanking a screen -- the same drift class the Mac app's
+// contract/vocab.json guards against (the awaiting-approval hyphen incident).
+final class ModelsTests: XCTestCase {
+
+    func testStatusResponseDecodesWireJSON() throws {
+        let json = """
+        {"attention":[{"name":"polaris","working_dir":"/x","bucket":"attention",
+          "summary":"PR awaiting review","tags":"git:+2","suggest":"review it",
+          "git_branch":"master","git_dirty":true,"git_ahead":2,"git_behind":0}],
+         "active":[],"idle":[{"name":"beacon","bucket":"idle","summary":"clean"}],
+         "ts":"2026-07-04T10:00:00Z","refresh_ms":5000}
+        """
+        let s = try JSONDecoder().decode(StatusResponse.self, from: Data(json.utf8))
+        XCTAssertEqual(s.attention.count, 1)
+        XCTAssertEqual(s.attention[0].name, "polaris")
+        XCTAssertEqual(s.attention[0].gitAhead, 2)
+        XCTAssertEqual(s.attention[0].suggest, "review it")
+        // Optional-tolerant: idle project omits working_dir/tags/suggest/git.
+        XCTAssertEqual(s.idle[0].name, "beacon")
+        XCTAssertNil(s.idle[0].gitBranch)
+        XCTAssertEqual(s.refreshMs, 5000)
+    }
+
+    func testWebRunDecodesEnrichedAndMinimal() throws {
+        let enriched = """
+        {"run_id":"1751-abc","project":"polaris","task":"add tests","phase":"executing",
+         "kind":"conduct","out_tokens":12400,"started_at":"2026-07-04T10:00:00Z",
+         "live":"editing rules_test.go"}
+        """
+        let r = try JSONDecoder().decode(WebRun.self, from: Data(enriched.utf8))
+        XCTAssertEqual(r.kind, "conduct")
+        XCTAssertEqual(r.outTokens, 12400)
+        XCTAssertNotNil(r.startedDate)
+        XCTAssertEqual(r.live, "editing rules_test.go")
+
+        // The original four fields alone (an older server) must still decode.
+        let minimal = """
+        {"run_id":"1","project":"p","task":"t","phase":"queued"}
+        """
+        let m = try JSONDecoder().decode(WebRun.self, from: Data(minimal.utf8))
+        XCTAssertNil(m.kind)
+        XCTAssertNil(m.outTokens)
+        XCTAssertNil(m.startedDate)
+    }
+
+    func testReceiptToleratesOmissions() throws {
+        let json = """
+        {"project":"hearthsim","task":"refactor","kind":"conduct","reason":"completed",
+         "turns":9,"cost_usd":0.84,"duration_s":412,"branch":"conduct-h-1",
+         "diff_stat":"+214 -96","finished_at":"2026-07-04T09:00:00Z"}
+        """
+        let r = try JSONDecoder().decode(Receipt.self, from: Data(json.utf8))
+        XCTAssertEqual(r.costUSD, 0.84)
+        XCTAssertEqual(r.diffStat, "+214 -96")
+        XCTAssertNotNil(r.finishedDate)
+
+        let bare = try JSONDecoder().decode(Receipt.self, from: Data("{}".utf8))
+        XCTAssertNil(bare.project)
+        XCTAssertNil(bare.finishedDate)
+    }
+
+    func testQueueResponseToleratesNullArrays() throws {
+        let q = try JSONDecoder().decode(QueueResponse.self,
+                                         from: Data(#"{"runs":null,"receipts":null}"#.utf8))
+        XCTAssertNil(q.runs)
+        XCTAssertNil(q.receipts)
+    }
+
+    // RFC3339 edges, exercised through the public date accessors: plain,
+    // fractional seconds, the Go zero-time (must read as "no date"), junk.
+    func testRFC3339Parsing() {
+        func run(_ s: String?) -> Date? {
+            WebRun(runID: "r", project: "p", task: "t", phase: "done",
+                   kind: nil, err: nil, outTokens: nil, startedAt: s, live: nil).startedDate
+        }
+        XCTAssertNotNil(run("2026-07-04T10:00:00Z"))
+        XCTAssertNotNil(run("2026-07-04T10:00:00.123456Z"))
+        XCTAssertNil(run("0001-01-01T00:00:00Z"), "the Go zero-time is 'no date'")
+        XCTAssertNil(run(""))
+        XCTAssertNil(run(nil))
+        XCTAssertNil(run("not a date"))
+    }
+}

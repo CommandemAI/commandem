@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal test test-race e2e menubar-test vet fmt lint coverage vulncheck hooks man
+.PHONY: build install universal test test-race e2e menubar-test ios-test ios-test-sim vet fmt lint coverage vulncheck hooks man
 
 # Fast native single-arch build for local iteration.
 build:
@@ -57,6 +57,24 @@ e2e:
 	go test -v -count=1 ./test/e2e/
 menubar-test:
 	cd menubar && swift test
+# iOS unit tests: regenerate the Xcode project from project.yml, then run the
+# PolarisTests bundle on the installed simulator runtime. Same tier as
+# `make snapshots` -- dev-run, deliberately NOT in pre-commit (xcodebuild
+# takes minutes; the hook budget is seconds). Doctrine: a new iOS view/model
+# gets a test case here, like a new verb gets an e2e case.
+# Default lane: the SwiftPM harness (ios/Package.swift) runs the logic tests
+# in seconds on the Mac -- this Xcode has no iOS platform components, so
+# xcodebuild offers no iOS destinations until ~8 GB is downloaded. Once the
+# platform is installed, `make ios-test-sim` runs the SAME Tests/ files under
+# a real simulator via the xcodegen PolarisTests target.
+ios-test:
+	cd ios && swift test
+IOS_SIM ?= platform=iOS Simulator,name=iPhone 16,OS=18.2
+ios-test-sim:
+	cd ios && xcodegen generate
+	cd ios && xcodebuild test -project Polaris.xcodeproj -scheme Polaris \
+		-destination '$(IOS_SIM)' -derivedDataPath build \
+		CODE_SIGNING_ALLOWED=NO -quiet
 # Visual harness: render every menubar view off-screen to PNGs so a UI change
 # can be eyeballed (and diffed against a prior run) before shipping. macOS +
 # a debug build only; renders to $(SNAPDIR) (default ./menubar/.snapshots).
