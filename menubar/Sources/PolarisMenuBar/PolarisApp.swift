@@ -290,7 +290,8 @@ struct TitlebarPalettePill: View {
                 Image(systemName: "magnifyingglass").font(.caption)
                 Text("Search projects or run a command").font(.caption)
                 Spacer(minLength: 12)
-                Text("⌘K").font(.caption2).foregroundStyle(.secondary)
+                // The ⌘K shortcut hint lives in the .help tooltip below, not on
+                // the pill -- the inline glyph was low-legibility on the bar.
             }
             .foregroundStyle(.secondary)
             .padding(.horizontal, 10).padding(.vertical, 4)
@@ -562,7 +563,7 @@ struct MenuContent: View {
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @AppStorage(ThemePrefs.presetKey) private var themePreset = "system"
-    @AppStorage(StatusPalette.cbSafeKey) private var colorBlindSafe = false
+    @AppStorage(StatusPalette.styleKey) private var statusStyle = StatusPalette.style.rawValue
 
     var body: some View {
         // Status header - Docker's "● Docker Desktop is running": a
@@ -754,10 +755,15 @@ struct MenuContent: View {
             // separate from aesthetic themes (the Appearance/Accessibility
             // split macOS itself uses).
             Menu {
-                // Swaps the green/red status colors (pass/fail, up/down,
-                // done/failed) for the Okabe-Ito blue/vermilion pair across
-                // the app -- the real color-blindness fix, beyond accents.
-                Toggle("Color-blind-safe status colors", isOn: $colorBlindSafe)
+                // Status-color scheme: Standard (green/red/orange), Stoplight
+                // (traffic-light green/yellow/red -- some read it faster), or
+                // Color-blind safe (Okabe-Ito). Drives the sidebar dots + every
+                // pass/fail/up/down color across the app.
+                Picker("Status colors", selection: $statusStyle) {
+                    ForEach(StatusPaletteStyle.allCases) { s in
+                        Text(s.label).tag(s.rawValue)
+                    }
+                }
                 Divider()
                 Text("Higher contrast and color-blind-safe (Okabe-Ito) presets.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
