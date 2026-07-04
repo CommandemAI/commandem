@@ -54,6 +54,11 @@ enum DemoData {
                     finishedAt: nil),
         ])
 
+    static let groups: [GroupInfo] = [
+        GroupInfo(name: "Personal", emoji: "⭐", projects: 3),
+        GroupInfo(name: "Research", emoji: "🔬", projects: 2),
+    ]
+
     static func conductPlan(goal: String) -> [ConductAssign] {
         [
             ConductAssign(project: "polaris", task: "Apply \"\(goal)\" to the Go core: update the affected packages and extend the unit tests."),
