@@ -727,3 +727,21 @@ func TestExitCodeContracts(t *testing.T) {
 		t.Errorf("ask with no task exit = %d, want 2", code)
 	}
 }
+
+// TestOrchestrateJSONConfirmRule pins the contract conduct set and orchestrate
+// inherited: --execute --json without --yes is a usage error with CLEAN
+// stdout (the old behavior printed the interactive confirm INTO the JSON
+// stream). Bails before any store/provider work, so hermetic + zero spend.
+func TestOrchestrateJSONConfirmRule(t *testing.T) {
+	c := newCLI(t)
+	out, stderr, code := c.run("orchestrate", "--goal", "g", "--all", "--execute", "--json")
+	if code != 2 {
+		t.Fatalf("exit = %d, want 2 (stderr: %s)", code, stderr)
+	}
+	if out != "" {
+		t.Errorf("stdout must be empty in JSON mode, got %q", out)
+	}
+	if !strings.Contains(stderr, "needs --yes") {
+		t.Errorf("stderr should explain the --yes requirement: %s", stderr)
+	}
+}

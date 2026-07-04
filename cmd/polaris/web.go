@@ -44,6 +44,7 @@ import (
 
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/rules"
 	"github.com/Scarcrux/polaris/internal/snapshot"
 )
@@ -201,6 +202,11 @@ type webServer struct {
 	// present; inert until a browser subscribes. Its watcher is started by
 	// cmdWeb (tied to the shutdown ctx).
 	push *pushManager
+	// planLimiter is a TIGHTER per-IP bucket for /api/conduct/plan only:
+	// every plan call spends an LLM decompose on the Mac, so the global
+	// request limit (60/min) is too generous a quota-drain ceiling for a
+	// leaked token. 6/min matches human usage (preview, tweak, re-preview).
+	planLimiter *rateLimiter
 }
 
 func newWebServer(cfg webConfig) *webServer {
@@ -208,6 +214,7 @@ func newWebServer(cfg webConfig) *webServer {
 		cfg:         cfg,
 		rateLimiter: newRateLimiter(cfg.Rate),
 		push:        newPushManager(),
+		planLimiter: newRateLimiter(6),
 	}
 }
 
@@ -273,6 +280,8 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleQueue(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/roadmap":
 		s.handleRoadmap(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/groups":
+		s.handleGroups(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/dispatch":
 		s.handleDispatch(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/conduct/plan":
@@ -514,6 +523,24 @@ func (s *webServer) handleRoadmap(w http.ResponseWriter, _ *http.Request) {
 		"phases_total": total,
 		"cards":        cards,
 	})
+}
+
+// --- /api/groups: read-only group list (the phone's scope picker) ---
+
+func (s *webServer) handleGroups(w http.ResponseWriter, _ *http.Request) {
+	type g struct {
+		Name     string `json:"name"`
+		Emoji    string `json:"emoji,omitempty"`
+		Projects int    `json:"projects"`
+	}
+	out := []g{}
+	if groups, err := registry.LoadGroups(); err == nil {
+		for _, gr := range groups {
+			out = append(out, g{Name: gr.Name, Emoji: gr.Emoji, Projects: len(gr.Members)})
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"groups": out})
 }
 
 type webDispatchRequest struct {
@@ -915,6 +942,11 @@ func (s *webServer) decodeConduct(w http.ResponseWriter, r *http.Request) (webCo
 func (s *webServer) handleConductPlan(w http.ResponseWriter, r *http.Request) {
 	req, ok := s.decodeConduct(w, r)
 	if !ok {
+		return
+	}
+	if !s.planLimiter.allow(webRemoteIP(r), time.Now()) {
+		webJSON(w, http.StatusTooManyRequests,
+			webDispatchResponse{Error: "plan rate limit: each preview spends a model call; retry in a minute"})
 		return
 	}
 	argv, errMsg := webConductScopeArgv(req)
