@@ -72,7 +72,7 @@ func cmdAnalyze(cmd *cobra.Command, args []string) int {
 // prints the analysis. Shared by `analyze` and the screenshots watcher.
 func analyzeImage(ctx context.Context, img, prompt, workDir, model, effort string, memLimit int) int {
 	fmt.Fprintf(os.Stderr, "polaris: analyzing %s ...\n", filepath.Base(img))
-	out, runErr := agents.Run(ctx, workDir, prompt, "default", model, effort, memLimit)
+	out, _, runErr := agents.Run(ctx, workDir, prompt, "default", model, effort, memLimit)
 	if runErr != nil {
 		fmt.Fprintf(os.Stderr, "polaris: analyze failed: %v\n", runErr)
 		return 1
