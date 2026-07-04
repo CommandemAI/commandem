@@ -439,11 +439,15 @@ func shorten(s string, n int) string {
 	return string(rs[:n-1]) + "..."
 }
 
-// runMeta is the per-run "(elapsed · tokens)" suffix for the queue line:
-// elapsed since start (to now while in-flight, to EndedAt once finished) and
-// output tokens. Empty for never-started runs.
+// runMeta is the per-run "(kind · elapsed · tokens)" suffix for the queue
+// line: the fleet kind tag (conduct/orchestrate workers; empty for
+// enqueue/ask runs), elapsed since start (to now while in-flight, to EndedAt
+// once finished) and output tokens. Empty for never-started untagged runs.
 func runMeta(r *agents.AgentRun) string {
 	var parts []string
+	if r.Kind != "" {
+		parts = append(parts, r.Kind)
+	}
 	if !r.StartedAt.IsZero() {
 		end := r.EndedAt
 		if end.IsZero() {

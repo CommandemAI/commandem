@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -390,79 +391,27 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	// One SubTask per project; map ID -> project so runOne isolates in the
-	// right repo and the receipt/summary name the right project.
-	var subtasks []orchestrate.SubTask
-	projByID := map[int]registry.ProjectConfig{}
+	assignments := make([]projectAssignment, len(targets))
 	for i, p := range targets {
-		id := i + 1
-		subtasks = append(subtasks, orchestrate.SubTask{ID: id, Task: goal})
-		projByID[id] = p
-	}
-
-	var wtMu sync.Mutex
-	uniq := time.Now().Format("20060102-150405")
-
-	runOne := func(ctx context.Context, st orchestrate.SubTask) orchestrate.SubResult {
-		p := projByID[st.ID]
-		wtMu.Lock()
-		w, werr := worktree.Create(p.WorkingDir, fmt.Sprintf("orch-%s", p.Name), uniq+"-"+strconv.Itoa(st.ID))
-		wtMu.Unlock()
-		if werr != nil {
-			return orchestrate.SubResult{Reason: "error", Err: werr.Error()}
-		}
-		memLimit := resolveMemLimit(&p)
-		turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
-			return agents.RunTurn(ctx, w.Dir, task, "bypassPermissions", o.model, o.effort, resumeID, memLimit, o.allowWeb)
-		}
-		hooks := autopilot.Hooks{ShouldStop: agents.StopRequested}
-		if o.verifyCmd != "" {
-			hooks.Verify = func() (bool, string) {
-				c := exec.CommandContext(ctx, "sh", "-c", o.verifyCmd)
-				c.Dir = w.Dir
-				out, verr := c.CombinedOutput()
-				return verr == nil, string(out)
-			}
-		}
-		out := autopilot.Run(ctx, autopilot.Config{
-			Goal: goal, MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
-		}, turn, hooks)
-
-		branch, stat, note := commitWorktreeQuiet(w)
-		res := orchestrate.SubResult{
-			Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
-			Branch: branch, DiffStat: stat, Note: note,
-		}
-		if out.Reason == "error" && out.Err != nil {
-			res.Err = out.Err.Error()
-		}
-		return res
+		assignments[i] = projectAssignment{proj: p, task: goal}
 	}
 
 	if !o.jsonOut {
 		fmt.Printf("\npolaris: orchestrating %d project(s) (fan-out %d)...\n", len(targets), fanout)
 	}
-	var logMu sync.Mutex
-	results := orchestrate.Run(ctx, orchestrate.Config{Fanout: fanout}, subtasks, runOne, orchestrate.Hooks{
-		Log: func(msg string) {
-			logMu.Lock()
-			defer logMu.Unlock()
-			// Progress is diagnostic -> stderr, so --json stdout stays clean.
-			fmt.Fprintf(os.Stderr, "polaris: orchestrate: %s\n", msg)
-		},
-		ShouldStop: agents.StopRequested,
+	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
+		fanout: fanout, maxTurns: o.maxTurns, maxBudget: o.maxBudget,
+		model: o.model, effort: o.effort, verifyCmd: o.verifyCmd,
+		allowWeb: o.allowWeb, kind: "orchestrate", branchTag: "orch",
 	})
+	if rerr != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", rerr)
+		return 1
+	}
 
 	var totalCost float64
 	for _, r := range results {
 		totalCost += r.CostUSD
-		p := projByID[r.ID]
-		if rerr := agents.AppendReceipt(agents.Receipt{
-			Project: p.Name, Task: goal, Kind: "orchestrate", Model: o.model,
-			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
-		}); rerr != nil {
-			fmt.Fprintf(os.Stderr, "polaris: warning: receipt not saved for %s (%v)\n", p.Name, rerr)
-		}
 	}
 
 	if o.jsonOut {
@@ -472,7 +421,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		}
 		out := make([]acrossResult, 0, len(results))
 		for _, r := range results {
-			out = append(out, acrossResult{SubResult: r, Project: projByID[r.ID].Name})
+			out = append(out, acrossResult{SubResult: r, Project: targets[r.ID-1].Name})
 		}
 		return emitJSON(map[string]any{
 			"goal": goal, "fanout": fanout, "total_cost_usd": totalCost, "results": out,
@@ -481,7 +430,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 
 	fmt.Printf("\npolaris: cross-project orchestration complete -- %d project(s), ~$%.2f total.\n", len(results), totalCost)
 	for _, r := range results {
-		p := projByID[r.ID]
+		p := targets[r.ID-1]
 		fmt.Printf("  %-24s %s\n", p.Name, orchestrateStatus(r))
 		if r.Branch != "" {
 			fmt.Printf("       branch %s (%s) in %s\n", r.Branch, r.DiffStat, p.WorkingDir)
@@ -492,4 +441,232 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	}
 	fmt.Println("\npolaris: review each project's branch, then merge the ones you want (git -C <dir> merge <branch>).")
 	return 0
+}
+
+// projectAssignment is one (project, task) pair for a cross-project fan-out.
+type projectAssignment struct {
+	proj registry.ProjectConfig
+	task string
+}
+
+// acrossRunOpts carries the dispatch knobs shared by the cross-project
+// callers (orchestrateAcross's verbatim broadcast and conduct's LLM-tailored
+// plan).
+type acrossRunOpts struct {
+	fanout        int
+	maxTurns      int
+	maxBudget     float64
+	model, effort string
+	verifyCmd     string
+	allowWeb      bool
+	kind          string // receipt kind + progress label ("orchestrate" | "conduct")
+	branchTag     string // worktree branch prefix ("orch" | "conduct")
+}
+
+// runAcrossProjects is the SHARED cross-project dispatch core: each assignment
+// runs as an ordinary autopilot run in an isolated git worktree in ITS OWN
+// repo (bypassPermissions under the RiskyToolDenylist floor, per-run
+// turn/budget caps, `polaris kill` polled between launches and turns), and a
+// receipt is appended per assignment. Results come back in assignment order
+// (results[i] is assignments[i]; SubResult.ID is i+1). Both `orchestrate
+// --goal` and `conduct` dispatch through here, so the guardrails cannot
+// diverge. Progress lines go to stderr so a --json caller's stdout stays
+// clean; dry-run gating, confirmation, and output rendering stay in the
+// callers.
+//
+// Queue visibility: every launched worker gets a durable AgentRun record,
+// committed BEFORE its agent spawns (registerFleetRun; the crash-safe
+// discipline, so a crash can never leave an invisible worker -- the stale-pid
+// reconciler fails it), moved to done/failed on completion (finishFleetRun;
+// a `polaris kill --run <id>` Killed verdict wins the race via
+// ErrTerminalRun), and polled between turns so a per-run kill stops exactly
+// that worker at the next turn boundary (runHalted in ShouldStop).
+func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o acrossRunOpts) ([]orchestrate.SubResult, error) {
+	subtasks := make([]orchestrate.SubTask, len(assignments))
+	projByID := make(map[int]registry.ProjectConfig, len(assignments))
+	for i, a := range assignments {
+		id := i + 1
+		subtasks[i] = orchestrate.SubTask{ID: id, Task: a.task}
+		projByID[id] = a.proj
+	}
+
+	// The agent store backing the run records. FAIL CLOSED on a load failure:
+	// unattended bypassPermissions workers that are invisible to `polaris
+	// queue` and un-targetable by `kill --run` violate the guardrails-before-
+	// autonomy doctrine, so we refuse to dispatch rather than degrade.
+	// (LoadStore already self-heals a CORRUPT file by quarantine; an error
+	// here is an IO/permission problem the user must fix first.)
+	runStore, serr := agents.LoadStore()
+	if serr != nil {
+		return nil, fmt.Errorf("agent store unavailable; refusing to dispatch unattended %s workers without queue visibility + kill --run targetability: %w", o.kind, serr)
+	}
+
+	var wtMu sync.Mutex // serialize git worktree creation (avoid index.lock races)
+	uniq := time.Now().Format("20060102-150405")
+
+	runOne := func(ctx context.Context, st orchestrate.SubTask) orchestrate.SubResult {
+		p := projByID[st.ID]
+		// Commit the queue-visible record BEFORE anything runs. A refused
+		// write (e.g. the newer-binary schema ceiling) fails the assignment
+		// without spawning -- no silent execution.
+		rec, rerr := registerFleetRun(runStore, p.Name, st.Task, o)
+		if rerr != nil {
+			return orchestrate.SubResult{Reason: "error", Err: fmt.Sprintf("register run record: %v", rerr)}
+		}
+		res := func() orchestrate.SubResult {
+			wtMu.Lock()
+			w, werr := worktree.Create(p.WorkingDir, fmt.Sprintf("%s-%s", o.branchTag, p.Name), uniq+"-"+strconv.Itoa(st.ID))
+			wtMu.Unlock()
+			if werr != nil {
+				return orchestrate.SubResult{Reason: "error", Err: werr.Error()}
+			}
+			memLimit := resolveMemLimit(&p)
+			turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
+				return agents.RunTurn(ctx, w.Dir, task, "bypassPermissions", o.model, o.effort, resumeID, memLimit, o.allowWeb)
+			}
+			// Between turns: stop on the global sentinel (`polaris kill`) OR
+			// when THIS worker's own run was moved terminal by another process
+			// (`polaris kill --run <id>` marks it Killed) -- the surgical
+			// per-run brake.
+			hooks := autopilot.Hooks{ShouldStop: func() bool {
+				if agents.StopRequested() {
+					return true
+				}
+				return rec != nil && runHalted(rec.RunID)
+			}}
+			if o.verifyCmd != "" {
+				hooks.Verify = func() (bool, string) {
+					c := exec.CommandContext(ctx, "sh", "-c", o.verifyCmd)
+					c.Dir = w.Dir
+					out, verr := c.CombinedOutput()
+					return verr == nil, string(out)
+				}
+			}
+			out := autopilot.Run(ctx, autopilot.Config{
+				Goal: st.Task, MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
+			}, turn, hooks)
+
+			branch, stat, note := commitWorktreeQuiet(w)
+			res := orchestrate.SubResult{
+				Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
+				Branch: branch, DiffStat: stat, Note: note,
+			}
+			if out.Reason == "error" && out.Err != nil {
+				res.Err = out.Err.Error()
+			}
+			return res
+		}()
+		finishFleetRun(runStore, rec, res)
+		return res
+	}
+
+	var logMu sync.Mutex // serialize concurrent progress lines from the workers
+	results := orchestrate.Run(ctx, orchestrate.Config{Fanout: o.fanout}, subtasks, runOne, orchestrate.Hooks{
+		Log: func(msg string) {
+			logMu.Lock()
+			defer logMu.Unlock()
+			// Progress is diagnostic -> stderr, so --json stdout stays clean.
+			fmt.Fprintf(os.Stderr, "polaris: %s: %s\n", o.kind, msg)
+		},
+		ShouldStop: agents.StopRequested,
+	})
+
+	// Per-assignment receipts, written serially here (not from the worker
+	// goroutines) so the receipt log can't interleave.
+	for _, r := range results {
+		p := projByID[r.ID]
+		if rerr := agents.AppendReceipt(agents.Receipt{
+			Project: p.Name, Task: r.Task, Kind: o.kind, Model: o.model,
+			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
+		}); rerr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: warning: receipt not saved for %s (%v)\n", p.Name, rerr)
+		}
+	}
+	return results, nil
+}
+
+// registerFleetRun commits the queue-visible AgentRun record for ONE
+// cross-project fleet worker BEFORE its agent spawns -- the crash-safe
+// discipline (phase commits before claude runs), so `polaris queue` shows the
+// worker live, `polaris kill --run <id>` can target it, and a crashed conduct/
+// orchestrate process leaves a pid the stale-run reconciler fails rather than
+// an invisible worker. Phase starts at Executing (the worker IS executing;
+// there is no queued/plan stage in a fleet dispatch). The nil-store guard is
+// purely defensive: runAcrossProjects FAILS CLOSED on a store-load error, so
+// the dispatch path never reaches here without a store.
+func registerFleetRun(store *agents.Store, project, task string, o acrossRunOpts) (*agents.AgentRun, error) {
+	if store == nil {
+		return nil, nil
+	}
+	now := time.Now().UTC()
+	r := &agents.AgentRun{
+		RunID:       agents.NewRunID(),
+		Project:     project,
+		Task:        task,
+		Kind:        o.kind,
+		Mode:        "bypassPermissions",
+		Model:       o.model,
+		Effort:      o.effort,
+		Phase:       agents.Executing,
+		Unattended:  true,
+		PID:         os.Getpid(),
+		ProcStarted: agents.ProcLstart(os.Getpid()),
+		EnqueuedAt:  now,
+		StartedAt:   now,
+	}
+	if err := store.PutRun(r); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+// finishFleetRun moves a fleet worker's run record to its terminal phase:
+// done on any completed outcome (sentinel/verified/until/max-turns/budget --
+// the receipt carries the exact reason), failed on error or an interrupted
+// run. A refused write (ErrTerminalRun) is the documented benign kill race:
+// `polaris kill` already marked the run Killed and that verdict stands -- the
+// worker's late write loses, never resurrects. Nil store/record is a no-op.
+func finishFleetRun(store *agents.Store, r *agents.AgentRun, res orchestrate.SubResult) {
+	if store == nil || r == nil {
+		return
+	}
+	r.EndedAt = time.Now().UTC()
+	switch res.Reason {
+	case "error":
+		r.Phase = agents.Failed
+		r.Err = res.Err
+	case "stopped":
+		r.Phase = agents.Failed
+		r.Err = "stopped before completion (kill/interrupt)"
+	default:
+		r.Phase = agents.Done
+		r.Err = ""
+	}
+	if err := store.PutRun(r); err != nil && !errors.Is(err, agents.ErrTerminalRun) {
+		fmt.Fprintf(os.Stderr, "polaris: warning: run record %s not updated (%v)\n", r.RunID, err)
+	}
+}
+
+// runHalted reports whether a fleet worker's own run was moved to a terminal
+// phase by ANOTHER process -- `polaris kill --run <id>` marks it Killed (the
+// surgical per-run brake), the stale-run reconciler can mark it Failed.
+// Polled between turns via the worker's ShouldStop hook. It must read the
+// ON-DISK store fresh each call (the in-process store won't see another
+// process's write); best-effort, an unreadable store never stops work.
+func runHalted(runID string) bool { return runHaltedAt(agents.StorePath(), runID) }
+
+// runHaltedAt is the path-injectable core of runHalted (testability).
+func runHaltedAt(path, runID string) bool {
+	if path == "" || runID == "" {
+		return false
+	}
+	st, err := agents.LoadStoreAt(path)
+	if err != nil {
+		return false
+	}
+	r := st.GetRun(runID)
+	if r == nil {
+		return false
+	}
+	return r.Phase == agents.Done || r.Phase == agents.Failed || r.Phase == agents.Killed
 }

@@ -73,6 +73,7 @@ Agent runtime:
   brief-me               Generate an AI daily briefing from your project state (reads state; not `brief`, which writes CLAUDE.md).
   changelog              Generate a changelog from conventional commits.
   commit                 Draft a Conventional Commits message from the staged diff (local model first).
+  conduct                Multi-agent conductor: LLM-decompose ONE goal into tailored per-project tasks, dispatch each as an isolated autopilot run, integrate a review (not `orchestrate`'s verbatim broadcast).
   enqueue                Queue a cross-project agent task (state-only; no run). --tag/--group queue for a whole set.
   eval                   Send a prompt to multiple models and compare outputs (dry-run by default).
   eval-codebase          Send a codebase summary to an LLM for independent quality assessment (dry-run by default).

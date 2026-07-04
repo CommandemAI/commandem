@@ -432,6 +432,62 @@ func TestOrchestrateDryRunAndGuards(t *testing.T) {
 	}
 }
 
+// TestConductGuards exercises only the conduct paths that fail BEFORE the
+// provider call -- unlike orchestrate, conduct's dry-run itself spends an LLM
+// call (the plan is model output), so a hermetic test must never reach
+// Decompose. Every guard below bails out before the router is even consulted.
+func TestConductGuards(t *testing.T) {
+	c := newCLI(t)
+
+	// No goal -> usage error (exit 2).
+	if _, stderr, code := c.run("conduct"); code != 2 || !strings.Contains(stderr, "goal") {
+		t.Errorf("conduct with no goal exit = %d, want 2; stderr:\n%s", code, stderr)
+	}
+	// --execute --json WITHOUT --yes -> usage error (exit 2), the pinned
+	// stderr message, and a COMPLETELY empty stdout. JSON mode has no
+	// interactive confirm, and conduct launches unattended agents, so the
+	// confirmation may not be silently waived (stricter than exec's
+	// skip-the-prompt). Checked before target resolution, so no registry
+	// needed and no model call happens.
+	stdout, stderr, code := c.run("conduct", "improve error handling", "--all", "--execute", "--json")
+	if code != 2 {
+		t.Errorf("conduct --execute --json without --yes exit = %d, want 2", code)
+	}
+	if !strings.Contains(stderr, "conduct --execute --json needs --yes (JSON mode has no interactive confirm).") {
+		t.Errorf("missing pinned confirm-rule message; stderr:\n%s", stderr)
+	}
+	if stdout != "" {
+		t.Errorf("conduct --execute --json usage error leaked to stdout:\n%s", stdout)
+	}
+	// --execute with no registered projects -> clean error on stderr, clean
+	// stdout, no agents dispatched, no model call.
+	stdout, stderr, code = c.run("conduct", "improve error handling", "--all", "--execute", "--yes")
+	if code == 0 {
+		t.Errorf("conduct --execute with no projects exit = 0, want non-zero")
+	}
+	if !strings.Contains(stderr, "polaris:") {
+		t.Errorf("conduct error missing polaris: prefix; stderr:\n%s", stderr)
+	}
+	if strings.TrimSpace(stdout) != "" {
+		t.Errorf("conduct error leaked to stdout:\n%s", stdout)
+	}
+	// --assign with a project outside the resolved target set -> usage error
+	// (exit 2) with the pinned "--assign project" stderr form, still before
+	// any model call (parseAssignments replaces Decompose entirely).
+	c.gitRepo("alpha")
+	stdout, stderr, code = c.run("conduct", "improve error handling", "--all",
+		"--execute", "--yes", "--assign", "nosuch=do something")
+	if code != 2 {
+		t.Errorf("conduct --assign unknown project exit = %d, want 2", code)
+	}
+	if !strings.Contains(stderr, "polaris: --assign project") {
+		t.Errorf("missing --assign project stderr form; stderr:\n%s", stderr)
+	}
+	if strings.TrimSpace(stdout) != "" {
+		t.Errorf("conduct --assign error leaked to stdout:\n%s", stdout)
+	}
+}
+
 // --- core / pre-existing verb coverage ---
 
 func TestStateLifecycle(t *testing.T) {
