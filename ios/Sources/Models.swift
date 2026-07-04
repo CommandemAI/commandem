@@ -133,3 +133,16 @@ struct ConductAssign: Identifiable, Hashable {
     let task: String
     var id: String { project }
 }
+
+// GroupInfo mirrors GET /api/groups: the registry's project groups, backing
+// the phone's conduct scope picker.
+struct GroupInfo: Codable, Identifiable, Hashable {
+    let name: String
+    let emoji: String?
+    let projects: Int
+    var id: String { name }
+}
+
+struct GroupsResponse: Codable {
+    let groups: [GroupInfo]?
+}
