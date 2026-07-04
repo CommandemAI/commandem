@@ -151,10 +151,11 @@ unblocks or improves the next):
    match; `--install` wires a `.git/hooks/post-commit` script). Source tags:
    `"autopilot"` and `"commit:<sha>"` respectively.
 
-4. **P5: state-aware seeding** -- enrich the turn-1 seed with live
-   project state (failing checks, open PRs) alongside the memory
-   results. Natural follow-on once auto-capture is feeding the store.
-   Flip seeding default-on after a short soak.
+4. **P5: state-aware seeding. DONE.** `buildStateSeed` reads failing health
+   findings (health.json, no re-run) and open PRs (snapshot cache, no gh call)
+   for the target project. Combined seed: state + cross-project memory + goal.
+   `autopilot --seed` flipped to default true; `ask` gains `--seed` (default
+   true). A run with nothing notable produces no prefix change.
 
 5. **P3: wire `--verify` into the runner** -- consistent verify
    semantics across ask / runner / autopilot. The reviewer-agent gate
@@ -258,9 +259,9 @@ context injection at launch, not protocol-level). (b) `remember <pat> --import`
 bootstraps the memory FROM your real history: it mines the project's existing
 claude sessions (`claude.Sessions` + `claude.Transcript`) and runs an LLM
 extraction pass (dry-run lists sessions / no spend; `--execute` calls the
-model + stores the lessons), so the store isn't empty on day one. *Remaining:* the state-aware half of seeding (failing checks / open PR
-injected alongside the memory); default-on seeding once proven; seeding
-`open --agent` launches (currently autopilot-only).
+model + stores the lessons), so the store isn't empty on day one. *Remaining:* seeding `open --agent` launches (deferred; lower priority than
+the runtime items below). State-aware seeding and default-on shipped in the
+"Next milestone" P5 item.
 
 **P6. Run monitor + receipts. FIRST CUT SHIPPED.** `polaris queue --watch`
 re-renders the agent queue every 2s until Ctrl-C -- the live run monitor, so

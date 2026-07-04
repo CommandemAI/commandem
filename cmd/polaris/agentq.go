@@ -127,6 +127,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	force, _ := cmd.Flags().GetBool("force")
 	tag, _ := cmd.Flags().GetString("tag")
 	group, _ := cmd.Flags().GetString("group")
+	verifyCmd, _ := cmd.Flags().GetString("verify")
 
 	mode := resolveModeCobra(cmd, "plan")
 	if !agents.ValidModes[mode] {
@@ -180,6 +181,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		Phase:      agents.Queued,
 		Unattended: true,
 		EnqueuedAt: time.Now().UTC(),
+		VerifyCmd:  verifyCmd,
 	}
 	if err := agentStore.PutRun(r); err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: enqueue failed: %v\n", err)
