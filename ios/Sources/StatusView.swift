@@ -33,6 +33,13 @@ struct StatusView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        FleetView()
+                    } label: {
+                        Image(systemName: "point.3.connected.trianglepath.dotted")
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("Refresh", systemImage: "arrow.clockwise") { Task { await load() } }
                         Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {

@@ -1,0 +1,194 @@
+import SwiftUI
+
+// FleetView is the agent-fleet monitor: the phone view of `polaris queue` over
+// GET /api/queue -- in-flight runs (with their live activity line) polled every
+// 3s while visible, recent receipts, and the two brakes (per-run Kill, Stop
+// all) via /api/dispatch. Phases, kinds, live lines, and receipts are all
+// computed Go-side; the app renders and dispatches, same as the status screen.
+struct FleetView: View {
+    @EnvironmentObject var api: PolarisAPI
+    @State private var data: QueueResponse?
+    @State private var error: String?
+    @State private var loading = true
+    @State private var message: String?
+    @State private var killTarget: WebRun?
+    @State private var confirmStopAll = false
+
+    // In-flight = the not-yet-terminal phases the server reports.
+    private var inFlight: [WebRun] {
+        (data?.runs ?? []).filter { ["queued", "planning", "executing"].contains($0.phase) }
+    }
+    private var receipts: [Receipt] { data?.receipts ?? [] }
+
+    var body: some View {
+        Group {
+            if loading && data == nil {
+                ProgressView("Loading…")
+            } else if data != nil {
+                runList
+            } else if let error {
+                ContentUnavailableView("Couldn't reach Polaris", systemImage: "wifi.exclamationmark",
+                                       description: Text(error))
+            }
+        }
+        .navigationTitle("Fleet")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Stop all", systemImage: "stop.circle", role: .destructive) {
+                    confirmStopAll = true
+                }
+                .disabled(inFlight.isEmpty)
+            }
+        }
+        .confirmationDialog("Stop every run?", isPresented: $confirmStopAll, titleVisibility: .visible) {
+            Button("Stop all", role: .destructive) { Task { await kill(flags: ["all": "true"]) } }
+        } message: {
+            Text("Emergency brake: stops every run + the runner.")
+        }
+        .confirmationDialog("Kill this run?", isPresented: killDialogShown, titleVisibility: .visible,
+                            presenting: killTarget) { run in
+            Button("Kill \(run.project)", role: .destructive) { Task { await kill(flags: ["run": run.id]) } }
+        } message: { _ in
+            Text("Stops this worker at its next turn boundary.")
+        }
+        .refreshable { await load() }
+        // .task is cancelled when the view disappears, so the 3s poll loop dies
+        // with the screen -- no timer outlives the view.
+        .task { await pollLoop() }
+    }
+
+    private var runList: some View {
+        List {
+            if !inFlight.isEmpty {
+                Section(header: Text("In flight (\(inFlight.count))").foregroundStyle(.blue)) {
+                    ForEach(inFlight) { run in
+                        RunRow(run: run) { killTarget = run }
+                    }
+                }
+            }
+            if !receipts.isEmpty {
+                Section("Recent") {
+                    ForEach(receipts.indices, id: \.self) { i in
+                        ReceiptRow(receipt: receipts[i])
+                    }
+                }
+            }
+            if let message {
+                Section { Text(message).font(.callout).foregroundStyle(.secondary) }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .overlay { if inFlight.isEmpty && receipts.isEmpty { emptyState } }
+    }
+
+    private var emptyState: some View {
+        ContentUnavailableView("No agents running", systemImage: "point.3.connected.trianglepath.dotted",
+                               description: Text("Launch a fleet from the Mac."))
+    }
+
+    // killDialogShown presents the per-run dialog whenever a target is set.
+    private var killDialogShown: Binding<Bool> {
+        Binding(get: { killTarget != nil }, set: { if !$0 { killTarget = nil } })
+    }
+
+    private func pollLoop() async {
+        await load()
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(3))
+            if Task.isCancelled { return }
+            await load()
+        }
+    }
+
+    private func load() async {
+        do {
+            let fresh = try await api.queue()
+            // Change-detected: only reassign (and re-render) when the payload
+            // actually differs from what's on screen.
+            if fresh != data { data = fresh }
+            error = nil
+        } catch {
+            // Keep showing stale data on a failed poll; only surface the error
+            // when there's nothing on screen yet.
+            if data == nil { self.error = error.localizedDescription }
+        }
+        loading = false
+    }
+
+    private func kill(flags: [String: String]) async {
+        message = nil
+        do {
+            try await api.dispatch(action: "kill", flags: flags)
+            message = flags["all"] != nil ? "Stop all sent." : "Kill sent."
+            await load()
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+}
+
+struct RunRow: View {
+    let run: WebRun
+    let onKill: () -> Void
+
+    private var dotColor: Color { run.phase == "executing" ? .blue : .orange }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                Circle().fill(dotColor).frame(width: 8, height: 8)
+                Text(run.project).font(.body).fontWeight(.semibold)
+                if let kind = run.kind, !kind.isEmpty {
+                    Text(kind)
+                        .font(.caption2)
+                        .padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(Capsule().fill(Color.secondary.opacity(0.2)))
+                }
+                Spacer()
+                Button("Kill", systemImage: "xmark.octagon", role: .destructive, action: onKill)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+            }
+            Text(run.task).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            if let live = run.live, !live.isEmpty {
+                Text(live).font(.caption2).foregroundStyle(.secondary).italic().lineLimit(1)
+            }
+            if let tok = run.outTokens, tok > 0 {
+                Text(tokenLabel(tok)).font(.caption2).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+struct ReceiptRow: View {
+    let receipt: Receipt
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                Text(receipt.project ?? "?").font(.body).fontWeight(.medium)
+                if let reason = receipt.reason, !reason.isEmpty {
+                    Text(reason).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if let d = receipt.finishedDate {
+                    Text(d, style: .relative).font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            if let branch = receipt.branch, !branch.isEmpty {
+                Text(branch + (receipt.diffStat.map { "  " + $0 } ?? ""))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            if let cost = receipt.costUSD, cost > 0 {
+                Text(String(format: "$%.2f", cost)).font(.caption2).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+private func tokenLabel(_ n: Int64) -> String {
+    n >= 1000 ? String(format: "%.1fk tokens", Double(n) / 1000) : "\(n) tokens"
+}
