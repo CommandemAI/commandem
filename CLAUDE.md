@@ -1177,8 +1177,13 @@ standard `brief` was held to):
   /api/roadmap)** — read-only drill-down (git/checks), the agent-run monitor,
   and the cross-project roadmap rollup (P#13; a lazy-loaded dashboard section
   backed by the shared `computeRoadmapRollup`) over the existing
-  bearer-auth/rate-limited server. No new mutation authority (`--allow-dispatch`
-  untouched); a status-surface extension, in scope.
+  bearer-auth/rate-limited server. The queue monitor is since enriched
+  (per-run kind/err/out_tokens/started_at + a live-activity line for
+  in-flight runs, for the iOS fleet view), and /api/dispatch gained a
+  `kill` action (run-id/all/project shapes, run id strictly validated) --
+  behind the SAME opt-in `--allow-dispatch` gate as every mutating action,
+  so the emergency brake is reachable from the phone with no new
+  unauthenticated authority. Otherwise a status-surface extension, in scope.
 - **Declarative triggers (`internal/triggers` + `polaris triggers`)** —
   SANCTIONED, guarded; this is the one nearest the automation-platform line, so
   it is constrained hardest and recorded most carefully. It reacts ONLY to
