@@ -164,6 +164,7 @@ var verbGroupID = map[string]string{
 	"eval": "agent", "eval-codebase": "agent", "route": "agent", "changelog": "agent",
 	"analyze":  "agent",
 	"remember": "agent", "recall": "agent", "suggest": "agent", "post-commit": "agent", "issue": "agent",
+	"design": "agent",
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "init": "registry", "new": "registry", "adopt": "registry",
@@ -361,6 +362,15 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Queue the task for every project in this group (no <pattern> then).")
 				fs.String("verify", "", "Gate applied after execution: this check must pass; non-zero marks the run failed. Per-task; runner --verify is the global fallback.")
 			}, cmdEnqueue)),
+		withProjectCompletion(leafCobra("design [flags] <pattern> <design-ref>", "Stage an implement-this-design task from a Figma link, a claude.ai artifact link, or a local mockup (design->code intake; plan-only). See also: enqueue, conduct, analyze.",
+			func(fs *pflag.FlagSet) {
+				fs.String("goal", "", "Extra goal/constraints appended to the design task.")
+				fs.String("mode", "plan", "Claude permission mode ("+agents.ModesHelp()+").")
+				fs.Bool("force", false, "Overwrite an existing staged mockup / re-wire .mcp.json; skip failing checks.")
+				fs.Bool("dry-run", false, "Show what would be staged without writing or queuing anything.")
+				fs.String("verify", "", "Gate applied after execution: this check must pass.")
+				fs.Bool("json", false, "Machine-readable output.")
+			}, cmdDesign)),
 		withProjectCompletion(leafCobra("issue [flags] <pattern> <issue-number>", "Enqueue a task from a GitHub issue (or failing CI run). Fetches title+body via gh, queues an AgentRun.",
 			func(fs *pflag.FlagSet) {
 				fs.String("check", "", "Use a failing GitHub Actions run ID instead of an issue number.")

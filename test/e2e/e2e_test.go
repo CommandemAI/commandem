@@ -745,3 +745,35 @@ func TestOrchestrateJSONConfirmRule(t *testing.T) {
 		t.Errorf("stderr should explain the --yes requirement: %s", stderr)
 	}
 }
+
+// TestDesignIntake drives the design->code intake end to end (hermetic, zero
+// LLM): a local mockup is copied into design/, a plan-only run is staged and
+// visible in the queue, and the guards hold (no args -> 2; junk ref -> 2).
+func TestDesignIntake(t *testing.T) {
+	c := newCLI(t)
+	dir := c.gitRepo("alpha")
+
+	if _, _, code := c.run("design"); code != 2 {
+		t.Errorf("no args exit = %d, want 2", code)
+	}
+	if _, stderr, code := c.run("design", "alpha", "notes.txt"); code != 2 {
+		t.Errorf("junk ref exit = %d, want 2 (%s)", code, stderr)
+	}
+
+	mock := filepath.Join(c.home, "mock.html")
+	writeF(t, mock, "<html><body><h1>Pricing page</h1></body></html>")
+	out, stderr, code := c.run("design", "alpha", mock, "--goal", "responsive")
+	if code != 0 {
+		t.Fatalf("design exit %d: %s", code, stderr)
+	}
+	if !strings.Contains(out, "staged the design task") {
+		t.Errorf("output missing staging confirmation:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "design", "mock.html")); err != nil {
+		t.Errorf("mockup not copied into design/: %v", err)
+	}
+	qout, _, _ := c.run("queue")
+	if !strings.Contains(qout, "alpha") || !strings.Contains(strings.ToLower(qout), "design") {
+		t.Errorf("queue should show the staged design run:\n%s", qout)
+	}
+}
