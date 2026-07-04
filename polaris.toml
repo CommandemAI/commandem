@@ -193,6 +193,6 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Guided mode for non-power users: wizard shell over design/conduct/queue (drop a design, get a reviewable branch)"
-  status = "next"
+  status = "done"
   issue = 0
 # <<< polaris roadmap <<<
