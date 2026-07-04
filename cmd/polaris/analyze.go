@@ -46,13 +46,32 @@ func cmdAnalyze(cmd *cobra.Command, args []string) int {
 	model, _ := cmd.Flags().GetString("model")
 	effort, _ := cmd.Flags().GetString("effort")
 	printOnly, _ := cmd.Flags().GetBool("print")
+	against, _ := cmd.Flags().GetString("against")
 
-	instruction := analyzeDefaultPrompt
-	if extra := strings.TrimSpace(strings.Join(args[1:], " ")); extra != "" {
-		instruction = extra
+	var prompt string
+	if against != "" {
+		// Design-verify mode: <image> is the IMPLEMENTATION (a screenshot or
+		// a `make snapshots` render), --against is the DESIGN it was built
+		// from -- the verify leg of the design->code pipeline (intake:
+		// `polaris design`; implement: the agent runtime; verify: this).
+		mock, aerr := filepath.Abs(against)
+		if aerr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", aerr)
+			return 1
+		}
+		if info, serr := os.Stat(mock); serr != nil || info.IsDir() {
+			fmt.Fprintf(os.Stderr, "polaris: no readable design/mockup at %q\n", against)
+			return 1
+		}
+		prompt = designVerifyPrompt(mock, img, strings.TrimSpace(strings.Join(args[1:], " ")))
+	} else {
+		instruction := analyzeDefaultPrompt
+		if extra := strings.TrimSpace(strings.Join(args[1:], " ")); extra != "" {
+			instruction = extra
+		}
+		prompt = fmt.Sprintf("%s\n\nRead and analyze this image: %s\nDo not modify any files.",
+			instruction, img)
 	}
-	prompt := fmt.Sprintf("%s\n\nRead and analyze this image: %s\nDo not modify any files.",
-		instruction, img)
 
 	if printOnly {
 		fmt.Println(prompt)
@@ -93,4 +112,23 @@ func cmdAnalyzeRun(ctx context.Context, img, model string) int {
 		analyzeDefaultPrompt, abs)
 	workDir, _ := os.Getwd()
 	return analyzeImage(ctx, abs, prompt, workDir, model, "", 0)
+}
+
+// designVerifyPrompt builds the two-image design-verify instruction: the
+// implementation screenshot judged against the design it was built from.
+// Structured output so the wizard/CI can act on it, prose so a human can.
+func designVerifyPrompt(mockup, impl, extra string) string {
+	var b strings.Builder
+	b.WriteString("You are verifying an IMPLEMENTATION against its DESIGN.\n\n")
+	fmt.Fprintf(&b, "Read the design/mockup image: %s\n", mockup)
+	fmt.Fprintf(&b, "Read the implementation screenshot: %s\n\n", impl)
+	b.WriteString("Compare them and report:\n")
+	b.WriteString("1. VERDICT (first line): one of MATCHES / CLOSE / DIVERGES.\n")
+	b.WriteString("2. GAPS: every meaningful difference -- layout, spacing, typography, color, missing or extra elements -- each on one line as `- [high|medium|low] <what differs> -> <concrete fix>`. Judge intent, not pixels: renderer antialiasing and font hinting are not gaps.\n")
+	b.WriteString("3. FAITHFUL: one short line on what matches well.\n")
+	b.WriteString("Do not modify any files.")
+	if extra != "" {
+		fmt.Fprintf(&b, "\n\nAdditional constraints from the user: %s", extra)
+	}
+	return b.String()
 }
