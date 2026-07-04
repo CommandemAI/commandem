@@ -1968,6 +1968,7 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 	effort, _ := cmd.Flags().GetString("effort")
 	force, _ := cmd.Flags().GetBool("force")
 	useWorktree, _ := cmd.Flags().GetBool("worktree")
+	useSeed, _ := cmd.Flags().GetBool("seed")
 
 	mode := resolveModeCobra(cmd, "plan")
 	if !agents.ValidModes[mode] {
@@ -1988,6 +1989,24 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	task := strings.Join(args[1:], " ")
+
+	promptTask := task
+	if useSeed {
+		stateSeed := buildStateSeed(cfg)
+		memorySeed, n := buildMemorySeed(task, 5)
+		var prefix strings.Builder
+		if stateSeed != "" {
+			prefix.WriteString(stateSeed)
+			fmt.Printf("polaris: seeded the run with live project state.\n")
+		}
+		if n > 0 {
+			prefix.WriteString(memorySeed)
+			fmt.Printf("polaris: seeded the run with %d cross-project lesson(s).\n", n)
+		}
+		if prefix.Len() > 0 {
+			promptTask = prefix.String() + "\n--- GOAL ---\n" + task
+		}
+	}
 
 	// --worktree: isolate the run in a throwaway git worktree on a fresh branch.
 	// Same isolation as autopilot --worktree; meaningful for write modes.
@@ -2025,7 +2044,7 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 	// instead of orphaning it (the old context.Background() couldn't).
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	out, runErr := agents.Run(ctx, runDir, task, mode, model, effort, resolveMemLimit(cfg))
+	out, runErr := agents.Run(ctx, runDir, promptTask, mode, model, effort, resolveMemLimit(cfg))
 	if runErr != nil {
 		if wt != nil {
 			_ = wt.Discard()
