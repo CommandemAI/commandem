@@ -859,9 +859,15 @@ struct ChatPaneView: View {
                         Button("Keep planning") { chat.pendingPlan = nil }
                             .keyboardShortcut(.cancelAction)
                         Button("Approve & proceed") {
-                            mode = "acceptEdits"
-                            draft = "Approved. Proceed with implementing this plan:\n\n" + plan
+                            // Auto-send: queue the plan as the next turn, then flip
+                            // to acceptEdits. Changing mode restarts the proxy
+                            // resuming the session (chatKey includes mode), and
+                            // pendingResend fires on the new session's `ready` -- so
+                            // the plan is sent WITH write permission, no mode-switch
+                            // race, no manual Return.
                             chat.pendingPlan = nil
+                            chat.pendingResend = "Approved. Proceed with implementing this plan:\n\n" + plan
+                            mode = "acceptEdits"
                         }
                         .buttonStyle(.borderedProminent)
                     }
