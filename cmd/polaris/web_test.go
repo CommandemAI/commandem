@@ -593,3 +593,55 @@ func TestWebDispatchKillHTTP(t *testing.T) {
 		}
 	}
 }
+
+// TestWebDispatchEnqueueArgv pins the phone's "push new work" rung: enqueue
+// STAGES a task (no execution) with the task text carried in flags.task.
+func TestWebDispatchEnqueueArgv(t *testing.T) {
+	cases := []struct {
+		name    string
+		req     webDispatchRequest
+		want    []string
+		wantErr bool
+	}{
+		{"happy path",
+			webDispatchRequest{Action: "enqueue", Project: "alpha",
+				Flags: map[string]string{"task": "add tests for the parser"}},
+			[]string{"enqueue", "alpha", "add tests for the parser"}, false},
+		{"task with flag-like inner text is fine (argv, not shell)",
+			webDispatchRequest{Action: "enqueue", Project: "alpha",
+				Flags: map[string]string{"task": "run go test --count=1 and fix failures"}},
+			[]string{"enqueue", "alpha", "run go test --count=1 and fix failures"}, false},
+		{"missing task", webDispatchRequest{Action: "enqueue", Project: "alpha"}, nil, true},
+		{"blank task",
+			webDispatchRequest{Action: "enqueue", Project: "alpha",
+				Flags: map[string]string{"task": "   "}}, nil, true},
+		{"flag-injection task",
+			webDispatchRequest{Action: "enqueue", Project: "alpha",
+				Flags: map[string]string{"task": "--force"}}, nil, true},
+		{"missing project",
+			webDispatchRequest{Action: "enqueue",
+				Flags: map[string]string{"task": "do a thing"}}, nil, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			argv, errMsg := webDispatchArgv(c.req)
+			if c.wantErr {
+				if errMsg == "" {
+					t.Fatalf("want error, got argv %v", argv)
+				}
+				return
+			}
+			if errMsg != "" {
+				t.Fatalf("unexpected error: %s", errMsg)
+			}
+			if len(argv) != len(c.want) {
+				t.Fatalf("argv = %v, want %v", argv, c.want)
+			}
+			for i := range argv {
+				if argv[i] != c.want[i] {
+					t.Fatalf("argv = %v, want %v", argv, c.want)
+				}
+			}
+		})
+	}
+}

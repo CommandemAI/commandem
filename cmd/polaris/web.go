@@ -527,6 +527,14 @@ var webAllowedActions = map[string]bool{
 	"run":    true,
 	"stop":   true,
 	"kill":   true, // the emergency brake, reachable from the phone
+	// enqueue STAGES an agent task (durable AgentRun, phase queued) and
+	// executes NOTHING -- the runner still runs only when the user starts
+	// it, and it is plan-only unless they opted into --auto-execute. It is
+	// the deliberate first "push new work from the phone" rung: the safest
+	// possible one. Free-form EXECUTION from the phone (exec / conduct
+	// --execute) stays off this surface on purpose -- a bearer token must
+	// not be a remote shell.
+	"enqueue": true,
 }
 
 // webRunIDRe validates a kill --run target before it reaches the argv:
@@ -573,6 +581,18 @@ func webDispatchArgv(req webDispatchRequest) ([]string, string) {
 			return []string{"kill", "--all"}, ""
 		}
 		return []string{"kill", req.Project}, ""
+	}
+	if req.Action == "enqueue" {
+		task := strings.TrimSpace(req.Flags["task"])
+		if task == "" {
+			return nil, "enqueue needs a non-empty task (flags.task)"
+		}
+		// Same argument-injection guard as project names: a "-"-prefixed
+		// task would parse as a flag on the spawned verb, not a task.
+		if strings.HasPrefix(task, "-") {
+			return nil, "invalid task"
+		}
+		return []string{"enqueue", req.Project, task}, ""
 	}
 	argv := []string{req.Action, req.Project}
 	if req.Action == "open" {
