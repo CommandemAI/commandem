@@ -185,4 +185,14 @@ check_interval_minutes = 15
   status = "done"
   note = "SwiftUI client of the HTTP API: status + dispatch; scaffolded + type-checked"
   issue = 0
+
+[[phase]]
+  title = "Design->code pipeline v1: design intake (Figma remote MCP + claude.ai artifact import + mockup staging)"
+  status = "done"
+  issue = 0
+
+[[phase]]
+  title = "Guided mode for non-power users: wizard shell over design/conduct/queue (drop a design, get a reviewable branch)"
+  status = "next"
+  issue = 0
 # <<< polaris roadmap <<<
