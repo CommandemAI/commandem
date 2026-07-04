@@ -132,14 +132,67 @@ enum ThemeCatalog {
 // toggle is on it swaps green/red -- which red-green CVD confuses -- for the
 // Okabe-Ito blue/vermilion pair, which is distinguishable across CVD types
 // (the pass/fail glyphs, checkmark vs xmark, already help too).
-enum StatusPalette {
-    static let cbSafeKey = "polaris.colorBlindSafe"
-    static var cbSafe: Bool { UserDefaults.standard.bool(forKey: cbSafeKey) }
+// StatusPaletteStyle is the app-wide status-color scheme the user picks in
+// Preferences. `standard` is the system green/red/orange/blue; `stoplight` is a
+// traffic-light green/yellow/red (some users read it faster); `colorBlind` is
+// the Okabe-Ito CVD-safe set. Semantic hues (not backgrounds), so they compose
+// with the light/dark AppTheme.
+enum StatusPaletteStyle: String, CaseIterable, Identifiable {
+    case standard, stoplight, colorBlind
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .standard: return "Standard"
+        case .stoplight: return "Stoplight (green / yellow / red)"
+        case .colorBlind: return "Color-blind safe"
+        }
+    }
+}
 
-    static var good: Color { cbSafe ? Color(hex: "0072B2") : .green }   // pass / up / done
-    static var bad: Color { cbSafe ? Color(hex: "D55E00") : .red }      // fail / down
-    static var warn: Color { cbSafe ? Color(hex: "E69F00") : .orange }  // mixed / warning
-    static var info: Color { cbSafe ? Color(hex: "56B4E9") : .blue }    // active / live / running
+enum StatusPalette {
+    static let styleKey = "polaris.statusPaletteStyle"
+    static let cbSafeKey = "polaris.colorBlindSafe" // legacy bool, migrated below
+
+    // style is the source of truth. The new key wins; absent it, an older
+    // install's colorBlindSafe=true maps to .colorBlind so nobody's setting is
+    // silently reset.
+    static var style: StatusPaletteStyle {
+        if let raw = UserDefaults.standard.string(forKey: styleKey),
+           let s = StatusPaletteStyle(rawValue: raw) { return s }
+        return UserDefaults.standard.bool(forKey: cbSafeKey) ? .colorBlind : .standard
+    }
+    // cbSafe stays available for callers that gate CVD-specific behavior
+    // (terminal ANSI, the sidebar's yellow) -- now derived from style.
+    static var cbSafe: Bool { style == .colorBlind }
+
+    static var good: Color { // pass / up / done
+        switch style {
+        case .colorBlind: return Color(hex: "0072B2")
+        case .stoplight: return Color(hex: "21BA45")
+        case .standard: return .green
+        }
+    }
+    static var bad: Color { // fail / down
+        switch style {
+        case .colorBlind: return Color(hex: "D55E00")
+        case .stoplight: return Color(hex: "DB2828")
+        case .standard: return .red
+        }
+    }
+    static var warn: Color { // mixed / warning
+        switch style {
+        case .colorBlind: return Color(hex: "E69F00")
+        case .stoplight: return Color(hex: "FBBD08")
+        case .standard: return .orange
+        }
+    }
+    static var info: Color { // active / live / running
+        switch style {
+        case .colorBlind: return Color(hex: "56B4E9")
+        case .stoplight: return Color(hex: "2185D0")
+        case .standard: return .blue
+        }
+    }
 
     // stateColor maps a semantic status bucket to its palette color, so a
     // caller never re-derives semantics from a raw color (the old

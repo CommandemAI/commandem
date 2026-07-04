@@ -159,7 +159,10 @@ struct TerminalTabView: View {
 
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
-    @AppStorage(StatusPalette.cbSafeKey) private var colorBlindSafe = false
+    // Observe the status-scheme key; the terminal's CVD ANSI palette is on only
+    // for the color-blind scheme (stoplight/standard use the normal 16 colors).
+    @AppStorage(StatusPalette.styleKey) private var statusStyle = StatusPalette.style.rawValue
+    private var colorBlindSafe: Bool { statusStyle == StatusPaletteStyle.colorBlind.rawValue }
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
     @State private var sessionIDs: [Int] = []
     @State private var selected: Int?
