@@ -12,13 +12,27 @@ final class PolarisAPI: ObservableObject {
         didSet { Keychain.save(token) }
     }
     @Published var configured: Bool
+    // demo serves DemoData fixtures instead of the network: the whole app is
+    // explorable with no server (the App Review path for a self-hosted-server
+    // client, and a zero-friction first-run tour). Dispatch/conduct simulate
+    // success; nothing leaves the phone.
+    @Published var demo: Bool {
+        didSet { UserDefaults.standard.set(demo, forKey: "polaris.demoMode") }
+    }
 
     init() {
         let url = UserDefaults.standard.string(forKey: "polaris.baseURL") ?? ""
         let tok = Keychain.load() ?? ""
+        let dm = UserDefaults.standard.bool(forKey: "polaris.demoMode")
         baseURL = url
         token = tok
-        configured = !url.isEmpty && !tok.isEmpty
+        demo = dm
+        configured = dm || (!url.isEmpty && !tok.isEmpty)
+    }
+
+    func enterDemo() {
+        demo = true
+        configured = true
     }
 
     // normalizedBase trims a trailing slash so path concatenation is clean.
@@ -28,10 +42,16 @@ final class PolarisAPI: ObservableObject {
         return b
     }
 
-    func status() async throws -> StatusResponse { try await get("/api/status") }
+    func status() async throws -> StatusResponse {
+        if demo { return DemoData.status }
+        return try await get("/api/status")
+    }
 
     // queue lists agent runs + recent receipts (GET /api/queue) -- the fleet view.
-    func queue() async throws -> QueueResponse { try await get("/api/queue") }
+    func queue() async throws -> QueueResponse {
+        if demo { return DemoData.queue }
+        return try await get("/api/queue")
+    }
 
     // testConnection validates the URL + token (used by the setup screen).
     func testConnection() async throws { _ = try await status() }
@@ -41,6 +61,7 @@ final class PolarisAPI: ObservableObject {
     // project may be empty for kill (flags.run / flags.all target instead) and
     // is then omitted from the body per the wire contract.
     func dispatch(action: String, project: String = "", flags: [String: String]? = nil) async throws {
+        if demo { return } // simulated success; nothing leaves the phone
         guard let url = URL(string: normalizedBase + "/api/dispatch") else { throw APIError.badURL }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
@@ -69,6 +90,10 @@ final class PolarisAPI: ObservableObject {
     // gated behind --allow-dispatch). Generous timeout: the plan IS a model
     // call.
     func conductPlan(goal: String, group: String = "") async throws -> [ConductAssign] {
+        if demo {
+            try? await Task.sleep(for: .seconds(1))
+            return DemoData.conductPlan(goal: goal)
+        }
         var body: [String: Any] = ["goal": goal]
         if !group.isEmpty { body["group"] = group }
         let obj = try await postJSON("/api/conduct/plan", body: body, timeout: 120)
@@ -86,6 +111,7 @@ final class PolarisAPI: ObservableObject {
     // the server refuses a bare goal). Returns immediately; the fleet is then
     // visible in the queue.
     func conductExecute(goal: String, group: String = "", assigns: [ConductAssign]) async throws {
+        if demo { return } // simulated dispatch
         var body: [String: Any] = [
             "goal": goal,
             "assigns": assigns.map { ["project": $0.project, "task": $0.task] },
@@ -124,6 +150,7 @@ final class PolarisAPI: ObservableObject {
     func signOut() {
         Keychain.clear()
         token = ""
+        demo = false
         configured = false
     }
 
