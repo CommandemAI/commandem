@@ -157,9 +157,11 @@ unblocks or improves the next):
    `autopilot --seed` flipped to default true; `ask` gains `--seed` (default
    true). A run with nothing notable produces no prefix change.
 
-5. **P3: wire `--verify` into the runner** -- consistent verify
-   semantics across ask / runner / autopilot. The reviewer-agent gate
-   (an agent that vetoes "done" instead of a shell check) comes after.
+5. **P3: wire `--verify` into the runner. DONE.** `runner --verify <cmd>`
+   is a global gate: after every auto-executed task, the check runs in the
+   run dir; non-zero marks the run Failed. `enqueue --verify` stores a
+   per-task `VerifyCmd` (takes precedence over the global flag). Embedded
+   in the launchd plist on `--install`. Reviewer-agent gate deferred.
 
 6. **P6: runner receipts + menubar panel** -- wire receipt writes for
    the runner (autopilot already done), add the real-$ vs Max-quota
@@ -234,8 +236,8 @@ so it composes with `--worktree` -- the tests verify the *isolated branch*
 before it's accepted. The quality bar the strong loop-runners share, borrowed
 from kodo (architect + tester veto), Loki Mode ("completion council that can
 veto done"), Bernstein ("verifies with tests"), AI-Agents-Orchestrator
-(PM-gated completion). *Remaining:* wire `--verify` into the runner (currently autopilot-only);
-a reviewer-agent gate (an agent that vetoes "done," not just a shell check).
+(PM-gated completion). *Remaining:* reviewer-agent gate (an agent that vetoes "done," not just a
+shell check). Shell-check verify is now consistent across autopilot + runner.
 
 **P4. Cross-project memory. FIRST CUT SHIPPED.** The moat. `internal/memory`
 is an append-only JSONL store (`memory.jsonl`) of lessons -- decisions /
