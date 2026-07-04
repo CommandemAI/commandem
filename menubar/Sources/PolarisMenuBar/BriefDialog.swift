@@ -30,7 +30,7 @@ struct BriefEditorView: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .padding(.horizontal)
 
-            Divider().padding(.top, 8)
+            Divider().padding(.top, Space.sm)
 
             if !loaded {
                 HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }
@@ -47,7 +47,7 @@ struct BriefEditorView: View {
 
             Divider()
 
-            HStack(spacing: 12) {
+            HStack(spacing: Space.md) {
                 Button("Dry-run (polaris brief)") {
                     Task { await dryRun() }
                 }
@@ -69,7 +69,7 @@ struct BriefEditorView: View {
                         .font(.system(.caption, design: .monospaced))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(8)
+                        .padding(Space.sm)
                 }
                 .frame(maxHeight: 200)
                 .background(Color.secondary.opacity(0.08),

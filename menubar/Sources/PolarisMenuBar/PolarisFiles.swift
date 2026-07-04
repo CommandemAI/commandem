@@ -266,7 +266,7 @@ struct FilesPaneView: View {
 
     private var treePanel: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
                 TextField("Filter files…", text: $searchText)
@@ -315,13 +315,13 @@ struct FilesPaneView: View {
                 .fixedSize()
                 .accessibilityLabel("More actions")
             }
-            .padding(.horizontal, 12).padding(.vertical, 8)
+            .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
 
             Divider()
 
             if let err = files.lastError {
                 Text(err).font(.caption).foregroundStyle(.red)
-                    .padding(8)
+                    .padding(Space.sm)
             }
 
             if let root = files.root {
@@ -333,12 +333,12 @@ struct FilesPaneView: View {
                             filteredRows(root)
                         }
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, Space.xs)
                 }
             } else if files.loading {
                 // Loading with no tree yet: a centered placeholder, not a black
                 // void (previously neither branch rendered while loading).
-                VStack(spacing: 8) {
+                VStack(spacing: Space.sm) {
                     ProgressView().controlSize(.small)
                     Text("Loading files…").font(.caption).foregroundStyle(.secondary)
                 }
@@ -417,14 +417,14 @@ struct FilesPaneView: View {
                         .accessibilityLabel("Close preview")
                     }
                 }
-                .padding(.horizontal, 12).padding(.vertical, 8)
+                .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
 
                 Divider()
 
                 if editing {
                     if !editError.isEmpty {
                         Text(editError).font(.caption).foregroundStyle(.red)
-                            .padding(.horizontal, 12).padding(.top, 6)
+                            .padding(.horizontal, Space.md).padding(.top, 6)
                     }
                     PolarisSourceEditor(
                         text: $editBuffer,
@@ -444,7 +444,7 @@ struct FilesPaneView: View {
                         ScrollView {
                             MarkdownText(text: content,
                                          baseURL: URL(fileURLWithPath: "\(workingDir)/\(node.relativePath)").deletingLastPathComponent())
-                                .padding(12)
+                                .padding(Space.md)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     } else {
@@ -454,13 +454,13 @@ struct FilesPaneView: View {
                                 Text(SyntaxHighlight.highlight(code: content, language: lang))
                                     .font(.system(.caption, design: .monospaced))
                                     .textSelection(.enabled)
-                                    .padding(8)
+                                    .padding(Space.sm)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             } else {
                                 Text(content)
                                     .font(.system(.caption, design: .monospaced))
                                     .textSelection(.enabled)
-                                    .padding(8)
+                                    .padding(Space.sm)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
@@ -488,12 +488,12 @@ struct FilesPaneView: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(maxWidth: 600, maxHeight: 600)
-                    .padding(8)
+                    .padding(Space.sm)
             }
         } else {
             Text("Cannot render image")
                 .font(.callout).foregroundStyle(.secondary)
-                .padding(8)
+                .padding(Space.sm)
         }
     }
 
@@ -620,7 +620,7 @@ struct FilesPaneView: View {
                 }
             }
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: Space.xs) {
                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -659,7 +659,7 @@ struct FilesPaneView: View {
         return Button {
             openFile(node)
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: Space.xs) {
                 Color.clear.frame(width: 12)
                 Image(systemName: node.icon)
                     .font(.caption)
@@ -710,7 +710,7 @@ struct FilesPaneView: View {
         if matches.isEmpty {
             Text("No matches for \"\(searchText)\"")
                 .font(.callout).foregroundStyle(.secondary)
-                .padding(12)
+                .padding(Space.md)
         } else {
             ForEach(matches) { node in
                 let filteredStatusDesc = gitStatusDescription(node)
@@ -733,7 +733,7 @@ struct FilesPaneView: View {
                         }
                         Spacer()
                     }
-                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .padding(.horizontal, Space.sm).padding(.vertical, 3)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

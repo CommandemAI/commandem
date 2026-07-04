@@ -720,7 +720,7 @@ struct PolarisWindowView: View {
     // search lives in the command palette (no filter field here). The leading
     // inset clears the traffic lights; no bottom divider (per request).
     @ViewBuilder private var sidebarMenu: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.sm) {
             // The traffic lights live in the title bar above now, not beside
             // this row, so only a small left margin is needed.
             Spacer().frame(width: 6)
@@ -790,7 +790,7 @@ struct PolarisWindowView: View {
             .help("Add, select, group, sort, and manage the sidebar")
         }
         .buttonStyle(.borderless).font(.body)
-        .padding(.horizontal, 8).frame(height: 38).frame(maxWidth: .infinity)
+        .padding(.horizontal, Space.sm).frame(height: 38).frame(maxWidth: .infinity)
         .background(WindowDragArea().background(.bar))
     }
 
@@ -958,7 +958,7 @@ struct PolarisWindowView: View {
                 if dropTargeted {
                     RoundedRectangle(cornerRadius: Radius.md)
                         .strokeBorder(Color.accentColor, lineWidth: 3)
-                        .padding(4)
+                        .padding(Space.xs)
                         .allowsHitTesting(false)
                 }
             }
@@ -1076,7 +1076,7 @@ struct PolarisWindowView: View {
                 Text("Replaces the project's tags in the registry index. For tags that survive a re-add, also set them in polaris.toml.")
             }
             .sheet(isPresented: $showBulkTask) {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: Space.md) {
                     Text("Queue a task on \(bulkSelected.count) project\(bulkSelected.count == 1 ? "" : "s")")
                         .font(.headline)
                     TextField("Task (e.g. bump deps and run tests)", text: $bulkTaskText, axis: .vertical)
@@ -1263,13 +1263,13 @@ struct PolarisWindowView: View {
         }
         .overlay(alignment: .bottom) {
             if let b = model.undoBanner {
-                HStack(spacing: 12) {
+                HStack(spacing: Space.md) {
                     Text(b.message).font(.callout)
                     Button("Undo") { model.performUndo() }
                         .buttonStyle(.borderless)
                         .fontWeight(.semibold)
                 }
-                .padding(.horizontal, 14).padding(.vertical, 8)
+                .padding(.horizontal, 14).padding(.vertical, Space.sm)
                 .background(.regularMaterial, in: Capsule())
                 .overlay(Capsule().strokeBorder(.secondary.opacity(0.25)))
                 .padding(.bottom, 36)
@@ -1277,7 +1277,7 @@ struct PolarisWindowView: View {
             } else if let t = model.toast {
                 Text(t)
                     .font(.callout)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .padding(.horizontal, 14).padding(.vertical, Space.sm)
                     .background(.regularMaterial, in: Capsule())
                     .overlay(Capsule().strokeBorder(.secondary.opacity(0.25)))
                     .padding(.bottom, 36)
@@ -1324,7 +1324,7 @@ struct PolarisWindowView: View {
             Button {
                 if on { bulkSelected.remove(p.name) } else { bulkSelected.insert(p.name) }
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     Image(systemName: on ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(on ? Color.accentColor : .secondary)
                     ProjectRow(name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
@@ -1460,7 +1460,7 @@ struct PolarisWindowView: View {
             .labelStyle(.titleAndIcon)
             .controlSize(.small)
         }
-        .padding(8)
+        .padding(Space.sm)
         .background(.bar)
     }
 
@@ -1623,11 +1623,11 @@ struct ProjectRow: View {
     private var hasActions: Bool { onOpen != nil || onAck != nil || onSnooze != nil }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.sm) {
             Circle().fill(dotColor).frame(width: 7, height: 7)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
+                HStack(spacing: Space.xs) {
                     Text(name)
                     if terminalLive {
                         Image(systemName: "terminal.fill")
@@ -1778,7 +1778,7 @@ struct ProjectDetailView: View {
                 }
                 .padding(10)
                 .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.md))
-                .padding(.horizontal).padding(.bottom, 8)
+                .padding(.horizontal).padding(.bottom, Space.sm)
             }
 
             if !hasManifest {
@@ -1805,7 +1805,7 @@ struct ProjectDetailView: View {
                 .padding(10)
                 .background(Color.secondary.opacity(0.08),
                             in: RoundedRectangle(cornerRadius: Radius.md))
-                .padding(.horizontal).padding(.bottom, 8)
+                .padding(.horizontal).padding(.bottom, Space.sm)
             }
 
             // Only FAILING checks take a row (they're what you act on); the
@@ -1815,7 +1815,7 @@ struct ProjectDetailView: View {
                 if !failing.isEmpty {
                     HStack(spacing: 10) {
                         ForEach(failing, id: \.name) { c in
-                            HStack(spacing: 4) {
+                            HStack(spacing: Space.xs) {
                                 Image(systemName: "xmark.circle.fill")
                                     .font(.caption).foregroundStyle(StatusPalette.bad)
                                     .accessibilityHidden(true)
@@ -1830,14 +1830,14 @@ struct ProjectDetailView: View {
                         }
                         Spacer()
                     }
-                    .padding(.horizontal).padding(.bottom, 4)
+                    .padding(.horizontal).padding(.bottom, Space.xs)
                 }
             }
 
             ProjectTabBar(chat: chat, tab: $state.tab)
                 .padding(.horizontal)
 
-            Divider().padding(.top, 8)
+            Divider().padding(.top, Space.sm)
 
             // Inner panes EXCEPT chat carry .id(project.name) so their
             // own per-project @State (PolarisLog reader, Activity feed,

@@ -30,7 +30,7 @@ struct GitRollupView: View {
             .padding()
 
             if let s = summary {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     chip("\(s.dirty) dirty", s.dirty > 0 ? StatusPalette.warn : StatusPalette.good)
                     chip("\(s.ahead) ahead", s.ahead > 0 ? StatusPalette.info : StatusPalette.good)
                     chip("\(s.behind) behind", s.behind > 0 ? StatusPalette.bad : StatusPalette.good)
@@ -41,7 +41,7 @@ struct GitRollupView: View {
                 .padding(.horizontal)
                 if pulling { ProgressView().controlSize(.small).padding(.horizontal) }
             }
-            Divider().padding(.top, 8)
+            Divider().padding(.top, Space.sm)
 
             if loading {
                 HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }.padding()
@@ -53,7 +53,7 @@ struct GitRollupView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Space.xs) {
                         ForEach(repos) { repoRow($0) }
                     }
                     .padding()
@@ -66,12 +66,12 @@ struct GitRollupView: View {
 
     private func chip(_ text: String, _ color: Color) -> some View {
         Text(text).font(.caption)
-            .padding(.horizontal, 8).padding(.vertical, 2)
+            .padding(.horizontal, Space.sm).padding(.vertical, 2)
             .background(Capsule().fill(color.opacity(0.16)))
     }
 
     private func repoRow(_ r: RepoState) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.sm) {
             Circle().fill(r.stateColor).frame(width: 7, height: 7)
             Text(r.project).font(.callout.weight(.semibold)).frame(width: 200, alignment: .leading)
                 .lineLimit(1).truncationMode(.tail)
@@ -82,7 +82,7 @@ struct GitRollupView: View {
             Button("Open") { openInCode(r.working_dir) }
                 .controlSize(.small).buttonStyle(.borderless)
         }
-        .padding(.vertical, 4).padding(.horizontal, 8)
+        .padding(.vertical, Space.xs).padding(.horizontal, Space.sm)
         .background(Color.secondary.opacity(0.04), in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 

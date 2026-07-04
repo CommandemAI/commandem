@@ -294,7 +294,7 @@ struct TitlebarPalettePill: View {
                 // the pill -- the inline glyph was low-legibility on the bar.
             }
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 10).padding(.vertical, 4)
+            .padding(.horizontal, 10).padding(.vertical, Space.xs)
             .frame(width: 320, height: 22)
             .background(Color.secondary.opacity(0.18), in: Capsule())
             .overlay(Capsule().strokeBorder(.secondary.opacity(0.3)))

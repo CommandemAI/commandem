@@ -191,7 +191,7 @@ struct TerminalTabView: View {
                     .id(sel)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                VStack(spacing: 8) {
+                VStack(spacing: Space.sm) {
                     Image(systemName: "terminal").font(.largeTitle).foregroundStyle(.secondary)
                     Button("New Terminal") { addSession() }
                 }
@@ -205,7 +205,7 @@ struct TerminalTabView: View {
     private var sessionBar: some View {
         HStack(spacing: 6) {
             ForEach(Array(sessionIDs.enumerated()), id: \.element) { idx, sid in
-                HStack(spacing: 4) {
+                HStack(spacing: Space.xs) {
                     Image(systemName: "terminal").font(.caption2)
                     Text("\(idx + 1)").font(.caption.monospacedDigit())
                     Button { close(sid) } label: {
@@ -214,7 +214,7 @@ struct TerminalTabView: View {
                     .buttonStyle(.plain).foregroundStyle(.secondary)
                     .help("Close terminal \(idx + 1)")
                 }
-                .padding(.horizontal, 8).padding(.vertical, 3)
+                .padding(.horizontal, Space.sm).padding(.vertical, 3)
                 .background(sid == selected ? Color.accentColor.opacity(0.20)
                                             : Color.secondary.opacity(0.10),
                             in: Capsule())
@@ -230,7 +230,7 @@ struct TerminalTabView: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .lineLimit(1).truncationMode(.middle)
         }
-        .padding(.horizontal).padding(.top, 8)
+        .padding(.horizontal).padding(.top, Space.sm)
     }
 
     // Mirror the registry's sessions into local state on appear. Restores
@@ -277,7 +277,7 @@ struct ShellTab: View {
             }
             .pickerStyle(.segmented).labelsHidden()
             .fixedSize()
-            .padding(.horizontal).padding(.top, 8)
+            .padding(.horizontal).padding(.top, Space.sm)
 
             if mode == "terminal" {
                 TerminalTabView(project: project, workingDir: workingDir)
