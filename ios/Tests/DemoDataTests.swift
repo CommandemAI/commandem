@@ -1,0 +1,42 @@
+import XCTest
+@testable import Polaris
+
+// DemoDataTests keeps the App Review demo coherent: the fixtures must light up
+// every screen. A fixture drift (e.g. a run phase outside FleetView's in-flight
+// set) would silently blank the demo -- precisely when a reviewer is looking.
+final class DemoDataTests: XCTestCase {
+
+    // Mirrors FleetView's in-flight filter. If FleetView's set changes, update
+    // both -- this test exists so the demo can't drift out from under it.
+    private let inFlightPhases: Set<String> = ["queued", "planning", "executing"]
+
+    func testStatusFixtureLightsUpEveryBucket() {
+        let s = DemoData.status
+        XCTAssertFalse(s.attention.isEmpty, "demo must show the attention bucket")
+        XCTAssertFalse(s.active.isEmpty)
+        XCTAssertFalse(s.idle.isEmpty)
+        XCTAssertTrue(s.attention.allSatisfy { !($0.suggest ?? "").isEmpty },
+                      "attention rows carry the suggested action (the product's thesis)")
+    }
+
+    func testQueueFixtureShowsInFlightAndReceipts() {
+        let q = DemoData.queue
+        let runs = q.runs ?? []
+        XCTAssertFalse(runs.isEmpty)
+        XCTAssertTrue(runs.contains { inFlightPhases.contains($0.phase) },
+                      "at least one demo run must render in the In flight section")
+        XCTAssertTrue(runs.contains { !($0.live ?? "").isEmpty },
+                      "the live-activity line is a headline feature; the demo shows it")
+        let receipts = q.receipts ?? []
+        XCTAssertFalse(receipts.isEmpty)
+        XCTAssertTrue(receipts.allSatisfy { !($0.project ?? "").isEmpty && !($0.reason ?? "").isEmpty })
+    }
+
+    func testConductPlanEmbedsTheGoal() {
+        let plan = DemoData.conductPlan(goal: "tighten error handling")
+        XCTAssertFalse(plan.isEmpty)
+        XCTAssertTrue(plan.allSatisfy { $0.task.contains("tighten error handling") },
+                      "the canned plan must visibly respond to the typed goal")
+        XCTAssertEqual(Set(plan.map(\.project)).count, plan.count, "no duplicate projects")
+    }
+}

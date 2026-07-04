@@ -41,3 +41,30 @@ targets:
         # allow non-TLS loads. Prefer a Tailscale-serve HTTPS front in practice.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+
+  # Unit tests (hosted in the app so @testable import Polaris works). Run via
+  # `make ios-test` from the repo root -- xcodebuild + the installed simulator
+  # runtime; deliberately NOT in pre-commit (xcodebuild takes minutes, the hook
+  # budget is seconds), same tier as `make snapshots`.
+  PolarisTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+    dependencies:
+      - target: Polaris
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+
+schemes:
+  Polaris:
+    build:
+      targets:
+        Polaris: all
+    test:
+      targets:
+        - PolarisTests
