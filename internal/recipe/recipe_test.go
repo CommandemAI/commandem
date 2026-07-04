@@ -136,3 +136,35 @@ func writeFile(t *testing.T, dir, name, content string) {
 		t.Fatal(err)
 	}
 }
+
+// TestStarterBlueprints pins the project-type starter collection: every
+// starter loads, carries a description, renders the user's brief through
+// {{input}}, and includes the shared Polaris quality bar -- the opinionated
+// config every project type inherits.
+func TestStarterBlueprints(t *testing.T) {
+	starters := []string{
+		"site-landing", "site-blog", "site-portfolio", "site-docs",
+		"site-store", "site-dashboard", "app-api", "app-cli",
+	}
+	for _, name := range starters {
+		r, err := Get(name)
+		if err != nil {
+			t.Fatalf("starter %s missing: %v", name, err)
+		}
+		if !r.Builtin || r.Description == "" {
+			t.Errorf("%s: builtin=%v desc=%q", name, r.Builtin, r.Description)
+		}
+		out := Render(r.Template, Vars{
+			Project: "acme", CWD: "/tmp/acme", Input: "warm palette, coffee brand",
+		})
+		if !strings.Contains(out, "acme") || !strings.Contains(out, "warm palette, coffee brand") {
+			t.Errorf("%s: render did not substitute project/input", name)
+		}
+		if strings.Contains(out, "{{") {
+			t.Errorf("%s: unrendered template vars remain", name)
+		}
+		if !strings.Contains(out, "Polaris quality bar") {
+			t.Errorf("%s: missing the shared quality bar", name)
+		}
+	}
+}
