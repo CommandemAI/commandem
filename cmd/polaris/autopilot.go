@@ -203,7 +203,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 	branch, diffStat := "", ""
 	if wt != nil {
-		diffStat = presentWorktree(wt) // "" when the run changed nothing (branch discarded)
+		diffStat = presentWorktree(wt, "polaris autopilot run") // "" when the run changed nothing (branch discarded)
 		if diffStat != "" {
 			branch = wt.Branch
 		}
@@ -240,8 +240,8 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 // prints how to review / merge / discard. A no-change run discards the branch;
 // the temp worktree dir is always removed (the branch is kept for review).
 // Returns the diffstat ("" when the run changed nothing) for the receipt.
-func presentWorktree(wt *worktree.Worktree) string {
-	changed, err := wt.Commit("polaris autopilot run")
+func presentWorktree(wt *worktree.Worktree, msg string) string {
+	changed, err := wt.Commit(msg)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: worktree commit failed: %v (worktree kept at %s)\n", err, wt.Dir)
 		return ""
