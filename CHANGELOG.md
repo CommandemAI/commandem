@@ -10,6 +10,7 @@ All notable changes to Polaris are documented here. Versions follow semver tags.
 - `.polarisignore` per-project file gates sensitive paths out of coderag indexing and session-import ingestion (gitignore-style basename matching).
 - `polaris post-commit`: new verb captures a lesson from the most recent git commit into cross-project memory (resolves project by CWD match; `--install` appends the hook script to `.git/hooks/post-commit`). Source tag: `commit:<sha>`.
 - Auto-capture on verified autopilot runs: when `--verify` passes, a lesson is recorded automatically (template-based, no LLM call). Source tag: `autopilot`.
+- State-aware seeding: `autopilot --seed` and `ask --seed` now prepend the turn-1 prompt with failing health-check findings and open PRs alongside cross-project memory (reads cached on-disk data; no network calls). Both flags default to `true`.
 
 ## [v1.0.0] - 2026-05-29
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strconv"
 	"syscall"
@@ -52,6 +53,7 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 	budgetRunsStr, _ := cmd.Flags().GetString("budget-runs")
 	autoExec, _ := cmd.Flags().GetBool("auto-execute")
 	useWorktree, _ := cmd.Flags().GetBool("worktree")
+	verifyCmd, _ := cmd.Flags().GetString("verify")
 	install, _ := cmd.Flags().GetBool("install")
 	uninstall, _ := cmd.Flags().GetBool("uninstall")
 	fromLaunchd, _ := cmd.Flags().GetBool("from-launchd")
@@ -96,6 +98,9 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 		}
 		if useWorktree {
 			extra = append(extra, "--worktree")
+		}
+		if verifyCmd != "" {
+			extra = append(extra, "--verify", verifyCmd)
 		}
 		if err := launchd.RunnerInstall(bin, extra); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: runner launchd install failed: %v\n", err)
@@ -147,7 +152,7 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
-		if stop := runnerStep(ctx, logf, &done, budgetRuns, autoExec, useWorktree); stop {
+		if stop := runnerStep(ctx, logf, &done, budgetRuns, autoExec, useWorktree, verifyCmd); stop {
 			return 0
 		}
 		select {
@@ -178,7 +183,7 @@ func runnerStartDecision(fromLaunchd, stopRequested bool) (proceed, clearSentine
 
 // runnerStep performs at most one unit of work. Returns stop=true when
 // the loop should exit (sentinel, budget reached, or ctx done).
-func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budget int, autoExec bool, useWorktree bool) (stop bool) {
+func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budget int, autoExec bool, useWorktree bool, globalVerify string) (stop bool) {
 	// Backstop: a panic in one drain step must not crash the long-running
 	// runner loop. Recover, log, and keep looping (stop stays false).
 	defer func() {
@@ -346,6 +351,29 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 		logf("run %s: execute failed: %v", run.RunID, xerr)
 		return runnerAccount(logf, done, budget)
 	}
+	// Verify gate: per-task VerifyCmd takes precedence over the global flag.
+	effectiveVerify := run.VerifyCmd
+	if effectiveVerify == "" {
+		effectiveVerify = globalVerify
+	}
+	if effectiveVerify != "" {
+		vc := exec.CommandContext(ctx, "sh", "-c", effectiveVerify)
+		vc.Dir = runDir
+		vout, verr := vc.CombinedOutput()
+		if verr != nil {
+			if wt != nil {
+				_ = wt.Discard()
+			}
+			run.Phase = agents.Failed
+			run.Err = "verify failed: " + string(vout)
+			run.EndedAt = time.Now().UTC()
+			_ = store.PutRun(run)
+			logf("run %s: verify gate failed (%v) - marking failed", run.RunID, verr)
+			return runnerAccount(logf, done, budget)
+		}
+		logf("run %s: verify gate passed", run.RunID)
+	}
+
 	run.Phase = agents.Done
 	run.Plan = out + "\n\n--- executed ---\n" + xout
 	if wt != nil {
