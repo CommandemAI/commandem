@@ -77,6 +77,7 @@ Agent runtime:
   enqueue                Queue a cross-project agent task (state-only; no run). --tag/--group queue for a whole set.
   eval                   Send a prompt to multiple models and compare outputs (dry-run by default).
   eval-codebase          Send a codebase summary to an LLM for independent quality assessment (dry-run by default).
+  issue                  Enqueue a task from a GitHub issue (or failing CI run). Fetches title+body via gh, queues an AgentRun.
   kill                   Hard kill the agent runtime + drop a cross-process stop sentinel.
   orchestrate            Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.
   post-commit            Capture a lesson from the latest git commit (runs as a .git/hooks/post-commit script).

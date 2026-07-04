@@ -64,6 +64,13 @@ type Hooks struct {
 	// model and keeps working (bounded by the turn/budget caps). nil = no
 	// gate (the Sentinel is accepted as-is).
 	Verify func() (ok bool, detail string)
+	// Reviewer is called after Verify passes (or when there is no Verify gate
+	// but the Sentinel is present). It receives the model's final output and
+	// may veto acceptance: ok=false feeds `feedback` back into the loop and
+	// the run keeps working. Useful when a shell check is not practical and
+	// a second LLM pass reviewing the stated changes is preferred. nil = no
+	// reviewer gate.
+	Reviewer func(lastText string) (ok bool, feedback string)
 }
 
 // Outcome reports why the loop stopped.
@@ -159,13 +166,34 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 
 		// Post-turn stop checks.
 		if ContainsSentinel(result) {
-			// No gate: accept the model's word.
+			// No shell-verify gate; still let the reviewer veto.
 			if h.Verify == nil {
+				if h.Reviewer != nil {
+					if rok, rfb := h.Reviewer(out.LastText); !rok {
+						out.VerifyFails++
+						if h.Log != nil {
+							h.Log("reviewer rejected the completion; continuing")
+						}
+						verifyFailPrompt = reviewerFailContinue(rfb)
+						continue
+					}
+				}
 				out.Reason = "sentinel"
 				return out
 			}
-			// Gated: an independent check must pass before "done" is real.
+			// Shell-verify gated: the check must pass first.
 			if ok, detail := h.Verify(); ok {
+				// Verify passed; reviewer may still veto.
+				if h.Reviewer != nil {
+					if rok, rfb := h.Reviewer(out.LastText); !rok {
+						out.VerifyFails++
+						if h.Log != nil {
+							h.Log("reviewer rejected the completion; continuing")
+						}
+						verifyFailPrompt = reviewerFailContinue(rfb)
+						continue
+					}
+				}
 				out.Reason = "verified"
 				return out
 			} else {
@@ -213,4 +241,15 @@ func ContainsSentinel(text string) bool {
 		}
 	}
 	return false
+}
+
+// reviewerFailContinue is the prompt sent when the reviewer agent rejects the
+// completion.
+func reviewerFailContinue(feedback string) string {
+	fb := strings.TrimSpace(feedback)
+	if len(fb) > 2000 {
+		fb = fb[:2000] + "\n...(truncated)"
+	}
+	return "A reviewer agent examined your work and found it incomplete:\n\n" + fb +
+		"\n\nAddress this feedback, then output exactly the line " + Sentinel + " on its own when done."
 }
