@@ -412,10 +412,6 @@ struct ChatPaneView: View {
     // 1-based user-message index to rewind the session to BEFORE on the next
     // send. Cleared after that send (or a fresh compose).
     @State private var rewindBeforeIndex: Int?
-    // The message currently hovered, so its bubble reveals the ellipsis menu
-    // affordance (makes the per-message action menu discoverable without a
-    // right-click). Only one at a time.
-    @State private var hoveredMessageID: UUID?
     // Find-in-chat state: the visible find bar, the query, the current
     // match index, and the message id to scroll to (watched inside the
     // ScrollViewReader so navigation re-centers the match).
@@ -2003,15 +1999,6 @@ struct ChatPaneView: View {
                 messageFooter(role: role, text: text, message: message,
                               timestamp: timestamp, queued: queued)
             }
-            // Reveal the visible message menu (below) while hovering this bubble.
-            // Single shared ID (only one message is hovered at a time); clear on
-            // exit only if it's still ours, so moving between bubbles doesn't
-            // race the incoming hover to nil.
-            .contentShape(Rectangle())
-            .onHover { h in
-                if h { hoveredMessageID = message?.id }
-                else if hoveredMessageID == message?.id { hoveredMessageID = nil }
-            }
             // Dim replayed history (context, not the live thread) and
             // queued turns (held by the proxy, not sent yet) so both
             // read as "not the active conversation".
@@ -2096,19 +2083,21 @@ struct ChatPaneView: View {
         .help(label)
     }
 
-    // messageFooter is the row under a bubble: a VISIBLE action bar (Claude-chat
-    // style -- Copy / Reply / a primary action as distinct icon buttons, plus an
-    // overflow menu) and the timestamp. The bar is faint at rest (so it's
-    // discoverable, not hidden behind one dim ellipsis) and full-opacity on
-    // hover. It keeps its layout slot always, so revealing it never shifts the
-    // row.
+    // messageFooter is the row under a bubble: an ALWAYS-VISIBLE action bar
+    // (Claude-chat style -- Copy / Reply / a primary action as distinct icon
+    // buttons, plus an overflow menu) and the timestamp. Deliberately NOT
+    // hover-gated: a shared hovered-message @State forced every row in the
+    // message ForEach to re-evaluate on each hover, and an implicit
+    // .animation(value:) on that, inside a recycling LazyVStack, self-
+    // perpetuated into a 100%-CPU render storm when scrolling chat history with
+    // several chats live. A fixed low opacity keeps the bar quiet-but-visible
+    // with ZERO per-hover invalidation.
     @ViewBuilder
     private func messageFooter(role: String, text: String,
                                message: PolarisChat.ChatMessage?,
                                timestamp: Date?, queued: Bool) -> some View {
         let isSystem = role == "system"
         let isUser = role == "user"
-        let hovered = message != nil && hoveredMessageID == message?.id
         HStack(spacing: 6) {
             if !isSystem {
                 HStack(spacing: 8) {
@@ -2135,8 +2124,7 @@ struct ChatPaneView: View {
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .help("More actions")
                 }
-                .opacity(hovered ? 1 : 0.4)
-                .animation(.easeInOut(duration: 0.12), value: hovered)
+                .opacity(0.5)
             }
             if queued {
                 Label("queued", systemImage: "clock")
