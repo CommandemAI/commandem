@@ -1225,6 +1225,7 @@ struct PolarisWindowView: View {
             case "health": showHealth = true
             case "activity": showActivity = true
             case "approvals": showApprovals = true
+            case "reviewMerge": showBranchReview = true
             default: break
             }
         }

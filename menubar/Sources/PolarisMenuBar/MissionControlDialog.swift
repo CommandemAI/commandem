@@ -1,29 +1,97 @@
 import SwiftUI
 
-// MissionControlView is the command-center home: one at-a-glance pane that
-// composes what the detail views show in full -- attention projects, in-flight
-// agent runs, cross-project git state, and recent finished runs. It's read-only
-// situational awareness; drill into any area via the toolbar (Agent runs,
-// Review & merge, Git rollup). Pure transport over the model + a few polaris
-// shells.
+// MissionControlView is the command-center HOME: an immersive, actionable pane
+// that composes a command inlet (broadcast a goal or a shell command across
+// projects), a conductor stage (live worker rows while a fleet is in flight),
+// and a news-feed of actionable cards (attention alerts with inline dispatch,
+// pending tool approvals, agent branches awaiting review, cross-project git
+// chips). Still pure transport: the Go core owns decomposition, fan-out,
+// guardrails, and attention policy; this view shells `polaris
+// conduct/exec/queue/approvals/repos/kill` and renders the results.
+//
+// Storm-safety (the RenderWatch lesson): polling assigns @State ONLY when the
+// decoded payload actually differs, there is no shared hovered-row state, and
+// no .animation(value:) is tied to cross-row state.
 struct MissionControlView: View {
     @ObservedObject var model: PolarisModel
     @Environment(\.dismiss) private var dismiss
 
+    // MARK: command inlet state
+
+    enum InletMode: String, CaseIterable, Identifiable {
+        case goal = "Goal", command = "Command"
+        var id: String { rawValue }
+    }
+    enum InletScope: String, CaseIterable, Identifiable {
+        case all = "All", group = "Group", project = "Project"
+        var id: String { rawValue }
+    }
+
+    @State private var mode: InletMode = .goal
+    @State private var scope: InletScope = .all
+    @State private var scopeGroup = ""
+    @State private var scopeProject = ""
+    @State private var inletText = ""
+    @State private var inletBusy = false
+    @State private var inletError = ""
+
+    // Goal mode: the conductor's dry-run plan, then the confirmed dispatch.
+    @State private var plan: [ConductPlanItem] = []
+    @State private var confirmDispatch = false
+    @State private var dispatching = false
+
+    // Command mode: aggregated per-project exec output.
+    @State private var execResults: [ExecResult] = []
+    @State private var execSummary = ""
+    @State private var execExpanded = true
+
+    // MARK: stage + feed state
+
     @State private var runs: [AgentRunJSON] = []
     @State private var receipts: [AgentReceipt] = []
+    @State private var approvals: [ApprovalEntryJSON] = []
     @State private var git: ReposSummary? = nil
     @State private var briefing = ""
     @State private var loaded = false
 
+    // Fixture mode (the snapshot harness): pre-seeded state, no polling.
+    private let isFixture: Bool
+
+    init(model: PolarisModel, fixture: MissionControlFixture? = nil) {
+        _model = ObservedObject(wrappedValue: model)
+        isFixture = fixture != nil
+        if let f = fixture {
+            _inletText = State(initialValue: f.goal)
+            _plan = State(initialValue: f.plan)
+            _runs = State(initialValue: f.runs)
+            _receipts = State(initialValue: f.receipts)
+            _approvals = State(initialValue: f.approvals)
+            _git = State(initialValue: f.git)
+            _loaded = State(initialValue: true)
+        }
+    }
+
     private var running: [AgentRunJSON] { runs.filter { $0.isInFlight } }
     private var queued: [AgentRunJSON] { runs.filter { $0.isPending } }
-    private var reviewBranches: Int {
+    private var stageVisible: Bool { dispatching || !running.isEmpty || !queued.isEmpty }
+
+    // Latest receipt per (project, branch) -- the branches a broadcast left
+    // behind, same dedup the Review & Merge cockpit applies.
+    private var reviewRows: [AgentReceipt] {
         var seen = Set<String>()
-        for r in receipts where !(r.branch ?? "").isEmpty {
-            seen.insert(r.project + "\t" + (r.branch ?? ""))
+        var out: [AgentReceipt] = []
+        for r in receipts.reversed() {
+            guard let b = r.branch, !b.isEmpty else { continue }
+            let key = r.project + "\t" + b
+            if seen.contains(key) { continue }
+            seen.insert(key)
+            out.append(r)
         }
-        return seen.count
+        return out
+    }
+
+    private var groups: [String] {
+        Array(Set(model.projects.compactMap { model.effectiveGroup($0) })).sorted()
     }
 
     var body: some View {
@@ -31,7 +99,10 @@ struct MissionControlView: View {
             HStack {
                 Label("Mission Control", systemImage: "scope").font(.title2).bold()
                 Spacer()
-                Button { Task { await loadAll() } } label: { Image(systemName: "arrow.clockwise") }
+                Button { Task { await refreshSlow(); await pollFast() } } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .help("Refresh")
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             .padding()
@@ -43,25 +114,236 @@ struct MissionControlView: View {
                     Text(briefing).font(.callout).fixedSize(horizontal: false, vertical: true)
                     Spacer()
                 }
-                .padding(.horizontal).padding(.vertical, 8)
+                .padding(.horizontal).padding(.vertical, Space.sm)
                 .background(StatusPalette.info.opacity(0.08))
             }
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: Space.md) {
+                    commandInlet
+                    if stageVisible { conductorStage }
                     attentionCard
-                    agentsCard
+                    approvalsCard
+                    branchesCard
                     gitCard
-                    recentCard
                 }
                 .padding()
             }
         }
-        .frame(minWidth: 560, idealWidth: 640, minHeight: 520, idealHeight: 640)
-        .task { await loadAll() }
+        .frame(minWidth: 640, idealWidth: 720, minHeight: 560, idealHeight: 720)
+        .task {
+            guard !isFixture else { return }
+            await refreshSlow()
+            // Fast loop: queue/approvals/receipts every 3s, change-detected so
+            // an unchanged tick is a render no-op (the render-storm lesson).
+            while !Task.isCancelled {
+                await pollFast()
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+            }
+        }
+        .confirmationDialog("Dispatch \(plan.count) fleet worker(s)?",
+                            isPresented: $confirmDispatch, titleVisibility: .visible) {
+            Button("Dispatch fleet (\(plan.count))", role: .destructive) {
+                Task { await dispatchFleet() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The plan above is executed exactly as previewed: each card becomes one UNATTENDED autopilot worker in its own isolated git worktree (no re-decomposition). Tools auto-approve (under the egress denylist) and Claude quota is spent. Changes land on a branch per repo for you to review before merge. Stop anytime with Stop all / polaris kill.")
+        }
     }
 
-    // MARK: cards
+    // MARK: command inlet
+
+    private var commandInlet: some View {
+        card("Command inlet", "wave.3.forward", StatusPalette.info) {
+            HStack(spacing: Space.sm) {
+                Picker("", selection: $mode) {
+                    ForEach(InletMode.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 170)
+
+                Picker("", selection: $scope) {
+                    ForEach(InletScope.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 200)
+
+                scopeValuePicker
+                Spacer()
+            }
+
+            HStack(spacing: Space.sm) {
+                Image(systemName: mode == .goal ? "flag.checkered" : "terminal")
+                    .foregroundStyle(.secondary)
+                TextField(mode == .goal
+                          ? "goal for the fleet, e.g. add a CI badge and fix lint"
+                          : "shell command, e.g. git status -s",
+                          text: $inletText)
+                    .textFieldStyle(.roundedBorder)
+                    .font(mode == .command ? .system(.body, design: .monospaced) : .body)
+                    .onSubmit { submitInlet() }
+                Button(mode == .goal ? "Plan fleet" : "Run") { submitInlet() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(inletBusy || !inletReady)
+                if inletBusy { ProgressView().controlSize(.small) }
+            }
+
+            Text(mode == .goal
+                 ? "Decomposes the goal into a tailored task per project (dry-run first), then dispatches isolated worktree agents. `polaris conduct`."
+                 : "Runs in each selected project in parallel; output is secret-redacted. `polaris exec`.")
+                .font(.caption).foregroundStyle(.secondary)
+            if mode == .goal && scope == .project {
+                Text("Fleet goals target All projects or a Group; pick one of those scopes (or use Command mode for a single project).")
+                    .font(.caption).foregroundStyle(StatusPalette.warn)
+            }
+            if !inletError.isEmpty {
+                Text(inletError).font(.caption).foregroundStyle(StatusPalette.bad)
+            }
+
+            if mode == .goal { planSection }
+            if mode == .command && !execResults.isEmpty { execSection }
+        }
+    }
+
+    @ViewBuilder
+    private var scopeValuePicker: some View {
+        switch scope {
+        case .all:
+            EmptyView()
+        case .group:
+            if groups.isEmpty {
+                TextField("group name", text: $scopeGroup)
+                    .textFieldStyle(.roundedBorder).frame(maxWidth: 160)
+            } else {
+                Picker("", selection: $scopeGroup) {
+                    Text("group…").tag("")
+                    ForEach(groups, id: \.self) { Text($0).tag($0) }
+                }
+                .labelsHidden().frame(maxWidth: 160)
+            }
+        case .project:
+            Picker("", selection: $scopeProject) {
+                Text("project…").tag("")
+                ForEach(model.projects) { Text($0.name).tag($0.name) }
+            }
+            .labelsHidden().frame(maxWidth: 180)
+        }
+    }
+
+    // The conductor's dry-run plan as per-project cards + the dispatch button.
+    @ViewBuilder
+    private var planSection: some View {
+        if !plan.isEmpty {
+            VStack(alignment: .leading, spacing: Space.sm) {
+                HStack(spacing: Space.sm) {
+                    Text("Plan: \(plan.count) worker(s)").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    if dispatching {
+                        ProgressView().controlSize(.small)
+                        Text("fleet in flight").font(.caption).foregroundStyle(StatusPalette.info)
+                    } else {
+                        Button("Dispatch fleet (\(plan.count))") { confirmDispatch = true }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+                ForEach(plan) { p in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "person.crop.rectangle")
+                                .font(.caption).foregroundStyle(StatusPalette.info)
+                            Text(p.project).font(.caption.weight(.semibold))
+                        }
+                        Text(p.task).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Space.sm)
+                    .background(Color.secondary.opacity(0.08),
+                                in: RoundedRectangle(cornerRadius: Radius.sm))
+                }
+            }
+            .padding(.top, 2)
+        }
+    }
+
+    // Command-mode aggregated output, collapsible.
+    private var execSection: some View {
+        DisclosureGroup(isExpanded: $execExpanded) {
+            VStack(alignment: .leading, spacing: Space.sm) {
+                ForEach(execResults) { r in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Circle().fill(r.ok ? StatusPalette.good : StatusPalette.bad)
+                                .frame(width: 7, height: 7)
+                            Text(r.project).font(.caption.weight(.semibold))
+                            Text(r.statusLabel).font(.caption2).foregroundStyle(.secondary)
+                        }
+                        let body = r.displayText
+                        if !body.isEmpty {
+                            Text(body)
+                                .font(.system(.caption, design: .monospaced))
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(6)
+                                .background(Color.secondary.opacity(0.08),
+                                            in: RoundedRectangle(cornerRadius: Radius.sm))
+                        }
+                    }
+                }
+            }
+            .padding(.top, 4)
+        } label: {
+            Text("Output · \(execSummary)").font(.subheadline.weight(.semibold))
+        }
+    }
+
+    // MARK: conductor stage
+
+    private var conductorStage: some View {
+        card("Conductor stage", "gauge.with.dots.needle.67percent", StatusPalette.info) {
+            HStack(spacing: Space.sm) {
+                Text("\(running.count) running · \(queued.count) queued").font(.callout)
+                if dispatching && running.isEmpty && queued.isEmpty {
+                    ProgressView().controlSize(.small)
+                    Text("launching workers…").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if !running.isEmpty || !queued.isEmpty {
+                    Button("Stop all", role: .destructive) { Task { await killAll() } }
+                        .controlSize(.small)
+                }
+            }
+            ForEach(running) { r in stageRow(r, live: true) }
+            ForEach(queued) { r in stageRow(r, live: false) }
+        }
+    }
+
+    private func stageRow(_ r: AgentRunJSON, live: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: Space.sm) {
+                Circle().fill(live ? StatusPalette.info : StatusPalette.warn)
+                    .frame(width: 7, height: 7)
+                Text(r.project).font(.callout.weight(.semibold))
+                Text(r.phase).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if let t = r.out_tokens, t > 0 {
+                    Text("\(t) tok").font(.caption2).foregroundStyle(.secondary)
+                }
+                Button("Kill", role: .destructive) { Task { await kill(r) } }
+                    .controlSize(.small)
+            }
+            Text(r.task).font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1).truncationMode(.tail)
+            if live, let l = r.live, !l.isEmpty {
+                Text(l).font(.system(.caption2, design: .monospaced))
+                    .foregroundStyle(StatusPalette.info)
+                    .lineLimit(1).truncationMode(.tail)
+            }
+        }
+        .padding(Space.sm)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+    }
+
+    // MARK: feed cards
 
     private var attentionCard: some View {
         card("Attention", "exclamationmark.triangle", StatusPalette.warn) {
@@ -69,42 +351,120 @@ struct MissionControlView: View {
             if attn.isEmpty {
                 Text("All clear.").font(.callout).foregroundStyle(.secondary)
             } else {
-                Text("\(attn.count) project(s) need attention").font(.callout)
-                ForEach(attn.prefix(6)) { p in
-                    HStack(alignment: .top, spacing: 6) {
-                        Text(p.name).font(.caption.weight(.semibold)).frame(width: 150, alignment: .leading)
-                            .lineLimit(1).truncationMode(.tail)
-                        Text(p.suggest ?? "needs attention").font(.caption).foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.tail)
-                    }
+                ForEach(attn.prefix(6)) { p in attentionRow(p) }
+                if attn.count > 6 {
+                    Text("+ \(attn.count - 6) more in the sidebar")
+                        .font(.caption2).foregroundStyle(.secondary)
                 }
             }
         }
     }
 
-    private var agentsCard: some View {
-        card("Agents", "gauge.with.dots.needle.67percent", StatusPalette.info) {
+    // One attention alert with the same inline dispatch the sidebar context
+    // menu fires (open in claude / ack / snooze 24h) -- fire-and-forget; the
+    // stream reflects the state change.
+    private func attentionRow(_ p: PolarisProject) -> some View {
+        HStack(alignment: .center, spacing: Space.sm) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(p.name).font(.caption.weight(.semibold))
+                    .lineLimit(1).truncationMode(.tail)
+                Text(p.suggest ?? "needs attention").font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(2).truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Button("Open") {
+                PolarisDispatch.open(polarisPath: model.polarisPath, project: p.name)
+                model.flash("Opening \(p.name) in claude")
+            }
+            .controlSize(.small)
+            Button("Ack") {
+                PolarisDispatch.ack(polarisPath: model.polarisPath, project: p.name)
+                model.flash("Acked \(p.name)")
+            }
+            .controlSize(.small)
+            Button("Snooze") {
+                PolarisDispatch.snooze(polarisPath: model.polarisPath, project: p.name, duration: "24h")
+                model.flash("Snoozed \(p.name) for 24h")
+            }
+            .controlSize(.small)
+        }
+        .padding(Space.sm)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+    }
+
+    private var approvalsCard: some View {
+        card("Pending approvals", "hand.raised", StatusPalette.warn) {
+            if approvals.isEmpty {
+                Text("No tool approvals waiting.").font(.caption).foregroundStyle(.secondary)
+            } else {
+                ForEach(approvals.prefix(4)) { a in approvalRow(a) }
+                HStack {
+                    if approvals.count > 4 {
+                        Text("+ \(approvals.count - 4) more").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Open approvals") { openWindowCommand("approvals") }
+                        .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    private func approvalRow(_ a: ApprovalEntryJSON) -> some View {
+        HStack(alignment: .center, spacing: Space.sm) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 4) {
+                    Text(a.project).font(.caption.weight(.semibold))
+                    Text(a.tool).font(.caption).foregroundStyle(.secondary)
+                }
+                Text(a.preview).font(.system(.caption2, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle)
+            }
+            Spacer()
+            Button("Allow") {
+                PolarisDispatch.approveTool(polarisPath: model.polarisPath, id: a.id, allow: true)
+                approvals.removeAll { $0.id == a.id }
+                model.flash("Allowed \(a.tool) in \(a.project)")
+            }
+            .controlSize(.small)
+            Button("Deny", role: .destructive) {
+                PolarisDispatch.approveTool(polarisPath: model.polarisPath, id: a.id, allow: false)
+                approvals.removeAll { $0.id == a.id }
+                model.flash("Denied \(a.tool) in \(a.project)")
+            }
+            .controlSize(.small)
+        }
+        .padding(Space.sm)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+    }
+
+    private var branchesCard: some View {
+        card("Branches to review", "arrow.triangle.merge", StatusPalette.good) {
             if !loaded {
                 ProgressView().controlSize(.small)
+            } else if reviewRows.isEmpty {
+                Text("No agent branches waiting. Dispatch a fleet goal above to produce some.")
+                    .font(.caption).foregroundStyle(.secondary)
             } else {
-                Text("\(running.count) running · \(queued.count) queued · \(reviewBranches) branch(es) to review")
-                    .font(.callout)
-                ForEach(running.prefix(5)) { r in
-                    HStack(spacing: 6) {
-                        Circle().fill(StatusPalette.info).frame(width: 6, height: 6)
+                Text("\(reviewRows.count) branch(es) left by agent runs").font(.callout)
+                ForEach(Array(reviewRows.prefix(4).enumerated()), id: \.offset) { _, r in
+                    HStack(spacing: Space.sm) {
                         Text(r.project).font(.caption.weight(.semibold))
-                        Text(r.live ?? r.phase).font(.caption).foregroundStyle(.secondary)
+                            .frame(width: 150, alignment: .leading)
                             .lineLimit(1).truncationMode(.tail)
+                        Text("\(r.branch ?? "")  \(r.diff_stat ?? "")")
+                            .font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        if let c = r.cost_usd, c > 0 {
+                            Text(String(format: "~$%.2f", c)).font(.caption2).foregroundStyle(.secondary)
+                        }
                     }
                 }
-                if running.isEmpty && queued.isEmpty {
-                    Text("No agents running. Launch a goal from the Command Center.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                if reviewBranches > 0 {
-                    Text("Toolbar -> Review & merge to land the branches.")
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
+                Button("Review & merge") { openWindowCommand("reviewMerge") }
+                    .controlSize(.small)
             }
         }
     }
@@ -112,7 +472,7 @@ struct MissionControlView: View {
     private var gitCard: some View {
         card("Git across projects", "point.3.connected.trianglepath.dotted", StatusPalette.info) {
             if let s = git {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     miniStat("\(s.dirty)", "dirty", s.dirty > 0 ? StatusPalette.warn : StatusPalette.good)
                     miniStat("\(s.ahead)", "ahead", s.ahead > 0 ? StatusPalette.info : StatusPalette.good)
                     miniStat("\(s.behind)", "behind", s.behind > 0 ? StatusPalette.bad : StatusPalette.good)
@@ -120,34 +480,16 @@ struct MissionControlView: View {
                     Spacer()
                     Text("\(s.git)/\(s.total) repos").font(.caption2).foregroundStyle(.secondary)
                 }
+            } else if loaded {
+                Text("No git rollup yet -- refresh to scan the repos.")
+                    .font(.caption).foregroundStyle(.secondary)
             } else {
                 ProgressView().controlSize(.small)
             }
         }
     }
 
-    private var recentCard: some View {
-        card("Recent runs", "clock.arrow.circlepath", StatusPalette.good) {
-            let recent = Array(receipts.reversed().prefix(5))
-            if !loaded {
-                ProgressView().controlSize(.small)
-            } else if recent.isEmpty {
-                Text("No finished runs yet.").font(.caption).foregroundStyle(.secondary)
-            } else {
-                ForEach(Array(recent.enumerated()), id: \.offset) { _, r in
-                    HStack(spacing: 6) {
-                        Text(r.project).font(.caption.weight(.semibold)).frame(width: 150, alignment: .leading)
-                            .lineLimit(1).truncationMode(.tail)
-                        Text(r.reason ?? "").font(.caption).foregroundStyle(.secondary)
-                        Spacer()
-                        if let c = r.cost_usd, c > 0 {
-                            Text(String(format: "~$%.2f", c)).font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
-        }
-    }
+    // MARK: shared bits
 
     private func miniStat(_ value: String, _ label: String, _ color: Color) -> some View {
         VStack(spacing: 0) {
@@ -167,20 +509,155 @@ struct MissionControlView: View {
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(Space.md)
         .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.md))
+    }
+
+    // openWindowCommand dismisses this sheet then routes through the window's
+    // pendingWindowCommand one-shot (the same indirection the app menu uses),
+    // delayed a beat so the sibling sheet can present after this one closes.
+    private func openWindowCommand(_ cmd: String) {
+        dismiss()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            model.pendingWindowCommand = cmd
+        }
+    }
+
+    // MARK: inlet actions
+
+    private var inletReady: Bool {
+        let text = !inletText.trimmingCharacters(in: .whitespaces).isEmpty
+        let scopeOK: Bool
+        switch scope {
+        case .all: scopeOK = true
+        case .group: scopeOK = !scopeGroup.trimmingCharacters(in: .whitespaces).isEmpty
+        case .project: scopeOK = !scopeProject.isEmpty
+        }
+        // conduct has no single-project scope (it broadcasts to all/group);
+        // exec accepts a name pattern, so Project stays valid in Command mode.
+        let modeOK = !(mode == .goal && scope == .project)
+        return text && scopeOK && modeOK
+    }
+
+    private func submitInlet() {
+        guard inletReady, !inletBusy else { return }
+        switch mode {
+        case .goal: Task { await planFleet() }
+        case .command: Task { await runCommand() }
+        }
+    }
+
+    // conductArgs builds the conduct argv. The execute path pins the PREVIEWED
+    // plan with one --assign "<project>=<task>" per card, so the Go side skips
+    // decomposition entirely and the confirmed plan is byte-for-byte the
+    // executed plan. --yes is mandatory with --execute --json (the Go verb
+    // refuses a JSON execute without it -- no interactive confirm in JSON mode);
+    // the confirmation dialog here IS the confirm step.
+    private func conductArgs(execute: Bool, assigns: [ConductPlanItem] = []) -> [String] {
+        var a = ["conduct", inletText.trimmingCharacters(in: .whitespaces)]
+        switch scope {
+        case .all: a.append("--all")
+        case .group: a += ["--group", scopeGroup.trimmingCharacters(in: .whitespaces)]
+        case .project: break // guarded off by inletReady
+        }
+        if execute { a += ["--execute", "--yes"] }
+        a.append("--json")
+        for p in assigns { a += ["--assign", "\(p.project)=\(p.task)"] }
+        return a
+    }
+
+    private func execArgs() -> [String] {
+        var a = ["exec"]
+        switch scope {
+        case .all: a.append("--all")
+        case .group: a += ["--group", scopeGroup.trimmingCharacters(in: .whitespaces)]
+        case .project: a.append(scopeProject)
+        }
+        a.append(inletText.trimmingCharacters(in: .whitespaces))
+        a += ["--yes", "--json"]
+        return a
+    }
+
+    // planFleet runs the conductor DRY-RUN: decompose the goal into a tailored
+    // per-project task list, no worker spawned, no quota spent on execution.
+    private func planFleet() async {
+        inletBusy = true; inletError = ""; plan = []
+        defer { inletBusy = false }
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath, conductArgs(execute: false))
+        guard let env: ConductPlanEnvelope = decodeTrailingJSON(from: r.output) else {
+            inletError = r.output.isEmpty ? "conduct exited \(r.exitCode)" : firstLine(r.output)
+            return
+        }
+        plan = env.plan
+        if plan.isEmpty { inletError = "the conductor produced no per-project tasks" }
+    }
+
+    // dispatchFleet launches the confirmed fleet in the background, passing the
+    // PREVIEWED plan verbatim via --assign (one per card) so exactly what was
+    // approved is what runs; the conductor stage above shows the workers live
+    // via `queue --json`.
+    private func dispatchFleet() async {
+        dispatching = true
+        model.flash("Fleet dispatched: \(plan.count) worker(s). Watch the stage; stop with Stop all.")
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath,
+                                          conductArgs(execute: true, assigns: plan))
+        dispatching = false
+        if r.ok {
+            model.flash("Fleet finished. Review the branches below.")
+            await pollFast()
+        } else {
+            inletError = r.output.isEmpty ? "conduct exited \(r.exitCode)" : firstLine(r.output)
+        }
+    }
+
+    private func runCommand() async {
+        inletBusy = true; inletError = ""; execResults = []; execSummary = ""
+        defer { inletBusy = false }
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath, execArgs())
+        guard let data = r.output.data(using: .utf8),
+              let env = try? JSONDecoder().decode(ExecEnvelope.self, from: data) else {
+            inletError = r.output.isEmpty ? "exec exited \(r.exitCode)" : firstLine(r.output)
+            return
+        }
+        execResults = env.results
+        execSummary = "\(env.count - env.failed)/\(env.count) ok"
+        execExpanded = true
+    }
+
+    // MARK: stage actions
+
+    private func kill(_ r: AgentRunJSON) async {
+        _ = await PolarisExec.capture(polarisPath: model.polarisPath, ["kill", "--run", r.run_id])
+        model.flash("Killed \(r.project) run")
+        await pollFast()
+    }
+
+    private func killAll() async {
+        _ = await PolarisExec.capture(polarisPath: model.polarisPath, ["kill", "--all"])
+        model.flash("Stopped all runs (halt between turns)")
+        await pollFast()
     }
 
     // MARK: data
 
-    private func loadAll() async {
+    // pollFast refreshes the cheap file-backed feeds (queue, approvals,
+    // receipts) every tick. Each assign is change-detected.
+    private func pollFast() async {
         async let r = fetchRuns()
+        async let a = fetchApprovals()
         async let rec = fetchReceipts()
-        async let g = fetchGit()
-        runs = await r
-        receipts = await rec
-        git = await g
-        loaded = true
+        let (newRuns, newApprovals, newReceipts) = await (r, a, rec)
+        if let newRuns, newRuns != runs { runs = newRuns }
+        if let newApprovals, newApprovals != approvals { approvals = newApprovals }
+        if let newReceipts, newReceipts != receipts { receipts = newReceipts }
+        if !loaded { loaded = true }
+    }
+
+    // refreshSlow does the expensive bits: the git rollup (spawns git across
+    // every repo) and the on-device briefing. On open + manual refresh only.
+    private func refreshSlow() async {
+        if let g = await fetchGit(), g != git { git = g }
         await generateBriefing()
     }
 
@@ -200,7 +677,8 @@ struct MissionControlView: View {
             parts.append("Needs attention: \(items).")
         }
         if !running.isEmpty { parts.append("\(running.count) agent run(s) in flight.") }
-        if reviewBranches > 0 { parts.append("\(reviewBranches) agent branch(es) awaiting review.") }
+        if !approvals.isEmpty { parts.append("\(approvals.count) tool approval(s) waiting.") }
+        if !reviewRows.isEmpty { parts.append("\(reviewRows.count) agent branch(es) awaiting review.") }
         if let s = git { parts.append("Git: \(s.dirty) dirty, \(s.ahead) ahead of origin, \(s.behind) behind.") }
         if let gloss = await FoundationModelSummarizer.summarize(
             parts.joined(separator: " "),
@@ -209,17 +687,24 @@ struct MissionControlView: View {
         }
     }
 
-    private func fetchRuns() async -> [AgentRunJSON] {
+    private func fetchRuns() async -> [AgentRunJSON]? {
         let r = await PolarisExec.capture(polarisPath: model.polarisPath, ["queue", "--json"])
         guard let d = r.output.data(using: .utf8),
-              let v = try? JSONDecoder().decode([AgentRunJSON].self, from: d) else { return [] }
+              let v = try? JSONDecoder().decode([AgentRunJSON].self, from: d) else { return nil }
         return v
     }
 
-    private func fetchReceipts() async -> [AgentReceipt] {
+    private func fetchApprovals() async -> [ApprovalEntryJSON]? {
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath, ["approvals", "--json"])
+        guard let d = r.output.data(using: .utf8),
+              let v = try? JSONDecoder().decode([ApprovalEntryJSON].self, from: d) else { return nil }
+        return v
+    }
+
+    private func fetchReceipts() async -> [AgentReceipt]? {
         let r = await PolarisExec.capture(polarisPath: model.polarisPath, ["queue", "--receipts", "--json"])
         guard let d = r.output.data(using: .utf8),
-              let v = try? JSONDecoder().decode(ReceiptEnvelope.self, from: d) else { return [] }
+              let v = try? JSONDecoder().decode(ReceiptEnvelope.self, from: d) else { return nil }
         return v.receipts
     }
 
@@ -229,4 +714,55 @@ struct MissionControlView: View {
               let v = try? JSONDecoder().decode(ReposEnvelope.self, from: d) else { return nil }
         return v.summary
     }
+
+    // decodeTrailingJSON tolerates prose around the payload: PolarisExec merges
+    // stdout + stderr into ONE pipe, so stderr diagnostics (e.g. a crash-
+    // reconciler warning) can interleave with the JSON object. (The Go verb
+    // itself keeps stdout clean under --json.) Try verbatim first, then the
+    // outermost {...} span.
+    private func decodeTrailingJSON<T: Decodable>(from raw: String) -> T? {
+        if let d = raw.data(using: .utf8), let v = try? JSONDecoder().decode(T.self, from: d) {
+            return v
+        }
+        guard let start = raw.firstIndex(of: "{"), let end = raw.lastIndex(of: "}"),
+              start < end,
+              let d = String(raw[start...end]).data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: d)
+    }
+
+    private func firstLine(_ s: String) -> String {
+        s.split(separator: "\n").first.map(String.init) ?? s
+    }
+}
+
+// MissionControlFixture pre-seeds the view for the snapshot harness (inlet
+// text + plan cards + stage rows + feed data) without shelling polaris.
+struct MissionControlFixture {
+    var goal = ""
+    var plan: [ConductPlanItem] = []
+    var runs: [AgentRunJSON] = []
+    var receipts: [AgentReceipt] = []
+    var approvals: [ApprovalEntryJSON] = []
+    var git: ReposSummary? = nil
+}
+
+// Matches `polaris conduct "<goal>" ... --json` (dry-run: the decomposed plan).
+struct ConductPlanEnvelope: Decodable {
+    let plan: [ConductPlanItem]
+    let dry_run: Bool?
+}
+
+struct ConductPlanItem: Decodable, Identifiable, Equatable {
+    let project: String
+    let task: String
+    var id: String { project }
+}
+
+// Matches an element of `polaris approvals --json` (a bare array of pending
+// entries; socket/pid fields are proxy plumbing the view ignores).
+struct ApprovalEntryJSON: Decodable, Identifiable, Equatable {
+    let id: String
+    let project: String
+    let tool: String
+    let preview: String
 }
