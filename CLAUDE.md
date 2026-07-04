@@ -1186,7 +1186,14 @@ standard `brief` was held to):
   `kill` action (run-id/all/project shapes, run id strictly validated) --
   behind the SAME opt-in `--allow-dispatch` gate as every mutating action,
   so the emergency brake is reachable from the phone with no new
-  unauthenticated authority. Otherwise a status-surface extension, in scope.
+  unauthenticated authority. The same gate covers the phone's "push new
+  work" rungs: dispatch `enqueue` (STAGES a task, executes nothing) and
+  /api/conduct/plan + /api/conduct/execute (the conductor from the phone:
+  /plan runs the dry-run decompose; /execute REQUIRES the previewed
+  assigns -- plan-binding, a bare goal is refused -- and detaches the
+  fleet, watchable via /api/queue). Free-form shell (`exec`) stays OFF
+  this surface: a bearer token must not be a remote shell. Otherwise a
+  status-surface extension, in scope.
 - **Declarative triggers (`internal/triggers` + `polaris triggers`)** —
   SANCTIONED, guarded; this is the one nearest the automation-platform line, so
   it is constrained hardest and recorded most carefully. It reacts ONLY to

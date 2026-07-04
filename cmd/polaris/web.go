@@ -272,6 +272,10 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleRoadmap(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/dispatch":
 		s.handleDispatch(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/conduct/plan":
+		s.handleConductPlan(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/conduct/execute":
+		s.handleConductExecute(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -803,3 +807,165 @@ self.addEventListener('notificationclick', function(e) {
     })
   );
 });`
+
+// --- /api/conduct: the conductor from the phone (plan preview -> plan-bound execute) ---
+//
+// Two-step by design, mirroring the desktop app's flow and the guardrail
+// doctrine. /plan runs the DRY-RUN decompose (spends one small LLM call; it
+// sits behind the same --allow-dispatch gate as every quota-spending or
+// mutating action) and returns the tailored per-project plan. /execute
+// REQUIRES explicit assigns -- the previewed plan, byte-for-byte -- and
+// refuses a bare goal, so a phone can never trigger "decompose and run
+// whatever": the human approves the exact plan that runs (the --assign
+// plan-binding contract). Execution itself carries every conduct guardrail
+// server-side (worktree isolation, denylist floor, caps, queue-visible
+// workers, kill). This is deliberately NOT exec: no arbitrary shell crosses
+// this surface.
+
+type webConductAssign struct {
+	Project string `json:"project"`
+	Task    string `json:"task"`
+}
+
+type webConductRequest struct {
+	Goal    string             `json:"goal"`
+	Group   string             `json:"group,omitempty"`
+	Assigns []webConductAssign `json:"assigns,omitempty"`
+}
+
+// webConductPlanResponse re-emits the CLI's dry-run JSON after a strict parse,
+// so the wire shape is guaranteed regardless of subprocess stdout hygiene.
+type webConductPlanResponse struct {
+	Plan   []webConductAssign `json:"plan"`
+	DryRun bool               `json:"dry_run"`
+	Error  string             `json:"error,omitempty"`
+}
+
+// webConductScopeArgv validates the goal/group and returns the shared argv
+// prefix ["conduct", <goal>, --all|--group G]. Pure, unit-tested.
+func webConductScopeArgv(req webConductRequest) ([]string, string) {
+	goal := strings.TrimSpace(req.Goal)
+	if goal == "" {
+		return nil, "goal is required"
+	}
+	if strings.HasPrefix(goal, "-") {
+		return nil, "invalid goal"
+	}
+	argv := []string{"conduct", goal}
+	if g := strings.TrimSpace(req.Group); g != "" {
+		if strings.HasPrefix(g, "-") {
+			return nil, "invalid group"
+		}
+		argv = append(argv, "--group", g)
+	} else {
+		argv = append(argv, "--all")
+	}
+	return argv, ""
+}
+
+// webConductExecuteArgv builds the plan-bound execute argv. Assigns are
+// MANDATORY (>=1) and each one is validated like every other dispatch input:
+// argv elements, never shell, and no flag-like ("-"-prefixed) fields.
+func webConductExecuteArgv(req webConductRequest) ([]string, string) {
+	argv, errMsg := webConductScopeArgv(req)
+	if errMsg != "" {
+		return nil, errMsg
+	}
+	if len(req.Assigns) == 0 {
+		return nil, "execute requires the previewed plan (assigns); a bare goal is not accepted"
+	}
+	argv = append(argv, "--execute", "--yes", "--json")
+	for _, a := range req.Assigns {
+		p, t := strings.TrimSpace(a.Project), strings.TrimSpace(a.Task)
+		if p == "" || t == "" {
+			return nil, "every assign needs a project and a task"
+		}
+		if strings.HasPrefix(p, "-") || strings.HasPrefix(t, "-") {
+			return nil, "invalid assign"
+		}
+		argv = append(argv, "--assign", p+"="+t)
+	}
+	return argv, ""
+}
+
+func (s *webServer) decodeConduct(w http.ResponseWriter, r *http.Request) (webConductRequest, bool) {
+	var req webConductRequest
+	if !s.cfg.AllowDispatch {
+		webJSON(w, http.StatusForbidden,
+			webDispatchResponse{Error: "dispatch is disabled; start `polaris web` with --allow-dispatch to enable it"})
+		return req, false
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 256*1024))
+	if err != nil {
+		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: "bad request body"})
+		return req, false
+	}
+	if err := json.Unmarshal(body, &req); err != nil {
+		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: "invalid JSON"})
+		return req, false
+	}
+	return req, true
+}
+
+// handleConductPlan runs the dry-run decompose SYNCHRONOUSLY (its own timeout,
+// generous because it includes one LLM call) and relays the parsed plan.
+func (s *webServer) handleConductPlan(w http.ResponseWriter, r *http.Request) {
+	req, ok := s.decodeConduct(w, r)
+	if !ok {
+		return
+	}
+	argv, errMsg := webConductScopeArgv(req)
+	if errMsg != "" {
+		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: errMsg})
+		return
+	}
+	argv = append(argv, "--json")
+
+	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, s.cfg.BinPath, argv...)
+	var stdout, stderr strings.Builder
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		webJSON(w, http.StatusOK, webConductPlanResponse{Error: msg})
+		return
+	}
+	var plan webConductPlanResponse
+	if err := json.Unmarshal([]byte(stdout.String()), &plan); err != nil || len(plan.Plan) == 0 {
+		webJSON(w, http.StatusOK, webConductPlanResponse{Error: "conductor returned no parseable plan"})
+		return
+	}
+	plan.DryRun = true
+	plan.Error = ""
+	webJSON(w, http.StatusOK, plan)
+}
+
+// handleConductExecute dispatches the plan-bound fleet DETACHED from the HTTP
+// request: a fleet runs for many minutes, so tying it to r.Context() (the
+// dispatch handler's pattern for quick verbs) would kill the workers the
+// moment the response is written. The phone then watches the fleet via
+// /api/queue (the workers are queue-visible AgentRuns) and can stop any of it
+// with the kill dispatch.
+func (s *webServer) handleConductExecute(w http.ResponseWriter, r *http.Request) {
+	req, ok := s.decodeConduct(w, r)
+	if !ok {
+		return
+	}
+	argv, errMsg := webConductExecuteArgv(req)
+	if errMsg != "" {
+		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: errMsg})
+		return
+	}
+	cmd := exec.Command(s.cfg.BinPath, argv...)
+	if err := cmd.Start(); err != nil {
+		webJSON(w, http.StatusOK, webDispatchResponse{Error: err.Error()})
+		return
+	}
+	go func() { _ = cmd.Wait() }() // reap; outcome lands in receipts + queue
+	webJSON(w, http.StatusOK, webDispatchResponse{OK: true})
+}
