@@ -128,7 +128,7 @@ struct DiffPreview: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     Text(line.isEmpty ? " " : line)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.system(.subheadline, design: .monospaced))
                         .foregroundStyle(color(line))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)

@@ -410,8 +410,17 @@ enum Snapshot {
             .init(project: "polaris", workingDir: "", index: 1, title: "Peer review", status: "done", note: "PR inbox + AI", issue: nil, tasksDone: nil, tasksTotal: nil, due: nil),
             .init(project: "polaris", workingDir: "", index: 2, title: "Secrets masking", status: "done", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil),
         ]
+        // Checklist detail for the polaris "now" card (matches its 2/3 counts),
+        // keyed by Card.id, so the board's toggleable task rows render.
+        let boardTasks: [String: [RoadmapTask]] = [
+            "polaris\t3": [
+                RoadmapTask(title: "Kanban columns + drag", done: true),
+                RoadmapTask(title: "List toggle", done: true),
+                RoadmapTask(title: "Card task checkboxes", done: false),
+            ],
+        ]
         shot("23-roadmap-board", into: dir, size: CGSize(width: 980, height: 620)) {
-            RoadmapBoardView(model: m, previewCards: boardCards)
+            RoadmapBoardView(model: m, previewCards: boardCards, previewTasks: boardTasks)
         }
 
         trace("24-peer-review")

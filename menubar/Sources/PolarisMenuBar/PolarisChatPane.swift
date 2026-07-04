@@ -731,7 +731,7 @@ struct ChatPaneView: View {
                     throttledScroll(proxy, "thinking")
                 }
                 .onChange(of: findScrollTarget) { target in
-                    if let target { withAnimation { proxy.scrollTo(target, anchor: .center) } }
+                    if let target { withAnimation(Motion.animation(.default)) { proxy.scrollTo(target, anchor: .center) } }
                 }
                 .onChange(of: chat.busy) { _ in
                     // Defer a tick: the "thinking" row is added in the
