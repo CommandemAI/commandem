@@ -165,14 +165,24 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		})
 	}
 
-	// --seed (P5): prepend the relevant cross-project lessons to the turn-1
-	// prompt, so the agent starts knowing how you solved this elsewhere. Only
-	// the PROMPT is seeded; the recorded goal stays the original.
+	// --seed (P5): prepend the turn-1 prompt with live project state (failing
+	// checks, open PRs) and cross-project memory. Only the PROMPT is seeded;
+	// the recorded goal stays the original.
 	promptGoal := goal
 	if useSeed {
-		if seed, n := buildMemorySeed(goal, 5); n > 0 {
-			promptGoal = seed + "\n--- GOAL ---\n" + goal
+		stateSeed := buildStateSeed(cfg)
+		memorySeed, n := buildMemorySeed(goal, 5)
+		var prefix strings.Builder
+		if stateSeed != "" {
+			prefix.WriteString(stateSeed)
+			fmt.Printf("polaris: seeded the run with live project state.\n")
+		}
+		if n > 0 {
+			prefix.WriteString(memorySeed)
 			fmt.Printf("polaris: seeded the run with %d cross-project lesson(s).\n", n)
+		}
+		if prefix.Len() > 0 {
+			promptGoal = prefix.String() + "\n--- GOAL ---\n" + goal
 		}
 	}
 
