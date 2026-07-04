@@ -394,6 +394,14 @@ section above or in `polaris <verb> -h`.
   commit in a tracked project is silently recorded; `Source: commit:<sha>`).
   `issue` converts a GitHub issue (`gh issue view`) or failing CI run
   (`--check <run-id>`) into a queued AgentRun, feeding the attention -> dispatch loop.
+  `design` is the design->code intake (the pipeline's first rung): stage an
+  implement-this-design task from a Figma link (wires Figma's REMOTE MCP,
+  https://mcp.figma.com/mcp, into the repo's .mcp.json so the agent reads real
+  frames/variables; one-time OAuth via /mcp), a claude.ai PUBLISHED artifact
+  link (downloads the HTML mockup into design/), or a local mockup file
+  (copied into design/, versioned next to the code it specifies). Plan-only
+  staging like enqueue (kind=design; nothing runs until the runner/approval);
+  `--goal`, `--dry-run`, `--json`.
 - **Registry & hygiene:** `add` register; `remove` un-track; `scan` bulk-
   register a tree; `import` bootstrap the registry from your existing agent
   history (every project you've used claude/codex/gemini in, discovered via
@@ -1236,6 +1244,17 @@ What changed is that the *coding-coordination* surface is broader than first
 planned (now including single-user, tracker-interoperable roadmap PM), and
 that is recorded rather than denied.
 
+- **Design->code pipeline (`polaris design` + Figma MCP + artifact import)** —
+  SANCTIONED, and a deliberate AUDIENCE refinement decided 2026-07-04 ("both,
+  pipeline first"): polaris additionally targets non-power users via a
+  design->code hand-off — drop a design (Figma link / claude.ai artifact /
+  mockup file), get a staged, guardrailed agent task whose output lands on a
+  reviewable branch, verified visually via the snapshot/analyze loop. The line
+  held: polaris wires DESIGN CONTEXT into the coding pipeline (remote Figma MCP
+  in .mcp.json, mockups versioned under design/); it is NEVER a design EDITOR
+  (a canvas would compete with Figma and abandon the coding-coordination
+  scope). A guided/wizard mode over these same verbs is the planned follow-up
+  arc; power-dev depth stays primary and everything ships CLI-first.
 - **Native iOS app (`ios/`)** — SANCTIONED, a THIRD rendering shell alongside
   the CLI and the macOS menubar. It's a thin SwiftUI iPhone/iPad client of the
   Go core's HTTP API (`polaris web`/`control`: /api/status, /api/dispatch,
