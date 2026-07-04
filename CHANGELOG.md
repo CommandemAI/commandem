@@ -2,6 +2,13 @@
 
 All notable changes to Polaris are documented here. Versions follow semver tags.
 
+## [Unreleased]
+
+### Added
+- `polaris ask --worktree` and `polaris runner --worktree`: isolate each run in a throwaway git worktree on a fresh branch, never touching the live working tree. Same isolation as `autopilot --worktree`. `AgentRun.WorktreeBranch` persists the branch name for post-run review.
+- `polaris runner --install` now embeds `--worktree` in the launchd plist when the flag is set, so the installed job inherits the isolation choice.
+- `.polarisignore` per-project file gates sensitive paths out of coderag indexing and session-import ingestion (gitignore-style basename matching).
+
 ## [v1.0.0] - 2026-05-29
 
 The v1.0 release. 274 commits, 22K Go LOC, 11K Swift LOC, 301 Swift tests,
