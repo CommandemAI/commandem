@@ -168,11 +168,14 @@ func buildWebServer(listen, token, binPath string, interval time.Duration, allow
 		ReadHeaderTimeout: 5 * time.Second,
 		// web binds 0.0.0.0 (LAN/Tailscale), so misbehaving peers are
 		// plausible on a days-up server: bound idle/read/write so one
-		// can't pin a handler or hold an fd. WriteTimeout exceeds the 60s
-		// dispatch-subprocess ceiling.
+		// can't pin a handler or hold an fd. WriteTimeout must exceed the
+		// SLOWEST synchronous handler: /api/conduct/plan's 120s decompose
+		// ceiling (it includes an LLM call), not just the 60s dispatch
+		// subprocess -- a WriteTimeout below it would kill the response
+		// mid-write on a slow plan.
 		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 90 * time.Second,
-		IdleTimeout:  120 * time.Second,
+		WriteTimeout: 150 * time.Second,
+		IdleTimeout:  180 * time.Second,
 	}, nil
 }
 
