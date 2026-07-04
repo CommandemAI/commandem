@@ -13,6 +13,7 @@ struct FleetView: View {
     @State private var message: String?
     @State private var killTarget: WebRun?
     @State private var confirmStopAll = false
+    @State private var showCompose = false
 
     // In-flight = the not-yet-terminal phases the server reports.
     private var inFlight: [WebRun] {
@@ -35,10 +36,19 @@ struct FleetView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                Button("Queue a task", systemImage: "plus") { showCompose = true }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("Stop all", systemImage: "stop.circle", role: .destructive) {
                     confirmStopAll = true
                 }
                 .disabled(inFlight.isEmpty)
+            }
+        }
+        .sheet(isPresented: $showCompose) {
+            ComposeTaskView { queuedFor in
+                message = "Task queued for \(queuedFor). The runner (or you, at the Mac) executes it."
+                Task { await load() }
             }
         }
         .confirmationDialog("Stop every run?", isPresented: $confirmStopAll, titleVisibility: .visible) {
@@ -191,4 +201,89 @@ struct ReceiptRow: View {
 
 private func tokenLabel(_ n: Int64) -> String {
     n >= 1000 ? String(format: "%.1fk tokens", Double(n) / 1000) : "\(n) tokens"
+}
+
+// ComposeTaskView is the phone's "push new work" sheet: pick a project, write
+// (or DICTATE, via the keyboard mic) a task, and STAGE it with `enqueue` --
+// which creates a durable queued AgentRun and executes nothing. That is the
+// deliberate safety rung: the runner still runs only when the user starts it,
+// so a phone (or a stolen token) can stage work but never silently run it.
+struct ComposeTaskView: View {
+    @EnvironmentObject var api: PolarisAPI
+    @Environment(\.dismiss) private var dismiss
+    let onQueued: (String) -> Void
+
+    @State private var projects: [String] = []
+    @State private var selected = ""
+    @State private var task = ""
+    @State private var sending = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Project") {
+                    if projects.isEmpty {
+                        ProgressView()
+                    } else {
+                        Picker("Project", selection: $selected) {
+                            ForEach(projects, id: \.self) { Text($0).tag($0) }
+                        }
+                        .pickerStyle(.navigationLink)
+                    }
+                }
+                Section("Task") {
+                    TextField("What should the agent do? Tap the mic to dictate.",
+                              text: $task, axis: .vertical)
+                        .lineLimit(3...8)
+                }
+                if let error {
+                    Section { Text(error).font(.callout).foregroundStyle(.red) }
+                }
+                Section {
+                    Button {
+                        Task { await queue() }
+                    } label: {
+                        if sending { ProgressView() } else { Text("Queue task") }
+                    }
+                    .disabled(sending || selected.isEmpty
+                        || task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                } footer: {
+                    Text("Staged only: nothing runs until the runner is started (or you approve it at the Mac).")
+                }
+            }
+            .navigationTitle("Queue a task")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+            .task { await loadProjects() }
+        }
+    }
+
+    private func loadProjects() async {
+        guard projects.isEmpty else { return }
+        if let s = try? await api.status() {
+            // Attention first (most likely targets), then the rest.
+            let names = (s.attention + s.active + s.idle).map(\.name)
+            projects = names
+            if selected.isEmpty, let first = names.first { selected = first }
+        }
+    }
+
+    private func queue() async {
+        sending = true
+        defer { sending = false }
+        error = nil
+        do {
+            try await api.dispatch(action: "enqueue", project: selected,
+                                   flags: ["task": task.trimmingCharacters(in: .whitespacesAndNewlines)])
+            onQueued(selected)
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
 }
