@@ -11,6 +11,13 @@ This is the same architecture as the menubar app: a rendering shell over the Go
 core. It talks to the core over the network (your Mac's LAN/Tailscale address)
 rather than shelling a local binary, since a phone can't run the Go binary.
 
+## Demo mode
+
+"Try the demo" on the setup screen explores the whole app with sample data --
+no server, nothing leaves the phone (exit from the menu). This is also the App
+Review path: polaris iOS is a client for a server only you run (like the Home
+Assistant / Plex apps), so reviewers evaluate it via demo mode + review notes.
+
 ## What it does (v0.1)
 
 - **Setup**: enter your `polaris web` URL + bearer token (token stored in the

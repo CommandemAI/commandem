@@ -41,6 +41,11 @@ struct SetupView: View {
                     .disabled(testing || url.trimmingCharacters(in: .whitespaces).isEmpty
                               || token.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
+                Section {
+                    Button("Try the demo", systemImage: "sparkles") { api.enterDemo() }
+                } footer: {
+                    Text("Explore the app with sample data. No server, nothing leaves the phone. Exit any time from the menu.")
+                }
             }
             .navigationTitle("Polaris")
         }
