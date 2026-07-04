@@ -26,10 +26,10 @@ struct RunnerPanelView: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .padding(.horizontal)
 
-            Divider().padding(.top, 8)
+            Divider().padding(.top, Space.sm)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: Space.lg) {
                     Group {
                         SectionHeader("Status", topPadding: 0)
                         if loading {
@@ -66,7 +66,7 @@ struct RunnerPanelView: View {
 
                     Group {
                         SectionHeader("Actions")
-                        HStack(spacing: 12) {
+                        HStack(spacing: Space.md) {
                             Button("Start Runner") {
                                 Task { await startRunner() }
                             }
@@ -89,7 +89,7 @@ struct RunnerPanelView: View {
                             .font(.system(.caption, design: .monospaced))
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(8)
+                            .padding(Space.sm)
                             .background(Color.secondary.opacity(0.08),
                                         in: RoundedRectangle(cornerRadius: Radius.sm))
                     }

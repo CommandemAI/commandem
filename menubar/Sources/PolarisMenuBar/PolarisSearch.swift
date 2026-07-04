@@ -218,7 +218,7 @@ struct SearchPaneView: View {
         VStack(alignment: .leading, spacing: 0) {
             // Toolbar: search field + filters
             VStack(spacing: 6) {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
@@ -265,7 +265,7 @@ struct SearchPaneView: View {
                     }
                 }
             }
-            .padding(.horizontal, 12).padding(.vertical, 8)
+            .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
 
             Divider()
 
@@ -279,7 +279,7 @@ struct SearchPaneView: View {
                         .font(.caption)
                         .foregroundStyle(.red)
                 }
-                .padding(.horizontal, 12).padding(.vertical, 6)
+                .padding(.horizontal, Space.md).padding(.vertical, 6)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Search error: \(err)")
             }
@@ -292,7 +292,7 @@ struct SearchPaneView: View {
                             projectSection(group)
                         }
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, Space.xs)
                 }
             } else if !searcher.loading && query.isEmpty {
                 ContentUnavailableCompat(
@@ -331,7 +331,7 @@ struct SearchPaneView: View {
             }
             Spacer()
         }
-        .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 4)
+        .padding(.horizontal, Space.md).padding(.top, 10).padding(.bottom, Space.xs)
 
         // Group matches by file within the project
         let fileGroups = groupByFile(group.matches)
@@ -358,7 +358,7 @@ struct SearchPaneView: View {
     @ViewBuilder
     private func fileSection(_ fg: FileGroup, workingDir: String) -> some View {
         // File header
-        HStack(spacing: 4) {
+        HStack(spacing: Space.xs) {
             Image(systemName: fileIcon(fg.file))
                 .font(.caption2)
                 .foregroundStyle(fileColor(fg.file))
@@ -369,8 +369,8 @@ struct SearchPaneView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
-        .padding(.leading, 24).padding(.trailing, 12)
-        .padding(.top, 4).padding(.bottom, 2)
+        .padding(.leading, Space.xl).padding(.trailing, Space.md)
+        .padding(.top, Space.xs).padding(.bottom, 2)
 
         // Match rows
         ForEach(fg.matches) { match in
@@ -395,7 +395,7 @@ struct SearchPaneView: View {
                     .truncationMode(.tail)
                 Spacer()
             }
-            .padding(.leading, 32).padding(.trailing, 12)
+            .padding(.leading, 32).padding(.trailing, Space.md)
             .padding(.vertical, 2)
             .contentShape(Rectangle())
         }

@@ -149,7 +149,7 @@ struct CommandPaletteView: View {
                 Button("Close") { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
-            .padding(8)
+            .padding(Space.sm)
         }
         .frame(width: 560)
         .onAppear { focused = true; loadFiles() }

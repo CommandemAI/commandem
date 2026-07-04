@@ -168,7 +168,7 @@ struct ShellPaneView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 Image(systemName: "folder")
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
@@ -203,7 +203,7 @@ struct ShellPaneView: View {
                 .fixedSize()
             }
             .padding(.horizontal)
-            .padding(.top, 8)
+            .padding(.top, Space.sm)
 
             ScrollViewReader { proxy in
                 ScrollView {

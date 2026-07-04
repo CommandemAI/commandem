@@ -78,7 +78,7 @@ struct CommandCenterView: View {
             Text("Runs in each selected project in parallel; output is secret-redacted. `polaris exec`.")
                 .font(.caption).foregroundStyle(.secondary)
 
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 Picker("", selection: $scope) {
                     ForEach(Scope.allCases) { Text($0.rawValue).tag($0) }
                 }
@@ -93,7 +93,7 @@ struct CommandCenterView: View {
                 Spacer()
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 Text("$").font(.system(.body, design: .monospaced)).foregroundStyle(.secondary)
                 TextField("command, e.g. git status -s", text: $command)
                     .textFieldStyle(.roundedBorder)
@@ -101,7 +101,7 @@ struct CommandCenterView: View {
                     .onSubmit { Task { await run(dryRun: false) } }
             }
 
-            HStack(spacing: 12) {
+            HStack(spacing: Space.md) {
                 Button("Preview targets") { Task { await run(dryRun: true) } }
                     .disabled(running || !scopeReady)
                 Button("Run") { Task { await run(dryRun: false) } }
@@ -153,7 +153,7 @@ struct CommandCenterView: View {
                 .font(.headline)
             Text("Queues the SAME task (plan-only) for every project in the group. Nothing runs until the runner is started. `polaris enqueue --group`.")
                 .font(.caption).foregroundStyle(.secondary)
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 TextField("group", text: $taskGroup)
                     .textFieldStyle(.roundedBorder).frame(maxWidth: 160)
                 TextField("task, e.g. bump deps and run tests", text: $task)
@@ -179,7 +179,7 @@ struct CommandCenterView: View {
             Text("Broadcasts ONE goal to each selected project as an UNATTENDED autopilot run in its own git worktree. Preview the targets first; each run lands on a branch you review before merge. `polaris orchestrate --goal`.")
                 .font(.caption).foregroundStyle(.secondary)
 
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 Picker("", selection: $orchScope) {
                     ForEach(OrchScope.allCases) { Text($0.rawValue).tag($0) }
                 }
@@ -195,7 +195,7 @@ struct CommandCenterView: View {
             TextField("goal, e.g. add a CI badge and fix lint", text: $goal)
                 .textFieldStyle(.roundedBorder)
 
-            HStack(spacing: 12) {
+            HStack(spacing: Space.md) {
                 Button("Preview targets") { Task { await previewOrch() } }
                     .disabled(orchRunning || !orchScopeReady || goal.trimmingCharacters(in: .whitespaces).isEmpty)
                 if !orchTargets.isEmpty {

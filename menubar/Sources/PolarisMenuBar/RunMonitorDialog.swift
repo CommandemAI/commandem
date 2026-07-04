@@ -23,7 +23,7 @@ struct RunMonitorView: View {
                     .font(.title2).bold()
                 if !inFlight.isEmpty {
                     Text("\(inFlight.count) running")
-                        .font(.caption).padding(.horizontal, 8).padding(.vertical, 2)
+                        .font(.caption).padding(.horizontal, Space.sm).padding(.vertical, 2)
                         .background(Capsule().fill(StatusPalette.info.opacity(0.18)))
                 }
                 Spacer()
@@ -36,7 +36,7 @@ struct RunMonitorView: View {
             .padding()
             Text("Live view of unattended agent runs (auto-refreshes). Kill halts a run between turns.")
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
-            Divider().padding(.top, 8)
+            Divider().padding(.top, Space.sm)
 
             if !loadedOnce {
                 HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }.padding()
@@ -83,7 +83,7 @@ struct RunMonitorView: View {
 
     private func runRow(_ r: AgentRunJSON, live: Bool) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 Circle().fill(live ? StatusPalette.info : StatusPalette.warn)
                     .frame(width: 7, height: 7)
                 Text(r.project).font(.callout.weight(.semibold))

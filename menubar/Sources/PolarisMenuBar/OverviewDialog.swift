@@ -44,7 +44,7 @@ struct OverviewView: View {
                 }
 
                 if model.projects.isEmpty {
-                    VStack(spacing: 12) {
+                    VStack(spacing: Space.md) {
                         Image(systemName: "sparkles")
                             .font(.system(size: 40)).foregroundStyle(.tint)
                             .accessibilityHidden(true)
@@ -65,10 +65,10 @@ struct OverviewView: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
+                    .padding(.vertical, Space.xl)
                 }
 
-                HStack(spacing: 12) {
+                HStack(spacing: Space.md) {
                     stat("Needs attention", model.attentionProjects.count, StatusPalette.warn) {
                         if let p = model.attentionProjects.first { onSelect(p.name) }
                     }
@@ -137,7 +137,7 @@ struct OverviewView: View {
                 } else {
                     ForEach(activity.prefix(7)) { e in
                         let ok = e.detail?.ok
-                        HStack(spacing: 8) {
+                        HStack(spacing: Space.sm) {
                             Image(systemName: ok == false
                                   ? "xmark.octagon.fill" : "circle.fill")
                                 .font(.caption2)
@@ -172,7 +172,7 @@ struct OverviewView: View {
                     }
 
                     if let w = usageReport?.window, let pct = w.pctUsed {
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: Space.xs) {
                             HStack {
                                 Text("Window: \(w.type.replacingOccurrences(of: "_", with: " "))")
                                     .font(.caption).foregroundStyle(.secondary)
@@ -269,13 +269,13 @@ struct OverviewView: View {
     private func stat(_ label: String, _ n: Int, _ color: Color,
                       _ tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 Text("\(n)").font(.system(.largeTitle, weight: .bold))
                     .foregroundStyle(color)
                 Text(label).font(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
+            .padding(Space.md)
             .background(Color.secondary.opacity(0.08),
                         in: RoundedRectangle(cornerRadius: Radius.md))
         }
@@ -372,7 +372,7 @@ private struct ProjectCard: View {
 
     var body: some View {
         Button(action: onSelect) {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 Circle().fill(dotColor).frame(width: 7, height: 7)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
@@ -382,7 +382,7 @@ private struct ProjectCard: View {
                 }
                 Spacer()
             }
-            .padding(8)
+            .padding(Space.sm)
             .background(Color.secondary.opacity(0.05),
                         in: RoundedRectangle(cornerRadius: Radius.sm))
             .contentShape(Rectangle())

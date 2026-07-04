@@ -58,13 +58,13 @@ struct HealthView: View {
                 }
                 .font(.caption)
                 .padding(.horizontal)
-                .padding(.bottom, 8)
+                .padding(.bottom, Space.sm)
             }
 
             Divider()
 
             if let err = lastError {
-                VStack(spacing: 8) {
+                VStack(spacing: Space.sm) {
                     Text(err).font(.caption).foregroundStyle(.red)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button("Retry") { Task { await refresh() } }
@@ -112,7 +112,7 @@ struct HealthView: View {
                     else { expanded.insert(p.name) }
                 }
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.sm) {
                     Image(systemName: isExpanded
                           ? "chevron.down" : "chevron.right")
                         .font(.caption2)
@@ -126,7 +126,7 @@ struct HealthView: View {
                         .foregroundStyle(p.passed == p.total ? StatusPalette.good : StatusPalette.warn)
                 }
                 .contentShape(Rectangle())
-                .padding(.horizontal, 14).padding(.vertical, 8)
+                .padding(.horizontal, 14).padding(.vertical, Space.sm)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(p.name): \(p.passed) of \(p.total) checks passed")
@@ -177,7 +177,7 @@ struct HealthView: View {
                     .padding(.leading, 22)
             }
         }
-        .padding(.horizontal, 14).padding(.leading, 18).padding(.vertical, 4)
+        .padding(.horizontal, 14).padding(.leading, 18).padding(.vertical, Space.xs)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(checkLabel(c.name)): \(c.status), \(c.message)")
     }

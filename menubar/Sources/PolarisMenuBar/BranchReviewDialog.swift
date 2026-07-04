@@ -44,9 +44,9 @@ struct BranchReviewView: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .padding(.horizontal)
             if !notice.isEmpty {
-                Text(notice).font(.caption).foregroundStyle(StatusPalette.info).padding(.horizontal).padding(.top, 4)
+                Text(notice).font(.caption).foregroundStyle(StatusPalette.info).padding(.horizontal).padding(.top, Space.xs)
             }
-            Divider().padding(.top, 8)
+            Divider().padding(.top, Space.sm)
 
             if loading {
                 HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }.padding()
@@ -83,7 +83,7 @@ struct BranchReviewView: View {
 
     private func branchRow(_ row: BranchRow) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.sm) {
                 Image(systemName: "point.3.filled.connected.trianglepath.dotted")
                     .foregroundStyle(StatusPalette.info)
                 VStack(alignment: .leading, spacing: 1) {
@@ -102,7 +102,7 @@ struct BranchReviewView: View {
                 }
             }
             if let gloss = summaries[row.id], !gloss.isEmpty {
-                HStack(alignment: .top, spacing: 4) {
+                HStack(alignment: .top, spacing: Space.xs) {
                     Image(systemName: "sparkles").font(.caption2).foregroundStyle(StatusPalette.info)
                     Text(gloss).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

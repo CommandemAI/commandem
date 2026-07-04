@@ -23,7 +23,7 @@ struct MarkdownText: View {
     var scale: CGFloat = 1
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.sm) {
             ForEach(Array(Self.cachedBlocks(text).enumerated()), id: \.offset) { _, blk in
                 switch blk {
                 case .prose(let s):
@@ -40,7 +40,7 @@ struct MarkdownText: View {
                         .padding(.top, level <= 2 ? 4 : 2)
 
                 case .list(let items):
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Space.xs) {
                         ForEach(Array(items.enumerated()), id: \.offset) { _, it in
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text(it.marker)
@@ -55,7 +55,7 @@ struct MarkdownText: View {
                     }
 
                 case .quote(let s):
-                    HStack(alignment: .top, spacing: 8) {
+                    HStack(alignment: .top, spacing: Space.sm) {
                         RoundedRectangle(cornerRadius: 1)
                             .fill(Color.secondary.opacity(0.5))
                             .frame(width: 3)
@@ -142,7 +142,7 @@ struct MarkdownText: View {
             Text(inlineMarkdown(text))
                 .font(header ? .callout.bold() : .callout)
                 .textSelection(.enabled)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, Space.sm)
                 .frame(minHeight: rowMinHeight,
                        alignment: swiftAlignment(table.alignments[safe: col] ?? .leading))
         }
@@ -194,7 +194,7 @@ struct MarkdownText: View {
                     .help("Copy code")
                 }
                 .padding(.horizontal, Space.sm)
-                .padding(.vertical, 4)
+                .padding(.vertical, Space.xs)
                 .background(Color.white.opacity(0.05))
                 Divider().opacity(0.4)
                 Self.codeBody(code: code, language: language, showLineNumbers: lineCount > 1)
@@ -239,7 +239,7 @@ struct MarkdownText: View {
         @ViewBuilder
         static func codeBody(code: String, language: String?, showLineNumbers: Bool) -> some View {
             let mono = Font.system(.callout, design: .monospaced)
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .top, spacing: Space.sm) {
                 if showLineNumbers {
                     let n = code.split(separator: "\n", omittingEmptySubsequences: false).count
                     Text((1...max(n, 1)).map(String.init).joined(separator: "\n"))

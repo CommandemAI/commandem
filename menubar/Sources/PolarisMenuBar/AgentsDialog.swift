@@ -32,7 +32,7 @@ struct AgentsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.md) {
             HStack {
                 Image(systemName: "brain").font(.title2)
                 Text("Agent runs").font(.title2).bold()
@@ -126,7 +126,7 @@ struct AgentsView: View {
 
     @ViewBuilder
     private func summaryChip(_ title: String, _ n: Int, _ color: Color) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Space.xs) {
             Circle().fill(color).frame(width: 6, height: 6)
                 .accessibilityHidden(true)
             Text("\(title): \(n)")
@@ -149,7 +149,7 @@ struct AgentsView: View {
 
     @ViewBuilder
     private func runRow(_ r: PolarisAgentRuns.Run) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.xs) {
             HStack(spacing: 6) {
                 Text(r.project).font(.callout).bold()
                 Text("·").foregroundStyle(.secondary)
@@ -223,7 +223,7 @@ struct AgentsView: View {
                 .font(.caption)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, Space.xs)
     }
 
     private func phaseColor(_ phase: String) -> Color {
@@ -259,10 +259,10 @@ struct AgentsView: View {
                     Image(systemName: "arrow.right")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, Space.xs)
                         .accessibilityHidden(true)
                 }
-                HStack(spacing: 4) {
+                HStack(spacing: Space.xs) {
                     Circle()
                         .fill(stage.color)
                         .frame(width: 7, height: 7)
@@ -274,7 +274,7 @@ struct AgentsView: View {
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(stage.count > 0 ? stage.color : .secondary)
                 }
-                .padding(.horizontal, 6).padding(.vertical, 4)
+                .padding(.horizontal, 6).padding(.vertical, Space.xs)
                 .background(stage.count > 0 ? stage.color.opacity(0.08) : Color.clear,
                             in: RoundedRectangle(cornerRadius: Radius.sm))
                 .accessibilityElement(children: .combine)

@@ -173,7 +173,7 @@ struct KeyBindingsView: View {
                         Divider()
                     }
 
-                    Text("Built-in").font(.caption).foregroundStyle(.secondary).padding(.top, 4)
+                    Text("Built-in").font(.caption).foregroundStyle(.secondary).padding(.top, Space.xs)
                     ForEach(Self.builtins, id: \.0) { name, key in
                         HStack {
                             Text(name)
@@ -200,13 +200,13 @@ private struct KBRow: View {
     @State private var keyText = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.xs) {
             HStack {
                 Text(action.title)
                 Spacer()
                 Text(binding.display)
                     .font(.system(.body, design: .monospaced).weight(.semibold))
-                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .padding(.horizontal, Space.sm).padding(.vertical, 2)
                     .background(binding.hasModifier ? Color.secondary.opacity(0.15) : Color.orange.opacity(0.2))
                     .clipShape(RoundedRectangle(cornerRadius: Radius.sm))
             }
