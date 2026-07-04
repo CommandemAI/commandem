@@ -411,14 +411,15 @@ func ModesHelp() string { return strings.Join(ModeNames, "|") }
 // where a non-plan mode means "approve in advance" (no separate
 // `polaris approve` step). memLimitMB > 0 activates the RSS watchdog
 // (see WatchMemory); 0 means no limit.
-func Run(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int) (string, error) {
+func Run(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int) (string, float64, error) {
 	return runClaude(ctx, workingDir, task, mode, model, effort, memLimitMB)
 }
 
 // Plan runs the agent in PLAN mode: read-only, Claude proposes an
-// approach and changes nothing. Returns the plan text. This is the
-// safe, bounded, inspect-before-execute step.
-func Plan(ctx context.Context, workingDir, task, model, effort string, memLimitMB int) (string, error) {
+// approach and changes nothing. Returns the plan text and the cost
+// reported by the claude CLI (0 on Max plan). This is the safe,
+// bounded, inspect-before-execute step.
+func Plan(ctx context.Context, workingDir, task, model, effort string, memLimitMB int) (string, float64, error) {
 	return runClaude(ctx, workingDir, task, "plan", model, effort, memLimitMB)
 }
 
@@ -428,7 +429,8 @@ func Plan(ctx context.Context, workingDir, task, model, effort string, memLimitM
 // non-overridable RiskyToolDenylist floor. (Audit M4: the mode was previously
 // validated + persisted but ignored -- always acceptEdits -- so an explicit
 // `--mode bypassPermissions` was silently downgraded.)
-func Execute(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int) (string, error) {
+// Returns the output text and the cost reported by the claude CLI (0 on Max plan).
+func Execute(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int) (string, float64, error) {
 	return runClaude(ctx, workingDir, task, executeMode(mode), model, effort, memLimitMB)
 }
 
@@ -686,11 +688,11 @@ func parseAgentRun(r io.Reader, projectName string,
 	return resultText, sessionID, errMsg, costUSD, scanErr
 }
 
-func runClaude(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int) (string, error) {
+func runClaude(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int) (string, float64, error) {
 	// allowWeb=false: the ask/plan/execute/runner paths keep the full egress
 	// floor. Only autopilot --allow-web lifts the web subset (via RunTurn).
-	result, _, _, err := runClaudeTurn(ctx, workingDir, task, mode, model, effort, "", memLimitMB, false)
-	return result, err
+	result, _, costUSD, err := runClaudeTurn(ctx, workingDir, task, mode, model, effort, "", memLimitMB, false)
+	return result, costUSD, err
 }
 
 // RunTurn runs ONE headless claude turn and returns its result text, the
