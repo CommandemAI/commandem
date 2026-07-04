@@ -288,7 +288,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 	}
 	logf("run %s: planning %q for %s", run.RunID, shorten(run.Task, 50), cfg.Name)
 
-	out, perr := agents.Plan(ctx, runDir, run.Task, run.Model, run.Effort, resolveMemLimit(cfg))
+	out, _, perr := agents.Plan(ctx, runDir, run.Task, run.Model, run.Effort, resolveMemLimit(cfg))
 	run.EndedAt = time.Now().UTC()
 	if perr != nil {
 		if wt != nil {
@@ -341,7 +341,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 		return false
 	}
 	logf("run %s: auto-executing (denylist-confined)", run.RunID)
-	xout, xerr := agents.Execute(ctx, runDir, run.Task, run.Mode, run.Model, run.Effort, resolveMemLimit(cfg))
+	xout, execCost, xerr := agents.Execute(ctx, runDir, run.Task, run.Mode, run.Model, run.Effort, resolveMemLimit(cfg))
 	run.EndedAt = time.Now().UTC()
 	durS := int(run.EndedAt.Sub(run.StartedAt).Seconds())
 	if xerr != nil {
@@ -354,7 +354,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 		logf("run %s: execute failed: %v", run.RunID, xerr)
 		_ = agents.AppendReceipt(agents.Receipt{
 			Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
-			Reason: "error", DurationS: durS,
+			Reason: "error", DurationS: durS, CostUSD: execCost,
 		})
 		return runnerAccount(logf, done, budget)
 	}
@@ -378,7 +378,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 			logf("run %s: verify gate failed (%v) - marking failed", run.RunID, verr)
 			_ = agents.AppendReceipt(agents.Receipt{
 				Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
-				Reason: "verify-failed", DurationS: durS,
+				Reason: "verify-failed", DurationS: durS, CostUSD: execCost,
 			})
 			return runnerAccount(logf, done, budget)
 		}
@@ -403,7 +403,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 	}
 	_ = agents.AppendReceipt(agents.Receipt{
 		Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
-		Reason: "done", DurationS: durS,
+		Reason: "done", DurationS: durS, CostUSD: execCost,
 		Branch: run.WorktreeBranch, DiffStat: runDiffStat,
 	})
 	logf("run %s: auto-executed -> done (review the diff; push is yours)", run.RunID)

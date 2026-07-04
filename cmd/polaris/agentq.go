@@ -102,7 +102,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 	if err := store.PutRun(r); err != nil {
 		return err
 	}
-	out, xerr := agents.Execute(ctx, cfg.WorkingDir, r.Task, r.Mode, r.Model, r.Effort, resolveMemLimit(cfg))
+	out, _, xerr := agents.Execute(ctx, cfg.WorkingDir, r.Task, r.Mode, r.Model, r.Effort, resolveMemLimit(cfg))
 	r.EndedAt = time.Now().UTC()
 	if xerr != nil {
 		r.Phase = agents.Failed
@@ -505,9 +505,13 @@ func printReceipts(jsonOut bool) int {
 	}
 	fmt.Println("Recent unattended-run receipts (newest last):")
 	for _, r := range receipts {
-		line := fmt.Sprintf("  %s · %-14s · %-9s · %d turn(s) · ~$%.2f · %ds",
+		costStr := fmt.Sprintf("~$%.2f", r.CostUSD)
+		if r.CostUSD == 0 {
+			costStr = "Max plan"
+		}
+		line := fmt.Sprintf("  %s · %-14s · %-9s · %d turn(s) · %s · %ds",
 			r.FinishedAt.Local().Format("01-02 15:04"), shorten(r.Project, 14),
-			r.Reason, r.Turns, r.CostUSD, r.DurationS)
+			r.Reason, r.Turns, costStr, r.DurationS)
 		if r.VerifyFails > 0 {
 			line += fmt.Sprintf(" · %d verify-fail", r.VerifyFails)
 		}
