@@ -61,17 +61,39 @@ fi
 
 # Swift change -> rebuild the .app in the background (a release build is
 # minutes; blocking the commit that long invites a Ctrl-C mid-build).
-# Notify on completion so you know when it's safe to relaunch.
+#
+# DEBOUNCED: a rapid burst of menubar commits used to fire N of these
+# concurrently, and N overlapping release builds peg every core and lag
+# the whole machine. Now a mkdir lock guarantees at most ONE build runs
+# at a time; a `pending` flag set by every commit is drained by the
+# running build in a loop, so commits that land mid-build get ONE
+# catch-up build (the latest code) instead of a pile-up. Net: a burst of
+# N commits -> a small number of SEQUENTIAL builds, never a CPU storm.
 if [ "$swift_changed" = 1 ]; then
     log="${TMPDIR:-/tmp}/polaris-menubar-build.log"
-    echo "post-commit: menubar change -> building Polaris.app in background (log: $log)..."
-    nohup sh -c '
-        if ./menubar/build.sh release install; then
-            osascript -e "display notification \"Polaris.app rebuilt + installed\" with title \"polaris post-commit\"" >/dev/null 2>&1
-        else
-            osascript -e "display notification \"menubar build FAILED — see log\" with title \"polaris post-commit\"" >/dev/null 2>&1
-        fi
-    ' >"$log" 2>&1 &
+    lockdir="${TMPDIR:-/tmp}/polaris-menubar-build.lock"
+    pending="${TMPDIR:-/tmp}/polaris-menubar-build.pending"
+    : > "$pending"   # mark a build as wanted (coalesces the burst)
+    if mkdir "$lockdir" 2>/dev/null; then
+        echo "post-commit: menubar change -> building Polaris.app in background (log: $log)..."
+        nohup sh -c '
+            cd "'"$root"'" || exit 0
+            lockdir="'"$lockdir"'"; pending="'"$pending"'"; log="'"$log"'"
+            trap "rmdir \"$lockdir\" 2>/dev/null" EXIT
+            rc=0
+            while [ -e "$pending" ]; do
+                rm -f "$pending"
+                if ./menubar/build.sh release install >"$log" 2>&1; then rc=0; else rc=1; fi
+            done
+            if [ "$rc" = 0 ]; then
+                osascript -e "display notification \"Polaris.app rebuilt + installed\" with title \"polaris post-commit\"" >/dev/null 2>&1
+            else
+                osascript -e "display notification \"menubar build FAILED — see log\" with title \"polaris post-commit\"" >/dev/null 2>&1
+            fi
+        ' >/dev/null 2>&1 &
+    else
+        echo "post-commit: menubar build already running; queued this commit (one catch-up build will follow)."
+    fi
 fi
 
 exit 0
