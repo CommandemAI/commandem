@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -643,5 +645,116 @@ func TestWebDispatchEnqueueArgv(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestWebConductArgv pins the conduct-from-phone argv contract: /plan takes a
+// goal + optional group; /execute additionally REQUIRES the previewed plan as
+// assigns (plan-binding -- a phone can never trigger "decompose and run
+// whatever"), all fields validated as argv elements.
+func TestWebConductArgv(t *testing.T) {
+	t.Run("scope shapes", func(t *testing.T) {
+		argv, msg := webConductScopeArgv(webConductRequest{Goal: "tighten test coverage"})
+		if msg != "" || strings.Join(argv, " ") != "conduct tighten test coverage --all" {
+			t.Errorf("all-scope argv = %v (%s)", argv, msg)
+		}
+		argv, msg = webConductScopeArgv(webConductRequest{Goal: "g", Group: "Personal"})
+		if msg != "" || strings.Join(argv, " ") != "conduct g --group Personal" {
+			t.Errorf("group-scope argv = %v (%s)", argv, msg)
+		}
+	})
+	t.Run("scope validation", func(t *testing.T) {
+		for name, req := range map[string]webConductRequest{
+			"empty goal":      {Goal: "   "},
+			"flag-like goal":  {Goal: "--force rm"},
+			"flag-like group": {Goal: "g", Group: "-g"},
+		} {
+			if _, msg := webConductScopeArgv(req); msg == "" {
+				t.Errorf("%s: want error", name)
+			}
+		}
+	})
+	t.Run("execute is plan-bound", func(t *testing.T) {
+		if _, msg := webConductExecuteArgv(webConductRequest{Goal: "g"}); msg == "" {
+			t.Error("execute without assigns must be refused")
+		}
+		argv, msg := webConductExecuteArgv(webConductRequest{
+			Goal:    "g",
+			Assigns: []webConductAssign{{Project: "alpha", Task: "add tests"}, {Project: "beta", Task: "fix lint"}},
+		})
+		if msg != "" {
+			t.Fatalf("unexpected error: %s", msg)
+		}
+		want := "conduct g --all --execute --yes --json --assign alpha=add tests --assign beta=fix lint"
+		if strings.Join(argv, " ") != want {
+			t.Errorf("argv = %v", argv)
+		}
+	})
+	t.Run("execute assign validation", func(t *testing.T) {
+		for name, as := range map[string][]webConductAssign{
+			"empty project":     {{Project: " ", Task: "x"}},
+			"empty task":        {{Project: "p", Task: ""}},
+			"flag-like project": {{Project: "-p", Task: "x"}},
+			"flag-like task":    {{Project: "p", Task: "--force"}},
+		} {
+			if _, msg := webConductExecuteArgv(webConductRequest{Goal: "g", Assigns: as}); msg == "" {
+				t.Errorf("%s: want error", name)
+			}
+		}
+	})
+}
+
+// TestWebConductGated: both conduct endpoints refuse without --allow-dispatch
+// (planning spends LLM quota; executing dispatches agents -- both opt-in).
+func TestWebConductGated(t *testing.T) {
+	s := newTestWebServer(t, func(c *webConfig) { c.AllowDispatch = false })
+	for _, path := range []string{"/api/conduct/plan", "/api/conduct/execute"} {
+		w := webReq(t, s, "POST", path, "test-web-token", `{"goal":"g"}`)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("%s without allow-dispatch: status = %d, want 403", path, w.Code)
+		}
+	}
+}
+
+// TestWebConductPlanHTTP drives the plan endpoint against a stub binary that
+// emits a real dry-run payload, asserting the strict parse-and-relay.
+func TestWebConductPlanHTTP(t *testing.T) {
+	stub := filepath.Join(t.TempDir(), "polaris-stub")
+	script := "#!/bin/sh\necho '{\"plan\":[{\"project\":\"alpha\",\"task\":\"add tests\"}],\"dry_run\":true}'\n"
+	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := newTestWebServer(t, func(c *webConfig) { c.BinPath = stub })
+	w := webReq(t, s, "POST", "/api/conduct/plan", "test-web-token", `{"goal":"improve tests"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d", w.Code)
+	}
+	var resp webConductPlanResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Error != "" || len(resp.Plan) != 1 || resp.Plan[0].Project != "alpha" || !resp.DryRun {
+		t.Errorf("plan response = %+v", resp)
+	}
+}
+
+// TestWebConductExecuteHTTP: a plan-bound execute detaches and reports ok; a
+// bare goal is a 400.
+func TestWebConductExecuteHTTP(t *testing.T) {
+	s := newTestWebServer(t)
+	w := webReq(t, s, "POST", "/api/conduct/execute", "test-web-token",
+		`{"goal":"g","assigns":[{"project":"alpha","task":"add tests"}]}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d", w.Code)
+	}
+	var resp webDispatchResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatal(err)
+	}
+	if !resp.OK {
+		t.Errorf("ok = false, error = %q", resp.Error)
+	}
+	if w := webReq(t, s, "POST", "/api/conduct/execute", "test-web-token", `{"goal":"g"}`); w.Code != http.StatusBadRequest {
+		t.Errorf("bare-goal execute: status = %d, want 400", w.Code)
 	}
 }
