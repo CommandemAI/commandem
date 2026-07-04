@@ -42,14 +42,30 @@ struct StatusView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("Refresh", systemImage: "arrow.clockwise") { Task { await load() } }
-                        Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                            api.signOut()
+                        if api.demo {
+                            Button("Exit demo", systemImage: "xmark.circle") { api.signOut() }
+                        } else {
+                            Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                                api.signOut()
+                            }
                         }
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
             }
             .refreshable { await load() }
-            .task { await load() }
+            // Auto-refresh honoring the server's refresh_ms (its --interval),
+            // floor 3s. The .task dies with the view, so no loop outlives it.
+            .task { await pollLoop() }
+        }
+    }
+
+    private func pollLoop() async {
+        await load()
+        while !Task.isCancelled {
+            let ms = max(data?.refreshMs ?? 5000, 3000)
+            try? await Task.sleep(for: .milliseconds(ms))
+            if Task.isCancelled { return }
+            await load()
         }
     }
 
@@ -76,12 +92,19 @@ struct StatusView: View {
     }
 
     private func load() async {
-        loading = true
+        if data == nil { loading = true }
         do {
-            data = try await api.status()
+            let fresh = try await api.status()
+            // Change-detected on the BUCKETS: ts changes every fetch, so a
+            // whole-payload compare would re-render every poll for nothing.
+            if fresh.attention != data?.attention || fresh.active != data?.active
+                || fresh.idle != data?.idle {
+                data = fresh
+            }
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            // Keep stale data on a failed background poll.
+            if data == nil { self.error = error.localizedDescription }
         }
         loading = false
     }
