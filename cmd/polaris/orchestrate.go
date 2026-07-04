@@ -149,22 +149,44 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
+	// Queue visibility, same contract as the cross-project core: every
+	// sub-task worker is a durable AgentRun (created before its agent
+	// spawns), and a store-load failure FAILS CLOSED rather than running
+	// unattended workers that `polaris queue` can't see and `kill --run`
+	// can't target.
+	runStore, serr := agents.LoadStore()
+	if serr != nil {
+		fmt.Fprintf(os.Stderr, "polaris: agent store unavailable; refusing to dispatch unattended workers without queue visibility + kill --run targetability: %v\n", serr)
+		return 1
+	}
+
 	memLimit := resolveMemLimit(cfg)
 	var wtMu sync.Mutex // serialize git worktree creation (avoid index.lock races)
 	uniq := time.Now().Format("20060102-150405")
 
 	runOne := func(ctx context.Context, st orchestrate.SubTask) orchestrate.SubResult {
+		rec, rerr := registerFleetRun(runStore, cfg.Name, st.Task, acrossRunOpts{
+			kind: "orchestrate", model: model, effort: effort,
+		})
+		if rerr != nil {
+			return orchestrate.SubResult{Reason: "error", Err: fmt.Sprintf("register run: %v", rerr)}
+		}
+
 		wtMu.Lock()
 		w, err := worktree.Create(cfg.WorkingDir, fmt.Sprintf("orch-%s-%d", cfg.Name, st.ID), uniq+"-"+strconv.Itoa(st.ID))
 		wtMu.Unlock()
 		if err != nil {
-			return orchestrate.SubResult{Reason: "error", Err: err.Error()}
+			res := orchestrate.SubResult{Reason: "error", Err: err.Error()}
+			finishFleetRun(runStore, rec, res)
+			return res
 		}
 
 		turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
 			return agents.RunTurn(ctx, w.Dir, task, "bypassPermissions", model, effort, resumeID, memLimit, allowWeb)
 		}
-		hooks := autopilot.Hooks{ShouldStop: agents.StopRequested}
+		hooks := autopilot.Hooks{ShouldStop: func() bool {
+			return agents.StopRequested() || (rec != nil && runHalted(rec.RunID))
+		}}
 		if verifyCmd != "" {
 			hooks.Verify = func() (bool, string) {
 				c := exec.CommandContext(ctx, "sh", "-c", verifyCmd)
@@ -185,6 +207,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		if out.Reason == "error" && out.Err != nil {
 			res.Err = out.Err.Error()
 		}
+		finishFleetRun(runStore, rec, res)
 		return res
 	}
 
@@ -299,6 +322,12 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	goal := strings.TrimSpace(o.goal)
 	if goal == "" {
 		fmt.Fprintln(os.Stderr, "polaris: cross-project orchestrate needs --goal \"<goal>\".")
+		return 2
+	}
+	// JSON mode has no interactive confirm (the prompt would corrupt the
+	// JSON stream) -- require the explicit --yes, same contract as conduct.
+	if o.execute && o.jsonOut && !o.yes {
+		fmt.Fprintln(os.Stderr, "polaris: orchestrate --execute --json needs --yes (JSON mode has no interactive confirm).")
 		return 2
 	}
 	if !o.all && o.group == "" && o.tag == "" {
