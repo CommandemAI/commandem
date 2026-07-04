@@ -13,6 +13,8 @@ All notable changes to Polaris are documented here. Versions follow semver tags.
 - State-aware seeding: `autopilot --seed` and `ask --seed` now prepend the turn-1 prompt with failing health-check findings and open PRs alongside cross-project memory (reads cached on-disk data; no network calls). Both flags default to `true`.
 - `polaris runner --verify <cmd>`: global verify gate applied after every auto-executed task; non-zero exit marks the run Failed. Embedded in launchd plist on `--install`. `polaris enqueue --verify` now persists a per-task `VerifyCmd` (takes precedence over the global flag).
 - Runner auto-execute now writes receipts on all outcomes (done / error / verify-failed) via `agents.AppendReceipt`; visible in `polaris queue --receipts`. Fixed `WorktreeBranch` storing diffstat instead of branch name (P2 bug).
+- `agents.Execute/Plan/Run` now thread real cost (USD) from `runClaudeTurn` up to callers; `printReceipts` shows "Max plan" when cost is zero (Max-plan/offline session).
+- Menubar `ReceiptsView`: lists finished run receipts with project, reason (color-coded), cost, duration, and worktree branch. Accessible via palette ("Run receipts"), ellipsis menu, and keyboard shortcut.
 
 ## [v1.0.0] - 2026-05-29
 

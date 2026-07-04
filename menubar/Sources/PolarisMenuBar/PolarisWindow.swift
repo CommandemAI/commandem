@@ -165,6 +165,7 @@ struct PolarisWindowView: View {
     @State private var showApprovals = false
     @State private var showReviews = false
     @State private var showRoadmapBoard = false
+    @State private var showReceipts = false
     @State private var showCreateGroup = false
     // Bulk "Select" mode: rows become checkable, a bulk action bar acts
     // on the set. Kept separate from the single navigation selection so
@@ -552,6 +553,7 @@ struct PolarisWindowView: View {
             PaletteCommand(title: "Activity chart") { showInsights = true },
             PaletteCommand(title: "Activity log") { showActivity = true },
             PaletteCommand(title: "Tool approvals") { showApprovals = true },
+            PaletteCommand(title: "Run receipts") { showReceipts = true },
             PaletteCommand(title: "Add project…") { showingAdd = true },
             PaletteCommand(title: "Keyboard shortcuts") { showShortcuts = true },
             PaletteCommand(title: "Toggle sidebar") {
@@ -874,6 +876,7 @@ struct PolarisWindowView: View {
                 Button { showCommandCenter = true } label: { Label("Command Center", systemImage: "square.stack.3d.up") }
                 Button { showBranchReview = true } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
                 Button { showRunMonitor = true } label: { Label("Agent runs", systemImage: "gauge.with.dots.needle.67percent") }
+                Button { showReceipts = true } label: { Label("Run receipts", systemImage: "receipt") }
                 Button { showGitRollup = true } label: { Label("Git rollup", systemImage: "point.3.connected.trianglepath.dotted") }
                 Button { showBrief = true } label: { Label("Directives", systemImage: "doc.text.magnifyingglass") }
                 Divider()
@@ -1039,6 +1042,9 @@ struct PolarisWindowView: View {
             }
             .sheet(isPresented: $showRoadmapBoard) {
                 RoadmapBoardView(model: model)
+            }
+            .sheet(isPresented: $showReceipts) {
+                ReceiptsView(model: model)
             }
             .sheet(isPresented: $showShortcuts) {
                 KeyBindingsView()

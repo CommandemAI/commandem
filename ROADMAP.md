@@ -163,12 +163,15 @@ unblocks or improves the next):
    per-task `VerifyCmd` (takes precedence over the global flag). Embedded
    in the launchd plist on `--install`. Reviewer-agent gate deferred.
 
-6. **P6: runner receipts. DONE (Go side).** `AppendReceipt` fires after
-   every auto-executed task -- reason "done" / "error" / "verify-failed",
+6. **P6: runner receipts. DONE.** `AppendReceipt` fires after every
+   auto-executed task -- reason "done" / "error" / "verify-failed",
    duration, and branch+diffstat when `--worktree` is set. Also fixed the
    P2 `WorktreeBranch` bug (was storing diffstat instead of branch name).
-   Remaining: real-$ vs Max-quota cost split (agents.Execute doesn't
-   surface cost yet); menubar receipt/review panel (Swift, separate PR).
+   `agents.Execute/Plan/Run` now thread real cost from `runClaudeTurn` up
+   through the call chain; `printReceipts` shows "Max plan" when cost is
+   zero (no API-key session). `ReceiptsView` in the menubar app lists all
+   finished receipts with project, reason (color-coded), cost, duration,
+   and branch; wired via palette, ellipsis menu, and `.sheet`.
 
 ## v2 — the cross-project conductor (meta-analysis, 2026-06)
 
