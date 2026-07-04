@@ -148,6 +148,7 @@ check_interval_minutes = 15
 
   [[phase.task]]
     title = "App checkboxes on the board"
+    done = true
 
 [[phase]]
   title = "Web roadmap board + harness fixtures"
