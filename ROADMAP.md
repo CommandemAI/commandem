@@ -144,10 +144,12 @@ unblocks or improves the next):
    branch name so `polaris queue` can show the review target. Failure
    paths call `wt.Discard()` rather than leaking branches.
 
-3. **P4: auto-capture** -- once `.polarisignore` gates secrets,
-   record a lesson automatically on verified autopilot completion
-   (the trigger already fires in the P3 verify hook) and on commit.
-   Turns the memory system from manual to ambient.
+3. **P4: auto-capture. DONE.** `autoCapture` fires when an autopilot run
+   completes with `out.Reason == "verified"` (no LLM call; template-based
+   lesson from goal + verify cmd + last model text). `polaris post-commit`
+   new verb captures a lesson from the most recent git commit (CWD-to-registry
+   match; `--install` wires a `.git/hooks/post-commit` script). Source tags:
+   `"autopilot"` and `"commit:<sha>"` respectively.
 
 4. **P5: state-aware seeding** -- enrich the turn-1 seed with live
    project state (failing checks, open PRs) alongside the memory
@@ -246,8 +248,7 @@ deliberately lightweight (distinct-term overlap + a recency boost, no
 embeddings/graph), per "start simple, grow only if retrieval quality demands
 it." `memory.Search(query, project, limit)` keeps a project arg for P5's
 per-project seeding. Tested incl. the cross-project-ranking assertion.
-*Remaining:* auto-capture (record a lesson automatically from a verified
-autopilot run or a commit).
+*Remaining:* none. Auto-capture (autopilot verified + commit hook) shipped in P4.
 
 **P5. Session seeding + memory import. FIRST CUT SHIPPED.** Two halves, both
 in: (a) `autopilot --seed` injects the relevant cross-project lessons
