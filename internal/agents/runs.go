@@ -111,6 +111,11 @@ type AgentRun struct {
 	StartedAt      time.Time `json:"started_at,omitempty"`
 	EndedAt        time.Time `json:"ended_at,omitempty"`
 	WorktreeBranch string    `json:"worktree_branch,omitempty"`
+	// VerifyCmd is an optional shell command gating completion (same
+	// semantics as autopilot --verify). Set at enqueue time; the runner
+	// runs it after auto-execute and marks the run Failed if it exits
+	// non-zero, so a broken task can't silently reach Done.
+	VerifyCmd string `json:"verify_cmd,omitempty"`
 }
 
 // NewRunID is a sortable, collision-resistant id: unix seconds (so a
