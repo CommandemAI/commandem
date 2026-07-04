@@ -465,12 +465,36 @@ enum Snapshot {
             CommandCenterView(model: m)
         }
 
-        // Mission Control: the command-center home (attention + agents + git +
-        // recent runs). Renders the attention card from the fixture model; the
-        // shelled cards show their loading state under the snapshot harness.
+        // Mission Control: the command home (command inlet + conductor stage +
+        // the actionable feed). The fixture pre-seeds a goal, its dry-run plan
+        // cards, one live worker, a review branch, an approval, and git chips,
+        // so the render covers the inlet + a plan card + feed alerts without
+        // shelling polaris.
         trace("27-mission-control")
-        shot("27-mission-control", into: dir, size: CGSize(width: 640, height: 640)) {
-            MissionControlView(model: m)
+        shot("27-mission-control", into: dir, size: CGSize(width: 720, height: 1000)) {
+            MissionControlView(model: m, fixture: MissionControlFixture(
+                goal: "add a CONTRIBUTING.md and wire up lint",
+                plan: [
+                    ConductPlanItem(project: "API Server",
+                                    task: "Write CONTRIBUTING.md covering the go test + vet flow; wire golangci-lint into the pre-commit hook."),
+                    ConductPlanItem(project: "Mobile App",
+                                    task: "Write CONTRIBUTING.md for the Swift toolchain; add swiftlint with the repo style rules."),
+                ],
+                runs: [AgentRunJSON(run_id: "run-1", project: "API Server",
+                                    task: "Write CONTRIBUTING.md and wire golangci-lint",
+                                    phase: "executing", model: "claude",
+                                    out_tokens: 2412, started_at: nil,
+                                    live: "editing CONTRIBUTING.md")],
+                receipts: [AgentReceipt(project: "Data Pipeline",
+                                        task: "fix the flaky etl test", kind: "autopilot",
+                                        reason: "done", turns: 6, cost_usd: 0.42,
+                                        duration_s: 310, branch: "polaris/agent-etl",
+                                        diff_stat: "3 files changed, 41 insertions(+)",
+                                        finished_at: nil)],
+                approvals: [ApprovalEntryJSON(id: "appr-1", project: "Design System",
+                                              tool: "Bash", preview: "rm -rf build/ && npm run docs")],
+                git: ReposSummary(total: 6, git: 6, dirty: 2, ahead: 1,
+                                  behind: 0, extra_branches: 1)))
         }
     }
 
