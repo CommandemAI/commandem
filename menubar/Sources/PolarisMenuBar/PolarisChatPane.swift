@@ -2032,27 +2032,9 @@ struct ChatPaneView: View {
                                   message: PolarisChat.ChatMessage?) -> some View {
         let isUser = role == "user"
         let isSystem = role == "system"
-        Button("Copy") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-        }
+        Button("Copy") { copyMessage(text) }
         if !isSystem {
-            // Reply: quote this message (capped) into the composer as a markdown
-            // blockquote so you can respond to a specific earlier message; your
-            // reply goes below the quote. Sent inline, the quote also gives
-            // claude the context of what you're replying to.
-            Button("Reply") {
-                let snippet = text.count > 400
-                    ? String(text.prefix(400)) + "…" : text
-                let quoted = snippet
-                    .split(separator: "\n", omittingEmptySubsequences: false)
-                    .map { "> \($0)" }
-                    .joined(separator: "\n")
-                draft = draft.isEmpty
-                    ? quoted + "\n\n"
-                    : quoted + "\n\n" + draft
-                model.flash("Quoted; type your reply below the quote")
-            }
+            Button("Reply") { replyTo(text) }
         }
         if isUser {
             // True edit + rewind: load the text to edit, mark this message as the
@@ -2082,38 +2064,86 @@ struct ChatPaneView: View {
         }
     }
 
-    // messageFooter is the row under a bubble: a hover-revealed ellipsis menu
-    // (the SAME actions as the right-click menu, now discoverable) plus the
-    // timestamp / queued label. The menu keeps its layout slot when hidden
-    // (opacity, not removal) so revealing it never shifts the timestamp.
+    // copyMessage puts a message's full text on the clipboard (the one-click
+    // "grab the agent's output" path) and confirms it.
+    private func copyMessage(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        model.flash("Copied to clipboard")
+    }
+
+    // replyTo quotes a message (capped) into the composer as a markdown
+    // blockquote so you can respond to a specific earlier message; your reply
+    // goes below the quote, and sent inline the quote gives claude the context.
+    private func replyTo(_ text: String) {
+        let snippet = text.count > 400 ? String(text.prefix(400)) + "…" : text
+        let quoted = snippet
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { "> \($0)" }
+            .joined(separator: "\n")
+        draft = draft.isEmpty ? quoted + "\n\n" : quoted + "\n\n" + draft
+        model.flash("Quoted; type your reply below the quote")
+    }
+
+    // actionBarButton is one visible icon action in the message action bar.
+    private func actionBarButton(_ label: String, _ icon: String,
+                                 _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.caption)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .help(label)
+    }
+
+    // messageFooter is the row under a bubble: a VISIBLE action bar (Claude-chat
+    // style -- Copy / Reply / a primary action as distinct icon buttons, plus an
+    // overflow menu) and the timestamp. The bar is faint at rest (so it's
+    // discoverable, not hidden behind one dim ellipsis) and full-opacity on
+    // hover. It keeps its layout slot always, so revealing it never shifts the
+    // row.
     @ViewBuilder
     private func messageFooter(role: String, text: String,
                                message: PolarisChat.ChatMessage?,
                                timestamp: Date?, queued: Bool) -> some View {
         let isSystem = role == "system"
-        let showMenu = message != nil && hoveredMessageID == message?.id
-        HStack(spacing: 4) {
-            Menu {
-                messageMenuItems(role: role, text: text, message: message)
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+        let isUser = role == "user"
+        let hovered = message != nil && hoveredMessageID == message?.id
+        HStack(spacing: 6) {
+            if !isSystem {
+                HStack(spacing: 8) {
+                    actionBarButton("Copy", "doc.on.doc") { copyMessage(text) }
+                    actionBarButton("Reply", "arrowshape.turn.up.left") { replyTo(text) }
+                    if isUser {
+                        if let m = message, let n = userIndex(of: m), !chat.busy {
+                            actionBarButton("Edit & rewind to here", "pencil") {
+                                draft = text
+                                rewindBeforeIndex = n
+                                model.flash("Editing message \(n); send to rewind the conversation to here")
+                            }
+                        }
+                    } else {
+                        actionBarButton("Retry", "arrow.clockwise") {
+                            if let last = lastUserText() { chat.send(last) }
+                        }
+                    }
+                    Menu {
+                        messageMenuItems(role: role, text: text, message: message)
+                    } label: {
+                        Image(systemName: "ellipsis").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .help("More actions")
+                }
+                .opacity(hovered ? 1 : 0.4)
+                .animation(.easeInOut(duration: 0.12), value: hovered)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .opacity(showMenu ? 1 : 0)
-            .disabled(!showMenu)
-            .help("Message actions")
             if queued {
                 Label("queued", systemImage: "clock")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .font(.caption2).foregroundStyle(.secondary)
             } else if let timestamp, !isSystem {
                 Text(chatTimestamp(timestamp))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .font(.caption2).foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, 4)
