@@ -28,6 +28,10 @@ All notable changes to Polaris are documented here. Versions follow semver tags.
 - Runner auto-execute now writes receipts on all outcomes (done / error / verify-failed) via `agents.AppendReceipt`; visible in `polaris queue --receipts`. Fixed `WorktreeBranch` storing diffstat instead of branch name (P2 bug).
 - `agents.Execute/Plan/Run` now thread real cost (USD) from `runClaudeTurn` up to callers; `printReceipts` shows "Max plan" when cost is zero (Max-plan/offline session).
 - Menubar `ReceiptsView`: lists finished run receipts with project, reason (color-coded), cost, duration, and worktree branch. Accessible via palette ("Run receipts"), ellipsis menu, and keyboard shortcut.
+- `polaris issue <pattern> <number>`: fetches a GitHub issue via `gh issue view` and enqueues it as an `AgentRun`. `--check <run-id>` enqueues from a failing GitHub Actions run (failed job names included). Flags: `--mode`, `--model`, `--effort`, `--verify`, `--force`.
+- `autopilot --auto-merge`: after a successful `--worktree` run, fast-forward merges the branch into the main checkout and deletes it. Skipped with a warning if not fast-forwardable.
+- `autopilot --reviewer-prompt`: a second LLM pass after the model signals done; reviewer must begin its reply with YES to accept, or the feedback is fed back and the loop continues. Uses `agents.Run` at low effort. Wired as `Hooks.Reviewer` in `internal/autopilot`.
+- `polaris enqueue --verify`: now properly registered as a flag (was read but not registered).
 
 ## [v1.0.0] - 2026-05-29
 

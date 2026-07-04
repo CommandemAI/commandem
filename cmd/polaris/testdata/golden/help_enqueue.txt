@@ -11,3 +11,4 @@ Flags:
       --mode string     Claude permission mode (plan|default|acceptEdits|dontAsk|auto|bypassPermissions). (default "plan")
       --model string    Claude model (empty = default).
       --tag string      Queue the task for every project with this tag (no <pattern> then).
+      --verify string   Gate applied after execution: this check must pass; non-zero marks the run failed. Per-task; runner --verify is the global fallback.

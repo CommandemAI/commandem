@@ -38,7 +38,9 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	yes, _ := cmd.Flags().GetBool("yes")
 	force, _ := cmd.Flags().GetBool("force")
 	useWorktree, _ := cmd.Flags().GetBool("worktree")
+	autoMerge, _ := cmd.Flags().GetBool("auto-merge")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
+	reviewerPrompt, _ := cmd.Flags().GetString("reviewer-prompt")
 	useSeed, _ := cmd.Flags().GetBool("seed")
 	allowWeb, _ := cmd.Flags().GetBool("allow-web")
 
@@ -155,6 +157,24 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			return err == nil, string(out)
 		}
 	}
+	// --reviewer-prompt: an LLM agent reviews the model's final output and may
+	// veto acceptance. The reviewer receives the original goal + the final text
+	// and must begin its response with YES to accept, or explain what's missing.
+	// Runs with low effort to keep cost down; goal is captured for the closure.
+	capturedGoal := goal
+	if reviewerPrompt != "" {
+		hooks.Reviewer = func(lastText string) (bool, string) {
+			prompt := reviewerPrompt + "\n\nOriginal goal: " + capturedGoal +
+				"\n\nThe agent claims it is done. Its final response:\n" + lastText +
+				"\n\nReply YES if the goal is acceptably complete, or explain what is missing."
+			resp, _, _ := agents.Run(ctx, runDir, prompt, "default", model, "low", 0)
+			resp = strings.TrimSpace(resp)
+			if strings.HasPrefix(strings.ToUpper(resp), "YES") {
+				return true, ""
+			}
+			return false, resp
+		}
+	}
 
 	// Record the run as in-flight so a concurrent `polaris status` sees it.
 	agentStore, _ := agents.LoadStore()
@@ -218,6 +238,18 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			branch = wt.Branch
 		}
 	}
+	// --auto-merge: on a successful worktree run, merge the branch into the
+	// project's main checkout with --ff-only (linear history only). If the
+	// merge fails (e.g. non-fast-forwardable), the branch is left for manual
+	// review and the run still reports success.
+	if autoMerge && branch != "" {
+		if merr := mergeWorktreeBranch(cfg.WorkingDir, branch); merr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: --auto-merge: %v (branch %s left for manual merge).\n", merr, branch)
+		} else {
+			fmt.Printf("polaris: auto-merged %s into HEAD; branch deleted.\n", branch)
+		}
+	}
+
 	// P4 auto-capture: record a lesson when the verify gate passed. The gate
 	// is explicit user intent + a passing test, so this is high-signal enough
 	// to capture without a separate opt-in flag. Silent on failure.
@@ -298,4 +330,17 @@ func autopilotReason(r string) string {
 	default:
 		return r
 	}
+}
+
+// mergeWorktreeBranch fast-forward merges a worktree branch into the project's
+// main checkout then deletes the branch. Returns an error if the merge is not
+// fast-forwardable (e.g. HEAD has advanced since the branch was cut), leaving
+// the branch for manual resolution.
+func mergeWorktreeBranch(dir, branch string) error {
+	out, err := exec.Command("git", "-C", dir, "merge", "--ff-only", branch).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("git merge --ff-only %s: %s", branch, strings.TrimSpace(string(out)))
+	}
+	_, _ = exec.Command("git", "-C", dir, "branch", "-D", branch).Output()
+	return nil
 }

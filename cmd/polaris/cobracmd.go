@@ -163,7 +163,7 @@ var verbGroupID = map[string]string{
 	"commit": "agent", "testgap": "agent",
 	"eval": "agent", "eval-codebase": "agent", "route": "agent", "changelog": "agent",
 	"analyze":  "agent",
-	"remember": "agent", "recall": "agent", "suggest": "agent", "post-commit": "agent",
+	"remember": "agent", "recall": "agent", "suggest": "agent", "post-commit": "agent", "issue": "agent",
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "init": "registry", "new": "registry", "adopt": "registry",
@@ -359,7 +359,17 @@ func subcommands() []*cobra.Command {
 				fs.Bool("force", false, "Enqueue even if the project's checks are failing.")
 				fs.String("tag", "", "Queue the task for every project with this tag (no <pattern> then).")
 				fs.String("group", "", "Queue the task for every project in this group (no <pattern> then).")
+				fs.String("verify", "", "Gate applied after execution: this check must pass; non-zero marks the run failed. Per-task; runner --verify is the global fallback.")
 			}, cmdEnqueue)),
+		withProjectCompletion(leafCobra("issue [flags] <pattern> <issue-number>", "Enqueue a task from a GitHub issue (or failing CI run). Fetches title+body via gh, queues an AgentRun.",
+			func(fs *pflag.FlagSet) {
+				fs.String("check", "", "Use a failing GitHub Actions run ID instead of an issue number.")
+				fs.String("mode", "plan", "Claude permission mode ("+agents.ModesHelp()+").")
+				fs.String("model", "", "Claude model (empty = default).")
+				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
+				fs.Bool("force", false, "Enqueue even if the project's checks are failing.")
+				fs.String("verify", "", "Gate applied after execution: this check must pass; non-zero marks the run failed.")
+			}, cmdIssue)),
 		withProjectCompletion(leafCobra("autopilot [flags] <pattern> <goal...>", "Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).",
 			func(fs *pflag.FlagSet) {
 				fs.String("until", "", "Shell goal-check; exit 0 ends the run (e.g. \"go test ./...\").")
@@ -374,6 +384,8 @@ func subcommands() []*cobra.Command {
 				fs.String("verify", "", "Gate AUTOPILOT_DONE: this check must pass to accept completion (e.g. \"go test ./...\"); a failure is fed back and the run continues.")
 				fs.Bool("seed", true, "Prepend the turn-1 prompt with live project state (failing checks, open PRs) and cross-project lessons (polaris memory). Use --no-seed to disable.")
 				fs.Bool("allow-web", false, "Let the agent read the web this run (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.")
+				fs.Bool("auto-merge", false, "After a successful --worktree run, fast-forward merge the branch into the main checkout and delete it. Skipped (with a warning) if not fast-forwardable.")
+				fs.String("reviewer-prompt", "", "Run a second LLM pass after the model claims done: the reviewer must reply YES or explain what is missing. Useful when a shell --verify is not practical.")
 			}, cmdAutopilot)),
 		withProjectCompletion(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.",
 			func(fs *pflag.FlagSet) {
