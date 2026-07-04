@@ -12,6 +12,7 @@ All notable changes to Polaris are documented here. Versions follow semver tags.
 - Auto-capture on verified autopilot runs: when `--verify` passes, a lesson is recorded automatically (template-based, no LLM call). Source tag: `autopilot`.
 - State-aware seeding: `autopilot --seed` and `ask --seed` now prepend the turn-1 prompt with failing health-check findings and open PRs alongside cross-project memory (reads cached on-disk data; no network calls). Both flags default to `true`.
 - `polaris runner --verify <cmd>`: global verify gate applied after every auto-executed task; non-zero exit marks the run Failed. Embedded in launchd plist on `--install`. `polaris enqueue --verify` now persists a per-task `VerifyCmd` (takes precedence over the global flag).
+- Runner auto-execute now writes receipts on all outcomes (done / error / verify-failed) via `agents.AppendReceipt`; visible in `polaris queue --receipts`. Fixed `WorktreeBranch` storing diffstat instead of branch name (P2 bug).
 
 ## [v1.0.0] - 2026-05-29
 

@@ -163,10 +163,12 @@ unblocks or improves the next):
    per-task `VerifyCmd` (takes precedence over the global flag). Embedded
    in the launchd plist on `--install`. Reviewer-agent gate deferred.
 
-6. **P6: runner receipts + menubar panel** -- wire receipt writes for
-   the runner (autopilot already done), add the real-$ vs Max-quota
-   cost split, and build the menubar review surface. Closes the audit
-   trail for the full overnight loop.
+6. **P6: runner receipts. DONE (Go side).** `AppendReceipt` fires after
+   every auto-executed task -- reason "done" / "error" / "verify-failed",
+   duration, and branch+diffstat when `--worktree` is set. Also fixed the
+   P2 `WorktreeBranch` bug (was storing diffstat instead of branch name).
+   Remaining: real-$ vs Max-quota cost split (agents.Execute doesn't
+   surface cost yet); menubar receipt/review panel (Swift, separate PR).
 
 ## v2 — the cross-project conductor (meta-analysis, 2026-06)
 
@@ -275,9 +277,10 @@ cost, duration, verify-fails, and the worktree branch + diffstat to review);
 isolated, verified runs, and P6 makes them watchable + auditable. Borrowed
 from kodo (live table + cost), agenttrace (cost/latency/failures), MartinLoop
 ("rollback evidence" -> the branch + diffstat), Dex ("inspectable run
-receipts"). *Remaining:* wire receipts for the runner (autopilot already done); the
-real-$ vs Max-quota cost split in receipt output; a menubar receipt/review
-surface (the web queue view exists; no menubar panel yet).
+receipts"). *Remaining:* real-$ vs Max-quota cost split (agents.Execute doesn't
+surface cost; would require a wrapper change or post-run telemetry read);
+a menubar receipt/review panel (the web queue view exists; no menubar panel
+yet). Runner receipts shipped as the "Next milestone" P6 item.
 
 **Supporting borrows (slot in alongside):**
 
