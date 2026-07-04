@@ -14,6 +14,7 @@ struct FleetView: View {
     @State private var killTarget: WebRun?
     @State private var confirmStopAll = false
     @State private var showCompose = false
+    @State private var showConduct = false
 
     // In-flight = the not-yet-terminal phases the server reports.
     private var inFlight: [WebRun] {
@@ -36,6 +37,9 @@ struct FleetView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                Button("Conduct a fleet", systemImage: "wand.and.stars") { showConduct = true }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("Queue a task", systemImage: "plus") { showCompose = true }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -48,6 +52,12 @@ struct FleetView: View {
         .sheet(isPresented: $showCompose) {
             ComposeTaskView { queuedFor in
                 message = "Task queued for \(queuedFor). The runner (or you, at the Mac) executes it."
+                Task { await load() }
+            }
+        }
+        .sheet(isPresented: $showConduct) {
+            ConductView { count in
+                message = "Fleet dispatched (\(count) worker(s)). Watch them above; Kill stops one."
                 Task { await load() }
             }
         }
@@ -281,6 +291,120 @@ struct ComposeTaskView: View {
             try await api.dispatch(action: "enqueue", project: selected,
                                    flags: ["task": task.trimmingCharacters(in: .whitespacesAndNewlines)])
             onQueued(selected)
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+// ConductView is the phone's conductor: dictate/type ONE goal, preview the
+// LLM-tailored per-project plan, and dispatch the fleet -- with the same
+// plan-binding guarantee as the Mac (the server executes EXACTLY the
+// previewed assigns; it refuses a bare goal). Workers then appear live in the
+// fleet list; per-run Kill and Stop all apply to them like any other run.
+struct ConductView: View {
+    @EnvironmentObject var api: PolarisAPI
+    @Environment(\.dismiss) private var dismiss
+    let onDispatched: (Int) -> Void
+
+    @State private var goal = ""
+    @State private var plan: [ConductAssign] = []
+    @State private var planning = false
+    @State private var dispatching = false
+    @State private var confirmDispatch = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Goal") {
+                    TextField("What should the fleet do? Tap the mic to dictate.",
+                              text: $goal, axis: .vertical)
+                        .lineLimit(2...6)
+                        .disabled(planning || dispatching)
+                }
+                if plan.isEmpty {
+                    Section {
+                        Button {
+                            Task { await preview() }
+                        } label: {
+                            if planning {
+                                HStack(spacing: 8) { ProgressView(); Text("Planning (the conductor is thinking)…") }
+                            } else {
+                                Text("Preview plan")
+                            }
+                        }
+                        .disabled(planning || goal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    } footer: {
+                        Text("Preview spends one small model call on the Mac to tailor a task per relevant project. Nothing executes.")
+                    }
+                } else {
+                    Section("Plan (\(plan.count) project(s))") {
+                        ForEach(plan) { a in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(a.project).font(.body).fontWeight(.semibold)
+                                Text(a.task).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    Section {
+                        Button {
+                            confirmDispatch = true
+                        } label: {
+                            if dispatching {
+                                HStack(spacing: 8) { ProgressView(); Text("Dispatching…") }
+                            } else {
+                                Text("Dispatch fleet (\(plan.count))").fontWeight(.semibold)
+                            }
+                        }
+                        .disabled(dispatching)
+                        Button("Re-plan", role: .cancel) { plan = [] }
+                            .disabled(dispatching)
+                    } footer: {
+                        Text("Executes EXACTLY this plan: isolated worktree agents, egress denylist, turn + budget caps, changes on branches you review at the Mac.")
+                    }
+                }
+                if let error {
+                    Section { Text(error).font(.callout).foregroundStyle(.red) }
+                }
+            }
+            .navigationTitle("Conduct a fleet")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+            .confirmationDialog("Dispatch \(plan.count) autonomous worker(s)?",
+                                isPresented: $confirmDispatch, titleVisibility: .visible) {
+                Button("Dispatch fleet", role: .destructive) { Task { await dispatch() } }
+            } message: {
+                Text("The approved plan runs as-is on the Mac. You can Kill any worker from the fleet list.")
+            }
+        }
+    }
+
+    private func preview() async {
+        planning = true
+        defer { planning = false }
+        error = nil
+        do {
+            plan = try await api.conductPlan(goal: goal.trimmingCharacters(in: .whitespacesAndNewlines))
+            if plan.isEmpty { error = "The conductor assigned no projects for this goal." }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func dispatch() async {
+        dispatching = true
+        defer { dispatching = false }
+        error = nil
+        do {
+            try await api.conductExecute(goal: goal.trimmingCharacters(in: .whitespacesAndNewlines),
+                                         assigns: plan)
+            onDispatched(plan.count)
             dismiss()
         } catch {
             self.error = error.localizedDescription

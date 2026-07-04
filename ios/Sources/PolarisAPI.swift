@@ -64,6 +64,63 @@ final class PolarisAPI: ObservableObject {
         }
     }
 
+    // conductPlan runs the conductor's DRY-RUN decompose on the Mac and
+    // returns the tailored per-project plan (one small LLM call server-side;
+    // gated behind --allow-dispatch). Generous timeout: the plan IS a model
+    // call.
+    func conductPlan(goal: String, group: String = "") async throws -> [ConductAssign] {
+        var body: [String: Any] = ["goal": goal]
+        if !group.isEmpty { body["group"] = group }
+        let obj = try await postJSON("/api/conduct/plan", body: body, timeout: 120)
+        if let err = obj["error"] as? String, !err.isEmpty { throw APIError.message(err) }
+        guard let raw = obj["plan"] as? [[String: Any]] else {
+            throw APIError.message("Conductor returned no plan.")
+        }
+        return raw.compactMap { d in
+            guard let p = d["project"] as? String, let t = d["task"] as? String else { return nil }
+            return ConductAssign(project: p, task: t)
+        }
+    }
+
+    // conductExecute dispatches the PREVIEWED plan verbatim (plan-binding:
+    // the server refuses a bare goal). Returns immediately; the fleet is then
+    // visible in the queue.
+    func conductExecute(goal: String, group: String = "", assigns: [ConductAssign]) async throws {
+        var body: [String: Any] = [
+            "goal": goal,
+            "assigns": assigns.map { ["project": $0.project, "task": $0.task] },
+        ]
+        if !group.isEmpty { body["group"] = group }
+        let obj = try await postJSON("/api/conduct/execute", body: body, timeout: 30)
+        if let ok = obj["ok"] as? Bool, !ok {
+            throw APIError.message((obj["error"] as? String) ?? "Dispatch failed.")
+        }
+    }
+
+    // postJSON is the shared authed JSON POST with the dispatch-disabled 403
+    // mapping (a config state, not a network failure).
+    private func postJSON(_ path: String, body: [String: Any], timeout: TimeInterval) async throws -> [String: Any] {
+        guard let url = URL(string: normalizedBase + path) else { throw APIError.badURL }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = timeout
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        if let http = resp as? HTTPURLResponse, http.statusCode == 401 { throw APIError.status(401) }
+        if let http = resp as? HTTPURLResponse, http.statusCode == 403 {
+            throw APIError.message("dispatch is disabled on the server (start polaris web with --allow-dispatch)")
+        }
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw APIError.message("Unexpected response from the server.")
+        }
+        if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
+            throw APIError.message((obj["error"] as? String) ?? "Request failed (\(http.statusCode)).")
+        }
+        return obj
+    }
+
     func signOut() {
         Keychain.clear()
         token = ""

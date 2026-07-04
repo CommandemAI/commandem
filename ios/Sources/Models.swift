@@ -124,3 +124,12 @@ enum APIError: LocalizedError {
         }
     }
 }
+
+// ConductAssign is one conductor plan entry: a project + its tailored task.
+// The previewed plan is dispatched VERBATIM (the server's plan-binding
+// contract), so this struct is both the preview model and the execute payload.
+struct ConductAssign: Identifiable, Hashable {
+    let project: String
+    let task: String
+    var id: String { project }
+}
