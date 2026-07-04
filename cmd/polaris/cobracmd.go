@@ -549,11 +549,12 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("analysis", false, "Show the weekly claude activity breakdown (from stats-cache.json).")
 			}, cmdUsage),
-		leafCobra("analyze [flags] <image> [prompt...]", "Analyze an image (e.g. a screenshot) with claude.",
+		leafCobra("analyze [flags] <image> [prompt...]", "Analyze an image (e.g. a screenshot) with claude. --against <design> = verify an implementation against its mockup.",
 			func(fs *pflag.FlagSet) {
 				fs.String("model", "", "Claude model (default: claude's own).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("print", false, "Print the prompt that would be sent; do not call claude.")
+				fs.String("against", "", "Design-verify mode: <image> is the implementation; compare it against this design/mockup image and report the gaps (the verify leg of the design->code pipeline).")
 			}, cmdAnalyze),
 		leafCobra("screenshots", "List recent screenshots, or --watch for new ones to analyze.",
 			func(fs *pflag.FlagSet) {

@@ -365,7 +365,11 @@ section above or in `polaris <verb> -h`.
   assessment; `route` pick the best available model for a task (the
   inspectable side of `--model auto`); `changelog` from conventional
   commits; `analyze` send an image (e.g. a screenshot) to claude for
-  coding-relevant analysis; `remember` record a cross-project lesson
+  coding-relevant analysis -- `--against <design>` is the design-VERIFY mode
+  (implementation screenshot vs the mockup it was built from: a
+  MATCHES/CLOSE/DIVERGES verdict + per-gap severity/fix lines), the third leg
+  of the design->code pipeline (intake `design`, implement the agent runtime,
+  verify this); `remember` record a cross-project lesson
   from a project (or `--import` to mine existing claude sessions via
   LLM extraction); `recall` search memory across every project (the v2
   conductor P4 cross-project moat; `internal/memory`); `suggest` propose
