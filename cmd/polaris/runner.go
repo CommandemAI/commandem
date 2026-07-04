@@ -305,7 +305,9 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 
 	if !autoExec {
 		if wt != nil {
-			run.WorktreeBranch = presentWorktree(wt, "polaris runner: "+shorten(run.Task, 50))
+			if ds := presentWorktree(wt, "polaris runner: "+shorten(run.Task, 50)); ds != "" {
+				run.WorktreeBranch = wt.Branch
+			}
 		}
 		if err := store.PutRun(run); err != nil {
 			logf("run %s: persist plan failed: %v", run.RunID, err)
@@ -341,6 +343,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 	logf("run %s: auto-executing (denylist-confined)", run.RunID)
 	xout, xerr := agents.Execute(ctx, runDir, run.Task, run.Mode, run.Model, run.Effort, resolveMemLimit(cfg))
 	run.EndedAt = time.Now().UTC()
+	durS := int(run.EndedAt.Sub(run.StartedAt).Seconds())
 	if xerr != nil {
 		if wt != nil {
 			_ = wt.Discard()
@@ -349,6 +352,10 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 		run.Err = xerr.Error()
 		_ = store.PutRun(run) // best-effort; execute error already logged below
 		logf("run %s: execute failed: %v", run.RunID, xerr)
+		_ = agents.AppendReceipt(agents.Receipt{
+			Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
+			Reason: "error", DurationS: durS,
+		})
 		return runnerAccount(logf, done, budget)
 	}
 	// Verify gate: per-task VerifyCmd takes precedence over the global flag.
@@ -369,6 +376,10 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 			run.EndedAt = time.Now().UTC()
 			_ = store.PutRun(run)
 			logf("run %s: verify gate failed (%v) - marking failed", run.RunID, verr)
+			_ = agents.AppendReceipt(agents.Receipt{
+				Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
+				Reason: "verify-failed", DurationS: durS,
+			})
 			return runnerAccount(logf, done, budget)
 		}
 		logf("run %s: verify gate passed", run.RunID)
@@ -376,8 +387,13 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 
 	run.Phase = agents.Done
 	run.Plan = out + "\n\n--- executed ---\n" + xout
+	// presentWorktree returns the diffstat; the branch name is on wt.Branch.
+	var runDiffStat string
 	if wt != nil {
-		run.WorktreeBranch = presentWorktree(wt, "polaris runner: "+shorten(run.Task, 50))
+		runDiffStat = presentWorktree(wt, "polaris runner: "+shorten(run.Task, 50))
+		if runDiffStat != "" {
+			run.WorktreeBranch = wt.Branch
+		}
 	}
 	if perr := store.PutRun(run); perr != nil {
 		// Don't swallow: if this write is lost the run stays "executing" on
@@ -385,6 +401,11 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 		// SUCCEEDED run as failed and drops its output.
 		logf("run %s: WARNING could not persist done (%v); a restart may record it failed", run.RunID, perr)
 	}
+	_ = agents.AppendReceipt(agents.Receipt{
+		Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
+		Reason: "done", DurationS: durS,
+		Branch: run.WorktreeBranch, DiffStat: runDiffStat,
+	})
 	logf("run %s: auto-executed -> done (review the diff; push is yours)", run.RunID)
 	return runnerAccount(logf, done, budget)
 }
