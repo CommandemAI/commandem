@@ -110,3 +110,25 @@ func indexOf(s, sub string) int {
 	}
 	return -1
 }
+
+// TestDesignVerifyPrompt pins the two-image verify instruction: both image
+// paths present, the structured verdict/gaps format, intent-not-pixels
+// judging, and the user's extra constraints.
+func TestDesignVerifyPrompt(t *testing.T) {
+	p := designVerifyPrompt("/tmp/mock.png", "/tmp/impl.png", "ignore the footer")
+	for _, want := range []string{
+		"/tmp/mock.png", "/tmp/impl.png",
+		"MATCHES / CLOSE / DIVERGES",
+		"[high|medium|low]",
+		"not gaps",
+		"ignore the footer",
+		"Do not modify any files.",
+	} {
+		if !strings.Contains(p, want) {
+			t.Errorf("verify prompt missing %q", want)
+		}
+	}
+	if strings.Contains(designVerifyPrompt("m", "i", ""), "Additional constraints") {
+		t.Error("no extra constraints section when none were given")
+	}
+}
