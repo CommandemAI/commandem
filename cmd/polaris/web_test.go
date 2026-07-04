@@ -758,3 +758,57 @@ func TestWebConductExecuteHTTP(t *testing.T) {
 		t.Errorf("bare-goal execute: status = %d, want 400", w.Code)
 	}
 }
+
+// TestWebGroupsEndpoint: the read-only group list backing the phone's scope
+// picker (name/emoji/member count; no dispatch gate -- status tier).
+func TestWebGroupsEndpoint(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := home + "/Library/Application Support/polaris/groups"
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+"/personal.toml",
+		[]byte("name = \"Personal\"\nemoji = \"⭐\"\nmembers = [\"polaris\", \"beacon\"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := newTestWebServer(t)
+	w := webReq(t, s, "GET", "/api/groups", "test-web-token", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d", w.Code)
+	}
+	var resp struct {
+		Groups []struct {
+			Name     string `json:"name"`
+			Projects int    `json:"projects"`
+		} `json:"groups"`
+	}
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Groups) != 1 || resp.Groups[0].Name != "Personal" || resp.Groups[0].Projects != 2 {
+		t.Errorf("groups = %+v", resp.Groups)
+	}
+}
+
+// TestWebConductPlanRateLimited: the tighter per-endpoint bucket -- every plan
+// call spends an LLM decompose, so a leaked token must not be a quota drain.
+func TestWebConductPlanRateLimited(t *testing.T) {
+	stub := filepath.Join(t.TempDir(), "polaris-stub")
+	script := "#!/bin/sh\necho '{\"plan\":[{\"project\":\"a\",\"task\":\"t\"}],\"dry_run\":true}'\n"
+	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := newTestWebServer(t, func(c *webConfig) { c.BinPath = stub })
+	limited := false
+	for i := 0; i < 8; i++ {
+		w := webReq(t, s, "POST", "/api/conduct/plan", "test-web-token", `{"goal":"g"}`)
+		if w.Code == http.StatusTooManyRequests {
+			limited = true
+			break
+		}
+	}
+	if !limited {
+		t.Error("8 rapid plan calls never hit the 6/min limiter")
+	}
+}
