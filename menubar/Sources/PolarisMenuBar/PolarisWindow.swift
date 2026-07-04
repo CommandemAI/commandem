@@ -400,9 +400,19 @@ struct PolarisWindowView: View {
         // StatusPalette so the color-blind-safe toggle reaches the sidebar dots;
         // waiting-for-input keeps its distinct yellow in normal mode and falls
         // back to warn (distinguishable) under CVD-safe.
-        if model.attentionNames.contains(p.name) { return StatusPalette.warn }
-        if p.claude?.waitingInput == true { return StatusPalette.cbSafe ? StatusPalette.warn : .yellow }
-        if model.activeNames.contains(p.name) { return StatusPalette.info }
+        // Stoplight scheme uses true traffic-light semantics: attention = RED
+        // (stop / needs you), waiting = YELLOW, working = GREEN (go). Standard/
+        // CVD keep the original orange/blue mapping.
+        let stoplight = StatusPalette.style == .stoplight
+        if model.attentionNames.contains(p.name) {
+            return stoplight ? StatusPalette.bad : StatusPalette.warn
+        }
+        if p.claude?.waitingInput == true {
+            return stoplight ? StatusPalette.warn : (StatusPalette.cbSafe ? StatusPalette.warn : .yellow)
+        }
+        if model.activeNames.contains(p.name) {
+            return stoplight ? StatusPalette.good : StatusPalette.info
+        }
         return .secondary
     }
 
