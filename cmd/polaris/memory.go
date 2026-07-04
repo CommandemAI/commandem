@@ -320,6 +320,36 @@ func filterIgnoredTurns(turns []claude.Turn, patterns []string) []claude.Turn {
 	return out
 }
 
+// autoCapture records a lesson automatically when an autopilot run completes
+// with its verify gate passing. Template-based (no LLM call): the lesson text
+// is the goal + verify command + the model's final summary. Called only for
+// out.Reason == "verified", which is explicit user intent + a passing test.
+func autoCapture(project, goal, verifyCmd, lastText string) {
+	var sb strings.Builder
+	sb.WriteString(strings.TrimSpace(goal))
+	if verifyCmd != "" {
+		sb.WriteString("\n\nVerification: ")
+		sb.WriteString(verifyCmd)
+	}
+	if t := strings.TrimSpace(lastText); t != "" {
+		const maxSnippet = 400
+		if len([]rune(t)) > maxSnippet {
+			t = string([]rune(t)[:maxSnippet]) + "..."
+		}
+		sb.WriteString("\n\nApproach: ")
+		sb.WriteString(t)
+	}
+	if _, err := memory.Add(memory.Entry{
+		Project: project,
+		Kind:    memory.KindNote,
+		Text:    sb.String(),
+		Tags:    []string{project},
+		Source:  "autopilot",
+	}); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: auto-capture: %v\n", err)
+	}
+}
+
 // parseImportEntries pulls the JSON array of lessons out of the model's reply
 // (tolerating prose / code fences around it).
 func parseImportEntries(resp string) []memory.Entry {

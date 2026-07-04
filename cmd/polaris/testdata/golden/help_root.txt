@@ -79,6 +79,7 @@ Agent runtime:
   eval-codebase          Send a codebase summary to an LLM for independent quality assessment (dry-run by default).
   kill                   Hard kill the agent runtime + drop a cross-process stop sentinel.
   orchestrate            Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.
+  post-commit            Capture a lesson from the latest git commit (runs as a .git/hooks/post-commit script).
   pr                     Act on a GitHub PR (diff/view/approve/request-changes/comment/merge) via gh.
   queue                  List queued/in-flight/finished runner runs.
   recall                 Search memory across every project (the cross-project moat).
