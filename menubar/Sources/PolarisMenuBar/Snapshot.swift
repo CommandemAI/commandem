@@ -505,6 +505,31 @@ enum Snapshot {
                 git: ReposSummary(total: 6, git: 6, dirty: 2, ahead: 1,
                                   behind: 0, extra_branches: 1)))
         }
+
+        // Guided new-project wizard, step 1: the starter-blueprint gallery.
+        // Fixture recipes injected (like MissionControlFixture) so the harness
+        // never shells polaris; one card pre-selected to show the accent state.
+        trace("29-guided-new")
+        shot("29-guided-new", into: dir, size: CGSize(width: 720, height: 640)) {
+            GuidedNewView(model: m, fixtureBlueprints: [
+                GuidedBlueprint(name: "site-landing",
+                                description: "Starter: a fast, single-purpose marketing/landing page (static-first)."),
+                GuidedBlueprint(name: "site-blog",
+                                description: "Starter: a content-first blog (markdown, RSS, fast)."),
+                GuidedBlueprint(name: "site-docs",
+                                description: "Starter: a documentation site with search and honest information architecture."),
+                GuidedBlueprint(name: "site-dashboard",
+                                description: "Starter: an authenticated SaaS-style dashboard with honest states."),
+                GuidedBlueprint(name: "site-portfolio",
+                                description: "Starter: a personal portfolio that loads instantly and shows real work."),
+                GuidedBlueprint(name: "site-store",
+                                description: "Starter: an e-commerce storefront with a real checkout path (test mode)."),
+                GuidedBlueprint(name: "app-api",
+                                description: "Starter: a backend API service (typed, observable, boring on purpose)."),
+                GuidedBlueprint(name: "app-cli",
+                                description: "Starter: a command-line tool (fast, scriptable, predictable)."),
+            ])
+        }
     }
 
     // A tiny host so the snapshot binds the editor's text to a @State (the editor
