@@ -138,9 +138,11 @@ unblocks or improves the next):
    `importFromSessions()`. P4 auto-capture and P5 default-on seeding are
    now safe to enable.
 
-2. **P2: wire `--worktree` into `runner` and `ask`** -- autopilot
-   already proven; adding the flag to runner and ask is the same
-   plumbing. The safety floor everything unattended sits on.
+2. **P2: wire `--worktree` into `runner` and `ask`. DONE.** Both verbs
+   now accept `--worktree`; each run is isolated in a throwaway git
+   branch, same as autopilot. `AgentRun.WorktreeBranch` persists the
+   branch name so `polaris queue` can show the review target. Failure
+   paths call `wt.Discard()` rather than leaking branches.
 
 3. **P4: auto-capture** -- once `.polarisignore` gates secrets,
    record a lesson automatically on verified autopilot completion
@@ -214,9 +216,8 @@ which is left for review (`autopilot --worktree`: commit -> print
 review/merge/discard). The local-first sandbox; the right-sized answer vs the
 k8s sandboxes (agenttier / centaur / scion). Borrowed from agentbox /
 parallel-code / Orca / crystal / vibe-tree / Fusion.
-*Remaining:* wire `--worktree` into `runner --auto-execute` + `ask --execute`;
-an auto-merge convenience (clean-tree fast-path); and a menubar worktree
-branch review/merge surface (the diff tab exists but has no merge controls).
+*Remaining:* auto-merge convenience (clean-tree fast-path); menubar
+worktree branch review/merge surface (diff tab exists, no merge controls yet).
 *The safety floor everything unattended sits on.*
 
 **P3. Verification-gated completion. SHIPPED (autopilot).** autopilot used to
