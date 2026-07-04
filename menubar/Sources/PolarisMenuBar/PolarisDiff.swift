@@ -610,7 +610,7 @@ private struct DiffStagingBar: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Button {
-                    withAnimation(.easeInOut(duration: 0.15)) {
+                    withAnimation(Motion.animation(.easeInOut(duration: 0.15))) {
                         expanded.toggle()
                     }
                 } label: {

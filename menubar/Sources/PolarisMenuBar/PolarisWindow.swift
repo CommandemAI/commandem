@@ -503,7 +503,7 @@ struct PolarisWindowView: View {
             // ⌘B: toggle the sidebar. ⌘\: toggle the second pane. Both were
             // title-bar-button-only before (a Cursor user reaches for these).
             Button("") {
-                withAnimation(.easeInOut(duration: 0.18)) {
+                withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
                     columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
                 }
             }
@@ -557,7 +557,7 @@ struct PolarisWindowView: View {
             PaletteCommand(title: "Add project…") { showingAdd = true },
             PaletteCommand(title: "Keyboard shortcuts") { showShortcuts = true },
             PaletteCommand(title: "Toggle sidebar") {
-                withAnimation(.easeInOut(duration: 0.18)) {
+                withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
                     columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
                 }
             },
@@ -789,7 +789,7 @@ struct PolarisWindowView: View {
             .menuStyle(.borderlessButton).fixedSize()
             .help("Add, select, group, sort, and manage the sidebar")
         }
-        .buttonStyle(.borderless).font(.system(size: 13))
+        .buttonStyle(.borderless).font(.body)
         .padding(.horizontal, 8).frame(height: 38).frame(maxWidth: .infinity)
         .background(WindowDragArea().background(.bar))
     }
@@ -830,7 +830,7 @@ struct PolarisWindowView: View {
                   : "Hide the roadmap companion pane")
             .disabled(selection == nil)
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) {
+                withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
                     columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
                 }
             } label: {
@@ -838,7 +838,7 @@ struct PolarisWindowView: View {
             }
             .help("Show or hide the sidebar")
         }
-        .buttonStyle(.borderless).font(.system(size: 13)).foregroundStyle(.secondary)
+        .buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
     }
 
     @ViewBuilder private var titlebarTrailingButtons: some View {
@@ -848,7 +848,7 @@ struct PolarisWindowView: View {
                     .overlay(alignment: .topTrailing) {
                         if model.pendingApprovals.count > 0 {
                             Text("\(model.pendingApprovals.count)")
-                                .font(.system(size: 9, weight: .bold))
+                                .font(.system(.caption2, weight: .bold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 3).padding(.vertical, 1)
                                 .background(Color.red, in: Capsule())
@@ -894,7 +894,7 @@ struct PolarisWindowView: View {
             .menuStyle(.borderlessButton).fixedSize()
             .help("Overview, Usage, Activity, Agents, Runner, Directives, Health, Monitor, Pane layout, Shortcuts")
         }
-        .buttonStyle(.borderless).font(.system(size: 13)).foregroundStyle(.secondary)
+        .buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
     }
 
     var body: some View {
@@ -1284,8 +1284,8 @@ struct PolarisWindowView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: model.toast)
-        .animation(.easeInOut(duration: 0.2), value: model.undoBanner?.id)
+        .animation(Motion.animation(.easeInOut(duration: 0.2)), value: model.toast)
+        .animation(Motion.animation(.easeInOut(duration: 0.2)), value: model.undoBanner?.id)
         // The whole top bar lives in the real macOS title bar: left buttons
         // (right-aligned to the sidebar's edge), centered command palette, right
         // buttons (far right) -- all hosted in one click-through titlebar
@@ -1631,7 +1631,7 @@ struct ProjectRow: View {
                     Text(name)
                     if terminalLive {
                         Image(systemName: "terminal.fill")
-                            .font(.system(size: 9))
+                            .font(.caption2)
                             .foregroundStyle(.secondary)
                             .help("Live terminal session")
                             .accessibilityLabel("live terminal")
@@ -1664,7 +1664,7 @@ struct ProjectRow: View {
             }
         }
         .contentShape(Rectangle())
-        .onHover { h in withAnimation(.easeInOut(duration: 0.1)) { hovering = h } }
+        .onHover { h in withAnimation(Motion.animation(.easeInOut(duration: 0.1))) { hovering = h } }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(name), \(statusLabel)")
         .accessibilityHint(detail.isEmpty ? "" : detail)
@@ -1672,7 +1672,7 @@ struct ProjectRow: View {
 
     private func actionButton(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 11))
+            Image(systemName: icon).font(.subheadline)
         }
         .buttonStyle(.borderless)
         .foregroundStyle(.secondary)

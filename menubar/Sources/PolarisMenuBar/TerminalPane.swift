@@ -206,10 +206,10 @@ struct TerminalTabView: View {
         HStack(spacing: 6) {
             ForEach(Array(sessionIDs.enumerated()), id: \.element) { idx, sid in
                 HStack(spacing: 4) {
-                    Image(systemName: "terminal").font(.system(size: 9))
+                    Image(systemName: "terminal").font(.caption2)
                     Text("\(idx + 1)").font(.caption.monospacedDigit())
                     Button { close(sid) } label: {
-                        Image(systemName: "xmark").font(.system(size: 8))
+                        Image(systemName: "xmark").font(.caption2)
                     }
                     .buttonStyle(.plain).foregroundStyle(.secondary)
                     .help("Close terminal \(idx + 1)")

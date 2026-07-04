@@ -30,7 +30,7 @@ struct HoverFillButtonStyle: ButtonStyle {
                 )
                 .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
                 .onHover { hovering = $0 }
-                .animation(.easeOut(duration: 0.12), value: hovering)
+                .animation(Motion.animation(.easeOut(duration: 0.12)), value: hovering)
         }
     }
 }
@@ -50,7 +50,7 @@ struct HoverFillModifier: ViewModifier {
                     .fill(Color.primary.opacity(hovering ? 0.09 : 0))
             )
             .onHover { hovering = $0 }
-            .animation(.easeOut(duration: 0.12), value: hovering)
+            .animation(Motion.animation(.easeOut(duration: 0.12)), value: hovering)
     }
 }
 

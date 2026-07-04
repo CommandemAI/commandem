@@ -137,7 +137,7 @@ struct CommandPaletteView: View {
                 .frame(maxHeight: 360)
                 .onChange(of: highlight) { idx in
                     if idx >= 0, idx < list.count {
-                        withAnimation { proxy.scrollTo(list[idx].id) }
+                        withAnimation(Motion.animation(.default)) { proxy.scrollTo(list[idx].id) }
                     }
                 }
             }

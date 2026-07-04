@@ -11,8 +11,13 @@ struct RoadmapBoardView: View {
     @Environment(\.dismiss) private var dismiss
     // Injected fixture cards for the snapshot harness (skips the async load).
     var previewCards: [PolarisRoadmapBoard.Card]? = nil
+    // Fixture checklists keyed by Card.id, for the same harness.
+    var previewTasks: [String: [RoadmapTask]]? = nil
 
     @State private var cards: [PolarisRoadmapBoard.Card] = []
+    // Per-card checklists keyed by Card.id. The board JSON carries only
+    // done/total counts, so refresh() enriches from the single-project JSON.
+    @State private var tasks: [String: [RoadmapTask]] = [:]
     @State private var loading = true
     @State private var working = false
     @State private var mode: Mode = .board
@@ -56,7 +61,12 @@ struct RoadmapBoardView: View {
         .padding(18)
         .frame(minWidth: 900, idealWidth: 980, minHeight: 560, idealHeight: 620)
         .task {
-            if let previewCards { cards = previewCards; loading = false; return }
+            if let previewCards {
+                cards = previewCards
+                tasks = previewTasks ?? [:]
+                loading = false
+                return
+            }
             await refresh()
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
@@ -69,9 +79,10 @@ struct RoadmapBoardView: View {
     private var boardView: some View {
         HStack(alignment: .top, spacing: 12) {
             ForEach(PolarisRoadmapBoard.columns, id: \.self) { status in
-                BoardColumn(status: status, cards: column(status), working: working,
+                BoardColumn(status: status, cards: column(status), tasks: tasks, working: working,
                             onDrop: { id in Task { await move(id, to: status) } },
-                            onPromote: { card in Task { await promote(card) } })
+                            onPromote: { card in Task { await promote(card) } },
+                            onToggleTask: { card, t in Task { await toggleTask(card, t) } })
             }
         }
     }
@@ -101,8 +112,33 @@ struct RoadmapBoardView: View {
     }
 
     private func refresh() async {
-        cards = await PolarisRoadmapBoard.load(polarisPath: model.polarisPath)
+        let path = model.polarisPath
+        let loaded = await PolarisRoadmapBoard.load(polarisPath: path)
+        // The board JSON carries only task counts; fetch the checklist detail
+        // (title/done) per project -- in parallel, and only for the projects
+        // whose cards actually have tasks.
+        let projects = Set(loaded.filter { ($0.tasksTotal ?? 0) > 0 }.map(\.project))
+        var byProject: [String: [Int: [RoadmapTask]]] = [:]
+        await withTaskGroup(of: (String, [Int: [RoadmapTask]]).self) { group in
+            for p in projects {
+                group.addTask { (p, await PolarisRoadmapBoard.loadTasks(polarisPath: path, project: p)) }
+            }
+            for await (p, t) in group { byProject[p] = t }
+        }
+        var next: [String: [RoadmapTask]] = [:]
+        for card in loaded {
+            if let t = byProject[card.project]?[card.index] { next[card.id] = t }
+        }
+        cards = loaded
+        tasks = next
         loading = false
+    }
+
+    private func toggleTask(_ card: PolarisRoadmapBoard.Card, _ task: Int) async {
+        working = true
+        let ok = await PolarisRoadmapBoard.toggleTask(polarisPath: model.polarisPath, card: card, task: task)
+        if ok { await refresh() }
+        working = false
     }
 
     private func move(_ cardID: String, to status: String) async {
@@ -126,9 +162,11 @@ struct RoadmapBoardView: View {
 private struct BoardColumn: View {
     let status: String
     let cards: [PolarisRoadmapBoard.Card]
+    let tasks: [String: [RoadmapTask]]
     let working: Bool
     let onDrop: (String) -> Void
     let onPromote: (PolarisRoadmapBoard.Card) -> Void
+    let onToggleTask: (PolarisRoadmapBoard.Card, Int) -> Void
     @State private var targeted = false
 
     var body: some View {
@@ -143,7 +181,8 @@ private struct BoardColumn: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(cards) { card in
-                        BoardCard(card: card)
+                        BoardCard(card: card, tasks: tasks[card.id] ?? [],
+                                  onToggleTask: { t in onToggleTask(card, t) })
                             .draggable(card.id)
                             .contextMenu {
                                 if (card.issue ?? 0) == 0 {
@@ -184,6 +223,10 @@ private struct BoardColumn: View {
 
 private struct BoardCard: View {
     let card: PolarisRoadmapBoard.Card
+    // The phase's checklist (empty when the phase has none) + the toggle
+    // action, which shells `roadmap <p> --set N --toggle-task T` upstream.
+    var tasks: [RoadmapTask] = []
+    var onToggleTask: (Int) -> Void = { _ in }
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(card.title).font(.callout).fontWeight(.medium)
@@ -209,6 +252,27 @@ private struct BoardCard: View {
             }
             if let note = card.note, !note.isEmpty {
                 Text(note).font(.caption2).foregroundStyle(.tertiary).lineLimit(2)
+            }
+            if !tasks.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(tasks.indices, id: \.self) { t in
+                        let done = tasks[t].done ?? false
+                        Button { onToggleTask(t + 1) } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: done ? "checkmark.square.fill" : "square")
+                                    .font(.caption2)
+                                    .foregroundStyle(done ? StatusPalette.good : .secondary)
+                                Text(tasks[t].title).font(.caption2)
+                                    .strikethrough(done)
+                                    .foregroundStyle(done ? .secondary : .primary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .buttonStyle(.borderless)
+                        .help(done ? "Mark not done" : "Mark done")
+                    }
+                }
+                .padding(.top, 1)
             }
         }
         .padding(8)

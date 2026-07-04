@@ -34,6 +34,12 @@ enum PolarisRoadmapBoard {
 
     private struct Envelope: Decodable { let cards: [Card] }
 
+    // The single-project `roadmap <p> --json` shape ({project, phases:[...]}),
+    // reusing RoadmapView's RoadmapPhase/RoadmapTask decode types. The board
+    // JSON carries only tasks_done/tasks_total counts, so the checklist detail
+    // (title + done per task) comes from here.
+    private struct PhasesEnvelope: Decodable { let phases: [RoadmapPhase] }
+
     // The columns, in backlog->done reading order.
     static let columns = ["later", "next", "now", "done"]
 
@@ -50,6 +56,30 @@ enum PolarisRoadmapBoard {
     static func move(polarisPath: String?, card: Card, to status: String) async -> Bool {
         let r = await PolarisExec.capture(polarisPath: polarisPath,
             ["roadmap", card.project, "--set", String(card.index), "--status", status])
+        return r.ok
+    }
+
+    // loadTasks fetches one project's per-phase checklists, keyed by the same
+    // 1-based phase index the board cards carry -- so `tasks[card.index]` is
+    // card's checklist. Phases without tasks are omitted.
+    static func loadTasks(polarisPath: String?, project: String) async -> [Int: [RoadmapTask]] {
+        let r = await PolarisExec.capture(polarisPath: polarisPath, ["roadmap", project, "--json"])
+        guard r.ok, let data = r.output.data(using: .utf8),
+              let env = try? JSONDecoder().decode(PhasesEnvelope.self, from: data)
+        else { return [:] }
+        var out: [Int: [RoadmapTask]] = [:]
+        for (i, ph) in env.phases.enumerated() {
+            if let tasks = ph.tasks, !tasks.isEmpty { out[i + 1] = tasks }
+        }
+        return out
+    }
+
+    // toggleTask flips one checklist item (1-based task index) on a card's
+    // phase -- the card checkbox action.
+    @discardableResult
+    static func toggleTask(polarisPath: String?, card: Card, task: Int) async -> Bool {
+        let r = await PolarisExec.capture(polarisPath: polarisPath,
+            ["roadmap", card.project, "--set", String(card.index), "--toggle-task", String(task)])
         return r.ok
     }
 
