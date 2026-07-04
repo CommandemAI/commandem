@@ -25,6 +25,7 @@ struct BranchReviewView: View {
     @State private var busy: Set<String> = []
     @State private var expanded: String? = nil
     @State private var diffText: [String: String] = [:]
+    @State private var summaries: [String: String] = [:]
     @State private var notice = ""
     @State private var discardTarget: BranchRow? = nil
 
@@ -100,6 +101,13 @@ struct BranchReviewView: View {
                     Button("Discard", role: .destructive) { discardTarget = row }
                 }
             }
+            if let gloss = summaries[row.id], !gloss.isEmpty {
+                HStack(alignment: .top, spacing: 4) {
+                    Image(systemName: "sparkles").font(.caption2).foregroundStyle(StatusPalette.info)
+                    Text(gloss).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             if expanded == row.id, let d = diffText[row.id] {
                 ScrollView {
                     Text(d.isEmpty ? "(no diff)" : d)
@@ -114,6 +122,22 @@ struct BranchReviewView: View {
         }
         .padding(10)
         .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.md))
+        .task(id: row.id) { await summarize(row) }
+    }
+
+    // summarize glosses a branch's change in one line via the on-device model
+    // (free, private, display-only). Lazy + cached per row; no-op when Apple
+    // Intelligence isn't available (the row just shows no gloss). The diff is
+    // clipped to fit the small on-device context window.
+    private func summarize(_ row: BranchRow) async {
+        guard FoundationModelSummarizer.isAvailable, summaries[row.id] == nil else { return }
+        let r = await PolarisExec.captureRaw(binary: "/usr/bin/git",
+            args: ["show", "--stat", "--patch", row.branch], cwd: row.dir)
+        let diff = String(r.output.prefix(4000))
+        if let gloss = await FoundationModelSummarizer.summarize(
+            diff, instruction: "In one short sentence, say what this code change does. No preamble") {
+            summaries[row.id] = gloss
+        }
     }
 
     // MARK: data

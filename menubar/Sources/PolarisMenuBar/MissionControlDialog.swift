@@ -13,6 +13,7 @@ struct MissionControlView: View {
     @State private var runs: [AgentRunJSON] = []
     @State private var receipts: [AgentReceipt] = []
     @State private var git: ReposSummary? = nil
+    @State private var briefing = ""
     @State private var loaded = false
 
     private var running: [AgentRunJSON] { runs.filter { $0.isInFlight } }
@@ -35,6 +36,16 @@ struct MissionControlView: View {
             }
             .padding()
             Divider()
+
+            if !briefing.isEmpty {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "sparkles").foregroundStyle(StatusPalette.info)
+                    Text(briefing).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                }
+                .padding(.horizontal).padding(.vertical, 8)
+                .background(StatusPalette.info.opacity(0.08))
+            }
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -170,6 +181,32 @@ struct MissionControlView: View {
         receipts = await rec
         git = await g
         loaded = true
+        await generateBriefing()
+    }
+
+    // generateBriefing writes a one-line "what matters now" gloss from the
+    // aggregated state via the on-device model (free, private, display-only).
+    // No-op when Apple Intelligence isn't available -- the cards stand alone.
+    private func generateBriefing() async {
+        guard FoundationModelSummarizer.isAvailable else { return }
+        var parts: [String] = []
+        let attn = model.attentionProjects
+        if attn.isEmpty {
+            parts.append("No projects need attention.")
+        } else {
+            let items = attn.prefix(5)
+                .map { "\($0.name) (\($0.suggest ?? "needs attention"))" }
+                .joined(separator: "; ")
+            parts.append("Needs attention: \(items).")
+        }
+        if !running.isEmpty { parts.append("\(running.count) agent run(s) in flight.") }
+        if reviewBranches > 0 { parts.append("\(reviewBranches) agent branch(es) awaiting review.") }
+        if let s = git { parts.append("Git: \(s.dirty) dirty, \(s.ahead) ahead of origin, \(s.behind) behind.") }
+        if let gloss = await FoundationModelSummarizer.summarize(
+            parts.joined(separator: " "),
+            instruction: "Write a one-sentence status briefing for a developer's command center. Lead with what most needs action. No preamble") {
+            briefing = gloss
+        }
     }
 
     private func fetchRuns() async -> [AgentRunJSON] {
