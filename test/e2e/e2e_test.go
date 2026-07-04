@@ -281,6 +281,12 @@ func TestPRVerbValidation(t *testing.T) {
 }
 
 func TestRouteDeterministic(t *testing.T) {
+	// Requires codex to NOT be on PATH: if it is, openai is available
+	// (codex needs no API key), so the "only claude available" invariant
+	// doesn't hold and the chosen provider is legitimately not claude.
+	if _, err := exec.LookPath("codex"); err == nil {
+		t.Skip("codex is on PATH; openai provider is also available in this env")
+	}
 	c := newCLI(t)
 	// Minimal env: no API keys -> only claude (on PATH) is available, so the
 	// quality-first router must choose claude. No tokens spent (no --run).
