@@ -1,0 +1,29 @@
+// swift-tools-version:5.9
+// SwiftPM harness for the iOS app's LOGIC tests (Models / DemoData /
+// PolarisAPI / Keychain -- all Foundation-only, no SwiftUI). It exists so
+// `make ios-test` runs in seconds on the Mac with no simulator and no iOS
+// platform download: this Xcode has no iOS platform components installed, so
+// xcodebuild offers zero iOS destinations until ~8 GB of components are
+// pulled (Xcode > Settings > Components). The xcodegen PolarisTests target
+// in project.yml runs THE SAME Tests/ files under a real simulator once the
+// platform is installed -- one set of test files, two runners, no drift.
+// The app itself still builds via project.yml (this package compiles only
+// the whitelisted logic files; views are deliberately not part of it).
+import PackageDescription
+
+let package = Package(
+    name: "PolarisIOSLogic",
+    platforms: [.macOS(.v14), .iOS(.v17)],
+    targets: [
+        .target(
+            name: "Polaris",
+            path: "Sources",
+            sources: ["Models.swift", "DemoData.swift", "PolarisAPI.swift", "Keychain.swift"]
+        ),
+        .testTarget(
+            name: "PolarisTests",
+            dependencies: ["Polaris"],
+            path: "Tests"
+        ),
+    ]
+)
