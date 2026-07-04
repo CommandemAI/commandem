@@ -388,7 +388,10 @@ section above or in `polaris <verb> -h`.
   it must never silently spend cloud quota; an explicit `--model` opts into
   a paid provider. Backs the chat pane's ChatReplyBar (accent chips shown
   when the composer is empty right after a turn; tapping loads the reply
-  into the draft to edit before sending).
+  into the draft to edit before sending). `post-commit` capture a lesson
+  from the most recent git commit into cross-project memory (run via
+  `--install` to wire it as a `.git/hooks/post-commit` script so every
+  commit in a tracked project is silently recorded; `Source: commit:<sha>`).
 - **Registry & hygiene:** `add` register; `remove` un-track; `scan` bulk-
   register a tree; `import` bootstrap the registry from your existing agent
   history (every project you've used claude/codex/gemini in, discovered via

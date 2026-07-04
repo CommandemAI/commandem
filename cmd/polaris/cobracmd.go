@@ -163,7 +163,7 @@ var verbGroupID = map[string]string{
 	"commit": "agent", "testgap": "agent",
 	"eval": "agent", "eval-codebase": "agent", "route": "agent", "changelog": "agent",
 	"analyze":  "agent",
-	"remember": "agent", "recall": "agent", "suggest": "agent",
+	"remember": "agent", "recall": "agent", "suggest": "agent", "post-commit": "agent",
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "init": "registry", "new": "registry", "adopt": "registry",
@@ -503,6 +503,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("graph", false, "Render the cross-project memory GRAPH (lessons as nodes, similar/shared-tag edges) instead of searching.")
 				fs.Bool("dot", false, "With --graph: emit graphviz DOT (pipe to 'dot -Tpng' to render); default is a text adjacency view, or use --json.")
 			}, cmdRecall),
+		withProjectCompletion(leafCobra("post-commit [flags] [<pattern>]", "Capture a lesson from the latest git commit (runs as a .git/hooks/post-commit script).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("install", false, "Install the post-commit hook into the project (or current repo). Appends; never overwrites.")
+			}, cmdPostCommit)),
 		withProjectCompletion(leafCobra("config [flags] <pattern>", "List or show a project's claude config files.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")

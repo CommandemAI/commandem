@@ -208,6 +208,14 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			branch = wt.Branch
 		}
 	}
+	// P4 auto-capture: record a lesson when the verify gate passed. The gate
+	// is explicit user intent + a passing test, so this is high-signal enough
+	// to capture without a separate opt-in flag. Silent on failure.
+	if out.Reason == "verified" {
+		autoCapture(cfg.Name, goal, verifyCmd, out.LastText)
+		fmt.Printf("polaris: lesson auto-captured (polaris recall to retrieve).\n")
+	}
+
 	// P6 receipt: a persistent audit record of this finished run (cost,
 	// duration, why it stopped, the branch + diffstat to review).
 	if rerr := agents.AppendReceipt(agents.Receipt{
