@@ -332,6 +332,7 @@ func subcommands() []*cobra.Command {
 				fs.String("model", "", "Claude model (empty = default).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("force", false, "Dispatch even if the project's checks are failing.")
+				fs.Bool("worktree", false, "Isolate the run in a throwaway git worktree on a fresh branch (review/merge/discard after; never touches your working tree).")
 			}, cmdAsk)),
 		withProjectCompletion(leafCobra("approve", "Execute the plan a prior `ask` stored, or runner-awaiting runs.",
 			func(fs *pflag.FlagSet) {
@@ -445,6 +446,7 @@ func subcommands() []*cobra.Command {
 				fs.String("interval", "15s", "Tick interval between queue scans.")
 				fs.String("budget-runs", "0", "Stop after this many successful runs (0 = unlimited).")
 				fs.Bool("auto-execute", false, "Also EXECUTE awaiting-approval runs (opt-in).")
+				fs.Bool("worktree", false, "Isolate each run in a throwaway git worktree on a fresh branch (meaningful with --auto-execute; same isolation as autopilot --worktree).")
 				fs.Bool("install", false, "Install + load the launchd agent so the runner survives logout.")
 				fs.Bool("uninstall", false, "Unload + remove the launchd agent, then exit.")
 				fs.Bool("from-launchd", false, "Honor a polaris kill stop sentinel by exiting (used by launchd).")

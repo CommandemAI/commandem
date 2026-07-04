@@ -16,6 +16,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/launchd"
 	"github.com/Scarcrux/polaris/internal/log"
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/worktree"
 )
 
 // runnerRunRetention is how long a terminal agent run stays in
@@ -50,6 +51,7 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 	intervalStr, _ := cmd.Flags().GetString("interval")
 	budgetRunsStr, _ := cmd.Flags().GetString("budget-runs")
 	autoExec, _ := cmd.Flags().GetBool("auto-execute")
+	useWorktree, _ := cmd.Flags().GetBool("worktree")
 	install, _ := cmd.Flags().GetBool("install")
 	uninstall, _ := cmd.Flags().GetBool("uninstall")
 	fromLaunchd, _ := cmd.Flags().GetBool("from-launchd")
@@ -91,6 +93,9 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 		}
 		if autoExec {
 			extra = append(extra, "--auto-execute")
+		}
+		if useWorktree {
+			extra = append(extra, "--worktree")
 		}
 		if err := launchd.RunnerInstall(bin, extra); err != nil {
 			fmt.Fprintf(os.Stderr, "polaris: runner launchd install failed: %v\n", err)
@@ -142,7 +147,7 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
-		if stop := runnerStep(ctx, logf, &done, budgetRuns, autoExec); stop {
+		if stop := runnerStep(ctx, logf, &done, budgetRuns, autoExec, useWorktree); stop {
 			return 0
 		}
 		select {
@@ -173,7 +178,7 @@ func runnerStartDecision(fromLaunchd, stopRequested bool) (proceed, clearSentine
 
 // runnerStep performs at most one unit of work. Returns stop=true when
 // the loop should exit (sentinel, budget reached, or ctx done).
-func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budget int, autoExec bool) (stop bool) {
+func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budget int, autoExec bool, useWorktree bool) (stop bool) {
 	// Backstop: a panic in one drain step must not crash the long-running
 	// runner loop. Recover, log, and keep looping (stop stays false).
 	defer func() {
@@ -257,11 +262,33 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 		return false
 	}
 	run = claimed
+
+	// --worktree: isolate the run in a throwaway git worktree so the agent
+	// never touches the live working tree. Same isolation as autopilot --worktree.
+	var wt *worktree.Worktree
+	runDir := cfg.WorkingDir
+	if useWorktree {
+		w, werr := worktree.Create(cfg.WorkingDir, "runner-"+cfg.Name, time.Now().Format("20060102-150405"))
+		if werr != nil {
+			logf("run %s: worktree creation failed: %v", run.RunID, werr)
+			run.Phase = agents.Failed
+			run.Err = werr.Error()
+			run.EndedAt = time.Now().UTC()
+			_ = store.PutRun(run)
+			return false
+		}
+		wt = w
+		runDir = w.Dir
+		logf("run %s: isolated in %s (branch %s)", run.RunID, w.Dir, w.Branch)
+	}
 	logf("run %s: planning %q for %s", run.RunID, shorten(run.Task, 50), cfg.Name)
 
-	out, perr := agents.Plan(ctx, cfg.WorkingDir, run.Task, run.Model, run.Effort, resolveMemLimit(cfg))
+	out, perr := agents.Plan(ctx, runDir, run.Task, run.Model, run.Effort, resolveMemLimit(cfg))
 	run.EndedAt = time.Now().UTC()
 	if perr != nil {
+		if wt != nil {
+			_ = wt.Discard()
+		}
 		run.Phase = agents.Failed
 		run.Err = perr.Error()
 		_ = store.PutRun(run) // best-effort; plan error already logged below
@@ -270,32 +297,49 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 	}
 	run.Plan = out
 	run.Phase = agents.AwaitingApproval
-	if err := store.PutRun(run); err != nil {
-		logf("run %s: persist plan failed: %v", run.RunID, err)
-		return false
-	}
 
 	if !autoExec {
+		if wt != nil {
+			run.WorktreeBranch = presentWorktree(wt, "polaris runner: "+shorten(run.Task, 50))
+		}
+		if err := store.PutRun(run); err != nil {
+			logf("run %s: persist plan failed: %v", run.RunID, err)
+			return false
+		}
 		logf("run %s: plan ready -> awaiting-approval (`polaris approve --run %s`)",
 			run.RunID, run.RunID)
 		return runnerAccount(logf, done, budget)
 	}
 
+	if err := store.PutRun(run); err != nil {
+		if wt != nil {
+			_ = wt.Discard()
+		}
+		logf("run %s: persist plan failed: %v", run.RunID, err)
+		return false
+	}
+
 	// --auto-execute: continue straight into execution. Commit
 	// awaiting-approval -> executing BEFORE spawning (same crash-safe
 	// discipline). RiskyToolDenylist still applies inside
-	// agents.Execute - this stays confined to locally-reversible
+	// agents.Execute -- this stays confined to locally-reversible
 	// diffs; it physically cannot push/reset/rebase/remote/tag.
 	run.Phase = agents.Executing
 	run.StartedAt = time.Now().UTC()
 	if err := store.PutRun(run); err != nil {
+		if wt != nil {
+			_ = wt.Discard()
+		}
 		logf("run %s: commit executing failed: %v", run.RunID, err)
 		return false
 	}
 	logf("run %s: auto-executing (denylist-confined)", run.RunID)
-	xout, xerr := agents.Execute(ctx, cfg.WorkingDir, run.Task, run.Mode, run.Model, run.Effort, resolveMemLimit(cfg))
+	xout, xerr := agents.Execute(ctx, runDir, run.Task, run.Mode, run.Model, run.Effort, resolveMemLimit(cfg))
 	run.EndedAt = time.Now().UTC()
 	if xerr != nil {
+		if wt != nil {
+			_ = wt.Discard()
+		}
 		run.Phase = agents.Failed
 		run.Err = xerr.Error()
 		_ = store.PutRun(run) // best-effort; execute error already logged below
@@ -304,6 +348,9 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 	}
 	run.Phase = agents.Done
 	run.Plan = out + "\n\n--- executed ---\n" + xout
+	if wt != nil {
+		run.WorktreeBranch = presentWorktree(wt, "polaris runner: "+shorten(run.Task, 50))
+	}
 	if perr := store.PutRun(run); perr != nil {
 		// Don't swallow: if this write is lost the run stays "executing" on
 		// disk, and a restart's crash reconciler (pid gone) marks this

@@ -46,6 +46,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/support"
 	notionsink "github.com/Scarcrux/polaris/internal/sync/notion"
 	"github.com/Scarcrux/polaris/internal/tui"
+	"github.com/Scarcrux/polaris/internal/worktree"
 )
 
 // resolveModeCobra returns the effective --mode value using three-tier
@@ -1966,6 +1967,7 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 	model, _ := cmd.Flags().GetString("model")
 	effort, _ := cmd.Flags().GetString("effort")
 	force, _ := cmd.Flags().GetBool("force")
+	useWorktree, _ := cmd.Flags().GetBool("worktree")
 
 	mode := resolveModeCobra(cmd, "plan")
 	if !agents.ValidModes[mode] {
@@ -1986,6 +1988,21 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	task := strings.Join(args[1:], " ")
+
+	// --worktree: isolate the run in a throwaway git worktree on a fresh branch.
+	// Same isolation as autopilot --worktree; meaningful for write modes.
+	var wt *worktree.Worktree
+	runDir := cfg.WorkingDir
+	if useWorktree {
+		w, werr := worktree.Create(cfg.WorkingDir, "ask-"+cfg.Name, time.Now().Format("20060102-150405"))
+		if werr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: --worktree: %v\n", werr)
+			return 1
+		}
+		wt = w
+		runDir = w.Dir
+		fmt.Printf("polaris: isolated run in %s (branch %s)\n", w.Dir, w.Branch)
+	}
 
 	agentStore, err := agents.LoadStore()
 	if err != nil {
@@ -2008,8 +2025,11 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 	// instead of orphaning it (the old context.Background() couldn't).
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	out, runErr := agents.Run(ctx, cfg.WorkingDir, task, mode, model, effort, resolveMemLimit(cfg))
+	out, runErr := agents.Run(ctx, runDir, task, mode, model, effort, resolveMemLimit(cfg))
 	if runErr != nil {
+		if wt != nil {
+			_ = wt.Discard()
+		}
 		st.Phase = agents.Failed
 		st.Err = runErr.Error()
 		_ = agentStore.Set(st)
@@ -2017,6 +2037,9 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	if mode == "plan" {
+		if wt != nil {
+			presentWorktree(wt, "polaris ask run") // plan is read-only; will almost always discard
+		}
 		st.Plan = out
 		st.Phase = agents.Planned
 		if serr := agentStore.Set(st); serr != nil {
@@ -2027,6 +2050,9 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 		fmt.Printf("\n--- proposed plan (%s) ---\n%s\n\n", cfg.Name, out)
 		fmt.Printf("polaris: review above, then `polaris approve %s` to execute.\n", args[0])
 		return 0
+	}
+	if wt != nil {
+		presentWorktree(wt, "polaris ask run")
 	}
 	st.Plan = out
 	st.Phase = agents.Executed

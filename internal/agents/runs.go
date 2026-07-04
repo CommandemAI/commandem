@@ -105,11 +105,12 @@ type AgentRun struct {
 	// holder.ProcStarted pattern in lock.go. Empty for legacy runs
 	// (omitempty); reconcileStale treats empty as stale so old runs
 	// self-heal on first read.
-	ProcStarted string    `json:"proc_started,omitempty"`
-	OutTokens   int64     `json:"out_tokens,omitempty"`
-	EnqueuedAt  time.Time `json:"enqueued_at"`
-	StartedAt   time.Time `json:"started_at,omitempty"`
-	EndedAt     time.Time `json:"ended_at,omitempty"`
+	ProcStarted    string    `json:"proc_started,omitempty"`
+	OutTokens      int64     `json:"out_tokens,omitempty"`
+	EnqueuedAt     time.Time `json:"enqueued_at"`
+	StartedAt      time.Time `json:"started_at,omitempty"`
+	EndedAt        time.Time `json:"ended_at,omitempty"`
+	WorktreeBranch string    `json:"worktree_branch,omitempty"`
 }
 
 // NewRunID is a sortable, collision-resistant id: unix seconds (so a
