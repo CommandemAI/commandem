@@ -30,23 +30,33 @@ final class PolarisAPI: ObservableObject {
 
     func status() async throws -> StatusResponse { try await get("/api/status") }
 
+    // queue lists agent runs + recent receipts (GET /api/queue) -- the fleet view.
+    func queue() async throws -> QueueResponse { try await get("/api/queue") }
+
     // testConnection validates the URL + token (used by the setup screen).
     func testConnection() async throws { _ = try await status() }
 
-    // dispatch POSTs an ack/snooze/open/run/stop (requires the server to be
-    // started with --allow-dispatch; otherwise the core returns an error).
-    func dispatch(action: String, project: String, flags: [String: String]? = nil) async throws {
+    // dispatch POSTs an ack/snooze/open/run/stop/kill (requires the server to
+    // be started with --allow-dispatch; otherwise the core returns 403).
+    // project may be empty for kill (flags.run / flags.all target instead) and
+    // is then omitted from the body per the wire contract.
+    func dispatch(action: String, project: String = "", flags: [String: String]? = nil) async throws {
         guard let url = URL(string: normalizedBase + "/api/dispatch") else { throw APIError.badURL }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        var body: [String: Any] = ["action": action, "project": project]
+        var body: [String: Any] = ["action": action]
+        if !project.isEmpty { body["project"] = project }
         if let flags { body["flags"] = flags }
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, resp) = try await URLSession.shared.data(for: req)
         if let http = resp as? HTTPURLResponse, http.statusCode == 401 { throw APIError.status(401) }
+        // 403 = a config state (dispatch not enabled), not a network failure.
+        if let http = resp as? HTTPURLResponse, http.statusCode == 403 {
+            throw APIError.message("dispatch is disabled on the server (start polaris web with --allow-dispatch)")
+        }
         if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             if let ok = obj["ok"] as? Bool, !ok {
                 throw APIError.message((obj["error"] as? String) ?? "Dispatch failed (is the server started with --allow-dispatch?)")
