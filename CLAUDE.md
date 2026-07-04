@@ -420,7 +420,13 @@ section above or in `polaris <verb> -h`.
   resulting repo + transcript); `tag`/`tags` manage tags;
   `group` manage project groups; `recipe` reusable prompt library
   (curated + your own templates, rendered with project context: diff,
-  files, status); `migrate` import from beacon; `archive`
+  files, status) -- including 8 STARTER BLUEPRINTS (site-landing/blog/
+  portfolio/docs/store/dashboard, app-api/cli): opinionated build-this-
+  project-type prompts that all carry the shared Polaris quality bar
+  (trunk-based + hooks + tests from day one, a11y AA, perf budgets,
+  design tokens, static-first/minimal deps), the prompt collection the
+  guided mode will surface -- `recipe run site-landing <proj> "<brief>"`
+  renders the full prompt with the user's brief in {{input}}; `migrate` import from beacon; `archive`
   hide/restore a project; `notes` per-project scratchpad; `bisect`
   automated git bisect; `vscode` scaffold .vscode/tasks.json with
   polaris/claude tasks; `roadmap` show/edit a project's phases (managed
