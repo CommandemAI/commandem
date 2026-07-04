@@ -164,7 +164,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Finish the design system (spacing tokens)"
-  status = "later"
+  status = "done"
   note = "per-view Space adoption; retire remaining raw .system(size:)"
   issue = 0
 
