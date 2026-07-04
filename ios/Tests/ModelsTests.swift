@@ -87,3 +87,16 @@ final class ModelsTests: XCTestCase {
         XCTAssertNil(run("not a date"))
     }
 }
+
+extension ModelsTests {
+    func testGroupsResponseDecodesWireJSON() throws {
+        let json = #"{"groups":[{"name":"Personal","emoji":"⭐","projects":3},{"name":"Work","projects":5}]}"#
+        let r = try JSONDecoder().decode(GroupsResponse.self, from: Data(json.utf8))
+        XCTAssertEqual(r.groups?.count, 2)
+        XCTAssertEqual(r.groups?[0].emoji, "⭐")
+        XCTAssertNil(r.groups?[1].emoji, "emoji is omitempty on the wire")
+        // Null/absent groups tolerated (older server).
+        let empty = try JSONDecoder().decode(GroupsResponse.self, from: Data("{}".utf8))
+        XCTAssertNil(empty.groups)
+    }
+}

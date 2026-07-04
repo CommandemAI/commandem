@@ -309,6 +309,8 @@ struct ConductView: View {
     let onDispatched: (Int) -> Void
 
     @State private var goal = ""
+    @State private var groups: [GroupInfo] = []
+    @State private var scope = ""   // "" = All, else a group name
     @State private var plan: [ConductAssign] = []
     @State private var planning = false
     @State private var dispatching = false
@@ -323,6 +325,16 @@ struct ConductView: View {
                               text: $goal, axis: .vertical)
                         .lineLimit(2...6)
                         .disabled(planning || dispatching)
+                    if !groups.isEmpty {
+                        Picker("Scope", selection: $scope) {
+                            Text("All projects").tag("")
+                            ForEach(groups) { g in
+                                Text("\((g.emoji.map { $0 + " " } ?? ""))\(g.name) (\(g.projects))").tag(g.name)
+                            }
+                        }
+                        .disabled(planning || dispatching)
+                        .onChange(of: scope) { _, _ in plan = [] } // a new scope invalidates the previewed plan
+                    }
                 }
                 if plan.isEmpty {
                     Section {
@@ -376,6 +388,7 @@ struct ConductView: View {
                     Button("Cancel") { dismiss() }
                 }
             }
+            .task { groups = (try? await api.groups()) ?? [] }
             .confirmationDialog("Dispatch \(plan.count) autonomous worker(s)?",
                                 isPresented: $confirmDispatch, titleVisibility: .visible) {
                 Button("Dispatch fleet", role: .destructive) { Task { await dispatch() } }
@@ -390,7 +403,8 @@ struct ConductView: View {
         defer { planning = false }
         error = nil
         do {
-            plan = try await api.conductPlan(goal: goal.trimmingCharacters(in: .whitespacesAndNewlines))
+            plan = try await api.conductPlan(goal: goal.trimmingCharacters(in: .whitespacesAndNewlines),
+                                             group: scope)
             if plan.isEmpty { error = "The conductor assigned no projects for this goal." }
         } catch {
             self.error = error.localizedDescription
@@ -403,7 +417,7 @@ struct ConductView: View {
         error = nil
         do {
             try await api.conductExecute(goal: goal.trimmingCharacters(in: .whitespacesAndNewlines),
-                                         assigns: plan)
+                                         group: scope, assigns: plan)
             onDispatched(plan.count)
             dismiss()
         } catch {

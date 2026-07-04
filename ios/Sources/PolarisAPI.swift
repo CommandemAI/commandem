@@ -53,6 +53,14 @@ final class PolarisAPI: ObservableObject {
         return try await get("/api/queue")
     }
 
+    // groups lists the registry's project groups (GET /api/groups) -- the
+    // conduct scope picker.
+    func groups() async throws -> [GroupInfo] {
+        if demo { return DemoData.groups }
+        let r: GroupsResponse = try await get("/api/groups")
+        return r.groups ?? []
+    }
+
     // testConnection validates the URL + token (used by the setup screen).
     func testConnection() async throws { _ = try await status() }
 
