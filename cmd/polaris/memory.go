@@ -10,14 +10,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/polaris/internal/cache"
+	"github.com/Scarcrux/polaris/internal/health"
 	"github.com/Scarcrux/polaris/internal/llm"
 	"github.com/Scarcrux/polaris/internal/memory"
 	"github.com/Scarcrux/polaris/internal/polarisignore"
+	"github.com/Scarcrux/polaris/internal/registry"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
 	"github.com/Scarcrux/polaris/internal/strutil"
 )
@@ -203,6 +207,64 @@ func buildMemorySeed(goal string, limit int) (string, int) {
 		b.WriteString(fmt.Sprintf("- [%s · %s%s] %s\n", r.Project, r.Kind, src, r.Text))
 	}
 	return b.String(), len(results)
+}
+
+// buildStateSeed collects live project state (failing health checks + open PRs)
+// to prepend to the turn-1 prompt alongside cross-project memory. All reads are
+// from on-disk caches -- no network calls, never blocks the agent launch.
+func buildStateSeed(cfg *registry.ProjectConfig) string {
+	var parts []string
+
+	// Failing health checks from the last `polaris health` run (health.json).
+	hs := health.LoadState()
+	if ps, ok := hs.Projects[cfg.Name]; ok {
+		var fails []string
+		for _, f := range ps.Findings {
+			if f.ResolvedAt == nil && f.Status == health.StatusFail {
+				fails = append(fails, f.Check+": "+f.Message)
+			}
+		}
+		if len(fails) > 0 {
+			var sb strings.Builder
+			sb.WriteString("Failing health checks (from last `polaris health` audit):")
+			for _, f := range fails {
+				sb.WriteString("\n  - " + f)
+			}
+			parts = append(parts, sb.String())
+		}
+	}
+
+	// Open PRs from the snapshot cache (5-minute staleness floor; no gh call).
+	if snp := cache.Read(5 * time.Minute); snp != nil {
+		for _, p := range snp.Projects {
+			if filepath.Clean(p.WorkingDir) == filepath.Clean(cfg.WorkingDir) && p.GH != nil {
+				var prs []string
+				if p.GH.MyOpenPRs > 0 {
+					prs = append(prs, fmt.Sprintf("%d open PR(s) authored by you", p.GH.MyOpenPRs))
+				}
+				if p.GH.AwaitingMyReview > 0 {
+					prs = append(prs, fmt.Sprintf("%d PR(s) awaiting your review", p.GH.AwaitingMyReview))
+				}
+				if len(prs) > 0 {
+					parts = append(parts, "GitHub: "+strings.Join(prs, "; "))
+				}
+				break
+			}
+		}
+	}
+
+	if len(parts) == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	sb.WriteString("--- PROJECT STATE: ")
+	sb.WriteString(cfg.Name)
+	sb.WriteString(" ---\n")
+	for _, p := range parts {
+		sb.WriteString(p)
+		sb.WriteString("\n")
+	}
+	return sb.String()
 }
 
 const importExtractPrompt = `You are extracting durable, REUSABLE engineering lessons from a coding session, to store in a cross-project memory that future agents will read in OTHER repositories.
