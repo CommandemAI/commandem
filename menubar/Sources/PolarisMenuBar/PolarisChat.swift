@@ -778,7 +778,13 @@ final class PolarisChat: ObservableObject {
             }
         case "plan":
             flushHistory()
-            if let p = ev.text, !p.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            // Only surface a LIVE plan card. A REPLAYED (historical) ExitPlanMode
+            // -- e.g. when switching to "Full auto" restarts + resumes the session
+            // (chatKey includes mode) and the transcript replays the last plan --
+            // must NOT re-pop the "Plan ready" card, which read as "switching to
+            // full auto presented a plan again".
+            if ev.historical != true,
+               let p = ev.text, !p.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 pendingPlan = p
             }
         case "result":
