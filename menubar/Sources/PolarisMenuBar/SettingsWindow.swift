@@ -14,6 +14,7 @@ struct SettingsWindowView: View {
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @AppStorage(StatusPalette.styleKey) private var statusStyle = StatusPalette.style.rawValue
+    @AppStorage("polaris.chatAllowElevated") private var allowElevated = false
     @State private var loginItemError: String?
 
     var body: some View {
@@ -29,6 +30,11 @@ struct SettingsWindowView: View {
                     ForEach(ChatEffortPrefs.all, id: \.self) { Text($0).tag($0) }
                 }
                 Text("New chats start with these; each project can override them in its composer bar.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Chat security") {
+                Toggle("Allow elevated tools (with per-tool approval)", isOn: $allowElevated)
+                Text("Normally-blocked tools (git push, gh, curl, wget, WebFetch) will PROMPT for your Allow/Deny instead of being silently denied. The hard floor (history rewrite, ssh/scp/rsync, package publishers, cloud CLIs) stays blocked. Applies to new chat sessions; unattended agents are never affected.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Appearance") {

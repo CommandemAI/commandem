@@ -73,6 +73,11 @@ final class PolarisChat: ObservableObject {
         let tool: String
         let preview: String
         var diff: String = ""   // bounded -/+ preview for Edit/Write
+        // A normally-DENIED tool (git push / gh / ...) the session elevated to
+        // a human decision. The card shows a heightened "normally blocked"
+        // banner; elevatedNote is the friendly label.
+        var elevated: Bool = false
+        var elevatedNote: String = ""
     }
 
     // A plan-mode turn just finished (ExitPlanMode): the markdown plan
@@ -328,6 +333,14 @@ final class PolarisChat: ObservableObject {
         // "default" mode regardless.
         var env = ProcessInfo.processInfo.environment
         env["POLARIS_CHAT_APPROVE"] = "1"
+        // Elevated approval (opt-in, persisted): let normally-denied tools
+        // (git push / gh / curl / wget / WebFetch) PROMPT instead of being
+        // hard-walled. Passed via env for the same skew-safety as APPROVE (an
+        // old binary ignores an unknown env var). The Go proxy still keeps the
+        // hard floor and only honors this alongside a live approval gate.
+        if UserDefaults.standard.bool(forKey: "polaris.chatAllowElevated") {
+            env["POLARIS_CHAT_ALLOW_ELEVATED"] = "1"
+        }
         p.environment = env
 
         let inPipe = Pipe()
@@ -872,7 +885,9 @@ final class PolarisChat: ObservableObject {
                     id: id,
                     tool: ev.tool ?? "tool",
                     preview: ev.toolInput ?? "",
-                    diff: ev.diff ?? "")
+                    diff: ev.diff ?? "",
+                    elevated: ev.elevated ?? false,
+                    elevatedNote: ev.elevatedNote ?? "")
             }
         case "plan":
             flushHistory()
@@ -1047,6 +1062,8 @@ struct ChatEvent: Decodable {
     let confirmID: String?   // confirm: gated-tool request id
     let toolInput: String?   // tool/confirm: input preview
     let diff: String?        // confirm: bounded -/+ edit preview
+    let elevated: Bool?      // confirm: a normally-denied tool, elevated to a human prompt
+    let elevatedNote: String? // confirm: friendly label of the elevated tool ("git push")
     let promptTokens: Int?    // result: full context sent this turn
     let outputTokens: Int?    // result: output tokens this turn
     let contextWindow: Int?   // result: model's max context
@@ -1064,7 +1081,8 @@ struct ChatEvent: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case event, ts, text, role, tool, message, mode, project, resumed
-        case historical, overage, diff, flagged, pending
+        case historical, overage, diff, flagged, pending, elevated
+        case elevatedNote = "elevated_note"
         case promptTokens = "prompt_tokens"
         case outputTokens = "output_tokens"
         case contextWindow = "context_window"
