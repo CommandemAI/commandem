@@ -230,11 +230,20 @@ struct PolarisProject: Codable, Identifiable, Hashable {
     // only when the project declares links_check_command. Broken links also
     // drive the bucket; this carries the detail (count) for the UI.
     let links: LinksInfo?
+    // Visual identity, resolved Go-side (internal/identity) so every
+    // shell agrees: custom image path > emoji > monogram on the
+    // deterministic accent color. All optional (older Go binary -> nil;
+    // ProjectAvatar falls back to a neutral monogram). var + nil
+    // defaults keep the memberwise init call sites (fixtures) valid.
+    var iconEmoji: String? = nil
+    var iconImage: String? = nil
+    var iconColor: String? = nil
+    var monogram: String? = nil
 
     var id: String { name }
 
     enum CodingKeys: String, CodingKey {
-        case name, error, git, gh, agent, claude, tags, group, bucket, links, suggest
+        case name, error, git, gh, agent, claude, tags, group, bucket, links, suggest, monogram
         case vscodeOpen = "vscode_open"
         case workingDir = "working_dir"
         case isPeriodic = "is_periodic"
@@ -245,6 +254,9 @@ struct PolarisProject: Codable, Identifiable, Hashable {
         case progressDone = "progress_done"
         case progressTotal = "progress_total"
         case lastCompletion = "last_completion"
+        case iconEmoji = "icon_emoji"
+        case iconImage = "icon_image"
+        case iconColor = "icon_color"
     }
 }
 

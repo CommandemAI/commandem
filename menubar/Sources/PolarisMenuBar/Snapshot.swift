@@ -142,26 +142,30 @@ enum Snapshot {
         [
           {"name":"Data Pipeline","working_dir":"/Users/dev/data-pipeline",
            "is_periodic":false,"last_completion":"etl_daily_2026-05-15.log",
-           "bucket":"attention",
+           "bucket":"attention","icon_emoji":"🛰️",
            "git":{"branch":"main","dirty":true,"ahead":0,"behind":0}},
           {"name":"API Server","working_dir":"/Users/dev/api-server",
            "is_periodic":true,"check_ok":false,"bucket":"attention",
+           "icon_color":"#4f9fd6","monogram":"AS",
            "check_results":[{"name":"go_test","ok":false},{"name":"go_vet","ok":true}],
            "git":{"branch":"main","dirty":true,"ahead":2,"behind":0}},
           {"name":"Mobile App","working_dir":"/Users/dev/mobile-app",
            "is_periodic":false,"running_pid":4321,"running_elapsed":"12m",
-           "bucket":"active",
+           "bucket":"active","icon_color":"#9a6fd6","monogram":"MA",
            "progress_done":7,"progress_total":20},
           {"name":"Design System","working_dir":"/Users/dev/design-system",
            "is_periodic":true,"check_ok":true,"bucket":"attention",
+           "icon_emoji":"🎨",
            "check_results":[{"name":"lint","ok":true},{"name":"test","ok":true},{"name":"build","ok":true}],
            "git":{"branch":"master","dirty":false,"ahead":0,"behind":0},
            "agent":{"task":"add a usage section to the README","phase":"planned"},
            "claude":{"session_count":3,"last_activity":"2026-05-16T11:00:00Z"}},
           {"name":"Auth Service","working_dir":"/Users/dev/auth-service",
-           "is_periodic":true,"check_ok":true,"bucket":"quiet"},
+           "is_periodic":true,"check_ok":true,"bucket":"quiet",
+           "icon_color":"#3fae9c","monogram":"AS"},
           {"name":"Marketing Site","working_dir":"/Users/dev/marketing-site",
-           "is_periodic":true,"check_ok":true,"bucket":"quiet"}
+           "is_periodic":true,"check_ok":true,"bucket":"quiet",
+           "icon_color":"#e08a3c","monogram":"MS"}
         ]
         """
         let m = PolarisModel()
@@ -553,7 +557,8 @@ enum Snapshot {
                         name: p.name,
                         detail: sidebarDetail(p, attention: isAttn,
                                               active: isActive),
-                        dotColor: color)
+                        dotColor: color,
+                        avatar: ProjectAvatar(p))
                 }
             }
         }
