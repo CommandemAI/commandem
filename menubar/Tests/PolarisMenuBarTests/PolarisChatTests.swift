@@ -41,6 +41,33 @@ final class PolarisChatTests: XCTestCase {
         XCTAssertEqual(e.overage, false)
     }
 
+    func testElevatedConfirmDecodesAndDrivesPendingConfirm() throws {
+        // The Go proxy labels a normally-denied (liftable) tool it routes to
+        // the gate under elevated approval. The window must carry that label
+        // through to the card so it can show the heightened "normally blocked"
+        // prompt instead of a plain one.
+        let c = PolarisChat()
+        handleJSONHelper(c, """
+        {"event":"confirm","ts":"2026-07-05T00:00:00Z","confirm_id":"t1",
+         "tool":"Bash","tool_input":"git push origin main",
+         "elevated":true,"elevated_note":"git push"}
+        """)
+        let pc = try XCTUnwrap(c.pendingConfirm)
+        XCTAssertTrue(pc.elevated)
+        XCTAssertEqual(pc.elevatedNote, "git push")
+        XCTAssertEqual(pc.tool, "Bash")
+
+        // An ordinary (non-elevated) confirm keeps the plain styling.
+        let c2 = PolarisChat()
+        handleJSONHelper(c2, """
+        {"event":"confirm","ts":"2026-07-05T00:00:00Z","confirm_id":"t2",
+         "tool":"Bash","tool_input":"ls -la"}
+        """)
+        let pc2 = try XCTUnwrap(c2.pendingConfirm)
+        XCTAssertFalse(pc2.elevated)
+        XCTAssertEqual(pc2.elevatedNote, "")
+    }
+
     func testRateLimitSeverity() throws {
         // The banner-state classifier. The regression this guards: claude
         // emits "allowed_warning" (nearing the window limit but with
