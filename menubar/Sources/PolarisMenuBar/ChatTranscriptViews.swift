@@ -121,15 +121,14 @@ struct ChatMessageRow: View, Equatable {
         return HStack {
             VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(spacing: 6) {
-                    Image(systemName: "arrow.triangle.branch")
+                    Image(systemName: "bolt.horizontal")
                         .font(.caption2)
                         .accessibilityHidden(true)
-                    Text("sidecar")
+                    Text("Quick answer")
                         .font(ChatAppearancePrefs.chromeFont(10, weight: .semibold))
-                        .textCase(.uppercase)
                     if !hasAnswer {
                         ProgressView().controlSize(.mini)
-                            .accessibilityLabel("Sidecar answering")
+                            .accessibilityLabel("Answering")
                     }
                     Spacer(minLength: 0)
                 }
@@ -152,17 +151,18 @@ struct ChatMessageRow: View, Equatable {
                         MarkdownText(text: answer, scale: ChatAppearancePrefs.chromeScale)
                             .font(chatFont)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                        // The one honest signal: this answer never reached the
+                        // running task, so nobody mistakes it for an instruction.
+                        Text("Answered on the side; the running task didn't see this.")
+                            .font(.caption2).foregroundStyle(.tertiary)
                     }
                 }
                 sidecarFooter
             }
             .padding(Space.md)
             .background(
-                Color.purple.opacity(0.08),
+                Color.gray.opacity(0.14),
                 in: RoundedRectangle(cornerRadius: 16))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(Color.purple.opacity(0.25)))
             Spacer(minLength: 48)
         }
         .accessibilityElement(children: .combine)
