@@ -27,6 +27,8 @@ enum PolarisConfig {
         // Flags before the positional (stdlib `flag` quirk).
         let r = await PolarisExec.capture(polarisPath: polarisPath,
                                           ["config", "--show", name, project])
-        return r.output
+        // File contents come from stdout; on failure show the stderr
+        // diagnostic instead of a blank pane.
+        return r.ok ? r.output : r.combined
     }
 }

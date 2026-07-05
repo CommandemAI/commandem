@@ -168,8 +168,8 @@ struct SessionGraphView: View {
                                             ["sessions", "--graph", project, "--json"])
         loading = false
         guard res.ok, let json = res.output.data(using: .utf8) else {
-            loadError = res.output.isEmpty ? "Couldn't load the session graph." :
-                res.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            loadError = res.combined.isEmpty ? "Couldn't load the session graph." :
+                res.combined.trimmingCharacters(in: .whitespacesAndNewlines)
             return
         }
         do {

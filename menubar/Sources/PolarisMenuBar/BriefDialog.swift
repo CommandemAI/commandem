@@ -105,7 +105,7 @@ struct BriefEditorView: View {
         }
         let r = await PolarisExec.capture(
             polarisPath: model.polarisPath, ["brief"])
-        dryRunOutput = r.output
+        dryRunOutput = r.combined
         if !r.ok { lastError = "brief exited \(r.exitCode)" }
         saving = false
     }
@@ -123,7 +123,7 @@ struct BriefEditorView: View {
         }
         let r = await PolarisExec.capture(
             polarisPath: model.polarisPath, ["brief", "--apply"])
-        dryRunOutput = r.output
+        dryRunOutput = r.combined
         if r.ok {
             model.flash("Directives applied to all projects")
         } else {

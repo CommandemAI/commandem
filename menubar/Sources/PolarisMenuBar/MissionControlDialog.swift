@@ -585,8 +585,13 @@ struct MissionControlView: View {
         inletBusy = true; inletError = ""; plan = []
         defer { inletBusy = false }
         let r = await PolarisExec.capture(polarisPath: model.polarisPath, conductArgs(execute: false))
-        guard let env: ConductPlanEnvelope = decodeTrailingJSON(from: r.output) else {
-            inletError = r.output.isEmpty ? "conduct exited \(r.exitCode)" : firstLine(r.output)
+        // PolarisExec now separates the pipes, so r.output is the clean
+        // stdout `--json` payload (a stderr diagnostic like a crash-
+        // reconciler warning can no longer interleave with it) and decodes
+        // verbatim -- the old decodeTrailingJSON salvage is gone.
+        guard let data = r.output.data(using: .utf8),
+              let env = try? JSONDecoder().decode(ConductPlanEnvelope.self, from: data) else {
+            inletError = r.combined.isEmpty ? "conduct exited \(r.exitCode)" : firstLine(r.combined)
             return
         }
         plan = env.plan
@@ -607,7 +612,7 @@ struct MissionControlView: View {
             model.flash("Fleet finished. Review the branches below.")
             await pollFast()
         } else {
-            inletError = r.output.isEmpty ? "conduct exited \(r.exitCode)" : firstLine(r.output)
+            inletError = r.combined.isEmpty ? "conduct exited \(r.exitCode)" : firstLine(r.combined)
         }
     }
 
@@ -617,7 +622,7 @@ struct MissionControlView: View {
         let r = await PolarisExec.capture(polarisPath: model.polarisPath, execArgs())
         guard let data = r.output.data(using: .utf8),
               let env = try? JSONDecoder().decode(ExecEnvelope.self, from: data) else {
-            inletError = r.output.isEmpty ? "exec exited \(r.exitCode)" : firstLine(r.output)
+            inletError = r.combined.isEmpty ? "exec exited \(r.exitCode)" : firstLine(r.combined)
             return
         }
         execResults = env.results
@@ -713,21 +718,6 @@ struct MissionControlView: View {
         guard let d = r.output.data(using: .utf8),
               let v = try? JSONDecoder().decode(ReposEnvelope.self, from: d) else { return nil }
         return v.summary
-    }
-
-    // decodeTrailingJSON tolerates prose around the payload: PolarisExec merges
-    // stdout + stderr into ONE pipe, so stderr diagnostics (e.g. a crash-
-    // reconciler warning) can interleave with the JSON object. (The Go verb
-    // itself keeps stdout clean under --json.) Try verbatim first, then the
-    // outermost {...} span.
-    private func decodeTrailingJSON<T: Decodable>(from raw: String) -> T? {
-        if let d = raw.data(using: .utf8), let v = try? JSONDecoder().decode(T.self, from: d) {
-            return v
-        }
-        guard let start = raw.firstIndex(of: "{"), let end = raw.lastIndex(of: "}"),
-              start < end,
-              let d = String(raw[start...end]).data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(T.self, from: d)
     }
 
     private func firstLine(_ s: String) -> String {

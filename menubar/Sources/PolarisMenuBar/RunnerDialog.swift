@@ -105,7 +105,7 @@ struct RunnerPanelView: View {
         loading = true
         let r = await PolarisExec.capture(
             polarisPath: model.polarisPath, ["queue", "--json"])
-        status = r.output
+        status = r.combined
         loading = false
     }
 
@@ -117,7 +117,7 @@ struct RunnerPanelView: View {
         if !maxBudget.isEmpty { args += ["--max-budget-usd", maxBudget] }
         let r = await PolarisExec.capture(
             polarisPath: model.polarisPath, args)
-        lastOutput = r.output
+        lastOutput = r.combined
         if r.ok { model.flash("Runner started") }
         loading = false
     }
@@ -126,7 +126,7 @@ struct RunnerPanelView: View {
         loading = true
         let r = await PolarisExec.capture(
             polarisPath: model.polarisPath, ["kill", "--all"])
-        lastOutput = r.output
+        lastOutput = r.combined
         if r.ok { model.flash("Kill signal sent") }
         loading = false
         await loadStatus()
@@ -136,7 +136,7 @@ struct RunnerPanelView: View {
         loading = true
         let r = await PolarisExec.capture(
             polarisPath: model.polarisPath, ["approve", "--all"])
-        lastOutput = r.output
+        lastOutput = r.combined
         if r.ok { model.flash("All plans approved") }
         loading = false
         await loadStatus()
@@ -148,7 +148,7 @@ struct RunnerPanelView: View {
         if autoExecute { args.append("--auto-execute") }
         let r = await PolarisExec.capture(
             polarisPath: model.polarisPath, args)
-        lastOutput = r.output
+        lastOutput = r.combined
         if r.ok { model.flash("Runner launchd agent installed") }
         loading = false
     }
