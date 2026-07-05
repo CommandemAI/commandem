@@ -115,14 +115,21 @@ func newPermGate(emit func(ChatEvent), project string) (*permGate, error) {
 
 // settingsJSON is the inline --settings value: a PreToolUse hook that
 // invokes `polaris __chat-permission-hook --sock <sock>`. exe is the
-// resolved polaris binary path.
-func (g *permGate) settingsJSON(exe string) string {
+// resolved polaris binary path. When allowElevated is set, WebFetch is added
+// to the matcher so the elevated web-fetch tool is caught by the gate (the
+// Bash-based elevated tools already match via "Bash"); without it, WebFetch
+// stays hard-walled by --disallowedTools and never reaches here.
+func (g *permGate) settingsJSON(exe string, allowElevated bool) string {
 	cmd := shellQuote(exe) + " __chat-permission-hook --sock " + shellQuote(g.sock)
+	matcher := interactiveApprovalMatcher
+	if allowElevated {
+		matcher += "|WebFetch"
+	}
 	cfg := map[string]any{
 		"hooks": map[string]any{
 			"PreToolUse": []any{
 				map[string]any{
-					"matcher": interactiveApprovalMatcher,
+					"matcher": matcher,
 					"hooks": []any{
 						map[string]any{
 							"type":    "command",
@@ -211,6 +218,11 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 
 	preview := previewToolInput(p.ToolName, p.ToolInput)
 	diff := diffForTool(p.ToolName, p.ToolInput)
+	// A gated call for a normally-DENIED (liftable) tool: it only reaches here
+	// when the session opted into elevated approval (else --disallowedTools
+	// blocks it pre-hook). Label it so the card can show a heightened prompt,
+	// and so an approval is logged as a deliberate escalation.
+	elevNote, isElevated := MatchElevatedTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	// Publish to the cross-project approvals registry so the inbox (and
 	// `polaris approvals`) can see and answer this prompt, not only the
 	// chat pane that spawned it. Best-effort: a registry write failure
@@ -221,16 +233,25 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	})
 
 	g.emit(ChatEvent{
-		Event:     "confirm",
-		Ts:        time.Now().UTC().Format(time.RFC3339),
-		ConfirmID: id,
-		Tool:      p.ToolName,
-		ToolInput: preview,
-		Diff:      diff,
+		Event:        "confirm",
+		Ts:           time.Now().UTC().Format(time.RFC3339),
+		ConfirmID:    id,
+		Tool:         p.ToolName,
+		ToolInput:    preview,
+		Diff:         diff,
+		Elevated:     isElevated,
+		ElevatedNote: elevNote,
 	})
 
 	select {
 	case d := <-ch:
+		// Log an approved escalation: a normally-blocked tool ran because the
+		// human said so (the doctrine: escalations are explicit AND logged).
+		if isElevated && d.Decision == "allow" {
+			g.emit(ChatEvent{Event: "message", Role: "system",
+				Ts:   time.Now().UTC().Format(time.RFC3339),
+				Text: fmt.Sprintf("elevated tool approved: %s (normally blocked for unattended agents)", elevNote)})
+		}
 		writeDecision(conn, d)
 	case <-ctx.Done():
 		writeDecision(conn, permDecision{Decision: "deny",
@@ -298,6 +319,20 @@ func writeDecision(conn net.Conn, d permDecision) {
 // paths, including spaces.
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// bashCommand extracts the raw command string from a Bash tool input, or ""
+// for any non-Bash tool. Used to match a gated call against the liftable
+// denylist (MatchElevatedTool) for the elevated-approval label.
+func bashCommand(tool string, raw json.RawMessage) string {
+	if tool != "Bash" {
+		return ""
+	}
+	var m struct {
+		Command string `json:"command"`
+	}
+	_ = json.Unmarshal(raw, &m)
+	return m.Command
 }
 
 // previewToolInput renders a short, human one-liner for the approval

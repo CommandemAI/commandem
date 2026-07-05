@@ -75,7 +75,7 @@ func TestProbeMidTurnStdin(t *testing.T) {
 	// Faithful to the chat proxy's exact argv: chatArgs, mode default,
 	// no resume, no interactive-approval settings.
 	cmd := exec.CommandContext(ctx, claudeBin,
-		chatArgs("default", "", false, "", "", "")...)
+		chatArgs("default", "", false, "", "", "", false)...)
 	cmd.Dir = workingDir
 	cmd.Env = claudeEnv()
 	cmd.Stderr = os.Stderr
