@@ -141,14 +141,15 @@ extension ChatPaneView {
         }
     }
 
-    // "Ask on the side" (phase 30): a small affordance next to Send that
-    // appears ONLY while a turn is running. Tapping it routes the current
-    // draft to a one-shot SIDECAR agent -- answered ALONGSIDE the live turn
-    // (same model), so a quick "why did that fail?" doesn't have to wait
-    // for, or interrupt, the running reply. Rendered only when busy so the
-    // idle composer is unchanged; disabled with no draft. The equivalent
-    // keyboard route is a draft beginning with "? " (question mark + space),
-    // documented in the tooltip.
+    // "Quick answer" (phase 30): a small secondary action shown ONLY while a
+    // turn is running. Send (the primary action while busy) delivers your
+    // message to the RUNNING AGENT -- it runs as the next turn, so a follow-up
+    // instruction actually reaches the task. This button instead answers your
+    // message NOW, alongside the running turn, WITHOUT the task seeing it --
+    // for a quick side question you don't want to queue or interrupt with. The
+    // tooltip is explicit about that difference because it is the one thing a
+    // user must not be surprised by (a "quick answer" cannot instruct the
+    // task). Rendered only when busy so the idle composer is unchanged.
     @ViewBuilder
     private var sidecarButton: some View {
         if chat.busy {
@@ -156,19 +157,20 @@ extension ChatPaneView {
             Button {
                 askOnSide()
             } label: {
-                Image(systemName: "questionmark.bubble")
-                    .font(ChatAppearancePrefs.chromeFont(13, weight: .medium))
-                    .frame(width: 26, height: 26)
+                Label("Quick answer", systemImage: "bolt.horizontal")
+                    .font(ChatAppearancePrefs.chromeFont(11, weight: .medium))
+                    .labelStyle(.titleAndIcon)
+                    .padding(.horizontal, Space.sm).frame(height: 26)
                     .contentShape(Rectangle())
             }
             .buttonStyle(HoverFillButtonStyle())
             .foregroundStyle(hasDraft ? Color.accentColor : Color.secondary)
             .disabled(!hasDraft || !chat.connected)
-            .accessibilityLabel("Ask on the side")
-            .help("Ask on the side: answer this question ALONGSIDE the running turn, "
-                  + "using a separate one-shot agent (same model) -- it doesn't wait "
-                  + "for or interrupt the live reply. Keyboard: start your message with "
-                  + "\"? \" (question mark + space) while a turn is running.")
+            .accessibilityLabel("Quick answer alongside the running task")
+            .help("Answer this now, alongside the running task, with a separate "
+                  + "one-shot agent (same model). It does NOT interrupt the task and "
+                  + "the task will NOT see this message -- use plain Send to give the "
+                  + "running agent a follow-up instruction.")
         }
     }
 
@@ -480,16 +482,11 @@ extension ChatPaneView {
     private func submit() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !chat.pendingImages.isEmpty else { return }
-        // Phase 30 sidecar route: while a turn is running, a draft that
-        // BEGINS with "? " (question mark + space) is an aside -- sent to a
-        // one-shot sidecar agent alongside the live turn instead of queued
-        // behind it. The "? " is NOT stripped (the question mark is part of
-        // the question). Only fires when busy; otherwise "? ..." is an
-        // ordinary message. Not applicable in edit-rewind mode.
-        if chat.busy && rewindBeforeIndex == nil && draft.hasPrefix("? ") {
-            askOnSide()
-            return
-        }
+        // Send while busy delivers to the RUNNING AGENT (write-through -- runs
+        // as the next turn), which is the safe default: a follow-up instruction
+        // reaches the task. The "quick answer" aside is the explicit "Quick
+        // answer" button only (the magic "? " prefix was removed -- undiscover-
+        // able, and it silently diverted real follow-ups away from the task).
         if let n = rewindBeforeIndex {
             rewindBeforeIndex = nil
             editAndRewind(text: text, beforeUserIndex: n)
@@ -504,10 +501,10 @@ extension ChatPaneView {
         chat.pendingImages.removeAll()
     }
 
-    // askOnSide sends the current draft to a one-shot sidecar agent (phase
-    // 30) and clears the composer. Shared by the "Ask on the side" button
-    // and the "? " draft-prefix route. The full draft is the question (the
-    // "? " marker, if present, is not stripped). No-op on an empty draft.
+    // askOnSide sends the current draft as a "quick answer" -- a one-shot
+    // agent answers it alongside the running turn (phase 30) without the task
+    // seeing it -- and clears the composer. Fired only by the "Quick answer"
+    // button. No-op on an empty draft.
     private func askOnSide() {
         guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         chat.askSidecar(draft)
