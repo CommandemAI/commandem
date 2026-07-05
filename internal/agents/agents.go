@@ -529,33 +529,144 @@ var webFetchTools = map[string]bool{
 	"Bash(wget:*)": true,
 }
 
+// denylistHardFloor is the subset of RiskyToolDenylist that the per-run
+// `--allow` escape hatch can NEVER lift, even when a user names it explicitly.
+// These are irreversible or maximum-exfiltration: git HISTORY REWRITE
+// (reset/rebase/filter-repo/filter-branch/remote/tag), REMOTE SHELLS + bulk
+// copy (ssh/scp/sftp/rsync/nc/ncat/telnet), PACKAGE PUBLISHERS (npm/pnpm/yarn
+// publish, twine, cargo publish, gem push), and the CLOUD CLIs (aws/gcloud/az).
+// The escape hatch reaches only the LIFTABLE remainder -- git push / gh / the
+// web-fetch clients (a power user pushing to their OWN remote is the legit
+// case); it does not reach this floor. Everything here is (and stays) an entry
+// of RiskyToolDenylist; the two are kept in lockstep by TestDenylistPartition.
+var denylistHardFloor = map[string]bool{
+	// Git history rewrite / remote repoint / tag move.
+	"Bash(git reset:*)":         true,
+	"Bash(git rebase:*)":        true,
+	"Bash(git filter-repo:*)":   true,
+	"Bash(git filter-branch:*)": true,
+	"Bash(git remote:*)":        true,
+	"Bash(git tag:*)":           true,
+	// Remote shells + bulk copy (max exfiltration / lateral movement).
+	"Bash(ssh:*)":    true,
+	"Bash(scp:*)":    true,
+	"Bash(sftp:*)":   true,
+	"Bash(rsync:*)":  true,
+	"Bash(nc:*)":     true,
+	"Bash(ncat:*)":   true,
+	"Bash(telnet:*)": true,
+	// Package/artifact publishers (escape the local repo permanently).
+	"Bash(npm publish:*)":   true,
+	"Bash(pnpm publish:*)":  true,
+	"Bash(yarn publish:*)":  true,
+	"Bash(twine:*)":         true,
+	"Bash(cargo publish:*)": true,
+	"Bash(gem push:*)":      true,
+	// Cloud CLIs (object stores, deploys, secret stores).
+	"Bash(aws:*)":    true,
+	"Bash(gcloud:*)": true,
+	"Bash(az:*)":     true,
+}
+
+// denylistFriendlyName maps a denylist entry to the short command a user types
+// after `--allow`: "Bash(git push:*)" -> "git push"; "WebFetch" -> "WebFetch".
+func denylistFriendlyName(entry string) string {
+	if strings.HasPrefix(entry, "Bash(") && strings.HasSuffix(entry, ":*)") {
+		return entry[len("Bash(") : len(entry)-len(":*)")]
+	}
+	return entry
+}
+
+// matchDenylistEntry maps a friendly `--allow` value (e.g. "git push", "gh",
+// "curl", "WebFetch") to its canonical RiskyToolDenylist entry (e.g.
+// "Bash(git push:*)", "WebFetch"). Matching is case-insensitive on the command
+// inside Bash(...:*), and "WebFetch" is accepted directly. ok=false for
+// anything not in RiskyToolDenylist AT ALL, so a typo is caught and reported
+// rather than silently ignored.
+func matchDenylistEntry(allowValue string) (string, bool) {
+	v := strings.TrimSpace(allowValue)
+	if v == "" {
+		return "", false
+	}
+	for _, entry := range RiskyToolDenylist {
+		if strings.EqualFold(denylistFriendlyName(entry), v) {
+			return entry, true
+		}
+	}
+	return "", false
+}
+
+// EffectiveDenylistWith is the --disallowedTools floor for a run WITH the
+// per-run escape hatches applied. It starts from the full RiskyToolDenylist,
+// then:
+//   - if allowWeb, lifts the webFetchTools subset (`--allow-web`);
+//   - for each `--allow` value, resolves it via matchDenylistEntry and either
+//     LIFTS it (liftable remainder), REFUSES it (denylistHardFloor -- named but
+//     never lifted), or flags it UNKNOWN (not in RiskyToolDenylist at all).
+//
+// It returns the remaining denylist plus the three classification lists so the
+// caller can log the escape hatch HONESTLY (what was lifted, what was refused
+// at the hard floor, what was a typo). Pure + exported for unit testing.
+func EffectiveDenylistWith(allowWeb bool, allow []string) (denylist, lifted, refused, unknown []string) {
+	liftedSet := map[string]bool{}
+	refusedSet := map[string]bool{}
+	for _, a := range allow {
+		a = strings.TrimSpace(a)
+		if a == "" {
+			continue
+		}
+		entry, ok := matchDenylistEntry(a)
+		if !ok {
+			unknown = append(unknown, a)
+			continue
+		}
+		if denylistHardFloor[entry] {
+			if !refusedSet[entry] {
+				refusedSet[entry] = true
+				refused = append(refused, entry)
+			}
+			continue
+		}
+		if !liftedSet[entry] {
+			liftedSet[entry] = true
+			lifted = append(lifted, entry)
+		}
+	}
+	denylist = make([]string, 0, len(RiskyToolDenylist))
+	for _, t := range RiskyToolDenylist {
+		if allowWeb && webFetchTools[t] {
+			continue // --allow-web lifts the web-fetch subset
+		}
+		if liftedSet[t] {
+			continue // --allow lifted this specific entry
+		}
+		denylist = append(denylist, t)
+	}
+	return denylist, lifted, refused, unknown
+}
+
 // EffectiveDenylist is the --disallowedTools floor for a run. allowWeb=false
 // (every default path) is the full RiskyToolDenylist; allowWeb=true is the floor
 // MINUS webFetchTools -- the explicit opt-in for an agent that must read web
-// content. Pure + exported for unit testing.
+// content. Thin wrapper over EffectiveDenylistWith (no per-run `--allow`), kept
+// so existing callers are unchanged. Pure + exported for unit testing.
 func EffectiveDenylist(allowWeb bool) []string {
-	if !allowWeb {
-		return RiskyToolDenylist
-	}
-	out := make([]string, 0, len(RiskyToolDenylist))
-	for _, t := range RiskyToolDenylist {
-		if webFetchTools[t] {
-			continue
-		}
-		out = append(out, t)
-	}
-	return out
+	dl, _, _, _ := EffectiveDenylistWith(allowWeb, nil)
+	return dl
 }
 
 // claudeArgs builds the argv for a headless agent run. Pure + exported-
 // to-package so it's unit-testable without invoking claude. Order:
 // flags before the positional task (the prompt is the final arg).
-func claudeArgs(task, mode, model, effort string, allowWeb bool) []string {
+// allow is the per-run `--allow` escape hatch (nil for every non-autopilot/
+// orchestrate/conduct path); EffectiveDenylistWith folds it into the floor.
+func claudeArgs(task, mode, model, effort string, allowWeb bool, allow []string) []string {
+	denylist, _, _, _ := EffectiveDenylistWith(allowWeb, allow)
 	a := []string{
 		"-p",
 		"--permission-mode", mode,
 		"--max-budget-usd", MaxBudgetUSD,
-		"--disallowedTools", strings.Join(EffectiveDenylist(allowWeb), " "),
+		"--disallowedTools", strings.Join(denylist, " "),
 	}
 	a = append(a, modelArgs(model)...)
 	a = append(a, effortArgs(effort)...)
@@ -702,9 +813,10 @@ func parseAgentRun(r io.Reader, projectName string,
 }
 
 func runClaude(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int) (string, float64, error) {
-	// allowWeb=false: the ask/plan/execute/runner paths keep the full egress
-	// floor. Only autopilot --allow-web lifts the web subset (via RunTurn).
-	result, _, costUSD, err := runClaudeTurn(ctx, workingDir, task, mode, model, effort, "", memLimitMB, false)
+	// allowWeb=false + allow=nil: the ask/plan/execute/runner paths keep the
+	// full egress floor. Only autopilot/orchestrate/conduct lift the web subset
+	// (--allow-web) or specific entries (--allow), via RunTurn.
+	result, _, costUSD, err := runClaudeTurn(ctx, workingDir, task, mode, model, effort, "", memLimitMB, false, nil)
 	return result, costUSD, err
 }
 
@@ -715,9 +827,11 @@ func runClaude(ctx context.Context, workingDir, task, mode, model, effort string
 // loop drives; the RiskyToolDenylist applies on every turn exactly as for
 // any other agent run (claudeArgs).
 // allowWeb=true lifts the web-fetch subset of the floor for this run (autopilot
-// --allow-web); false keeps the full RiskyToolDenylist. See EffectiveDenylist.
-func RunTurn(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool) (result, session string, costUSD float64, err error) {
-	return runClaudeTurn(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB, allowWeb)
+// --allow-web); false keeps the full RiskyToolDenylist. allow is the per-run
+// `--allow` escape hatch (nil for none): the named denylist entries lifted for
+// THIS run, hard-floor entries refused. See EffectiveDenylistWith.
+func RunTurn(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool, allow []string) (result, session string, costUSD float64, err error) {
+	return runClaudeTurn(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB, allowWeb, allow)
 }
 
 // RunSidecar runs a one-shot side query WITHOUT taking the single-flight
@@ -736,7 +850,7 @@ func RunTurn(ctx context.Context, workingDir, task, mode, model, effort, resumeI
 // no --resume, so it never touches the live session's transcript; the
 // conversational context rides IN THE PROMPT (see buildSidecarPrompt).
 func RunSidecar(ctx context.Context, workingDir, prompt, model, effort string, memLimitMB int) (string, float64, error) {
-	result, _, costUSD, err := runClaudeTurnLocked(ctx, workingDir, prompt, "default", model, effort, "", memLimitMB, false)
+	result, _, costUSD, err := runClaudeTurnLocked(ctx, workingDir, prompt, "default", model, effort, "", memLimitMB, false, nil)
 	return result, costUSD, err
 }
 
@@ -760,7 +874,7 @@ func turnTimeout() time.Duration {
 // (optionally resuming `resumeID`), parse its stream-json, and return the
 // result text + session id + cost. runClaude wraps it for the plain
 // (string, error) callers; RunTurn exposes it for the autopilot loop.
-func runClaudeTurn(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool) (result, session string, costUSD float64, err error) {
+func runClaudeTurn(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool, allow []string) (result, session string, costUSD float64, err error) {
 	// Single-flight: agents share the user's Claude quota, so a second
 	// concurrent run (another terminal, a script, the menubar) is
 	// refused with a clear ErrBusy rather than silently doubling the
@@ -770,7 +884,7 @@ func runClaudeTurn(ctx context.Context, workingDir, task, mode, model, effort, r
 		return "", "", 0, lerr
 	}
 	defer release()
-	return runClaudeTurnLocked(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB, allowWeb)
+	return runClaudeTurnLocked(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB, allowWeb, allow)
 }
 
 // runClaudeTurnLocked is runClaudeTurn WITHOUT the single-flight Acquire.
@@ -781,7 +895,7 @@ func runClaudeTurn(ctx context.Context, workingDir, task, mode, model, effort, r
 // the lock, not an unaccounted concurrent agent; every other guardrail
 // (denylist floor, budget cap, per-turn timeout) applies unchanged via
 // claudeArgs below.
-func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool) (result, session string, costUSD float64, err error) {
+func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool, allow []string) (result, session string, costUSD float64, err error) {
 	claudeBin := claudebin.Path()
 	if claudeBin == "" {
 		return "", "", 0, errors.New(claudebin.NotFoundMsg)
@@ -789,7 +903,7 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 
 	// Splice --resume <id> before the positional task (claudeArgs puts the
 	// task last; flags must precede it).
-	base := claudeArgs(task, mode, model, effort, allowWeb)
+	base := claudeArgs(task, mode, model, effort, allowWeb, allow)
 	n := len(base)
 	withResume := make([]string, 0, n+2)
 	withResume = append(withResume, base[:n-1]...)

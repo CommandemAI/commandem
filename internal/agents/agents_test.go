@@ -472,8 +472,155 @@ func TestEffectiveDenylist(t *testing.T) {
 	}
 }
 
+// TestDenylistPartition pins that the hard floor and the liftable remainder
+// PARTITION RiskyToolDenylist: every hard-floor entry is a real denylist entry,
+// and everything NOT in the hard floor is exactly the documented liftable set
+// (git push / gh / curl / wget / WebFetch). A drift on either side -- a new
+// denylist entry not classified, or a hard-floor entry accidentally made
+// liftable -- fails here.
+func TestDenylistPartition(t *testing.T) {
+	for entry := range denylistHardFloor {
+		found := false
+		for _, d := range RiskyToolDenylist {
+			if d == entry {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("hard-floor entry %q is not in RiskyToolDenylist", entry)
+		}
+	}
+	wantLiftable := map[string]bool{
+		"Bash(git push:*)": true,
+		"Bash(gh:*)":       true,
+		"Bash(curl:*)":     true,
+		"Bash(wget:*)":     true,
+		"WebFetch":         true,
+	}
+	for _, d := range RiskyToolDenylist {
+		// Each entry must be in EXACTLY one of {hard-floor, liftable}.
+		if denylistHardFloor[d] == wantLiftable[d] {
+			t.Errorf("%q must be in exactly one of hard-floor/liftable (floor=%v liftable=%v)",
+				d, denylistHardFloor[d], wantLiftable[d])
+		}
+	}
+	if len(denylistHardFloor)+len(wantLiftable) != len(RiskyToolDenylist) {
+		t.Errorf("hard-floor(%d) + liftable(%d) != RiskyToolDenylist(%d)",
+			len(denylistHardFloor), len(wantLiftable), len(RiskyToolDenylist))
+	}
+}
+
+func TestMatchDenylistEntry(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+		ok   bool
+	}{
+		{"git push", "Bash(git push:*)", true},
+		{"GIT PUSH", "Bash(git push:*)", true}, // case-insensitive on the command
+		{"gh", "Bash(gh:*)", true},
+		{"curl", "Bash(curl:*)", true},
+		{"WebFetch", "WebFetch", true},
+		{"webfetch", "WebFetch", true}, // "WebFetch" accepted case-insensitively
+		{"aws", "Bash(aws:*)", true},   // resolves (refusal happens in EffectiveDenylistWith)
+		{"git reset", "Bash(git reset:*)", true},
+		{"bogus", "", false},
+		{"", "", false},
+		{"push", "", false}, // the friendly name is "git push", not "push"
+	}
+	for _, c := range cases {
+		got, ok := matchDenylistEntry(c.in)
+		if ok != c.ok || got != c.want {
+			t.Errorf("matchDenylistEntry(%q) = (%q,%v), want (%q,%v)", c.in, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+func TestEffectiveDenylistWith(t *testing.T) {
+	has := func(list []string, tool string) bool {
+		for _, x := range list {
+			if x == tool {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Lifting "git push" removes ONLY that entry.
+	dl, lifted, refused, unknown := EffectiveDenylistWith(false, []string{"git push"})
+	if has(dl, "Bash(git push:*)") {
+		t.Errorf("--allow \"git push\" should lift Bash(git push:*)")
+	}
+	if len(dl) != len(RiskyToolDenylist)-1 {
+		t.Errorf("exactly one entry should be lifted, removed %d", len(RiskyToolDenylist)-len(dl))
+	}
+	if len(lifted) != 1 || lifted[0] != "Bash(git push:*)" {
+		t.Errorf("lifted = %v, want [Bash(git push:*)]", lifted)
+	}
+	if len(refused) != 0 || len(unknown) != 0 {
+		t.Errorf("clean lift should have no refused/unknown, got refused=%v unknown=%v", refused, unknown)
+	}
+	if !has(dl, "Bash(gh:*)") {
+		t.Errorf("lifting git push must not lift gh (only the named entry)")
+	}
+
+	// A hard-floor request is REFUSED (named but never lifted) and stays denied.
+	for _, hf := range []string{"aws", "git reset", "ssh", "cargo publish"} {
+		dl, lifted, refused, unknown := EffectiveDenylistWith(false, []string{hf})
+		entry, _ := matchDenylistEntry(hf)
+		if !has(dl, entry) {
+			t.Errorf("--allow %q must NOT lift the hard-floor entry %q", hf, entry)
+		}
+		if len(lifted) != 0 {
+			t.Errorf("--allow %q must lift nothing, got %v", hf, lifted)
+		}
+		if len(refused) != 1 || refused[0] != entry {
+			t.Errorf("--allow %q refused = %v, want [%q]", hf, refused, entry)
+		}
+		if len(unknown) != 0 {
+			t.Errorf("--allow %q should be refused, not unknown (got %v)", hf, unknown)
+		}
+	}
+
+	// An unknown value is flagged (a typo is caught) and changes nothing.
+	dl, lifted, refused, unknown = EffectiveDenylistWith(false, []string{"bogus"})
+	if len(unknown) != 1 || unknown[0] != "bogus" {
+		t.Errorf("unknown = %v, want [bogus]", unknown)
+	}
+	if len(lifted) != 0 || len(refused) != 0 {
+		t.Errorf("unknown value must not lift/refuse anything (lifted=%v refused=%v)", lifted, refused)
+	}
+	if len(dl) != len(RiskyToolDenylist) {
+		t.Errorf("unknown value must leave the floor unchanged (len %d)", len(dl))
+	}
+
+	// allowWeb composes with --allow: the web subset AND the named entry lift;
+	// the hard floor survives.
+	dl, lifted, _, _ = EffectiveDenylistWith(true, []string{"gh"})
+	for _, w := range []string{"WebFetch", "Bash(curl:*)", "Bash(wget:*)", "Bash(gh:*)"} {
+		if has(dl, w) {
+			t.Errorf("allowWeb+--allow gh should lift %s", w)
+		}
+	}
+	if !has(dl, "Bash(aws:*)") {
+		t.Errorf("hard floor (aws) must survive allowWeb+--allow")
+	}
+	if len(lifted) != 1 || lifted[0] != "Bash(gh:*)" {
+		t.Errorf("lifted reflects only --allow, = %v, want [Bash(gh:*)]", lifted)
+	}
+
+	// The wrapper is unchanged.
+	if len(EffectiveDenylist(false)) != len(RiskyToolDenylist) {
+		t.Errorf("EffectiveDenylist(false) must be the full floor")
+	}
+	if len(EffectiveDenylist(true)) != len(RiskyToolDenylist)-len(webFetchTools) {
+		t.Errorf("EffectiveDenylist(true) must drop exactly the web subset")
+	}
+}
+
 func TestClaudeArgs(t *testing.T) {
-	args := claudeArgs("fix the failing test", "bypassPermissions", "", "", false)
+	args := claudeArgs("fix the failing test", "bypassPermissions", "", "", false, nil)
 
 	// Prompt must be the final positional arg.
 	if args[len(args)-1] != "fix the failing test" {
@@ -540,7 +687,7 @@ func TestClaudeArgs(t *testing.T) {
 
 	// --model: threaded for a real selection, absent for ""/"default",
 	// and the prompt stays the final positional either way.
-	m := claudeArgs("do it", "plan", "opus", "", false)
+	m := claudeArgs("do it", "plan", "opus", "", false, nil)
 	if m[len(m)-1] != "do it" {
 		t.Errorf("task must remain last with --model, got %q", m[len(m)-1])
 	}
@@ -554,7 +701,7 @@ func TestClaudeArgs(t *testing.T) {
 		t.Errorf("--model not threaded, got %q", modelVal)
 	}
 	for _, none := range []string{"", "default"} {
-		a := claudeArgs("t", "plan", none, "", false)
+		a := claudeArgs("t", "plan", none, "", false, nil)
 		for _, x := range a {
 			if x == "--model" {
 				t.Errorf("--model must be absent for %q", none)
@@ -563,7 +710,7 @@ func TestClaudeArgs(t *testing.T) {
 	}
 
 	// --effort: threaded for low|medium|high, absent otherwise.
-	e := claudeArgs("do it", "plan", "", "high", false)
+	e := claudeArgs("do it", "plan", "", "high", false, nil)
 	if e[len(e)-1] != "do it" {
 		t.Errorf("task must remain last with --effort, got %q", e[len(e)-1])
 	}
@@ -577,7 +724,7 @@ func TestClaudeArgs(t *testing.T) {
 		t.Errorf("--effort not threaded, got %q", effVal)
 	}
 	for _, none := range []string{"", "default", "bogus"} {
-		for _, x := range claudeArgs("t", "plan", "", none, false) {
+		for _, x := range claudeArgs("t", "plan", "", none, false, nil) {
 			if x == "--effort" {
 				t.Errorf("--effort must be absent for %q", none)
 			}

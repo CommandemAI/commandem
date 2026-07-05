@@ -28,6 +28,7 @@ type Receipt struct {
 	VerifyFails int       `json:"verify_fails,omitempty"`
 	Branch      string    `json:"branch,omitempty"`    // worktree branch, if isolated
 	DiffStat    string    `json:"diff_stat,omitempty"` // git --shortstat, if isolated
+	Lifted      string    `json:"lifted,omitempty"`    // --allow escape hatch: denylist entries lifted this run
 	FinishedAt  time.Time `json:"finished_at"`
 }
 

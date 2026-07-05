@@ -4,6 +4,7 @@ Usage:
   polaris autopilot [flags] <pattern> <goal...>
 
 Flags:
+      --allow string             Lift SPECIFIC denylist entries this run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.
       --allow-web                Let the agent read the web this run (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.
       --auto-merge               After a successful --worktree run, fast-forward merge the branch into the main checkout and delete it. Skipped (with a warning) if not fast-forwardable.
       --continue string          Custom continuation prompt (default nudges toward the goal).
