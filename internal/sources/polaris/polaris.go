@@ -9,6 +9,7 @@ import (
 
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/checks"
+	"github.com/Scarcrux/polaris/internal/identity"
 	"github.com/Scarcrux/polaris/internal/longrun"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
@@ -44,6 +45,9 @@ func FetchWithConfigs(ctx context.Context) ([]project.Project, []registry.Projec
 	if gm, gerr := registry.GroupMap(); gerr == nil {
 		stampGroups(ps, gm)
 	}
+	// Custom avatar images live in the real support dir (icons/), so the
+	// lookup happens here, not in assemble (hermetic), mirroring groups.
+	stampIcons(ps, identity.ImageDir())
 	// Agent enrichment is done here, not in assemble, so the assemble
 	// integration tests stay hermetic (no real agents.json read).
 	if as, aerr := agents.LoadStore(); aerr == nil {
@@ -136,6 +140,18 @@ func runStamp(r *agents.AgentRun) time.Time {
 	}
 }
 
+// stampIcons sets each project's IconImage to its custom avatar under
+// dir (identity.FindImage), when one exists. Dir-injectable so it's
+// unit-testable against a fixture dir; projects without a custom image
+// keep the emoji/monogram fallbacks already stamped in assemble.
+func stampIcons(ps []project.Project, dir string) {
+	for i := range ps {
+		if img := identity.FindImage(dir, ps[i].Name); img != "" {
+			ps[i].IconImage = img
+		}
+	}
+}
+
 // stampGroups sets each project's Group from a project-name -> group
 // index (registry.GroupMap). Pure + hermetic so it's unit-testable
 // without the real groups/ dir. Non-members are left ungrouped.
@@ -161,6 +177,13 @@ func assemble(ctx context.Context, configs []registry.ProjectConfig, store *chec
 			LogGlob:    cfg.LogGlob,
 			Tags:       cfg.Tags,
 			AgentCLI:   cfg.Agent,
+			// Visual identity: emoji from the manifest; monogram + color
+			// deterministically from the name (pure, so assemble stays
+			// hermetic). The custom-image lookup (a support-dir stat)
+			// happens in FetchWithConfigs, like group stamping.
+			IconEmoji: cfg.IconEmoji,
+			IconColor: identity.Color(cfg.Name),
+			Monogram:  identity.Monogram(cfg.Name),
 			AttentionRules: project.AttentionRules{
 				StaleBranchDays:     cfg.Attention.StaleBranchDays,
 				MaxUncommittedFiles: cfg.Attention.MaxUncommittedFiles,

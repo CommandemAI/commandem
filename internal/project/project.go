@@ -35,6 +35,17 @@ type Project struct {
 	// pull, time, digest, health.
 	Tags []string `json:"tags,omitempty"`
 
+	// --- visual identity (internal/identity; additive 2026-07) ---
+	// Shells render, the core resolves: precedence is IconImage (a
+	// custom avatar under the support dir's icons/) > IconEmoji (the
+	// manifest/registry icon_emoji field) > Monogram on IconColor (the
+	// generated fallback every project gets). IconColor/Monogram are
+	// deterministic from Name so every surface shows the same identity.
+	IconEmoji string `json:"icon_emoji,omitempty"`
+	IconImage string `json:"icon_image,omitempty"`
+	IconColor string `json:"icon_color,omitempty"`
+	Monogram  string `json:"monogram,omitempty"`
+
 	// AgentCLI is the preferred coding-agent CLI for `polaris open` (P1):
 	// the polaris.toml `agent` field (claude/codex/gemini/...). "" = the
 	// default (claude). Lets the conductor route a different best-in-class
