@@ -1,8 +1,10 @@
 package claude
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -378,5 +380,112 @@ func TestDiscoverProjects(t *testing.T) {
 	}
 	if got[0].WorkingDir != projWD || got[0].SessionCount != 2 {
 		t.Errorf("got %+v, want {WorkingDir:%s SessionCount:2}", got[0], projWD)
+	}
+}
+
+// TestNewestSessionFile: stat-only newest-transcript pick (the polled
+// live-activity hot path must never re-parse a whole session dir).
+func TestNewestSessionFile(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	const workingDir = "/fake/proj"
+
+	// No session dir at all: not ok.
+	if _, _, ok := NewestSessionFile(workingDir); ok {
+		t.Fatal("NewestSessionFile with no session dir: ok=true, want false")
+	}
+
+	dir := filepath.Join(home, ".claude", "projects", EncodePath(workingDir))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Empty dir: not ok.
+	if _, _, ok := NewestSessionFile(workingDir); ok {
+		t.Fatal("NewestSessionFile with empty dir: ok=true, want false")
+	}
+
+	older := filepath.Join(dir, "older.jsonl")
+	newer := filepath.Join(dir, "newer.jsonl")
+	if err := os.WriteFile(older, []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(newer, []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Deterministic mtimes (write order is too close to trust).
+	past := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(older, past, past); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Add(-time.Minute)
+	if err := os.Chtimes(newer, now, now); err != nil {
+		t.Fatal(err)
+	}
+	// A non-transcript file must be ignored even if newest.
+	junk := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(junk, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	p, mod, ok := NewestSessionFile(workingDir)
+	if !ok || p != newer {
+		t.Fatalf("NewestSessionFile = %q,%v, want %q,true", p, ok, newer)
+	}
+	if mod.Sub(now).Abs() > 2*time.Second {
+		t.Errorf("mod = %v, want ~%v", mod, now)
+	}
+}
+
+// TestTranscriptTail: the bounded tail read returns the same last turns
+// as a full Transcript parse, while reading only the file's tail -- and
+// tolerates the seek landing mid-line (the partial first line is
+// discarded, never mis-parsed).
+func TestTranscriptTail(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "s.jsonl")
+
+	var b strings.Builder
+	// Bulk padding turns so the file is much larger than the tail window.
+	pad := strings.Repeat("x", 1024)
+	for i := 0; i < 200; i++ {
+		fmt.Fprintf(&b,
+			`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"pad %d %s"}]},"timestamp":"2026-05-16T09:00:00Z"}`+"\n",
+			i, pad)
+	}
+	b.WriteString(`{"type":"user","message":{"role":"user","content":"penultimate"},"timestamp":"2026-05-16T10:00:00Z"}` + "\n")
+	b.WriteString(`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"final answer"}]},"timestamp":"2026-05-16T10:00:01Z"}` + "\n")
+	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// A window well below the file size (file is ~230KB; window 8KB) that
+	// is guaranteed to start mid-record.
+	turns, err := TranscriptTail(path, 2, 8*1024)
+	if err != nil {
+		t.Fatalf("TranscriptTail: %v", err)
+	}
+	if len(turns) != 2 || turns[0].Text != "penultimate" || turns[1].Text != "final answer" {
+		t.Fatalf("TranscriptTail turns = %+v, want [penultimate, final answer]", turns)
+	}
+
+	// Full-parse agreement: same last turns as Transcript.
+	full, err := Transcript(path, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(full) != 2 || full[0].Text != turns[0].Text || full[1].Text != turns[1].Text {
+		t.Errorf("tail %+v disagrees with full parse %+v", turns, full)
+	}
+
+	// A file smaller than the window parses whole (no partial-line discard
+	// eating the first record).
+	small := filepath.Join(dir, "small.jsonl")
+	if err := os.WriteFile(small,
+		[]byte(`{"type":"user","message":{"role":"user","content":"only"},"timestamp":"2026-05-16T10:00:00Z"}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	turns, err = TranscriptTail(small, 1, 1<<20)
+	if err != nil || len(turns) != 1 || turns[0].Text != "only" {
+		t.Fatalf("small-file tail = %+v (err=%v), want the single turn", turns, err)
 	}
 }

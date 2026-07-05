@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -518,7 +519,14 @@ func Transcript(path string, n int) ([]Turn, error) {
 		return nil, err
 	}
 	defer f.Close()
-	sc := bufio.NewScanner(f)
+	return parseTurns(f, n)
+}
+
+// parseTurns is the shared scan loop behind Transcript and
+// TranscriptTail: parse user/assistant turns from r, oldest-first,
+// capped to the last n.
+func parseTurns(r io.Reader, n int) ([]Turn, error) {
+	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
 	var turns []Turn
 	for sc.Scan() {
@@ -547,6 +555,72 @@ func Transcript(path string, n int) ([]Turn, error) {
 		turns = turns[len(turns)-n:]
 	}
 	return turns, nil
+}
+
+// TranscriptTail is Transcript restricted to the last maxBytes of the
+// file: it seeks near EOF, discards the first (possibly partial) line,
+// and parses only what follows. For a large transcript (a long agent
+// session can exceed 100MB) this is the difference between one bounded
+// read and a full re-parse just to render a "last turn" line, which is
+// what makes it safe for POLLED hot paths (the live-activity line in
+// /api/queue and `queue --watch`) where Transcript is not (the package
+// doc's two-tier doctrine). A file smaller than maxBytes is parsed
+// whole. maxBytes <= 0 means no bound (identical to Transcript).
+func TranscriptTail(path string, n int, maxBytes int64) ([]Turn, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var r io.Reader = f
+	if maxBytes > 0 {
+		if st, serr := f.Stat(); serr == nil && st.Size() > maxBytes {
+			if _, serr := f.Seek(st.Size()-maxBytes, io.SeekStart); serr == nil {
+				br := bufio.NewReaderSize(f, 64*1024)
+				// Discard the (almost certainly partial) first line so the
+				// scanner starts on a whole record.
+				_, _ = br.ReadString('\n')
+				r = br
+			}
+		}
+	}
+	return parseTurns(r, n)
+}
+
+// NewestSessionFile returns the most-recently-written transcript path
+// for a project's working_dir and its mtime, by directory stat ONLY --
+// no transcript content is read. ok=false when the project has no
+// session dir or no transcripts. It exists for polled hot paths that
+// need "which session is live right now?" without Sessions()' full
+// parse of every transcript in the dir (for a project with a long
+// claude history that is hundreds of MB per call). NB: unlike
+// Sessions(), this does not exclude abandoned zero-message spawns --
+// callers pairing it with TranscriptTail get zero turns for those and
+// should degrade to "no activity".
+func NewestSessionFile(workingDir string) (path string, mod time.Time, ok bool) {
+	dir, found := sessionDir(workingDir)
+	if !found {
+		return "", time.Time{}, false
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", time.Time{}, false
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
+			continue
+		}
+		info, ierr := e.Info()
+		if ierr != nil {
+			continue
+		}
+		if !ok || info.ModTime().After(mod) {
+			mod = info.ModTime()
+			path = filepath.Join(dir, e.Name())
+			ok = true
+		}
+	}
+	return path, mod, ok
 }
 
 // Stats aggregates a project's Claude usage across every session

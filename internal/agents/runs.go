@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 )
 
@@ -211,6 +212,48 @@ func (s *Store) ListRuns() []*AgentRun {
 // planning, awaiting-approval, executing) are never pruned.
 func isTerminalPhase(p Phase) bool {
 	return p == Done || p == Failed || p == Killed
+}
+
+// maxTerminalRuns caps how many terminal (done/failed/killed) runs
+// agents.json retains. Before this cap, only the runner's age-based
+// housekeeping (PruneTerminalRunsOlderThan) and a manual `queue --prune`
+// ever dropped terminal runs -- a user who dispatches fleets via
+// conduct/orchestrate/enqueue but never starts the runner grew the runs
+// array (and every mutate's reload+save cost) without bound. Enforced on
+// every successful mutate (capTerminalRunsLocked): the oldest terminal
+// runs beyond the cap are dropped; in-flight / actionable runs are NEVER
+// dropped. Additive + schema-safe (fewer entries, same shape).
+const maxTerminalRuns = 200
+
+// terminalStamp orders terminal runs for the cap: EndedAt when stamped,
+// else EnqueuedAt (legacy runs that finished without an end stamp).
+func terminalStamp(r *AgentRun) time.Time {
+	if !r.EndedAt.IsZero() {
+		return r.EndedAt
+	}
+	return r.EnqueuedAt
+}
+
+// capTerminalRunsLocked drops the oldest terminal runs beyond
+// maxTerminalRuns. Caller must hold s.mu (mutate calls it inside the
+// same critical section as fn, so the trim is persisted by the same
+// save and serialized by the same cross-process flock).
+func (s *Store) capTerminalRunsLocked() {
+	var term []*AgentRun
+	for _, r := range s.runs {
+		if isTerminalPhase(r.Phase) {
+			term = append(term, r)
+		}
+	}
+	if len(term) <= maxTerminalRuns {
+		return
+	}
+	sort.Slice(term, func(i, j int) bool {
+		return terminalStamp(term[i]).Before(terminalStamp(term[j]))
+	})
+	for _, r := range term[:len(term)-maxTerminalRuns] {
+		delete(s.runs, r.RunID)
+	}
 }
 
 // PruneTerminalRuns deletes every run in a terminal phase

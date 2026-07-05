@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -376,25 +377,85 @@ func projectDirMap() map[string]string {
 // its age -- but only when that session was touched recently (else it's stale,
 // not live). Empty when there's no fresh session or the dir is unknown. Plain
 // text (no ANSI) so it's reusable in `--json`.
+//
+// CACHED with a short TTL (the in-process analog of the internal/cache
+// snapshot idiom: cheap staleness bound, no invalidation protocol). The
+// uncached scan is expensive -- claudesrc.Sessions fully parses EVERY
+// transcript in the project's session dir, then Transcript re-reads the
+// newest -- and the hot consumers re-invoke it per in-flight run per tick:
+// the web server's /api/queue is polled every ~3s by the Mac app AND the
+// phone, and `queue --watch` re-renders every 2s. The TTL collapses that to
+// at most one scan per project per liveActivityTTL regardless of poller
+// count; a few seconds of staleness is invisible in a "(3m ago)" line.
 func liveActivityPlain(workingDir string) string {
 	if workingDir == "" {
 		return ""
 	}
-	sessions, err := claudesrc.Sessions(workingDir)
-	if err != nil || len(sessions) == 0 {
+	now := time.Now()
+	liveActCache.mu.Lock()
+	if e, ok := liveActCache.m[workingDir]; ok && now.Before(e.expires) {
+		liveActCache.mu.Unlock()
+		return e.val
+	}
+	liveActCache.mu.Unlock()
+	v := liveActivityFetch(workingDir)
+	liveActCache.mu.Lock()
+	if len(liveActCache.m) > liveActCacheMaxEntries { // bound: keys are registry dirs, but a long-lived server never grows stale keys unbounded
+		liveActCache.m = map[string]liveActEntry{}
+	}
+	liveActCache.m[workingDir] = liveActEntry{val: v, expires: now.Add(liveActivityTTL)}
+	liveActCache.mu.Unlock()
+	return v
+}
+
+// liveActivityTTL bounds how stale a cached live-activity line can be. It
+// sits at the pollers' cadence (web 3s, queue --watch 2s) so each poller
+// mostly hits cache while a human still sees second-fresh activity.
+const liveActivityTTL = 3 * time.Second
+
+// liveActCacheMaxEntries is a defensive bound; the key space is project
+// working dirs, so it should never be reached in practice.
+const liveActCacheMaxEntries = 512
+
+type liveActEntry struct {
+	val     string
+	expires time.Time
+}
+
+var liveActCache = struct {
+	mu sync.Mutex
+	m  map[string]liveActEntry
+}{m: map[string]liveActEntry{}}
+
+// liveActivityFetch is the uncached scan; a package var so the cache test
+// can stub it deterministically.
+var liveActivityFetch = liveActivityScan
+
+// liveActivityTailBytes bounds how much of the newest transcript the scan
+// reads to find its last turn. Generous enough for a normal final turn;
+// a session whose last turn is a single record larger than this simply
+// renders as no activity for a tick, which is fine for a hint line.
+const liveActivityTailBytes = 1 << 20 // 1MB
+
+// liveActivityScan is the real (uncached) implementation of
+// liveActivityPlain; see that doc comment for semantics. It is stat-only
+// plus ONE bounded tail-read: NewestSessionFile picks the live session by
+// file mtime (no content parsed -- Sessions() would re-parse every
+// transcript in the dir, hundreds of MB for a long-history project, which
+// is what made the polled /api/queue path disk-hot), and TranscriptTail
+// reads at most liveActivityTailBytes of it. File mtime IS last activity
+// for a session claude is actively appending to; a newest-file that is an
+// abandoned zero-turn spawn yields no turns and degrades to "".
+func liveActivityScan(workingDir string) string {
+	path, mod, ok := claudesrc.NewestSessionFile(workingDir)
+	if !ok {
 		return ""
 	}
-	latest := sessions[0]
-	for _, s := range sessions {
-		if s.LastActivity.After(latest.LastActivity) {
-			latest = s
-		}
-	}
-	age := time.Since(latest.LastActivity)
+	age := time.Since(mod)
 	if age > 10*time.Minute { // not live
 		return ""
 	}
-	turns, err := claudesrc.Transcript(latest.Path, 1)
+	turns, err := claudesrc.TranscriptTail(path, 1, liveActivityTailBytes)
 	if err != nil || len(turns) == 0 {
 		return ""
 	}
