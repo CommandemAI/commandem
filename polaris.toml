@@ -239,4 +239,22 @@ check_interval_minutes = 15
   [[phase.task]]
     title = "Routing + spend policy: default same chat model; document quota behavior"
     done = true
+
+[[phase]]
+  title = "Compaction-boundary re-seeding: restore dropped facts on-device after auto-compact"
+  status = "next"
+  note = "detect compact_boundary (already parsed, chat.go:740), distill ONLY the dropped window (compactMetadata.preservedMessages.uuids tells us exactly what claude kept) via a cost-first on-device model, re-inject a verbatim facts ledger into the next turn. Zero cloud quota, trigger-driven, inspectable. Reuses buildMemorySeed prepend + importExtract/parseImportEntries + coderag.Search."
+  issue = 0
+
+  [[phase.task]]
+    title = "P1 MVP: on compact_boundary, read the dropped window from disk (extend transcriptLine with camelCase Subtype+CompactMetadata in claude.go:358), distill on-device, prepend the ledger to the next turn, show a chat marker"
+
+  [[phase.task]]
+    title = "P2: persist each session's ledger under the support dir; view/edit it (sessions --ledger)"
+
+  [[phase.task]]
+    title = "P3: fold coderag.Search over active files + cross-project buildMemorySeed into the re-seed (compaction drops code understanding too)"
+
+  [[phase.task]]
+    title = "P4: re-seed at resume (attach ledger to replayHistory) + give autopilot/runner the same recovery so unattended runs survive their own compactions"
 # <<< polaris roadmap <<<
