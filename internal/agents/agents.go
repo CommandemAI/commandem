@@ -717,6 +717,26 @@ func RunTurn(ctx context.Context, workingDir, task, mode, model, effort, resumeI
 	return runClaudeTurn(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB, allowWeb)
 }
 
+// RunSidecar runs a one-shot side query WITHOUT taking the single-flight
+// quota lock. It backs the chat proxy's "sidecar reply" (roadmap phase 30):
+// answer a quick side question WHILE the main chat turn is still running,
+// without forking the live claude session (--resume of a held session is
+// refused; the fork-live limitation is real). The CALLER (Chat) already
+// holds the per-project lock for the whole session, and a sidecar is a
+// child quota draw of that session, so re-Acquiring would self-refuse with
+// ErrBusy -- hence runClaudeTurnLocked. Every OTHER guardrail is inherited
+// unchanged: the RiskyToolDenylist floor, the MaxBudgetUSD cap, and the
+// per-turn timeout (all via runClaudeTurnLocked -> claudeArgs).
+//
+// mode is fixed "default" (a plain Q&A turn, no auto-edit intent); the
+// sidecar is meant to ANSWER using the supplied context, not to act. It has
+// no --resume, so it never touches the live session's transcript; the
+// conversational context rides IN THE PROMPT (see buildSidecarPrompt).
+func RunSidecar(ctx context.Context, workingDir, prompt, model, effort string, memLimitMB int) (string, float64, error) {
+	result, _, costUSD, err := runClaudeTurnLocked(ctx, workingDir, prompt, "default", model, effort, "", memLimitMB, false)
+	return result, costUSD, err
+}
+
 // defaultTurnTimeout is the per-turn wall-clock cap for a headless claude turn.
 // A real autopilot turn can run many minutes (lots of tool calls), so it is
 // deliberately generous -- the point is to bound a HUNG turn, not a busy one.
@@ -738,10 +758,6 @@ func turnTimeout() time.Duration {
 // result text + session id + cost. runClaude wraps it for the plain
 // (string, error) callers; RunTurn exposes it for the autopilot loop.
 func runClaudeTurn(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool) (result, session string, costUSD float64, err error) {
-	claudeBin := claudebin.Path()
-	if claudeBin == "" {
-		return "", "", 0, errors.New(claudebin.NotFoundMsg)
-	}
 	// Single-flight: agents share the user's Claude quota, so a second
 	// concurrent run (another terminal, a script, the menubar) is
 	// refused with a clear ErrBusy rather than silently doubling the
@@ -751,6 +767,22 @@ func runClaudeTurn(ctx context.Context, workingDir, task, mode, model, effort, r
 		return "", "", 0, lerr
 	}
 	defer release()
+	return runClaudeTurnLocked(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB, allowWeb)
+}
+
+// runClaudeTurnLocked is runClaudeTurn WITHOUT the single-flight Acquire.
+// Two callers: runClaudeTurn (which takes the lock first), and the chat
+// proxy's sidecar runner -- the chat session already HOLDS the per-project
+// lock for its whole lifetime, so a sidecar re-acquiring would self-refuse
+// with ErrBusy. A sidecar is a child quota draw of the session that owns
+// the lock, not an unaccounted concurrent agent; every other guardrail
+// (denylist floor, budget cap, per-turn timeout) applies unchanged via
+// claudeArgs below.
+func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool) (result, session string, costUSD float64, err error) {
+	claudeBin := claudebin.Path()
+	if claudeBin == "" {
+		return "", "", 0, errors.New(claudebin.NotFoundMsg)
+	}
 
 	// Splice --resume <id> before the positional task (claudeArgs puts the
 	// task last; flags must precede it).
