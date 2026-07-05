@@ -572,12 +572,15 @@ func modelArgs(model string) []string {
 	return nil
 }
 
-// effortArgs returns ["--effort", e] for low|medium|high, or nothing
-// for "" / "default" (claude's session default). Shared so chat and
-// agent runs behave identically.
+// effortArgs returns ["--effort", e] for the CLI's accepted set
+// (low|medium|high|xhigh|max, verified against claude --help on 2.1.165),
+// or nothing for "" / "default" (claude's session default). xhigh/max are
+// Opus-tier (the CLI errors clearly if paired with sonnet/haiku -- we pass
+// the choice through and let it enforce). Shared so chat + agent runs
+// behave identically.
 func effortArgs(effort string) []string {
 	switch strings.TrimSpace(effort) {
-	case "low", "medium", "high":
+	case "low", "medium", "high", "xhigh", "max":
 		return []string{"--effort", strings.TrimSpace(effort)}
 	default:
 		return nil
