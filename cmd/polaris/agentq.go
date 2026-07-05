@@ -579,6 +579,9 @@ func printReceipts(jsonOut bool) int {
 		if r.Branch != "" {
 			line += fmt.Sprintf(" · %s (%s)", r.Branch, r.DiffStat)
 		}
+		if r.Lifted != "" {
+			line += fmt.Sprintf(" · --allow:%s", r.Lifted)
+		}
 		fmt.Println(line)
 	}
 	return 0

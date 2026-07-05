@@ -41,6 +41,8 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	maxTurns, _ := cmd.Flags().GetInt("max-turns")
 	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
+	allowStr, _ := cmd.Flags().GetString("allow")
+	allowList := parseAllow(allowStr)
 	yes, _ := cmd.Flags().GetBool("yes")
 	force, _ := cmd.Flags().GetBool("force")
 	jsonOut, _ := cmd.Flags().GetBool("json")
@@ -167,10 +169,22 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "polaris: a stop sentinel is set (`polaris kill`); clear it with `polaris kill --clear` first.")
 		return 1
 	}
+
+	// --allow: per-run, LOGGED denylist escape hatch (applies to every dispatched
+	// worker). Classify + log before dispatch; an unknown tool fails loudly
+	// (exit 2). conduct has no --allow-web, so the web subset is never lifted here.
+	allowLifted, allowOK := auditAllow(false, allowList)
+	if !allowOK {
+		return 2
+	}
+
 	if !yes {
 		fmt.Printf("\n%s\n", i18n.T("conduct.confirm_1", len(plans), fanout))
 		fmt.Println(i18n.T("conduct.confirm_2"))
 		fmt.Println(i18n.T("conduct.confirm_3"))
+		if len(allowLifted) > 0 {
+			fmt.Printf("  --allow: %s LIFTED for every worker (escape hatch; hard floor stays denied).\n", strings.Join(allowLifted, ", "))
+		}
 		fmt.Print(i18n.T("confirm.proceed"))
 		if !confirmYes() {
 			fmt.Println("polaris: aborted.")
@@ -195,7 +209,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	}
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
 		fanout: fanout, maxTurns: maxTurns, maxBudget: maxBudget,
-		verifyCmd: verifyCmd, kind: "conduct", branchTag: "conduct",
+		verifyCmd: verifyCmd, allow: allowList, kind: "conduct", branchTag: "conduct",
 	})
 	if rerr != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", rerr)

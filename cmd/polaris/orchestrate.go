@@ -47,6 +47,8 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	effort, _ := cmd.Flags().GetString("effort")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
 	allowWeb, _ := cmd.Flags().GetBool("allow-web")
+	allowStr, _ := cmd.Flags().GetString("allow")
+	allowList := parseAllow(allowStr)
 	yes, _ := cmd.Flags().GetBool("yes")
 	force, _ := cmd.Flags().GetBool("force")
 	jsonOut, _ := cmd.Flags().GetBool("json")
@@ -63,7 +65,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		return orchestrateAcross(orchestrateAcrossOpts{
 			all: all, group: group, tag: tag, goal: goal,
 			fanout: fanout, execute: execute, maxTurns: maxTurns, maxBudget: maxBudget,
-			model: model, effort: effort, verifyCmd: verifyCmd, allowWeb: allowWeb,
+			model: model, effort: effort, verifyCmd: verifyCmd, allowWeb: allowWeb, allow: allowList,
 			yes: yes, force: force, jsonOut: jsonOut,
 		})
 	}
@@ -156,12 +158,23 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 
+	// --allow: per-run, LOGGED denylist escape hatch (applies to every sub-task).
+	// Classify + log BEFORE the confirmation/dispatch; an unknown tool fails
+	// loudly (exit 2) before anything spawns.
+	allowLifted, allowOK := auditAllow(allowWeb, allowList)
+	if !allowOK {
+		return 2
+	}
+
 	if !yes {
 		fmt.Printf("\npolaris: this runs %d UNATTENDED claude agents (up to %d at once), auto-approving every\n", len(subtasks), fanout)
 		fmt.Println("  tool (bypassPermissions) under the egress denylist floor. Each runs in an isolated")
 		fmt.Println("  worktree branch you review afterward. It spends Claude quota across many turns.")
 		if allowWeb {
 			fmt.Println("  WEB ACCESS ENABLED (--allow-web): agents MAY fetch the web (can also send data out).")
+		}
+		if len(allowLifted) > 0 {
+			fmt.Printf("  --allow: %s LIFTED for every sub-task (escape hatch; hard floor stays denied).\n", strings.Join(allowLifted, ", "))
 		}
 		fmt.Print("Proceed? [y/N] ")
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
@@ -215,7 +228,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		}
 
 		turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
-			return agents.RunTurn(ctx, w.Dir, task, "bypassPermissions", model, effort, resumeID, memLimit, allowWeb)
+			return agents.RunTurn(ctx, w.Dir, task, "bypassPermissions", model, effort, resumeID, memLimit, allowWeb, allowList)
 		}
 		hooks := autopilot.Hooks{ShouldStop: func() bool {
 			return agents.StopRequested() || (rec != nil && runHalted(rec.RunID))
@@ -270,6 +283,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		if rerr := agents.AppendReceipt(agents.Receipt{
 			Project: cfg.Name, Task: r.Task, Kind: "orchestrate", Model: model,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
+			Lifted: strings.Join(allowLifted, ", "),
 		}); rerr != nil {
 			fmt.Fprintf(os.Stderr, "polaris: warning: receipt not saved for %s (%v)\n", r.Task, rerr)
 		}
@@ -347,6 +361,7 @@ type orchestrateAcrossOpts struct {
 	model, effort    string
 	verifyCmd        string
 	allowWeb         bool
+	allow            []string
 	yes, force       bool
 	jsonOut          bool
 }
@@ -440,12 +455,23 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		fmt.Fprintln(os.Stderr, "polaris: a stop sentinel is set (`polaris kill`); clear it with `polaris kill --clear` first.")
 		return 1
 	}
+
+	// --allow: per-run, LOGGED denylist escape hatch (applies to every project).
+	// Classify + log before dispatch; an unknown tool fails loudly (exit 2).
+	allowLifted, allowOK := auditAllow(o.allowWeb, o.allow)
+	if !allowOK {
+		return 2
+	}
+
 	if !o.yes {
 		fmt.Printf("\npolaris: this runs %d UNATTENDED claude agents (up to %d at once), one per project, auto-approving\n", len(targets), fanout)
 		fmt.Println("  every tool (bypassPermissions) under the egress denylist floor. Each runs in an isolated")
 		fmt.Println("  worktree branch in its own repo, which you review afterward. It spends Claude quota.")
 		if o.allowWeb {
 			fmt.Println("  WEB ACCESS ENABLED (--allow-web): agents MAY fetch the web (can also send data out).")
+		}
+		if len(allowLifted) > 0 {
+			fmt.Printf("  --allow: %s LIFTED for every project (escape hatch; hard floor stays denied).\n", strings.Join(allowLifted, ", "))
 		}
 		fmt.Print("Proceed? [y/N] ")
 		if !confirmYes() {
@@ -471,7 +497,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
 		fanout: fanout, maxTurns: o.maxTurns, maxBudget: o.maxBudget,
 		model: o.model, effort: o.effort, verifyCmd: o.verifyCmd,
-		allowWeb: o.allowWeb, kind: "orchestrate", branchTag: "orch",
+		allowWeb: o.allowWeb, allow: o.allow, kind: "orchestrate", branchTag: "orch",
 	})
 	if rerr != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", rerr)
@@ -528,8 +554,9 @@ type acrossRunOpts struct {
 	model, effort string
 	verifyCmd     string
 	allowWeb      bool
-	kind          string // receipt kind + progress label ("orchestrate" | "conduct")
-	branchTag     string // worktree branch prefix ("orch" | "conduct")
+	allow         []string // per-run --allow escape hatch (lifted denylist entries)
+	kind          string   // receipt kind + progress label ("orchestrate" | "conduct")
+	branchTag     string   // worktree branch prefix ("orch" | "conduct")
 }
 
 // runAcrossProjects is the SHARED cross-project dispatch core: each assignment
@@ -591,7 +618,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			}
 			memLimit := resolveMemLimit(&p)
 			turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
-				return agents.RunTurn(ctx, w.Dir, task, "bypassPermissions", o.model, o.effort, resumeID, memLimit, o.allowWeb)
+				return agents.RunTurn(ctx, w.Dir, task, "bypassPermissions", o.model, o.effort, resumeID, memLimit, o.allowWeb, o.allow)
 			}
 			// Between turns: stop on the global sentinel (`polaris kill`) OR
 			// when THIS worker's own run was moved terminal by another process
@@ -641,12 +668,17 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 	})
 
 	// Per-assignment receipts, written serially here (not from the worker
-	// goroutines) so the receipt log can't interleave.
+	// goroutines) so the receipt log can't interleave. Lifted (the --allow
+	// escape hatch) is the same for every worker this dispatch, so compute it
+	// once and stamp each receipt.
+	_, lifted, _, _ := agents.EffectiveDenylistWith(o.allowWeb, o.allow)
+	liftedStr := strings.Join(lifted, ", ")
 	for _, r := range results {
 		p := projByID[r.ID]
 		if rerr := agents.AppendReceipt(agents.Receipt{
 			Project: p.Name, Task: r.Task, Kind: o.kind, Model: o.model,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
+			Lifted: liftedStr,
 		}); rerr != nil {
 			fmt.Fprintf(os.Stderr, "polaris: warning: receipt not saved for %s (%v)\n", p.Name, rerr)
 		}

@@ -394,6 +394,7 @@ func subcommands() []*cobra.Command {
 				fs.String("verify", "", "Gate AUTOPILOT_DONE: this check must pass to accept completion (e.g. \"go test ./...\"); a failure is fed back and the run continues.")
 				fs.Bool("seed", true, "Prepend the turn-1 prompt with live project state (failing checks, open PRs) and cross-project lessons (polaris memory). Use --no-seed to disable.")
 				fs.Bool("allow-web", false, "Let the agent read the web this run (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.")
+				fs.String("allow", "", "Lift SPECIFIC denylist entries this run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.")
 				fs.Bool("auto-merge", false, "After a successful --worktree run, fast-forward merge the branch into the main checkout and delete it. Skipped (with a warning) if not fast-forwardable.")
 				fs.String("reviewer-prompt", "", "Run a second LLM pass after the model claims done: the reviewer must reply YES or explain what is missing. Useful when a shell --verify is not practical.")
 			}, cmdAutopilot)),
@@ -412,6 +413,7 @@ func subcommands() []*cobra.Command {
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.String("verify", "", "Per-sub-task gate on AUTOPILOT_DONE (e.g. \"go test ./...\").")
 				fs.Bool("allow-web", false, "Let the agents read the web (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.")
+				fs.String("allow", "", "Lift SPECIFIC denylist entries for every run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.")
 				fs.Bool("yes", false, "Skip the confirmation prompt (it is autonomous + auto-approving).")
 				fs.Bool("force", false, "Run even if the project's checks are failing.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -427,6 +429,7 @@ func subcommands() []*cobra.Command {
 				fs.Float64("max-budget-usd", 10.0, "Per-project cumulative cost cap (0 = no cap).")
 				fs.String("verify", "", "Per-project gate on AUTOPILOT_DONE (e.g. \"go test ./...\").")
 				fs.StringArray("assign", nil, "Dispatch EXACTLY \"<project>=<task>\" (repeatable), skipping the LLM decomposition -- execute a previously previewed plan verbatim.")
+				fs.String("allow", "", "Lift SPECIFIC denylist entries for every run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.")
 				fs.Bool("yes", false, "Skip the confirmation prompt (it is autonomous + auto-approving). REQUIRED with --execute --json.")
 				fs.Bool("force", false, "Include projects whose checks are failing (default: skipped with a note).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")

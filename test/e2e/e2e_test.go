@@ -424,6 +424,36 @@ func TestTriggersLifecycle(t *testing.T) {
 	}
 }
 
+// TestAutopilotAllowEscapeHatch exercises the per-run --allow denylist escape
+// hatch WITHOUT ever spawning claude: an unknown tool fails loudly (exit 2)
+// before anything runs, and a hard-floor request is refused (logged, then the
+// run aborts at the unanswered confirmation prompt with no stdin).
+func TestAutopilotAllowEscapeHatch(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+
+	// A typo / unsupported tool -> exit 2 with the unknown-tool message, before
+	// the confirmation prompt or any spawn.
+	_, stderr, code := c.run("autopilot", "alpha", "do a thing", "--allow", "bogus")
+	if code != 2 {
+		t.Errorf("autopilot --allow bogus exit = %d, want 2; stderr:\n%s", code, stderr)
+	}
+	if !strings.Contains(stderr, "unknown tool(s): bogus") {
+		t.Errorf("missing unknown-tool message; stderr:\n%s", stderr)
+	}
+
+	// A hard-floor request (aws) is REFUSED (never lifted): logged to stderr,
+	// then the run aborts at the confirmation prompt (no --yes, no stdin -> not
+	// "y" -> aborted, exit 0). Nothing spawns.
+	_, stderr, code = c.run("autopilot", "alpha", "do a thing", "--allow", "aws")
+	if code != 0 {
+		t.Errorf("autopilot --allow aws (aborted at prompt) exit = %d, want 0; stderr:\n%s", code, stderr)
+	}
+	if !strings.Contains(stderr, "REFUSED") || !strings.Contains(stderr, "Bash(aws:*)") {
+		t.Errorf("missing hard-floor REFUSED note; stderr:\n%s", stderr)
+	}
+}
+
 func TestOrchestrateDryRunAndGuards(t *testing.T) {
 	c := newCLI(t)
 	c.gitRepo("alpha")
