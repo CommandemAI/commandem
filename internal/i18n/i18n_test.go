@@ -1,6 +1,9 @@
 package i18n
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestPrimarySubtag(t *testing.T) {
 	cases := map[string]string{
@@ -61,6 +64,65 @@ func TestPlural(t *testing.T) {
 	}
 	if got := Plural(5, "status.snoozed", 5); got != "5 snoozed" {
 		t.Errorf("en plural: %q", got)
+	}
+}
+
+// TestAgentVerbKeys covers the agent-runtime catch-up keys (enqueue/design/
+// conduct/kill): English stays byte-identical to the literals each replaced
+// (the e2e suite pins substrings of them), and the seeded locales resolve.
+func TestAgentVerbKeys(t *testing.T) {
+	SetLocale("en")
+	enCases := map[string]string{
+		T("agent.enqueued", "fix the bug", "alpha", "plan", "r1"): "polaris: queued fix the bug for alpha (mode plan, run r1).",
+		T("agent.enqueued_hint"):                                  "polaris: inspect with `polaris queue`; nothing runs until `polaris runner`.",
+		T("design.staged", "alpha", "plan", "r1"):                 "polaris: staged the design task for alpha (mode plan, run r1).",
+		T("conduct.dispatching", 3, 2):                            "polaris: conducting 3 project(s) (fan-out 2)...",
+		T("kill.fleet_worker", "r1"):                              "polaris: r1 is a fleet worker; marked killed, stops at its next turn boundary.",
+		T("confirm.proceed"):                                      "Proceed? [y/N] ",
+	}
+	for got, want := range enCases {
+		if got != want {
+			t.Errorf("en: %q, want %q", got, want)
+		}
+	}
+
+	// The seeded locales translate (spot checks; full coverage is the
+	// every-key sweep below).
+	SetLocale("es")
+	if got := T("confirm.proceed"); got != "¿Continuar? [y/N] " {
+		t.Errorf("es confirm.proceed: %q", got)
+	}
+	if got := T("conduct.dispatching", 3, 2); got == "polaris: conducting 3 project(s) (fan-out 2)..." {
+		t.Error("es conduct.dispatching did not translate")
+	}
+	SetLocale("de")
+	if got := T("kill.fleet_worker", "r1"); !strings.Contains(got, "r1") {
+		t.Errorf("de kill.fleet_worker lost the run id: %q", got)
+	}
+	SetLocale("en") // reset for other tests
+}
+
+// TestNewKeysCarryAllSeededLocales keeps the catch-up keys honest: each new
+// key ships es + de alongside the mandatory en.
+func TestNewKeysCarryAllSeededLocales(t *testing.T) {
+	keys := []string{
+		"agent.enqueued", "agent.enqueued_hint", "agent.enqueued_for", "agent.enqueued_summary",
+		"design.staged", "design.staged_hint",
+		"conduct.plan_header", "conduct.dispatching",
+		"conduct.confirm_1", "conduct.confirm_2", "conduct.confirm_3",
+		"confirm.proceed", "kill.fleet_worker",
+	}
+	for _, k := range keys {
+		m, ok := messages[k]
+		if !ok {
+			t.Errorf("key %q missing from the catalog", k)
+			continue
+		}
+		for _, loc := range []string{"en", "es", "de"} {
+			if m[loc] == "" {
+				t.Errorf("key %q has no %q template", k, loc)
+			}
+		}
 	}
 }
 

@@ -634,7 +634,7 @@ menubar/
 ├── Package.swift                               - SwiftPM manifest (macOS 14+)
 ├── build.sh                                     - swift build + .app wrap
 ├── Resources/Info.plist                         - LSUIElement=true (no Dock icon)
-├── Sources/PolarisMenuBar/                      - 60 files, ~15.4 kLOC
+├── Sources/PolarisMenuBar/                      - 89 files, ~24.5 kLOC
 │   ├── PolarisApp.swift                          - @main App + MenuBarExtra
 │   ├── PolarisWindow.swift                       - main window + sidebar + detail nav (1,250 LOC)
 │   ├── PolarisChatPane.swift                     - chat prefs, session state, ChatPaneView
@@ -713,7 +713,7 @@ Three integration facts a future maintainer needs:
   (re-)resolve. The export scopes the relaxation to SwiftPM's git subprocesses --
   it does NOT touch the user's global/system git config.
 
-Migration trigger: **OVERSHOT** (~15.4 kLOC, 60 files; PolarisChatPane.swift
+Migration trigger: **OVERSHOT** (~24.5 kLOC, 89 files; PolarisChatPane.swift
 is now the largest at ~1,730 LOC, then PolarisWindow.swift ~1,300 -- the old
 PolarisDialogs monolith was already split per-dialog). SwiftPM still builds
 hermetically + git-friendly. Migrate to Xcode only if the `.app` wrapping in
@@ -876,6 +876,17 @@ Omit the scope for cross-cutting commits (`docs: add ROADMAP.md`, `chore: bump v
 
 - polaris: `gofmt` + `go vet`
 - beacon: `ruff --fix` + `ruff-format`
+
+**Parallel sessions (a known, benign commit failure):** the pre-commit
+framework stashes unstaged changes, runs the hooks, then diffs the tree;
+that post-run diff is HOW it detects a formatter's fixes, so there is no
+config-level way to turn it off without weakening the checks. If a
+PARALLEL claude/editor session writes files while the hooks run, the
+diff blames the hook ("files were modified by this hook" / a stash
+-restore warning) and the commit fails even though every check passed
+against the staged content. An immediate `git commit` retry is safe and
+expected -- the staged bytes were already tested; only the mid-run
+writes tripped the detector. Do not reach for `--no-verify`.
 
 **Post-commit auto-install:** run `make hooks` once after cloning
 (polaris only). It installs `scripts/git-hooks/post-commit`, which
@@ -1213,7 +1224,11 @@ standard `brief` was held to):
   assigns -- plan-binding, a bare goal is refused -- and detaches the
   fleet, watchable via /api/queue). Free-form shell (`exec`) stays OFF
   this surface: a bearer token must not be a remote shell. Otherwise a
-  status-surface extension, in scope.
+  status-surface extension, in scope. PWA DE-SCOPE (decided 2026-07): the
+  PWA stays STATUS + WEB-PUSH only; the NATIVE iOS app is the phone
+  dispatch/command surface going forward (fleet monitor, enqueue, conduct
+  all live there). The PWA will NOT gain conduct/groups UI -- one honest
+  phone surface beats two drifting ones.
 - **Declarative triggers (`internal/triggers` + `polaris triggers`)** —
   SANCTIONED, guarded; this is the one nearest the automation-platform line, so
   it is constrained hardest and recorded most carefully. It reacts ONLY to
@@ -1386,8 +1401,8 @@ they're not silently overshot):
   moved to `internal/brief` in the same pass (shared by brief/queue/
   health). `control.go`/`web.go`'s byte-identical bearer-auth +
   token-bucket were deduped into `cmd/polaris/httpauth.go`.
-- **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (~15.4 kLOC across
-  60 files). The monolith (PolarisWindow.swift, once 4,235 LOC) was
+- **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (~24.5 kLOC across
+  89 files). The monolith (PolarisWindow.swift, once 4,235 LOC) was
   extracted into four files (Window/ChatPane/Panes/Dialogs); the
   Dialogs file (~2,165 LOC, ~16 dialogs) was then split one-file-per-
   dialog (`a6fa9ec`) into 13 files + PolarisDialogsShared.swift, leaving

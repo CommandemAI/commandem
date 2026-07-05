@@ -231,6 +231,16 @@ func TestRecipe(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "review-diff") {
 		t.Fatalf("recipe ls exit %d, missing builtins:\n%s", code, out)
 	}
+	// Grouped: analysis recipes under one header, starter blueprints under the
+	// other (starters second).
+	ai := strings.Index(out, "Analysis (run against an existing project)")
+	si := strings.Index(out, "Starters (build a new project type)")
+	if ai < 0 || si < 0 || si < ai {
+		t.Errorf("recipe ls should group analysis then starters:\n%s", out)
+	}
+	if !strings.Contains(out, "site-landing") {
+		t.Errorf("recipe ls missing the starter blueprints:\n%s", out)
+	}
 	// run renders the template with the project name substituted.
 	out, _, code = c.run("recipe", "run", "review-diff", "alpha")
 	if code != 0 {
@@ -743,6 +753,55 @@ func TestOrchestrateJSONConfirmRule(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "needs --yes") {
 		t.Errorf("stderr should explain the --yes requirement: %s", stderr)
+	}
+}
+
+// TestOrchestrateSingleProjectJSON pins the SINGLE-project orchestrate path's
+// --json contract (the across path's sibling): --execute --json without --yes
+// is a usage error with clean stdout, and a dry-run --json emits the
+// {"project","subtasks","dry_run"} plan shape. Hermetic: guards + dry-run
+// only, no agent ever spawns, zero LLM spend.
+func TestOrchestrateSingleProjectJSON(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+
+	// --execute --json without --yes: exit 2, pinned stderr, EMPTY stdout.
+	out, stderr, code := c.run("orchestrate", "alpha",
+		"--task", "task one", "--task", "task two", "--execute", "--json")
+	if code != 2 {
+		t.Fatalf("exit = %d, want 2 (stderr: %s)", code, stderr)
+	}
+	if out != "" {
+		t.Errorf("stdout must be empty in JSON mode, got %q", out)
+	}
+	if !strings.Contains(stderr, "needs --yes") {
+		t.Errorf("stderr should explain the --yes requirement: %s", stderr)
+	}
+
+	// Dry-run --json: the plan as a machine-readable object, nothing else on
+	// stdout.
+	out, _, code = c.run("orchestrate", "alpha",
+		"--task", "task one", "--task", "task two", "--json")
+	if code != 0 {
+		t.Fatalf("dry-run --json exit %d:\n%s", code, out)
+	}
+	var v struct {
+		Project  string `json:"project"`
+		DryRun   bool   `json:"dry_run"`
+		Subtasks []struct {
+			ID   int    `json:"id"`
+			Task string `json:"task"`
+		} `json:"subtasks"`
+	}
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatalf("dry-run --json not valid JSON: %v\n%s", err, out)
+	}
+	if v.Project != "alpha" || !v.DryRun {
+		t.Errorf("project=%q dry_run=%v, want alpha/true", v.Project, v.DryRun)
+	}
+	if len(v.Subtasks) != 2 || v.Subtasks[0].ID != 1 || v.Subtasks[0].Task != "task one" ||
+		v.Subtasks[1].ID != 2 || v.Subtasks[1].Task != "task two" {
+		t.Errorf("subtasks shape unexpected: %+v", v.Subtasks)
 	}
 }
 

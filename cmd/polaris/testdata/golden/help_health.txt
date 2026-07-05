@@ -4,9 +4,10 @@ Usage:
   polaris health [pattern] [flags]
 
 Flags:
-      --apply           Auto-fix what's fixable (e.g. install pre-commit hooks).
-      --check strings   With --apply, fix ONLY these check(s) by name (repeatable), e.g. --check roadmap. Empty = all fixable.
-      --group string    Filter to projects in this group.
-  -h, --help            help for health
-      --json            Emit machine-readable JSON.
-      --tag string      Filter to projects with this tag.
+      --ack-branch string   Acknowledge a deliberately-kept branch (needs a pattern matching ONE project); the trunk-based check then excludes it, reporting it as acked.
+      --apply               Auto-fix what's fixable (e.g. install pre-commit hooks).
+      --check strings       With --apply, fix ONLY these check(s) by name (repeatable), e.g. --check roadmap. Empty = all fixable.
+      --group string        Filter to projects in this group.
+  -h, --help                help for health
+      --json                Emit machine-readable JSON.
+      --tag string          Filter to projects with this tag.

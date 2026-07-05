@@ -63,13 +63,34 @@ func recipeList(jsonOut bool) int {
 		fmt.Println("No recipes. (This shouldn't happen -- builtins are bundled.)")
 		return 0
 	}
+	// Grouped: analysis recipes first (the everyday set), starters second.
+	// Load() already sorts by name, so each group stays alphabetical.
+	var analysis, starters []recipe.Recipe
 	for _, r := range recipes {
-		origin := "builtin"
-		if !r.Builtin {
-			origin = "yours  "
+		if r.Category == recipe.CategoryStarter {
+			starters = append(starters, r)
+		} else {
+			analysis = append(analysis, r)
 		}
-		fmt.Printf("%-16s  %s  %s\n", r.Name, origin, r.Description)
 	}
+	printGroup := func(header string, group []recipe.Recipe) {
+		if len(group) == 0 {
+			return
+		}
+		fmt.Println(header)
+		for _, r := range group {
+			origin := "builtin"
+			if !r.Builtin {
+				origin = "yours  "
+			}
+			fmt.Printf("  %-16s  %s  %s\n", r.Name, origin, r.Description)
+		}
+	}
+	printGroup("Analysis (run against an existing project)", analysis)
+	if len(analysis) > 0 && len(starters) > 0 {
+		fmt.Println()
+	}
+	printGroup("Starters (build a new project type)", starters)
 	return 0
 }
 
