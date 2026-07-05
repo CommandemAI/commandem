@@ -655,6 +655,62 @@ func EffectiveDenylist(allowWeb bool) []string {
 	return dl
 }
 
+// ChatDenylist is the --disallowedTools floor for an INTERACTIVE chat session.
+// allowElevated=false (the default) returns the full RiskyToolDenylist -- chat
+// is then exactly as locked down as every other spawned agent, a hard wall with
+// no override. allowElevated=true keeps ONLY the hard floor (denylistHardFloor:
+// history rewrite, remote shells, publishers, cloud CLIs) as a --disallowedTools
+// wall and DROPS the liftable remainder (git push / gh / curl / wget / WebFetch)
+// from it, so those tools reach the PreToolUse gate instead of being blocked
+// before it -- the supervising human then Allow/Denies each one (never silent).
+//
+// It is the interactive analogue of the per-run `--allow` hatch: the SAME
+// reachable set (RiskyToolDenylist minus denylistHardFloor), but decided live by
+// a watching human rather than a flag. The hard floor is NEVER liftable, here or
+// anywhere. SAFETY: the caller MUST pass allowElevated=true ONLY when a live
+// PreToolUse gate exists (settingsJSON != ""); without the gate, a dropped entry
+// would run UNGATED. Pure + exported for unit testing.
+func ChatDenylist(allowElevated bool) []string {
+	if !allowElevated {
+		return append([]string(nil), RiskyToolDenylist...)
+	}
+	out := make([]string, 0, len(RiskyToolDenylist))
+	for _, t := range RiskyToolDenylist {
+		if denylistHardFloor[t] {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// MatchElevatedTool reports whether a gated tool call corresponds to a LIFTABLE
+// denylist entry -- the set interactive chat elevates to a human prompt rather
+// than hard-denying. `tool` is the claude tool name; `command` is the Bash
+// command string (empty for non-Bash tools like WebFetch). It returns the
+// friendly label for the prompt ("git push", "gh", "WebFetch") when matched. A
+// hard-floor tool NEVER matches here (and can't reach the gate anyway -- claude
+// blocks it via --disallowedTools), so an "elevated" label can only ever mark a
+// liftable tool. The Bash match is word-boundary aware ("git push origin" hits
+// "git push", but "git pushup" does not). Pure + exported for unit testing.
+func MatchElevatedTool(tool, command string) (friendly string, ok bool) {
+	cmd := strings.TrimSpace(command)
+	for _, entry := range RiskyToolDenylist {
+		if denylistHardFloor[entry] {
+			continue // hard floor is never elevated
+		}
+		if entry == tool { // a non-Bash tool entry, e.g. "WebFetch"
+			return denylistFriendlyName(entry), true
+		}
+		if strings.HasPrefix(entry, "Bash(") {
+			prefix := denylistFriendlyName(entry) // "git push", "gh", "curl", "wget"
+			if cmd == prefix || strings.HasPrefix(cmd, prefix+" ") {
+				return prefix, true
+			}
+		}
+	}
+	return "", false
+}
+
 // claudeArgs builds the argv for a headless agent run. Pure + exported-
 // to-package so it's unit-testable without invoking claude. Order:
 // flags before the positional task (the prompt is the final arg).

@@ -961,6 +961,21 @@ and **no silent execution**:
   denied. It is off by default, confirmed in the prompt, and logged even on
   `--yes` (no silent escalation). "Non-overridable floor" is now precise:
   non-overridable EXCEPT this named, logged, opt-in web subset.
+- A SECOND named exception, INTERACTIVE-only: `polaris chat --approve
+  --allow-elevated` (env `POLARIS_CHAT_ALLOW_ELEVATED=1`; `agents.ChatDenylist`
+  / `agents.MatchElevatedTool`). In interactive chat there is a human watching
+  every turn, so the floor's *liftable* remainder (the SAME set `--allow`
+  reaches: git push / gh / curl / wget / WebFetch) is dropped from
+  `--disallowedTools` and routed instead to the existing PreToolUse gate -- the
+  supervising human Allow/Denies each call, and an approval is logged as an
+  elevated escalation. The hard floor (`denylistHardFloor`: history rewrite,
+  ssh/scp/sftp/rsync/nc, publishers, cloud CLIs) is NEVER lifted, here or
+  anywhere. Fail-safe by construction: the lift is honored ONLY when a live gate
+  exists (`--approve` + default mode + gate up); otherwise the full floor
+  applies and a notice says so. Off by default -- a raw `polaris chat` is
+  unchanged (full hard wall). This is the doctrine held, not loosened: an
+  UNATTENDED agent still gets a hard wall (no human to gate); an interactive
+  session gets a human-gated prompt instead of a silent wall.
 - Single-flight: the existing cross-process quota `flock` serializes
   runner work against interactive `chat`/`ask`. `RunnerShouldPause`
   holds the loop off while Claude quota is in overage; `--budget-runs`
