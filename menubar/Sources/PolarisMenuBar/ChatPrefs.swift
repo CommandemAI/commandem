@@ -286,7 +286,7 @@ enum ChatModelPrefs {
 }
 
 enum ChatEffortPrefs {
-    static let all = ["default", "low", "medium", "high"]
+    static let all = ["default", "low", "medium", "high", "xhigh", "max"]
     static let defaultKey = "polaris.defaultChatEffort"
     private static func key(_ p: String) -> String { "polaris.chatEffort.\(p)" }
     static var defaultEffort: String {
