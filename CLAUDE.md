@@ -1254,17 +1254,21 @@ What changed is that the *coding-coordination* surface is broader than first
 planned (now including single-user, tracker-interoperable roadmap PM), and
 that is recorded rather than denied.
 
-- **Design->code pipeline (`polaris design` + Figma MCP + artifact import)** —
-  SANCTIONED, and a deliberate AUDIENCE refinement decided 2026-07-04 ("both,
-  pipeline first"): polaris additionally targets non-power users via a
-  design->code hand-off — drop a design (Figma link / claude.ai artifact /
-  mockup file), get a staged, guardrailed agent task whose output lands on a
-  reviewable branch, verified visually via the snapshot/analyze loop. The line
-  held: polaris wires DESIGN CONTEXT into the coding pipeline (remote Figma MCP
-  in .mcp.json, mockups versioned under design/); it is NEVER a design EDITOR
-  (a canvas would compete with Figma and abandon the coding-coordination
-  scope). A guided/wizard mode over these same verbs is the planned follow-up
-  arc; power-dev depth stays primary and everything ships CLI-first.
+- **Design->code pipeline (`polaris design` + Figma MCP + artifact import) +
+  the guided wizard** — SANCTIONED, with the audience question SETTLED after a
+  same-day round-trip (2026-07-04, recorded honestly): a morning decision
+  briefly widened the target to non-power users; the evening strategy audit
+  reversed it. POWER DEVELOPERS REMAIN THE TARGET — the consumer
+  design-to-code lane (v0/Lovable/Bolt) is structurally unwinnable for a
+  local-first product, and every moat item (fleet command, guardrails,
+  sovereignty, BYO subscription) is power-dev value. The pipeline and the
+  guided New-project wizard are RETAINED as power-dev conveniences (a fast
+  quality-bar'd project start; handing a Figma link / claude.ai artifact /
+  mockup to the fleet, verified via analyze --against), never the market
+  centerpiece. The hard line is unchanged: polaris wires DESIGN CONTEXT into
+  the coding pipeline (remote Figma MCP in .mcp.json, mockups versioned under
+  design/); it is NEVER a design EDITOR. Growth channel = OSS/GitHub (v1.0),
+  not consumer app stores.
 - **Native iOS app (`ios/`)** — SANCTIONED, a THIRD rendering shell alongside
   the CLI and the macOS menubar. It's a thin SwiftUI iPhone/iPad client of the
   Go core's HTTP API (`polaris web`/`control`: /api/status, /api/dispatch,
