@@ -507,6 +507,7 @@ func subcommands() []*cobra.Command {
 				fs.String("model", "", "Claude model (empty = default).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("approve", false, "Enable interactive Allow/Deny PreToolUse approval prompts.")
+				fs.Bool("allow-elevated", false, "With --approve: let normally-denied tools (git push, gh, curl, wget, WebFetch) PROMPT instead of being blocked; the hard floor stays blocked.")
 			}, cmdChat)),
 		withProjectCompletion(leafCobra("rewind [flags] <pattern>", "Branch a chat session rewound to before message N (edit/rewind engine).",
 			func(fs *pflag.FlagSet) {

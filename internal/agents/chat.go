@@ -155,6 +155,14 @@ type ChatEvent struct {
 	// change, so an approval card shows WHAT changes, not just the path.
 	// confirm-only; empty for Bash and non-edit tools.
 	Diff string `json:"diff,omitempty"`
+	// confirm-only: this prompt is for a normally-DENIED tool (a liftable
+	// RiskyToolDenylist entry) that interactive chat elevated to a human
+	// decision because the session opted into elevated approval. The window
+	// styles the card as a heightened "normally blocked for agents" prompt.
+	// ElevatedNote is the friendly tool label ("git push", "gh", "WebFetch").
+	// Additive optional fields -- an old client ignores them (no schema bump).
+	Elevated     bool   `json:"elevated,omitempty"`
+	ElevatedNote string `json:"elevated_note,omitempty"`
 	// tool / tool_result: a tool call and its outcome, correlated by
 	// ToolID (claude's tool_use id). `tool` carries Tool+ToolInput;
 	// `tool_result` carries Text (server-capped) + ToolError. The
@@ -227,6 +235,15 @@ type ChatOpts struct {
 	// semantics the user deliberately chose. Off -> exact prior
 	// behavior, so a raw `polaris chat` / old client never regresses.
 	InteractiveApproval bool
+	// AllowElevated opts this session into ELEVATED approval: the liftable
+	// RiskyToolDenylist entries (git push / gh / curl / wget / WebFetch) are
+	// dropped from --disallowedTools so they reach the interactive gate for a
+	// per-tool human Allow/Deny, instead of being hard-walled. The hard floor
+	// (history rewrite, remote shells, publishers, cloud CLIs) is never lifted.
+	// Honored ONLY alongside a live gate (InteractiveApproval && mode
+	// "default"); otherwise ignored and the full floor applies (fail-safe).
+	// Off -> exact prior behavior.
+	AllowElevated bool
 	// MemLimitMB > 0 activates the RSS watchdog (see WatchMemory) for
 	// the spawned claude subprocess; 0 means no limit.
 	MemLimitMB int
@@ -247,7 +264,7 @@ type ChatOpts struct {
 // the denylist, and server-side quota -- not dollars. The unattended
 // agent runtime (claudeArgs) keeps the $5 backstop, where a runaway
 // loop genuinely needs one.
-func chatArgs(mode, resumeID string, fork bool, model, effort, settingsJSON string) []string {
+func chatArgs(mode, resumeID string, fork bool, model, effort, settingsJSON string, allowElevated bool) []string {
 	if mode == "" {
 		mode = "default"
 	}
@@ -258,7 +275,10 @@ func chatArgs(mode, resumeID string, fork bool, model, effort, settingsJSON stri
 		"--include-partial-messages",
 		"--verbose", // stream-json emits full events only with --verbose
 		"--permission-mode", mode,
-		"--disallowedTools", strings.Join(RiskyToolDenylist, " "),
+		// ChatDenylist(false) == the full RiskyToolDenylist (prior behavior);
+		// with allowElevated it drops the liftable remainder to the gate. The
+		// caller passes allowElevated=true ONLY when a live gate exists.
+		"--disallowedTools", strings.Join(ChatDenylist(allowElevated), " "),
 	}
 	a = append(a, modelArgs(model)...)
 	a = append(a, effortArgs(effort)...)
@@ -1071,6 +1091,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// the gate — degrade to the static floor, never fail the chat.
 	var gate *permGate
 	settingsJSON := ""
+	// allowElevated is honored ONLY inside the successful-gate branch below,
+	// so a dropped denylist entry always has a live gate to catch it. If the
+	// gate can't come up (any reason), it stays false and the full floor
+	// applies -- fail-safe.
+	allowElevated := false
 	if opts.InteractiveApproval && opts.Mode == "default" {
 		if exe, err := os.Executable(); err != nil {
 			emit(ChatEvent{Event: "message", Role: "system",
@@ -1082,10 +1107,24 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 				Text: "interactive approval unavailable (" + err.Error() + "); using static permissions"})
 		} else {
 			gate = g
-			settingsJSON = g.settingsJSON(exe)
+			allowElevated = opts.AllowElevated // gate is live in this branch
+			settingsJSON = g.settingsJSON(exe, allowElevated)
 			go gate.serve(ctx)
 			defer gate.close()
+			if allowElevated {
+				emit(ChatEvent{Event: "message", Role: "system",
+					Ts:   time.Now().UTC().Format(time.RFC3339),
+					Text: "elevated approval ON: normally-blocked tools (git push, gh, curl, wget, WebFetch) will PROMPT instead of being denied; the hard floor (history rewrite, ssh/scp/rsync, publishers, cloud CLIs) stays blocked."})
+			}
 		}
+	}
+	// The user asked for elevated approval but no live gate exists (approval
+	// off, non-default mode, or gate setup failed): say so, don't silently
+	// fall back to a stricter-than-requested floor.
+	if opts.AllowElevated && !allowElevated {
+		emit(ChatEvent{Event: "message", Role: "system",
+			Ts:   time.Now().UTC().Format(time.RFC3339),
+			Text: "elevated approval needs interactive approval in default mode; not active, using the full safety floor."})
 	}
 
 	log.Debugf("chat: spawning claude for %s", opts.Project)
@@ -1115,7 +1154,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	var stderr strings.Builder
 	resumeFellBack := false
 	for attempt := 0; ; attempt++ {
-		c := exec.CommandContext(ctx, claudeBin, chatArgs(opts.Mode, opts.ResumeID, opts.Fork, opts.Model, opts.Effort, settingsJSON)...)
+		c := exec.CommandContext(ctx, claudeBin, chatArgs(opts.Mode, opts.ResumeID, opts.Fork, opts.Model, opts.Effort, settingsJSON, allowElevated)...)
 		c.Dir = opts.WorkingDir
 		c.Env = claudeEnv() // strip nested-session markers (see agents.go)
 		reapProcessGroup(c) // group-reap claude + MCP grandchildren on teardown

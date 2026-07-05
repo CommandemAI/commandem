@@ -28,6 +28,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	model, _ := cmd.Flags().GetString("model")
 	effort, _ := cmd.Flags().GetString("effort")
 	approve, _ := cmd.Flags().GetBool("approve")
+	allowElevated, _ := cmd.Flags().GetBool("allow-elevated")
 
 	mode := resolveModeCobra(cmd, "default")
 	if !agents.ValidModes[mode] {
@@ -67,7 +68,11 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		// so new-app/old-binary skew degrades to prior behavior
 		// instead of breaking chat entirely.
 		InteractiveApproval: approve || os.Getenv("POLARIS_CHAT_APPROVE") == "1",
-		MemLimitMB:          resolveMemLimit(cfg),
+		// Same skew-safe dual source as InteractiveApproval: the desktop
+		// client sets the ENV var (an old binary ignores an unknown env var
+		// but errors on an unknown --flag), a human CLI user the flag.
+		AllowElevated: allowElevated || os.Getenv("POLARIS_CHAT_ALLOW_ELEVATED") == "1",
+		MemLimitMB:    resolveMemLimit(cfg),
 	}, os.Stdin, os.Stdout)
 	if err != nil && ctx.Err() == nil {
 		// The error was already emitted as an `error` ChatEvent on

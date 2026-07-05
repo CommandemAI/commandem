@@ -252,7 +252,7 @@ func TestSettingsJSON(t *testing.T) {
 	}
 	defer g.close()
 
-	s := g.settingsJSON("/path/to/polaris")
+	s := g.settingsJSON("/path/to/polaris", false)
 	var cfg struct {
 		Hooks struct {
 			PreToolUse []struct {
@@ -283,6 +283,44 @@ func TestSettingsJSON(t *testing.T) {
 		!strings.Contains(h.Command, g.sock) ||
 		!strings.Contains(h.Command, "/path/to/polaris") {
 		t.Errorf("hook command malformed: %q", h.Command)
+	}
+}
+
+// Under elevated approval, WebFetch is added to the matcher so the (now
+// un-walled) web-fetch tool is caught by the gate; without it, WebFetch stays
+// hard-denied and never needs to reach the hook. The Bash-based elevated tools
+// already ride the existing "Bash" matcher, so only WebFetch is added.
+func TestSettingsJSONElevatedMatcher(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	g, err := newPermGate(func(ChatEvent) {}, "testproj")
+	if err != nil {
+		t.Fatalf("newPermGate: %v", err)
+	}
+	defer g.close()
+
+	getMatcher := func(s string) string {
+		var cfg struct {
+			Hooks struct {
+				PreToolUse []struct {
+					Matcher string `json:"matcher"`
+				} `json:"PreToolUse"`
+			} `json:"hooks"`
+		}
+		if err := json.Unmarshal([]byte(s), &cfg); err != nil || len(cfg.Hooks.PreToolUse) != 1 {
+			t.Fatalf("bad settings JSON: %v\n%s", err, s)
+		}
+		return cfg.Hooks.PreToolUse[0].Matcher
+	}
+
+	if m := getMatcher(g.settingsJSON("/p", false)); strings.Contains(m, "WebFetch") {
+		t.Errorf("non-elevated matcher should NOT include WebFetch: %q", m)
+	}
+	m := getMatcher(g.settingsJSON("/p", true))
+	if !strings.Contains(m, "WebFetch") {
+		t.Errorf("elevated matcher must include WebFetch: %q", m)
+	}
+	if !strings.Contains(m, "Bash") {
+		t.Errorf("elevated matcher must still include the base tools: %q", m)
 	}
 }
 
