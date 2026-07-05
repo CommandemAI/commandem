@@ -866,6 +866,11 @@ struct PolarisWindowView: View {
                 Image(systemName: "checkmark.seal")
             }
             .help("Peer review: PRs awaiting you (review, AI-review, act)")
+            Button { showMissionControl = true } label: {
+                Image(systemName: "scope")
+            }
+            .keyboardShortcut("m", modifiers: [.command, .shift])
+            .help("Mission Control: the command center home (Cmd-Shift-M) -- broadcast goals/commands, watch the fleet, act on alerts")
             Button { showUsage = true } label: {
                 Image(systemName: "chart.bar")
             }
