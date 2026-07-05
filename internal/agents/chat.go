@@ -47,6 +47,16 @@ import (
 // `plan` event (ExitPlanMode in plan mode, carrying the plan markdown in
 // Text) for the chat plan-approval card. v7 adds prompt/output token +
 // context-window fields on the `result` event (the context/token meter).
+//
+// NO BUMP (2026-07-05, roadmap phases 29+30): the `accepted_mid_turn`
+// event (a user turn written THROUGH to claude while a prior turn is still
+// running -- see the mid-turn probe note on the turn-serialization block
+// below) and the `sidecar_start`/`sidecar_result`/`sidecar_error` events
+// (an out-of-band side query answered without forking the live session)
+// are all NEW event types with new optional fields. Additive per the
+// stream SchemaVersion doctrine (old consumers ignore unknown events and
+// unknown keys), so the version stays 7.
+//
 // Additive: consumers ignore unknown events/fields and don't gate on the
 // hello version.
 const ChatSchemaVersion = 7
@@ -104,15 +114,6 @@ func pickResumable(sessions []claude.Session, sizeOf func(path string) int64) st
 // multi-MB allocation; nothing else mutates it.
 var maxUserTurnBytes = 32 * 1024 * 1024
 
-// queueStallTimeout is the sender's backstop: the longest a queued
-// user turn waits for the in-flight turn to signal completion before
-// it is released anyway (with a surfaced notice). Generous on purpose
-// - a real agentic turn can run many minutes, and this must not
-// interrupt a slow-but-progressing one; it exists only so a missed
-// turn-terminal (e.g. a claude output-schema drift the stdout pump
-// no longer recognizes) can't wedge the queue permanently.
-const queueStallTimeout = 10 * time.Minute
-
 // resumePeekTimeout bounds how long the spawn loop waits for claude to
 // reject a bad --resume on stdout before assuming the resume is healthy.
 // Empirically (claude 2.1.x, --input-format stream-json) a bad resume
@@ -139,7 +140,7 @@ const claudeStopRefusal = "refusal"
 // A small, stable surface mapped from claude's stream-json so the
 // Swift side never parses claude's schema directly.
 type ChatEvent struct {
-	Event   string `json:"event"` // hello|delta|thinking|message|tool|tool_result|result|error|confirm|ratelimit|queued|plan
+	Event   string `json:"event"` // hello|delta|thinking|message|tool|tool_result|result|error|confirm|ratelimit|queued|accepted_mid_turn|plan|sidecar_start|sidecar_result|sidecar_error
 	Ts      string `json:"ts"`
 	Text    string `json:"text,omitempty"`    // delta/message/tool_result text
 	Role    string `json:"role,omitempty"`    // message: assistant|user|system
@@ -194,9 +195,17 @@ type ChatEvent struct {
 	// turns on stdout, so without this the window would look empty on
 	// resume even though the model remembers everything.
 	Historical bool `json:"historical,omitempty"`
-	// queued: this user turn was accepted but is held behind an
-	// in-flight turn; Pending is how many turns are ahead of it.
+	// queued / accepted_mid_turn: this user turn was accepted while an
+	// in-flight turn was running; Pending is how many turns are ahead of
+	// it. `queued` was the hold-back world (the turn WAITED); since the
+	// mid-turn probe (2026-07-05) the proxy writes the turn THROUGH to
+	// claude immediately and emits `accepted_mid_turn` instead, so the app
+	// renders "delivered mid-turn" rather than "queued". Same field.
 	Pending int `json:"pending,omitempty"`
+	// sidecar_start/result/error: SidecarID is the app-supplied opaque id
+	// correlating a side query to its result; Text carries the answer
+	// (sidecar_result), Message the failure (sidecar_error). Additive.
+	SidecarID string `json:"id,omitempty"`
 	// session: the slash commands claude's system/init advertises (built-in
 	// + project custom commands from .claude/commands). Lets the window
 	// surface the live set instead of a hard-coded guess.
@@ -289,6 +298,181 @@ type decisionLine struct {
 	Decision  string `json:"decision"` // "allow" | "deny"
 	Reason    string `json:"reason,omitempty"`
 }
+
+// sidecarRequest is a stdin control line asking for a SIDE answer while the
+// main chat turn keeps running (roadmap phase 30). Disambiguated by an
+// explicit "type":"sidecar" -- checked BEFORE userTurn, because a sidecar
+// also carries a `text` field and would otherwise be misread as a normal
+// turn. The proxy answers it with a one-shot RunSidecar (no fork of the
+// live session) and correlates the reply to the caller by the opaque id.
+type sidecarRequest struct {
+	Type string `json:"type"` // must be "sidecar"
+	ID   string `json:"id"`   // opaque, echoed on every sidecar_* event
+	Text string `json:"text"` // the side question
+}
+
+// maxTailMsgs / sidecarMsgClip / sidecarPreambleClip define the clip the
+// sidecar's context preamble uses. CLIP DECISION (documented per the task):
+// the preamble carries the last maxTailMsgs conversation MESSAGES (user or
+// assistant, most recent last), each clipped to sidecarMsgClip runes, and
+// the WHOLE rendered preamble is capped at sidecarPreambleClip runes so it
+// fits comfortably inside even a small on-device context window. Six
+// messages is ~three exchanges -- enough for "what did we just decide?"
+// without dragging the entire conversation into an off-to-the-side answer.
+const (
+	maxTailMsgs         = 6
+	sidecarMsgClip      = 800
+	sidecarPreambleClip = 4000
+)
+
+// tailMsg is one clipped conversation message kept for sidecar context.
+type tailMsg struct {
+	role string // "user" | "assistant" | "system"
+	text string
+}
+
+// convTail is a bounded, concurrency-safe ring of the most recent
+// conversation messages. classifyInput appends the user's turns; pumpOutput
+// appends claude's completed `message` events; the resume path seeds it from
+// replayed history. The sidecar reads a snapshot to build its preamble --
+// the ONLY way it gets conversational context, since it must not fork the
+// live claude session.
+type convTail struct {
+	mu   sync.Mutex
+	msgs []tailMsg
+}
+
+func (c *convTail) add(role, text string) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.msgs = append(c.msgs, tailMsg{role: role, text: text})
+	if len(c.msgs) > maxTailMsgs {
+		c.msgs = c.msgs[len(c.msgs)-maxTailMsgs:]
+	}
+}
+
+// snapshot returns a copy of the current tail (safe to read without the lock).
+func (c *convTail) snapshot() []tailMsg {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]tailMsg, len(c.msgs))
+	copy(out, c.msgs)
+	return out
+}
+
+// clipRunes truncates s to at most n runes (rune-safe; appends an ellipsis
+// marker when it cuts). Shared by the per-message and whole-preamble clips.
+func clipRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + " [...]"
+}
+
+// buildSidecarPrompt renders the side-question prompt from the conversation
+// tail. Pure + unit-tested (no I/O), so the preamble shape is pinned without
+// spawning claude. A sidecar with no context (fresh session, empty tail)
+// degrades to just the framed question.
+func buildSidecarPrompt(tail []tailMsg, question string) string {
+	var b strings.Builder
+	b.WriteString("You are a side assistant to a live coding chat. The user asked a ")
+	b.WriteString("quick side question WITHOUT interrupting the main agent's running ")
+	b.WriteString("task. Answer concisely, using the recent conversation only for ")
+	b.WriteString("context. Do not attempt to run tools or make changes.\n")
+	if len(tail) > 0 {
+		b.WriteString("\nRecent conversation (most recent last):\n")
+		for _, m := range tail {
+			role := m.role
+			if role == "" {
+				role = "assistant"
+			}
+			b.WriteString("[")
+			b.WriteString(role)
+			b.WriteString("]: ")
+			b.WriteString(clipRunes(m.text, sidecarMsgClip))
+			b.WriteString("\n")
+		}
+	}
+	b.WriteString("\nSide question: ")
+	b.WriteString(strings.TrimSpace(question))
+	b.WriteString("\n")
+	return clipRunes(b.String(), sidecarPreambleClip)
+}
+
+// maxConcurrentSidecars caps in-flight side queries. Each sidecar spawns its
+// OWN claude process (a concurrent quota draw alongside the live chat turn),
+// so the cap keeps a burst of side questions from fanning out unbounded. A
+// request past the cap is rejected immediately with sidecar_error "busy".
+const maxConcurrentSidecars = 2
+
+// sidecarManager owns the in-flight cap + dispatch for side queries. The
+// runner is injected (run) so the cap + event contract are unit-tested
+// without spawning claude; Chat wires the real RunSidecar closure.
+type sidecarManager struct {
+	sem  chan struct{} // buffered maxConcurrentSidecars; a token == a slot
+	emit func(ChatEvent)
+	tail *convTail
+	// run answers one side query. It returns the answer text or an error.
+	// Injectable for tests; the production closure calls agents.RunSidecar.
+	run func(ctx context.Context, prompt string) (string, error)
+	wg  sync.WaitGroup // so Chat can drain in-flight sidecars on shutdown
+}
+
+func newSidecarManager(emit func(ChatEvent), tail *convTail, run func(ctx context.Context, prompt string) (string, error)) *sidecarManager {
+	return &sidecarManager{
+		sem:  make(chan struct{}, maxConcurrentSidecars),
+		emit: emit,
+		tail: tail,
+		run:  run,
+	}
+}
+
+func (m *sidecarManager) evt(event, id, text, message string) {
+	m.emit(ChatEvent{
+		Event: event, SidecarID: id, Text: text, Message: message,
+		Ts: time.Now().UTC().Format(time.RFC3339),
+	})
+}
+
+// handle dispatches one sidecar request. It reserves a slot (rejecting past
+// the cap), emits sidecar_start, then runs the query on its own goroutine and
+// emits sidecar_result / sidecar_error. Non-blocking to the caller
+// (classifyInput stays responsive to the next stdin line).
+func (m *sidecarManager) handle(ctx context.Context, req sidecarRequest) {
+	if strings.TrimSpace(req.Text) == "" {
+		m.evt("sidecar_error", req.ID, "", "empty side question")
+		return
+	}
+	select {
+	case m.sem <- struct{}{}: // reserved a slot
+	default:
+		m.evt("sidecar_error", req.ID, "",
+			"busy (too many side questions in flight; try again in a moment)")
+		return
+	}
+	m.evt("sidecar_start", req.ID, "", "")
+	prompt := buildSidecarPrompt(m.tail.snapshot(), req.Text)
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		defer func() { <-m.sem }()
+		out, err := m.run(ctx, prompt)
+		if err != nil {
+			m.evt("sidecar_error", req.ID, "", err.Error())
+			return
+		}
+		m.evt("sidecar_result", req.ID, out, "")
+	}()
+}
+
+// wait blocks until every in-flight sidecar has finished. Called on session
+// teardown so a late sidecar_result isn't written to a closed stdout.
+func (m *sidecarManager) wait() { m.wg.Wait() }
 
 // chatImageDir is the per-host temp home for chat attachments. A
 // stable, identifiable subdir (not bare os.TempDir litter); the OS
@@ -1010,6 +1194,13 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	})
 	tlog("emitted hello")
 
+	// convTail keeps a bounded rolling window of the conversation for the
+	// sidecar's context preamble (it cannot fork the live session, so its
+	// only context is what the proxy has seen stream by). Seeded from
+	// replayed history below and appended to live by classifyInput +
+	// pumpOutput.
+	tail := &convTail{}
+
 	// On resume, replay the prior transcript so the window shows the
 	// conversation it's continuing. claude --resume restores context
 	// internally but emits nothing for past turns; we read them from
@@ -1019,6 +1210,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	if opts.ResumeID != "" {
 		for _, e := range replayHistory(opts.WorkingDir, opts.ResumeID) {
 			emit(e)
+			if e.Event == "message" {
+				tail.add(e.Role, e.Text) // seed sidecar context from history
+			}
 			histCount++
 		}
 	}
@@ -1047,23 +1241,27 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// (set in the stdin pump, read after Wait) so it's atomic.
 	var sentUserTurn atomic.Bool
 
-	// Turn serialization. claude processes one user turn at a time;
-	// previously every polaris user-turn line was written to claude's
-	// stdin the instant it arrived, so messages sent in quick
-	// succession were all shoved at claude at once with no ordering
-	// control. Now the proxy HOLDS queued turns and releases the next
-	// only when the previous one completes.
+	// Turn dispatch (WRITE-THROUGH -- roadmap phase 29). claude processes
+	// one user turn at a time, and TestProbeMidTurnStdin (2026-07-05, claude
+	// 2.1.165) PINNED the mid-turn behavior: a second user message written to
+	// claude's stdin WHILE a turn is generating is not incorporated into that
+	// turn and does NOT corrupt the stream -- claude AUTO-QUEUES it and runs
+	// it as the very next turn (two clean `result` events, no error). Verdict
+	// (b) "auto-queue".
 	//
-	//   turns  - FIFO of encoded claude user messages awaiting dispatch
-	//   ready  - 1-token semaphore: token present == claude is free for
-	//            the next turn. Seeded once so turn 1 goes immediately;
-	//            the stdout pump replenishes it on each turn-terminal
-	//            event (`result` or `error`).
-	//   pending - turns accepted but not yet completed (UI depth only;
-	//             correctness comes from `ready`, not this counter).
+	// So the proxy no longer HOLDS a turn back until the prior one completes
+	// (the old semaphore world); it writes every turn straight through and
+	// lets claude serialize. sendTurns is now just the single ordered stdin
+	// writer (still batching truly-concurrent arrivals into one turn, which
+	// is harmless and matches the "I sent a follow-up to correct that"
+	// case). classifyInput emits `accepted_mid_turn` (not `queued`) when a
+	// turn lands while another is still running, so the app renders
+	// "delivered mid-turn" instead of a hold-back spinner.
+	//
+	//   turns  - FIFO of encoded claude user messages, written in order
+	//   pending - turns accepted but not yet completed (UI depth + the
+	//             mid-turn signal; decremented by the pump on each result).
 	turns := make(chan []byte, 64)
-	ready := make(chan struct{}, 1)
-	ready <- struct{}{}
 	var pending atomic.Int32
 	// senderDone is closed by sendTurns when it exits (any path), so
 	// classifyInput stops enqueuing instead of parking forever on a full
@@ -1075,15 +1273,28 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// the moment the user hits stop, even while a turn is in flight).
 	var stdinMu sync.Mutex
 
+	// Sidecar (roadmap phase 30): answer a side question WHILE the main turn
+	// runs, without forking the live session. Runner is a one-shot RunSidecar
+	// (default mode, the session's own model/effort) seeded with the recent
+	// conversation tail; capped at maxConcurrentSidecars in flight.
+	sidecar := newSidecarManager(emit, tail, func(sctx context.Context, prompt string) (string, error) {
+		out, _, rerr := RunSidecar(sctx, opts.WorkingDir, prompt, opts.Model, opts.Effort, opts.MemLimitMB)
+		return out, rerr
+	})
+
 	// agentStore (loaded above) also backs WaitingInput: the chat
 	// session signals "waiting for user input" when Claude finishes a
 	// turn (result/error) and clears it on a user turn or session end.
 
-	go classifyInput(in, gate, emit, &pending, turns, agentStore, opts.Project, senderDone, stdin, &stdinMu)
+	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts.Project, senderDone, stdin, &stdinMu, tail, sidecar)
 
-	go sendTurns(ctx, stdin, turns, ready, emit, &sentUserTurn, &pending, &stdinMu, senderDone)
+	go sendTurns(ctx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, senderDone)
 
-	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.Project, emit, &pending, ready, agentStore)
+	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.Project, emit, &pending, agentStore, tail)
+
+	// Drain any in-flight sidecar so a late sidecar_result/error isn't
+	// written to a torn-down stdout after the main loop returns.
+	sidecar.wait()
 
 	werr := cmd.Wait()
 
@@ -1135,11 +1346,12 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	return nil
 }
 
-// classifyInput reads polaris user-turn lines from in, routes decision
-// lines (Allow/Deny answers) to the gate immediately, and enqueues
-// user turns on the turns channel. Closing turns on EOF lets the
-// sender drain then close claude's stdin for a clean exit.
-func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, project string, senderDone <-chan struct{}, claudeIn io.Writer, stdinMu *sync.Mutex) {
+// classifyInput reads polaris control/user lines from in and routes each:
+// decision lines (Allow/Deny answers) to the gate; interrupts to claude's
+// stdin; sidecar requests to the sidecar manager; and user turns onto the
+// turns channel. Closing turns on EOF lets the sender drain then close
+// claude's stdin for a clean exit.
+func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, project string, senderDone <-chan struct{}, claudeIn io.Writer, stdinMu *sync.Mutex, tail *convTail, sidecar *sidecarManager) {
 	defer close(turns)
 	sc := bufio.NewScanner(in)
 	// One user turn (text + base64 image attachments) rides a single JSON
@@ -1163,8 +1375,8 @@ func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *
 		}
 		// Out-of-band interrupt: the user hit stop. Forward claude's stdin
 		// {"type":"interrupt"} immediately (under the shared write lock, so
-		// it can land mid-turn while sendTurns is parked on `ready`) to
-		// cancel the in-flight turn WITHOUT killing + respawning the session.
+		// it can land mid-turn while a turn is in flight) to cancel the
+		// in-flight turn WITHOUT killing + respawning the session.
 		var ctl struct {
 			Interrupt bool `json:"interrupt"`
 		}
@@ -1172,6 +1384,16 @@ func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *
 			stdinMu.Lock()
 			_, _ = claudeIn.Write([]byte("{\"type\":\"interrupt\"}\n"))
 			stdinMu.Unlock()
+			continue
+		}
+		// Sidecar request: answer a side question without touching the live
+		// turn. Checked BEFORE userTurn because it also carries a `text`
+		// field (a bare userTurn has no "type").
+		var sr sidecarRequest
+		if json.Unmarshal([]byte(line), &sr) == nil && sr.Type == "sidecar" {
+			if sidecar != nil {
+				sidecar.handle(ctx, sr)
+			}
 			continue
 		}
 		var t userTurn
@@ -1195,11 +1417,18 @@ func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *
 		if agentStore != nil {
 			_ = agentStore.SetWaitingInput(project, false)
 		}
-		// >1 means at least one turn is in-flight/ahead, so this
-		// one will wait: tell the UI to show it as queued.
+		// Record for the sidecar's context tail (before dispatch, so a
+		// sidecar fired right after sees this turn).
+		if tail != nil {
+			tail.add("user", t.Text)
+		}
+		// >1 means a prior turn is still in flight, so this one lands
+		// mid-turn. Write-through (roadmap phase 29): the turn is sent to
+		// claude immediately (sendTurns writes it, claude auto-queues it);
+		// tell the UI it was DELIVERED mid-turn, not held back.
 		if depth := pending.Add(1); depth > 1 {
 			emit(ChatEvent{
-				Event:   "queued",
+				Event:   "accepted_mid_turn",
 				Ts:      time.Now().UTC().Format(time.RFC3339),
 				Pending: int(depth - 1),
 			})
@@ -1224,40 +1453,33 @@ func classifyInput(in io.Reader, gate *permGate, emit func(ChatEvent), pending *
 	}
 }
 
-// sendTurns dispatches one turn per available ready token, in order, but
-// BATCHES: when a turn-slot opens it also drains any other turns already
-// queued behind it and combines them into a single turn. So a burst of
-// rapid follow-ups (sent while the prior turn was in flight) is delivered
-// to claude as ONE turn, not one slow serialized turn each. ctx.Done
-// unblocks a sender stuck waiting on a turn whose result will never come
-// (claude died mid-turn) so shutdown cannot hang. The stall timer is a
-// coarse backstop: if claude's output schema drifts so mapClaudeEvent stops
-// recognizing the per-turn terminator, the queue would otherwise wedge
-// permanently; on timeout we release the next turn and surface it.
-func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, ready <-chan struct{}, emit func(ChatEvent), sentUserTurn *atomic.Bool, pending *atomic.Int32, stdinMu *sync.Mutex, senderDone chan<- struct{}) {
+// sendTurns is the single ordered writer of user turns to claude's stdin.
+// WRITE-THROUGH (roadmap phase 29): it no longer waits on a completion
+// signal before writing the next turn -- TestProbeMidTurnStdin pinned that
+// claude AUTO-QUEUES a mid-turn stdin message and runs it as the next turn
+// (verdict (b)), so the proxy hands turns straight through and lets claude
+// serialize. It still BATCHES truly-concurrent arrivals (drains any turns
+// already waiting and folds them into one), which is harmless -- one
+// combined turn is one claude turn -- and matches the "I sent a follow-up
+// to correct that" case; the folded turns, already counted in `pending` by
+// classifyInput, are subtracted so the mid-turn depth stays honest. ctx.Done
+// exits promptly on shutdown so the goroutine can't leak waiting on `turns`.
+func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, emit func(ChatEvent), sentUserTurn *atomic.Bool, pending *atomic.Int32, stdinMu *sync.Mutex, senderDone chan<- struct{}) {
 	defer close(senderDone) // signal classifyInput to stop enqueuing on any exit path
-	for msg := range turns {
-		t := time.NewTimer(queueStallTimeout)
+	for {
+		var msg []byte
 		select {
-		case <-ready:
-			t.Stop()
+		case m, ok := <-turns:
+			if !ok {
+				_ = stdin.Close() // EOF to claude -> clean exit; error means pipe already closed
+				return
+			}
+			msg = m
 		case <-ctx.Done():
-			t.Stop()
 			return
-		case <-t.C:
-			emit(ChatEvent{
-				Event: "error",
-				Ts:    time.Now().UTC().Format(time.RFC3339),
-				Message: fmt.Sprintf("chat: no turn-completion signal in %s; "+
-					"releasing the queued message (claude output schema may have changed)",
-					queueStallTimeout),
-			})
 		}
 		// Drain any turns already waiting behind this one (non-blocking) and
-		// fold them into a single turn. One combined turn yields one result
-		// (one `ready`, one pending decrement), so the folded turns -- which
-		// classifyInput already counted in `pending` -- are subtracted here
-		// to keep the queued-depth honest.
+		// fold them into a single turn.
 		batch := [][]byte{msg}
 	drain:
 		for {
@@ -1286,15 +1508,15 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, r
 		}
 		sentUserTurn.Store(true)
 	}
-	_ = stdin.Close() // EOF to claude -> clean exit; error means pipe already closed
 }
 
 // pumpOutput reads claude's stream-json stdout and emits polaris
 // ChatEvents. It captures the session id from the system/init line
-// (for post-exit pruning), persists ratelimit telemetry, and signals
-// turn-terminal events on ready so the sender can release the next
-// queued turn. Returns the live session id and any scanner error.
-func pumpOutput(stdout io.Reader, project string, emit func(ChatEvent), pending *atomic.Int32, ready chan<- struct{}, agentStore *Store) (string, error) {
+// (for post-exit pruning), persists ratelimit telemetry, decrements the
+// mid-turn `pending` depth on each turn-terminal event, and records
+// claude's completed messages into the sidecar context tail. Returns the
+// live session id and any scanner error.
+func pumpOutput(stdout io.Reader, project string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail) (string, error) {
 	var liveSessionID string
 	unknownReported := false // emit the drift warning at most once per session
 	sc := bufio.NewScanner(stdout)
@@ -1321,6 +1543,12 @@ func pumpOutput(stdout io.Reader, project string, emit func(ChatEvent), pending 
 			if e.Event == "session" && e.Session != "" {
 				liveSessionID = e.Session
 			}
+			// Record claude's completed messages into the sidecar context
+			// tail (assistant answers + inline system notes), so a side
+			// question sees what the main agent just said.
+			if e.Event == "message" && tail != nil {
+				tail.add(e.Role, e.Text)
+			}
 			// Persist headroom telemetry for the future empirical
 			// model. Off the caller goroutine so a slow/stalled disk
 			// cannot freeze emitting subsequent events. rate_limit
@@ -1330,17 +1558,13 @@ func pumpOutput(stdout io.Reader, project string, emit func(ChatEvent), pending 
 				go recordRateLimitEvent(project, liveSessionID, e)
 			}
 			// Turn-terminal: a user turn just finished (normally with
-			// result, or error when claude failed it). Free the next
-			// queued turn and drop the pending depth. Non-blocking +
-			// clamped so a stray/extra terminal event cannot
-			// over-credit ready (cap 1) or push pending negative.
+			// result, or error when claude failed it). Drop the mid-turn
+			// pending depth. Clamped so a stray/extra terminal event
+			// cannot push pending negative. (No longer replenishes a
+			// hold-back semaphore -- write-through, phase 29.)
 			if e.Event == "result" || e.Event == "error" {
 				if p := pending.Add(-1); p < 0 {
 					pending.Store(0)
-				}
-				select {
-				case ready <- struct{}{}:
-				default:
 				}
 				// Claude finished its turn: signal that the session
 				// is waiting for the user to type next.

@@ -2,6 +2,7 @@ package agents
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -577,7 +578,7 @@ func TestClassifyInputSurfacesOversizedLine(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		classifyInput(strings.NewReader(line), nil, emit, &pending, turns, nil, "P", make(chan struct{}), io.Discard, &sync.Mutex{})
+		classifyInput(context.Background(), strings.NewReader(line), nil, emit, &pending, turns, nil, "P", make(chan struct{}), io.Discard, &sync.Mutex{}, nil, nil)
 		close(done)
 	}()
 	for range turns { // drain until classifyInput's defer closes it
@@ -609,8 +610,8 @@ func TestClassifyInputInterrupt(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		classifyInput(strings.NewReader(line), nil, func(ChatEvent) {}, &pending, turns,
-			nil, "P", make(chan struct{}), &buf, &stdinMu)
+		classifyInput(context.Background(), strings.NewReader(line), nil, func(ChatEvent) {}, &pending, turns,
+			nil, "P", make(chan struct{}), &buf, &stdinMu, nil, nil)
 		close(done)
 	}()
 	var enqueued int
