@@ -298,15 +298,23 @@ struct ChatPaneView: View {
                 // window never answers.
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
-                        Image(systemName: "hand.raised.fill")
-                            .foregroundStyle(.orange)
+                        Image(systemName: pc.elevated ? "exclamationmark.shield.fill" : "hand.raised.fill")
+                            .foregroundStyle(pc.elevated ? .red : .orange)
                             .accessibilityHidden(true)
-                        Text("Allow \(pc.tool)?")
+                        Text(pc.elevated ? "Allow elevated: \(pc.elevatedNote.isEmpty ? pc.tool : pc.elevatedNote)?" : "Allow \(pc.tool)?")
                             .font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
                         Spacer()
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Permission request: allow \(pc.tool)?")
+                    .accessibilityLabel(pc.elevated
+                        ? "Elevated permission request: allow normally-blocked \(pc.elevatedNote.isEmpty ? pc.tool : pc.elevatedNote)?"
+                        : "Permission request: allow \(pc.tool)?")
+                    if pc.elevated {
+                        Text("Normally blocked for agents. You're supervising this chat, so you can allow it this once.")
+                            .font(ChatAppearancePrefs.chromeFont(11))
+                            .foregroundStyle(.red)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     if !pc.preview.isEmpty {
                         Text(pc.preview)
                             .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
@@ -327,9 +335,9 @@ struct ChatPaneView: View {
                     }
                 }
                 .padding(10)
-                .background(Color.orange.opacity(0.08))
+                .background((pc.elevated ? Color.red : Color.orange).opacity(0.08))
                 .overlay(RoundedRectangle(cornerRadius: Radius.md)
-                    .stroke(Color.orange.opacity(0.4)))
+                    .stroke((pc.elevated ? Color.red : Color.orange).opacity(0.4)))
                 .padding(.horizontal, Space.sm).padding(.top, 6)
             }
             if let plan = chat.pendingPlan {
