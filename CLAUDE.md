@@ -296,7 +296,9 @@ section above or in `polaris <verb> -h`.
   prompts + tool calls (key arg, error, latency) / `--stats` tool
   histogram across all of a project's sessions; `config` a project's
   claude config; `stats` per-project messages/tokens/commits; `usage` aggregate Claude
-  usage; `history` check-transition log; `search` parallel git grep;
+  usage; `complexity` score a task's difficulty (free, deterministic) +
+  suggest a lighter claude model/effort for simple work (backs the chat
+  composer's cheaper-model nudge); `history` check-transition log; `search` parallel git grep;
   `context` semantic retrieval over one project's code/docs (RAG;
   relevance-ranked, vs `search`'s exact grep); `monitor` HTTP health
   checks; `links` run link-check hooks; `diff`

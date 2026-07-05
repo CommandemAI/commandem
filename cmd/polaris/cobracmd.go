@@ -147,7 +147,8 @@ var verbGroupID = map[string]string{
 	// Status & observation
 	"status": "status", "log": "status", "stream": "status", "ui": "status",
 	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status",
-	"history": "status", "search": "status", "context": "status", "monitor": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
+	"complexity": "status",
+	"history":    "status", "search": "status", "context": "status", "monitor": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
 	"stash": "status", "reviews": "status", "deps": "status", "time": "status", "pr": "agent",
 	"digest": "status", "cost": "status", "projects": "status",
 	// Dispatch
@@ -925,6 +926,8 @@ func subcommands() []*cobra.Command {
 				fs.Int("max-tokens", 2000, "Maximum output tokens.")
 				fs.String("focus", "quality", "Evaluation focus: quality, architecture, security, completeness, all.")
 			}, cmdEvalCodebase)),
+		leafCobra("complexity [--json] <task text...>", "Score a task's difficulty (free, deterministic) + suggest a lighter claude model/effort for simple work.",
+			func(fs *pflag.FlagSet) { fs.Bool("json", false, "Machine-readable output.") }, cmdComplexity),
 		leafCobra("route [flags] \"<task>\"",
 			"Pick the best available model for a task (the inspectable side of --model auto).",
 			func(fs *pflag.FlagSet) {
