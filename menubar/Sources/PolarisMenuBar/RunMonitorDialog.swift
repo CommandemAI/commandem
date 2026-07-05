@@ -56,11 +56,19 @@ struct RunMonitorView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         if !inFlight.isEmpty {
                             sectionHeader("In flight")
-                            ForEach(inFlight) { runRow($0, live: true) }
+                            ForEach(inFlight) { r in
+                                AgentRunRow(run: r, live: true,
+                                            onKill: { Task { await kill(r) } })
+                                    .equatable()
+                            }
                         }
                         if !pending.isEmpty {
                             sectionHeader("Queued / awaiting approval")
-                            ForEach(pending) { runRow($0, live: false) }
+                            ForEach(pending) { r in
+                                AgentRunRow(run: r, live: false,
+                                            onKill: { Task { await kill(r) } })
+                                    .equatable()
+                            }
                         }
                     }
                     .padding()
@@ -80,30 +88,6 @@ struct RunMonitorView: View {
 
     private func sectionHeader(_ s: String) -> some View {
         Text(s).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-    }
-
-    private func runRow(_ r: AgentRunJSON, live: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: Space.sm) {
-                Circle().fill(live ? StatusPalette.info : StatusPalette.warn)
-                    .frame(width: 7, height: 7)
-                Text(r.project).font(.callout.weight(.semibold))
-                Text(r.phase).font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                if let m = r.model, !m.isEmpty { Text(m).font(.caption2).foregroundStyle(.secondary) }
-                if let t = r.out_tokens, t > 0 { Text("\(t) tok").font(.caption2).foregroundStyle(.secondary) }
-                Button("Kill", role: .destructive) { Task { await kill(r) } }
-                    .controlSize(.small)
-            }
-            Text(r.task).font(.caption).foregroundStyle(.secondary)
-                .lineLimit(1).truncationMode(.tail)
-            if live, let l = r.live, !l.isEmpty {
-                Text(l).font(.system(.caption2, design: .monospaced)).foregroundStyle(StatusPalette.info)
-                    .lineLimit(1).truncationMode(.tail)
-            }
-        }
-        .padding(10)
-        .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.md))
     }
 
     // MARK: data
@@ -129,6 +113,54 @@ struct RunMonitorView: View {
         _ = await PolarisExec.capture(polarisPath: model.polarisPath, ["kill", "--all"])
         model.flash("Stopped all runs (halt between turns)")
         await load()
+    }
+}
+
+// AgentRunRow renders ONE run behind an explicit Equatable boundary (the
+// ChatMessageRow pattern, d278211): the 2s poll re-assigns `runs` whenever
+// ANY run's live line / tokens move, which re-evaluates the list -- but a
+// row whose (run, live) didn't change compares equal and its body is
+// skipped. onKill is excluded from == (closures defeat SwiftUI's automatic
+// diffing) and captures the run's stable run_id, so a skipped row can never
+// fire a stale action.
+struct AgentRunRow: View, Equatable {
+    let run: AgentRunJSON
+    let live: Bool
+    let onKill: () -> Void
+
+    // Test-only body-eval probe (PaneRowBoundaryTests): nil in production,
+    // one static nil-check per body eval (same cost class as RenderWatch).
+    static var bodyEvalProbe: ((AgentRunJSON) -> Void)?
+
+    static func == (l: AgentRunRow, r: AgentRunRow) -> Bool {
+        l.run == r.run && l.live == r.live
+    }
+
+    var body: some View {
+        let _ = RenderWatch.tick("AgentRunRow")
+        let _ = Self.bodyEvalProbe?(run)
+        let r = run
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: Space.sm) {
+                Circle().fill(live ? StatusPalette.info : StatusPalette.warn)
+                    .frame(width: 7, height: 7)
+                Text(r.project).font(.callout.weight(.semibold))
+                Text(r.phase).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if let m = r.model, !m.isEmpty { Text(m).font(.caption2).foregroundStyle(.secondary) }
+                if let t = r.out_tokens, t > 0 { Text("\(t) tok").font(.caption2).foregroundStyle(.secondary) }
+                Button("Kill", role: .destructive) { onKill() }
+                    .controlSize(.small)
+            }
+            Text(r.task).font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1).truncationMode(.tail)
+            if live, let l = r.live, !l.isEmpty {
+                Text(l).font(.system(.caption2, design: .monospaced)).foregroundStyle(StatusPalette.info)
+                    .lineLimit(1).truncationMode(.tail)
+            }
+        }
+        .padding(10)
+        .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.md))
     }
 }
 
