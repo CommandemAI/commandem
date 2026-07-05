@@ -208,29 +208,35 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Chat steering: mid-turn message injection (send-while-busy becomes steering, not queueing)"
-  status = "next"
+  status = "done"
   issue = 0
 
   [[phase.task]]
     title = "Probe: pin claude stream-json mid-turn stdin semantics (steer vs auto-queue) via the TestProbe pattern; record in the wire-contract memory"
+    done = true
 
   [[phase.task]]
     title = "Proxy: write-through user messages during a turn (replace app-side hold-back); degrade to queueing only if the probe demands it"
+    done = true
 
   [[phase.task]]
     title = "App UX: queued bubble becomes 'delivered mid-turn' state; remove stale queue affordances"
+    done = true
 
 [[phase]]
   title = "Sidecar replies: answer on the side while the main turn runs (no fork of the live session)"
-  status = "next"
+  status = "done"
   issue = 0
 
   [[phase.task]]
     title = "Busy-detect + context-seeded one-shot side agent (agents.Run with recent-turn context)"
+    done = true
 
   [[phase.task]]
     title = "Distinct sidecar bubble rendering + never blocks or forks the live session (fork-live limitation is pinned in memory)"
+    done = true
 
   [[phase.task]]
     title = "Routing + spend policy: default same chat model; document quota behavior"
+    done = true
 # <<< polaris roadmap <<<
