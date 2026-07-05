@@ -95,6 +95,7 @@ struct MissionControlView: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("MissionControlView")
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Label("Mission Control", systemImage: "scope").font(.title2).bold()

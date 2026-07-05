@@ -69,33 +69,22 @@ struct ChatPaneView: View {
     // fetch cancels the previous one (no last-writer-wins on stale data).
     @State private var usageFetchTask: Task<Void, Never>?
     // Which tool rows are expanded (by message id) - collapsed by
-    // default so big tool output never floods the transcript.
+    // default so big tool output never floods the transcript. Stays
+    // pane-owned @State (the project-switch reset below clears it);
+    // each row receives only its OWN membership as a Bool, so one row
+    // toggling doesn't re-render the others.
     @State var expandedTools: Set<UUID> = []
-    // Throttle streaming scroll-to-bottom: chat.streaming/thinking publish
-    // at the 120Hz render throttle, and an unconditional scrollTo on each
-    // forced up to ~120 layout passes/sec on the main actor -- the
-    // dominant render cost of a streaming turn. Cap to ~10Hz; turn
-    // boundaries (messages.count / final message) still scroll immediately.
-    @State private var lastStreamScrollAt = Date.distantPast
-    // showAllHistory clamps the rendered historical buffer to the
-    // last historyVisibleCap by default; user can click the banner
+    // showAllHistory clamps the rendered historical buffer (the clamp
+    // logic itself lives in ChatTranscriptView's shared statics; find-in-
+    // chat needs the same view of it here). User can click the banner
     // to expand. Resets per project visit -- "show all" is a
     // deliberate per-conversation action, not a global preference.
     @State var showAllHistory = false
-    private let historyVisibleCap = 30
-    // displayedMessages is the slice we actually paint. Live messages
-    // ALWAYS render in full; only the historical PREFIX is clamped.
-    // SwiftUI lays out everything in the ForEach (the LazyVStack's
-    // scrollTo-to-last forces top-to-bottom), so cutting the count
-    // is what wins the perf -- not lazy realization.
-    private var hiddenHistoryCount: Int {
-        if showAllHistory { return 0 }
-        let histCount = chat.messages.prefix(while: { $0.historical }).count
-        return max(0, histCount - historyVisibleCap)
-    }
+    // displayedMessages mirrors ChatTranscriptView's painted slice for
+    // findStep (which must know whether a match is clamped away).
     var displayedMessages: [PolarisChat.ChatMessage] {
-        if hiddenHistoryCount == 0 { return chat.messages }
-        return Array(chat.messages.dropFirst(hiddenHistoryCount))
+        ChatTranscriptView.displayedMessages(messages: chat.messages,
+                                             showAll: showAllHistory)
     }
 
     let models = ChatModelPrefs.all
@@ -136,7 +125,7 @@ struct ChatPaneView: View {
     }
 
     var body: some View {
-        let _ = RenderWatch.tick("ChatPaneView")
+        let _ = RenderWatch.tick("ChatPaneView[\(project)]")
         VStack(spacing: 0) {
             HStack(spacing: Space.sm) {
                 // Upper bar (claude-chat style): the conversation title on
@@ -269,152 +258,25 @@ struct ChatPaneView: View {
 
             if showFind { findBar }
 
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        // Earlier-history expander: rendering 150
-                        // historical messages on initial load was the
-                        // user's "still laggy for certain projects"
-                        // complaint. Clamp to last N visible by
-                        // default; the rest are one click away. claude
-                        // still has full server-side context.
-                        if hiddenHistoryCount > 0 {
-                            Button {
-                                showAllHistory = true
-                            } label: {
-                                Label("Show \(hiddenHistoryCount) earlier message\(hiddenHistoryCount == 1 ? "" : "s")",
-                                      systemImage: "arrow.up")
-                                    .font(.caption)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 6)
-                            }
-                            .buttonStyle(.borderless)
-                            .foregroundStyle(.secondary)
-                        }
-                        ForEach(Array(displayedMessages.enumerated()), id: \.element.id) { idx, m in
-                            if m.role == "tool" {
-                                toolRow(m).id(m.id)
-                            } else {
-                                bubble(role: m.role, text: m.text,
-                                       historical: m.historical,
-                                       timestamp: m.timestamp,
-                                       queued: m.queued, message: m).id(m.id)
-                            }
-                            if m.historical,
-                               idx + 1 < displayedMessages.count,
-                               !displayedMessages[idx + 1].historical {
-                                Label("resumed session - earlier messages above",
-                                      systemImage: "arrow.uturn.backward")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, Space.xs)
-                                    .accessibilityLabel("Resumed session. Earlier messages are above.")
-                            }
-                        }
-                        if !chat.thinking.isEmpty {
-                            // Live reasoning - distinct dimmed/italic
-                            // block so the user plainly sees the command
-                            // IS being processed (not the final answer).
-                            VStack(alignment: .leading, spacing: Space.xs) {
-                                Label("thinking", systemImage: "brain")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                Text(chat.thinking)
-                                    .font(.caption).italic()
-                                    .foregroundStyle(.secondary)
-                                    .textSelection(.enabled)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(10)
-                            .background(Color.secondary.opacity(0.08))
-                            .clipShape(RoundedRectangle(cornerRadius: Radius.lg))
-                            .accessibilityElement(children: .combine)
-                            .accessibilityLabel("Claude is thinking")
-                            .id("thinking")
-                        }
-                        if !chat.streaming.isEmpty {
-                            streamingBubble(text: chat.streaming)
-                                .id("streaming")
-                        }
-                        // The in-list "thinking" indicator was moved
-                        // out to the composer area (see below the
-                        // ScrollView), where it's always visible.
-                    }
-                    .padding(Space.md)
-                }
-                .onChange(of: chat.messages.count) { _ in
-                    // History now arrives as ONE batch (PolarisChat
-                    // buffers it until "ready"), so this fires once.
-                    // Defer the scroll a tick so the LazyVStack has
-                    // laid out the new rows - otherwise it lands short
-                    // and visibly corrects (the "awkward jump").
-                    let id = chat.messages.last?.id
-                    Task { @MainActor in proxy.scrollTo(id, anchor: .bottom) }
-                }
-                .onChange(of: chat.streaming) { _ in
-                    throttledScroll(proxy, "streaming")
-                }
-                .onChange(of: chat.thinking) { _ in
-                    throttledScroll(proxy, "thinking")
-                }
-                .onChange(of: findScrollTarget) { target in
-                    if let target { withAnimation(Motion.animation(.default)) { proxy.scrollTo(target, anchor: .center) } }
-                }
-                .onChange(of: chat.busy) { _ in
-                    // Defer a tick: the "thinking" row is added in the
-                    // same state mutation, so a synchronous scrollTo
-                    // would target a not-yet-realized LazyVStack row and
-                    // no-op (same lesson as the messages.count scroll).
-                    guard chat.busy else { return }
-                    DispatchQueue.main.async {
-                        proxy.scrollTo("thinking", anchor: .bottom)
-                    }
-                }
-                .onAppear {
-                    // Returning to the Chat tab with a loaded
-                    // transcript: jump straight to the newest message
-                    // (after layout, so it lands exactly at bottom).
-                    let id = chat.messages.last?.id
-                    DispatchQueue.main.async {
-                        proxy.scrollTo(id, anchor: .bottom)
-                    }
-                }
-                .overlay {
-                    // Initial load: spawn + connect + (on resume) replay
-                    // the transcript. Covers the otherwise-blank pane
-                    // until the proxy's `ready` boundary.
-                    if chat.loading && chat.messages.isEmpty
-                        && chat.streaming.isEmpty {
-                        VStack(spacing: 10) {
-                            ProgressView()
-                            Text(effectiveResume == nil
-                                 ? "Starting Claude…"
-                                 : "Loading conversation…")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel(effectiveResume == nil
-                                            ? "Starting Claude" : "Loading conversation")
-                    } else if !chat.loading && chat.messages.isEmpty
-                                && chat.streaming.isEmpty && chat.thinking.isEmpty
-                                && chat.lastError == nil {
-                        // Ready, but no messages yet: invite the first turn so a
-                        // fresh session doesn't read as broken/blank.
-                        VStack(spacing: Space.sm) {
-                            Image(systemName: "bubble.left.and.bubble.right")
-                                .font(.largeTitle).foregroundStyle(.tertiary)
-                            Text("Start a conversation with \(project)")
-                                .font(.callout).foregroundStyle(.secondary)
-                            Text("Type below. Use / for commands, or drag an image to attach.")
-                                .font(.caption).foregroundStyle(.tertiary)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel("Start a conversation with \(project)")
-                    }
-                }
-            }
+            // The transcript list behind its own Equatable boundary: a
+            // composer keystroke (draft @State) re-runs THIS body, but the
+            // transcript's == sees identical inputs and SwiftUI skips the
+            // whole subtree -- rows, ForEach diffing, scroll logic. Chat
+            // publishes (messages/streaming/...) reach it directly through
+            // its own @ObservedObject subscription; the Equatable rows
+            // inside then skip everything that didn't change.
+            ChatTranscriptView(project: project,
+                               chat: chat,
+                               bubbleColorName: bubbleColorName,
+                               fontDesignName: fontDesignName,
+                               fontSizeName: fontSizeName,
+                               showAllHistory: showAllHistory,
+                               expandedTools: expandedTools,
+                               findScrollTarget: findScrollTarget,
+                               isResume: effectiveResume != nil,
+                               onShowAllHistory: { showAllHistory = true },
+                               actions: transcriptRowActions)
+                .equatable()
 
             Divider()
             if let pc = chat.pendingConfirm {
@@ -708,18 +570,6 @@ struct ChatPaneView: View {
     // fmtTokens renders a token count compactly: 18342 -> "18k".
     private func fmtTokens(_ n: Int) -> String {
         n >= 1000 ? "\(n / 1000)k" : "\(n)"
-    }
-
-    // throttledScroll caps streaming scroll-to-bottom to ~10Hz so a fast
-    // token stream doesn't drive ~120 layout passes/sec. The final
-    // message append and turn-boundary changes scroll immediately on
-    // their own onChange, so the bottom is always reached when the turn
-    // settles.
-    private func throttledScroll(_ proxy: ScrollViewProxy, _ id: String) {
-        let now = Date()
-        guard now.timeIntervalSince(lastStreamScrollAt) >= 0.1 else { return }
-        lastStreamScrollAt = now
-        proxy.scrollTo(id, anchor: .bottom)
     }
 
     // Banner shown when the safety system flags/declines a turn. Offers a
