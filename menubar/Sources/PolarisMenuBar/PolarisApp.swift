@@ -403,6 +403,16 @@ struct PolarisApp: App {
         // the key dashboards, not just the window toolbar + the menubar dropdown.
         .commands { PolarisCommands(model: model) }
 
+        // Real Settings scene: app menu "Settings…" + Cmd-comma + the window
+        // toolbar gear + the palette all open this (previously the ONLY way
+        // to reach preferences -- including the default chat model -- was a
+        // submenu buried in the tray dropdown).
+        Settings {
+            SettingsWindowView()
+                .tint(themeAccent)
+                .preferredColorScheme(themeColorScheme)
+        }
+
         MenuBarExtra {
             MenuContent(model: model)
                 .tint(themeAccent)

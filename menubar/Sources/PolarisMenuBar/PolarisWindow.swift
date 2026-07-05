@@ -152,6 +152,7 @@ struct PolarisWindowView: View {
     @State private var search = ""
     @State private var showPalette = false
     @State private var showUsage = false
+    @Environment(\.openSettings) private var openSettings
     @State private var showAgents = false
     @State private var showBrief = false
     @State private var showRunner = false
@@ -551,6 +552,7 @@ struct PolarisWindowView: View {
             PaletteCommand(title: "Engineering health") { showHealth = true },
             PaletteCommand(title: "HTTP monitor") { showMonitor = true },
             PaletteCommand(title: "Claude usage") { showUsage = true },
+            PaletteCommand(title: "Settings (default model, appearance)") { openSettings() },
             PaletteCommand(title: "Activity chart") { showInsights = true },
             PaletteCommand(title: "Activity log") { showActivity = true },
             PaletteCommand(title: "Tool approvals") { showApprovals = true },
@@ -864,6 +866,14 @@ struct PolarisWindowView: View {
                 Image(systemName: "checkmark.seal")
             }
             .help("Peer review: PRs awaiting you (review, AI-review, act)")
+            Button { showUsage = true } label: {
+                Image(systemName: "chart.bar")
+            }
+            .help("Claude usage (incl. the weekly breakdown)")
+            SettingsLink {
+                Image(systemName: "gearshape")
+            }
+            .help("Settings: default model, appearance, launch at login (Cmd-comma)")
             Menu {
                 Button { showReviews = true } label: { Label("Peer review", systemImage: "checkmark.seal") }
                 Button { showRoadmapBoard = true } label: { Label("Roadmap board", systemImage: "square.grid.3x1.below.line.grid.1x2") }
