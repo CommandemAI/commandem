@@ -36,6 +36,9 @@ import (
 //     "bump when a new event lands" reading and the number stuck.
 //   - (no bump) added the per-project `bucket` field on `snapshot`
 //     (2026-06) -- additive, correctly did not bump.
+//   - (no bump) added the per-project visual-identity fields on
+//     `snapshot` (2026-07): icon_emoji / icon_image / icon_color /
+//     monogram (internal/identity) -- additive, did not bump.
 const SchemaVersion = 2
 
 // Event names emitted on the stream. Exported as the contract surface a
