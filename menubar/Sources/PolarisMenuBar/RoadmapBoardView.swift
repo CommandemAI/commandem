@@ -130,9 +130,13 @@ struct RoadmapBoardView: View {
         for card in loaded {
             if let t = byProject[card.project]?[card.index] { next[card.id] = t }
         }
-        cards = loaded
-        tasks = next
-        loading = false
+        // Change-detected assigns (the render-storm lesson): this runs on a
+        // 15s poll, and an unconditional write re-rendered the whole board
+        // (every column + card) even when nothing moved. @State writes do
+        // not equality-short-circuit on their own.
+        if loaded != cards { cards = loaded }
+        if next != tasks { tasks = next }
+        if loading { loading = false }
     }
 
     private func toggleTask(_ card: PolarisRoadmapBoard.Card, _ task: Int) async {

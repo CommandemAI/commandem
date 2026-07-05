@@ -69,8 +69,14 @@ struct ReceiptsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
+                    // Non-lazy VStack: every filtered receipt materializes,
+                    // so each row sits behind its own Equatable boundary --
+                    // a filter keystroke that doesn't change the filtered
+                    // set re-runs ZERO row bodies (the typing-lag class).
                     VStack(alignment: .leading, spacing: 6) {
-                        ForEach(filtered.reversed()) { receiptRow($0) }
+                        ForEach(filtered.reversed()) { r in
+                            ReceiptRow(receipt: r).equatable()
+                        }
                     }
                     .padding()
                 }
@@ -80,11 +86,46 @@ struct ReceiptsView: View {
         .task { await load() }
     }
 
-    private func receiptRow(_ r: ReceiptJSON) -> some View {
-        VStack(alignment: .leading, spacing: Space.xs) {
+    private func load() async {
+        let r = await PolarisExec.capture(
+            polarisPath: model.polarisPath,
+            ["queue", "--receipts", "--json"]
+        )
+        guard let data = r.output.data(using: .utf8),
+              let top = try? JSONDecoder().decode(ReceiptsPayload.self, from: data)
+        else {
+            loadedOnce = true
+            return
+        }
+        if top.receipts != receipts { receipts = top.receipts }
+        loadedOnce = true
+    }
+}
+
+// ReceiptRow renders ONE receipt behind an explicit Equatable boundary (the
+// ChatMessageRow pattern, d278211): the pane holds a filter TextField, so
+// every keystroke re-evaluates the pane body -- without the boundary that
+// re-ran EVERY row (including its date parse + reformat) per keystroke.
+// Value data only, no closures; == is the memberwise receipt compare.
+struct ReceiptRow: View, Equatable {
+    let receipt: ReceiptJSON
+
+    // Test-only body-eval probe (PaneRowBoundaryTests): nil in production,
+    // one static nil-check per body eval (same cost class as RenderWatch).
+    static var bodyEvalProbe: ((ReceiptJSON) -> Void)?
+
+    static func == (l: ReceiptRow, r: ReceiptRow) -> Bool {
+        l.receipt == r.receipt
+    }
+
+    var body: some View {
+        let _ = RenderWatch.tick("ReceiptRow")
+        let _ = Self.bodyEvalProbe?(receipt)
+        let r = receipt
+        return VStack(alignment: .leading, spacing: Space.xs) {
             HStack(spacing: Space.sm) {
                 Circle()
-                    .fill(reasonColor(r.reason))
+                    .fill(receiptReasonColor(r.reason))
                     .frame(width: 7, height: 7)
                 Text(r.project).font(.callout.weight(.semibold))
                 Text(r.kind).font(.caption2)
@@ -92,7 +133,7 @@ struct ReceiptsView: View {
                     .background(Capsule().fill(Color.secondary.opacity(0.12)))
                 Spacer()
                 Text(r.reasonLabel)
-                    .font(.caption).foregroundStyle(reasonColor(r.reason))
+                    .font(.caption).foregroundStyle(receiptReasonColor(r.reason))
                 Text(r.costLabel).font(.caption).foregroundStyle(.secondary)
                 Text(r.durationLabel).font(.caption).foregroundStyle(.secondary)
                 Text(r.timestamp).font(.caption2).foregroundStyle(.secondary)
@@ -119,33 +160,37 @@ struct ReceiptsView: View {
         .padding(10)
         .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.md))
     }
+}
 
-    private func reasonColor(_ reason: String) -> Color {
-        switch reason {
-        case "done": return StatusPalette.good
-        case "verified": return StatusPalette.good
-        case "error": return StatusPalette.bad
-        case "verify-failed": return StatusPalette.bad
-        case "max-turns", "budget": return StatusPalette.warn
-        default: return .secondary
-        }
-    }
-
-    private func load() async {
-        let r = await PolarisExec.capture(
-            polarisPath: model.polarisPath,
-            ["queue", "--receipts", "--json"]
-        )
-        guard let data = r.output.data(using: .utf8),
-              let top = try? JSONDecoder().decode(ReceiptsPayload.self, from: data)
-        else {
-            loadedOnce = true
-            return
-        }
-        if top.receipts != receipts { receipts = top.receipts }
-        loadedOnce = true
+// File-private so both the row and any future summary chip agree on the tone.
+private func receiptReasonColor(_ reason: String) -> Color {
+    switch reason {
+    case "done": return StatusPalette.good
+    case "verified": return StatusPalette.good
+    case "error": return StatusPalette.bad
+    case "verify-failed": return StatusPalette.bad
+    case "max-turns", "budget": return StatusPalette.warn
+    default: return .secondary
     }
 }
+
+// Shared formatter instances: ISO8601DateFormatter/DateFormatter are ~100us
+// to CREATE (the parse itself is cheap), and ReceiptJSON.timestamp used to
+// allocate three per row per body eval -- hundreds of allocations per filter
+// keystroke on a long receipt list. Formatters are value-in/value-out and
+// body evaluation is main-thread-serial, so statics are safe (the same
+// doctrine as PolarisPanes' shared formatters).
+private let receiptISOFrac: ISO8601DateFormatter = {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return f
+}()
+private let receiptISOPlain = ISO8601DateFormatter()
+private let receiptTimeFmt: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "MM-dd HH:mm"
+    return f
+}()
 
 // Top-level JSON envelope from `polaris queue --receipts --json`.
 private struct ReceiptsPayload: Decodable {
@@ -170,16 +215,12 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
 
     var timestamp: String {
         // finished_at is an RFC3339 string; parse and reformat as "MM-dd HH:mm".
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let date = iso.date(from: finished_at) ?? {
-            var f2 = ISO8601DateFormatter()
-            return f2.date(from: finished_at)
-        }()
+        // Shared formatter statics (see above): creating formatters per call
+        // was measurable when this ran per row per body eval.
+        let date = receiptISOFrac.date(from: finished_at)
+            ?? receiptISOPlain.date(from: finished_at)
         guard let d = date else { return finished_at.prefix(16).description }
-        let df = DateFormatter()
-        df.dateFormat = "MM-dd HH:mm"
-        return df.string(from: d)
+        return receiptTimeFmt.string(from: d)
     }
 
     var reasonLabel: String {

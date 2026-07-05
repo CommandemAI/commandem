@@ -69,8 +69,12 @@ struct ReviewsDialog: View {
 
     private func refresh() async {
         let list = await PolarisReviews.list(polarisPath: model.polarisPath)
-        prs = list
-        loading = false
+        // Change-detected (the render-storm lesson): this runs on a 20s
+        // poll, and an unconditional assign re-rendered every PRRow --
+        // collapsing any in-progress diff scroll position churn -- even
+        // when nothing changed upstream.
+        if list != prs { prs = list }
+        if loading { loading = false }
     }
 }
 
