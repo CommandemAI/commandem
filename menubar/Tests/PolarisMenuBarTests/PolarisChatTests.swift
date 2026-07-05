@@ -224,4 +224,128 @@ final class PolarisChatTests: XCTestCase {
         XCTAssertFalse(c.busy, "unknown event must not change busy state")
     }
 
+    // MARK: - Phase 29: accepted_mid_turn (chat steering)
+
+    func testDecodeAcceptedMidTurnEvent() throws {
+        // Mirrors the queued ack's identifying field (pending), plus the
+        // additive event name. Decode must not throw on the new shape.
+        let json = """
+        {"event":"accepted_mid_turn","ts":"2026-05-21T00:00:00Z","pending":1}
+        """.data(using: .utf8)!
+        let e = try JSONDecoder().decode(ChatEvent.self, from: json)
+        XCTAssertEqual(e.event, "accepted_mid_turn")
+        XCTAssertEqual(e.pending, 1)
+    }
+
+    func testAcceptedMidTurnConvertsQueuedToSteering() {
+        // A send-while-busy message shows as queued optimistically; when the
+        // NEW proxy reports it was delivered INTO the running turn, the bubble
+        // flips to the "delivered mid-turn" (steering) state.
+        let c = PolarisChat()
+        handleJSONHelper(c, #"{"event":"hello","ts":"2026-05-21T00:00:00Z","schema_version":4}"#)
+        handleJSONHelper(c, #"{"event":"message","ts":"2026-05-21T00:00:00Z","role":"user","text":"first"}"#)
+        c.messages.append(PolarisChat.ChatMessage(role: "user", text: "steer me", queued: true))
+        handleJSONHelper(c, #"{"event":"accepted_mid_turn","ts":"2026-05-21T00:00:00Z","pending":1}"#)
+        let held = c.messages.last!
+        XCTAssertFalse(held.queued, "an accepted mid-turn message is no longer queued")
+        XCTAssertTrue(held.steering, "it flips to the delivered-mid-turn steering state")
+    }
+
+    func testAcceptedMidTurnMissingIsGracefulQueuedFallback() {
+        // Old proxy: no accepted_mid_turn ever arrives. The queued rendering
+        // must remain (the contract's graceful fallback).
+        let c = PolarisChat()
+        c.messages.append(PolarisChat.ChatMessage(role: "user", text: "held", queued: true))
+        handleJSONHelper(c, #"{"event":"delta","ts":"2026-05-21T00:00:00Z","text":"tok"}"#)
+        XCTAssertTrue(c.messages.last!.queued, "without accepted_mid_turn the bubble stays queued")
+        XCTAssertFalse(c.messages.last!.steering)
+    }
+
+    func testResultClearsSteeringState() {
+        // The steering annotation is transient: the running turn consuming it
+        // (result) clears it back to an ordinary bubble.
+        let c = PolarisChat()
+        c.messages.append({
+            var m = PolarisChat.ChatMessage(role: "user", text: "steered")
+            m.steering = true
+            return m
+        }())
+        handleJSONHelper(c, #"{"event":"result","ts":"2026-05-21T00:00:00Z","cost_usd":0.01}"#)
+        XCTAssertFalse(c.messages.last!.steering,
+                       "result must clear steering (the turn consumed the mid-turn message)")
+    }
+
+    // MARK: - Phase 30: sidecar (side questions)
+
+    func testDecodeSidecarStartEvent() throws {
+        let json = """
+        {"event":"sidecar_start","ts":"2026-05-21T00:00:00Z",
+         "id":"11111111-2222-3333-4444-555555555555"}
+        """.data(using: .utf8)!
+        let e = try JSONDecoder().decode(ChatEvent.self, from: json)
+        XCTAssertEqual(e.event, "sidecar_start")
+        XCTAssertEqual(e.sidecarID, "11111111-2222-3333-4444-555555555555")
+    }
+
+    func testDecodeSidecarResultEvent() throws {
+        let json = """
+        {"event":"sidecar_result","ts":"2026-05-21T00:00:00Z",
+         "id":"abc","text":"The failing test is TestFoo."}
+        """.data(using: .utf8)!
+        let e = try JSONDecoder().decode(ChatEvent.self, from: json)
+        XCTAssertEqual(e.event, "sidecar_result")
+        XCTAssertEqual(e.sidecarID, "abc")
+        XCTAssertEqual(e.text, "The failing test is TestFoo.")
+    }
+
+    func testDecodeSidecarErrorEvent() throws {
+        let json = """
+        {"event":"sidecar_error","ts":"2026-05-21T00:00:00Z",
+         "id":"abc","message":"busy"}
+        """.data(using: .utf8)!
+        let e = try JSONDecoder().decode(ChatEvent.self, from: json)
+        XCTAssertEqual(e.event, "sidecar_error")
+        XCTAssertEqual(e.sidecarID, "abc")
+        XCTAssertEqual(e.message, "busy")
+    }
+
+    func testSidecarLifecycleStartThenResult() {
+        // sidecar_start flips the bubble's spinner; sidecar_result fills the
+        // answer. Correlated by id. (askSidecar needs a live pipe, so the
+        // bubble is seeded directly and the events drive handle().)
+        let c = PolarisChat()
+        var m = PolarisChat.ChatMessage(role: "sidecar", text: "why did it fail?")
+        m.sidecarID = "side-1"
+        c.messages.append(m)
+        handleJSONHelper(c, #"{"event":"sidecar_start","ts":"2026-05-21T00:00:00Z","id":"side-1"}"#)
+        XCTAssertTrue(c.messages.last!.sidecarStarted, "sidecar_start flips the started flag")
+        XCTAssertNil(c.messages.last!.sidecarAnswer)
+        handleJSONHelper(c, #"{"event":"sidecar_result","ts":"2026-05-21T00:00:00Z","id":"side-1","text":"TestFoo is flaky."}"#)
+        XCTAssertEqual(c.messages.last!.sidecarAnswer, "TestFoo is flaky.")
+        XCTAssertFalse(c.messages.last!.sidecarError)
+    }
+
+    func testSidecarErrorSurfacesInlineOnBubble() {
+        // A third in-flight sidecar is refused with sidecar_error "busy"; it
+        // must land on the bubble (inline), not raise lastError (no alert).
+        let c = PolarisChat()
+        var m = PolarisChat.ChatMessage(role: "sidecar", text: "one more?")
+        m.sidecarID = "side-2"
+        c.messages.append(m)
+        handleJSONHelper(c, #"{"event":"sidecar_error","ts":"2026-05-21T00:00:00Z","id":"side-2","message":"busy"}"#)
+        XCTAssertEqual(c.messages.last!.sidecarAnswer, "busy")
+        XCTAssertTrue(c.messages.last!.sidecarError)
+        XCTAssertNil(c.lastError, "a sidecar error is inline, never a top-level chat error")
+    }
+
+    func testSidecarEventForUnknownIDIsNoOp() {
+        // A result for an id we don't have (already torn down) must not crash
+        // or mutate unrelated state.
+        let c = PolarisChat()
+        c.messages.append(PolarisChat.ChatMessage(role: "assistant", text: "hi"))
+        handleJSONHelper(c, #"{"event":"sidecar_result","ts":"2026-05-21T00:00:00Z","id":"ghost","text":"x"}"#)
+        XCTAssertEqual(c.messages.count, 1)
+        XCTAssertEqual(c.messages.last!.role, "assistant")
+    }
+
 }

@@ -222,7 +222,7 @@ final class PolarisChat: ObservableObject {
 
     struct ChatMessage: Identifiable, Hashable {
         let id = UUID()
-        let role: String  // "user" | "assistant" | "system" | "tool"
+        let role: String  // "user" | "assistant" | "system" | "tool" | "sidecar"
         let text: String
         var timestamp = Date()  // event ts (replay = original) or now
         var historical = false  // replayed from a resumed session
@@ -240,6 +240,22 @@ final class PolarisChat: ObservableObject {
         // arrived yet. Identified by THIS flag, not by toolName (an
         // MCP tool may legitimately be named "result").
         var isOrphanResult = false
+        // Chat steering (phase 29): the proxy ACCEPTED this send-while-busy
+        // message INTO the running turn (accepted_mid_turn) instead of
+        // holding it. Rendered as a subtle "steering" state; cleared when
+        // the turn's result consumes it. Lives ON the message value so
+        // ChatMessageRow's == picks the change up (storm-safe: no shared
+        // cross-row state).
+        var steering = false
+        // Sidecar (phase 30), role == "sidecar": a question asked ALONGSIDE
+        // the running turn, answered by a separate one-shot agent. `text`
+        // is the question; the answer fills in on sidecar_result (pending
+        // spinner until then), errors land inline via sidecarError. All on
+        // the message value for the same == reason as `steering`.
+        var sidecarID = ""              // correlation id (the control message's uuid)
+        var sidecarStarted = false      // proxy acked with sidecar_start
+        var sidecarAnswer: String? = nil // answer (or inline error text)
+        var sidecarError = false
     }
 
     // What this run asked to resume + for which project, so the hello
@@ -457,6 +473,57 @@ final class PolarisChat: ObservableObject {
         }
     }
 
+    // askSidecar (phase 30) asks a question ALONGSIDE the running turn:
+    // it appends a distinct sidecar bubble to the transcript and writes a
+    // {"type":"sidecar","id","text"} control line the proxy answers with a
+    // SEPARATE one-shot agent (same model), leaving the live turn
+    // untouched. The bubble spins until sidecar_start/result/error lands
+    // (correlated by id). No-op on empty text / dead pipe. Returns the
+    // message id so a caller can react if needed.
+    @discardableResult
+    func askSidecar(_ text: String) -> UUID? {
+        let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return nil }
+        guard let stdin, process?.isRunning == true else {
+            lastError = "chat session ended; reopen the chat to continue"
+            return nil
+        }
+        let sid = UUID().uuidString
+        var m = ChatMessage(role: "sidecar", text: q)
+        m.sidecarID = sid
+        messages.append(m)
+        let payload: [String: Any] = ["type": "sidecar", "id": sid, "text": q]
+        guard var data = try? JSONSerialization.data(withJSONObject: payload) else {
+            markSidecar(sid, answer: "could not encode the question", isError: true)
+            return m.id
+        }
+        data.append(0x0A)
+        let fh = stdin
+        stdinQueue.async {
+            do {
+                try fh.write(contentsOf: data)
+            } catch {
+                Task { @MainActor [weak self] in
+                    self?.markSidecar(sid, answer: "send failed: \(error.localizedDescription)",
+                                      isError: true)
+                }
+            }
+        }
+        return m.id
+    }
+
+    // markSidecar fills the matching sidecar bubble's answer / error state
+    // in place (found by correlation id). Mutating the value re-renders
+    // exactly that row via ChatMessageRow's ==.
+    private func markSidecar(_ id: String, answer: String, isError: Bool) {
+        guard let i = messages.firstIndex(where: {
+            $0.role == "sidecar" && $0.sidecarID == id
+        }) else { return }
+        messages[i].sidecarAnswer = answer
+        messages[i].sidecarError = isError
+        messages[i].sidecarStarted = true
+    }
+
     // decide answers a pending `confirm` with Allow/Deny by writing the
     // decision line back on the proxy stdin. The Go side owns the
     // policy + fail-closed timeout; clearing pendingConfirm here is
@@ -600,9 +667,18 @@ final class PolarisChat: ObservableObject {
         // flow sets it and then triggers a stop()+restart, and it must
         // survive that stop to fire on the new session's `ready`.
         // The proxy is gone, so nothing is holding queued turns
-        // anymore; don't leave bubbles stuck looking "queued".
-        for i in messages.indices where messages[i].queued {
-            messages[i].queued = false
+        // anymore; don't leave bubbles stuck looking "queued" or mid-flight
+        // "steering". A sidecar still awaiting its result is likewise
+        // orphaned by the teardown -- resolve it to a terminal error so its
+        // bubble doesn't spin forever.
+        for i in messages.indices {
+            if messages[i].queued { messages[i].queued = false }
+            if messages[i].steering { messages[i].steering = false }
+            if messages[i].role == "sidecar" && messages[i].sidecarAnswer == nil {
+                messages[i].sidecarAnswer = "session ended before the answer arrived"
+                messages[i].sidecarError = true
+                messages[i].sidecarStarted = true
+            }
         }
     }
 
@@ -613,6 +689,28 @@ final class PolarisChat: ObservableObject {
         if let i = messages.firstIndex(where: { $0.queued }) {
             messages[i].queued = false
             busy = true  // its turn is now in flight
+        }
+    }
+
+    // markDeliveredMidTurn (phase 29) converts the oldest still-held
+    // bubble from the "queued" treatment to the "delivered mid-turn"
+    // (steering) state, in response to an accepted_mid_turn event. It's
+    // positional -- mirroring the queued ack (no per-message id on the
+    // wire) and advanceQueue's oldest-first pick. Steering clears when the
+    // turn's result/error consumes it (clearSteering below).
+    private func markDeliveredMidTurn() {
+        if let i = messages.firstIndex(where: { $0.queued && !$0.steering }) {
+            messages[i].queued = false
+            messages[i].steering = true
+        }
+    }
+
+    // clearSteering drops the transient "delivered mid-turn" annotation
+    // once a turn ends (the steering message has been consumed by the
+    // running turn). Called from the turn-terminal result/error paths.
+    private func clearSteering() {
+        for i in messages.indices where messages[i].steering {
+            messages[i].steering = false
         }
     }
 
@@ -795,6 +893,7 @@ final class PolarisChat: ObservableObject {
             streamingBuf = ""; thinkingBuf = ""; flushRender()
             busy = false
             pendingConfirm = nil
+            clearSteering()  // the running turn consumed any mid-turn message
             // The safety system flagged/declined this turn. Surface the
             // flagged prompt (the last user message) so the view can offer
             // -- or auto-trigger -- a retry on a different model.
@@ -813,6 +912,7 @@ final class PolarisChat: ObservableObject {
             streamingBuf = ""; thinkingBuf = ""; flushRender()
             busy = false
             pendingConfirm = nil
+            clearSteering()
             advanceQueue()  // turn-terminal too: proxy frees the next
         case "queued":
             // Authoritative signal from the proxy; the queued bubble
@@ -821,6 +921,38 @@ final class PolarisChat: ObservableObject {
             // exactly), so this is intentionally a no-op - reacting
             // here too would double-count.
             break
+        case "accepted_mid_turn":
+            // Phase 29 steering: a NEW proxy DELIVERS a send-while-busy
+            // message INTO the running turn (rather than holding it) and
+            // emits this. Convert the matching held bubble from the
+            // "queued" treatment to the "delivered mid-turn" (steering)
+            // state. Identification mirrors the queued ack exactly: there
+            // is no per-message id on the wire, so it's positional (the
+            // oldest still-held bubble), the same way advanceQueue picks
+            // one. An OLD proxy never emits this event, so the queued
+            // rendering simply remains -- the graceful fallback the
+            // contract requires.
+            markDeliveredMidTurn()
+        case "sidecar_start":
+            // Phase 30: the proxy spun up the one-shot sidecar agent for
+            // this id. Flip the bubble from "queued to ask" to an active
+            // pending spinner. (A missing start before a result is
+            // tolerated -- markSidecar sets started too.)
+            if let id = ev.sidecarID, !id.isEmpty,
+               let i = messages.firstIndex(where: {
+                   $0.role == "sidecar" && $0.sidecarID == id }) {
+                messages[i].sidecarStarted = true
+            }
+        case "sidecar_result":
+            if let id = ev.sidecarID, !id.isEmpty {
+                markSidecar(id, answer: ev.text ?? "", isError: false)
+            }
+        case "sidecar_error":
+            // Includes the "busy" refusal (a third in-flight sidecar):
+            // surfaced INLINE on the bubble, not as an alert.
+            if let id = ev.sidecarID, !id.isEmpty {
+                markSidecar(id, answer: ev.message ?? "sidecar failed", isError: true)
+            }
         case "ratelimit":
             guard let st = ev.rateStatus, !st.isEmpty else { break }
             rateLimit = RateLimit(
@@ -927,10 +1059,12 @@ struct ChatEvent: Decodable {
     let flagged: Bool?       // result: turn flagged/declined by safety (refusal)
     let stopReason: String?  // result: raw claude stop_reason
     let slashCommands: [String]?  // session: claude's advertised slash commands
+    let pending: Int?        // queued/accepted_mid_turn: turns still ahead
+    let sidecarID: String?   // sidecar_start/result/error: correlation id
 
     enum CodingKeys: String, CodingKey {
         case event, ts, text, role, tool, message, mode, project, resumed
-        case historical, overage, diff, flagged
+        case historical, overage, diff, flagged, pending
         case promptTokens = "prompt_tokens"
         case outputTokens = "output_tokens"
         case contextWindow = "context_window"
@@ -946,6 +1080,9 @@ struct ChatEvent: Decodable {
         case resetsAt = "resets_at"
         case stopReason = "stop_reason"
         case slashCommands = "slash_commands"
+        // sidecar correlation id. The event's own "id" key (distinct from
+        // session_id / tool_id / confirm_id), so it gets its own case.
+        case sidecarID = "id"
     }
 }
 

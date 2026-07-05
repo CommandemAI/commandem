@@ -96,6 +96,56 @@ final class ChatMessageRowTests: XCTestCase {
         XCTAssertNotEqual(base, row(message: m, fontSizeName: "120"))
     }
 
+    // MARK: - Phase 29/30: steering + sidecar row ==-contract
+
+    // The steering ("delivered mid-turn") flag lives ON the message value so
+    // ChatMessageRow's == picks it up (storm-safe: no shared cross-row state).
+    // A queued->steering flip on the SAME id must therefore re-render the row.
+    func testNotEqualWhenSteeringFlips() {
+        var m = PolarisChat.ChatMessage(role: "user", text: "steer me", queued: true)
+        let queued = row(message: m)
+        m.queued = false
+        m.steering = true
+        XCTAssertNotEqual(queued, row(message: m),
+                          "a queued->steering (delivered mid-turn) flip must re-render the bubble")
+    }
+
+    // A sidecar bubble carries its lifecycle (started/answer/error) on the
+    // message value; each transition must be seen by ==, or the pending
+    // spinner would never resolve to the answer.
+    func testNotEqualAcrossSidecarLifecycle() {
+        var m = PolarisChat.ChatMessage(role: "sidecar", text: "why did it fail?")
+        m.sidecarID = "s1"
+        let pending = row(message: m)
+
+        var started = m
+        started.sidecarStarted = true
+        XCTAssertNotEqual(pending, row(message: started),
+                          "sidecar_start (spinner on) must re-render")
+
+        var answered = started
+        answered.sidecarAnswer = "TestFoo is flaky."
+        XCTAssertNotEqual(row(message: started), row(message: answered),
+                          "sidecar_result (answer filled) must re-render")
+
+        var errored = started
+        errored.sidecarAnswer = "busy"
+        errored.sidecarError = true
+        XCTAssertNotEqual(row(message: answered), row(message: errored),
+                          "an inline sidecar error must render distinctly from a success")
+    }
+
+    // Two sidecar bubbles with identical value data compare equal despite
+    // distinct closures -- the same skip contract as every other row.
+    func testSidecarRowEqualIgnoresClosures() {
+        var m = PolarisChat.ChatMessage(role: "sidecar", text: "q")
+        m.sidecarID = "s1"
+        m.sidecarStarted = true
+        XCTAssertEqual(row(message: m, actionsTag: "first"),
+                       row(message: m, actionsTag: "second"),
+                       "identical sidecar value data must compare equal despite different closures")
+    }
+
     // MARK: - Streaming / thinking bubbles
 
     func testStreamingBubbleEquality() {

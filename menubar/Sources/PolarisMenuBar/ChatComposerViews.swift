@@ -82,6 +82,7 @@ extension ChatPaneView {
                 // session; Send stays in the actual bottom-right corner.
                 appearanceMenu
                 composerControls
+                sidecarButton
                 composerActionButton(canSend: canSend)
             }
             .padding(.horizontal, Space.sm)
@@ -137,6 +138,37 @@ extension ChatPaneView {
             .font(.caption)
             .padding(.horizontal, Space.md)
             .padding(.vertical, Space.xs)
+        }
+    }
+
+    // "Ask on the side" (phase 30): a small affordance next to Send that
+    // appears ONLY while a turn is running. Tapping it routes the current
+    // draft to a one-shot SIDECAR agent -- answered ALONGSIDE the live turn
+    // (same model), so a quick "why did that fail?" doesn't have to wait
+    // for, or interrupt, the running reply. Rendered only when busy so the
+    // idle composer is unchanged; disabled with no draft. The equivalent
+    // keyboard route is a draft beginning with "? " (question mark + space),
+    // documented in the tooltip.
+    @ViewBuilder
+    private var sidecarButton: some View {
+        if chat.busy {
+            let hasDraft = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            Button {
+                askOnSide()
+            } label: {
+                Image(systemName: "questionmark.bubble")
+                    .font(ChatAppearancePrefs.chromeFont(13, weight: .medium))
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(HoverFillButtonStyle())
+            .foregroundStyle(hasDraft ? Color.accentColor : Color.secondary)
+            .disabled(!hasDraft || !chat.connected)
+            .accessibilityLabel("Ask on the side")
+            .help("Ask on the side: answer this question ALONGSIDE the running turn, "
+                  + "using a separate one-shot agent (same model) -- it doesn't wait "
+                  + "for or interrupt the live reply. Keyboard: start your message with "
+                  + "\"? \" (question mark + space) while a turn is running.")
         }
     }
 
@@ -448,6 +480,16 @@ extension ChatPaneView {
     private func submit() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !chat.pendingImages.isEmpty else { return }
+        // Phase 30 sidecar route: while a turn is running, a draft that
+        // BEGINS with "? " (question mark + space) is an aside -- sent to a
+        // one-shot sidecar agent alongside the live turn instead of queued
+        // behind it. The "? " is NOT stripped (the question mark is part of
+        // the question). Only fires when busy; otherwise "? ..." is an
+        // ordinary message. Not applicable in edit-rewind mode.
+        if chat.busy && rewindBeforeIndex == nil && draft.hasPrefix("? ") {
+            askOnSide()
+            return
+        }
         if let n = rewindBeforeIndex {
             rewindBeforeIndex = nil
             editAndRewind(text: text, beforeUserIndex: n)
@@ -460,5 +502,17 @@ extension ChatPaneView {
         draftSaveTask?.cancel()
         ChatDraftPrefs.setDraft("", for: project)
         chat.pendingImages.removeAll()
+    }
+
+    // askOnSide sends the current draft to a one-shot sidecar agent (phase
+    // 30) and clears the composer. Shared by the "Ask on the side" button
+    // and the "? " draft-prefix route. The full draft is the question (the
+    // "? " marker, if present, is not stripped). No-op on an empty draft.
+    private func askOnSide() {
+        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        chat.askSidecar(draft)
+        draft = ""
+        draftSaveTask?.cancel()
+        ChatDraftPrefs.setDraft("", for: project)
     }
 }

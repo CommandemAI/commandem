@@ -101,9 +101,92 @@ struct ChatMessageRow: View, Equatable {
         let _ = Self.bodyEvalProbe?(message)
         if message.role == "tool" {
             toolRow
+        } else if message.role == "sidecar" {
+            sidecarRow
         } else {
             bubbleRow
         }
+    }
+
+    // A sidecar Q&A (phase 30): a question asked ALONGSIDE the running
+    // turn, answered by a separate one-shot agent. Visually differentiated
+    // from the main thread -- a "sidecar" capsule + a secondary background
+    // -- so it reads as an aside, not part of the linear conversation. It
+    // sits left-aligned (like an assistant bubble) but styled apart. Spins
+    // until the answer lands; an error renders inline (never an alert).
+    private var sidecarRow: some View {
+        let chatFont = Font.system(size: ChatAppearancePrefs.size(fontSizeName),
+                                   design: ChatAppearancePrefs.design(fontDesignName))
+        let hasAnswer = message.sidecarAnswer != nil
+        return HStack {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.triangle.branch")
+                        .font(.caption2)
+                        .accessibilityHidden(true)
+                    Text("sidecar")
+                        .font(ChatAppearancePrefs.chromeFont(10, weight: .semibold))
+                        .textCase(.uppercase)
+                    if !hasAnswer {
+                        ProgressView().controlSize(.mini)
+                            .accessibilityLabel("Sidecar answering")
+                    }
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(.secondary)
+                // The question.
+                Text(message.text)
+                    .font(chatFont.italic())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                // The answer (or, when sidecarError, the inline failure).
+                if let answer = message.sidecarAnswer {
+                    Divider().opacity(0.4)
+                    if message.sidecarError {
+                        Label(answer, systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        MarkdownText(text: answer, scale: ChatAppearancePrefs.chromeScale)
+                            .font(chatFont)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                sidecarFooter
+            }
+            .padding(Space.md)
+            .background(
+                Color.purple.opacity(0.08),
+                in: RoundedRectangle(cornerRadius: 16))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(Color.purple.opacity(0.25)))
+            Spacer(minLength: 48)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Sidecar question: \(message.text)"
+            + (hasAnswer ? ". \(message.sidecarError ? "Error" : "Answer"): \(message.sidecarAnswer ?? "")"
+               : ". Answering."))
+    }
+
+    // sidecarFooter: Copy the answer (when present) + a timestamp. Sidecar
+    // answers are part of the transcript, so copy/reply must work on them.
+    @ViewBuilder
+    private var sidecarFooter: some View {
+        HStack(spacing: 6) {
+            if let answer = message.sidecarAnswer, !message.sidecarError {
+                HStack(spacing: Space.sm) {
+                    actionBarButton("Copy answer", "doc.on.doc") { actions.copy(answer) }
+                    actionBarButton("Reply", "arrowshape.turn.up.left") { actions.reply(answer) }
+                }
+                .opacity(0.5)
+            }
+            Text(Self.chatTimestamp(message.timestamp))
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, Space.xs)
     }
 
     // A resolved tool call: a compact header (name + input preview +
@@ -298,7 +381,17 @@ struct ChatMessageRow: View, Equatable {
                 }
                 .opacity(0.5)
             }
-            if message.queued {
+            if message.steering {
+                // Phase 29: this send-while-busy message was DELIVERED INTO
+                // the running turn (steering), not held. A subtle bolt +
+                // accent "steering" caption, distinct from the muted grey
+                // "queued". Clears when the turn's result consumes it.
+                Label("steering", systemImage: "bolt.horizontal.fill")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(Color.accentColor)
+                    .help("Delivered into the running turn (steering), not queued.")
+                    .accessibilityLabel("Delivered mid-turn, steering the running reply")
+            } else if message.queued {
                 Label("queued", systemImage: "clock")
                     .font(.caption2).foregroundStyle(.secondary)
             } else if !isSystem {
