@@ -43,6 +43,8 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	reviewerPrompt, _ := cmd.Flags().GetString("reviewer-prompt")
 	useSeed, _ := cmd.Flags().GetBool("seed")
 	allowWeb, _ := cmd.Flags().GetBool("allow-web")
+	allowStr, _ := cmd.Flags().GetString("allow")
+	allowList := parseAllow(allowStr)
 
 	if len(args) < 2 {
 		fmt.Fprintln(os.Stderr, "polaris: usage: polaris autopilot [flags] <pattern> <goal...>")
@@ -64,6 +66,16 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr,
 			"polaris: a stop sentinel is set (`polaris kill`); clear it with `polaris kill --clear` before autopilot.")
 		return 1
+	}
+
+	// --allow: the per-run, LOGGED denylist escape hatch (the granular sibling
+	// of --allow-web). Classify + log to stderr BEFORE the confirmation prompt
+	// so the audit lands even on an abort, and an unknown tool fails loudly
+	// (exit 2) before anything spawns. allowLifted feeds the confirm summary +
+	// the receipt.
+	allowLifted, allowOK := auditAllow(allowWeb, allowList)
+	if !allowOK {
+		return 2
 	}
 
 	// Confirmation: autopilot is the most autonomous path, so it asks once
@@ -89,6 +101,9 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			fmt.Println("  rest of the floor stays denied (no push/publish/ssh/cloud).")
 		} else {
 			fmt.Println("  use (bypassPermissions) under the egress denylist floor (no push/curl/publish).")
+		}
+		if len(allowLifted) > 0 {
+			fmt.Printf("  --allow:  %s LIFTED this run (escape hatch; the hard floor stays denied).\n", strings.Join(allowLifted, ", "))
 		}
 		fmt.Printf("  Goal:     %s\n", goal)
 		fmt.Printf("  Stops on: %s\n", stopList)
@@ -130,7 +145,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 
 	memLimit := resolveMemLimit(cfg)
 	turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
-		return agents.RunTurn(ctx, runDir, task, "bypassPermissions", model, effort, resumeID, memLimit, allowWeb)
+		return agents.RunTurn(ctx, runDir, task, "bypassPermissions", model, effort, resumeID, memLimit, allowWeb, allowList)
 	}
 	hooks := autopilot.Hooks{
 		Log: func(msg string) { fmt.Printf("polaris: autopilot: %s\n", msg) },
@@ -264,7 +279,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		Project: cfg.Name, Task: goal, Kind: "autopilot", Model: model,
 		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 		DurationS: int(time.Since(runStart).Seconds()), VerifyFails: out.VerifyFails,
-		Branch: branch, DiffStat: diffStat,
+		Branch: branch, DiffStat: diffStat, Lifted: strings.Join(allowLifted, ", "),
 	}); rerr != nil {
 		fmt.Fprintf(os.Stderr, "polaris: warning: receipt not saved (%v); the branch is also printed above\n", rerr)
 	}
@@ -330,6 +345,46 @@ func autopilotReason(r string) string {
 	default:
 		return r
 	}
+}
+
+// allowValidHint enumerates the tools the `--allow` escape hatch can lift
+// (used in the unknown-tool error). Mirrors the liftable remainder of
+// agents.RiskyToolDenylist (everything NOT in the hard floor).
+const allowValidHint = "git push, gh, curl, wget, WebFetch"
+
+// parseAllow splits a comma-separated --allow value into a trimmed,
+// empty-dropped list ("git push, gh" -> ["git push", "gh"]).
+func parseAllow(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if v := strings.TrimSpace(p); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// auditAllow classifies the --allow list against the denylist and LOGS the
+// escape hatch honestly to stderr -- ALWAYS (even with --yes: a lifted denylist
+// entry must always leave a record, mirroring --allow-web). It returns the
+// lifted entries (for the confirmation summary + the receipt) and ok=false on
+// ANY unknown tool so the caller exits 2 BEFORE spawning anything (a typo fails
+// loudly, never silently ignored). Refused hard-floor entries are logged but do
+// not fail the run -- they simply stay denied.
+func auditAllow(allowWeb bool, allow []string) (lifted []string, ok bool) {
+	_, lifted, refused, unknown := agents.EffectiveDenylistWith(allowWeb, allow)
+	if len(unknown) > 0 {
+		fmt.Fprintf(os.Stderr, "polaris: --allow: unknown tool(s): %s (valid: %s)\n",
+			strings.Join(unknown, ", "), allowValidHint)
+		return nil, false
+	}
+	if len(lifted) > 0 {
+		fmt.Fprintf(os.Stderr, "polaris: --allow ACTIVE this run: %s\n", strings.Join(lifted, ", "))
+	}
+	if len(refused) > 0 {
+		fmt.Fprintf(os.Stderr, "polaris: --allow REFUSED (hard floor, still denied): %s\n", strings.Join(refused, ", "))
+	}
+	return lifted, true
 }
 
 // mergeWorktreeBranch fast-forward merges a worktree branch into the project's
