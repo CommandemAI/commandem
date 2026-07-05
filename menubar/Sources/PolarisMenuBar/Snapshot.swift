@@ -534,6 +534,50 @@ enum Snapshot {
                                 description: "Starter: a command-line tool (fast, scriptable, predictable)."),
             ])
         }
+
+        // Chat steering + sidecar (phases 29/30): a user bubble delivered
+        // mid-turn (the accent "steering" caption), and the three sidecar
+        // states -- pending (spinner), answered, and an inline "busy" error.
+        // Rendered as raw ChatMessageRows (no chat proxy needed).
+        trace("30-chat-steering-sidecar")
+        shot("30-chat-steering-sidecar", into: dir, size: CGSize(width: 560, height: 560)) {
+            let noop = ChatRowActions(
+                copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+                copyToComposer: { _ in }, resend: { _ in }, retry: {},
+                regenerate: {}, toggleTool: { _ in })
+            let steering: PolarisChat.ChatMessage = {
+                var m = PolarisChat.ChatMessage(role: "user", text: "actually, focus on the parser first")
+                m.steering = true
+                return m
+            }()
+            let sidecarPending: PolarisChat.ChatMessage = {
+                var m = PolarisChat.ChatMessage(role: "sidecar", text: "? why is TestParser flaky")
+                m.sidecarID = "s1"; m.sidecarStarted = true
+                return m
+            }()
+            let sidecarAnswered: PolarisChat.ChatMessage = {
+                var m = PolarisChat.ChatMessage(role: "sidecar", text: "? what does the retry cap do")
+                m.sidecarID = "s2"; m.sidecarStarted = true
+                m.sidecarAnswer = "It bounds the loop to **25 turns** so a stuck run can't spin forever."
+                return m
+            }()
+            let sidecarError: PolarisChat.ChatMessage = {
+                var m = PolarisChat.ChatMessage(role: "sidecar", text: "? and one more thing")
+                m.sidecarID = "s3"; m.sidecarStarted = true
+                m.sidecarAnswer = "busy"; m.sidecarError = true
+                return m
+            }()
+            return VStack(alignment: .leading, spacing: 12) {
+                ForEach([steering, sidecarPending, sidecarAnswered, sidecarError]) { msg in
+                    ChatMessageRow(message: msg, bubbleColorName: "Blue",
+                                   fontDesignName: "System", fontSizeName: "100",
+                                   busy: true, toolExpanded: false, userIndex: nil,
+                                   canRegenerate: false, actions: noop)
+                        .equatable()
+                }
+            }
+            .padding(Space.md)
+        }
     }
 
     // A tiny host so the snapshot binds the editor's text to a @State (the editor
