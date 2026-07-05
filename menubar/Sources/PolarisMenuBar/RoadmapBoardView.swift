@@ -28,6 +28,7 @@ struct RoadmapBoardView: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("RoadmapBoardView")
         let _ = RenderWatch.tick("RoadmapBoard")
         VStack(alignment: .leading, spacing: Space.md) {
             HStack {

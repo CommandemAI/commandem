@@ -17,6 +17,7 @@ struct RunMonitorView: View {
     private var finishedCount: Int { runs.filter { $0.isTerminal }.count }
 
     var body: some View {
+        let _ = RenderWatch.tick("RunMonitorView")
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Label("Agent Runs", systemImage: "gauge.with.dots.needle.67percent")
