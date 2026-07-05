@@ -36,6 +36,17 @@ struct ChatPaneView: View {
 
     @State var draft = ""
     @State var draftSaveTask: Task<Void, Never>?
+    // Cheaper-model nudge (composer): a quiet, dismissible chip that appears
+    // when the FREE `polaris complexity` estimator judges the draft simpler
+    // than the current model/effort. State is pane-local (no shared cross-row
+    // state); draft edits debounce into ONE estimate. Toggleable via the
+    // AppStorage key -- no Settings row yet (a later pass can add one).
+    @AppStorage("polaris.chatModelNudge") var modelNudgeEnabled = true
+    @State var modelNudge: ChatModelNudge.Suggestion?
+    @State var nudgeTask: Task<Void, Never>?
+    // The trimmed draft a dismiss applies to: while the live draft matches, the
+    // nudge stays hidden (a dismiss sticks until the draft changes materially).
+    @State var nudgeDismissedDraft: String = ""
     // Set when the user picks "Edit & rewind to here" on a message: the
     // 1-based user-message index to rewind the session to BEFORE on the next
     // send. Cleared after that send (or a fresh compose).
@@ -560,6 +571,7 @@ struct ChatPaneView: View {
                 if Task.isCancelled { return }
                 ChatDraftPrefs.setDraft(v, for: project)
             }
+            scheduleNudge()
         }
         .onDisappear {
             draftSaveTask?.cancel()
