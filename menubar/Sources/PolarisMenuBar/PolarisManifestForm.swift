@@ -173,7 +173,7 @@ struct PolarisManifestForm: View {
             mode = !fields.check_command.isEmpty ? .periodic
                 : (!fields.process_pattern.isEmpty ? .longRunning : .observe)
         } else {
-            error = r.output.isEmpty ? "Couldn't load the manifest." : r.output
+            error = r.combined.isEmpty ? "Couldn't load the manifest." : r.combined
         }
         loading = false
     }
@@ -194,7 +194,7 @@ struct PolarisManifestForm: View {
             model.flash("Saved conventions for \(project)")
         } else {
             // The Go writer prints its refusal (two modes / invalid) to stderr.
-            error = r.output.isEmpty ? "Save failed." : r.output
+            error = r.combined.isEmpty ? "Save failed." : r.combined
         }
         saving = false
     }

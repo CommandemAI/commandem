@@ -134,7 +134,8 @@ struct ImagePaneView: View {
             let res = await PolarisExec.capture(polarisPath: polarisPath, ["analyze", url.path])
             analyzing = false
             analysisFailed = !res.ok
-            let text = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = (res.ok ? res.output : res.combined)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             analysis = text.isEmpty ? (res.ok ? "(no output)" : "the analyze command failed") : text
         }
     }

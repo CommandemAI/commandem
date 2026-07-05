@@ -101,7 +101,7 @@ struct AllSessionsGraphView: View {
                                           ["sessions", "--graph", "--all", "--analyze"])
         analysis = (r.ok && !r.output.isEmpty)
             ? r.output
-            : "Analysis failed.\n\n" + (r.output.isEmpty ? "(no output)" : r.output)
+            : "Analysis failed.\n\n" + (r.combined.isEmpty ? "(no output)" : r.combined)
         analyzing = false
     }
 
@@ -224,8 +224,8 @@ struct AllSessionsGraphView: View {
                                             ["sessions", "--graph", "--all", "--json"])
         loading = false
         guard res.ok, let json = res.output.data(using: .utf8) else {
-            loadError = res.output.isEmpty ? "Couldn't load the graph." :
-                res.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            loadError = res.combined.isEmpty ? "Couldn't load the graph." :
+                res.combined.trimmingCharacters(in: .whitespacesAndNewlines)
             return
         }
         data = try? JSONDecoder().decode(SessionGraphData.self, from: json)

@@ -152,7 +152,16 @@ struct CommandPaletteView: View {
             .padding(Space.sm)
         }
         .frame(width: 560)
-        .onAppear { focused = true; loadFiles() }
+        // Snapshot determinism: requesting TextField focus under the harness
+        // is a race -- whether first-responder status (and the caret /
+        // focused placeholder appearance) engages before the off-screen
+        // cacheDisplay varies run to run, which made 04-command-palette.png
+        // the one unstable render of the set. Skip the focus request in the
+        // harness only; runtime behavior is unchanged.
+        .onAppear {
+            if !isSnapshotting { focused = true }
+            loadFiles()
+        }
         .background(PaletteKeyHandler(
             onUp: { highlight = max(0, highlight - 1) },
             onDown: { highlight = list.isEmpty ? 0 : min(list.count - 1, highlight + 1) }
