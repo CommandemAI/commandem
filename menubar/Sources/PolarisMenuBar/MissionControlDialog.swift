@@ -365,6 +365,7 @@ struct MissionControlView: View {
     // stream reflects the state change.
     private func attentionRow(_ p: PolarisProject) -> some View {
         HStack(alignment: .center, spacing: Space.sm) {
+            ProjectAvatar(p, size: 20)
             VStack(alignment: .leading, spacing: 1) {
                 Text(p.name).font(.caption.weight(.semibold))
                     .lineLimit(1).truncationMode(.tail)

@@ -1337,7 +1337,8 @@ struct PolarisWindowView: View {
                     ProjectRow(name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
                                statusText: statusText(p),
                                group: model.effectiveGroup(p),
-                               terminalLive: TerminalRegistry.shared.isLive(p.name))
+                               terminalLive: TerminalRegistry.shared.isLive(p.name),
+                               avatar: ProjectAvatar(p))
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
@@ -1349,6 +1350,7 @@ struct PolarisWindowView: View {
                 statusText: statusText(p),
                 group: model.effectiveGroup(p),
                 terminalLive: TerminalRegistry.shared.isLive(p.name),
+                avatar: ProjectAvatar(p),
                 onOpen: {
                     PolarisDispatch.open(polarisPath: model.polarisPath, project: p.name)
                     model.flash("Opening \(p.name)")
@@ -1609,6 +1611,10 @@ struct ProjectRow: View {
     // terminal persistence. Default false keeps existing call sites + tests
     // valid.
     var terminalLive: Bool = false
+    // Project avatar (custom image / emoji / monogram, resolved Go-side).
+    // nil-default keeps existing call sites + tests valid; when set it
+    // renders between the status dot and the name.
+    var avatar: ProjectAvatar? = nil
     // Optional hover quick-actions. nil-default so call sites that don't
     // wire them (and tests) stay valid; when set, the icons reveal on
     // row hover so the common verbs are one click away (no right-click).
@@ -1633,6 +1639,7 @@ struct ProjectRow: View {
         HStack(spacing: Space.sm) {
             Circle().fill(dotColor).frame(width: 7, height: 7)
                 .accessibilityHidden(true)
+            if let avatar { avatar }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: Space.xs) {
                     Text(name)
