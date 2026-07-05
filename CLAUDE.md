@@ -413,8 +413,14 @@ section above or in `polaris <verb> -h`.
   history (every project you've used claude/codex/gemini in, discovered via
   each session's `cwd`, merged across agents); `doctor` registry audit +
   iCloud conflicted-copy sweep
-  (+ `--deps` preflights external tools: claude/git/gh/go presence +
-  auth);
+  (+ `--deps` is the full external-tool preflight: REQUIRED claude/git,
+  plus every OPTIONAL provider (gh + auth, go, gemini/openai/local/apple)
+  and app toolchain (node/swift/xcodegen). Optionals that aren't set up
+  show as a quiet "skipped"; a HALF-configured optional (a provider CLI
+  with no key) shows as a real nudge with the fix -- so there's no
+  separate `--all` flag, the skip state keeps the full list uncluttered.
+  `status` per entry is ok|warn|skip|missing (`--json`; the `ok` bool
+  stays for back-compat));
   `health` engineering-hygiene audit; `brief` write standing directives
   into CLAUDE.md (+ `--mirrors` for AGENTS.md/GEMINI.md); `init` scaffold
   polaris.toml; `new` bootstrap a project; `adopt` adopt an existing repo

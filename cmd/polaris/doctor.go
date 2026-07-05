@@ -43,74 +43,190 @@ import (
 	"github.com/Scarcrux/polaris/internal/support"
 )
 
+// dependency-check status values. "ok" = present + usable. "warn" = an
+// OPTIONAL tool is installed but half-configured (a real nudge -- carries a
+// fix). "skip" = an OPTIONAL tool simply isn't set up (fine, no nag).
+// "missing" = a REQUIRED tool is absent (exit 1). So an optional tool you
+// never use shows as a quiet "skipped" -- which is exactly the "verify
+// optional too, UNLESS skipped" behavior asked for.
+const (
+	depOK      = "ok"
+	depWarn    = "warn"
+	depSkip    = "skip"
+	depMissing = "missing"
+)
+
 // depCheck is one external-dependency preflight result.
 type depCheck struct {
 	Name     string `json:"name"`
-	OK       bool   `json:"ok"`
+	OK       bool   `json:"ok"`     // back-compat: true iff Status == "ok"
+	Status   string `json:"status"` // ok | warn | skip | missing (additive field)
 	Required bool   `json:"required"`
 	Detail   string `json:"detail"`
 	Fix      string `json:"fix,omitempty"`
 }
 
-// depsAudit checks the external tools polaris leans on (claude/git required;
-// gh/go optional) and their auth state, printing the fix command for each gap.
-// It exists because dependencies otherwise fail lazily, one verb at a time --
-// a new user discovers each missing/unauthed tool by hitting a wall.
+func dep(name, status string, required bool, detail, fix string) depCheck {
+	return depCheck{Name: name, OK: status == depOK, Status: status, Required: required, Detail: detail, Fix: fix}
+}
+
+// depsAudit is the full external-dependency preflight: the REQUIRED tools
+// (claude/git), plus every OPTIONAL provider + toolchain polaris can lean on
+// -- so a new user sees the whole "is my machine set up?" picture at once
+// instead of discovering each gap by hitting a wall, one verb at a time.
+//
+// Optionals that aren't configured show as "skipped" (a quiet dim line, not a
+// warning); an optional that's HALF-configured (a provider CLI with no key, a
+// local LLM url with no model) shows as a real nudge with the fix. That skip
+// state is why there's no `--all` flag: the optionals are always included and
+// the ones you don't use stay out of your way on their own.
 func depsAudit(asJSON bool) int {
 	var checks []depCheck
 
+	// --- required ---
 	if p := claudebin.Path(); p != "" {
-		checks = append(checks, depCheck{"claude", true, true, p, ""})
+		checks = append(checks, dep("claude", depOK, true, p, ""))
 	} else {
-		checks = append(checks, depCheck{"claude", false, true, "not found on PATH",
-			"install Claude Code (https://claude.com/claude-code), then run `claude` once to sign in"})
+		checks = append(checks, dep("claude", depMissing, true, "not found on PATH",
+			"install Claude Code (https://claude.com/claude-code), then run `claude` once to sign in"))
 	}
-
 	if p, _ := exec.LookPath("git"); p != "" {
-		checks = append(checks, depCheck{"git", true, true, p, ""})
+		checks = append(checks, dep("git", depOK, true, p, ""))
 	} else {
-		checks = append(checks, depCheck{"git", false, true, "not found on PATH", "install git"})
+		checks = append(checks, dep("git", depMissing, true, "not found on PATH", "install git"))
 	}
 
+	// --- optional: awareness / build ---
 	if _, err := exec.LookPath("gh"); err == nil {
 		if exec.Command("gh", "auth", "status").Run() == nil {
-			checks = append(checks, depCheck{"gh", true, false, "installed + authenticated", ""})
+			checks = append(checks, dep("gh", depOK, false, "installed + authenticated", ""))
 		} else {
-			checks = append(checks, depCheck{"gh", false, false, "installed but NOT logged in (PR awareness disabled)", "run `gh auth login`"})
+			checks = append(checks, dep("gh", depWarn, false, "installed but NOT logged in (PR awareness disabled)", "run `gh auth login`"))
 		}
 	} else {
-		checks = append(checks, depCheck{"gh", false, false, "not found (optional; enables PR/review awareness)", "brew install gh && gh auth login"})
+		checks = append(checks, dep("gh", depSkip, false, "not set up (optional; enables PR/review awareness)", "brew install gh && gh auth login"))
+	}
+	if p, _ := exec.LookPath("go"); p != "" {
+		checks = append(checks, dep("go", depOK, false, p, ""))
+	} else {
+		checks = append(checks, dep("go", depSkip, false, "not set up (optional; only needed to build from source)", "install Go from https://go.dev/dl"))
 	}
 
-	if p, _ := exec.LookPath("go"); p != "" {
-		checks = append(checks, depCheck{"go", true, false, p, ""})
-	} else {
-		checks = append(checks, depCheck{"go", false, false, "not found (optional; only needed to build from source)", "install Go from https://go.dev/dl"})
-	}
+	// --- optional: LLM providers (eval/route/analysis; interactive chat is claude-bound) ---
+	checks = append(checks, geminiDepCheck(), openaiDepCheck(), localLLMDepCheck(), appleDepCheck())
+
+	// --- optional: app toolchain ---
+	checks = append(checks,
+		toolDep("node", "JS-project blueprints (site/blog/docs/dashboard/store)", "install Node (https://nodejs.org) or `brew install node`"),
+		toolDep("swift", "building the macOS menubar app", "install Xcode / the Swift toolchain"),
+		toolDep("xcodegen", "generating the iOS Xcode project", "brew install xcodegen"),
+	)
 
 	if asJSON {
 		return emitJSON(map[string]any{"deps": checks})
 	}
 
-	fmt.Println("polaris: dependency preflight:")
-	missingRequired := false
+	fmt.Println("polaris: dependency preflight (required + optional):")
+	var missingRequired bool
+	var nOK, nWarn, nSkip int
 	for _, c := range checks {
-		mark := "ok"
-		if !c.OK {
-			mark = "--"
-			if c.Required {
-				missingRequired = true
-			}
+		var mark string
+		switch c.Status {
+		case depOK:
+			mark, nOK = "ok", nOK+1
+		case depWarn:
+			mark, nWarn = " !", nWarn+1
+		case depSkip:
+			mark, nSkip = " -", nSkip+1
+		default: // missing (required)
+			mark, missingRequired = "XX", true
 		}
-		fmt.Printf("  [%-2s] %-7s %s\n", mark, c.Name, c.Detail)
-		if c.Fix != "" {
-			fmt.Printf("          -> %s\n", c.Fix)
+		fmt.Printf("  [%-2s] %-9s %s\n", mark, c.Name, c.Detail)
+		if c.Fix != "" && c.Status != depOK {
+			fmt.Printf("            -> %s\n", c.Fix)
 		}
 	}
+	fmt.Printf("  %d ok, %d need attention, %d optional not set up.\n", nOK, nWarn, nSkip)
 	if missingRequired {
 		return 1
 	}
 	return 0
+}
+
+// geminiDepCheck reflects the real gemini access rule (the fix we shipped this
+// cycle): the CLI's headless `-p` path needs an API key -- its Google login
+// only works interactively -- and GEMINI_API_KEY / GOOGLE_AI_STUDIO_API_KEY are
+// the same Google AI Studio key. So a CLI with no key is a nudge, not "ready".
+func geminiDepCheck() depCheck {
+	hasKey := os.Getenv("GEMINI_API_KEY") != "" || os.Getenv("GOOGLE_AI_STUDIO_API_KEY") != ""
+	_, cliErr := exec.LookPath("gemini")
+	cli := cliErr == nil
+	switch {
+	case hasKey:
+		return dep("gemini", depOK, false, "key set (CLI + HTTP paths usable)", "")
+	case cli:
+		return dep("gemini", depWarn, false, "CLI installed but no API key (its Google login only works interactively)",
+			"set GEMINI_API_KEY or GOOGLE_AI_STUDIO_API_KEY (the same Google AI Studio key)")
+	default:
+		return dep("gemini", depSkip, false, "not set up (optional LLM provider for eval/route)",
+			"install the gemini CLI or set GOOGLE_AI_STUDIO_API_KEY")
+	}
+}
+
+func openaiDepCheck() depCheck {
+	hasKey := os.Getenv("OPENAI_API_KEY") != ""
+	_, cliErr := exec.LookPath("codex")
+	cli := cliErr == nil
+	switch {
+	case hasKey:
+		return dep("openai", depOK, false, "OPENAI_API_KEY set", "")
+	case cli:
+		return dep("openai", depWarn, false, "codex CLI installed but no OPENAI_API_KEY", "set OPENAI_API_KEY")
+	default:
+		return dep("openai", depSkip, false, "not set up (optional LLM provider for eval/route)", "set OPENAI_API_KEY")
+	}
+}
+
+func localLLMDepCheck() depCheck {
+	url := os.Getenv("POLARIS_LOCAL_LLM_URL")
+	model := os.Getenv("POLARIS_LOCAL_LLM_MODEL")
+	switch {
+	case url != "" && model != "":
+		return dep("local", depOK, false, fmt.Sprintf("configured (%s, %s)", url, model), "")
+	case url != "" || model != "":
+		return dep("local", depWarn, false, "half-configured (needs BOTH url + model)",
+			"set POLARIS_LOCAL_LLM_URL and POLARIS_LOCAL_LLM_MODEL")
+	default:
+		return dep("local", depSkip, false, "not set up (optional local model: ollama / LM Studio / vLLM)",
+			"set POLARIS_LOCAL_LLM_URL + POLARIS_LOCAL_LLM_MODEL")
+	}
+}
+
+// appleDepCheck looks for the on-device helper installed next to the binary
+// (build.sh install drops polaris-generate at ~/go/bin). Its presence is the
+// checkable signal; whether Apple Intelligence is actually ready at call time
+// is a runtime probe the eval layer does.
+func appleDepCheck() depCheck {
+	gobin := os.Getenv("GOBIN")
+	if gobin == "" {
+		if home, err := os.UserHomeDir(); err == nil {
+			gobin = filepath.Join(home, "go", "bin")
+		}
+	}
+	helper := filepath.Join(gobin, "polaris-generate")
+	if fi, err := os.Stat(helper); err == nil && !fi.IsDir() {
+		return dep("apple", depOK, false, "on-device helper installed (polaris-generate)", "")
+	}
+	return dep("apple", depSkip, false, "on-device Apple model not set up (macOS 26 + Apple Intelligence)",
+		"build it: ./menubar/build.sh install (drops polaris-generate at ~/go/bin)")
+}
+
+// toolDep is the simple present-or-skipped optional toolchain check.
+func toolDep(name, purpose, fix string) depCheck {
+	if p, err := exec.LookPath(name); err == nil {
+		return dep(name, depOK, false, p, "")
+	}
+	return dep(name, depSkip, false, "not set up (optional; "+purpose+")", fix)
 }
 
 // likelyParents are the directories `polaris doctor` searches for a
