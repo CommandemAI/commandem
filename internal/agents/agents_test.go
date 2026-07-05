@@ -52,7 +52,7 @@ func TestModelArgs(t *testing.T) {
 
 func TestEffortArgs(t *testing.T) {
 	// Valid values produce ["--effort", value].
-	for _, valid := range []string{"low", "medium", "high"} {
+	for _, valid := range []string{"low", "medium", "high", "xhigh", "max"} {
 		got := effortArgs(valid)
 		if len(got) != 2 || got[0] != "--effort" || got[1] != valid {
 			t.Errorf("effortArgs(%q) = %v, want [--effort %s]", valid, got, valid)
