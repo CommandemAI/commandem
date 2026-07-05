@@ -285,9 +285,14 @@ struct AgentsView: View {
     }
 
     private func refresh() async {
-        loading = true
-        runs = await PolarisAgentRuns.list(polarisPath: model.polarisPath)
-        loading = false
+        // Spinner only while the list is genuinely empty (first load): the
+        // 10s poll used to flip loading true->false every tick, which alone
+        // invalidated the sheet twice per poll even with unchanged data.
+        if runs.isEmpty { loading = true }
+        let fetched = await PolarisAgentRuns.list(polarisPath: model.polarisPath)
+        // Change-detected assign: an unchanged tick is a render no-op.
+        if fetched != runs { runs = fetched }
+        if loading { loading = false }
     }
 
     // runVerb shells a polaris verb (approve / kill ...) and toasts

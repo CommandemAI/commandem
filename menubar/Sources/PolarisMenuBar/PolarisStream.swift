@@ -30,6 +30,19 @@ import Foundation
 //  3. If the child goes quiet WITHOUT closing the pipe, the read
 //     loop blocks forever: stale data, no error, no respawn. A
 //     freshness watchdog kills a stalled child so runLoop respawns.
+//  4. A child that exits INSTANTLY (broken binary mid-`make install`,
+//     a startup error like a corrupt registry) used to be counted as
+//     "connected" just because it spawned -- so the backoff reset to
+//     2s every cycle and the app sat in a fast spawn-die loop whose
+//     child was alive ~2% of the time: `pgrep` found NO `polaris
+//     stream` even though the app was "running", and its stderr (the
+//     only diagnosis) went to a discarded pipe. Now `runOnce` returns
+//     true only if at least one line ARRIVED (so a crash-looping
+//     child backs off 2s -> 30s like a spawn failure), and stderr is
+//     drained into a bounded tail that is surfaced in model.lastError
+//     when the child dies without ever emitting output. Draining also
+//     fixes a subtler wedge: the old un-read stderr Pipe let a chatty
+//     child block forever on a full 64KB pipe buffer.
 @MainActor
 final class PolarisStream {
     // App-lifetime reference so the app delegate can stop the stream
@@ -49,6 +62,12 @@ final class PolarisStream {
     private var inAttention: Set<String> = []
     private var notifiedEpisode: Set<String> = []
     private var rearmTasks: [String: Task<Void, Never>] = [:]
+
+    // Whether the CURRENT child emitted at least one stdout line. This is
+    // what "connected" means for backoff purposes: a child that spawns and
+    // dies before saying anything is a failed connect (see robustness #4),
+    // not a success that resets the reconnect delay.
+    private var receivedLineThisRun = false
 
     // Wall-clock of the last line of ANY kind received from the child.
     // The watchdog gates on liveness (bytes flowing), NOT on snapshot
@@ -135,7 +154,11 @@ final class PolarisStream {
 
         let outPipe = Pipe()
         process.standardOutput = outPipe
-        process.standardError = Pipe()  // discard
+        // stderr is DRAINED (never left un-read: a full 64KB pipe buffer
+        // would block a chatty child forever) into a bounded tail, kept
+        // only for the exited-without-output diagnosis below.
+        let errPipe = Pipe()
+        process.standardError = errPipe
 
         do {
             try process.run()
@@ -157,6 +180,25 @@ final class PolarisStream {
         for t in rearmTasks.values { t.cancel() }
         rearmTasks.removeAll()
         lastLineAt = Date()
+        receivedLineThisRun = false
+
+        // Bounded stderr tail drain (off-main). Keeps the last 4KB so a
+        // startup crash's reason survives to the diagnosis below without
+        // ever holding a whole runaway stderr in memory.
+        let errTask = Task.detached { () -> String in
+            let h = errPipe.fileHandleForReading
+            var tail = Data()
+            while true {
+                let chunk = h.availableData
+                if chunk.isEmpty { break }  // EOF
+                tail.append(chunk)
+                if tail.count > 4096 {
+                    tail.removeFirst(tail.count - 4096)
+                }
+            }
+            return String(data: tail, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        }
 
         // Watchdog: if the child goes silent without EOF, terminate it
         // so the read loop ends and runLoop respawns.
@@ -196,6 +238,7 @@ final class PolarisStream {
                         // `error` event. Decode correctness is surfaced
                         // separately via model.lastError.
                         self.lastLineAt = Date()
+                        self.receivedLineThisRun = true
                         self.handle(line: lineData)
                     }
                 }
@@ -207,6 +250,20 @@ final class PolarisStream {
         process.waitUntilExit()
         currentProcess = nil
         model.streamConnected = false
+        // "Connected" for backoff purposes means the child actually SPOKE.
+        // A spawn-then-instant-exit (robustness #4) returns false so the
+        // reconnect delay grows to the 30s cap instead of resetting to a
+        // 2s spawn-die loop -- and its stderr tail (the only diagnosis a
+        // crashing child leaves) is surfaced instead of discarded.
+        if !receivedLineThisRun {
+            let tail = await errTask.value
+            let detail = tail.isEmpty
+                ? "exit \(process.terminationStatus)"
+                : tail.split(separator: "\n").last.map(String.init) ?? tail
+            model.lastError = "polaris stream exited without output (\(detail)); retrying"
+            return false
+        }
+        errTask.cancel()
         return true
     }
 

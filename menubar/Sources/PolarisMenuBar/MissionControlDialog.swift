@@ -12,6 +12,15 @@ import SwiftUI
 // Storm-safety (the RenderWatch lesson): polling assigns @State ONLY when the
 // decoded payload actually differs, there is no shared hovered-row state, and
 // no .animation(value:) is tied to cross-row state.
+//
+// Invalidation boundaries (the ChatMessageRow pattern, d278211): the stage
+// and feed rows are Equatable child structs, NOT methods on this pane. The
+// pane holds frequently-changing state (the inlet TextField, the 3s poll,
+// dispatch progress), so a keystroke in the inlet -- or one run's `live`
+// line moving -- used to re-run EVERY row's body. The `==` on each row
+// compares its value data only; action closures are excluded BY DESIGN
+// (closures defeat SwiftUI's automatic diffing) and read live state at tap
+// time, so a skipped row can never fire a stale action.
 struct MissionControlView: View {
     @ObservedObject var model: PolarisModel
     @Environment(\.dismiss) private var dismiss
@@ -313,35 +322,17 @@ struct MissionControlView: View {
                         .controlSize(.small)
                 }
             }
-            ForEach(running) { r in stageRow(r, live: true) }
-            ForEach(queued) { r in stageRow(r, live: false) }
-        }
-    }
-
-    private func stageRow(_ r: AgentRunJSON, live: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: Space.sm) {
-                Circle().fill(live ? StatusPalette.info : StatusPalette.warn)
-                    .frame(width: 7, height: 7)
-                Text(r.project).font(.callout.weight(.semibold))
-                Text(r.phase).font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                if let t = r.out_tokens, t > 0 {
-                    Text("\(t) tok").font(.caption2).foregroundStyle(.secondary)
-                }
-                Button("Kill", role: .destructive) { Task { await kill(r) } }
-                    .controlSize(.small)
+            ForEach(running) { r in
+                MissionStageRow(run: r, live: true,
+                                onKill: { Task { await kill(r) } })
+                    .equatable()
             }
-            Text(r.task).font(.caption).foregroundStyle(.secondary)
-                .lineLimit(1).truncationMode(.tail)
-            if live, let l = r.live, !l.isEmpty {
-                Text(l).font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(StatusPalette.info)
-                    .lineLimit(1).truncationMode(.tail)
+            ForEach(queued) { r in
+                MissionStageRow(run: r, live: false,
+                                onKill: { Task { await kill(r) } })
+                    .equatable()
             }
         }
-        .padding(Space.sm)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
     // MARK: feed cards
@@ -352,7 +343,27 @@ struct MissionControlView: View {
             if attn.isEmpty {
                 Text("All clear.").font(.callout).foregroundStyle(.secondary)
             } else {
-                ForEach(attn.prefix(6)) { p in attentionRow(p) }
+                // Inline dispatch mirrors the sidebar context menu (open in
+                // claude / ack / snooze 24h) -- fire-and-forget; the stream
+                // reflects the state change. Closures read model.polarisPath
+                // live at tap time (excluded from the row's ==).
+                ForEach(attn.prefix(6)) { p in
+                    MissionAttentionRow(
+                        project: p,
+                        onOpen: {
+                            PolarisDispatch.open(polarisPath: model.polarisPath, project: p.name)
+                            model.flash("Opening \(p.name) in claude")
+                        },
+                        onAck: {
+                            PolarisDispatch.ack(polarisPath: model.polarisPath, project: p.name)
+                            model.flash("Acked \(p.name)")
+                        },
+                        onSnooze: {
+                            PolarisDispatch.snooze(polarisPath: model.polarisPath, project: p.name, duration: "24h")
+                            model.flash("Snoozed \(p.name) for 24h")
+                        })
+                        .equatable()
+                }
                 if attn.count > 6 {
                     Text("+ \(attn.count - 6) more in the sidebar")
                         .font(.caption2).foregroundStyle(.secondary)
@@ -361,46 +372,21 @@ struct MissionControlView: View {
         }
     }
 
-    // One attention alert with the same inline dispatch the sidebar context
-    // menu fires (open in claude / ack / snooze 24h) -- fire-and-forget; the
-    // stream reflects the state change.
-    private func attentionRow(_ p: PolarisProject) -> some View {
-        HStack(alignment: .center, spacing: Space.sm) {
-            ProjectAvatar(p, size: 20)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(p.name).font(.caption.weight(.semibold))
-                    .lineLimit(1).truncationMode(.tail)
-                Text(p.suggest ?? "needs attention").font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(2).truncationMode(.tail)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer()
-            Button("Open") {
-                PolarisDispatch.open(polarisPath: model.polarisPath, project: p.name)
-                model.flash("Opening \(p.name) in claude")
-            }
-            .controlSize(.small)
-            Button("Ack") {
-                PolarisDispatch.ack(polarisPath: model.polarisPath, project: p.name)
-                model.flash("Acked \(p.name)")
-            }
-            .controlSize(.small)
-            Button("Snooze") {
-                PolarisDispatch.snooze(polarisPath: model.polarisPath, project: p.name, duration: "24h")
-                model.flash("Snoozed \(p.name) for 24h")
-            }
-            .controlSize(.small)
-        }
-        .padding(Space.sm)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
-    }
-
     private var approvalsCard: some View {
         card("Pending approvals", "hand.raised", StatusPalette.warn) {
             if approvals.isEmpty {
                 Text("No tool approvals waiting.").font(.caption).foregroundStyle(.secondary)
             } else {
-                ForEach(approvals.prefix(4)) { a in approvalRow(a) }
+                ForEach(approvals.prefix(4)) { a in
+                    MissionApprovalRow(
+                        approval: a,
+                        onDecide: { allow in
+                            PolarisDispatch.approveTool(polarisPath: model.polarisPath, id: a.id, allow: allow)
+                            approvals.removeAll { $0.id == a.id }
+                            model.flash("\(allow ? "Allowed" : "Denied") \(a.tool) in \(a.project)")
+                        })
+                        .equatable()
+                }
                 HStack {
                     if approvals.count > 4 {
                         Text("+ \(approvals.count - 4) more").font(.caption2).foregroundStyle(.secondary)
@@ -411,35 +397,6 @@ struct MissionControlView: View {
                 }
             }
         }
-    }
-
-    private func approvalRow(_ a: ApprovalEntryJSON) -> some View {
-        HStack(alignment: .center, spacing: Space.sm) {
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: Space.xs) {
-                    Text(a.project).font(.caption.weight(.semibold))
-                    Text(a.tool).font(.caption).foregroundStyle(.secondary)
-                }
-                Text(a.preview).font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.middle)
-            }
-            Spacer()
-            Button("Allow") {
-                PolarisDispatch.approveTool(polarisPath: model.polarisPath, id: a.id, allow: true)
-                approvals.removeAll { $0.id == a.id }
-                model.flash("Allowed \(a.tool) in \(a.project)")
-            }
-            .controlSize(.small)
-            Button("Deny", role: .destructive) {
-                PolarisDispatch.approveTool(polarisPath: model.polarisPath, id: a.id, allow: false)
-                approvals.removeAll { $0.id == a.id }
-                model.flash("Denied \(a.tool) in \(a.project)")
-            }
-            .controlSize(.small)
-        }
-        .padding(Space.sm)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
     private var branchesCard: some View {
@@ -724,6 +681,134 @@ struct MissionControlView: View {
 
     private func firstLine(_ s: String) -> String {
         s.split(separator: "\n").first.map(String.init) ?? s
+    }
+}
+
+// MissionStageRow renders ONE conductor-stage worker row behind an explicit
+// Equatable boundary (the ChatMessageRow pattern): the 3s poll re-evaluates
+// the stage when ANY run changes, but a settled row whose run+live didn't
+// change compares equal and its body is skipped -- so one worker's `live`
+// line moving re-renders one row, not the fleet. onKill is excluded from ==
+// (closures defeat SwiftUI's diffing) and captures the run's stable run_id.
+struct MissionStageRow: View, Equatable {
+    let run: AgentRunJSON
+    let live: Bool
+    let onKill: () -> Void
+
+    // Test-only body-eval probe (PaneRowBoundaryTests): counts body
+    // evaluations so the boundary is provable at runtime. nil in
+    // production -- one static nil-check per body eval.
+    static var bodyEvalProbe: ((AgentRunJSON) -> Void)?
+
+    static func == (l: MissionStageRow, r: MissionStageRow) -> Bool {
+        l.run == r.run && l.live == r.live
+    }
+
+    var body: some View {
+        let _ = RenderWatch.tick("MissionStageRow")
+        let _ = Self.bodyEvalProbe?(run)
+        let r = run
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: Space.sm) {
+                Circle().fill(live ? StatusPalette.info : StatusPalette.warn)
+                    .frame(width: 7, height: 7)
+                Text(r.project).font(.callout.weight(.semibold))
+                Text(r.phase).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if let t = r.out_tokens, t > 0 {
+                    Text("\(t) tok").font(.caption2).foregroundStyle(.secondary)
+                }
+                Button("Kill", role: .destructive) { onKill() }
+                    .controlSize(.small)
+            }
+            Text(r.task).font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1).truncationMode(.tail)
+            if live, let l = r.live, !l.isEmpty {
+                Text(l).font(.system(.caption2, design: .monospaced))
+                    .foregroundStyle(StatusPalette.info)
+                    .lineLimit(1).truncationMode(.tail)
+            }
+        }
+        .padding(Space.sm)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+    }
+}
+
+// MissionAttentionRow is one attention alert with inline dispatch. Equatable
+// on the project value; a poll/keystroke that didn't change THIS project
+// skips the row (ProjectAvatar + suggest text included).
+struct MissionAttentionRow: View, Equatable {
+    let project: PolarisProject
+    let onOpen: () -> Void
+    let onAck: () -> Void
+    let onSnooze: () -> Void
+
+    static var bodyEvalProbe: ((PolarisProject) -> Void)?
+
+    static func == (l: MissionAttentionRow, r: MissionAttentionRow) -> Bool {
+        l.project == r.project
+    }
+
+    var body: some View {
+        let _ = RenderWatch.tick("MissionAttentionRow")
+        let _ = Self.bodyEvalProbe?(project)
+        let p = project
+        return HStack(alignment: .center, spacing: Space.sm) {
+            ProjectAvatar(p, size: 20)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(p.name).font(.caption.weight(.semibold))
+                    .lineLimit(1).truncationMode(.tail)
+                Text(p.suggest ?? "needs attention").font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(2).truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Button("Open") { onOpen() }
+                .controlSize(.small)
+            Button("Ack") { onAck() }
+                .controlSize(.small)
+            Button("Snooze") { onSnooze() }
+                .controlSize(.small)
+        }
+        .padding(Space.sm)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+    }
+}
+
+// MissionApprovalRow is one pending tool approval. Equatable on the approval
+// value; onDecide(allow:) is excluded from == and reads live state at tap.
+struct MissionApprovalRow: View, Equatable {
+    let approval: ApprovalEntryJSON
+    let onDecide: (Bool) -> Void
+
+    static var bodyEvalProbe: ((ApprovalEntryJSON) -> Void)?
+
+    static func == (l: MissionApprovalRow, r: MissionApprovalRow) -> Bool {
+        l.approval == r.approval
+    }
+
+    var body: some View {
+        let _ = RenderWatch.tick("MissionApprovalRow")
+        let _ = Self.bodyEvalProbe?(approval)
+        let a = approval
+        return HStack(alignment: .center, spacing: Space.sm) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: Space.xs) {
+                    Text(a.project).font(.caption.weight(.semibold))
+                    Text(a.tool).font(.caption).foregroundStyle(.secondary)
+                }
+                Text(a.preview).font(.system(.caption2, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle)
+            }
+            Spacer()
+            Button("Allow") { onDecide(true) }
+                .controlSize(.small)
+            Button("Deny", role: .destructive) { onDecide(false) }
+                .controlSize(.small)
+        }
+        .padding(Space.sm)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 }
 
