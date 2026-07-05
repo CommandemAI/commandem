@@ -80,6 +80,12 @@ type Finding struct {
 type ProjectState struct {
 	LastAudit time.Time `json:"last_audit"`
 	Findings  []Finding `json:"findings"`
+	// AckedBranches are branch names the user deliberately keeps (e.g. backup
+	// branches); the trunk_based check excludes them from its stale count and
+	// reports "N acked" so the exclusion stays honest. Additive field per the
+	// state-file doctrine (older binaries ignore it on read; the schema-version
+	// ceiling guards their write-back).
+	AckedBranches []string `json:"acked_branches,omitempty"`
 }
 
 type State struct {
@@ -151,6 +157,9 @@ func findingHash(name string, status Status, message string) string {
 func UpdateFindings(prev ProjectState, checks []Result, now time.Time) ProjectState {
 	next := ProjectState{
 		LastAudit: now,
+		// Carry the branch acks forward: they are user intent, not audit
+		// output, so a re-audit must never drop them.
+		AckedBranches: prev.AckedBranches,
 	}
 	// Index previous findings by hash for lookup.
 	prevByHash := map[string]*Finding{}
@@ -380,7 +389,32 @@ func checkLinterConfigured(workingDir string) Result {
 	return r
 }
 
-func checkTrunkBased(workingDir string) Result {
+// AckBranch records branch as acknowledged for project's trunk_based check
+// (idempotent). Returns whether it was newly added.
+func (s *State) AckBranch(project, branch string) bool {
+	ps := s.Projects[project]
+	if slices.Contains(ps.AckedBranches, branch) {
+		return false
+	}
+	ps.AckedBranches = append(ps.AckedBranches, branch)
+	s.Projects[project] = ps
+	return true
+}
+
+// BranchExists reports whether branch exists as a local head in workingDir
+// (so an ack can be refused for a typo'd branch).
+func BranchExists(workingDir, branch string) bool {
+	if branch == "" || !isGitRepo(workingDir) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "-C", workingDir,
+		"rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
+	return cmd.Run() == nil
+}
+
+func checkTrunkBased(workingDir string, ackedBranches []string) Result {
 	r := Result{Name: "trunk_based"}
 
 	if !isGitRepo(workingDir) {
@@ -414,8 +448,14 @@ func checkTrunkBased(workingDir string) Result {
 		return r
 	}
 
+	ackedSet := make(map[string]bool, len(ackedBranches))
+	for _, b := range ackedBranches {
+		ackedSet[b] = true
+	}
+
 	cutoff := time.Now().Add(-30 * 24 * time.Hour).Unix()
 	var stale int
+	var ackedStale int
 	var totalBranches int
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		if line == "" {
@@ -432,7 +472,11 @@ func checkTrunkBased(workingDir string) Result {
 		}
 		var ts int64
 		if _, err := fmt.Sscanf(parts[1], "%d", &ts); err == nil && ts < cutoff {
-			stale++
+			if ackedSet[branch] {
+				ackedStale++ // deliberately kept; excluded but reported
+			} else {
+				stale++
+			}
 		}
 	}
 
@@ -441,6 +485,9 @@ func checkTrunkBased(workingDir string) Result {
 	if stale > 0 {
 		r.Status = StatusFail
 		r.Message = fmt.Sprintf("%s, %d stale branch(es) (>30 days)", primary, stale)
+	}
+	if ackedStale > 0 {
+		r.Message += fmt.Sprintf(", %d acked", ackedStale)
 	}
 	return r
 }
@@ -900,6 +947,10 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		return hp
 	}
 
+	// Branch acks (health.json) feed the trunk_based check: deliberately kept
+	// branches are excluded from the stale count. Read-only, best-effort.
+	ackedBranches := LoadState().Projects[c.Name].AckedBranches
+
 	checks := []Result{
 		// Polaris-readiness first: a registered project should carry the
 		// committed contract (polaris.toml) and a roadmap. Manifest before
@@ -910,7 +961,7 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		checkPreCommitHooks(c.WorkingDir),
 		checkTestDirectory(c.WorkingDir),
 		checkLinterConfigured(c.WorkingDir),
-		checkTrunkBased(c.WorkingDir),
+		checkTrunkBased(c.WorkingDir, ackedBranches),
 		checkGitClean(c.WorkingDir),
 		checkCLAUDEMDBrief(c.WorkingDir),
 		checkGitignore(c.WorkingDir),
