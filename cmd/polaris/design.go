@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/polaris/internal/i18n"
 	"github.com/Scarcrux/polaris/internal/store"
 )
 
@@ -149,8 +150,8 @@ func cmdDesign(cmd *cobra.Command, args []string) int {
 			"run_id": r.RunID, "project": cfg.Name, "mode": mode,
 		})
 	}
-	fmt.Printf("polaris: staged the design task for %s (mode %s, run %s).\n", cfg.Name, mode, r.RunID)
-	fmt.Println("polaris: inspect with `polaris queue`; nothing runs until `polaris runner` (or approve it from the app).")
+	fmt.Println(i18n.T("design.staged", cfg.Name, mode, r.RunID))
+	fmt.Println(i18n.T("design.staged_hint"))
 	return 0
 }
 

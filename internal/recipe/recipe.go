@@ -31,13 +31,33 @@ type Recipe struct {
 	Description string `json:"description"`
 	Template    string `json:"template"`
 	Builtin     bool   `json:"builtin"`
+	// Category groups the library: "analysis" (run against an existing
+	// project) vs "starter" (a build-a-new-project blueprint). Additive
+	// --json key; derived from the name prefix (Category).
+	Category string `json:"category"`
+}
+
+// Recipe categories (the Recipe.Category field).
+const (
+	CategoryAnalysis = "analysis"
+	CategoryStarter  = "starter"
+)
+
+// Category derives a recipe's category from its name: the starter blueprints
+// carry a "site-"/"app-" prefix by convention; everything else is an analysis
+// recipe run against an existing project. The ONE place the prefix rule lives.
+func Category(name string) string {
+	if strings.HasPrefix(name, "site-") || strings.HasPrefix(name, "app-") {
+		return CategoryStarter
+	}
+	return CategoryAnalysis
 }
 
 var descRe = regexp.MustCompile(`^<!--\s*(.*?)\s*-->\s*\n`)
 
 // parse splits an optional leading `<!-- description -->` comment from the body.
 func parse(name, raw string, builtin bool) Recipe {
-	r := Recipe{Name: name, Builtin: builtin}
+	r := Recipe{Name: name, Builtin: builtin, Category: Category(name)}
 	if m := descRe.FindStringSubmatch(raw); m != nil {
 		r.Description = m[1]
 		raw = raw[len(m[0]):]

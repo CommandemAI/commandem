@@ -42,6 +42,7 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 	onlyChecks, _ := cmd.Flags().GetStringSlice("check")
 	tag, _ := cmd.Flags().GetString("tag")
 	group, _ := cmd.Flags().GetString("group")
+	ackBranch, _ := cmd.Flags().GetString("ack-branch")
 
 	// --check scopes --apply to specific check names (surgical fixes from the
 	// app's per-check button). Empty = fix everything fixable.
@@ -83,6 +84,40 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		configs = filtered
+	}
+
+	// --ack-branch: record a deliberately-kept branch so the trunk-based
+	// check stops flagging it (a sub-action, not an audit: it writes the
+	// ack and exits). The branch must actually exist -- a typo'd ack would
+	// silently suppress nothing forever.
+	if ackBranch != "" {
+		if len(configs) != 1 {
+			fmt.Fprintln(os.Stderr,
+				"polaris: --ack-branch needs a pattern matching exactly one project.")
+			return 2
+		}
+		c := configs[0]
+		if !health.BranchExists(c.WorkingDir, ackBranch) {
+			fmt.Fprintf(os.Stderr, "polaris: no branch %q in %s.\n", ackBranch, c.Name)
+			return 2
+		}
+		if err := store.WithLock(health.StatePath(), func() error {
+			hs := health.LoadState()
+			if hs.SchemaVersion > health.CurrentSchemaVersion {
+				return fmt.Errorf("health.json written by a newer polaris (v%d > v%d); refusing to rewrite (run `polaris update`)",
+					hs.SchemaVersion, health.CurrentSchemaVersion)
+			}
+			if !hs.AckBranch(c.Name, ackBranch) {
+				return nil // already acked; idempotent, nothing to write
+			}
+			return health.SaveState(hs)
+		}); err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: ack branch: %v\n", err)
+			return 1
+		}
+		fmt.Printf("polaris: acked branch %q for %s; the trunk-based check now excludes it (reported as acked).\n",
+			ackBranch, c.Name)
+		return 0
 	}
 
 	// Run checks in parallel per project.

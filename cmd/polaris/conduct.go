@@ -26,6 +26,7 @@ import (
 
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/conductor"
+	"github.com/Scarcrux/polaris/internal/i18n"
 	"github.com/Scarcrux/polaris/internal/llm"
 	"github.com/Scarcrux/polaris/internal/orchestrate"
 	"github.com/Scarcrux/polaris/internal/registry"
@@ -135,8 +136,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	// you to confirm). Suppressed in --json mode so stdout carries only the
 	// JSON payload.
 	if !jsonOut {
-		fmt.Printf("polaris: conduct -- %d assignment(s) from %d candidate project(s), up to %d concurrent, each isolated in its own worktree:\n",
-			len(plans), len(targets), fanout)
+		fmt.Println(i18n.T("conduct.plan_header", len(plans), len(targets), fanout))
 		fmt.Printf("  goal: %s\n", goal)
 		for i, sp := range plans {
 			fmt.Printf("  %d. %-24s %s\n", i+1, sp.Project, sp.Task)
@@ -168,10 +168,10 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	if !yes {
-		fmt.Printf("\npolaris: this runs %d UNATTENDED claude agents (up to %d at once), one per project, auto-approving\n", len(plans), fanout)
-		fmt.Println("  every tool (bypassPermissions) under the egress denylist floor. Each runs in an isolated")
-		fmt.Println("  worktree branch in its own repo, which you review afterward. It spends Claude quota.")
-		fmt.Print("Proceed? [y/N] ")
+		fmt.Printf("\n%s\n", i18n.T("conduct.confirm_1", len(plans), fanout))
+		fmt.Println(i18n.T("conduct.confirm_2"))
+		fmt.Println(i18n.T("conduct.confirm_3"))
+		fmt.Print(i18n.T("confirm.proceed"))
 		if !confirmYes() {
 			fmt.Println("polaris: aborted.")
 			return 0
@@ -191,7 +191,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 		assignments[i] = projectAssignment{proj: byName[sp.Project], task: sp.Task}
 	}
 	if !jsonOut {
-		fmt.Printf("\npolaris: conducting %d project(s) (fan-out %d)...\n", len(assignments), fanout)
+		fmt.Printf("\n%s\n", i18n.T("conduct.dispatching", len(assignments), fanout))
 	}
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
 		fanout: fanout, maxTurns: maxTurns, maxBudget: maxBudget,

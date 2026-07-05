@@ -72,6 +72,14 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "polaris: usage: polaris orchestrate [flags] <pattern> --task \"...\" --task \"...\"  (or `--goal \"...\" --all/--group/--tag` to broadcast across projects)")
 		return 2
 	}
+	// JSON confirm rule (the same contract the across path + conduct enforce):
+	// JSON mode has no interactive confirm (the prompt would corrupt the JSON
+	// stream), so --execute --json requires the explicit --yes. Checked before
+	// anything prints so stdout stays completely empty on the usage error.
+	if execute && jsonOut && !yes {
+		fmt.Fprintln(os.Stderr, "polaris: orchestrate --execute --json needs --yes (JSON mode has no interactive confirm).")
+		return 2
+	}
 	cfg, code := resolveConfig(args[0])
 	if cfg == nil {
 		return code
@@ -97,26 +105,47 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		fanout = 3
 	}
 	if fanout > maxFanout {
-		fmt.Printf("polaris: capping fan-out at %d (the bounded-orchestration ceiling).\n", maxFanout)
+		if jsonOut {
+			// Diagnostic -> stderr in JSON mode so stdout carries only the payload.
+			fmt.Fprintf(os.Stderr, "polaris: capping fan-out at %d (the bounded-orchestration ceiling).\n", maxFanout)
+		} else {
+			fmt.Printf("polaris: capping fan-out at %d (the bounded-orchestration ceiling).\n", maxFanout)
+		}
 		fanout = maxFanout
 	}
 
-	// Plan view (always shown; this IS the dry-run output).
-	fmt.Printf("polaris: orchestrate on %s -- %d sub-tasks, up to %d concurrent, each isolated in its own worktree:\n",
-		cfg.Name, len(subtasks), fanout)
-	for _, st := range subtasks {
-		fmt.Printf("  %d. %s\n", st.ID, st.Task)
+	// Plan view (human; this IS the dry-run output). Suppressed in --json mode
+	// so stdout carries only the JSON payload.
+	if !jsonOut {
+		fmt.Printf("polaris: orchestrate on %s -- %d sub-tasks, up to %d concurrent, each isolated in its own worktree:\n",
+			cfg.Name, len(subtasks), fanout)
+		for _, st := range subtasks {
+			fmt.Printf("  %d. %s\n", st.ID, st.Task)
+		}
+		caps := fmt.Sprintf("each sub-task: max %d turns", maxTurns)
+		if maxBudget > 0 {
+			caps += fmt.Sprintf(", $%.2f", maxBudget)
+		}
+		if verifyCmd != "" {
+			caps += fmt.Sprintf(", verify(%s)", verifyCmd)
+		}
+		fmt.Printf("  caps: %s; stops on AUTOPILOT_DONE or `polaris kill`.\n", caps)
 	}
-	caps := fmt.Sprintf("each sub-task: max %d turns", maxTurns)
-	if maxBudget > 0 {
-		caps += fmt.Sprintf(", $%.2f", maxBudget)
-	}
-	if verifyCmd != "" {
-		caps += fmt.Sprintf(", verify(%s)", verifyCmd)
-	}
-	fmt.Printf("  caps: %s; stops on AUTOPILOT_DONE or `polaris kill`.\n", caps)
 
 	if !execute {
+		if jsonOut {
+			type subtaskJSON struct {
+				ID   int    `json:"id"`
+				Task string `json:"task"`
+			}
+			subs := make([]subtaskJSON, len(subtasks))
+			for i, st := range subtasks {
+				subs[i] = subtaskJSON{ID: st.ID, Task: st.Task}
+			}
+			return emitJSON(map[string]any{
+				"project": cfg.Name, "subtasks": subs, "dry_run": true,
+			})
+		}
 		fmt.Println("\npolaris: dry run. Re-run with --execute to fan out (worktree-isolated, denylist floor).")
 		return 0
 	}
@@ -143,7 +172,11 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		}
 	}
 	if allowWeb {
-		fmt.Println("polaris: --allow-web ACTIVE: web fetch is enabled for every sub-task this run.")
+		if jsonOut {
+			fmt.Fprintln(os.Stderr, "polaris: --allow-web ACTIVE: web fetch is enabled for every sub-task this run.")
+		} else {
+			fmt.Println("polaris: --allow-web ACTIVE: web fetch is enabled for every sub-task this run.")
+		}
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -211,13 +244,20 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		return res
 	}
 
-	fmt.Printf("\npolaris: orchestrating %d sub-tasks (fan-out %d)...\n", len(subtasks), fanout)
+	if !jsonOut {
+		fmt.Printf("\npolaris: orchestrating %d sub-tasks (fan-out %d)...\n", len(subtasks), fanout)
+	}
 	var logMu sync.Mutex // serialize concurrent progress lines from the workers
 	results := orchestrate.Run(ctx, orchestrate.Config{Fanout: fanout}, subtasks, runOne, orchestrate.Hooks{
 		Log: func(msg string) {
 			logMu.Lock()
 			defer logMu.Unlock()
-			fmt.Printf("polaris: orchestrate: %s\n", msg)
+			if jsonOut {
+				// Progress is diagnostic -> stderr, so --json stdout stays clean.
+				fmt.Fprintf(os.Stderr, "polaris: orchestrate: %s\n", msg)
+			} else {
+				fmt.Printf("polaris: orchestrate: %s\n", msg)
+			}
 		},
 		ShouldStop: agents.StopRequested,
 	})

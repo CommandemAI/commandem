@@ -648,7 +648,7 @@ func TestCheckTrunkBased_OnMaster(t *testing.T) {
 	dir := t.TempDir()
 	initGitRepo(t, dir)
 
-	r := checkTrunkBased(dir)
+	r := checkTrunkBased(dir, nil)
 	if r.Status != "pass" {
 		t.Errorf("status = %q, want %q; message: %s", r.Status, "pass", r.Message)
 	}
@@ -672,7 +672,7 @@ func TestCheckTrunkBased_OnMain(t *testing.T) {
 		}
 	}
 
-	r := checkTrunkBased(dir)
+	r := checkTrunkBased(dir, nil)
 	if r.Status != "pass" {
 		t.Errorf("status = %q, want %q; message: %s", r.Status, "pass", r.Message)
 	}
@@ -712,7 +712,7 @@ func TestCheckTrunkBased_StaleBranch(t *testing.T) {
 		t.Fatalf("checkout master failed: %v\n%s", err, out)
 	}
 
-	r := checkTrunkBased(dir)
+	r := checkTrunkBased(dir, nil)
 	if r.Status != "fail" {
 		t.Errorf("status = %q, want %q; message: %s", r.Status, "fail", r.Message)
 	}
@@ -724,9 +724,130 @@ func TestCheckTrunkBased_StaleBranch(t *testing.T) {
 func TestCheckTrunkBased_NotGitRepo(t *testing.T) {
 	dir := t.TempDir()
 
-	r := checkTrunkBased(dir)
+	r := checkTrunkBased(dir, nil)
 	if r.Status != "skip" {
 		t.Errorf("status = %q, want %q; message: %s", r.Status, "skip", r.Message)
+	}
+}
+
+// makeStaleBranch creates branch `name` in dir with a tip commit dated 2020
+// (well past the 30-day staleness cutoff), then returns to master.
+func makeStaleBranch(t *testing.T, dir, name string) {
+	t.Helper()
+	run := func(env []string, args ...string) {
+		t.Helper()
+		cmd := exec.Command(args[0], args[1:]...)
+		if env != nil {
+			cmd.Env = env
+		}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v failed: %v\n%s", args, err, out)
+		}
+	}
+	run(nil, "git", "-C", dir, "checkout", "-b", name)
+	env := append(os.Environ(),
+		"GIT_COMMITTER_DATE=2020-01-01T00:00:00+00:00",
+		"GIT_AUTHOR_DATE=2020-01-01T00:00:00+00:00",
+	)
+	run(env, "git", "-C", dir, "commit", "--allow-empty", "-m", "old commit on "+name)
+	run(nil, "git", "-C", dir, "checkout", "master")
+}
+
+func TestCheckTrunkBased_AckedBranchExcluded(t *testing.T) {
+	dir := t.TempDir()
+	initGitRepo(t, dir)
+	makeStaleBranch(t, dir, "backup-2020")
+
+	// Unacked: the stale branch fails the check.
+	if r := checkTrunkBased(dir, nil); r.Status != StatusFail {
+		t.Fatalf("unacked: status = %q, want fail; message: %s", r.Status, r.Message)
+	}
+
+	// Acked: excluded from the stale count, check passes, and the detail
+	// stays honest about the exclusion.
+	r := checkTrunkBased(dir, []string{"backup-2020"})
+	if r.Status != StatusPass {
+		t.Errorf("acked: status = %q, want pass; message: %s", r.Status, r.Message)
+	}
+	if !strings.Contains(r.Message, "0 stale branch(es)") {
+		t.Errorf("acked: message = %q, want a 0 stale count", r.Message)
+	}
+	if !strings.Contains(r.Message, "1 acked") {
+		t.Errorf("acked: message = %q, want the '1 acked' detail", r.Message)
+	}
+
+	// An ack for a branch that isn't stale (or doesn't exist) changes nothing.
+	r = checkTrunkBased(dir, []string{"no-such-branch"})
+	if r.Status != StatusFail || strings.Contains(r.Message, "acked") {
+		t.Errorf("irrelevant ack: %+v, want fail with no acked detail", r)
+	}
+}
+
+func TestCheckTrunkBased_AckedPlusUnackedStale(t *testing.T) {
+	dir := t.TempDir()
+	initGitRepo(t, dir)
+	makeStaleBranch(t, dir, "backup-2020")
+	makeStaleBranch(t, dir, "old-feature")
+
+	// One acked, one not: still fails on the unacked one, reports the ack.
+	r := checkTrunkBased(dir, []string{"backup-2020"})
+	if r.Status != StatusFail {
+		t.Errorf("status = %q, want fail (one stale branch remains); message: %s", r.Status, r.Message)
+	}
+	if !strings.Contains(r.Message, "1 stale branch(es) (>30 days)") || !strings.Contains(r.Message, "1 acked") {
+		t.Errorf("message = %q, want 1 stale + 1 acked", r.Message)
+	}
+}
+
+func TestAckBranchStateRoundTrip(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // hermetic support dir for health.json
+
+	hs := LoadState()
+	if !hs.AckBranch("proj", "backup-2020") {
+		t.Fatal("first AckBranch should report newly added")
+	}
+	if hs.AckBranch("proj", "backup-2020") {
+		t.Error("second AckBranch of the same branch should be a no-op")
+	}
+	if err := SaveState(hs); err != nil {
+		t.Fatal(err)
+	}
+
+	got := LoadState()
+	acked := got.Projects["proj"].AckedBranches
+	if len(acked) != 1 || acked[0] != "backup-2020" {
+		t.Errorf("round-trip acked branches = %v, want [backup-2020]", acked)
+	}
+}
+
+func TestUpdateFindings_CarriesAckedBranches(t *testing.T) {
+	now := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
+	prev := ProjectState{AckedBranches: []string{"backup-2020"}}
+	checks := []Result{
+		{Name: "git_clean", Status: StatusPass, Message: "clean"},
+	}
+
+	got := UpdateFindings(prev, checks, now)
+	if len(got.AckedBranches) != 1 || got.AckedBranches[0] != "backup-2020" {
+		t.Errorf("re-audit dropped the branch acks: %v", got.AckedBranches)
+	}
+}
+
+func TestBranchExists(t *testing.T) {
+	dir := t.TempDir()
+	initGitRepo(t, dir)
+
+	if !BranchExists(dir, "master") {
+		t.Error("master should exist")
+	}
+	if BranchExists(dir, "nope") {
+		t.Error("nonexistent branch reported as existing")
+	}
+	if BranchExists(t.TempDir(), "master") {
+		t.Error("non-repo dir should report false")
+	}
+	if BranchExists(dir, "") {
+		t.Error("empty branch name should report false")
 	}
 }
 

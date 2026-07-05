@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/polaris/internal/i18n"
 	"github.com/Scarcrux/polaris/internal/registry"
 	claudesrc "github.com/Scarcrux/polaris/internal/sources/claude"
 )
@@ -187,9 +188,8 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: enqueue failed: %v\n", err)
 		return 1
 	}
-	fmt.Printf("polaris: queued %s for %s (mode %s, run %s).\n",
-		shorten(task, 60), cfg.Name, mode, r.RunID)
-	fmt.Println("polaris: inspect with `polaris queue`; nothing runs until `polaris runner`.")
+	fmt.Println(i18n.T("agent.enqueued", shorten(task, 60), cfg.Name, mode, r.RunID))
+	fmt.Println(i18n.T("agent.enqueued_hint"))
 	return 0
 }
 
@@ -243,9 +243,9 @@ func enqueueMany(tag, group, task, mode, model, effort string, force bool) int {
 			continue
 		}
 		queued++
-		fmt.Printf("polaris: queued for %s (mode %s, run %s).\n", name, mode, r.RunID)
+		fmt.Println(i18n.T("agent.enqueued_for", name, mode, r.RunID))
 	}
-	fmt.Printf("polaris: queued %d task(s). `polaris queue` to review; nothing runs until `polaris runner`.\n", queued)
+	fmt.Println(i18n.T("agent.enqueued_summary", queued))
 	return 0
 }
 

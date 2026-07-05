@@ -37,6 +37,47 @@ func TestBuiltinsLoad(t *testing.T) {
 	}
 }
 
+// TestCategory pins the ONE prefix rule that splits the library: site-*/app-*
+// names are starters, everything else is analysis.
+func TestCategory(t *testing.T) {
+	cases := map[string]string{
+		"site-landing":  CategoryStarter,
+		"site-store":    CategoryStarter,
+		"app-api":       CategoryStarter,
+		"app-cli":       CategoryStarter,
+		"review-diff":   CategoryAnalysis,
+		"commit-msg":    CategoryAnalysis,
+		"find-bugs":     CategoryAnalysis,
+		"my-own-recipe": CategoryAnalysis,
+		// The prefix must match exactly (dash included).
+		"application-x": CategoryAnalysis,
+		"sitemap":       CategoryAnalysis,
+	}
+	for name, want := range cases {
+		if got := Category(name); got != want {
+			t.Errorf("Category(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// TestLoadSetsCategory confirms every loaded recipe carries its derived
+// category (the additive --json key).
+func TestLoadSetsCategory(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	all, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range all {
+		if r.Category != Category(r.Name) {
+			t.Errorf("%s: Category field %q != Category(name) %q", r.Name, r.Category, Category(r.Name))
+		}
+		if r.Category != CategoryAnalysis && r.Category != CategoryStarter {
+			t.Errorf("%s: unexpected category %q", r.Name, r.Category)
+		}
+	}
+}
+
 func TestRender(t *testing.T) {
 	tmpl := "p={{project}} d={{cwd}} i={{input}} c={{custom}} unknown={{nope}}"
 	got := Render(tmpl, Vars{

@@ -623,6 +623,7 @@ func subcommands() []*cobra.Command {
 				fs.StringSlice("check", nil, "With --apply, fix ONLY these check(s) by name (repeatable), e.g. --check roadmap. Empty = all fixable.")
 				fs.String("tag", "", "Filter to projects with this tag.")
 				fs.String("group", "", "Filter to projects in this group.")
+				fs.String("ack-branch", "", "Acknowledge a deliberately-kept branch (needs a pattern matching ONE project); the trunk-based check then excludes it, reporting it as acked.")
 			}, cmdHealth)),
 		leafCobra("search [flags] <query>",
 			"git grep across every registered project, in parallel.",

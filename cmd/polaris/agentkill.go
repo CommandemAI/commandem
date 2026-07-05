@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/polaris/internal/i18n"
 )
 
 // cmdKill is the hard kill switch for the 15b runtime. It lands
@@ -110,7 +111,7 @@ func cmdKill(cmd *cobra.Command, args []string) int {
 			// would have caught a dead one; this covers the live case).
 			_ = syscall.Kill(r.PID, syscall.SIGTERM)
 		} else if targeted && r.PID > 0 {
-			fmt.Printf("polaris: %s is a fleet worker; marked killed, stops at its next turn boundary.\n", r.RunID)
+			fmt.Println(i18n.T("kill.fleet_worker", r.RunID))
 		}
 		r.Phase = agents.Killed
 		r.Err = "killed via polaris kill"
