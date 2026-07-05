@@ -291,54 +291,9 @@ struct ChatPaneView: View {
 
             Divider()
             if let pc = chat.pendingConfirm {
-                // A gated tool is waiting on the user. Deny is the safe
-                // choice: Esc denies; Allow is click-only (no Return
-                // binding) so a reflexive keypress can't auto-approve.
-                // The Go proxy fails closed on its own timeout if the
-                // window never answers.
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        Image(systemName: pc.elevated ? "exclamationmark.shield.fill" : "hand.raised.fill")
-                            .foregroundStyle(pc.elevated ? .red : .orange)
-                            .accessibilityHidden(true)
-                        Text(pc.elevated ? "Allow elevated: \(pc.elevatedNote.isEmpty ? pc.tool : pc.elevatedNote)?" : "Allow \(pc.tool)?")
-                            .font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
-                        Spacer()
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(pc.elevated
-                        ? "Elevated permission request: allow normally-blocked \(pc.elevatedNote.isEmpty ? pc.tool : pc.elevatedNote)?"
-                        : "Permission request: allow \(pc.tool)?")
-                    if pc.elevated {
-                        Text("Normally blocked for agents. You're supervising this chat, so you can allow it this once.")
-                            .font(ChatAppearancePrefs.chromeFont(11))
-                            .foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    if !pc.preview.isEmpty {
-                        Text(pc.preview)
-                            .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(pc.diff.isEmpty ? 3 : 1)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    if !pc.diff.isEmpty {
-                        DiffPreview(diff: pc.diff)
-                            .frame(maxHeight: 150)
-                    }
-                    HStack {
-                        Spacer()
-                        Button("Deny") { chat.decide(pc.id, allow: false) }
-                            .keyboardShortcut(.cancelAction)
-                        Button("Allow") { chat.decide(pc.id, allow: true) }
-                    }
-                }
-                .padding(10)
-                .background((pc.elevated ? Color.red : Color.orange).opacity(0.08))
-                .overlay(RoundedRectangle(cornerRadius: Radius.md)
-                    .stroke((pc.elevated ? Color.red : Color.orange).opacity(0.4)))
-                .padding(.horizontal, Space.sm).padding(.top, 6)
+                ConfirmCard(pc: pc,
+                            onAllow: { chat.decide(pc.id, allow: true) },
+                            onDeny: { chat.decide(pc.id, allow: false) })
             }
             if let plan = chat.pendingPlan {
                 // A plan-mode turn finished (ExitPlanMode). "Approve &
@@ -617,5 +572,72 @@ struct ChatPaneView: View {
         .padding(Space.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.orange.opacity(0.12))
+    }
+}
+
+// ConfirmCard is the inline per-tool approval prompt: a gated tool waiting on
+// the user's Allow/Deny. Deny is the safe choice -- Esc denies; Allow is
+// click-only (no Return binding) so a reflexive keypress can't auto-approve;
+// the Go proxy fails closed on its own timeout if the window never answers.
+// An ELEVATED prompt (a normally-denied tool the session lifted to a human
+// decision) renders a heightened red variant so it can never be mistaken for
+// an ordinary approval. Extracted from the pane body as a self-contained value
+// view so it renders in isolation (the snapshot harness) and stays cheap.
+struct ConfirmCard: View {
+    let pc: PolarisChat.PendingConfirm
+    let onAllow: () -> Void
+    let onDeny: () -> Void
+
+    private var accent: Color { pc.elevated ? .red : .orange }
+    private var title: String {
+        pc.elevated
+            ? "Allow elevated: \(pc.elevatedNote.isEmpty ? pc.tool : pc.elevatedNote)?"
+            : "Allow \(pc.tool)?"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: pc.elevated ? "exclamationmark.shield.fill" : "hand.raised.fill")
+                    .foregroundStyle(accent)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
+                Spacer()
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(pc.elevated
+                ? "Elevated permission request: allow normally-blocked \(pc.elevatedNote.isEmpty ? pc.tool : pc.elevatedNote)?"
+                : "Permission request: allow \(pc.tool)?")
+            if pc.elevated {
+                Text("Normally blocked for agents. You're supervising this chat, so you can allow it this once.")
+                    .font(ChatAppearancePrefs.chromeFont(11))
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if !pc.preview.isEmpty {
+                Text(pc.preview)
+                    .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(pc.diff.isEmpty ? 3 : 1)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if !pc.diff.isEmpty {
+                DiffPreview(diff: pc.diff)
+                    .frame(maxHeight: 150)
+            }
+            HStack {
+                Spacer()
+                Button("Deny", action: onDeny)
+                    .keyboardShortcut(.cancelAction)
+                Button("Allow", action: onAllow)
+            }
+        }
+        .padding(10)
+        .background(accent.opacity(0.08))
+        .overlay(RoundedRectangle(cornerRadius: Radius.md)
+            .stroke(accent.opacity(0.4)))
+        .padding(.horizontal, Space.sm).padding(.top, 6)
     }
 }

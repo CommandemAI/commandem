@@ -578,6 +578,27 @@ enum Snapshot {
             }
             .padding(Space.md)
         }
+
+        // Confirm cards: the ELEVATED (normally-blocked tool, lifted to a human
+        // decision) variant beside an ordinary one, so a review can eyeball that
+        // an elevated approval reads as heightened (red shield + banner + tint)
+        // and can never be mistaken for a plain prompt.
+        trace("31-confirm-elevated")
+        shot("31-confirm-elevated", into: dir, size: CGSize(width: 520, height: 220)) {
+            ConfirmCard(
+                pc: PolarisChat.PendingConfirm(
+                    id: "c1", tool: "Bash", preview: "git push origin main",
+                    elevated: true, elevatedNote: "git push"),
+                onAllow: {}, onDeny: {})
+                .frame(width: 520)
+        }
+        shot("31b-confirm-plain", into: dir, size: CGSize(width: 520, height: 160)) {
+            ConfirmCard(
+                pc: PolarisChat.PendingConfirm(
+                    id: "c2", tool: "Bash", preview: "ls -la"),
+                onAllow: {}, onDeny: {})
+                .frame(width: 520)
+        }
     }
 
     // A tiny host so the snapshot binds the editor's text to a @State (the editor
