@@ -578,9 +578,20 @@ enum Snapshot {
                             styleMask: [.borderless], backing: .buffered,
                             defer: false)
         win.contentView = host
+        // Determinism: never let a text field engage focus in the harness.
+        // Whether first-responder status (the caret / focused-field
+        // appearance) lands before cacheDisplay is a runloop race, and it
+        // rendered e.g. the files pane's "Filter files" strip at two
+        // different brightnesses across identical-code runs. Views that
+        // request focus themselves also gate on isSnapshotting (the
+        // command palette); this covers AppKit's own auto-focus of the
+        // first field.
+        win.initialFirstResponder = nil
         win.setIsVisible(true)
+        win.makeFirstResponder(nil)
         // Let SwiftUI lay out and async work (.task/.onAppear) finish.
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        win.makeFirstResponder(nil)
         host.layoutSubtreeIfNeeded()
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)
         else { win.orderOut(nil); return }

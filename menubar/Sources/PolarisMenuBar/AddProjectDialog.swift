@@ -103,7 +103,7 @@ struct AddProjectView: View {
             let r = await PolarisExec.capture(polarisPath: model.polarisPath,
                                               ["init", dir])
             if !r.ok {
-                lastError = "scaffold failed: \(r.output)"
+                lastError = "scaffold failed: \(r.combined)"
                 return
             }
         }
@@ -133,7 +133,7 @@ struct AddProjectView: View {
         let r = await PolarisExec.capture(polarisPath: model.polarisPath,
                                           ["add", dir])
         if !r.ok {
-            lastError = "polaris add failed: \(r.output)"
+            lastError = "polaris add failed: \(r.combined)"
             return
         }
         model.flash("Registered project at \(dir)")

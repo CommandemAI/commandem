@@ -44,7 +44,7 @@ enum PolarisReviews {
     static func diff(polarisPath: String?, project: String, number: Int) async -> String {
         let r = await PolarisExec.capture(polarisPath: polarisPath,
                                           ["pr", project, "--number", String(number), "--diff"])
-        return r.ok ? r.output : (r.output.isEmpty ? "(couldn't load the PR diff)" : r.output)
+        return r.ok ? r.output : (r.combined.isEmpty ? "(couldn't load the PR diff)" : r.combined)
     }
 
     // aiReview runs the PR-targeted AI review and returns its findings.
@@ -55,7 +55,7 @@ enum PolarisReviews {
               let env = try? JSONDecoder().decode(ReviewEnvelope.self, from: data),
               let first = env.reviews.first
         else {
-            return [r.output.isEmpty ? "AI review failed." : r.output]
+            return [r.combined.isEmpty ? "AI review failed." : r.combined]
         }
         return first.findings
     }
@@ -79,6 +79,6 @@ enum PolarisReviews {
             args += ["--comment", body ?? ""]
         }
         let r = await PolarisExec.capture(polarisPath: polarisPath, args)
-        return ActionResult(ok: r.ok, message: r.output)
+        return ActionResult(ok: r.ok, message: r.combined)
     }
 }

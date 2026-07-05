@@ -293,7 +293,7 @@ struct CommandCenterView: View {
             return
         }
         guard let env = try? JSONDecoder().decode(ExecEnvelope.self, from: data) else {
-            lastError = r.output.isEmpty ? "exec exited \(r.exitCode)" : firstLine(r.output)
+            lastError = r.combined.isEmpty ? "exec exited \(r.exitCode)" : firstLine(r.combined)
             return
         }
         results = env.results
@@ -311,7 +311,7 @@ struct CommandCenterView: View {
             model.flash("Queued plan-only task for group \(g) (review with queue)")
             task = ""
         } else {
-            model.flash("enqueue failed: \(firstLine(r.output))")
+            model.flash("enqueue failed: \(firstLine(r.combined))")
         }
     }
 
@@ -342,7 +342,7 @@ struct CommandCenterView: View {
         let r = await PolarisExec.capture(polarisPath: model.polarisPath, orchArgs(execute: false))
         guard let data = r.output.data(using: .utf8),
               let env = try? JSONDecoder().decode(OrchestratePreview.self, from: data) else {
-            orchError = r.output.isEmpty ? "orchestrate exited \(r.exitCode)" : firstLine(r.output)
+            orchError = r.combined.isEmpty ? "orchestrate exited \(r.exitCode)" : firstLine(r.combined)
             return
         }
         orchTargets = env.projects
@@ -356,7 +356,7 @@ struct CommandCenterView: View {
         let r = await PolarisExec.capture(polarisPath: model.polarisPath, orchArgs(execute: true))
         guard let data = r.output.data(using: .utf8),
               let env = try? JSONDecoder().decode(OrchestrateEnvelope.self, from: data) else {
-            orchError = r.output.isEmpty ? "orchestrate exited \(r.exitCode)" : firstLine(r.output)
+            orchError = r.combined.isEmpty ? "orchestrate exited \(r.exitCode)" : firstLine(r.combined)
             return
         }
         orchResults = env.results

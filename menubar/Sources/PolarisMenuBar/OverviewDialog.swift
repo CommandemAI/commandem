@@ -257,7 +257,7 @@ struct OverviewView: View {
         Task {
             let res = await PolarisExec.capture(polarisPath: model.polarisPath, args)
             if !res.ok {
-                let detail = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
+                let detail = res.combined.trimmingCharacters(in: .whitespacesAndNewlines)
                 model.flash(detail.isEmpty
                     ? "\(args.first ?? "Setup") failed"
                     : "\(args.first ?? "Setup") failed: \(detail.prefix(140))")

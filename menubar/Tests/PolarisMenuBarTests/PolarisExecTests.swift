@@ -39,6 +39,61 @@ final class PolarisExecTests: XCTestCase {
         XCTAssertTrue(r.output.contains("spawn failed"))
     }
 
+    // stdout and stderr arrive on separate pipes: .output is stdout ONLY
+    // (so JSON consumers can't be corrupted by a stderr warning), .stderr
+    // carries the diagnostic, .combined concatenates for display.
+    func testCaptureRawSeparatesStdoutFromStderr() async {
+        let r = await PolarisExec.captureRaw(
+            binary: "/bin/sh",
+            args: ["-c", "echo real-payload; echo warning-noise 1>&2"],
+            cwd: nil)
+        XCTAssertTrue(r.ok)
+        XCTAssertEqual(r.output, "real-payload")
+        XCTAssertEqual(r.stderr, "warning-noise")
+        XCTAssertEqual(r.combined, "real-payload\nwarning-noise")
+    }
+
+    // The regression this guards: a `--json` payload on stdout must decode
+    // even when the child prints a warning to stderr (the old single merged
+    // pipe silently no-op'd every such poll tick).
+    func testJSONOnStdoutSurvivesStderrNoise() async {
+        let r = await PolarisExec.captureRaw(
+            binary: "/bin/sh",
+            args: ["-c", #"echo 'polaris: reconcile warning' 1>&2; echo '{"ok":true}'"#],
+            cwd: nil)
+        XCTAssertTrue(r.ok)
+        struct Payload: Decodable { let ok: Bool }
+        let decoded = r.output.data(using: .utf8)
+            .flatMap { try? JSONDecoder().decode(Payload.self, from: $0) }
+        XCTAssertEqual(decoded?.ok, true)
+        XCTAssertTrue(r.stderr.contains("reconcile warning"))
+    }
+
+    func testCombinedFallsBackWhenOneSideEmpty() async {
+        let outOnly = await PolarisExec.captureRaw(
+            binary: "/bin/echo", args: ["just-stdout"], cwd: nil)
+        XCTAssertEqual(outOnly.combined, "just-stdout")
+        let errOnly = await PolarisExec.captureRaw(
+            binary: "/bin/sh", args: ["-c", "echo just-stderr 1>&2; exit 3"], cwd: nil)
+        XCTAssertFalse(errOnly.ok)
+        XCTAssertEqual(errOnly.output, "")
+        XCTAssertEqual(errOnly.combined, "just-stderr")
+    }
+
+    // A child that writes far more than a pipe buffer (64 KiB) to BOTH
+    // streams must not deadlock now that the two are read separately.
+    func testLargeOutputOnBothPipesDoesNotDeadlock() async {
+        let r = await PolarisExec.captureRaw(
+            binary: "/bin/sh",
+            args: ["-c", "yes A | head -c 200000; yes B | head -c 200000 1>&2"],
+            cwd: nil)
+        XCTAssertTrue(r.ok)
+        XCTAssertGreaterThan(r.output.count, 100_000)
+        XCTAssertGreaterThan(r.stderr.count, 100_000)
+        XCTAssertTrue(r.output.hasPrefix("A"))
+        XCTAssertTrue(r.stderr.hasPrefix("B"))
+    }
+
     func testResultOkMatchesExitCode() async {
         let success = await PolarisExec.captureRaw(
             binary: "/usr/bin/true", args: [], cwd: nil)

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -33,6 +34,12 @@ struct GuidedNewView: View {
     @State private var designURL = ""
     @State private var designFile: String?
     @State private var showFilePicker = false
+
+    // Where new projects are created. A small persisted pref (defaults to
+    // ~/Code, the long-standing convention) surfaced as a compact
+    // "Create in:" row on the describe step; NSOpenPanel picks a folder.
+    @AppStorage("polaris.newProjectParentDir")
+    private var parentDir: String = NSHomeDirectory() + "/Code"
 
     // Step 3: sequential creation checklist.
     @State private var creating = false
@@ -173,18 +180,30 @@ struct GuidedNewView: View {
                     .autocorrectionDisabled()
                     .frame(maxWidth: 320)
                 if name.isEmpty {
-                    Text("Lowercase letters, digits, and dashes (e.g. my-site). Becomes the folder name under ~/Code.")
+                    Text("Lowercase letters, digits, and dashes (e.g. my-site). Becomes the folder name under \(displayParentDir).")
                         .font(.caption).foregroundStyle(.secondary)
                 } else if !nameValid {
                     Text("Use lowercase letters, digits, and dashes only (e.g. my-site).")
                         .font(.caption).foregroundStyle(StatusPalette.bad)
                 } else if dirExists {
-                    Text("~/Code/\(name) already exists. Pick a different name.")
+                    Text("\(displayProjectDir) already exists. Pick a different name.")
                         .font(.caption).foregroundStyle(StatusPalette.bad)
                 } else {
-                    Text("Will be created at ~/Code/\(name).")
+                    Text("Will be created at \(displayProjectDir).")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                HStack(spacing: Space.sm) {
+                    Text("Create in:")
+                        .font(.caption.weight(.semibold))
+                    Text(displayParentDir)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
+                    Button("Change…") { chooseParentDir() }
+                        .controlSize(.small)
+                        .help("Pick the folder new projects are created in (persisted)")
+                }
+                .padding(.top, 2)
             }
 
             VStack(alignment: .leading, spacing: Space.xs) {
@@ -238,7 +257,7 @@ struct GuidedNewView: View {
             VStack(alignment: .leading, spacing: Space.sm) {
                 summaryRow("square.grid.2x2", "Starter",
                            selected.map { GuidedBlueprint.prettyTitle(for: $0) } ?? "")
-                summaryRow("folder", "Location", "~/Code/\(name)")
+                summaryRow("folder", "Location", displayProjectDir)
                 summaryRow("text.alignleft", "Brief", brief)
                 if let ref = designRef {
                     summaryRow("paintbrush", "Design",
@@ -360,7 +379,37 @@ struct GuidedNewView: View {
         name.range(of: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
                    options: .regularExpression) != nil
     }
-    private var projectDir: String { NSHomeDirectory() + "/Code/" + name }
+    // The effective parent dir: the pref, trailing slash trimmed; an emptied
+    // pref falls back to the ~/Code default rather than creating at "/".
+    private var effectiveParentDir: String {
+        var p = parentDir.trimmingCharacters(in: .whitespaces)
+        while p.count > 1 && p.hasSuffix("/") { p = String(p.dropLast()) }
+        return p.isEmpty ? NSHomeDirectory() + "/Code" : p
+    }
+    private var projectDir: String { effectiveParentDir + "/" + name }
+    // ~-abbreviated forms for display.
+    private var displayParentDir: String {
+        (effectiveParentDir as NSString).abbreviatingWithTildeInPath
+    }
+    private var displayProjectDir: String {
+        (projectDir as NSString).abbreviatingWithTildeInPath
+    }
+
+    // chooseParentDir runs the directory picker and persists the choice
+    // (AppStorage), so the wizard remembers it across runs.
+    private func chooseParentDir() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = URL(fileURLWithPath: effectiveParentDir)
+        panel.prompt = "Choose"
+        panel.message = "New projects will be created inside this folder."
+        if panel.runModal() == .OK, let url = panel.url {
+            parentDir = url.path
+        }
+    }
     private var dirExists: Bool {
         nameValid && FileManager.default.fileExists(atPath: projectDir)
     }
@@ -383,8 +432,8 @@ struct GuidedNewView: View {
                                           ["recipe", "ls", "--json"])
         guard let d = r.output.data(using: .utf8),
               let env = try? JSONDecoder().decode(GuidedRecipeEnvelope.self, from: d) else {
-            blueprintsError = r.output.isEmpty ? "recipe ls exited \(r.exitCode)"
-                                               : firstLine(r.output)
+            blueprintsError = r.combined.isEmpty ? "recipe ls exited \(r.exitCode)"
+                                                 : firstLine(r.combined)
             return
         }
         // The 8 starter blueprints; sites first (the likelier guided pick).
@@ -411,7 +460,7 @@ struct GuidedNewView: View {
         //    CLAUDE.md/.gitignore/pre-commit for the template, AND registers the
         //    project in the central registry (the same path as `polaris add`),
         //    so no separate add step is needed.
-        guard await runStep("Create the project folder (~/Code/\(name))",
+        guard await runStep("Create the project folder (\(displayProjectDir))",
                             ["new", projectDir, "--template",
                              GuidedBlueprint.template(for: type)]) != nil else { return }
 
@@ -457,8 +506,8 @@ struct GuidedNewView: View {
             progress[idx].state = .ok
             return r.output
         }
-        progress[idx].state = .fail(r.output.isEmpty ? "exited \(r.exitCode)"
-                                                     : firstLine(r.output))
+        progress[idx].state = .fail(r.combined.isEmpty ? "exited \(r.exitCode)"
+                                                       : firstLine(r.combined))
         return nil
     }
 

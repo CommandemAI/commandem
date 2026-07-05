@@ -192,7 +192,7 @@ struct ActivityPaneView: View {
         let r = await PolarisExec.capture(polarisPath: model.polarisPath,
             ["history", "--json", "--n", "200"])
         if !r.ok {
-            lastError = r.output.isEmpty ? "history command failed" : r.output
+            lastError = r.combined.isEmpty ? "history command failed" : r.combined
             entries = []
             loading = false
             return
@@ -379,7 +379,7 @@ struct StatsPaneView: View {
             } else {
                 stats = nil
                 if !r.ok {
-                    lastError = r.output.isEmpty ? "stats command failed" : r.output
+                    lastError = r.combined.isEmpty ? "stats command failed" : r.combined
                 }
             }
             loading = false
@@ -539,7 +539,7 @@ struct ConfigPaneView: View {
             } else {
                 entries = []
                 if !r.ok {
-                    lastError = r.output.isEmpty ? "config command failed" : r.output
+                    lastError = r.combined.isEmpty ? "config command failed" : r.combined
                 }
             }
             loadingList = false
@@ -592,7 +592,7 @@ struct ConfigPaneView: View {
         let r = await PolarisExec.capture(polarisPath: model.polarisPath,
                                           ["add", workingDir])
         if !r.ok {
-            saveError = "polaris add failed: \(r.output)"
+            saveError = "polaris add failed: \(r.combined)"
             return
         }
         // The just-saved content is now the on-disk truth; align
@@ -1109,7 +1109,7 @@ struct ActionsPaneView: View {
         args.append(project)  // flags before the positional (flag quirk)
         args.append(agentTask.trimmingCharacters(in: .whitespacesAndNewlines))
         let r = await PolarisExec.capture(polarisPath: model.polarisPath, args)
-        agentOutput = r.output
+        agentOutput = r.combined
         canApproveInline = r.ok && agentMode == "plan"
         agentBusy = false
     }
@@ -1126,7 +1126,7 @@ struct ActionsPaneView: View {
             ? ["approve", "--run", runID!]
             : ["approve", project]
         let r = await PolarisExec.capture(polarisPath: model.polarisPath, args)
-        agentOutput = r.output
+        agentOutput = r.combined
         canApproveInline = false
         agentBusy = false
     }
@@ -1141,7 +1141,7 @@ struct ActionsPaneView: View {
             args = ["eval-codebase", "--execute", "--model", "gemini", project]
         }
         let r = await PolarisExec.capture(polarisPath: model.polarisPath, args)
-        geminiOutput = r.output
+        geminiOutput = r.combined
         geminiRunning = false
         if r.ok {
             model.flash("Gemini \(verb) complete")

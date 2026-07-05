@@ -78,7 +78,7 @@ final class PolarisSearch: ObservableObject {
         guard r.ok else {
             // Exit 0 with empty results is "no matches"; non-zero is an
             // actual error worth surfacing.
-            let msg = r.output.split(separator: "\n").first
+            let msg = r.combined.split(separator: "\n").first
                 .map(String.init) ?? "search failed (exit \(r.exitCode))"
             lastError = msg
             results = []

@@ -299,7 +299,7 @@ struct AgentsView: View {
         defer { working = false }
         let r = await PolarisExec.capture(polarisPath: model.polarisPath, args)
         if !r.ok {
-            lastError = "polaris \(args.joined(separator: " ")) failed: \(r.output)"
+            lastError = "polaris \(args.joined(separator: " ")) failed: \(r.combined)"
             return
         }
         model.flash(successMsg)

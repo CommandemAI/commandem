@@ -136,7 +136,7 @@ final class PolarisModel: ObservableObject {
             if r.ok {
                 flash(success)
             } else {
-                let line = r.output.split(separator: "\n").first
+                let line = r.combined.split(separator: "\n").first
                     .map(String.init) ?? "failed"
                 flash("\(failure): \(line.prefix(90))")
             }
@@ -159,7 +159,7 @@ final class PolarisModel: ObservableObject {
             if !FileManager.default.fileExists(atPath: path + "/polaris.toml") {
                 let scaffold = await PolarisExec.capture(polarisPath: p, ["init", path])
                 if !scaffold.ok {
-                    flash("Couldn't scaffold \(name): \(scaffold.output.prefix(90))")
+                    flash("Couldn't scaffold \(name): \(scaffold.combined.prefix(90))")
                     return
                 }
             }
@@ -167,7 +167,7 @@ final class PolarisModel: ObservableObject {
             if add.ok {
                 flash("Added \(name)")
             } else {
-                flash("Couldn't add \(name): \(add.output.prefix(90))")
+                flash("Couldn't add \(name): \(add.combined.prefix(90))")
             }
         }
     }

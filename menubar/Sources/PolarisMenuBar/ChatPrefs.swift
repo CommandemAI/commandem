@@ -1,0 +1,407 @@
+import SwiftUI
+
+// Chat preference stores + shared pickers, extracted verbatim from
+// PolarisChatPane.swift (the per-pane split): ChatModePrefs / ModeMenu /
+// ChatAppearancePrefs / ChatDraftPrefs / ChatPickPrefs / ChatModelPrefs /
+// ChatEffortPrefs / SessionPick / ChatTabPrefs / ProjectViewState and the
+// rate-window formatting helpers. Pure code motion; no behavior change.
+
+// Short-time formatter for the rate-limit banner. Hoisted to file-level
+// to avoid allocating a new DateFormatter every view body evaluation.
+private let chatShortTimeFmt: DateFormatter = {
+    let f = DateFormatter()
+    f.timeStyle = .short; f.dateStyle = .none
+    return f
+}()
+
+enum ChatModePrefs {
+    // The CURATED set the UI offers, in escalating-autonomy order. claude has
+    // six --permission-mode values, but two overlap confusingly: "dontAsk" is
+    // effectively "bypassPermissions" once polaris's non-overridable
+    // RiskyToolDenylist floor applies either way, so we don't surface it here (a
+    // stored "dontAsk" gracefully falls back to "default"). The CLI's
+    // `--mode` still accepts every valid claude mode for power users.
+    static let all = ["plan", "default", "acceptEdits", "auto", "bypassPermissions"]
+    static let defaultKey = "polaris.defaultChatMode"
+    private static func key(_ p: String) -> String { "polaris.chatMode.\(p)" }
+
+    // Short display label for the compact composer trigger (the value stays the
+    // raw claude --permission-mode string).
+    static func label(_ m: String) -> String {
+        switch m {
+        case "plan": return "Plan"
+        case "default": return "Ask each"
+        case "acceptEdits": return "Auto-edit"
+        case "auto": return "Auto"
+        case "bypassPermissions": return "Full auto"
+        case "dontAsk": return "Don't-ask"
+        default: return m
+        }
+    }
+
+    // One-line description shown after the name in the mode menu, so the six-way
+    // choice reads clearly instead of as opaque jargon.
+    static func description(_ m: String) -> String {
+        switch m {
+        case "plan": return "read-only; plans, never edits or runs"
+        case "default": return "prompts before every tool"
+        case "acceptEdits": return "applies edits; asks before running"
+        case "auto": return "claude approves safe actions itself"
+        case "bypassPermissions": return "no prompts (denylist still applies)"
+        case "dontAsk": return "auto-approve; honors deny rules + hooks"
+        default: return ""
+        }
+    }
+
+    static var defaultMode: String {
+        let m = UserDefaults.standard.string(forKey: defaultKey) ?? "default"
+        return all.contains(m) ? m : "default"
+    }
+    static func mode(for project: String) -> String {
+        if let m = UserDefaults.standard.string(forKey: key(project)),
+           all.contains(m) { return m }
+        return defaultMode
+    }
+    static func setMode(_ m: String, for project: String) {
+        UserDefaults.standard.set(m, forKey: key(project))
+    }
+}
+
+// ModeMenu is the shared permission-mode picker: a compact trigger showing the
+// current mode's short label, and a dropdown whose items pair each name with a
+// one-line description so the six-way choice is self-explanatory rather than
+// opaque. Used by the chat composer, the Actions pane, and Settings.
+struct ModeMenu: View {
+    @Binding var mode: String
+    var body: some View {
+        Menu {
+            ForEach(ChatModePrefs.all, id: \.self) { m in
+                Button {
+                    mode = m
+                } label: {
+                    let title = "\(ChatModePrefs.label(m)) — \(ChatModePrefs.description(m))"
+                    if m == mode {
+                        Label(title, systemImage: "checkmark")
+                    } else {
+                        Text(title)
+                    }
+                }
+            }
+        } label: {
+            Text(ChatModePrefs.label(mode))
+        }
+        .help("Claude permission mode")
+    }
+}
+
+// ChatAppearancePrefs: GLOBAL chat look (not per-project). The
+// default is deliberately simple - solid iMessage-style blue sent
+// bubbles - with optional advanced color/font/size knobs surfaced in
+// Settings for users who want them.
+enum ChatAppearancePrefs {
+    static let bubbleColors = ["Blue", "Green", "Indigo", "Purple",
+                               "Pink", "Teal", "Orange", "Gray", "Accent"]
+    static let fontDesigns = ["System", "Rounded", "Monospaced", "Serif"]
+    // Zoom percentages (100% = the base body size). The zoom control + Settings
+    // show these as "100%". Legacy "Small"/"Medium"/"Large" and the brief
+    // point-size scheme still resolve via percent()/size() below.
+    static let fontSizes = ["80", "90", "100", "110", "120", "130", "140", "150"]
+    static let basePointSize: CGFloat = 14 // 100% == ~.body
+
+    static let colorKey = "polaris.chatBubbleColor"
+    static let designKey = "polaris.chatFontDesign"
+    static let sizeKey = "polaris.chatFontSize"
+    static let speedKey = "polaris.chatAnimationSpeed"
+
+    static let animationSpeeds = ["Instant", "Fast", "Normal", "Slow"]
+
+    static func renderNanos(_ name: String) -> UInt64 {
+        switch name {
+        // "Instant" is a 2ms floor, NOT 0. A true 0 bypassed the debounce and
+        // published `streaming` synchronously on every stdout delta -- a token
+        // burst that lands in one runloop tick fired N whole-pane re-renders
+        // instead of one. 2ms (~500Hz) still reads as instant to a human but
+        // coalesces same-tick bursts, so it can't drive the update-storm.
+        case "Instant": return 2_000_000  // ~500Hz floor
+        case "Fast":    return 4_000_000   // ~250Hz
+        case "Slow":    return 33_333_333  // ~30Hz
+        default:        return 8_333_333   // ~120Hz ("Normal")
+        }
+    }
+
+    static func color(_ name: String) -> Color {
+        switch name {
+        case "Green": return .green
+        case "Indigo": return .indigo
+        case "Purple": return .purple
+        case "Pink": return .pink
+        case "Teal": return .teal
+        case "Orange": return .orange
+        case "Gray": return .gray
+        case "Accent": return .accentColor
+        default: return .blue // simple, fixed default (not the app accent)
+        }
+    }
+    static func design(_ name: String) -> Font.Design {
+        switch name {
+        case "Rounded": return .rounded
+        case "Monospaced": return .monospaced
+        case "Serif": return .serif
+        default: return .default
+        }
+    }
+    // percent maps a stored value to a ZOOM percentage. Handles current
+    // percentage values, the legacy qualitative names, and the brief point-size
+    // scheme -- so any previously-stored pref keeps working.
+    static func percent(_ name: String) -> Int {
+        switch name {
+        case "Small": return 90
+        case "Medium": return 100
+        case "Large": return 120
+        default:
+            if let n = Int(name) {
+                if n >= 50 { return n } // already a percentage
+                if n >= 9, n <= 40 {    // legacy point size -> % of base
+                    return Int((CGFloat(n) / basePointSize * 100).rounded())
+                }
+            }
+            return 100
+        }
+    }
+
+    // size is the actual point size for rendering: the base scaled by the zoom.
+    static func size(_ name: String) -> CGFloat {
+        basePointSize * CGFloat(percent(name)) / 100
+    }
+
+    // chromeFont scales the chat surface's CHROME text (plan-card headers,
+    // session-id monospace, banners, composer hints, the Send button) with
+    // the SAME zoom pref as the message text, so the whole pane zooms
+    // together instead of the chrome staying frozen at 100%. Reading the
+    // pref directly is fresh by construction: the pane's parent views
+    // observe the key via @AppStorage, so every child re-inits on a zoom
+    // change and re-evaluates this.
+    static func chromeFont(_ base: CGFloat, weight: Font.Weight = .regular,
+                           design: Font.Design = .default) -> Font {
+        let name = UserDefaults.standard.string(forKey: sizeKey) ?? "100"
+        return .system(size: base * CGFloat(percent(name)) / 100,
+                       weight: weight, design: design)
+    }
+
+    // chromeScale is the bare zoom factor, for sizes that aren't fonts here
+    // (MarkdownText's heading ramp).
+    static var chromeScale: CGFloat {
+        let name = UserDefaults.standard.string(forKey: sizeKey) ?? "100"
+        return CGFloat(percent(name)) / 100
+    }
+}
+
+// ChatDraftPrefs persists the unsent composer text PER PROJECT.
+// SwiftUI recreates ChatPaneView on every tab switch and recreates
+// ProjectDetailView on every project switch (.id(p.name)), so a
+// typed-but-unsent message held in transient @State was silently
+// destroyed with no transcript to recover it from. Persisting it
+// (UserDefaults, like the other per-project chat prefs) keeps it
+// across tab/project switches and app relaunch.
+enum ChatDraftPrefs {
+    private static func key(_ p: String) -> String { "polaris.chatDraft.\(p)" }
+    static func draft(for project: String) -> String {
+        UserDefaults.standard.string(forKey: key(project)) ?? ""
+    }
+    static func setDraft(_ s: String, for project: String) {
+        let k = key(project)
+        if s.isEmpty { UserDefaults.standard.removeObject(forKey: k) }
+        else { UserDefaults.standard.set(s, forKey: k) }
+    }
+}
+
+// ChatPickPrefs persists which session a project's Chat tab is
+// driving (auto / fresh / resume <id>) PER PROJECT. Without this,
+// closing the window or navigating to another project + back reset
+// chatPick to .auto, so a deliberately-picked older session would
+// silently switch to "@latest" on next open. Serialized as a flat
+// string so it lives in UserDefaults next to the other per-project
+// chat prefs.
+//
+//   ""              -> .auto
+//   "fresh"         -> .fresh
+//   "resume:<id>"   -> .resume(<id>)
+enum ChatPickPrefs {
+    private static func key(_ p: String) -> String { "polaris.chatPick.\(p)" }
+
+    static func pick(for project: String) -> SessionPick {
+        guard let raw = UserDefaults.standard.string(forKey: key(project)),
+              !raw.isEmpty else { return .auto }
+        if raw == "fresh" { return .fresh }
+        if raw.hasPrefix("resume:") {
+            return .resume(String(raw.dropFirst("resume:".count)))
+        }
+        return .auto
+    }
+
+    static func setPick(_ p: SessionPick, for project: String) {
+        let k = key(project)
+        switch p {
+        case .auto:
+            UserDefaults.standard.removeObject(forKey: k)
+        case .fresh:
+            UserDefaults.standard.set("fresh", forKey: k)
+        case .resume(let id):
+            UserDefaults.standard.set("resume:" + id, forKey: k)
+        }
+    }
+}
+
+// ChatModelPrefs / ChatEffortPrefs mirror ChatModePrefs for the
+// claude --model and --effort selections: per-project choice,
+// global default fallback, "default" = let claude decide.
+enum ChatModelPrefs {
+    // Stored values are passed verbatim as `claude --model`. "default"
+    // lets claude decide; opus/sonnet/haiku are claude's built-in short
+    // aliases. Fable 5 (the new top tier, GA 2026-06-09) has NO short
+    // alias in the bundled claude yet -- `--model fable` errors, only the
+    // full id `claude-fable-5` resolves -- so it's stored by full id and
+    // shown via label(). Re-verify the alias on a claude upgrade; if a
+    // `fable` alias lands, this can switch to it.
+    static let all = ["default", "claude-fable-5", "opus", "sonnet", "haiku"]
+    static let defaultKey = "polaris.defaultChatModel"
+    private static func key(_ p: String) -> String { "polaris.chatModel.\(p)" }
+    // Friendly dropdown label for a stored --model value; the value
+    // itself (the tag) is what's passed to claude.
+    static func label(_ m: String) -> String {
+        m == "claude-fable-5" ? "fable 5" : m
+    }
+    static var defaultModel: String {
+        let m = UserDefaults.standard.string(forKey: defaultKey) ?? "default"
+        return all.contains(m) ? m : "default"
+    }
+    static func model(for project: String) -> String {
+        if let m = UserDefaults.standard.string(forKey: key(project)),
+           all.contains(m) { return m }
+        return defaultModel
+    }
+    static func setModel(_ m: String, for project: String) {
+        UserDefaults.standard.set(m, forKey: key(project))
+    }
+}
+
+enum ChatEffortPrefs {
+    static let all = ["default", "low", "medium", "high"]
+    static let defaultKey = "polaris.defaultChatEffort"
+    private static func key(_ p: String) -> String { "polaris.chatEffort.\(p)" }
+    static var defaultEffort: String {
+        let e = UserDefaults.standard.string(forKey: defaultKey) ?? "default"
+        return all.contains(e) ? e : "default"
+    }
+    static func effort(for project: String) -> String {
+        if let e = UserDefaults.standard.string(forKey: key(project)),
+           all.contains(e) { return e }
+        return defaultEffort
+    }
+    static func setEffort(_ e: String, for project: String) {
+        UserDefaults.standard.set(e, forKey: key(project))
+    }
+}
+
+// Which conversation the Chat tab drives. Lives in ProjectDetailView
+// (which persists across tab switches) so the selection - and the
+// live session - survive leaving and returning to the Chat tab.
+// .auto = "not chosen yet": resolve to the project's most recently
+// modified session (or fresh if it has none). .fresh / .resume are
+// explicit user choices that override the default.
+enum SessionPick: Equatable { case auto, fresh, resume(String) }
+// (LastSession removed: .auto -> "@latest" resolves the most-recent
+// session server-side by mtime - that already restores "the last
+// conversation" across app restarts, and keeps chatKey stable so a
+// project round-trip reattaches the live chat.)
+
+// Per-project view state (tab choice, chat mode/model/effort, picked
+// session). Owned by ChatRegistry — survives ProjectDetailView being
+// re-bound to a different project, so the expensive ChatPaneView no
+// longer needs `.id(p.name)` to scope its state. The previous .id-
+// driven teardown rebuilt the LazyVStack + 30-markdown-bubble subtree
+// (and its sibling pane, when split) on EVERY project switch; during
+// rapid switching + an active streaming turn that flooded the main-
+// thread layout queue and presented as a frozen window.
+//
+// didSet observers persist each change back to UserDefaults. Swift
+// guarantees didSet does NOT fire during init's initial assignment, so
+// the registry-init reads in init() don't write-back-loop.
+// humanRateWindow turns claude's raw rate_limit_event type ("five_hour",
+// "seven_day", ...) into a readable label, so the usage banner reads "weekly
+// limit" instead of the raw "seven_day". An unknown future type degrades to its
+// underscores-spaced form rather than showing a bare token.
+func humanRateWindow(_ type: String) -> String {
+    switch type {
+    case "five_hour": return "5-hour limit"
+    case "seven_day": return "weekly limit"
+    case "seven_day_opus", "seven_day_oauth_opus": return "weekly Opus limit"
+    case "": return "usage limit"
+    default: return type.replacingOccurrences(of: "_", with: " ") + " limit"
+    }
+}
+
+// formatRateReset renders a reset time helpfully: a wall-clock time when it's
+// within the day ("3:00 PM"), but a relative day count when it's further out
+// ("in 6 days") -- because a bare time for a weekly limit ("resets 3:00 PM")
+// leaves out WHICH day, which was the confusing part.
+func formatRateReset(_ date: Date) -> String {
+    let s = date.timeIntervalSinceNow
+    if s <= 0 { return "soon" }
+    if s < 86_400 { return chatShortTimeFmt.string(from: date) }
+    let days = Int((s / 86_400).rounded())
+    return "in \(days) day" + (days == 1 ? "" : "s")
+}
+
+// ChatTabPrefs persists which detail TAB a (project, pane) was last on, keyed by
+// the registry's viewState key -- so the primary and secondary panes of the same
+// project remember their tabs independently AND each survives a relaunch. This
+// replaces a single global "polaris.lastTab" that made every project reopen on
+// whatever tab was last used anywhere (and let the auto-Diff pane clobber it).
+enum ChatTabPrefs {
+    private static func storeKey(_ k: String) -> String { "polaris.tab.\(k)" }
+    static func tab(forKey k: String) -> String? {
+        UserDefaults.standard.string(forKey: storeKey(k))
+    }
+    static func setTab(_ t: String, forKey k: String) {
+        UserDefaults.standard.set(t, forKey: storeKey(k))
+    }
+}
+
+@MainActor
+final class ProjectViewState: ObservableObject {
+    let project: String
+    // The registry key (project, or project+"secondary"); scopes the tab pref so
+    // the two panes don't share -- and persists it per project across relaunch.
+    let prefKey: String
+    @Published var tab: ProjectDetailView.Tab {
+        didSet { ChatTabPrefs.setTab(tab.rawValue, forKey: prefKey) }
+    }
+    @Published var chatMode: String {
+        didSet { ChatModePrefs.setMode(chatMode, for: project) }
+    }
+    @Published var chatModel: String {
+        didSet { ChatModelPrefs.setModel(chatModel, for: project) }
+    }
+    @Published var chatEffort: String {
+        didSet { ChatEffortPrefs.setEffort(chatEffort, for: project) }
+    }
+    @Published var chatPick: SessionPick {
+        didSet { ChatPickPrefs.setPick(chatPick, for: project) }
+    }
+
+    init(project: String, prefKey: String? = nil) {
+        self.project = project
+        let pk = prefKey ?? project
+        self.prefKey = pk
+        // Per-(project, pane) tab memory; fall back to the legacy global "last
+        // tab" for a first visit (one-time migration), then .chat.
+        let saved = ChatTabPrefs.tab(forKey: pk)
+            ?? UserDefaults.standard.string(forKey: "polaris.lastTab")
+        self.tab = ProjectDetailView.Tab(rawValue: saved ?? "") ?? .chat
+        self.chatMode = ChatModePrefs.mode(for: project)
+        self.chatModel = ChatModelPrefs.model(for: project)
+        self.chatEffort = ChatEffortPrefs.effort(for: project)
+        self.chatPick = ChatPickPrefs.pick(for: project)
+    }
+}

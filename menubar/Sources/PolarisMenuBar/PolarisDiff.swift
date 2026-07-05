@@ -89,10 +89,9 @@ final class PolarisDiff: ObservableObject {
         // Untracked files would never show in a diff (git diff only
         // sees tracked content). Surface them so the user has the
         // full picture of "what's not in HEAD yet". On a non-git
-        // workingDir, ls-files fails (exit 128) with a "not a git
-        // repository" message on stderr; check ok before consuming
-        // output or that error text would become a fake untracked
-        // file in the listing.
+        // workingDir, ls-files fails (exit 128); the ok check keeps
+        // the listing empty in that case (and stderr is separated
+        // from output now, so error text can't leak in regardless).
         let utr = await PolarisExec.captureRaw(
             binary: "/usr/bin/git",
             args: ["ls-files", "--others", "--exclude-standard"],
@@ -155,7 +154,7 @@ final class PolarisDiff: ObservableObject {
         await refresh(workingDir: workingDir)
         await loadFileList(workingDir: workingDir)
         if !r.ok {
-            let detail = r.output.isEmpty ? "exit \(r.exitCode)" : r.output
+            let detail = r.combined.isEmpty ? "exit \(r.exitCode)" : r.combined
             lastError = "git \(action) failed: \(detail)"
         }
     }
@@ -237,7 +236,7 @@ final class PolarisDiff: ObservableObject {
         await loadFileList(workingDir: workingDir)
         if !r.ok {
             lastError = "git apply (\(reverse ? "unstage" : "stage") hunk) failed: "
-                + (r.output.isEmpty ? "exit \(r.exitCode)" : r.output)
+                + (r.combined.isEmpty ? "exit \(r.exitCode)" : r.combined)
         }
     }
 
@@ -270,7 +269,7 @@ final class PolarisDiff: ObservableObject {
         await refresh(workingDir: workingDir, polarisPath: polarisPath)
         await loadFileList(workingDir: workingDir)
         if !r.ok {
-            lastError = "discard hunk failed: " + (r.output.isEmpty ? "exit \(r.exitCode)" : r.output)
+            lastError = "discard hunk failed: " + (r.combined.isEmpty ? "exit \(r.exitCode)" : r.combined)
         }
     }
 
@@ -292,12 +291,12 @@ final class PolarisDiff: ObservableObject {
         let r = await PolarisExec.captureRaw(
             binary: "/usr/bin/git", args: args, cwd: workingDir)
         if !r.ok {
-            // captureRaw merges stderr into output (and reports a spawn
-            // failure as output too), so the old empty-output guard never
-            // held and `fatal: not a git repository` / `spawn failed: ...`
-            // got rendered AS diff content. Surface it as an error and
-            // show no diff (matching the runGit sibling's fix).
-            lastError = "git diff failed: \(r.output.isEmpty ? "exit \(r.exitCode)" : r.output)"
+            // Surface the failure (`fatal: not a git repository`, a spawn
+            // failure) as an error and show no diff (matching the runGit
+            // sibling). stderr is separated from stdout now, so the error
+            // text could never render AS diff content anyway; combined
+            // carries the git diagnostic for the message.
+            lastError = "git diff failed: \(r.combined.isEmpty ? "exit \(r.exitCode)" : r.combined)"
             return ""
         }
         return r.output

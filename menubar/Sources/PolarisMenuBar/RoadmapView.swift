@@ -392,12 +392,12 @@ struct RoadmapView: View {
         if !r.ok {
             // The verb errors when there's no polaris.toml -- treat that as the
             // friendly empty state, not a hard error.
-            if r.output.localizedCaseInsensitiveContains("polaris.toml")
-                || r.output.localizedCaseInsensitiveContains("manifest") {
+            if r.combined.localizedCaseInsensitiveContains("polaris.toml")
+                || r.combined.localizedCaseInsensitiveContains("manifest") {
                 noManifest = true
             } else {
-                loadError = r.output.isEmpty ? "Couldn't load the roadmap." :
-                    r.output.trimmingCharacters(in: .whitespacesAndNewlines)
+                loadError = r.combined.isEmpty ? "Couldn't load the roadmap." :
+                    r.combined.trimmingCharacters(in: .whitespacesAndNewlines)
             }
             loading = false
             return

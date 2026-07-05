@@ -197,7 +197,7 @@ struct BranchReviewView: View {
             model.flash("Merged \(row.branch)")
             rows.removeAll { $0.id == row.id }
         } else {
-            notice = "Merge failed for \(row.project): \(firstLine(r.output)) (resolve in the repo)."
+            notice = "Merge failed for \(row.project): \(firstLine(r.combined)) (resolve in the repo)."
         }
     }
 
@@ -210,7 +210,7 @@ struct BranchReviewView: View {
             notice = "Discarded \(row.branch)."
             rows.removeAll { $0.id == row.id }
         } else {
-            notice = "Discard failed: \(firstLine(r.output))"
+            notice = "Discard failed: \(firstLine(r.combined))"
         }
     }
 
