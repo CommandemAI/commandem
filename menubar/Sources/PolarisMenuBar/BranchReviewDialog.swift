@@ -30,6 +30,7 @@ struct BranchReviewView: View {
     @State private var discardTarget: BranchRow? = nil
 
     var body: some View {
+        let _ = RenderWatch.tick("BranchReviewView")
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Label("Review & Merge", systemImage: "arrow.triangle.merge")

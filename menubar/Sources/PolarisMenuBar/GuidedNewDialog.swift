@@ -61,6 +61,7 @@ struct GuidedNewView: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("GuidedNewView")
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Label("New project (guided)", systemImage: "wand.and.stars")

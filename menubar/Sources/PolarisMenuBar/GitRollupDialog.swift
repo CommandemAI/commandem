@@ -14,6 +14,7 @@ struct GitRollupView: View {
     @State private var pulling = false
 
     var body: some View {
+        let _ = RenderWatch.tick("GitRollupView")
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Label("Git Across Projects", systemImage: "point.3.connected.trianglepath.dotted")

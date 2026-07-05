@@ -2,11 +2,667 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-// ChatPaneView: the transcript half -- message bubbles, tool rows, the
-// streaming bubble, per-message actions (copy / reply / edit-rewind menu),
-// find-in-chat, and conversation export. Split verbatim from
-// PolarisChatPane.swift; pure code motion.
+// The chat transcript half of the pane, structured around REAL SwiftUI
+// invalidation boundaries (the typing-latency fix):
+//
+//   ChatPaneView (draft/@State, header, banners, composer)
+//     └─ ChatTranscriptView          .equatable()  -- the list boundary
+//          ├─ ChatMessageRow          .equatable()  -- one row boundary each
+//          ├─ ChatThinkingIndicator   .equatable()
+//          └─ ChatStreamingBubble     .equatable()
+//
+// Before this split, bubble/toolRow/streamingBubble were METHODS on
+// ChatPaneView: every keystroke in the composer mutated `draft`, the whole
+// pane body re-evaluated, and every visible bubble's view code re-ran
+// (MarkdownText reconstruction + layout diffing) -- RenderWatch measured 94
+// pane body evals/s while typing. Now a keystroke re-evaluates only the
+// pane's cheap chrome: ChatTranscriptView's == sees identical inputs and
+// SwiftUI skips the entire transcript subtree, ForEach included. A
+// streaming delta re-evaluates the list (it observes the chat object) but
+// every settled ChatMessageRow compares equal and is skipped -- only the
+// live bubble re-renders.
+//
+// The remaining ChatPaneView extension below keeps the pane-owned pieces
+// (find-in-chat, export, rewind helpers) and builds the row action
+// closures. Row/`bubble` view code is otherwise moved verbatim.
+
+// ChatRowActions bundles the per-row action closures ChatPaneView hands to
+// ChatMessageRow (via ChatTranscriptView). Deliberately a plain struct of
+// closures, EXCLUDED from the views' Equatable comparisons: every closure
+// reads the state it acts on (draft, chat.messages, busy) LIVE at tap time
+// through the pane's @State wrappers / the chat object reference, so a row
+// whose body was skipped by its Equatable boundary can never fire a stale
+// action.
+struct ChatRowActions {
+    let copy: (String) -> Void
+    let reply: (String) -> Void
+    let editRewind: (PolarisChat.ChatMessage) -> Void
+    let copyToComposer: (String) -> Void
+    let resend: (String) -> Void
+    let retry: () -> Void
+    let regenerate: () -> Void
+    let toggleTool: (UUID) -> Void
+}
+
+// ChatMessageRow renders ONE transcript row -- a user/assistant/system
+// bubble or a collapsible tool row -- behind an explicit Equatable
+// boundary. Stored inputs are VALUE data only (the message plus the
+// display prefs and per-row flags its body actually reads), plus the
+// action closures.
+//
+// WHY the explicit `==` excludes the closures: closures are never
+// Equatable, so a closure-bearing view defeats SwiftUI's automatic
+// memcmp/reflection diffing -- without this conformance every row body
+// re-runs on every parent re-evaluation (the exact keystroke/streaming
+// amplification this boundary exists to stop). Comparing ONLY the value
+// data restores row-skipping; it is safe because everything a closure
+// acts on is either part of the comparison (message, userIndex, busy,
+// toolExpanded, canRegenerate) or read live at tap time (see
+// ChatRowActions). Apply with `.equatable()` at the use site.
+struct ChatMessageRow: View, Equatable {
+    let message: PolarisChat.ChatMessage
+    // Global appearance prefs, passed as values so a pref change flows in
+    // as a data change (and anything else leaves the row untouched).
+    let bubbleColorName: String
+    let fontDesignName: String
+    let fontSizeName: String
+    // A turn is in flight (gates Edit & rewind / Regenerate, exactly like
+    // the old inline `!chat.busy` checks).
+    let busy: Bool
+    // expandedTools membership for THIS row, reduced to a Bool so another
+    // row expanding doesn't invalidate this one.
+    let toolExpanded: Bool
+    // 1-based index among the conversation's user messages (nil for
+    // non-user rows) -- the rewind anchor, precomputed by the list.
+    let userIndex: Int?
+    // The Regenerate menu item's gate (idle + a user exchange exists).
+    let canRegenerate: Bool
+    let actions: ChatRowActions
+
+    // Test-only body-eval probe (ChatMessageRowTests): counts body
+    // evaluations so the Equatable boundary is provable in a unit test.
+    // nil in production -- one static nil-check per body eval, the same
+    // cost class as RenderWatch.tick.
+    static var bodyEvalProbe: ((PolarisChat.ChatMessage) -> Void)?
+
+    static func == (l: ChatMessageRow, r: ChatMessageRow) -> Bool {
+        l.message == r.message
+            && l.bubbleColorName == r.bubbleColorName
+            && l.fontDesignName == r.fontDesignName
+            && l.fontSizeName == r.fontSizeName
+            && l.busy == r.busy
+            && l.toolExpanded == r.toolExpanded
+            && l.userIndex == r.userIndex
+            && l.canRegenerate == r.canRegenerate
+    }
+
+    var body: some View {
+        let _ = RenderWatch.tick("ChatMessageRow")
+        let _ = Self.bodyEvalProbe?(message)
+        if message.role == "tool" {
+            toolRow
+        } else {
+            bubbleRow
+        }
+    }
+
+    // A resolved tool call: a compact header (name + input preview +
+    // status) that expands to the result. Collapsed by default so a
+    // huge tool output never floods the pane (the Go side already
+    // caps the body; "expand" reveals up to that cap).
+    private var toolRow: some View {
+        let expanded = toolExpanded
+        let hasResult = message.toolResult != nil
+        return VStack(alignment: .leading, spacing: Space.xs) {
+            Button {
+                actions.toggleTool(message.id)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "gearshape.2")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text(message.toolName)
+                        .font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
+                    if !message.toolInput.isEmpty {
+                        Text(message.toolInput)
+                            .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                    Spacer()
+                    if hasResult {
+                        Image(systemName: message.toolError
+                              ? "xmark.circle.fill" : "checkmark.circle")
+                            .foregroundStyle(message.toolError ? .red : .green)
+                            .font(.caption)
+                            .accessibilityLabel(message.toolError ? "Tool failed" : "Tool succeeded")
+                    } else {
+                        ProgressView().controlSize(.mini)
+                            .accessibilityLabel("Tool running")
+                    }
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(.caption2).foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Tool: \(message.toolName), \(hasResult ? (message.toolError ? "failed" : "succeeded") : "running")")
+            .accessibilityHint(expanded ? "Collapse to hide output" : "Expand to show output")
+            if expanded, let r = message.toolResult {
+                ScrollView {
+                    Text(r.isEmpty ? "(no output)" : r)
+                        .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 220)
+                .padding(Space.sm)
+                .background(Color.secondary.opacity(0.08),
+                            in: RoundedRectangle(cornerRadius: Radius.sm))
+            }
+        }
+        .padding(Space.sm)
+        .background(
+            (message.toolError ? Color.red.opacity(0.06)
+                : Color.secondary.opacity(0.05)),
+            in: RoundedRectangle(cornerRadius: Radius.md))
+        .opacity(message.historical ? 0.85 : 1)
+    }
+
+    // Apple-Messages-style bubbles: the user is a solid accent bubble
+    // hard-right; claude a gray bubble hard-left; alignment + color
+    // (not a label) carries "who said it". A small timestamp sits
+    // under each, aligned to its side.
+    private var bubbleRow: some View {
+        let role = message.role
+        let text = message.text
+        let isUser = role == "user"
+        let isSystem = role == "system"
+        // Prefs-driven look: solid blue by default; font design/size
+        // apply to prose (MarkdownText inherits the ambient font; code
+        // blocks stay monospaced by their own design, which is correct).
+        let chatFont = Font.system(size: ChatAppearancePrefs.size(fontSizeName),
+                                   design: ChatAppearancePrefs.design(fontDesignName))
+        let sentColor = ChatAppearancePrefs.color(bubbleColorName)
+        return HStack {
+            if isUser { Spacer(minLength: 48) }
+            VStack(alignment: isUser ? .trailing : .leading, spacing: 2) {
+                Group {
+                    if isSystem {
+                        Text(text)
+                            .textSelection(.enabled)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(6)
+                    } else if isUser {
+                        MarkdownText(text: text, scale: ChatAppearancePrefs.chromeScale)
+                            .font(chatFont)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, Space.md)
+                            .padding(.vertical, Space.sm)
+                            .background(sentColor,
+                                        in: RoundedRectangle(cornerRadius: 16))
+                    } else {
+                        MarkdownText(text: text, scale: ChatAppearancePrefs.chromeScale)
+                            .font(chatFont)
+                            .padding(.horizontal, Space.md)
+                            .padding(.vertical, Space.sm)
+                            .background(Color.gray.opacity(0.22),
+                                        in: RoundedRectangle(cornerRadius: 16))
+                    }
+                }
+                .contextMenu {
+                    menuItems
+                }
+                footer
+            }
+            // Dim replayed history (context, not the live thread) and
+            // queued turns (held by the proxy, not sent yet) so both
+            // read as "not the active conversation".
+            .opacity(message.historical || message.queued ? 0.55 : 1)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(isUser ? "You" : (isSystem ? "System" : "Claude")): \(text)")
+            .accessibilityHint(message.historical ? "Earlier message from history" : (message.queued ? "Queued, not yet sent" : ""))
+            if !isUser { Spacer(minLength: 48) }
+        }
+    }
+
+    // menuItems is the shared action set for a message, used by BOTH the
+    // right-click context menu and the hover-revealed ellipsis button (so the
+    // menu is discoverable without a right-click). Actions are gated by role,
+    // identical to the pre-split inline context menu.
+    @ViewBuilder
+    private var menuItems: some View {
+        let text = message.text
+        let isUser = message.role == "user"
+        let isSystem = message.role == "system"
+        Button("Copy") { actions.copy(text) }
+        if !isSystem {
+            Button("Reply") { actions.reply(text) }
+        }
+        if isUser {
+            // True edit + rewind: load the text to edit, mark this message as the
+            // rewind point; the next send branches the session to before here and
+            // re-sends the edit.
+            if userIndex != nil, !busy {
+                Button("Edit & rewind to here") { actions.editRewind(message) }
+            }
+            Button("Copy to composer") { actions.copyToComposer(text) }
+            Button("Resend") { actions.resend(text) }
+        } else if !isSystem {
+            Button("Retry") { actions.retry() }
+            // Regenerate: rewind to before the last user turn and resend it, so
+            // this answer is replaced (in a branched session) rather than a fresh
+            // turn appended. Reuses the edit/rewind engine.
+            if canRegenerate {
+                Button("Regenerate") { actions.regenerate() }
+            }
+        }
+    }
+
+    // footer is the row under a bubble: an ALWAYS-VISIBLE action bar
+    // (Claude-chat style -- Copy / Reply / a primary action as distinct icon
+    // buttons, plus an overflow menu) and the timestamp. Deliberately NOT
+    // hover-gated: a shared hovered-message @State forced every row in the
+    // message ForEach to re-evaluate on each hover, and an implicit
+    // .animation(value:) on that, inside a recycling LazyVStack, self-
+    // perpetuated into a 100%-CPU render storm when scrolling chat history with
+    // several chats live. A fixed low opacity keeps the bar quiet-but-visible
+    // with ZERO per-hover invalidation.
+    @ViewBuilder
+    private var footer: some View {
+        let text = message.text
+        let isSystem = message.role == "system"
+        let isUser = message.role == "user"
+        HStack(spacing: 6) {
+            if !isSystem {
+                HStack(spacing: Space.sm) {
+                    actionBarButton("Copy", "doc.on.doc") { actions.copy(text) }
+                    actionBarButton("Reply", "arrowshape.turn.up.left") { actions.reply(text) }
+                    if isUser {
+                        if userIndex != nil, !busy {
+                            actionBarButton("Edit & rewind to here", "pencil") {
+                                actions.editRewind(message)
+                            }
+                        }
+                    } else {
+                        actionBarButton("Retry", "arrow.clockwise") { actions.retry() }
+                    }
+                    Menu {
+                        menuItems
+                    } label: {
+                        Image(systemName: "ellipsis").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .help("More actions")
+                }
+                .opacity(0.5)
+            }
+            if message.queued {
+                Label("queued", systemImage: "clock")
+                    .font(.caption2).foregroundStyle(.secondary)
+            } else if !isSystem {
+                Text(Self.chatTimestamp(message.timestamp))
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, Space.xs)
+    }
+
+    // actionBarButton is one visible icon action in the message action bar.
+    private func actionBarButton(_ label: String, _ icon: String,
+                                 _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.caption)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .help(label)
+    }
+
+    // Short time for same-day messages, abbreviated date+time for
+    // older (resumed transcripts span days).
+    private static func chatTimestamp(_ d: Date) -> String {
+        Calendar.current.isDateInToday(d)
+            ? d.formatted(date: .omitted, time: .shortened)
+            : d.formatted(date: .abbreviated, time: .shortened)
+    }
+}
+
+// Live reasoning - distinct dimmed/italic block so the user plainly sees
+// the command IS being processed (not the final answer). Equatable so a
+// streaming-text delta doesn't re-render it (and vice versa).
+struct ChatThinkingIndicator: View, Equatable {
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Label("thinking", systemImage: "brain")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Text(text)
+                .font(.caption).italic()
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Color.secondary.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.lg))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Claude is thinking")
+    }
+}
+
+/// Lightweight streaming bubble: plain Text (no markdown parse) while
+/// tokens are arriving at 120Hz. The full MarkdownText render happens
+/// once when the message is committed to chat.messages. This avoids
+/// re-parsing an ever-growing AttributedString on every frame. Equatable
+/// so a thinking-only delta (or any other transcript change) skips it.
+struct ChatStreamingBubble: View, Equatable {
+    let text: String
+    let fontDesignName: String
+    let fontSizeName: String
+
+    var body: some View {
+        let chatFont = Font.system(size: ChatAppearancePrefs.size(fontSizeName),
+                                   design: ChatAppearancePrefs.design(fontDesignName))
+        return HStack {
+            Text(text)
+                .font(chatFont)
+                .textSelection(.enabled)
+                .padding(.horizontal, Space.md)
+                .padding(.vertical, Space.sm)
+                .background(Color.gray.opacity(0.22),
+                            in: RoundedRectangle(cornerRadius: 16))
+            Spacer(minLength: 48)
+        }
+    }
+}
+
+// ChatTranscriptView is the transcript LIST boundary: the ScrollViewReader +
+// ForEach over the displayed messages + the scroll/throttle logic, extracted
+// from ChatPaneView's body so composer keystrokes don't even rebuild the
+// ForEach's row values. It observes the chat object directly (a
+// message/streaming publish re-evaluates THIS body, where the Equatable rows
+// then skip everything that didn't change), while parent-driven re-renders
+// are gated by `==` below.
+//
+// `==` compares the parent-owned VALUE inputs only. Chat-owned data
+// (messages/streaming/thinking/busy/loading) is deliberately NOT compared:
+// those updates arrive through the @ObservedObject subscription, which
+// invalidates this view directly regardless of the parent. The chat is
+// compared by OBJECT IDENTITY so a registry swap (stop + revisit creates a
+// fresh PolarisChat) re-installs the view -- and with it fresh action
+// closures. The closures are excluded for the same reason as
+// ChatMessageRow's (documented there).
+struct ChatTranscriptView: View, Equatable {
+    let project: String
+    @ObservedObject var chat: PolarisChat
+    let bubbleColorName: String
+    let fontDesignName: String
+    let fontSizeName: String
+    let showAllHistory: Bool
+    let expandedTools: Set<UUID>
+    let findScrollTarget: UUID?
+    // Whether the pane is resuming a prior session (drives the loading
+    // overlay's wording; was `effectiveResume != nil` inline).
+    let isResume: Bool
+    let onShowAllHistory: () -> Void
+    let actions: ChatRowActions
+
+    // Throttle streaming scroll-to-bottom: chat.streaming/thinking publish
+    // at the 120Hz render throttle, and an unconditional scrollTo on each
+    // forced up to ~120 layout passes/sec on the main actor -- the
+    // dominant render cost of a streaming turn. Cap to ~10Hz; turn
+    // boundaries (messages.count / final message) still scroll immediately.
+    @State private var lastStreamScrollAt = Date.distantPast
+
+    static func == (l: ChatTranscriptView, r: ChatTranscriptView) -> Bool {
+        l.project == r.project
+            && l.chat === r.chat
+            && l.bubbleColorName == r.bubbleColorName
+            && l.fontDesignName == r.fontDesignName
+            && l.fontSizeName == r.fontSizeName
+            && l.showAllHistory == r.showAllHistory
+            && l.expandedTools == r.expandedTools
+            && l.findScrollTarget == r.findScrollTarget
+            && l.isResume == r.isResume
+    }
+
+    // showAllHistory clamps the rendered historical buffer to the last
+    // historyVisibleCap by default; the banner button expands it. Shared
+    // statics so ChatPaneView's find-in-chat sees the SAME clamp.
+    static let historyVisibleCap = 30
+
+    static func hiddenHistoryCount(messages: [PolarisChat.ChatMessage],
+                                   showAll: Bool) -> Int {
+        if showAll { return 0 }
+        let histCount = messages.prefix(while: { $0.historical }).count
+        return max(0, histCount - historyVisibleCap)
+    }
+
+    // displayedMessages is the slice actually painted. Live messages
+    // ALWAYS render in full; only the historical PREFIX is clamped.
+    // SwiftUI lays out everything in the ForEach (the LazyVStack's
+    // scrollTo-to-last forces top-to-bottom), so cutting the count
+    // is what wins the perf -- not lazy realization.
+    static func displayedMessages(messages: [PolarisChat.ChatMessage],
+                                  showAll: Bool) -> [PolarisChat.ChatMessage] {
+        let hidden = hiddenHistoryCount(messages: messages, showAll: showAll)
+        if hidden == 0 { return messages }
+        return Array(messages.dropFirst(hidden))
+    }
+
+    // userIndexByID precomputes each user message's 1-based position among
+    // the conversation's user messages (the rewind anchor) in ONE pass,
+    // replacing the per-row O(n) userIndex(of:) scans of the method era.
+    static func userIndexByID(_ messages: [PolarisChat.ChatMessage]) -> [UUID: Int] {
+        var n = 0
+        var out: [UUID: Int] = [:]
+        for m in messages where m.role == "user" {
+            n += 1
+            out[m.id] = n
+        }
+        return out
+    }
+
+    var body: some View {
+        let _ = RenderWatch.tick("ChatTranscript[\(project)]")
+        let displayed = Self.displayedMessages(messages: chat.messages,
+                                               showAll: showAllHistory)
+        let hiddenCount = Self.hiddenHistoryCount(messages: chat.messages,
+                                                  showAll: showAllHistory)
+        let busy = chat.busy
+        let canRegenerate = !busy && chat.messages.contains(where: { $0.role == "user" })
+        let userIdx = Self.userIndexByID(chat.messages)
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    // Earlier-history expander: rendering 150
+                    // historical messages on initial load was the
+                    // user's "still laggy for certain projects"
+                    // complaint. Clamp to last N visible by
+                    // default; the rest are one click away. claude
+                    // still has full server-side context.
+                    if hiddenCount > 0 {
+                        Button {
+                            onShowAllHistory()
+                        } label: {
+                            Label("Show \(hiddenCount) earlier message\(hiddenCount == 1 ? "" : "s")",
+                                  systemImage: "arrow.up")
+                                .font(.caption)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.secondary)
+                    }
+                    ForEach(Array(displayed.enumerated()), id: \.element.id) { idx, m in
+                        ChatMessageRow(message: m,
+                                       bubbleColorName: bubbleColorName,
+                                       fontDesignName: fontDesignName,
+                                       fontSizeName: fontSizeName,
+                                       busy: busy,
+                                       toolExpanded: expandedTools.contains(m.id),
+                                       userIndex: userIdx[m.id],
+                                       canRegenerate: canRegenerate,
+                                       actions: actions)
+                            .equatable()
+                            .id(m.id)
+                        if m.historical,
+                           idx + 1 < displayed.count,
+                           !displayed[idx + 1].historical {
+                            Label("resumed session - earlier messages above",
+                                  systemImage: "arrow.uturn.backward")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, Space.xs)
+                                .accessibilityLabel("Resumed session. Earlier messages are above.")
+                        }
+                    }
+                    if !chat.thinking.isEmpty {
+                        ChatThinkingIndicator(text: chat.thinking)
+                            .equatable()
+                            .id("thinking")
+                    }
+                    if !chat.streaming.isEmpty {
+                        ChatStreamingBubble(text: chat.streaming,
+                                            fontDesignName: fontDesignName,
+                                            fontSizeName: fontSizeName)
+                            .equatable()
+                            .id("streaming")
+                    }
+                    // The in-list "thinking" indicator was moved
+                    // out to the composer area (anchored below the
+                    // ScrollView in ChatPaneView), where it's always
+                    // visible.
+                }
+                .padding(Space.md)
+            }
+            .onChange(of: chat.messages.count) { _ in
+                // History now arrives as ONE batch (PolarisChat
+                // buffers it until "ready"), so this fires once.
+                // Defer the scroll a tick so the LazyVStack has
+                // laid out the new rows - otherwise it lands short
+                // and visibly corrects (the "awkward jump").
+                let id = chat.messages.last?.id
+                Task { @MainActor in proxy.scrollTo(id, anchor: .bottom) }
+            }
+            .onChange(of: chat.streaming) { _ in
+                throttledScroll(proxy, "streaming")
+            }
+            .onChange(of: chat.thinking) { _ in
+                throttledScroll(proxy, "thinking")
+            }
+            .onChange(of: findScrollTarget) { target in
+                if let target { withAnimation(Motion.animation(.default)) { proxy.scrollTo(target, anchor: .center) } }
+            }
+            .onChange(of: chat.busy) { _ in
+                // Defer a tick: the "thinking" row is added in the
+                // same state mutation, so a synchronous scrollTo
+                // would target a not-yet-realized LazyVStack row and
+                // no-op (same lesson as the messages.count scroll).
+                guard chat.busy else { return }
+                DispatchQueue.main.async {
+                    proxy.scrollTo("thinking", anchor: .bottom)
+                }
+            }
+            .onAppear {
+                // Returning to the Chat tab with a loaded
+                // transcript: jump straight to the newest message
+                // (after layout, so it lands exactly at bottom).
+                let id = chat.messages.last?.id
+                DispatchQueue.main.async {
+                    proxy.scrollTo(id, anchor: .bottom)
+                }
+            }
+            .overlay {
+                // Initial load: spawn + connect + (on resume) replay
+                // the transcript. Covers the otherwise-blank pane
+                // until the proxy's `ready` boundary.
+                if chat.loading && chat.messages.isEmpty
+                    && chat.streaming.isEmpty {
+                    VStack(spacing: 10) {
+                        ProgressView()
+                        Text(isResume
+                             ? "Loading conversation…"
+                             : "Starting Claude…")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(isResume
+                                        ? "Loading conversation" : "Starting Claude")
+                } else if !chat.loading && chat.messages.isEmpty
+                            && chat.streaming.isEmpty && chat.thinking.isEmpty
+                            && chat.lastError == nil {
+                    // Ready, but no messages yet: invite the first turn so a
+                    // fresh session doesn't read as broken/blank.
+                    VStack(spacing: Space.sm) {
+                        Image(systemName: "bubble.left.and.bubble.right")
+                            .font(.largeTitle).foregroundStyle(.tertiary)
+                        Text("Start a conversation with \(project)")
+                            .font(.callout).foregroundStyle(.secondary)
+                        Text("Type below. Use / for commands, or drag an image to attach.")
+                            .font(.caption).foregroundStyle(.tertiary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Start a conversation with \(project)")
+                }
+            }
+        }
+    }
+
+    // throttledScroll caps streaming scroll-to-bottom to ~10Hz so a fast
+    // token stream doesn't drive ~120 layout passes/sec. The final
+    // message append and turn-boundary changes scroll immediately on
+    // their own onChange, so the bottom is always reached when the turn
+    // settles.
+    private func throttledScroll(_ proxy: ScrollViewProxy, _ id: String) {
+        let now = Date()
+        guard now.timeIntervalSince(lastStreamScrollAt) >= 0.1 else { return }
+        lastStreamScrollAt = now
+        proxy.scrollTo(id, anchor: .bottom)
+    }
+}
+
+// ChatPaneView: the pane-owned transcript pieces -- the row action
+// closures, find-in-chat, rewind index helpers, and conversation export.
 extension ChatPaneView {
+    // transcriptRowActions builds the closures ChatMessageRow fires. They
+    // are recreated on every pane body eval (cheap) and excluded from the
+    // Equatable comparisons; each acts on live state at tap time (e.g.
+    // Retry/Regenerate re-derive the last user turn when tapped, so a
+    // skipped row can't replay a stale exchange).
+    var transcriptRowActions: ChatRowActions {
+        ChatRowActions(
+            copy: { copyMessage($0) },
+            reply: { replyTo($0) },
+            editRewind: { m in
+                // True edit + rewind: load the text to edit, mark this
+                // message as the rewind point; the next send branches the
+                // session to before here and re-sends the edit.
+                guard let n = userIndex(of: m) else { return }
+                draft = m.text
+                rewindBeforeIndex = n
+                model.flash("Editing message \(n); send to rewind the conversation to here")
+            },
+            copyToComposer: { draft = $0 },
+            resend: { chat.send($0) },
+            retry: { if let last = lastUserText() { chat.send(last) } },
+            regenerate: {
+                if let ex = lastUserExchange() {
+                    editAndRewind(text: ex.text, beforeUserIndex: ex.index)
+                }
+            },
+            toggleTool: { id in
+                if expandedTools.contains(id) { expandedTools.remove(id) }
+                else { expandedTools.insert(id) }
+            })
+    }
+
     // lastUserText is the most recent user turn's text, for Retry.
     private func lastUserText() -> String? {
         chat.messages.last(where: { $0.role == "user" })?.text
@@ -120,180 +776,6 @@ extension ChatPaneView {
         return nil
     }
 
-    // A resolved tool call: a compact header (name + input preview +
-    // status) that expands to the result. Collapsed by default so a
-    // huge tool output never floods the pane (the Go side already
-    // caps the body; "expand" reveals up to that cap).
-    @ViewBuilder
-    func toolRow(_ m: PolarisChat.ChatMessage) -> some View {
-        let expanded = expandedTools.contains(m.id)
-        let hasResult = m.toolResult != nil
-        VStack(alignment: .leading, spacing: Space.xs) {
-            Button {
-                if expanded { expandedTools.remove(m.id) }
-                else { expandedTools.insert(m.id) }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "gearshape.2")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Text(m.toolName)
-                        .font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
-                    if !m.toolInput.isEmpty {
-                        Text(m.toolInput)
-                            .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.middle)
-                    }
-                    Spacer()
-                    if hasResult {
-                        Image(systemName: m.toolError
-                              ? "xmark.circle.fill" : "checkmark.circle")
-                            .foregroundStyle(m.toolError ? .red : .green)
-                            .font(.caption)
-                            .accessibilityLabel(m.toolError ? "Tool failed" : "Tool succeeded")
-                    } else {
-                        ProgressView().controlSize(.mini)
-                            .accessibilityLabel("Tool running")
-                    }
-                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                        .font(.caption2).foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Tool: \(m.toolName), \(hasResult ? (m.toolError ? "failed" : "succeeded") : "running")")
-            .accessibilityHint(expanded ? "Collapse to hide output" : "Expand to show output")
-            if expanded, let r = m.toolResult {
-                ScrollView {
-                    Text(r.isEmpty ? "(no output)" : r)
-                        .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(maxHeight: 220)
-                .padding(Space.sm)
-                .background(Color.secondary.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: Radius.sm))
-            }
-        }
-        .padding(Space.sm)
-        .background(
-            (m.toolError ? Color.red.opacity(0.06)
-                : Color.secondary.opacity(0.05)),
-            in: RoundedRectangle(cornerRadius: Radius.md))
-        .opacity(m.historical ? 0.85 : 1)
-    }
-
-    // Short time for same-day messages, abbreviated date+time for
-    // older (resumed transcripts span days).
-    private func chatTimestamp(_ d: Date) -> String {
-        Calendar.current.isDateInToday(d)
-            ? d.formatted(date: .omitted, time: .shortened)
-            : d.formatted(date: .abbreviated, time: .shortened)
-    }
-
-    // Apple-Messages-style bubbles: the user is a solid accent bubble
-    // hard-right; claude a gray bubble hard-left; alignment + color
-    // (not a label) carries "who said it". A small timestamp sits
-    // under each, aligned to its side. timestamp == nil for the
-    // in-progress streaming bubble (no time until it lands).
-    func bubble(role: String, text: String, historical: Bool,
-                        timestamp: Date?, queued: Bool,
-                        message: PolarisChat.ChatMessage? = nil) -> some View {
-        let isUser = role == "user"
-        let isSystem = role == "system"
-        // Prefs-driven look: solid blue by default; font design/size
-        // apply to prose (MarkdownText inherits the ambient font; code
-        // blocks stay monospaced by their own design, which is correct).
-        let chatFont = Font.system(size: ChatAppearancePrefs.size(fontSizeName),
-                                   design: ChatAppearancePrefs.design(fontDesignName))
-        let sentColor = ChatAppearancePrefs.color(bubbleColorName)
-        return HStack {
-            if isUser { Spacer(minLength: 48) }
-            VStack(alignment: isUser ? .trailing : .leading, spacing: 2) {
-                Group {
-                    if isSystem {
-                        Text(text)
-                            .textSelection(.enabled)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .padding(6)
-                    } else if isUser {
-                        MarkdownText(text: text, scale: ChatAppearancePrefs.chromeScale)
-                            .font(chatFont)
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, Space.md)
-                            .padding(.vertical, Space.sm)
-                            .background(sentColor,
-                                        in: RoundedRectangle(cornerRadius: 16))
-                    } else {
-                        MarkdownText(text: text, scale: ChatAppearancePrefs.chromeScale)
-                            .font(chatFont)
-                            .padding(.horizontal, Space.md)
-                            .padding(.vertical, Space.sm)
-                            .background(Color.gray.opacity(0.22),
-                                        in: RoundedRectangle(cornerRadius: 16))
-                    }
-                }
-                .contextMenu {
-                    messageMenuItems(role: role, text: text, message: message)
-                }
-                messageFooter(role: role, text: text, message: message,
-                              timestamp: timestamp, queued: queued)
-            }
-            // Dim replayed history (context, not the live thread) and
-            // queued turns (held by the proxy, not sent yet) so both
-            // read as "not the active conversation".
-            .opacity(historical || queued ? 0.55 : 1)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(isUser ? "You" : (isSystem ? "System" : "Claude")): \(text)")
-            .accessibilityHint(historical ? "Earlier message from history" : (queued ? "Queued, not yet sent" : ""))
-            if !isUser { Spacer(minLength: 48) }
-        }
-    }
-
-    // messageMenuItems is the shared action set for a message, used by BOTH the
-    // right-click context menu and the hover-revealed ellipsis button (so the
-    // menu is discoverable without a right-click). Actions are gated by role,
-    // identical to the prior inline context menu.
-    @ViewBuilder
-    private func messageMenuItems(role: String, text: String,
-                                  message: PolarisChat.ChatMessage?) -> some View {
-        let isUser = role == "user"
-        let isSystem = role == "system"
-        Button("Copy") { copyMessage(text) }
-        if !isSystem {
-            Button("Reply") { replyTo(text) }
-        }
-        if isUser {
-            // True edit + rewind: load the text to edit, mark this message as the
-            // rewind point; the next send branches the session to before here and
-            // re-sends the edit.
-            if let m = message, let n = userIndex(of: m), !chat.busy {
-                Button("Edit & rewind to here") {
-                    draft = text
-                    rewindBeforeIndex = n
-                    model.flash("Editing message \(n); send to rewind the conversation to here")
-                }
-            }
-            Button("Copy to composer") { draft = text }
-            Button("Resend") { chat.send(text) }
-        } else if !isSystem {
-            Button("Retry") {
-                if let last = lastUserText() { chat.send(last) }
-            }
-            // Regenerate: rewind to before the last user turn and resend it, so
-            // this answer is replaced (in a branched session) rather than a fresh
-            // turn appended. Reuses the edit/rewind engine.
-            if !chat.busy, let ex = lastUserExchange() {
-                Button("Regenerate") {
-                    editAndRewind(text: ex.text, beforeUserIndex: ex.index)
-                }
-            }
-        }
-    }
-
     // copyMessage puts a message's full text on the clipboard (the one-click
     // "grab the agent's output" path) and confirms it.
     private func copyMessage(_ text: String) {
@@ -313,89 +795,5 @@ extension ChatPaneView {
             .joined(separator: "\n")
         draft = draft.isEmpty ? quoted + "\n\n" : quoted + "\n\n" + draft
         model.flash("Quoted; type your reply below the quote")
-    }
-
-    // actionBarButton is one visible icon action in the message action bar.
-    private func actionBarButton(_ label: String, _ icon: String,
-                                 _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.caption)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
-        .help(label)
-    }
-
-    // messageFooter is the row under a bubble: an ALWAYS-VISIBLE action bar
-    // (Claude-chat style -- Copy / Reply / a primary action as distinct icon
-    // buttons, plus an overflow menu) and the timestamp. Deliberately NOT
-    // hover-gated: a shared hovered-message @State forced every row in the
-    // message ForEach to re-evaluate on each hover, and an implicit
-    // .animation(value:) on that, inside a recycling LazyVStack, self-
-    // perpetuated into a 100%-CPU render storm when scrolling chat history with
-    // several chats live. A fixed low opacity keeps the bar quiet-but-visible
-    // with ZERO per-hover invalidation.
-    @ViewBuilder
-    private func messageFooter(role: String, text: String,
-                               message: PolarisChat.ChatMessage?,
-                               timestamp: Date?, queued: Bool) -> some View {
-        let isSystem = role == "system"
-        let isUser = role == "user"
-        HStack(spacing: 6) {
-            if !isSystem {
-                HStack(spacing: Space.sm) {
-                    actionBarButton("Copy", "doc.on.doc") { copyMessage(text) }
-                    actionBarButton("Reply", "arrowshape.turn.up.left") { replyTo(text) }
-                    if isUser {
-                        if let m = message, let n = userIndex(of: m), !chat.busy {
-                            actionBarButton("Edit & rewind to here", "pencil") {
-                                draft = text
-                                rewindBeforeIndex = n
-                                model.flash("Editing message \(n); send to rewind the conversation to here")
-                            }
-                        }
-                    } else {
-                        actionBarButton("Retry", "arrow.clockwise") {
-                            if let last = lastUserText() { chat.send(last) }
-                        }
-                    }
-                    Menu {
-                        messageMenuItems(role: role, text: text, message: message)
-                    } label: {
-                        Image(systemName: "ellipsis").font(.caption).foregroundStyle(.secondary)
-                    }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .help("More actions")
-                }
-                .opacity(0.5)
-            }
-            if queued {
-                Label("queued", systemImage: "clock")
-                    .font(.caption2).foregroundStyle(.secondary)
-            } else if let timestamp, !isSystem {
-                Text(chatTimestamp(timestamp))
-                    .font(.caption2).foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, Space.xs)
-    }
-
-    /// Lightweight streaming bubble: plain Text (no markdown parse) while
-    /// tokens are arriving at 120Hz. The full MarkdownText render happens
-    /// once when the message is committed to chat.messages. This avoids
-    /// re-parsing an ever-growing AttributedString on every frame.
-    func streamingBubble(text: String) -> some View {
-        let chatFont = Font.system(size: ChatAppearancePrefs.size(fontSizeName),
-                                   design: ChatAppearancePrefs.design(fontDesignName))
-        return HStack {
-            Text(text)
-                .font(chatFont)
-                .textSelection(.enabled)
-                .padding(.horizontal, Space.md)
-                .padding(.vertical, Space.sm)
-                .background(Color.gray.opacity(0.22),
-                            in: RoundedRectangle(cornerRadius: 16))
-            Spacer(minLength: 48)
-        }
     }
 }

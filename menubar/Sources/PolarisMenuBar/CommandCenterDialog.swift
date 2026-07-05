@@ -45,6 +45,7 @@ struct CommandCenterView: View {
     @State private var confirmRun = false
 
     var body: some View {
+        let _ = RenderWatch.tick("CommandCenterView")
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Label("Command Center", systemImage: "square.stack.3d.up")
