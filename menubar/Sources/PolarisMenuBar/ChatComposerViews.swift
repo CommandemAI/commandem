@@ -21,11 +21,82 @@ extension ChatPaneView {
     // typing (or after you send), fall back to the draft-aware NEXT-message
     // suggestion bar. One row at a time, never both -- avoids a stacked clutter.
     @ViewBuilder var chipBar: some View {
-        if showReplyBar {
+        // The cheaper-model nudge takes over the single chip row when it's
+        // showing, so we never stack two competing rows (point 4): a live
+        // nudge > smart-replies > draft-aware suggestions.
+        if modelNudgeEnabled, let nudge = modelNudge, rewindBeforeIndex == nil {
+            ChatModelNudgeChip(suggestion: nudge,
+                               onUse: { applyNudge(nudge) },
+                               onDismiss: dismissNudge)
+        } else if showReplyBar {
             replyBar
         } else {
             suggestionBar
         }
+    }
+
+    // scheduleNudge debounces draft edits into ONE `polaris complexity`
+    // estimate ~700ms after typing stops. It NEVER fires per-keystroke, and
+    // short-circuits (clearing any live nudge) for: the pref being off, edit-
+    // rewind mode, a too-short draft, a draft already dismissed, or a selection
+    // with no cheaper room (couldNudge). Each call cancels the prior in-flight
+    // estimate, so only the latest draft is ever evaluated.
+    func scheduleNudge() {
+        nudgeTask?.cancel()
+        guard modelNudgeEnabled, rewindBeforeIndex == nil else { modelNudge = nil; return }
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard ChatModelNudge.wordCount(trimmed) >= ChatModelNudge.minWords else {
+            modelNudge = nil; return
+        }
+        // Dismissed for this exact draft -> stay hidden until it changes.
+        if trimmed == nudgeDismissedDraft { return }
+        // Already on the cheapest reachable setting -> nothing to suggest; skip
+        // the subprocess entirely.
+        guard ChatModelNudge.couldNudge(currentModel: chatModel,
+                                        currentEffort: chatEffort) else {
+            modelNudge = nil; return
+        }
+        let path = model.polarisPath
+        nudgeTask = Task {
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            if Task.isCancelled { return }
+            let r = await PolarisExec.capture(polarisPath: path,
+                                              ["complexity", "--json", "--", trimmed])
+            if Task.isCancelled { return }
+            guard r.ok, let data = r.output.data(using: .utf8),
+                  let est = try? JSONDecoder().decode(ComplexityEstimate.self, from: data)
+            else { return }
+            // The draft may have moved on (or been dismissed) while we awaited
+            // the subprocess; only publish against the still-live draft, and
+            // decide against the CURRENT model/effort (the user may have just
+            // changed it), so we never nudge stale.
+            let live = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard live == trimmed, live != nudgeDismissedDraft else { return }
+            modelNudge = ChatModelNudge.decide(estimate: est,
+                                               currentModel: chatModel,
+                                               currentEffort: chatEffort)
+        }
+    }
+
+    // applyNudge switches this project's model and/or effort to the cheaper
+    // suggestion, then clears the nudge. The new selection is no longer heavier
+    // than the hint, so it won't re-fire; and changing chatModel/chatEffort
+    // re-keys chatKey, restarting the live session on the lighter setting --
+    // the intended effect.
+    func applyNudge(_ nudge: ChatModelNudge.Suggestion) {
+        if let m = nudge.model { chatModel = m }
+        if let e = nudge.effort { chatEffort = e }
+        nudgeTask?.cancel()
+        modelNudge = nil
+        model.flash(nudge.appliedNotice)
+    }
+
+    // dismissNudge hides the nudge for the CURRENT draft; it re-appears only if
+    // the draft changes materially (its trimmed text differs).
+    func dismissNudge() {
+        nudgeDismissedDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        nudgeTask?.cancel()
+        modelNudge = nil
     }
 
     private var showReplyBar: Bool {
@@ -499,6 +570,11 @@ extension ChatPaneView {
         draftSaveTask?.cancel()
         ChatDraftPrefs.setDraft("", for: project)
         chat.pendingImages.removeAll()
+        // Drop any pending/live nudge for the sent text (the onChange to an
+        // empty draft also clears it; this makes it immediate).
+        nudgeTask?.cancel()
+        modelNudge = nil
+        nudgeDismissedDraft = ""
     }
 
     // askOnSide sends the current draft as a "quick answer" -- a one-shot
