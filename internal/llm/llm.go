@@ -327,6 +327,20 @@ func queryGeminiCLI(bin, prompt string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, geminiCLIArgs(prompt)...)
+	// Key bridge: the gemini CLI's headless -p path REQUIRES GEMINI_API_KEY
+	// (its OAuth "Login with Google" only covers interactive use -- verified
+	// against gemini 0.44.1: even auth.selectedType=oauth-personal still
+	// demands the env key for -p). GEMINI_API_KEY and GOOGLE_AI_STUDIO_API_KEY
+	// are the same Google AI Studio key under two names, so if the user set
+	// only the latter (polaris's HTTP-fallback var), mirror it into
+	// GEMINI_API_KEY for the subprocess -- then ONE key makes the preferred
+	// CLI path work, not just the HTTP fallback.
+	cmd.Env = os.Environ()
+	if os.Getenv("GEMINI_API_KEY") == "" {
+		if k := os.Getenv("GOOGLE_AI_STUDIO_API_KEY"); k != "" {
+			cmd.Env = append(cmd.Env, "GEMINI_API_KEY="+k)
+		}
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
