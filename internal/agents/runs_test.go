@@ -2,6 +2,7 @@ package agents
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -334,6 +335,65 @@ func TestPruneTerminalRuns(t *testing.T) {
 	// No-op prune doesn't error and removes nothing.
 	if n2, err := re.PruneTerminalRuns(); err != nil || n2 != 0 {
 		t.Errorf("second prune: n=%d err=%v want 0,nil", n2, err)
+	}
+}
+
+// TestTerminalRunCap: every mutate enforces maxTerminalRuns -- the oldest
+// terminal runs beyond the cap are dropped, in-flight/actionable runs are
+// never dropped, and the trim persists to disk. This is the unbounded-growth
+// guard for users who dispatch fleets but never run the runner's age-based
+// housekeeping.
+func TestTerminalRunCap(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+	s, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := time.Now().UTC().Add(-time.Duration(maxTerminalRuns+60) * time.Minute)
+
+	// In-flight + actionable runs (must all survive, regardless of age).
+	for i, ph := range []Phase{Queued, Planning, AwaitingApproval, Executing} {
+		if err := s.PutRun(&AgentRun{RunID: fmt.Sprintf("live-%d", i), Project: "p",
+			Phase: ph, EnqueuedAt: base}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// maxTerminalRuns+30 terminal runs, oldest-first EndedAt.
+	over := 30
+	for i := 0; i < maxTerminalRuns+over; i++ {
+		if err := s.PutRun(&AgentRun{RunID: fmt.Sprintf("done-%d", i), Project: "p",
+			Phase: Done, EnqueuedAt: base, EndedAt: base.Add(time.Duration(i) * time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	re := mustReload(t, path)
+	term, live := 0, 0
+	for _, r := range re.ListRuns() {
+		if isTerminalPhase(r.Phase) {
+			term++
+		} else {
+			live++
+		}
+	}
+	if term != maxTerminalRuns {
+		t.Errorf("terminal runs on disk = %d, want exactly %d", term, maxTerminalRuns)
+	}
+	if live != 4 {
+		t.Errorf("in-flight/actionable runs = %d, want all 4 kept", live)
+	}
+	// The dropped ones are the OLDEST: done-0..done-(over-1) gone, the rest kept.
+	if re.GetRun("done-0") != nil {
+		t.Error("oldest terminal run should have been capped away")
+	}
+	if re.GetRun(fmt.Sprintf("done-%d", over-1)) != nil {
+		t.Errorf("done-%d (still below the survival cutoff) should be gone", over-1)
+	}
+	if re.GetRun(fmt.Sprintf("done-%d", over)) == nil {
+		t.Errorf("done-%d (the oldest survivor) should be kept", over)
+	}
+	if re.GetRun(fmt.Sprintf("done-%d", maxTerminalRuns+over-1)) == nil {
+		t.Error("newest terminal run should be kept")
 	}
 }
 

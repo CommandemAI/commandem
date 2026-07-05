@@ -257,6 +257,9 @@ func (s *Store) mutate(fn func() error) error {
 	if s.path == "" {
 		s.mu.Lock()
 		ferr := fn()
+		if ferr == nil {
+			s.capTerminalRunsLocked()
+		}
 		s.mu.Unlock()
 		if ferr != nil {
 			return ferr
@@ -271,6 +274,13 @@ func (s *Store) mutate(fn func() error) error {
 		}
 		s.mu.Lock()
 		ferr := fn()
+		if ferr == nil {
+			// Housekeeping in the same critical section: cap the terminal-run
+			// history so agents.json can't grow unbounded (see maxTerminalRuns).
+			// Runs only on a committed write -- a refused fn leaves the store
+			// byte-identical.
+			s.capTerminalRunsLocked()
+		}
 		s.mu.Unlock()
 		if ferr != nil {
 			opErr = ferr // fn refused the write; leave the store as reloaded

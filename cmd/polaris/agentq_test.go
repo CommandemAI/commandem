@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sync"
 	"testing"
 	"time"
 )
@@ -29,4 +30,92 @@ func TestLiveActivityEmptyDir(t *testing.T) {
 	if got := liveActivity("/nonexistent/does/not/exist"); got != "" {
 		t.Errorf("liveActivity(missing) = %q, want empty", got)
 	}
+}
+
+// TestLiveActivityCache: the TTL cache collapses repeated per-tick lookups
+// (web /api/queue polled by two clients, queue --watch) to one real session
+// scan per project per TTL, and an expired entry refetches. The scan is
+// stubbed so the test measures cache behavior, not the filesystem.
+func TestLiveActivityCache(t *testing.T) {
+	origFetch := liveActivityFetch
+	defer func() {
+		liveActivityFetch = origFetch
+		liveActCache.mu.Lock()
+		liveActCache.m = map[string]liveActEntry{}
+		liveActCache.mu.Unlock()
+	}()
+
+	calls := 0
+	liveActivityFetch = func(dir string) string {
+		calls++
+		return "assistant: working  (2s ago)"
+	}
+	liveActCache.mu.Lock()
+	liveActCache.m = map[string]liveActEntry{}
+	liveActCache.mu.Unlock()
+
+	const dir = "/fake/project"
+	// First call scans; the next N within the TTL are cache hits.
+	for i := 0; i < 5; i++ {
+		if got := liveActivityPlain(dir); got != "assistant: working  (2s ago)" {
+			t.Fatalf("liveActivityPlain = %q", got)
+		}
+	}
+	if calls != 1 {
+		t.Errorf("scan calls within TTL = %d, want 1 (cache must absorb the polling)", calls)
+	}
+
+	// A different project is its own key (no cross-project bleed).
+	if liveActivityPlain("/fake/other"); calls != 2 {
+		t.Errorf("second project: scan calls = %d, want 2", calls)
+	}
+
+	// Expire the first entry: the next call refetches.
+	liveActCache.mu.Lock()
+	e := liveActCache.m[dir]
+	e.expires = time.Now().Add(-time.Second)
+	liveActCache.m[dir] = e
+	liveActCache.mu.Unlock()
+	liveActivityPlain(dir)
+	if calls != 3 {
+		t.Errorf("post-expiry: scan calls = %d, want 3 (TTL must refetch)", calls)
+	}
+
+	// Empty dir short-circuits without scanning or caching.
+	if got := liveActivityPlain(""); got != "" || calls != 3 {
+		t.Errorf("empty dir: got %q calls=%d, want empty and no scan", got, calls)
+	}
+}
+
+// TestLiveActivityCacheConcurrent hammers the cache from parallel
+// goroutines (the web server's handler goroutines call liveActivityPlain
+// concurrently); run under -race this pins the mutex discipline.
+func TestLiveActivityCacheConcurrent(t *testing.T) {
+	origFetch := liveActivityFetch
+	defer func() {
+		liveActivityFetch = origFetch
+		liveActCache.mu.Lock()
+		liveActCache.m = map[string]liveActEntry{}
+		liveActCache.mu.Unlock()
+	}()
+	liveActivityFetch = func(dir string) string { return "assistant: busy  (1s ago)" }
+	liveActCache.mu.Lock()
+	liveActCache.m = map[string]liveActEntry{}
+	liveActCache.mu.Unlock()
+
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			dirs := [...]string{"/fake/a", "/fake/b", "/fake/c"}
+			for j := 0; j < 200; j++ {
+				if got := liveActivityPlain(dirs[(i+j)%len(dirs)]); got == "" {
+					t.Errorf("concurrent liveActivityPlain returned empty")
+					return
+				}
+			}
+		}(i)
+	}
+	wg.Wait()
 }

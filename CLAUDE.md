@@ -713,6 +713,27 @@ Three integration facts a future maintainer needs:
   (re-)resolve. The export scopes the relaxation to SwiftPM's git subprocesses --
   it does NOT touch the user's global/system git config.
 
+**Render-performance doctrine (written after three real incidents -- the
+action-bar storm, the typing-lag grind, the 199MB queue-parse):**
+- Any pane holding LIVE state (poll loop, text field, streaming) builds its
+  list rows as EQUATABLE CHILD STRUCTS (== over value data, closures excluded
+  by design), never as methods on the pane -- a method-built row inherits the
+  pane's every invalidation. Reference: ChatMessageRow/ChatTranscriptView +
+  MissionStageRow/AgentRunRow/ReceiptRow.
+- Poll loops live in .task (they die with the view), assign @State ONLY on
+  change, and flip a loading spinner on first load only.
+- No shared cross-row hover/animation state, ever; all animation goes through
+  Motion.animation (Reduce Motion + storm safety in one gate).
+- A new row/pane gets a probe test (PaneRowBoundaryTests /
+  ChatMessageRowTests pattern) the way a new verb gets an e2e case.
+- HONEST CAVEAT: SwiftUI's row-skip can be bytewise (fresh capturing closures
+  defeat it; EquatableView's == was observed not being called), so the macro
+  defenses are the transcript-level gate + the history clamp + RenderWatch
+  (13 named tick sites). Real-world proof of the current fix: 0.3% average
+  CPU over an hour of use vs 58% before. If RenderWatch ever names a row
+  storm, the escalation is pointer-stable action-box classes for row
+  closures.
+
 Migration trigger: **OVERSHOT** (~24.5 kLOC, 89 files; PolarisChatPane.swift
 is now the largest at ~1,730 LOC, then PolarisWindow.swift ~1,300 -- the old
 PolarisDialogs monolith was already split per-dialog). SwiftPM still builds
