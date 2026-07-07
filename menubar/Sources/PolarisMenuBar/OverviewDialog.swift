@@ -43,6 +43,12 @@ struct OverviewView: View {
                     Text(connection).font(.caption).foregroundStyle(.secondary)
                 }
 
+                // Command inlet: message a project, broadcast a goal, or run a
+                // command across projects -- the home is where work gets done.
+                if !model.projects.isEmpty {
+                    HomeCommandBar(model: model, onSelect: onSelect)
+                }
+
                 if model.projects.isEmpty {
                     VStack(spacing: Space.md) {
                         Image(systemName: "sparkles")
@@ -81,13 +87,23 @@ struct OverviewView: View {
                     stat("Projects", model.projects.count, .primary) {}
                 }
 
+                // Real-time fleet: agent runs in flight + tool approvals across
+                // every project, actionable inline (poll dies when home closes).
+                HomeFleetFeed(model: model)
+
                 let live = chatRegistry.activeChats
                 if !live.isEmpty {
                     SectionHeader("Live sessions")
-                    ForEach(live, id: \.project) { entry in
-                        LiveChatCard(project: entry.project,
-                                     chat: entry.chat,
-                                     onSelect: { onSelect(entry.project) })
+                    // Responsive: the cards reflow into as many columns as the
+                    // detail width allows, so a wide window shows several live
+                    // streams side by side instead of one tall column.
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 10)],
+                              spacing: 10) {
+                        ForEach(live, id: \.project) { entry in
+                            LiveChatCard(project: entry.project,
+                                         chat: entry.chat,
+                                         onSelect: { onSelect(entry.project) })
+                        }
                     }
                 }
 
