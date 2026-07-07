@@ -246,7 +246,7 @@ func TestClassifyInputRoutesSidecar(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		classifyInput(context.Background(), strings.NewReader(line), nil, emit, &pending, turns,
-			nil, "P", make(chan struct{}), io.Discard, &sync.Mutex{}, &convTail{}, sidecar)
+			nil, "P", make(chan struct{}), io.Discard, &sync.Mutex{}, &convTail{}, sidecar, nil)
 		close(done)
 	}()
 
@@ -288,7 +288,7 @@ func TestClassifyInputAcceptedMidTurn(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		classifyInput(context.Background(), strings.NewReader(lines), nil, emit, &pending, turns,
-			nil, "P", make(chan struct{}), io.Discard, &sync.Mutex{}, &convTail{}, nil)
+			nil, "P", make(chan struct{}), io.Discard, &sync.Mutex{}, &convTail{}, nil, nil)
 		close(done)
 	}()
 

@@ -1325,11 +1325,16 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// session signals "waiting for user input" when Claude finishes a
 	// turn (result/error) and clears it on a user turn or session end.
 
-	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts.Project, senderDone, stdin, &stdinMu, tail, sidecar)
+	// Compaction-boundary re-seeding (roadmap phase 31): the pump detects a
+	// compaction and distills the dropped window into rs; classifyInput prepends
+	// it to the next turn. Shared across the two goroutines.
+	rs := &reseedHolder{}
+
+	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts.Project, senderDone, stdin, &stdinMu, tail, sidecar, rs)
 
 	go sendTurns(ctx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, senderDone)
 
-	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.Project, emit, &pending, agentStore, tail)
+	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, emit, &pending, agentStore, tail, rs)
 
 	// Drain any in-flight sidecar so a late sidecar_result/error isn't
 	// written to a torn-down stdout after the main loop returns.
@@ -1390,7 +1395,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 // stdin; sidecar requests to the sidecar manager; and user turns onto the
 // turns channel. Closing turns on EOF lets the sender drain then close
 // claude's stdin for a clean exit.
-func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, project string, senderDone <-chan struct{}, claudeIn io.Writer, stdinMu *sync.Mutex, tail *convTail, sidecar *sidecarManager) {
+func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, project string, senderDone <-chan struct{}, claudeIn io.Writer, stdinMu *sync.Mutex, tail *convTail, sidecar *sidecarManager, rs *reseedHolder) {
 	defer close(turns)
 	sc := bufio.NewScanner(in)
 	// One user turn (text + base64 image attachments) rides a single JSON
@@ -1448,7 +1453,18 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 			// Fall through with text only - a failed image must
 			// not silently swallow the user's message.
 		}
-		msg, err := claudeUserMessage(t.Text, paths)
+		// Compaction re-seed (roadmap phase 31): if a compaction just dropped
+		// context, prepend the distilled facts ledger to this turn so the model
+		// regains it. Invisible to the app's transcript (the user's own bubble
+		// is client-rendered); this only enriches what claude receives. Consumed
+		// once -- take() clears it.
+		turnText := t.Text
+		if rs != nil {
+			if seed := rs.take(); seed != "" {
+				turnText = seed + turnText
+			}
+		}
+		msg, err := claudeUserMessage(turnText, paths)
 		if err != nil {
 			continue
 		}
@@ -1555,13 +1571,20 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, e
 // mid-turn `pending` depth on each turn-terminal event, and records
 // claude's completed messages into the sidecar context tail. Returns the
 // live session id and any scanner error.
-func pumpOutput(stdout io.Reader, project string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail) (string, error) {
+func pumpOutput(stdout io.Reader, workingDir, project string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail, rs *reseedHolder) (string, error) {
 	var liveSessionID string
 	unknownReported := false // emit the drift warning at most once per session
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 0, 64*1024), maxStreamLineBytes)
 	for sc.Scan() {
 		raw := sc.Bytes()
+		// Compaction re-seed (roadmap phase 31): claude just (auto-)compacted.
+		// Distill the dropped window in the background and stash it for the next
+		// turn; the session id is already known (the session event precedes any
+		// compaction). Fire-and-forget: best-effort, zero cloud quota.
+		if rs != nil && isCompactBoundary(raw) {
+			go rs.distillAsync(workingDir, liveSessionID, emit)
+		}
 		// Drift telemetry: a top-level type mapClaudeEvent doesn't know
 		// means claude's stream-json vocabulary changed under us. Warn
 		// once so "the chat just spins" becomes a legible "claude CLI
