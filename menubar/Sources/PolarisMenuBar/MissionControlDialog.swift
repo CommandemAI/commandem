@@ -23,7 +23,13 @@ import SwiftUI
 // time, so a skipped row can never fire a stale action.
 struct MissionControlView: View {
     @ObservedObject var model: PolarisModel
-    @Environment(\.dismiss) private var dismiss
+    // Persistent-OVERLAY contract (not a sheet): `active` gates the 3s poll so a
+    // hidden-but-mounted pane doesn't spawn subprocesses forever (it stays in the
+    // tree so it shows instantly and keeps its last-known data; the poll resumes
+    // the moment it's shown). `onClose` dismisses -- an overlay has no
+    // Environment dismiss.
+    let active: Bool
+    let onClose: () -> Void
 
     // MARK: command inlet state
 
@@ -66,8 +72,11 @@ struct MissionControlView: View {
     // Fixture mode (the snapshot harness): pre-seeded state, no polling.
     private let isFixture: Bool
 
-    init(model: PolarisModel, fixture: MissionControlFixture? = nil) {
+    init(model: PolarisModel, active: Bool = true, onClose: @escaping () -> Void = {},
+         fixture: MissionControlFixture? = nil) {
         _model = ObservedObject(wrappedValue: model)
+        self.active = active
+        self.onClose = onClose
         isFixture = fixture != nil
         if let f = fixture {
             _inletText = State(initialValue: f.goal)
@@ -113,7 +122,7 @@ struct MissionControlView: View {
                     Image(systemName: "arrow.clockwise")
                 }
                 .help("Refresh")
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Close") { onClose() }.keyboardShortcut(.cancelAction)
             }
             .padding()
             Divider()
@@ -141,8 +150,12 @@ struct MissionControlView: View {
             }
         }
         .frame(minWidth: 640, idealWidth: 720, minHeight: 560, idealHeight: 720)
-        .task {
-            guard !isFixture else { return }
+        // Poll ONLY while shown. The pane stays mounted when hidden (so it opens
+        // instantly with its last data), but keying the task on `active` cancels
+        // the loop when it closes and restarts it -- refresh + 3s poll -- the
+        // instant it reopens. No subprocess churn behind a hidden overlay.
+        .task(id: active) {
+            guard active, !isFixture else { return }
             await refreshSlow()
             // Fast loop: queue/approvals/receipts every 3s, change-detected so
             // an unchanged tick is a render no-op (the render-storm lesson).
@@ -472,11 +485,11 @@ struct MissionControlView: View {
         .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: Radius.md))
     }
 
-    // openWindowCommand dismisses this sheet then routes through the window's
+    // openWindowCommand closes this overlay then routes through the window's
     // pendingWindowCommand one-shot (the same indirection the app menu uses),
     // delayed a beat so the sibling sheet can present after this one closes.
     private func openWindowCommand(_ cmd: String) {
-        dismiss()
+        onClose()
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 350_000_000)
             model.pendingWindowCommand = cmd
@@ -681,6 +694,47 @@ struct MissionControlView: View {
 
     private func firstLine(_ s: String) -> String {
         s.split(separator: "\n").first.map(String.init) ?? s
+    }
+}
+
+// MissionControlHomeOverlay hosts MissionControlView as a PERSISTENT overlay on
+// top of the window's double panes -- the "home" pane. It is ALWAYS mounted (so
+// it renders instantly and keeps its last-known data) and shown/hidden by
+// `active` via opacity + a small slide, NEVER by conditional mounting -- that
+// persistence is the whole point ("already rendering", not a lazy sheet). A
+// dimmed scrim behind the pane closes it on click-away; the pane pauses its own
+// poll when hidden (MissionControlView keys its task on `active`).
+struct MissionControlHomeOverlay: View {
+    @ObservedObject var model: PolarisModel
+    let active: Bool
+    let onClose: () -> Void
+    // Snapshot-only, mirrored to MissionControlView so the harness can render
+    // the real overlay chrome without shelling polaris. nil in production.
+    var fixture: MissionControlFixture? = nil
+
+    var body: some View {
+        ZStack {
+            // Scrim: dims the panes + catches a click-away. Conditional (cheap)
+            // so it never intercepts input while the home is down.
+            if active {
+                Color.black.opacity(0.28)
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture { onClose() }
+            }
+            MissionControlView(model: model, active: active, onClose: onClose, fixture: fixture)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.lg))
+                .overlay(RoundedRectangle(cornerRadius: Radius.lg)
+                    .strokeBorder(.secondary.opacity(0.2)))
+                .shadow(color: .black.opacity(0.28), radius: 22, y: 8)
+                .frame(maxWidth: 920, maxHeight: .infinity)
+                .padding(Space.lg)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .opacity(active ? 1 : 0)
+                .offset(y: active ? 0 : -28)
+                .allowsHitTesting(active)
+        }
+        .animation(Motion.animation(.easeInOut(duration: 0.22)), value: active)
     }
 }
 
