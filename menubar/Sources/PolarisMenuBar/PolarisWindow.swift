@@ -543,7 +543,7 @@ struct PolarisWindowView: View {
             PaletteCommand(title: "Roadmap board") { showRoadmapBoard = true },
             PaletteCommand(title: "Agent runs") { showAgents = true },
             PaletteCommand(title: "Runner control") { showRunner = true },
-            PaletteCommand(title: "Mission Control (home)") { showMissionControl = true },
+            PaletteCommand(title: "Home (command center)") { showMissionControl = true },
             PaletteCommand(title: "Command Center (broadcast)") { showCommandCenter = true },
             PaletteCommand(title: "Review & merge agent branches") { showBranchReview = true },
             PaletteCommand(title: "Agent runs (live monitor)") { showRunMonitor = true },
@@ -848,6 +848,16 @@ struct PolarisWindowView: View {
 
     @ViewBuilder private var titlebarTrailingButtons: some View {
         HStack(spacing: 14) {
+            // Home: toggles the command-center overlay (Mission Control) on top
+            // of the double panes. Sits right beside the palette/search; tinted
+            // when the home is up. The overlay is always mounted, so this is an
+            // instant show/hide, not a sheet spin-up.
+            Button { showMissionControl.toggle() } label: {
+                Image(systemName: showMissionControl ? "house.fill" : "house")
+            }
+            .foregroundStyle(showMissionControl ? Color.accentColor : .secondary)
+            .keyboardShortcut("m", modifiers: [.command, .shift])
+            .help("Home: the command-center overlay (Cmd-Shift-M) -- broadcast goals/commands, watch the fleet live, act on alerts")
             Button { showApprovals = true } label: {
                 Image(systemName: "hand.raised")
                     .overlay(alignment: .topTrailing) {
@@ -866,11 +876,6 @@ struct PolarisWindowView: View {
                 Image(systemName: "checkmark.seal")
             }
             .help("Peer review: PRs awaiting you (review, AI-review, act)")
-            Button { showMissionControl = true } label: {
-                Image(systemName: "scope")
-            }
-            .keyboardShortcut("m", modifiers: [.command, .shift])
-            .help("Mission Control: the command center home (Cmd-Shift-M) -- broadcast goals/commands, watch the fleet, act on alerts")
             Button { showUsage = true } label: {
                 Image(systemName: "chart.bar")
             }
@@ -890,7 +895,7 @@ struct PolarisWindowView: View {
                 Divider()
                 Button { showAgents = true } label: { Label("Agents", systemImage: "brain") }
                 Button { showRunner = true } label: { Label("Runner", systemImage: "play.circle") }
-                Button { showMissionControl = true } label: { Label("Mission Control", systemImage: "scope") }
+                Button { showMissionControl = true } label: { Label("Home (command center)", systemImage: "house") }
                 Button { showCommandCenter = true } label: { Label("Command Center", systemImage: "square.stack.3d.up") }
                 Button { showBranchReview = true } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
                 Button { showRunMonitor = true } label: { Label("Agent runs", systemImage: "gauge.with.dots.needle.67percent") }
@@ -1030,9 +1035,6 @@ struct PolarisWindowView: View {
             }
             .sheet(isPresented: $showRunner) {
                 RunnerPanelView(model: model)
-            }
-            .sheet(isPresented: $showMissionControl) {
-                MissionControlView(model: model)
             }
             .sheet(isPresented: $showCommandCenter) {
                 CommandCenterView(model: model)
@@ -1282,6 +1284,16 @@ struct PolarisWindowView: View {
             // shell the user can't see would be a surprise.
             chatRegistry.stopAll()
             TerminalRegistry.shared.stopAll()
+        }
+        // The command-center HOME: a persistent overlay on top of the double
+        // panes, toggled by the title-bar home button. Always mounted (renders
+        // instantly, keeps its last data); shown/hidden via opacity + slide, not
+        // conditional mounting; poll pauses while hidden (keyed on `active`).
+        .overlay {
+            MissionControlHomeOverlay(
+                model: model,
+                active: showMissionControl,
+                onClose: { showMissionControl = false })
         }
         .overlay(alignment: .bottom) {
             if let b = model.undoBanner {
