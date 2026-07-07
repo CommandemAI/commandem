@@ -160,7 +160,6 @@ struct PolarisWindowView: View {
     @State private var showBranchReview = false
     @State private var showRunMonitor = false
     @State private var showGitRollup = false
-    @State private var showMissionControl = false
     @State private var showActivity = false
     @State private var showHealth = false
     @State private var showMonitor = false
@@ -543,7 +542,7 @@ struct PolarisWindowView: View {
             PaletteCommand(title: "Roadmap board") { showRoadmapBoard = true },
             PaletteCommand(title: "Agent runs") { showAgents = true },
             PaletteCommand(title: "Runner control") { showRunner = true },
-            PaletteCommand(title: "Home (command center)") { showMissionControl = true },
+            PaletteCommand(title: "Home (command center)") { selection = nil },
             PaletteCommand(title: "Command Center (broadcast)") { showCommandCenter = true },
             PaletteCommand(title: "Review & merge agent branches") { showBranchReview = true },
             PaletteCommand(title: "Agent runs (live monitor)") { showRunMonitor = true },
@@ -848,16 +847,6 @@ struct PolarisWindowView: View {
 
     @ViewBuilder private var titlebarTrailingButtons: some View {
         HStack(spacing: 14) {
-            // Home: toggles the command-center overlay (Mission Control) on top
-            // of the double panes. Sits right beside the palette/search; tinted
-            // when the home is up. The overlay is always mounted, so this is an
-            // instant show/hide, not a sheet spin-up.
-            Button { showMissionControl.toggle() } label: {
-                Image(systemName: showMissionControl ? "house.fill" : "house")
-            }
-            .foregroundStyle(showMissionControl ? Color.accentColor : .secondary)
-            .keyboardShortcut("m", modifiers: [.command, .shift])
-            .help("Home: the command-center overlay (Cmd-Shift-M) -- broadcast goals/commands, watch the fleet live, act on alerts")
             Button { showApprovals = true } label: {
                 Image(systemName: "hand.raised")
                     .overlay(alignment: .topTrailing) {
@@ -895,7 +884,7 @@ struct PolarisWindowView: View {
                 Divider()
                 Button { showAgents = true } label: { Label("Agents", systemImage: "brain") }
                 Button { showRunner = true } label: { Label("Runner", systemImage: "play.circle") }
-                Button { showMissionControl = true } label: { Label("Home (command center)", systemImage: "house") }
+                Button { selection = nil } label: { Label("Home (command center)", systemImage: "house") }
                 Button { showCommandCenter = true } label: { Label("Command Center", systemImage: "square.stack.3d.up") }
                 Button { showBranchReview = true } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
                 Button { showRunMonitor = true } label: { Label("Agent runs", systemImage: "gauge.with.dots.needle.67percent") }
@@ -1255,7 +1244,7 @@ struct PolarisWindowView: View {
             case "activity": showActivity = true
             case "approvals": showApprovals = true
             case "reviewMerge": showBranchReview = true
-            case "missionControl": showMissionControl = true
+            case "missionControl": selection = nil
             default: break
             }
         }
@@ -1284,16 +1273,6 @@ struct PolarisWindowView: View {
             // shell the user can't see would be a surprise.
             chatRegistry.stopAll()
             TerminalRegistry.shared.stopAll()
-        }
-        // The command-center HOME: a persistent overlay on top of the double
-        // panes, toggled by the title-bar home button. Always mounted (renders
-        // instantly, keeps its last data); shown/hidden via opacity + slide, not
-        // conditional mounting; poll pauses while hidden (keyed on `active`).
-        .overlay {
-            MissionControlHomeOverlay(
-                model: model,
-                active: showMissionControl,
-                onClose: { showMissionControl = false })
         }
         .overlay(alignment: .bottom) {
             if let b = model.undoBanner {
@@ -1327,7 +1306,21 @@ struct PolarisWindowView: View {
         // edge straight from the NSSplitView).
         .background(TitlebarBarAccessory(
             leading: { titlebarLeadingButtons },
-            center: { TitlebarPalettePill(action: { showPalette = true }) },
+            center: {
+                HStack(spacing: 10) {
+                    // Home: the command-center landing (Overview) as the detail,
+                    // sidebar kept. Right beside the search pill; tinted when the
+                    // home is showing (no project selected). Cmd-Shift-H.
+                    Button { selection = nil } label: {
+                        Image(systemName: selection == nil ? "house.fill" : "house")
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(selection == nil ? Color.accentColor : .secondary)
+                    .keyboardShortcut("h", modifiers: [.command, .shift])
+                    .help("Home: the command center (broadcast goals/commands, message any project, watch the fleet live). Cmd-Shift-H")
+                    TitlebarPalettePill(action: { showPalette = true })
+                }
+            },
             trailing: { titlebarTrailingButtons }))
         // Drop NavigationSplitView's automatic sidebar toggle -- ours is in the
         // title bar's leading group, and a stray auto toggle would shift the

@@ -471,6 +471,30 @@ enum Snapshot {
                 .padding(.vertical, 10)
         }
 
+        // Home fleet feed: the real-time agent-run + approval stream embedded in
+        // the command-center home (conductor stage rows + inline approvals),
+        // fixture-seeded so it renders without shelling polaris.
+        trace("32-home-fleet")
+        shot("32-home-fleet", into: dir, size: CGSize(width: 560, height: 340)) {
+            HomeFleetFeed(model: m, fixture: (
+                runs: [
+                    AgentRunJSON(run_id: "r1", project: "API Server",
+                                 task: "wire golangci-lint into the pre-commit hook",
+                                 phase: "executing", model: "claude", out_tokens: 1840,
+                                 started_at: nil, live: "editing .pre-commit-config.yaml"),
+                    AgentRunJSON(run_id: "r2", project: "Mobile App",
+                                 task: "add swiftlint with the repo style rules",
+                                 phase: "queued", model: "claude", out_tokens: nil,
+                                 started_at: nil, live: nil),
+                ],
+                approvals: [
+                    ApprovalEntryJSON(id: "a1", project: "Design System",
+                                      tool: "Bash", preview: "rm -rf build/ && npm run docs"),
+                ]))
+            .padding()
+            .frame(width: 560)
+        }
+
         // Command Center: the cross-project broadcast console (run a command
         // across projects + queue a plan-only task to a group).
         trace("26-command-center")
