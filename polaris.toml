@@ -248,6 +248,7 @@ check_interval_minutes = 15
 
   [[phase.task]]
     title = "P1 MVP: on compact_boundary, read the dropped window from disk (extend transcriptLine with camelCase Subtype+CompactMetadata in claude.go:358), distill on-device, prepend the ledger to the next turn, show a chat marker"
+    done = true
 
   [[phase.task]]
     title = "P2: persist each session's ledger under the support dir; view/edit it (sessions --ledger)"
