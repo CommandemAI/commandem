@@ -483,9 +483,20 @@ enum Snapshot {
         // cards, one live worker, a review branch, an approval, and git chips,
         // so the render covers the inlet + a plan card + feed alerts without
         // shelling polaris.
+        // The command-center home as it now appears: a persistent OVERLAY card
+        // floating over the double panes (simulated beneath), not a full-screen
+        // sheet. Exercises the real MissionControlHomeOverlay chrome (scrim +
+        // material card + shadow) via the fixture passthrough.
         trace("27-mission-control")
-        shot("27-mission-control", into: dir, size: CGSize(width: 720, height: 1000)) {
-            MissionControlView(model: m, fixture: MissionControlFixture(
+        shot("27-mission-control", into: dir, size: CGSize(width: 940, height: 820)) {
+            ZStack {
+                HStack(spacing: 0) {
+                    Color.secondary.opacity(0.10).frame(width: 250)
+                    Divider()
+                    Color.secondary.opacity(0.04)
+                }
+                MissionControlHomeOverlay(model: m, active: true, onClose: {},
+                                          fixture: MissionControlFixture(
                 goal: "add a CONTRIBUTING.md and wire up lint",
                 plan: [
                     ConductPlanItem(project: "API Server",
@@ -508,6 +519,7 @@ enum Snapshot {
                                               tool: "Bash", preview: "rm -rf build/ && npm run docs")],
                 git: ReposSummary(total: 6, git: 6, dirty: 2, ahead: 1,
                                   behind: 0, extra_branches: 1)))
+            }
         }
 
         // Guided new-project wizard, step 1: the starter-blueprint gallery.
