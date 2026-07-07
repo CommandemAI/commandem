@@ -356,10 +356,32 @@ func PruneIfEmpty(workingDir, id string) bool {
 }
 
 type transcriptLine struct {
-	Type      string          `json:"type"`
-	Title     string          `json:"title"`
-	Timestamp string          `json:"timestamp"`
-	Message   json.RawMessage `json:"message"`
+	Type      string `json:"type"`
+	Title     string `json:"title"`
+	Timestamp string `json:"timestamp"`
+	// Compaction fields (roadmap phase 31). On-disk compaction markers are
+	// CAMELCASE (the live Agent-SDK stream is snake_case -- see the
+	// reference_claude_compaction_signals memory). A compact_boundary rides
+	// under type=="system"; isCompactSummary marks the re-injected summary
+	// message; uuid identifies each turn so the DROPPED set (turns claude did
+	// not preserve) is derivable. Unused by the other consumers of this struct.
+	Subtype          string           `json:"subtype"`
+	UUID             string           `json:"uuid"`
+	IsCompactSummary bool             `json:"isCompactSummary"`
+	CompactMetadata  *compactMetadata `json:"compactMetadata"`
+	Message          json.RawMessage  `json:"message"`
+}
+
+// compactMetadata is the on-disk (camelCase) compaction record payload. See
+// reference_claude_compaction_signals for the full wire shape.
+type compactMetadata struct {
+	Trigger           string `json:"trigger"` // "auto" | "manual"
+	PreTokens         int    `json:"preTokens"`
+	PostTokens        int    `json:"postTokens"`
+	PreservedMessages struct {
+		UUIDs    []string `json:"uuids"`
+		AllUUIDs []string `json:"allUuids"`
+	} `json:"preservedMessages"`
 }
 
 func summarize(path string) Session {
