@@ -83,17 +83,31 @@ bumps only on a breaking change; added optional fields are additive — the same
 discipline as the `polaris stream` schema. The full `template` is included so
 the gallery can preview it and full-text search over the prompt.
 
-## Building the gallery site
+## The gallery site
 
-The gallery is a static searchable catalog, so build it with our own
-`site-docs` blueprint and a client-side search index (Pagefind or a small
-prebuilt JSON index) over `dist/recipes.json`:
+The gallery is `gallery/index.html` — a single self-contained static file with
+**no framework and no external dependency**, dogfooding the very quality bar the
+recipes preach (static-first, minimal deps, design tokens, a11y AA, light +
+dark). It provides:
 
-- **Facets** from `category` / `stack` / `level` / `tags`.
-- **Full-text** over `name` + `description` + `template`.
-- **Per-recipe page** rendering the template with a `polaris recipe run <name>
-  <project> "<brief>"` copy button.
+- **Search** — full-text over `name` + `description` + `tags` + `template`.
+- **Facets** — toggle chips for `category` / `level` / `stack` (derived from the
+  data).
+- **Detail** — click a recipe for its full template, a copy button, and a
+  ready-to-run `polaris recipe run <name> <project>` command (starters include a
+  `"<brief>"` slot).
 
-Regenerate the index from source whenever the builtin recipes change
-(`make recipes-index`); `dist/` is gitignored, so the gallery build owns the
-generated artifact.
+Build it with:
+
+```bash
+make gallery        # -> dist/gallery.html (recipe data inlined) + dist/recipes.json
+open dist/gallery.html
+```
+
+`make gallery` runs `recipe export`, then `scripts/build-gallery.py` inlines the
+PRF bundle into the template (XSS-safe `</` escaping). The result is one file
+you can open directly (works from `file://`) or host anywhere (GitHub Pages, an
+S3 bucket, ...). The committed `gallery/index.html` also falls back to
+`fetch('./recipes.json')` when the inline placeholder isn't filled, so a dev can
+serve the dir during iteration. `dist/` is gitignored — the gallery build owns
+the generated artifacts.
