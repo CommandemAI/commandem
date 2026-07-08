@@ -42,6 +42,28 @@ func (h *reseedHolder) take() string {
 	return s
 }
 
+// primeFromResume seeds the holder from a RESUMED session's persisted ledger
+// (roadmap phase 31 P4): a session that compacted in a prior run has accumulated
+// facts its summary dropped, and resuming restores only the summary -- so
+// re-inject the ledger on the first turn after resume. No-op when the session
+// has no ledger (never compacted). Facts-only (no coderag/memory latency at
+// session start); the live path adds code + lessons on the next compaction.
+func (h *reseedHolder) primeFromResume(sessionID string, emit func(ChatEvent)) {
+	if sessionID == "" {
+		return
+	}
+	led, _ := reseed.Load(sessionID)
+	if strings.TrimSpace(led) == "" {
+		return
+	}
+	h.set(reseed.Compose(led, "", ""))
+	if emit != nil {
+		emit(ChatEvent{Event: "message", Role: "system",
+			Ts:   time.Now().UTC().Format(time.RFC3339),
+			Text: fmt.Sprintf("Restored %d fact(s) from this session's re-seed ledger (resumed after an earlier compaction).", countBullets(led))})
+	}
+}
+
 // codeContextTimeout bounds the coderag search (first index of a big repo can be
 // slow); on timeout the seed simply carries no code block that round.
 const codeContextTimeout = 25 * time.Second
