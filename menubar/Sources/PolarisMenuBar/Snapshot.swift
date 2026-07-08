@@ -643,6 +643,38 @@ enum Snapshot {
                 onAllow: {}, onDeny: {})
                 .frame(width: 520)
         }
+
+        // The home news-feed: cross-project activity (commit/run/check/deploy)
+        // with a comment on one item and the composer open on another.
+        trace("32-feed")
+        shot("32-feed", into: dir, size: CGSize(width: 560, height: 520)) {
+            let events: [PolarisActivity.Event] = [
+                .init(id: "commit:Polaris:648d030", kind: "commit", project: "Polaris",
+                      ts: "2026-07-08T16:30:00Z", title: "feat(cli): cross-project activity feed",
+                      detail: "648d030", ok: nil,
+                      comments: [PolarisActivity.Comment(id: "c1", text: "ship it once the UI lands",
+                                                         project: "Polaris", ts: "2026-07-08T16:35:00Z")]),
+                .init(id: "run:leakcheck:x", kind: "run", project: "leakcheck",
+                      ts: "2026-07-08T15:00:00Z", title: "autopilot done",
+                      detail: "fix the flaky etl test", ok: true, comments: nil),
+                .init(id: "check:beacon:y", kind: "check", project: "beacon",
+                      ts: "2026-07-08T14:10:00Z", title: "check failed", detail: nil, ok: false, comments: nil),
+                .init(id: "deploy:claimer:z", kind: "deploy", project: "claimer",
+                      ts: "2026-07-08T12:00:00Z", title: "deployed v0.3.1", detail: nil, ok: true, comments: nil),
+            ]
+            return ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    SectionHeader("Feed")
+                    ForEach(events) { e in
+                        ActivityEventRow(event: e,
+                                         isComposing: e.kind == "check",
+                                         onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in })
+                            .equatable()
+                    }
+                }
+                .padding(16)
+            }
+        }
     }
 
     // A tiny host so the snapshot binds the editor's text to a @State (the editor
