@@ -264,7 +264,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Recipe gallery: recipes as a searchable public database -- +++ TOML +++ frontmatter facets (tags/stack/level) + recipe export versioned index SHIPPED; build the static searchable gallery site next (site-docs blueprint + client-side search over dist/recipes.json)"
-  status = "next"
+  status = "done"
   issue = 0
 
   [[phase.task]]
