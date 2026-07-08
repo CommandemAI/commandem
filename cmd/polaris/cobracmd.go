@@ -149,7 +149,8 @@ var verbGroupID = map[string]string{
 	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status",
 	"complexity": "status",
 	"history":    "status", "search": "status", "context": "status", "monitor": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
-	"stash": "status", "reviews": "status", "deps": "status", "time": "status", "pr": "agent",
+	"activity": "status",
+	"stash":    "status", "reviews": "status", "deps": "status", "time": "status", "pr": "agent",
 	"digest": "status", "cost": "status", "projects": "status",
 	// Dispatch
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
@@ -621,6 +622,11 @@ func subcommands() []*cobra.Command {
 				fs.StringP("limit", "n", "20", "Number of trailing entries to show (0 for all).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdHistory),
+		withProjectCompletion(leafCobra("activity [flags] [<pattern>]", "Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional <pattern> scopes to one project.",
+			func(fs *pflag.FlagSet) {
+				fs.IntP("limit", "n", 30, "Max events to show.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdActivity)),
 		leafCobra("control", "HTTP control surface (loopback-only, bearer-token, read-only verbs).",
 			func(fs *pflag.FlagSet) {
 				fs.String("listen", controlDefaultListen, "Host:port to bind. Must be loopback.")

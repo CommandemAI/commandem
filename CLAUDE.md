@@ -299,7 +299,11 @@ section above or in `polaris <verb> -h`.
   claude config; `stats` per-project messages/tokens/commits; `usage` aggregate Claude
   usage; `complexity` score a task's difficulty (free, deterministic) +
   suggest a lighter claude model/effort for simple work (backs the chat
-  composer's cheaper-model nudge); `history` check-transition log; `search` parallel git grep;
+  composer's cheaper-model nudge); `history` check-transition log;
+  `activity` cross-project activity FEED (commits + finished agent runs +
+  check transitions + deploys, newest-first, each event a stable id;
+  `internal/activity`) -- backs the menubar home news-feed and takes an
+  optional `<pattern>` to scope to one project; `search` parallel git grep;
   `context` semantic retrieval over one project's code/docs (RAG;
   relevance-ranked, vs `search`'s exact grep); `monitor` HTTP health
   checks; `links` run link-check hooks; `diff`
