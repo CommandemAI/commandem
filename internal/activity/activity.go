@@ -39,6 +39,8 @@ type Event struct {
 	Title   string    `json:"title"`
 	Detail  string    `json:"detail,omitempty"`
 	OK      *bool     `json:"ok,omitempty"` // success where it applies (run/check/deploy)
+	// Comments are the local notes attached to this event (oldest-first).
+	Comments []Comment `json:"comments,omitempty"`
 }
 
 // Gather builds the merged, reverse-chron feed across the given projects,
@@ -48,7 +50,7 @@ func Gather(configs []registry.ProjectConfig, limit int) []Event {
 	if limit <= 0 {
 		limit = 50
 	}
-	var events []Event
+	events := []Event{} // never nil: a JSON consumer gets [] not null
 	events = append(events, commitEvents(configs, 10)...)
 	events = append(events, runEvents(200)...)
 	events = append(events, checkEvents(200)...)
@@ -57,6 +59,7 @@ func Gather(configs []registry.ProjectConfig, limit int) []Event {
 	if len(events) > limit {
 		events = events[:limit]
 	}
+	attachComments(events)
 	return events
 }
 
