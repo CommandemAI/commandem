@@ -292,7 +292,8 @@ section above or in `polaris <verb> -h`.
 
 - **Status & observation:** `status` cross-project attention view; `log`
   tail a project's log; `stream` NDJSON status feed; `ui` terminal TUI;
-  `sessions` list/tail claude sessions; `trace` replay a session's
+  `sessions` list/tail claude sessions (`--ledger` shows a session's
+  compaction re-seed ledger, phase 31 P2); `trace` replay a session's
   prompts + tool calls (key arg, error, latency) / `--stats` tool
   histogram across all of a project's sessions; `config` a project's
   claude config; `stats` per-project messages/tokens/commits; `usage` aggregate Claude

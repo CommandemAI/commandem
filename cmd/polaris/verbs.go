@@ -34,6 +34,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/memory"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/reseed"
 	"github.com/Scarcrux/polaris/internal/rules"
 	"github.com/Scarcrux/polaris/internal/secrets"
 	"github.com/Scarcrux/polaris/internal/sessiongraph"
@@ -1385,6 +1386,45 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 
 	if len(sessions) == 0 {
 		fmt.Printf("No Claude sessions for %s (%s).\n", cfg.Name, cfg.WorkingDir)
+		return 0
+	}
+
+	// --ledger: show the compaction re-seed ledger (phase 31 P2) for a session
+	// -- the durable facts recovered across auto-compacts, injected into the
+	// next turn. A plain markdown file the user can edit (path printed).
+	if ledger, _ := cmd.Flags().GetBool("ledger"); ledger {
+		target := sessions[0]
+		if sessionID != "" {
+			found := false
+			for _, s := range sessions {
+				if s.ID == sessionID {
+					target, found = s, true
+					break
+				}
+			}
+			if !found {
+				fmt.Fprintf(os.Stderr, "polaris: no session %q for %s.\n", sessionID, cfg.Name)
+				return 1
+			}
+		}
+		body, lerr := reseed.Load(target.ID)
+		if lerr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: reading ledger: %v\n", lerr)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{
+				"session": target.ID, "path": reseed.Path(target.ID), "ledger": body,
+			})
+		}
+		if strings.TrimSpace(body) == "" {
+			fmt.Printf("No re-seed ledger for session %s.\n"+
+				"(It fills in only after a context compaction, and needs a free on-device/local model.)\n",
+				shortID(target.ID))
+			return 0
+		}
+		fmt.Printf("Re-seed ledger for %s (session %s):\n\n%s\n\nEdit: %s\n",
+			cfg.Name, shortID(target.ID), strings.TrimRight(body, "\n"), reseed.Path(target.ID))
 		return 0
 	}
 
