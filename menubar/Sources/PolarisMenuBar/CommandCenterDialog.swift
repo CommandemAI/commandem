@@ -333,7 +333,10 @@ struct CommandCenterView: View {
         case .group: a += ["--group", orchGroup.trimmingCharacters(in: .whitespaces)]
         }
         a += ["--fanout", String(fanout)]
-        if execute { a += ["--execute", "--yes"] }
+        // --detach backgrounds the fleet in its own session, so it survives this
+        // app quitting/relaunching (e.g. after a rebuild). Runs are watched via
+        // the run monitor + `polaris queue`, not by blocking this window.
+        if execute { a += ["--execute", "--yes", "--detach"] }
         a.append("--json")
         return a
     }
@@ -353,10 +356,16 @@ struct CommandCenterView: View {
     private func runOrch() async {
         orchRunning = true; orchError = ""; orchResults = []
         defer { orchRunning = false }
-        model.flash("Engaged across \(orchTargets.count) project(s). Runs until done or kill.")
+        model.flash("Engaging across \(orchTargets.count) project(s) in the background...")
         let r = await PolarisExec.capture(polarisPath: model.polarisPath, orchArgs(execute: true))
-        guard let data = r.output.data(using: .utf8),
-              let env = try? JSONDecoder().decode(OrchestrateEnvelope.self, from: data) else {
+        let data = r.output.data(using: .utf8) ?? Data()
+        // Detached: the fleet backgrounded itself and outlives this app. Watch
+        // it in the run monitor; it survives an app relaunch.
+        if let det = try? JSONDecoder().decode(DetachedResponse.self, from: data), det.detached {
+            model.flash("Engaged in the background (pid \(det.pid)). Survives an app relaunch -- watch it in the run monitor.")
+            return
+        }
+        guard let env = try? JSONDecoder().decode(OrchestrateEnvelope.self, from: data) else {
             orchError = r.combined.isEmpty ? "orchestrate exited \(r.exitCode)" : firstLine(r.combined)
             return
         }
@@ -377,6 +386,16 @@ struct OrchestratePreview: Decodable {
     let projects: [String]
     let fanout: Int
     let dry_run: Bool
+}
+
+// Matches the `--detach --json` confirmation from orchestrate/conduct: the run
+// backgrounded itself (survives an app relaunch) instead of returning a final
+// envelope. Shared by the Engage (orchestrate) + Conduct execute paths.
+struct DetachedResponse: Decodable {
+    let detached: Bool
+    let verb: String
+    let pid: Int
+    let log: String
 }
 
 // Matches `polaris orchestrate --goal ... --execute --json`.

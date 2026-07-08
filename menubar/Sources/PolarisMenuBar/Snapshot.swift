@@ -554,50 +554,6 @@ enum Snapshot {
             CommandCenterView(model: m)
         }
 
-        // Mission Control: the command home (command inlet + conductor stage +
-        // the actionable feed). The fixture pre-seeds a goal, its dry-run plan
-        // cards, one live worker, a review branch, an approval, and git chips,
-        // so the render covers the inlet + a plan card + feed alerts without
-        // shelling polaris.
-        // The command-center home as it now appears: a persistent OVERLAY card
-        // floating over the double panes (simulated beneath), not a full-screen
-        // sheet. Exercises the real MissionControlHomeOverlay chrome (scrim +
-        // material card + shadow) via the fixture passthrough.
-        trace("27-mission-control")
-        shot("27-mission-control", into: dir, size: CGSize(width: 940, height: 820)) {
-            ZStack {
-                HStack(spacing: 0) {
-                    Color.secondary.opacity(0.10).frame(width: 250)
-                    Divider()
-                    Color.secondary.opacity(0.04)
-                }
-                MissionControlHomeOverlay(model: m, active: true, onClose: {},
-                                          fixture: MissionControlFixture(
-                goal: "add a CONTRIBUTING.md and wire up lint",
-                plan: [
-                    ConductPlanItem(project: "API Server",
-                                    task: "Write CONTRIBUTING.md covering the go test + vet flow; wire golangci-lint into the pre-commit hook."),
-                    ConductPlanItem(project: "Mobile App",
-                                    task: "Write CONTRIBUTING.md for the Swift toolchain; add swiftlint with the repo style rules."),
-                ],
-                runs: [AgentRunJSON(run_id: "run-1", project: "API Server",
-                                    task: "Write CONTRIBUTING.md and wire golangci-lint",
-                                    phase: "executing", model: "claude",
-                                    out_tokens: 2412, started_at: nil,
-                                    live: "editing CONTRIBUTING.md")],
-                receipts: [AgentReceipt(project: "Data Pipeline",
-                                        task: "fix the flaky etl test", kind: "autopilot",
-                                        reason: "done", turns: 6, cost_usd: 0.42,
-                                        duration_s: 310, branch: "polaris/agent-etl",
-                                        diff_stat: "3 files changed, 41 insertions(+)",
-                                        finished_at: nil)],
-                approvals: [ApprovalEntryJSON(id: "appr-1", project: "Design System",
-                                              tool: "Bash", preview: "rm -rf build/ && npm run docs")],
-                git: ReposSummary(total: 6, git: 6, dirty: 2, ahead: 1,
-                                  behind: 0, extra_branches: 1)))
-            }
-        }
-
         // Guided new-project wizard, step 1: the starter-blueprint gallery.
         // Fixture recipes injected (like MissionControlFixture) so the harness
         // never shells polaris; one card pre-selected to show the accent state.
