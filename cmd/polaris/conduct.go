@@ -62,6 +62,14 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "polaris: conduct --execute --json needs --yes (JSON mode has no interactive confirm).")
 		return 2
 	}
+	// Background the whole conductor run (decompose + dispatch) if asked, so it
+	// outlives this terminal / the menubar app. Only meaningful when executing;
+	// the re-exec'd child does the LLM decompose + fleet dispatch under a log.
+	if execute {
+		if handled, code := maybeDetach(cmd, "conduct"); handled {
+			return code
+		}
+	}
 	if fanout <= 0 {
 		fanout = 3
 	}

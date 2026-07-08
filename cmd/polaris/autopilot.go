@@ -59,6 +59,12 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, err.Error())
 		return 1
 	}
+	// Background the whole run if asked, so it outlives this terminal / the
+	// menubar app. The parent has already validated the project + health gate;
+	// the re-exec'd child (POLARIS_DETACHED=1) runs the loop with output to a log.
+	if handled, code := maybeDetach(cmd, "autopilot"); handled {
+		return code
+	}
 	goal := strings.Join(args[1:], " ")
 
 	// A kill sentinel left over from a prior `polaris kill` would stop the

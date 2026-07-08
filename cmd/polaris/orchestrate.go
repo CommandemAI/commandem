@@ -62,6 +62,14 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	all, _ := cmd.Flags().GetBool("all")
 	group, _ := cmd.Flags().GetString("group")
 	tag, _ := cmd.Flags().GetString("tag")
+	// Background the whole fan-out if asked (only meaningful when executing).
+	// Placed before the mode split so both cross-project and per-project runs
+	// detach uniformly; the re-exec'd child re-enters and runs its mode.
+	if execute {
+		if handled, code := maybeDetach(cmd, "orchestrate"); handled {
+			return code
+		}
+	}
 	if all || group != "" || tag != "" || goal != "" {
 		return orchestrateAcross(orchestrateAcrossOpts{
 			all: all, group: group, tag: tag, goal: goal,

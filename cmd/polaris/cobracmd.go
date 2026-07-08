@@ -398,6 +398,7 @@ func subcommands() []*cobra.Command {
 				fs.String("allow", "", "Lift SPECIFIC denylist entries this run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.")
 				fs.Bool("auto-merge", false, "After a successful --worktree run, fast-forward merge the branch into the main checkout and delete it. Skipped (with a warning) if not fast-forwardable.")
 				fs.String("reviewer-prompt", "", "Run a second LLM pass after the model claims done: the reviewer must reply YES or explain what is missing. Useful when a shell --verify is not practical.")
+				fs.Bool("detach", false, "Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with `polaris queue --watch`, stop with `polaris kill`.")
 			}, cmdAutopilot)),
 		withProjectCompletion(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.",
 			func(fs *pflag.FlagSet) {
@@ -418,6 +419,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Skip the confirmation prompt (it is autonomous + auto-approving).")
 				fs.Bool("force", false, "Run even if the project's checks are failing.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("detach", false, "With --execute: run the fan-out in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Requires --yes; monitor with `polaris queue --watch`, stop with `polaris kill`.")
 			}, cmdOrchestrate)),
 		withLong(leafCobra("conduct [flags] <goal...>", "Multi-agent conductor: LLM-decompose ONE goal into tailored per-project tasks, dispatch each as an isolated autopilot run, integrate a review (not `orchestrate`'s verbatim broadcast).",
 			func(fs *pflag.FlagSet) {
@@ -434,6 +436,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Skip the confirmation prompt (it is autonomous + auto-approving). REQUIRED with --execute --json.")
 				fs.Bool("force", false, "Include projects whose checks are failing (default: skipped with a note).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("detach", false, "With --execute: dispatch the fleet in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Requires --yes; monitor with `polaris queue --watch`, stop with `polaris kill`.")
 			}, cmdConduct),
 			"polaris conduct is the multi-agent conductor: it DECOMPOSES one goal into\n"+
 				"per-project sub-tasks (a routed LLM tailors a task to each relevant candidate\n"+

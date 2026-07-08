@@ -1040,7 +1040,18 @@ and **no silent execution**:
   stop sentinel (polled via `agents.StopRequested` between turns), and
   logs every turn. The loop (`autopilot.Run`) is pure -- claude
   execution, the goal-check, and the stop signal are injected -- so it
-  is unit-tested without spawning claude.
+  is unit-tested without spawning claude. `--detach` (also on orchestrate/
+  conduct with `--execute`; `cmd/polaris/detach.go`) re-execs the run in
+  its OWN session (Setsid + stdio->log under ~/Library/Logs, guarded by
+  POLARIS_DETACHED=1 so it never re-detaches) so it OUTLIVES the launcher
+  -- a terminal that closes OR the menubar app quitting+relaunching after
+  a rebuild. It requires `--yes` (a backgrounded run can't prompt); the
+  kill switch is unaffected (the stop sentinel is polled regardless of
+  parentage). The menubar Command Center passes `--detach` on its execute
+  paths, closing the one gap where in-app-launched agent work did not
+  survive an app relaunch. See docs/dev-workflow.md (run-vs-develop:
+  Go changes hot-swap the binary the app execs; only `menubar/` changes
+  force a relaunch; durable state always survives).
 - `polaris orchestrate` (`internal/orchestrate`) is the DELIBERATE,
   BOUNDED parallel fan-out: when a goal genuinely decomposes into
   independent sub-tasks, it runs them concurrently instead of serially.
