@@ -165,7 +165,7 @@ var verbGroupID = map[string]string{
 	"eval": "agent", "eval-codebase": "agent", "route": "agent", "changelog": "agent",
 	"analyze":  "agent",
 	"remember": "agent", "recall": "agent", "suggest": "agent", "post-commit": "agent", "issue": "agent",
-	"design": "agent",
+	"design": "agent", "verify-visual": "agent",
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "init": "registry", "new": "registry", "adopt": "registry",
@@ -563,6 +563,17 @@ func subcommands() []*cobra.Command {
 				fs.String("against", "", "Design-verify mode: <image|url> is the implementation; compare it against this design/mockup image and report the gaps (the verify leg of the design->code pipeline).")
 				fs.Int("width", 1280, "When <image|url> is a URL: the capture viewport width in px.")
 			}, cmdAnalyze),
+		withProjectCompletion(leafCobra("verify-visual [flags] <pattern>", "Launch the dev server, screenshot the live render, and verify it against a design (--against); --enqueue stages the gaps as a fix task.",
+			func(fs *pflag.FlagSet) {
+				fs.String("against", "", "The design/mockup image to verify the live render against (required).")
+				fs.String("url", "", "The dev-server URL to screenshot (default: the project's health_url, else http://localhost:3000).")
+				fs.String("serve", "", "Command that starts the dev server (default: the project's run_command).")
+				fs.Int("width", 1280, "Capture viewport width in px.")
+				fs.Bool("enqueue", false, "Stage the DIVERGES gaps as a plan-only fix task (review with `polaris queue`).")
+				fs.String("model", "", "Claude model for the verify (default: claude's own).")
+				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
+				fs.Bool("json", false, "Emit machine-readable JSON (verdict + gaps + staged run).")
+			}, cmdVerifyVisual)),
 		leafCobra("screenshots", "List recent screenshots, or --watch for new ones to analyze.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")

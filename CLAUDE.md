@@ -372,7 +372,14 @@ section above or in `polaris <verb> -h`.
   (implementation screenshot vs the mockup it was built from: a
   MATCHES/CLOSE/DIVERGES verdict + per-gap severity/fix lines), the third leg
   of the design->code pipeline (intake `design`, implement the agent runtime,
-  verify this); `remember` record a cross-project lesson
+  verify this); `analyze` also accepts a dev-server URL (screenshotted via
+  headless Chrome, `internal/webshot`) as the implementation, so it verifies a
+  LIVE render, not just a pre-captured image. `verify-visual` closes that loop
+  in one command (phase 28): launch the project's dev server (run_command),
+  wait for it, screenshot the live render, verify it against `--against
+  <design>`, and with `--enqueue` STAGE the gaps as a plan-only fix task
+  (the runner still executes only when you start it); `remember` record a
+  cross-project lesson
   from a project (or `--import` to mine existing claude sessions via
   LLM extraction); `recall` search memory across every project (the v2
   conductor P4 cross-project moat; `internal/memory`); `suggest` propose
