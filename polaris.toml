@@ -252,9 +252,11 @@ check_interval_minutes = 15
 
   [[phase.task]]
     title = "P2: persist each session's ledger under the support dir; view/edit it (sessions --ledger)"
+    done = true
 
   [[phase.task]]
     title = "P3: fold coderag.Search over active files + cross-project buildMemorySeed into the re-seed (compaction drops code understanding too)"
+    done = true
 
   [[phase.task]]
     title = "P4: re-seed at resume (attach ledger to replayHistory) + give autopilot/runner the same recovery so unattended runs survive their own compactions"
