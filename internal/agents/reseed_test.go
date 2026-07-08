@@ -1,6 +1,47 @@
 package agents
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/Scarcrux/polaris/internal/reseed"
+)
+
+// primeFromResume (P4) loads a resumed session's persisted ledger into the
+// holder + emits a marker; it's a no-op for an empty id or a session with no
+// ledger.
+func TestPrimeFromResume(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	const sess = "resumed-1"
+
+	h := &reseedHolder{}
+	var emitted []string
+	emit := func(e ChatEvent) { emitted = append(emitted, e.Text) }
+
+	// No ledger yet -> no-op (no seed, no marker).
+	h.primeFromResume(sess, emit)
+	if h.take() != "" || len(emitted) != 0 {
+		t.Fatalf("no-ledger resume should be a no-op; seed/emit not empty")
+	}
+	// Empty id -> no-op.
+	h.primeFromResume("", emit)
+	if len(emitted) != 0 {
+		t.Fatalf("empty session id should be a no-op")
+	}
+
+	// Persist a ledger, then resume -> holder primed + marker emitted.
+	if _, err := reseed.Append(sess, "- keep the hard floor\n- target power devs"); err != nil {
+		t.Fatalf("append: %v", err)
+	}
+	h.primeFromResume(sess, emit)
+	seed := h.take()
+	if !strings.Contains(seed, "RECOVERED CONTEXT") || !strings.Contains(seed, "keep the hard floor") {
+		t.Errorf("primed seed missing framing/facts: %q", seed)
+	}
+	if len(emitted) != 1 || !strings.Contains(emitted[0], "Restored") {
+		t.Errorf("expected one 'Restored...' marker, got %v", emitted)
+	}
+}
 
 // take() returns the stashed (already-composed) seed once and clears it, so a
 // recovered context seeds exactly one turn.

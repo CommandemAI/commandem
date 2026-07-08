@@ -1327,8 +1327,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 
 	// Compaction-boundary re-seeding (roadmap phase 31): the pump detects a
 	// compaction and distills the dropped window into rs; classifyInput prepends
-	// it to the next turn. Shared across the two goroutines.
+	// it to the next turn. Shared across the two goroutines. P4: if we're
+	// RESUMING a session that compacted before, prime rs from its persisted
+	// ledger so the first turn restores those facts too.
 	rs := &reseedHolder{}
+	rs.primeFromResume(opts.ResumeID, emit)
 
 	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts.Project, senderDone, stdin, &stdinMu, tail, sidecar, rs)
 
