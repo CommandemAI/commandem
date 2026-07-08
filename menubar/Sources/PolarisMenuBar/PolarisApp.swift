@@ -569,6 +569,7 @@ struct MenuContent: View {
     @AppStorage(ChatAppearancePrefs.designKey) private var chatFontDesign = "System"
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
     @AppStorage(ChatAppearancePrefs.speedKey) private var animationSpeed = "Normal"
+    @AppStorage(ChatBackgroundCatalog.key) private var chatBackground = "none"
     // App-wide theme prefs (also read in the @main App to re-theme live).
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
@@ -748,6 +749,9 @@ struct MenuContent: View {
                 Divider()
                 Picker("Chat bubble color", selection: $bubbleColor) {
                     ForEach(ChatAppearancePrefs.bubbleColors, id: \.self) { Text($0).tag($0) }
+                }
+                Picker("Chat background", selection: $chatBackground) {
+                    ForEach(ChatBackgroundCatalog.all) { Text($0.name).tag($0.id) }
                 }
                 Picker("Chat font", selection: $chatFontDesign) {
                     ForEach(ChatAppearancePrefs.fontDesigns, id: \.self) { Text($0).tag($0) }
