@@ -190,6 +190,23 @@ func TestClassifyDriftFromInRepoManifest(t *testing.T) {
 	}
 }
 
+// TestClassifyInRepoRelativeWorkingDirIsNotDrift guards the footgun: an in-repo
+// polaris.toml with working_dir = "." means "this dir", so it must resolve to
+// the repo path and NOT read as drift -- otherwise `doctor --apply` would set
+// the registry back to "." and re-break it.
+func TestClassifyInRepoRelativeWorkingDirIsNotDrift(t *testing.T) {
+	dir := t.TempDir()
+	manifest := []byte("name = \"X\"\nworking_dir = \".\"\n")
+	if err := os.WriteFile(
+		filepath.Join(dir, registry.ManifestName), manifest, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := registry.ProjectConfig{Name: "X", WorkingDir: dir}
+	if got := classify(p); got != nil {
+		t.Errorf("in-repo working_dir=\".\" must not flag an issue, got %+v", got)
+	}
+}
+
 func TestClassifyStaleInRepoManifest(t *testing.T) {
 	// Registry's working_dir is fine; the in-repo polaris.toml's
 	// working_dir points elsewhere AND that elsewhere is gone.
