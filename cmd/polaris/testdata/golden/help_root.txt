@@ -92,6 +92,7 @@ Agent runtime:
   runner                 Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).
   suggest                Suggest your next chat message from a project's own tracked conversations (retrieval; --generate for a local model; --reply for smart-replies to the agent's last message).
   testgap                Find missing tests for recent changes (local model first).
+  verify-visual          Launch the dev server, screenshot the live render, and verify it against a design (--against); --enqueue stages the gaps as a fix task.
 
 Registry & hygiene:
   add                    Add a project to polaris's central registry from its polaris.toml.
