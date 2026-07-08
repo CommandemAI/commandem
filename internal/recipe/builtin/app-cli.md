@@ -23,20 +23,18 @@ The brief from the user (what it does, primary workflows): {{input}}
   never one mega-commit at the end.
 - Pre-commit hooks from the start: formatter + linter + the test suite.
 - A real test suite that runs locally with one command (document it in the
-  README); "it renders" is not a test.
+  README); "it compiles" is not a test.
 - A `.gitignore` covering build output, env files, and editor litter BEFORE
   the first commit; never commit a secret or an API key (use env vars and
   ship a `.env.example`).
 - A README with: what this is, how to run it, how to test it, how to deploy
   it -- written for a stranger.
-- Accessibility is a requirement: semantic HTML landmarks, WCAG AA contrast,
-  full keyboard navigation, alt text, visible focus states, and honor
-  prefers-reduced-motion.
-- Both light and dark theme via CSS custom properties (design tokens for
-  color/spacing/type -- no magic numbers sprinkled through components).
-- Performance budget: Lighthouse >= 95 on performance and accessibility for
-  content pages; optimize images (modern formats, explicit dimensions), no
-  render-blocking third-party scripts.
-- Prefer the platform: static-first, minimal JavaScript, no framework or
-  dependency unless it earns its keep. Every dependency is a liability.
+- Output accessibility: respect NO_COLOR, never rely on color alone to
+  convey meaning, and keep stdout parseable (a screen reader / a pipe both
+  read it fine).
+- Prefer the platform: stdlib-first, a single static binary, no dependency
+  unless it earns its keep. Every dependency is a liability.
+- Performance is the budget here (this is a CLI, not a web page -- no
+  Lighthouse): sub-10ms cold start, stream large output instead of buffering
+  it, and bounded memory on big inputs.
 - If a `polaris.toml` exists, finish by making `polaris health` pass.
