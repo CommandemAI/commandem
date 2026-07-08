@@ -192,15 +192,17 @@ func suggestReplies(cfg *registry.ProjectConfig, model string, n int, jsonOut bo
 		return emitReplies(cfg, nil, jsonOut) // nothing to reply to
 	}
 
-	// Heuristic-first: if the assistant posed a yes/no proposal ("Should I
-	// ...?") or an option menu, answer it deterministically -- Yes / No / "Yes,
-	// but ..." or one chip per option. Instant, free (no per-turn spend), and
-	// the ONLY path that works when no on-device model is configured. The LLM
-	// fallback below handles open-ended messages the heuristic declines.
-	if chips := suggest.AnswerChips(msg, n); len(chips) > 0 {
+	// A deterministic option MENU wins outright: it's already contextual, free,
+	// instant, and matches the exact choices offered (one chip per option). Only
+	// a NON-menu message routes to the model below.
+	if chips := suggest.MenuChips(msg, n); len(chips) > 0 {
 		return emitReplies(cfg, chips, jsonOut)
 	}
 
+	// Prefer a CONTEXTUAL LLM reply (on-device / local, free) over the generic
+	// yes/no heuristic -- "Yes / No / Yes, but ..." reads as canned, and the
+	// on-device model gives real answers ("Commit it", "Add tests first") at no
+	// cloud spend. The heuristic is kept only as the no-model fallback.
 	var prov llm.Provider
 	if model != "" && !strings.EqualFold(model, "auto") {
 		p, rerr := llm.Resolve(model) // explicit --model: paid spend is a choice
@@ -211,20 +213,25 @@ func suggestReplies(cfg *registry.ProjectConfig, model string, n int, jsonOut bo
 		prov = p
 	} else if p, ok := freeProvider(); ok {
 		prov = p
-	} else {
-		// No on-device/local model available: emit empty rather than spend
-		// cloud quota per turn. The chips simply don't appear.
-		return emitReplies(cfg, nil, jsonOut)
 	}
 
-	reps, err := suggest.SmartReplies(context.Background(), prov, msg, cfg.Name, n)
-	if err != nil {
-		// A per-turn nicety failing shouldn't be loud: report to stderr, emit
-		// an empty (still-valid) payload so the caller degrades cleanly.
-		fmt.Fprintf(os.Stderr, "polaris: reply suggestions via %s: %v\n", prov.Name(), err)
-		return emitReplies(cfg, nil, jsonOut)
+	if prov != nil {
+		reps, err := suggest.SmartReplies(context.Background(), prov, msg, cfg.Name, n)
+		if err != nil {
+			// A per-turn nicety failing shouldn't be loud: log to stderr and fall
+			// through to the deterministic yes/no fallback below.
+			fmt.Fprintf(os.Stderr, "polaris: reply suggestions via %s: %v\n", prov.Name(), err)
+		} else if len(reps) > 0 {
+			return emitReplies(cfg, reps, jsonOut)
+		}
 	}
-	return emitReplies(cfg, reps, jsonOut)
+
+	// No free model (or the LLM declined/failed): the deterministic yes/no
+	// fallback, so a "Should I ...?" proposal still gets chips with zero spend.
+	if chips := suggest.YesNoChips(msg, n); len(chips) > 0 {
+		return emitReplies(cfg, chips, jsonOut)
+	}
+	return emitReplies(cfg, nil, jsonOut)
 }
 
 // readReplyTarget returns the assistant message to reply to: piped stdin wins

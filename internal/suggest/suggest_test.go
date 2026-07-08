@@ -353,3 +353,30 @@ func TestAcceptBoostBoundedAndMonotonic(t *testing.T) {
 		t.Errorf("boost must stay under acceptWeight (%.2f), got %.4f", acceptWeight, acceptBoost(1000))
 	}
 }
+
+// The split exposed for the reply chooser: MenuChips takes ONLY a real option
+// menu (so a non-menu question falls through to the LLM), while YesNoChips is
+// the zero-model yes/no fallback. This locks the "prefer contextual LLM over
+// canned yes/no" routing.
+func TestMenuChipsVsYesNoChipsSplit(t *testing.T) {
+	proposal := "I refactored the proxy and tests pass. Should I commit it or add more coverage first?"
+	if got := MenuChips(proposal, 3); got != nil {
+		t.Errorf("MenuChips on an inline (non-list) proposal should be nil, got %v", got)
+	}
+	yn := YesNoChips(proposal, 3)
+	if len(yn) == 0 {
+		t.Fatal("YesNoChips should answer a yes/no proposal")
+	}
+	if yn[0].Text != "Yes" {
+		t.Errorf("YesNoChips[0] = %q, want Yes", yn[0].Text)
+	}
+
+	menu := "Which would you prefer?\n- Commit it now\n- Add more tests first\n"
+	m := MenuChips(menu, 3)
+	if len(m) < 2 {
+		t.Fatalf("MenuChips should extract the listed options, got %v", m)
+	}
+	if YesNoChips(menu, 3) != nil {
+		t.Error("YesNoChips should decline a real option menu (not a yes/no proposal)")
+	}
+}

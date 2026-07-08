@@ -448,6 +448,37 @@ func AnswerChips(assistantMsg string, n int) []Suggestion {
 	return yesNoChips(msg, n)
 }
 
+// MenuChips is AnswerChips restricted to the deterministic option-MENU case (one
+// chip per listed option), or nil. Split out so a caller can take the menu
+// extraction -- which is already contextual, free, and exact -- while routing
+// the NON-menu case to a contextual LLM reply instead of the generic yes/no
+// fallback (which reads as canned). Reply-bar quality: menus stay deterministic;
+// open questions get real answers when a free on-device model is available.
+func MenuChips(assistantMsg string, n int) []Suggestion {
+	if n <= 0 {
+		n = 3
+	}
+	msg := cleanForAnswer(assistantMsg)
+	if msg == "" {
+		return nil
+	}
+	return optionMenuChips(msg, n)
+}
+
+// YesNoChips is AnswerChips restricted to the yes/no PROPOSAL fallback, or nil.
+// The zero-model path for a "Should I ...?" message: instant, free, and the only
+// thing that works when no on-device/local model is configured.
+func YesNoChips(assistantMsg string, n int) []Suggestion {
+	if n <= 0 {
+		n = 3
+	}
+	msg := cleanForAnswer(assistantMsg)
+	if msg == "" {
+		return nil
+	}
+	return yesNoChips(msg, n)
+}
+
 // cleanForAnswer strips injected-tag blocks and bracketed tool placeholders and
 // collapses intra-line whitespace, but preserves newlines (the list structure
 // AnswerChips reads). Distinct from cleanContext, which flattens everything for
