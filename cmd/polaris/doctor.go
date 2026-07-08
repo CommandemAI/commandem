@@ -619,7 +619,18 @@ func readInRepoWorkingDir(dir string) string {
 	if err := toml.Unmarshal(data, &m); err != nil {
 		return ""
 	}
-	return m.WorkingDir
+	wd := strings.TrimSpace(m.WorkingDir)
+	if wd == "" {
+		return ""
+	}
+	// A relative in-repo working_dir (commonly ".") means "the directory this
+	// manifest lives in". Resolve it against dir so it compares equal to the
+	// registry's absolute path -- otherwise a "." manifest reads as drift and
+	// `doctor --apply` would set the registry back to "." (re-breaking it).
+	if !filepath.IsAbs(wd) {
+		wd = filepath.Clean(filepath.Join(dir, wd))
+	}
+	return wd
 }
 
 // patchWorkingDir rewrites just the `working_dir = "..."` line of a
