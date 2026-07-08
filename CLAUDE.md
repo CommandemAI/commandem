@@ -1124,10 +1124,22 @@ standard `brief` was held to):
   calls: polaris exposes read-only tools (status, search, health,
   projects, open, monitor, and `polaris_recall` -- the v2 P4
   cross-project memory, so an agent in ANY repo can query how a problem
-  was solved across all of them) to AI agents over stdio JSON-RPC. In scope --
-  it's the platform-ambition direction (other Claude projects driving
-  polaris) and it stays read-only/dispatch, no new authority. Hand-rolled
-  on stdlib (no MCP SDK), consistent with the dep discipline.
+  was solved across all of them) to AI agents over stdio JSON-RPC. It
+  ALSO exposes the recipe library as MCP **prompts** (the `prompts`
+  primitive; phase 33): every recipe (builtins + your own) becomes a
+  user-selectable prompt / slash command in any MCP client, with two
+  arguments (`project`, `input`) and -- the differentiator -- the
+  recipe's `{{cwd}}`/`{{diff}}`/`{{status}}`/`{{files}}` placeholders
+  filled SERVER-SIDE from the resolved project's real working dir + live
+  git, so a client gets a project-context-rendered prompt a context-free
+  format (fabric/Dotprompt) cannot produce. This is the "adopt the
+  standard that has gravity" answer to recipe interop rather than
+  inventing one (see docs/recipe-format.md's interop table).
+  `resolveForPrompt` never errors -- an unregistered project name (e.g.
+  a starter's not-yet-created project) renders literally with no cwd. In
+  scope -- it's the platform-ambition direction (other Claude projects
+  driving polaris) and it stays read-only/dispatch, no new authority.
+  Hand-rolled on stdlib (no MCP SDK), consistent with the dep discipline.
 - **Multi-provider LLM layer (`internal/llm` + `eval` /
   `eval-codebase`)** — SANCTIONED. polaris can call claude (via CLI),
   gemini, openai/codex, a **local** model (`local` provider: any

@@ -127,9 +127,13 @@ neighbouring formats (import adapters are the natural next rung):
 |---|---|---|
 | **fabric** pattern | a dir with `system.md` (+ `user.md`) | `name` = dir name; `template` = the pattern body; `category` = `analysis` |
 | **Dotprompt** `.prompt` | YAML frontmatter + Handlebars | frontmatter `→` facets (`stack`/`level` where present); `{{var}}` Handlebars `≈` our `{{var}}`; body `→` template |
-| **MCP prompt** | `prompts/get` with `arguments` | a recipe exposed over `polaris mcp`; `{{input}}`/`--var` `→` prompt arguments, project context filled server-side |
+| **MCP prompt** | `prompts/get` with `arguments` | **shipped** -- every recipe is exposed over `polaris mcp` as a prompt; `project`/`input` are the arguments, and `{{cwd}}`/git context is filled server-side |
 
-The MCP-prompts direction is the highest-leverage interop: exposing the recipe
-library through the MCP server polaris already runs makes every recipe a native
-slash command in any MCP client, rendered with real project context. That's
+The MCP-prompts direction is the highest-leverage interop, and it ships (phase
+33): `polaris mcp` advertises the `prompts` capability and exposes every recipe
+(builtins + your own) via `prompts/list` + `prompts/get`, so each becomes a
+native slash command in any MCP client (Claude Desktop, Claude Code, ...). The
+`project` argument is resolved to a real working dir, so the recipe's
+`{{diff}}`/`{{status}}`/`{{files}}` render against the ACTUAL repo -- a
+project-context-aware prompt a context-free format cannot produce. That's
 adopting the standard that has gravity rather than competing with it.

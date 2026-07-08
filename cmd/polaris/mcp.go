@@ -21,8 +21,10 @@ import (
 	"time"
 
 	"github.com/Scarcrux/polaris/internal/actions"
+	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/memory"
 	"github.com/Scarcrux/polaris/internal/monitor"
+	"github.com/Scarcrux/polaris/internal/recipe"
 	"github.com/Scarcrux/polaris/internal/registry"
 )
 
@@ -55,7 +57,8 @@ type mcpServerInfo struct {
 }
 
 type mcpCapabilities struct {
-	Tools *struct{} `json:"tools,omitempty"`
+	Tools   *struct{} `json:"tools,omitempty"`
+	Prompts *struct{} `json:"prompts,omitempty"`
 }
 
 // mcpDefaultProtocolVersion is what we answer when the client requests a
@@ -113,6 +116,131 @@ type mcpToolResult struct {
 type mcpToolCallParams struct {
 	Name      string          `json:"name"`
 	Arguments json.RawMessage `json:"arguments"`
+}
+
+// ----- MCP prompts primitive -------------------------------------------
+//
+// The `prompts` primitive exposes polaris's recipe library to any MCP client
+// as user-selectable prompts (typically surfaced as slash commands). This is
+// the on-thesis interop win: every recipe becomes usable in Claude Desktop /
+// Claude Code / etc., and -- unlike a generic prompt template -- it is rendered
+// server-side with REAL project context (cwd + live git diff/status), which a
+// context-free format cannot do.
+
+type mcpPromptArg struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Required    bool   `json:"required,omitempty"`
+}
+
+type mcpPromptDef struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitempty"`
+	Arguments   []mcpPromptArg `json:"arguments,omitempty"`
+}
+
+type mcpPromptsListResult struct {
+	Prompts []mcpPromptDef `json:"prompts"`
+}
+
+type mcpPromptMessage struct {
+	Role    string         `json:"role"`
+	Content mcpTextContent `json:"content"`
+}
+
+type mcpPromptGetResult struct {
+	Description string             `json:"description,omitempty"`
+	Messages    []mcpPromptMessage `json:"messages"`
+}
+
+type mcpPromptGetParams struct {
+	Name      string            `json:"name"`
+	Arguments map[string]string `json:"arguments"`
+}
+
+// mcpPromptDefinitions exposes every recipe (builtins + the user's own) as an
+// MCP prompt. `project` and `input` are the two arguments; the recipe's cwd and
+// git-context placeholders are filled server-side, not asked of the client.
+func mcpPromptDefinitions() []mcpPromptDef {
+	recipes, err := recipe.Load()
+	if err != nil {
+		return []mcpPromptDef{}
+	}
+	defs := make([]mcpPromptDef, 0, len(recipes))
+	for _, r := range recipes {
+		defs = append(defs, mcpPromptDef{
+			Name:        r.Name,
+			Description: mcpPromptDescription(r),
+			Arguments: []mcpPromptArg{
+				{
+					Name:        "project",
+					Description: "The polaris project to render against -- fills {{cwd}} and live git context ({{diff}}/{{status}}/{{files}}). For a starter building a NEW project, any name works.",
+					Required:    false,
+				},
+				{
+					Name:        "input",
+					Description: "Free-text brief or focus, passed to the recipe as {{input}}.",
+					Required:    false,
+				},
+			},
+		})
+	}
+	return defs
+}
+
+// mcpPromptDescription annotates the recipe's own description with its category
+// and stack so the slash-command list is self-explaining.
+func mcpPromptDescription(r recipe.Recipe) string {
+	desc := r.Description
+	if desc == "" {
+		desc = r.Name
+	}
+	tag := r.Category
+	if r.Stack != "" {
+		tag += "/" + r.Stack
+	}
+	return fmt.Sprintf("[%s] %s", tag, desc)
+}
+
+// mcpDispatchPrompt renders a recipe into an MCP prompt result. It is the
+// context-aware core: the `project` argument is resolved to a real working dir
+// so the recipe's git vars run against the actual repo.
+func mcpDispatchPrompt(name string, args map[string]string) (mcpPromptGetResult, *rpcError) {
+	r, err := recipe.Get(name)
+	if err != nil {
+		return mcpPromptGetResult{}, &rpcError{Code: -32602, Message: fmt.Sprintf("unknown prompt: %s", name)}
+	}
+	projName, cwd := resolveForPrompt(args["project"])
+	rendered := recipe.Render(r.Template, recipe.Vars{
+		Project: projName, CWD: cwd, Input: args["input"],
+	})
+	return mcpPromptGetResult{
+		Description: r.Description,
+		Messages: []mcpPromptMessage{{
+			Role:    "user",
+			Content: mcpTextContent{Type: "text", Text: rendered},
+		}},
+	}, nil
+}
+
+// resolveForPrompt maps the `project` argument to a name + working dir. A
+// registered project gives full context (cwd -> live git vars); an unregistered
+// name (e.g. a starter's not-yet-created project) renders with the literal name
+// and no cwd; empty stays empty. It never errors -- a prompt should always
+// render, just with less context when the project is unknown.
+func resolveForPrompt(project string) (name, cwd string) {
+	project = strings.TrimSpace(project)
+	if project == "" {
+		return "", ""
+	}
+	configs, err := registry.Load()
+	if err != nil {
+		return project, ""
+	}
+	if cfg, err := checks.MatchConfig(project, configs); err == nil {
+		return cfg.Name, cfg.WorkingDir
+	}
+	return project, ""
 }
 
 // ----- tool definitions ------------------------------------------------
@@ -529,7 +657,7 @@ func cmdMCP(args []string) int {
 		case "initialize":
 			resp.Result = mcpInitializeResult{
 				ProtocolVersion: negotiateMCPProtocol(req.Params),
-				Capabilities:    mcpCapabilities{Tools: &struct{}{}},
+				Capabilities:    mcpCapabilities{Tools: &struct{}{}, Prompts: &struct{}{}},
 				ServerInfo: mcpServerInfo{
 					Name:    "polaris",
 					Version: resolveVersion(),
@@ -538,6 +666,19 @@ func cmdMCP(args []string) int {
 
 		case "tools/list":
 			resp.Result = mcpToolsListResult{Tools: mcpToolDefinitions()}
+
+		case "prompts/list":
+			resp.Result = mcpPromptsListResult{Prompts: mcpPromptDefinitions()}
+
+		case "prompts/get":
+			var params mcpPromptGetParams
+			if err := json.Unmarshal(req.Params, &params); err != nil {
+				resp.Error = &rpcError{Code: -32602, Message: fmt.Sprintf("invalid params: %v", err)}
+			} else if result, rerr := mcpDispatchPrompt(params.Name, params.Arguments); rerr != nil {
+				resp.Error = rerr
+			} else {
+				resp.Result = result
+			}
 
 		case "tools/call":
 			var params mcpToolCallParams

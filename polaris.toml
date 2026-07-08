@@ -272,6 +272,6 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Expose recipes as MCP prompts: wire recipe.Load into polaris mcp's prompts/list + prompts/get (the unused MCP primitive), mapping {{placeholders}} to prompt arguments -- every recipe becomes a native slash command in any MCP client, rendered with real project context. The highest-leverage interop (adopt Anthropic's standard vs invent one); the differentiator is project-context-aware prompts (fabric/dotprompt are context-free)."
-  status = "next"
+  status = "done"
   issue = 0
 # <<< polaris roadmap <<<

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -258,6 +259,108 @@ func TestMCPUnknownTool(t *testing.T) {
 	}
 	if result.Content[0].Text != "unknown tool: nonexistent_tool" {
 		t.Errorf("unexpected error text: %q", result.Content[0].Text)
+	}
+}
+
+// TestMCPPromptsList verifies the recipe library is exposed as MCP prompts:
+// every recipe becomes a prompt with the project+input arguments.
+func TestMCPPromptsList(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // builtins only -- deterministic
+	prompts := mcpPromptDefinitions()
+	if len(prompts) < 5 {
+		t.Fatalf("got %d prompts, want the builtin recipe set", len(prompts))
+	}
+	byName := map[string]mcpPromptDef{}
+	for _, p := range prompts {
+		byName[p.Name] = p
+		if p.Description == "" {
+			t.Errorf("prompt %s has empty description", p.Name)
+		}
+		var hasProject, hasInput bool
+		for _, a := range p.Arguments {
+			hasProject = hasProject || a.Name == "project"
+			hasInput = hasInput || a.Name == "input"
+		}
+		if !hasProject || !hasInput {
+			t.Errorf("prompt %s missing project/input args: %+v", p.Name, p.Arguments)
+		}
+	}
+	for _, want := range []string{"review-diff", "site-landing"} {
+		if _, ok := byName[want]; !ok {
+			t.Errorf("expected a %q prompt", want)
+		}
+	}
+}
+
+// TestMCPPromptGet renders a recipe through prompts/get: the input is
+// substituted, the frontmatter never leaks, and no template vars remain.
+func TestMCPPromptGet(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	res, rerr := mcpDispatchPrompt("site-landing", map[string]string{
+		"project": "acme", "input": "warm coffee brand",
+	})
+	if rerr != nil {
+		t.Fatalf("prompts/get errored: %+v", rerr)
+	}
+	if len(res.Messages) != 1 || res.Messages[0].Role != "user" {
+		t.Fatalf("want one user message, got %+v", res.Messages)
+	}
+	text := res.Messages[0].Content.Text
+	if !strings.Contains(text, "acme") || !strings.Contains(text, "warm coffee brand") {
+		t.Errorf("render did not substitute project/input:\n%s", text)
+	}
+	if strings.Contains(text, "{{") {
+		t.Error("unrendered template vars remain")
+	}
+	if strings.Contains(text, "+++") {
+		t.Error("frontmatter leaked into the prompt")
+	}
+}
+
+// TestMCPPromptGetUnknown returns a JSON-RPC error, not a silent empty render.
+func TestMCPPromptGetUnknown(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	_, rerr := mcpDispatchPrompt("does-not-exist", nil)
+	if rerr == nil {
+		t.Fatal("expected an error for an unknown prompt")
+	}
+	if rerr.Code != -32602 {
+		t.Errorf("code = %d, want -32602", rerr.Code)
+	}
+}
+
+// TestResolveForPrompt pins the never-error project resolution: empty stays
+// empty, an unregistered name renders literally with no cwd.
+func TestResolveForPrompt(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if n, c := resolveForPrompt(""); n != "" || c != "" {
+		t.Errorf("empty -> (%q,%q), want empty", n, c)
+	}
+	if n, c := resolveForPrompt("  totally-unregistered  "); n != "totally-unregistered" || c != "" {
+		t.Errorf("unregistered -> (%q,%q), want literal name + empty cwd", n, c)
+	}
+}
+
+// TestMCPInitializeAnnouncesPrompts verifies the server advertises the prompts
+// capability so clients enable prompts/list.
+func TestMCPInitializeAnnouncesPrompts(t *testing.T) {
+	result := mcpInitializeResult{
+		Capabilities: mcpCapabilities{Tools: &struct{}{}, Prompts: &struct{}{}},
+	}
+	out, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal(out, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	caps := parsed["capabilities"].(map[string]any)
+	if _, ok := caps["prompts"]; !ok {
+		t.Error("capabilities missing prompts")
+	}
+	if _, ok := caps["tools"]; !ok {
+		t.Error("capabilities missing tools")
 	}
 }
 
