@@ -53,11 +53,14 @@ polaris recipe export --json      # -> the versioned index on stdout
 make recipes-index                # -> writes dist/recipes.json
 ```
 
-`recipe export` emits the **builtin (shipped) library only** — never a user's
-private local recipes, so a published index can't leak them. Shape:
+`recipe export` emits a **Polaris Recipe Format (PRF) bundle** — the versioned,
+self-identifying interchange format ([full spec](recipe-format.md)) — of the
+**builtin (shipped) library only**, so a published index can't leak a user's
+private local recipes. Shape:
 
 ```json
 {
+  "format": "polaris.recipe.bundle",
   "schema_version": 1,
   "count": 15,
   "recipes": [
@@ -68,17 +71,17 @@ private local recipes, so a published index can't leak them. Shape:
       "tags": ["web", "app", "dashboard", "auth"],
       "stack": "nextjs",
       "level": "advanced",
-      "builtin": true,
       "template": "Build a production-quality APP DASHBOARD ..."
     }
   ]
 }
 ```
 
-`schema_version` bumps only on a breaking change to this shape (a renamed or
-removed field); added optional fields are additive and do not bump it — the
-same discipline as the `polaris stream` schema. The full `template` is included
-so the gallery can preview it and full-text search over the prompt.
+The same bundle is what `recipe import` reads back (round-trippable), so the
+gallery is a window onto a portable format, not a one-way dump. `schema_version`
+bumps only on a breaking change; added optional fields are additive — the same
+discipline as the `polaris stream` schema. The full `template` is included so
+the gallery can preview it and full-text search over the prompt.
 
 ## Building the gallery site
 

@@ -1,6 +1,7 @@
 package recipe
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -299,4 +300,130 @@ func containsRecipe(rs []Recipe, name string) bool {
 		}
 	}
 	return false
+}
+
+// sameFacets compares a recipe's intrinsic (portable) fields -- everything the
+// PRF format is supposed to preserve. Builtin is excluded on purpose (it's a
+// local property that does not round-trip).
+func sameFacets(a, b Recipe) bool {
+	if a.Name != b.Name || a.Description != b.Description ||
+		a.Category != b.Category || a.Stack != b.Stack || a.Level != b.Level ||
+		strings.TrimRight(a.Template, "\n") != strings.TrimRight(b.Template, "\n") {
+		return false
+	}
+	if len(a.Tags) != len(b.Tags) {
+		return false
+	}
+	for i := range a.Tags {
+		if a.Tags[i] != b.Tags[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// TestToMarkdownRoundTrip is the core PRF guarantee: rendering a recipe to its
+// canonical markdown and parsing it back yields the same recipe. Run over every
+// shipped builtin (the real corpus, including facets and multi-line bodies).
+func TestToMarkdownRoundTrip(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	all, err := LoadBuiltin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range all {
+		got := parse(r.Name, ToMarkdown(r), true)
+		if !sameFacets(r, got) {
+			t.Errorf("%s did not round-trip:\n orig=%+v\n  got=%+v", r.Name, r, got)
+		}
+	}
+}
+
+// TestBundleRoundTrip proves the full export->import cycle is lossless: build a
+// bundle, marshal to JSON, parse it back, rehydrate each record, and confirm it
+// matches the source recipe.
+func TestBundleRoundTrip(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	all, err := LoadBuiltin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(NewBundle(all))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := ParseBundle(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Format != BundleFormat || b.SchemaVersion != BundleSchemaVersion || b.Count != len(all) {
+		t.Fatalf("bundle header wrong: format=%q sv=%d count=%d", b.Format, b.SchemaVersion, b.Count)
+	}
+	byName := map[string]Recipe{}
+	for _, r := range all {
+		byName[r.Name] = r
+	}
+	for _, rec := range b.Recipes {
+		orig, ok := byName[rec.Name]
+		if !ok {
+			t.Errorf("bundle grew a recipe %q", rec.Name)
+			continue
+		}
+		got := rec.ToRecipe()
+		if !sameFacets(orig, got) {
+			t.Errorf("%s did not survive the bundle:\n orig=%+v\n  got=%+v", rec.Name, orig, got)
+		}
+		if got.Builtin {
+			t.Errorf("%s: imported record must not be marked builtin", rec.Name)
+		}
+	}
+}
+
+// TestParseBundleRejectsForeign guards the self-identifying contract: import
+// refuses JSON that isn't a polaris recipe bundle rather than silently no-op'ing.
+func TestParseBundleRejectsForeign(t *testing.T) {
+	for _, in := range []string{
+		`{"format":"something-else","recipes":[]}`,
+		`{"recipes":[]}`, // no format
+		`{"format":"polaris.recipe.bundle","schema_version":0}`, // bad version
+		`not even json`,
+	} {
+		if _, err := ParseBundle([]byte(in)); err == nil {
+			t.Errorf("ParseBundle(%q) should have failed", in)
+		}
+	}
+	// A well-formed bundle parses.
+	ok := `{"format":"polaris.recipe.bundle","schema_version":1,"recipes":[]}`
+	if _, err := ParseBundle([]byte(ok)); err != nil {
+		t.Errorf("well-formed bundle rejected: %v", err)
+	}
+}
+
+// TestInstallImport proves an imported record lands as a usable USER recipe with
+// its facets intact and shadows a same-named builtin.
+func TestInstallImport(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	rec := Record{
+		Name: "my-import", Description: "imported one",
+		Tags: []string{"x", "y"}, Stack: "go", Level: "advanced",
+		Template: "Do {{project}} work.\n",
+	}
+	wrote, err := Install(rec.ToRecipe(), false)
+	if err != nil || !wrote {
+		t.Fatalf("install: wrote=%v err=%v", wrote, err)
+	}
+	// A second install without force is skipped.
+	if wrote, _ := Install(rec.ToRecipe(), false); wrote {
+		t.Error("second install without --force should skip")
+	}
+	got, err := Get("my-import")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Builtin || got.Stack != "go" || len(got.Tags) != 2 || got.Description != "imported one" {
+		t.Errorf("installed recipe wrong: %+v", got)
+	}
+	if strings.Contains(Render(got.Template, Vars{Project: "acme"}), "+++") {
+		t.Error("frontmatter leaked into the installed recipe's rendered output")
+	}
 }

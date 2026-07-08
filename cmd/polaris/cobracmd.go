@@ -765,13 +765,14 @@ func subcommands() []*cobra.Command {
 			}, cmdTags),
 		withProjectCompletion(leaf("tag [add|rm|set] <project> <tag...>", "Edit a project's tags in the registry index.", cmdTag)),
 		leaf("group [ls|create|add|rm|delete|rename|edit|show] ...", "Manage first-class project groups (named collections of projects).", cmdGroup),
-		withProjectCompletion(leafCobra("recipe [ls|show|run|add|rm|export] ...", "Reusable prompt library: render a curated/your-own template with project context.",
+		withProjectCompletion(leafCobra("recipe [ls|show|run|add|rm|export|import] ...", "Reusable prompt library: render a curated/your-own template with project context.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (ls/show).")
 				fs.StringArray("var", nil, "With run: a key=value substitution (repeatable).")
 				fs.String("desc", "", "With add: a one-line description.")
 				fs.String("text", "", "With add: the template text inline.")
 				fs.String("file", "", "With add: read the template from a file.")
+				fs.Bool("force", false, "With import: overwrite an existing recipe of the same name.")
 			}, cmdRecipe)),
 		leafCobra("cost [flags] [<pattern>]",
 			"Estimated Claude cost per project from transcript token counts.",

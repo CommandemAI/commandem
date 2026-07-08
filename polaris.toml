@@ -266,4 +266,12 @@ check_interval_minutes = 15
   title = "Recipe gallery: recipes as a searchable public database -- +++ TOML +++ frontmatter facets (tags/stack/level) + recipe export versioned index SHIPPED; build the static searchable gallery site next (site-docs blueprint + client-side search over dist/recipes.json)"
   status = "next"
   issue = 0
+
+  [[phase.task]]
+    title = "PRF interchange format (recipe export/import round-trip, versioned + self-identifying) SHIPPED"
+
+[[phase]]
+  title = "Expose recipes as MCP prompts: wire recipe.Load into polaris mcp's prompts/list + prompts/get (the unused MCP primitive), mapping {{placeholders}} to prompt arguments -- every recipe becomes a native slash command in any MCP client, rendered with real project context. The highest-leverage interop (adopt Anthropic's standard vs invent one); the differentiator is project-context-aware prompts (fabric/dotprompt are context-free)."
+  status = "next"
+  issue = 0
 # <<< polaris roadmap <<<
