@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -67,11 +68,16 @@ func Gather(configs []registry.ProjectConfig, limit int) []Event {
 func commitEvents(configs []registry.ProjectConfig, perProject int) []Event {
 	var out []Event
 	for _, c := range configs {
-		if strings.TrimSpace(c.WorkingDir) == "" {
+		wd := strings.TrimSpace(c.WorkingDir)
+		// Skip an empty or non-ABSOLUTE working_dir: a "." (or any relative)
+		// registry entry would make `git -C .` run in polaris's OWN cwd and
+		// pollute the feed with unrelated commits. A registry working_dir is
+		// always meant to be absolute.
+		if wd == "" || !filepath.IsAbs(wd) {
 			continue
 		}
 		// Unit-separator (0x1f) delimited so a subject can contain anything.
-		cmd := exec.Command("git", "-C", c.WorkingDir, "log",
+		cmd := exec.Command("git", "-C", wd, "log",
 			fmt.Sprintf("--max-count=%d", perProject),
 			"--no-merges", "--pretty=format:%H%x1f%cI%x1f%s")
 		raw, err := cmd.Output()

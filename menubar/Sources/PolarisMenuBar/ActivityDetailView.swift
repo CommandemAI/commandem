@@ -1,0 +1,124 @@
+import SwiftUI
+
+// Detail for a tapped feed item. For a COMMIT it shows the message, the changed
+// files, and the diff -- via `git show` through the sanctioned read-only git
+// side-channel (the same PolarisExec.captureRaw the diff pane uses). For other
+// kinds it shows what the event carries. Read-only.
+struct ActivityDetailView: View {
+    let event: PolarisActivity.Event
+    let workingDir: String?
+    let onClose: () -> Void
+
+    @State private var header = ""       // commit: author/date + message + --stat (files)
+    @State private var diff: [String] = []
+    @State private var truncated = false
+    @State private var loading = false
+    @State private var loadError = ""
+
+    private let diffCap = 600
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Space.sm) {
+                Image(systemName: kindGlyph).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(event.project).font(.headline)
+                    Text(event.title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+                Spacer()
+                Button("Done") { onClose() }.keyboardShortcut(.cancelAction)
+            }
+            .padding(Space.md)
+            Divider()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    if loading { ProgressView().controlSize(.small) }
+                    if !loadError.isEmpty {
+                        Text(loadError).foregroundStyle(.secondary).font(.callout)
+                    }
+                    if !header.isEmpty {
+                        Text(header).font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if !diff.isEmpty {
+                        Divider()
+                        ForEach(diff.indices, id: \.self) { i in
+                            Text(diff[i].isEmpty ? " " : diff[i])
+                                .font(.system(.caption2, design: .monospaced))
+                                .foregroundStyle(diffColor(diff[i]))
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        if truncated {
+                            Text("… diff truncated (\(diffCap) lines shown)")
+                                .font(.caption2).foregroundStyle(.tertiary)
+                        }
+                    }
+                    if event.kind != "commit" { nonCommitDetail }
+                }
+                .padding(Space.md)
+            }
+        }
+        .frame(width: 640, height: 520)
+        .task { await load() }
+    }
+
+    @ViewBuilder private var nonCommitDetail: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let d = event.detail, !d.isEmpty { labeled("Detail", d) }
+            if let ok = event.ok { labeled("Result", ok ? "ok" : "failed") }
+            labeled("When", event.ts)
+            if event.kind == "run" {
+                Text("Full run receipts are in the queue's Receipts view (`polaris queue --receipts`).")
+                    .font(.caption2).foregroundStyle(.tertiary)
+            }
+        }
+    }
+
+    private func labeled(_ k: String, _ v: String) -> some View {
+        HStack(alignment: .top, spacing: Space.sm) {
+            Text(k).font(.caption.weight(.semibold)).frame(width: 70, alignment: .leading)
+            Text(v).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+        }
+    }
+
+    // load runs `git show` for a commit: the --stat (message + changed files)
+    // then the patch. Non-commit kinds have nothing to fetch.
+    private func load() async {
+        guard event.kind == "commit", let wd = workingDir, !wd.isEmpty,
+              let sha = event.detail, !sha.isEmpty else { return }
+        loading = true
+        defer { loading = false }
+        let h = await PolarisExec.captureRaw(binary: "/usr/bin/git",
+            args: ["show", "--stat", "--format=%an  %ad%n%n%B", sha], cwd: wd)
+        guard h.ok else { loadError = "Could not read commit \(sha) in \(wd)."; return }
+        header = h.output.trimmingCharacters(in: .whitespacesAndNewlines)
+        let d = await PolarisExec.captureRaw(binary: "/usr/bin/git",
+            args: ["show", "--format=", sha], cwd: wd)
+        if d.ok {
+            var lines = d.output.components(separatedBy: "\n")
+            while lines.last == "" { lines.removeLast() }
+            if lines.count > diffCap { lines = Array(lines.prefix(diffCap)); truncated = true }
+            diff = lines
+        }
+    }
+
+    private var kindGlyph: String {
+        switch event.kind {
+        case "commit": return "arrow.triangle.branch"
+        case "run": return "cpu"
+        case "deploy": return "shippingbox"
+        default: return "checkmark.seal"
+        }
+    }
+
+    private func diffColor(_ l: String) -> Color {
+        if l.hasPrefix("+") && !l.hasPrefix("+++") { return StatusPalette.good }
+        if l.hasPrefix("-") && !l.hasPrefix("---") { return StatusPalette.bad }
+        if l.hasPrefix("@@") { return Color.accentColor }
+        if l.hasPrefix("diff ") || l.hasPrefix("index ") { return .secondary }
+        return .primary
+    }
+}

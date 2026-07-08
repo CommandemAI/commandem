@@ -45,6 +45,12 @@ func TestCommitEventsFromRealRepo(t *testing.T) {
 	if got := commitEvents([]registry.ProjectConfig{{Name: "x", WorkingDir: t.TempDir()}}, 10); len(got) != 0 {
 		t.Errorf("non-repo should yield no commit events, got %d", len(got))
 	}
+	// Regression: a "." (relative) working_dir must be SKIPPED, not run via
+	// `git -C .` in polaris's own cwd -- which would pollute the feed with
+	// unrelated commits (the real bug that surfaced on a "." registry entry).
+	if got := commitEvents([]registry.ProjectConfig{{Name: "dot", WorkingDir: "."}}, 10); len(got) != 0 {
+		t.Errorf("relative '.' working_dir must be skipped, got %d events", len(got))
+	}
 }
 
 // TestGatherSortsNewestFirst confirms the merged feed is reverse-chron and
