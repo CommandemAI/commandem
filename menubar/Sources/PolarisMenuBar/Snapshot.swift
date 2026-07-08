@@ -475,8 +475,8 @@ enum Snapshot {
         // the command-center home (conductor stage rows + inline approvals),
         // fixture-seeded so it renders without shelling polaris.
         trace("32-home-fleet")
-        shot("32-home-fleet", into: dir, size: CGSize(width: 560, height: 340)) {
-            HomeFleetFeed(model: m, fixture: (
+        shot("32-home-fleet", into: dir, size: CGSize(width: 600, height: 520)) {
+            HomeFleetFeed(model: m, fixture: HomeFleetFixture(
                 runs: [
                     AgentRunJSON(run_id: "r1", project: "API Server",
                                  task: "wire golangci-lint into the pre-commit hook",
@@ -490,9 +490,16 @@ enum Snapshot {
                 approvals: [
                     ApprovalEntryJSON(id: "a1", project: "Design System",
                                       tool: "Bash", preview: "rm -rf build/ && npm run docs"),
-                ]))
+                ],
+                receipts: [
+                    AgentReceipt(project: "Data Pipeline", task: "fix the flaky etl test",
+                                 kind: "autopilot", reason: "done", turns: 6, cost_usd: 0.42,
+                                 duration_s: 310, branch: "polaris/agent-etl",
+                                 diff_stat: "3 files changed, 41 insertions(+)", finished_at: nil),
+                ],
+                git: ReposSummary(total: 6, git: 6, dirty: 2, ahead: 1, behind: 0, extra_branches: 1)))
             .padding()
-            .frame(width: 560)
+            .frame(width: 600)
         }
 
         // Command Center: the cross-project broadcast console (run a command

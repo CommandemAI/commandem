@@ -43,10 +43,13 @@ struct OverviewView: View {
                     Text(connection).font(.caption).foregroundStyle(.secondary)
                 }
 
-                // Command inlet: message a project, broadcast a goal, or run a
-                // command across projects -- the home is where work gets done.
+                // Command inlet + the always-present command-center feed (fleet,
+                // approvals, branches to review, git across projects) -- the home
+                // leads with where work gets done and what's live, not the
+                // project list.
                 if !model.projects.isEmpty {
                     HomeCommandBar(model: model, onSelect: onSelect)
+                    HomeFleetFeed(model: model)
                 }
 
                 if model.projects.isEmpty {
@@ -86,10 +89,6 @@ struct OverviewView: View {
                     }
                     stat("Projects", model.projects.count, .primary) {}
                 }
-
-                // Real-time fleet: agent runs in flight + tool approvals across
-                // every project, actionable inline (poll dies when home closes).
-                HomeFleetFeed(model: model)
 
                 let live = chatRegistry.activeChats
                 if !live.isEmpty {

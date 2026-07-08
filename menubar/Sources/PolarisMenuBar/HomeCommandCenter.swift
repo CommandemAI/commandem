@@ -319,86 +319,209 @@ struct HomeCommandBar: View {
 // in flight (the conductor stage) and pending tool approvals, each actionable
 // inline. Polls the cheap file-backed feeds every 3s, change-detected so an
 // unchanged tick is a render no-op; the poll dies with the view (home closed).
+// HomeFleetFixture pre-seeds the feed for the snapshot harness (no polling).
+struct HomeFleetFixture {
+    var runs: [AgentRunJSON] = []
+    var approvals: [ApprovalEntryJSON] = []
+    var receipts: [AgentReceipt] = []
+    var git: ReposSummary? = nil
+}
+
 struct HomeFleetFeed: View {
     @ObservedObject var model: PolarisModel
 
     @State private var runs: [AgentRunJSON] = []
     @State private var approvals: [ApprovalEntryJSON] = []
+    @State private var receipts: [AgentReceipt] = []
+    @State private var git: ReposSummary? = nil
     @State private var loaded = false
 
-    // Snapshot support: preseed, no polling.
-    var fixture: (runs: [AgentRunJSON], approvals: [ApprovalEntryJSON])? = nil
+    var fixture: HomeFleetFixture? = nil
 
     private var running: [AgentRunJSON] { runs.filter { $0.isInFlight } }
     private var queued: [AgentRunJSON] { runs.filter { $0.isPending } }
-    private var hasFleet: Bool { !running.isEmpty || !queued.isEmpty }
+
+    // Latest receipt per (project, branch) -- the branches an agent run left to
+    // review (the same dedup the Review & Merge cockpit uses).
+    private var reviewRows: [AgentReceipt] {
+        var seen = Set<String>(); var out: [AgentReceipt] = []
+        for r in receipts.reversed() {
+            guard let b = r.branch, !b.isEmpty else { continue }
+            let key = r.project + "\t" + b
+            if seen.contains(key) { continue }
+            seen.insert(key); out.append(r)
+        }
+        return out
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
-            if hasFleet {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "gauge.with.dots.needle.67percent")
-                        .foregroundStyle(StatusPalette.info)
-                    Text("Fleet").font(.headline)
-                    Text("\(running.count) running · \(queued.count) queued")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Stop all", role: .destructive) { Task { await killAll() } }
-                        .controlSize(.small)
-                }
-                ForEach(running) { r in
-                    MissionStageRow(run: r, live: true, onKill: { Task { await kill(r) } })
-                        .equatable()
-                }
-                ForEach(queued) { r in
-                    MissionStageRow(run: r, live: false, onKill: { Task { await kill(r) } })
-                        .equatable()
-                }
-            }
-            if !approvals.isEmpty {
-                HStack(spacing: 6) {
-                    Image(systemName: "hand.raised").foregroundStyle(StatusPalette.warn)
-                    Text("Approvals").font(.headline)
-                    Spacer()
-                }
-                ForEach(approvals.prefix(6)) { a in
-                    MissionApprovalRow(approval: a, onDecide: { allow in
-                        PolarisDispatch.approveTool(polarisPath: model.polarisPath, id: a.id, allow: allow)
-                        approvals.removeAll { $0.id == a.id }
-                        model.flash("\(allow ? "Allowed" : "Denied") \(a.tool) in \(a.project)")
-                    })
-                    .equatable()
-                }
-            }
+        VStack(alignment: .leading, spacing: Space.md) {
+            atAGlance          // always visible -> reads as a command center even when idle
+            fleetSection
+            if !approvals.isEmpty { approvalsSection }
+            if !reviewRows.isEmpty { branchesSection }
+            if let g = git { gitSection(g) }
         }
         .task {
-            if let f = fixture { runs = f.runs; approvals = f.approvals; loaded = true; return }
+            if let f = fixture {
+                runs = f.runs; approvals = f.approvals; receipts = f.receipts; git = f.git
+                loaded = true; return
+            }
+            await refreshGit() // expensive (git across every repo): once on open
             while !Task.isCancelled {
-                await poll()
+                await pollFast()
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
             }
         }
     }
 
-    private func poll() async {
+    // MARK: sections
+
+    private var atAGlance: some View {
+        HStack(spacing: Space.sm) {
+            glance("\(running.count)", "running", running.isEmpty ? .secondary : StatusPalette.info)
+            glance("\(queued.count)", "queued", queued.isEmpty ? .secondary : StatusPalette.info)
+            glance("\(approvals.count)", "approvals", approvals.isEmpty ? .secondary : StatusPalette.warn)
+            glance("\(reviewRows.count)", "to review", reviewRows.isEmpty ? .secondary : StatusPalette.good)
+            glance("\(git?.dirty ?? 0)", "dirty", (git?.dirty ?? 0) > 0 ? StatusPalette.warn : .secondary)
+            Spacer()
+        }
+    }
+
+    private var fleetSection: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(spacing: Space.sm) {
+                Image(systemName: "gauge.with.dots.needle.67percent").foregroundStyle(StatusPalette.info)
+                Text("Fleet").font(.headline)
+                if !running.isEmpty || !queued.isEmpty {
+                    Text("\(running.count) running · \(queued.count) queued")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if !running.isEmpty || !queued.isEmpty {
+                    Button("Stop all", role: .destructive) { Task { await killAll() } }
+                        .controlSize(.small)
+                }
+            }
+            if running.isEmpty && queued.isEmpty {
+                Text("No agents running. Broadcast a goal above to dispatch a fleet.")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
+                ForEach(running) { r in
+                    MissionStageRow(run: r, live: true, onKill: { Task { await kill(r) } }).equatable()
+                }
+                ForEach(queued) { r in
+                    MissionStageRow(run: r, live: false, onKill: { Task { await kill(r) } }).equatable()
+                }
+            }
+        }
+    }
+
+    private var approvalsSection: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(spacing: 6) {
+                Image(systemName: "hand.raised").foregroundStyle(StatusPalette.warn)
+                Text("Approvals").font(.headline)
+                Spacer()
+            }
+            ForEach(approvals.prefix(6)) { a in
+                MissionApprovalRow(approval: a, onDecide: { allow in
+                    PolarisDispatch.approveTool(polarisPath: model.polarisPath, id: a.id, allow: allow)
+                    approvals.removeAll { $0.id == a.id }
+                    model.flash("\(allow ? "Allowed" : "Denied") \(a.tool) in \(a.project)")
+                }).equatable()
+            }
+        }
+    }
+
+    private var branchesSection: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.triangle.merge").foregroundStyle(StatusPalette.good)
+                Text("Branches to review").font(.headline)
+                Text("\(reviewRows.count)").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+            }
+            ForEach(Array(reviewRows.prefix(5).enumerated()), id: \.offset) { _, r in
+                HStack(spacing: Space.sm) {
+                    Text(r.project).font(.caption.weight(.semibold))
+                        .frame(width: 150, alignment: .leading).lineLimit(1).truncationMode(.tail)
+                    Text("\(r.branch ?? "")  \(r.diff_stat ?? "")")
+                        .font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    if let c = r.cost_usd, c > 0 {
+                        Text(String(format: "~$%.2f", c)).font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    private func gitSection(_ s: ReposSummary) -> some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(spacing: 6) {
+                Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(StatusPalette.info)
+                Text("Git across projects").font(.headline)
+                Spacer()
+                Text("\(s.git)/\(s.total) repos").font(.caption2).foregroundStyle(.secondary)
+            }
+            HStack(spacing: Space.md) {
+                glance("\(s.dirty)", "dirty", s.dirty > 0 ? StatusPalette.warn : StatusPalette.good)
+                glance("\(s.ahead)", "ahead", s.ahead > 0 ? StatusPalette.info : StatusPalette.good)
+                glance("\(s.behind)", "behind", s.behind > 0 ? StatusPalette.bad : StatusPalette.good)
+                glance("\(s.extra_branches)", "extra br", s.extra_branches > 0 ? StatusPalette.info : StatusPalette.good)
+                Spacer()
+            }
+        }
+    }
+
+    private func glance(_ value: String, _ label: String, _ color: Color) -> some View {
+        VStack(spacing: 0) {
+            Text(value).font(.title3.weight(.semibold)).foregroundStyle(color)
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(minWidth: 54)
+    }
+
+    // MARK: data
+
+    private func pollFast() async {
         async let r = fetch(["queue", "--json"], as: [AgentRunJSON].self)
         async let a = fetch(["approvals", "--json"], as: [ApprovalEntryJSON].self)
-        let (nr, na) = await (r, a)
+        async let rec = fetchReceipts()
+        let (nr, na, nrec) = await (r, a, rec)
         if let nr, nr != runs { runs = nr }
         if let na, na != approvals { approvals = na }
+        if let nrec, nrec != receipts { receipts = nrec }
         loaded = true
+    }
+    private func refreshGit() async {
+        if let g = await fetchGit(), g != git { git = g }
     }
     private func fetch<T: Decodable>(_ args: [String], as: T.Type) async -> T? {
         let r = await PolarisExec.capture(polarisPath: model.polarisPath, args)
         guard let d = r.output.data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode(T.self, from: d)
     }
+    private func fetchReceipts() async -> [AgentReceipt]? {
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath, ["queue", "--receipts", "--json"])
+        guard let d = r.output.data(using: .utf8),
+              let v = try? JSONDecoder().decode(ReceiptEnvelope.self, from: d) else { return nil }
+        return v.receipts
+    }
+    private func fetchGit() async -> ReposSummary? {
+        let r = await PolarisExec.capture(polarisPath: model.polarisPath, ["repos", "--json"])
+        guard let d = r.output.data(using: .utf8),
+              let v = try? JSONDecoder().decode(ReposEnvelope.self, from: d) else { return nil }
+        return v.summary
+    }
     private func kill(_ r: AgentRunJSON) async {
         _ = await PolarisExec.capture(polarisPath: model.polarisPath, ["kill", "--run", r.run_id])
-        model.flash("Killed \(r.project) run"); await poll()
+        model.flash("Killed \(r.project) run"); await pollFast()
     }
     private func killAll() async {
         _ = await PolarisExec.capture(polarisPath: model.polarisPath, ["kill", "--all"])
-        model.flash("Stopped all runs (halt between turns)"); await poll()
+        model.flash("Stopped all runs (halt between turns)"); await pollFast()
     }
 }
