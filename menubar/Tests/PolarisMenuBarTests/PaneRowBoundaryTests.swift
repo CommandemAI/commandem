@@ -109,17 +109,17 @@ final class PaneRowBoundaryTests: XCTestCase {
         let e = ev()
         // Same value + compose state, different closures -> equal (closures excluded).
         XCTAssertEqual(
-            ActivityEventRow(event: e, isComposing: false, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }),
-            ActivityEventRow(event: e, isComposing: false, onStartComment: { _ = 1 }, onCancelComment: { _ = 2 }, onSubmitComment: { _ = $0 }))
+            ActivityEventRow(event: e, isComposing: false, onOpenDetail: {}, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }),
+            ActivityEventRow(event: e, isComposing: false, onOpenDetail: {}, onStartComment: { _ = 1 }, onCancelComment: { _ = 2 }, onSubmitComment: { _ = $0 }))
         // Opening the composer re-renders THIS row.
         XCTAssertNotEqual(
-            ActivityEventRow(event: e, isComposing: false, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }),
-            ActivityEventRow(event: e, isComposing: true, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }))
+            ActivityEventRow(event: e, isComposing: false, onOpenDetail: {}, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }),
+            ActivityEventRow(event: e, isComposing: true, onOpenDetail: {}, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }))
         // A new comment on the event re-renders it.
         let commented = ev(comments: [PolarisActivity.Comment(id: "c1", text: "hi", project: "demo", ts: "2026-07-08T10:01:00Z")])
         XCTAssertNotEqual(
-            ActivityEventRow(event: e, isComposing: false, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }),
-            ActivityEventRow(event: commented, isComposing: false, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }))
+            ActivityEventRow(event: e, isComposing: false, onOpenDetail: {}, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }),
+            ActivityEventRow(event: commented, isComposing: false, onOpenDetail: {}, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }))
     }
 }
 
