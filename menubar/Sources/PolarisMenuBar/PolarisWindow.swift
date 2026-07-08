@@ -154,6 +154,9 @@ struct PolarisWindowView: View {
     // (the dual panes), with the sidebar still visible. Toggled by the title-bar
     // home button; overlays detailPanes so the panes dim beneath it.
     @State private var homeActive = false
+    // One-shot: default the launch view to home exactly once, so an onAppear
+    // re-fire (scene re-eval / occlusion) can't reopen home after you closed it.
+    @State private var didDefaultHome = false
     @State private var showPalette = false
     @State private var showUsage = false
     @Environment(\.openSettings) private var openSettings
@@ -659,8 +662,35 @@ struct PolarisWindowView: View {
                               chat: chatRegistry.chat(for: p.name),
                               state: chatRegistry.viewState(for: p.name))
         } else {
-            overviewView(onSelect: { selection = $0 })
+            // No project selected: a blank landing with a picker, NOT the full
+            // command center inline. The command center lives in the elevated
+            // home super-pane (the "separate command screen"), so it is never
+            // collapsed into a single pane.
+            noProjectPlaceholder
         }
+    }
+
+    // The blank primary-pane state when no project is open: point to the sidebar
+    // and the command center rather than rendering the overview inline.
+    private var noProjectPlaceholder: some View {
+        VStack(spacing: Space.md) {
+            Image(systemName: "square.on.square.dashed")
+                .font(.system(size: 42, weight: .light))
+                .foregroundStyle(.tertiary)
+            Text("No project open").font(.title3.weight(.semibold))
+            Text("Choose a project from the sidebar, or open the command center to browse all of them.")
+                .font(.callout).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 340)
+            Button {
+                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = true }
+            } label: {
+                Label("Open Command Center", systemImage: "square.stack.3d.up")
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding()
     }
 
     // The command-center content, parameterized on what a project tap does (the
@@ -1216,15 +1246,17 @@ struct PolarisWindowView: View {
             if !isSnapshotting {
                 NSApp.setActivationPolicy(.regular)
             }
-            if selection == nil {
-                // Restore the last project if it still exists, else
-                // fall back to the attention-first default.
-                if !lastProject.isEmpty,
-                   model.projects.contains(where: { $0.name == lastProject }) {
-                    selection = lastProject
-                } else {
-                    selection = model.attentionProjects.first?.name
-                        ?? model.projects.first?.name
+            if !didDefaultHome {
+                didDefaultHome = true
+                // Land on the command center HOME by default (the separate,
+                // elevated command screen) rather than auto-selecting a project
+                // and jamming the command center into a single inline pane. The
+                // panels stay blank with a "select a project" placeholder until
+                // you choose one. A scene-restored selection (a session you had
+                // open) keeps its panels instead of opening home. One-shot so an
+                // onAppear re-fire (occlusion/scene re-eval) can't reopen home.
+                if selection == nil {
+                    homeActive = true
                 }
             }
             // @SceneStorage selection may already be set on relaunch (no
