@@ -1,3 +1,7 @@
++++
+tags  = ["git", "commit", "conventional-commits"]
+level = "beginner"
++++
 <!-- Write a Conventional Commits message for the staged changes. -->
 Write a Conventional Commits 1.0 message for the staged changes in
 **{{project}}**.

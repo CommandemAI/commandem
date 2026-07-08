@@ -1,3 +1,7 @@
++++
+tags  = ["review", "bugs", "quality"]
+level = "intermediate"
++++
 <!-- Hunt for real, reproducible bugs in the project. -->
 Audit the project **{{project}}** (`{{cwd}}`) for real, reproducible bugs.
 

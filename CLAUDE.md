@@ -442,11 +442,23 @@ section above or in `polaris <verb> -h`.
   (curated + your own templates, rendered with project context: diff,
   files, status) -- including 8 STARTER BLUEPRINTS (site-landing/blog/
   portfolio/docs/store/dashboard, app-api/cli): opinionated build-this-
-  project-type prompts that all carry the shared Polaris quality bar
-  (trunk-based + hooks + tests from day one, a11y AA, perf budgets,
-  design tokens, static-first/minimal deps), the prompt collection the
-  guided mode will surface -- `recipe run site-landing <proj> "<brief>"`
-  renders the full prompt with the user's brief in {{input}}; `migrate` import from beacon; `archive`
+  project-type prompts that carry a TYPE-APPROPRIATE Polaris quality bar --
+  a shared core (trunk-based + hooks + tests from day one, gitignore,
+  README) plus per-type perf/a11y: the static web types get a11y AA +
+  Lighthouse + design tokens + static-first, while api/cli get stdlib-first
+  perf budgets and the dashboard is honestly a framework app (NOT
+  static-first) -- the phase-27 audit corrected the earlier one-size web
+  bar that had been mis-applied to the dashboard/store. The prompt
+  collection the guided mode will surface -- `recipe run site-landing
+  <proj> "<brief>"` renders the full prompt with the user's brief in
+  {{input}}. Recipes carry an optional `+++ TOML +++` frontmatter block
+  (tags/stack/level facets), backward-compatible (absent = the original
+  body-only contract; malformed = stripped, never leaked into the prompt),
+  surfaced in `recipe ls --json`; `recipe export` emits a versioned,
+  builtin-only index (`make recipes-index` -> gitignored dist/recipes.json)
+  -- the data contract for the searchable PUBLIC RECIPE GALLERY (roadmap
+  phase 32; docs/recipe-gallery.md), which is built static-first with the
+  site-docs blueprint over that index. `migrate` import from beacon; `archive`
   hide/restore a project; `notes` per-project scratchpad; `bisect`
   automated git bisect; `vscode` scaffold .vscode/tasks.json with
   polaris/claude tasks; `roadmap` show/edit a project's phases (managed

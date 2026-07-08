@@ -1,3 +1,8 @@
++++
+tags  = ["cli", "tool"]
+stack = "go"
+level = "intermediate"
++++
 <!-- Starter: a command-line tool (fast, scriptable, predictable). -->
 Build a production-quality CLI TOOL for **{{project}}** (`{{cwd}}`).
 

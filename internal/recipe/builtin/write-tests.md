@@ -1,3 +1,7 @@
++++
+tags  = ["testing", "quality", "coverage"]
+level = "intermediate"
++++
 <!-- Generate tests for the most recent changes. -->
 Write tests for the recent changes in **{{project}}** (`{{cwd}}`).
 

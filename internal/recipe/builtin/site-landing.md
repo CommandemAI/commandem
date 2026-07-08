@@ -1,3 +1,8 @@
++++
+tags  = ["web", "marketing", "landing", "static"]
+stack = "html-css"
+level = "beginner"
++++
 <!-- Starter: a fast, single-purpose marketing/landing page (static-first). -->
 Build a production-quality LANDING PAGE for **{{project}}** (`{{cwd}}`).
 

@@ -21,6 +21,8 @@ import (
 //	recipe run <name> <project>    render it with project context -> stdout
 //	recipe add <name> [--text|--file|-]   save a recipe of your own
 //	recipe rm <name>               remove one of yours
+//	recipe export --json           dump the shipped library as a versioned
+//	                               index for the public searchable gallery
 //
 // `run` output is plain text by design: pipe it into the agent
 // (`polaris ask <p> "$(polaris recipe run review-diff <p>)"`), into chat, or
@@ -44,10 +46,29 @@ func cmdRecipe(cmd *cobra.Command, args []string) int {
 		return recipeAdd(cmd, rest)
 	case "rm", "remove", "delete":
 		return recipeRemove(rest)
+	case "export":
+		return recipeExport()
 	default:
-		fmt.Fprintf(os.Stderr, "polaris: unknown recipe subcommand %q (ls|show|run|add|rm).\n", sub)
+		fmt.Fprintf(os.Stderr, "polaris: unknown recipe subcommand %q (ls|show|run|add|rm|export).\n", sub)
 		return 2
 	}
+}
+
+// recipeExport emits the shipped (builtin) recipe library as a versioned JSON
+// index -- the data contract the public searchable gallery consumes. Builtin
+// only on purpose: it publishes the canonical corpus and never a user's private
+// local recipes. Regenerate the gallery index with `make recipes-index`.
+func recipeExport() int {
+	recipes, err := recipe.LoadBuiltin()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	return emitJSON(map[string]any{
+		"schema_version": 1,
+		"count":          len(recipes),
+		"recipes":        recipes,
+	})
 }
 
 func recipeList(jsonOut bool) int {

@@ -1,3 +1,7 @@
++++
+tags  = ["understanding", "onboarding"]
+level = "beginner"
++++
 <!-- Explain the project's architecture for a newcomer. -->
 Explain the architecture of **{{project}}** (`{{cwd}}`) for an engineer who is
 seeing it for the first time.
