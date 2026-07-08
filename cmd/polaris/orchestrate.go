@@ -21,6 +21,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/autopilot"
 	"github.com/Scarcrux/polaris/internal/orchestrate"
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/reseed"
 	"github.com/Scarcrux/polaris/internal/worktree"
 )
 
@@ -233,6 +234,9 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		hooks := autopilot.Hooks{ShouldStop: func() bool {
 			return agents.StopRequested() || (rec != nil && runHalted(rec.RunID))
 		}}
+		// P4: re-seed context a mid-run compaction drops (per isolated worktree).
+		orchSeeder := reseed.NewHeadlessSeeder(w.Dir, cfg.Name)
+		hooks.Reseed = func(sessionID string) string { return orchSeeder.SeedForNextTurn(ctx, sessionID) }
 		if verifyCmd != "" {
 			hooks.Verify = func() (bool, string) {
 				c := exec.CommandContext(ctx, "sh", "-c", verifyCmd)
@@ -630,6 +634,9 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				}
 				return rec != nil && runHalted(rec.RunID)
 			}}
+			// P4: re-seed context a mid-run compaction drops (per worktree).
+			wSeeder := reseed.NewHeadlessSeeder(w.Dir, p.Name)
+			hooks.Reseed = func(sessionID string) string { return wSeeder.SeedForNextTurn(ctx, sessionID) }
 			if o.verifyCmd != "" {
 				hooks.Verify = func() (bool, string) {
 					c := exec.CommandContext(ctx, "sh", "-c", o.verifyCmd)

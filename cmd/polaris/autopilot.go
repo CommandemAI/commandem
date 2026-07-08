@@ -15,6 +15,7 @@ import (
 
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/autopilot"
+	"github.com/Scarcrux/polaris/internal/reseed"
 	"github.com/Scarcrux/polaris/internal/strutil"
 	"github.com/Scarcrux/polaris/internal/worktree"
 )
@@ -153,6 +154,11 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		// so the emergency brake halts autopilot between turns.
 		ShouldStop: agents.StopRequested,
 	}
+	// P4: recover context a mid-run auto-compaction drops, so a long unattended
+	// run doesn't silently forget its facts/code -- the same recovery the
+	// interactive chat proxy gets, detected between turns from the transcript.
+	seeder := reseed.NewHeadlessSeeder(runDir, cfg.Name)
+	hooks.Reseed = func(sessionID string) string { return seeder.SeedForNextTurn(ctx, sessionID) }
 	if untilStr != "" {
 		hooks.GoalMet = func() bool {
 			execCmd := exec.CommandContext(ctx, "sh", "-c", untilStr)

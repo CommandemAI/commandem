@@ -71,6 +71,12 @@ type Hooks struct {
 	// a second LLM pass reviewing the stated changes is preferred. nil = no
 	// reviewer gate.
 	Reviewer func(lastText string) (ok bool, feedback string)
+	// Reseed recovers context an auto-compaction dropped MID-run (roadmap phase
+	// 31 P4): given the current session id, it returns a facts/code/lessons block
+	// to prepend to the next continuation turn (empty if the session didn't just
+	// compact). Injected so the loop stays pure; nil = off. The unattended analog
+	// of the chat proxy's re-seed.
+	Reseed func(sessionID string) string
 }
 
 // Outcome reports why the loop stopped.
@@ -139,6 +145,16 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 		task := cont
 		if out.Turns == 0 {
 			task = strings.TrimSpace(cfg.Goal) + "\n\n" + sentinelInstruction
+		} else if h.Reseed != nil {
+			// Continuation turn: if the prior turn's session auto-compacted,
+			// prepend the recovered facts/code/lessons so the unattended run
+			// doesn't silently forget what the compaction dropped.
+			if seed := h.Reseed(session); seed != "" {
+				task = seed + task
+				if h.Log != nil {
+					h.Log("re-seeded context after a compaction")
+				}
+			}
 		}
 		// A rejected "done" overrides the prompt: tell the model exactly what
 		// failed so it fixes the real cause rather than re-declaring done.

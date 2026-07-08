@@ -264,3 +264,36 @@ func TestRunFirstTurnCarriesGoal(t *testing.T) {
 		t.Errorf("continuation task should mention the sentinel, got %q", tasks[1])
 	}
 }
+
+// P4: the Reseed hook is prepended to CONTINUATION turns (not turn 0, the goal),
+// and only when it returns non-empty -- so a mid-run compaction's recovered
+// context reaches the very next turn.
+func TestRunReseedsContinuationTurns(t *testing.T) {
+	var tasks []string
+	turn := func(_ context.Context, task, _ string) (string, string, float64, error) {
+		tasks = append(tasks, task)
+		return "working", "sess-1", 0, nil // non-sentinel -> loops to MaxTurns
+	}
+	calls := 0
+	hooks := Hooks{Reseed: func(sessionID string) string {
+		calls++
+		if sessionID == "sess-1" && calls == 1 {
+			return "[SEED]\n" // seed only the first continuation turn
+		}
+		return ""
+	}}
+	Run(context.Background(), Config{Goal: "do x", MaxTurns: 3}, turn, hooks)
+
+	if len(tasks) != 3 {
+		t.Fatalf("expected 3 turns, got %d", len(tasks))
+	}
+	if strings.Contains(tasks[0], "[SEED]") {
+		t.Error("turn 0 (the goal) must not be re-seeded")
+	}
+	if !strings.HasPrefix(tasks[1], "[SEED]") {
+		t.Errorf("turn 1 (continuation) should be re-seeded, got %q", tasks[1])
+	}
+	if strings.Contains(tasks[2], "[SEED]") {
+		t.Error("turn 2 must not be re-seeded (Reseed returned empty)")
+	}
+}
