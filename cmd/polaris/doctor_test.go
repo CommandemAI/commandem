@@ -138,6 +138,22 @@ func TestClassifyMissingWithNoCandidate(t *testing.T) {
 	}
 }
 
+// TestClassifyRelativeWorkingDir pins the check that catches a "." (or any
+// relative) working_dir -- the class that echoed unrelated commits into the
+// feed. os.Stat(".") succeeds, so this must be its OWN case, not "missing".
+func TestClassifyRelativeWorkingDir(t *testing.T) {
+	for _, wd := range []string{".", "relative/path", "./sub"} {
+		p := registry.ProjectConfig{Name: "NoSuchCandidate-9f21", WorkingDir: wd}
+		got := classify(p)
+		if got == nil {
+			t.Fatalf("classify returned nil for a relative working_dir %q", wd)
+		}
+		if got.Kind != "relative" {
+			t.Errorf("wd=%q: Kind = %q, want relative", wd, got.Kind)
+		}
+	}
+}
+
 func TestClassifyHealthyDir(t *testing.T) {
 	// A real, existing dir with no in-repo polaris.toml: not stale,
 	// just an unmodelled state. classify must return nil (no issue),
