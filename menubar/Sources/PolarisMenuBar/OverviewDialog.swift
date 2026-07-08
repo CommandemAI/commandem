@@ -16,7 +16,6 @@ struct OverviewView: View {
     let onHealth: () -> Void
     let onMonitor: () -> Void
 
-    @State private var activity: [PolarisHistory.Entry] = []
     @State private var usageReport: PolarisUsage.Report?
     private var usage: PolarisUsage.Totals? { usageReport?.total }
 
@@ -50,6 +49,10 @@ struct OverviewView: View {
                 if !model.projects.isEmpty {
                     HomeCommandBar(model: model, onSelect: onSelect)
                     HomeFleetFeed(model: model)
+                    // The project-history news feed -- commits, agent runs,
+                    // check moves, deploys across every project, with comments.
+                    // The home leads with what's happening, not the project list.
+                    ActivityFeedView(model: model)
                 }
 
                 if model.projects.isEmpty {
@@ -144,32 +147,6 @@ struct OverviewView: View {
                     }
                 }
 
-                Divider()
-                SectionHeader("Recent activity")
-                if activity.isEmpty {
-                    Text("No recent transitions.")
-                        .foregroundStyle(.secondary).font(.callout)
-                } else {
-                    ForEach(activity.prefix(7)) { e in
-                        let ok = e.detail?.ok
-                        HStack(spacing: Space.sm) {
-                            Image(systemName: ok == false
-                                  ? "xmark.octagon.fill" : "circle.fill")
-                                .font(.caption2)
-                                .foregroundStyle(ok == false ? StatusPalette.bad
-                                    : (ok == true ? StatusPalette.good : Color.secondary))
-                                .accessibilityLabel(ok == false ? "Failed" : (ok == true ? "Passed" : "Event"))
-                            Text(e.project).font(.callout)
-                            Text(e.event.replacingOccurrences(of: "_", with: " "))
-                                .font(.caption).foregroundStyle(.secondary)
-                            Spacer()
-                            Text(e.ts.prefix(16)).font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-
                 if let u = usage {
                     Divider()
                     HStack {
@@ -255,9 +232,8 @@ struct OverviewView: View {
         }
         .task {
             // The overview is a glance; treat a fetch failure as empty here
-            // (the dedicated Activity / Usage panes surface the error).
-            activity = await PolarisHistory.recent(
-                polarisPath: model.polarisPath, project: nil, limit: 40) ?? []
+            // (the dedicated Activity / Usage panes surface the error). The
+            // project-history feed is owned by ActivityFeedView (its own fetch).
             usageReport = await PolarisUsage.fetch(
                 polarisPath: model.polarisPath)
         }
