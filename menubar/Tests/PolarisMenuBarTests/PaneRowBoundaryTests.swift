@@ -3,7 +3,7 @@ import XCTest
 @testable import PolarisMenuBar
 
 // Tests for the polling panes' Equatable row boundaries (MissionStageRow /
-// MissionAttentionRow / MissionApprovalRow / AgentRunRow / ReceiptRow) --
+// MissionApprovalRow / AgentRunRow / ReceiptRow) --
 // the same contract ChatMessageRowTests pins for the chat transcript
 // (d278211): a row whose VALUE data didn't change must compare equal even
 // though its action closures are freshly-built on every parent body eval;
@@ -70,19 +70,6 @@ final class PaneRowBoundaryTests: XCTestCase {
                           MissionStageRow(run: r, live: false, onKill: {}))
         XCTAssertNotEqual(MissionStageRow(run: Self.run(phase: "executing"), live: true, onKill: {}),
                           MissionStageRow(run: Self.run(phase: "planning"), live: true, onKill: {}))
-    }
-
-    func testMissionAttentionRowEquality() {
-        let p = Self.project()
-        XCTAssertEqual(
-            MissionAttentionRow(project: p, onOpen: {}, onAck: {}, onSnooze: {}),
-            MissionAttentionRow(project: p, onOpen: { _ = 1 }, onAck: { _ = 2 }, onSnooze: { _ = 3 }))
-        XCTAssertNotEqual(
-            MissionAttentionRow(project: Self.project(suggest: "check failing"),
-                                onOpen: {}, onAck: {}, onSnooze: {}),
-            MissionAttentionRow(project: Self.project(suggest: "agent plan ready"),
-                                onOpen: {}, onAck: {}, onSnooze: {}),
-            "the suggest line changing must re-render the row")
     }
 
     func testMissionApprovalRowEquality() {

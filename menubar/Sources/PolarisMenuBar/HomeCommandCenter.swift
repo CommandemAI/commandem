@@ -252,7 +252,9 @@ struct HomeCommandBar: View {
         case .all: a.append("--all")
         case .group: a += ["--group", scopeGroup.trimmingCharacters(in: .whitespaces)]
         }
-        if execute { a += ["--execute", "--yes"] }
+        // --detach backgrounds the fleet in its own session so it survives this
+        // app quitting/relaunching; watched via the fleet feed + `polaris queue`.
+        if execute { a += ["--execute", "--yes", "--detach"] }
         a.append("--json")
         for p in assigns { a += ["--assign", "\(p.project)=\(p.task)"] }
         return a
@@ -283,12 +285,18 @@ struct HomeCommandBar: View {
 
     private func dispatchFleet() async {
         dispatching = true
-        model.flash("Fleet dispatched: \(plan.count) worker(s). Watch the fleet feed; stop with polaris kill.")
+        model.flash("Dispatching \(plan.count) worker(s) in the background...")
         let r = await PolarisExec.capture(polarisPath: model.polarisPath,
                                           conductArgs(execute: true, assigns: plan))
         dispatching = false
-        if r.ok {
-            model.flash("Fleet finished. Review the branches it left.")
+        let data = r.output.data(using: .utf8) ?? Data()
+        // Detached: the fleet backgrounded itself and outlives this app. Watch
+        // it in the fleet feed; it survives an app relaunch.
+        if let det = try? JSONDecoder().decode(DetachedResponse.self, from: data), det.detached {
+            model.flash("Fleet dispatched in the background (pid \(det.pid)). Survives an app relaunch -- watch the fleet feed.")
+            plan = []
+        } else if r.ok {
+            model.flash("Fleet dispatched. Watch the fleet feed; stop with polaris kill.")
             plan = []
         } else {
             error = r.combined.isEmpty ? "conduct exited \(r.exitCode)" : firstLine(r.combined)
