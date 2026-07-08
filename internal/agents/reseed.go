@@ -11,6 +11,7 @@ package agents
 // distillation runs on a FREE on-device/local model or is silently skipped.
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -22,33 +23,37 @@ import (
 )
 
 // reseedHolder is the thread-safe hand-off between the compaction detector and
-// the turn injector.
+// the turn injector. It carries the fully-composed RECOVERED CONTEXT block
+// (facts + code + lessons), ready to prepend.
 type reseedHolder struct {
-	mu     sync.Mutex
-	ledger string
+	mu   sync.Mutex
+	seed string
 }
 
-func (h *reseedHolder) set(l string) { h.mu.Lock(); h.ledger = l; h.mu.Unlock() }
+func (h *reseedHolder) set(s string) { h.mu.Lock(); h.seed = s; h.mu.Unlock() }
 
-// take returns the pending seed block (formatted for prepend) and clears it, so
-// a recovered ledger is injected into exactly ONE turn.
+// take returns the pending seed block and clears it, so a recovered context is
+// injected into exactly ONE turn.
 func (h *reseedHolder) take() string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.ledger == "" {
-		return ""
-	}
-	seed := reseed.FormatSeed(h.ledger)
-	h.ledger = ""
-	return seed
+	s := h.seed
+	h.seed = ""
+	return s
 }
+
+// codeContextTimeout bounds the coderag search (first index of a big repo can be
+// slow); on timeout the seed simply carries no code block that round.
+const codeContextTimeout = 25 * time.Second
 
 // distillAsync runs on a compaction: read the dropped window from the session
 // transcript (retrying briefly, since the on-disk boundary record can lag the
-// stream event), distill it with a FREE model, stash the ledger for the next
-// turn, and emit a marker. Any failure (no free model, no session id yet,
-// nothing durable) silently skips -- the compaction's own summary stands alone.
-func (h *reseedHolder) distillAsync(workingDir, sessionID string, emit func(ChatEvent)) {
+// stream event), distill it with a FREE model, AUGMENT it with the most relevant
+// code regions (coderag) + cross-project lessons (memory) -- because a
+// compaction drops code understanding too -- compose the seed for the next turn,
+// and emit a marker. Any failure (no free model, no session id yet, nothing
+// durable) silently skips -- the compaction's own summary stands alone.
+func (h *reseedHolder) distillAsync(workingDir, project, sessionID string, emit func(ChatEvent)) {
 	if workingDir == "" || sessionID == "" {
 		return
 	}
@@ -66,16 +71,39 @@ func (h *reseedHolder) distillAsync(workingDir, sessionID string, emit func(Chat
 					if aerr != nil || strings.TrimSpace(accumulated) == "" {
 						accumulated = ledger
 					}
-					h.set(accumulated)
+					// P3: augment with relevant code + cross-project lessons,
+					// keyed on the recovered ledger. Both best-effort ("" when
+					// unavailable). coderag is bounded by a timeout (first index
+					// of a large repo can be slow).
+					cctx, cancel := context.WithTimeout(context.Background(), codeContextTimeout)
+					code := reseed.CodeContext(cctx, workingDir, project, accumulated, 3)
+					cancel()
+					lessons := reseed.Lessons(accumulated, 3)
+
+					h.set(reseed.Compose(accumulated, code, lessons))
 					emit(ChatEvent{Event: "message", Role: "system",
 						Ts:   time.Now().UTC().Format(time.RFC3339),
-						Text: fmt.Sprintf("Recovered %d fact(s) the compaction dropped -- they'll seed your next message (on-device, no quota).", countBullets(ledger))})
+						Text: reseedMarker(countBullets(ledger), code != "", lessons != "")})
 				}
 				return
 			}
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
+}
+
+// reseedMarker builds the one-line system note shown when a re-seed lands.
+func reseedMarker(facts int, hasCode, hasLessons bool) string {
+	extra := ""
+	switch {
+	case hasCode && hasLessons:
+		extra = " (+ relevant code + cross-project lessons)"
+	case hasCode:
+		extra = " (+ relevant code)"
+	case hasLessons:
+		extra = " (+ cross-project lessons)"
+	}
+	return fmt.Sprintf("Recovered %d fact(s)%s the compaction dropped -- seeding your next message (on-device, no quota).", facts, extra)
 }
 
 func countBullets(ledger string) int {

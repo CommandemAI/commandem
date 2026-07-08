@@ -1,21 +1,18 @@
 package agents
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
-// take() formats the stashed ledger once and clears it, so a recovered ledger
-// seeds exactly one turn.
+// take() returns the stashed (already-composed) seed once and clears it, so a
+// recovered context seeds exactly one turn.
 func TestReseedHolderTakeOnce(t *testing.T) {
 	h := &reseedHolder{}
 	if got := h.take(); got != "" {
 		t.Errorf("empty holder take = %q, want empty", got)
 	}
-	h.set("- decision: target power devs\n- keep the hard floor")
-	first := h.take()
-	if !strings.Contains(first, "RECOVERED CONTEXT") || !strings.Contains(first, "target power devs") {
-		t.Errorf("first take missing framing/content: %q", first)
+	seed := "--- RECOVERED CONTEXT ---\nFacts:\n- keep the hard floor\n--- END RECOVERED CONTEXT ---\n\n"
+	h.set(seed)
+	if first := h.take(); first != seed {
+		t.Errorf("first take = %q, want the stored seed", first)
 	}
 	if second := h.take(); second != "" {
 		t.Errorf("second take = %q, want empty (consumed once)", second)
