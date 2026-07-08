@@ -27,6 +27,7 @@ struct ChatPaneView: View {
     @AppStorage(ChatAppearancePrefs.designKey) var fontDesignName = "System"
     @AppStorage(ChatAppearancePrefs.sizeKey) var fontSizeName = "100"
     @AppStorage(ChatAppearancePrefs.speedKey) private var animationSpeed = "Normal"
+    @AppStorage(ChatBackgroundCatalog.key) private var chatBackground = "none"
     // Flagged-message handling (global, like claude's "switch models when a
     // message is flagged"): when on, a turn the safety system declines
     // auto-retries on the fallback model; when off, the flag banner offers
@@ -288,6 +289,12 @@ struct ChatPaneView: View {
                                onShowAllHistory: { showAllHistory = true },
                                actions: transcriptRowActions)
                 .equatable()
+                // The optional chat background sits BEHIND the transcript (a
+                // sibling layer, outside the Equatable boundary, so it never
+                // re-runs the rows). scrollContentBackground(.hidden) lets it
+                // show through the ScrollView.
+                .scrollContentBackground(.hidden)
+                .background(ChatBackgroundView(bg: ChatBackgroundCatalog.byID(chatBackground)))
 
             Divider()
             if let pc = chat.pendingConfirm {
