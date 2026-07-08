@@ -502,6 +502,51 @@ enum Snapshot {
             .frame(width: 600)
         }
 
+        // Command-center SUPER-PANE: the frosted command center (titled header +
+        // a slice of the live feed) riding OVER the dual panes (simulated Chat |
+        // Diff beneath), on translucent material so the panes show through -- the
+        // "pane on top of the panes" look, sidebar-preserving in the real window.
+        trace("33-command-superpane")
+        shot("33-command-superpane", into: dir, size: CGSize(width: 760, height: 560)) {
+            ZStack {
+                HStack(spacing: 0) {
+                    VStack(alignment: .leading) {
+                        Text("Chat").font(.headline); Text("the project's live conversation")
+                            .font(.caption).foregroundStyle(.secondary); Spacer()
+                    }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.secondary.opacity(0.10))
+                    Divider()
+                    VStack(alignment: .leading) {
+                        Text("Diff").font(.headline); Text("uncommitted changes")
+                            .font(.caption).foregroundStyle(.secondary); Spacer()
+                    }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.secondary.opacity(0.05))
+                }
+                VStack(spacing: 0) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.stack.3d.up.fill").foregroundStyle(Color.accentColor)
+                        Text("Command Center").font(.headline)
+                        Spacer()
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).font(.title3)
+                    }.padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+                    Divider()
+                    HomeFleetFeed(model: m, fixture: HomeFleetFixture(
+                        runs: [AgentRunJSON(run_id: "r1", project: "API Server",
+                                            task: "wire golangci-lint into the pre-commit hook",
+                                            phase: "executing", model: "claude", out_tokens: 1840,
+                                            started_at: nil, live: "editing .pre-commit-config.yaml")],
+                        approvals: [ApprovalEntryJSON(id: "a1", project: "Design System",
+                                                      tool: "Bash", preview: "rm -rf build/ && npm run docs")],
+                        git: ReposSummary(total: 6, git: 6, dirty: 2, ahead: 1, behind: 0, extra_branches: 1)))
+                        .padding()
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(.regularMaterial)
+                .shadow(color: .black.opacity(0.18), radius: 16, x: -2)
+            }
+        }
+
         // Command Center: the cross-project broadcast console (run a command
         // across projects + queue a plan-only task to a group).
         trace("26-command-center")
