@@ -1,3 +1,8 @@
++++
+tags  = ["web", "ecommerce", "payments", "stripe"]
+stack = "astro"
+level = "intermediate"
++++
 <!-- Starter: an e-commerce storefront with a real checkout path (test mode). -->
 Build a production-quality E-COMMERCE STOREFRONT for **{{project}}** (`{{cwd}}`).
 
@@ -38,6 +43,13 @@ The brief from the user (what is sold, catalog size, brand): {{input}}
 - Performance budget: Lighthouse >= 95 on performance and accessibility for
   content pages; optimize images (modern formats, explicit dimensions), no
   render-blocking third-party scripts.
-- Prefer the platform: static-first, minimal JavaScript, no framework or
-  dependency unless it earns its keep. Every dependency is a liability.
+- Prefer the platform: static/SSG for product and content pages, with the
+  cart as the one justified island of client JS -- no framework or
+  dependency beyond that unless it earns its keep. Every dependency is a
+  liability.
+- Handling money and PII raises the security bar past the generic secret
+  rule: commit a lockfile and keep a dependency audit (`npm audit`) clean or
+  triaged, set secure response headers (a Content-Security-Policy and HSTS),
+  keep every secret server-side (never in the client bundle), and serve only
+  over HTTPS.
 - If a `polaris.toml` exists, finish by making `polaris health` pass.
