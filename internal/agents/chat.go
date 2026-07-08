@@ -1583,7 +1583,7 @@ func pumpOutput(stdout io.Reader, workingDir, project string, emit func(ChatEven
 		// turn; the session id is already known (the session event precedes any
 		// compaction). Fire-and-forget: best-effort, zero cloud quota.
 		if rs != nil && isCompactBoundary(raw) {
-			go rs.distillAsync(workingDir, liveSessionID, emit)
+			go rs.distillAsync(workingDir, project, liveSessionID, emit)
 		}
 		// Drift telemetry: a top-level type mapClaudeEvent doesn't know
 		// means claude's stream-json vocabulary changed under us. Warn
