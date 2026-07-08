@@ -57,7 +57,16 @@ func (h *reseedHolder) distillAsync(workingDir, sessionID string, emit func(Chat
 			dropped, comp, err := claude.DroppedTurns(path)
 			if err == nil && comp != nil && len(dropped) > 0 {
 				if ledger, ok := reseed.Ledger(dropped); ok {
-					h.set(ledger)
+					// Persist + accumulate (P2): merge into the session's durable
+					// ledger so facts don't decay across repeated compactions, and
+					// seed the next turn with the whole (bounded) accumulated set,
+					// not just this delta. Fall back to the fresh delta if the
+					// persist fails.
+					accumulated, aerr := reseed.Append(sessionID, ledger)
+					if aerr != nil || strings.TrimSpace(accumulated) == "" {
+						accumulated = ledger
+					}
+					h.set(accumulated)
 					emit(ChatEvent{Event: "message", Role: "system",
 						Ts:   time.Now().UTC().Format(time.RFC3339),
 						Text: fmt.Sprintf("Recovered %d fact(s) the compaction dropped -- they'll seed your next message (on-device, no quota).", countBullets(ledger))})
