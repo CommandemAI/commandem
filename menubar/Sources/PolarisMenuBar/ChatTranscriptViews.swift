@@ -79,6 +79,12 @@ struct ChatMessageRow: View, Equatable {
     let canRegenerate: Bool
     let actions: ChatRowActions
 
+    // Max width of a chat bubble column. Messages-style readable line
+    // length; in a narrow multi-pane it never binds (the pane is smaller)
+    // but still hands the wrapping text a concrete width so it can't
+    // overflow the pane -- the leading-Spacer fix (see bubbleRow).
+    static let bubbleMaxWidth: CGFloat = 560
+
     // Test-only body-eval probe (ChatMessageRowTests): counts body
     // evaluations so the Equatable boundary is provable in a unit test.
     // nil in production -- one static nil-check per body eval, the same
@@ -299,6 +305,17 @@ struct ChatMessageRow: View, Equatable {
                 }
                 footer
             }
+            // Cap the bubble column and give it a CONCRETE width so the
+            // text inside (fixedSize horizontal:false) always has a bound
+            // to wrap into. Without this, a USER bubble -- whose HStack is
+            // `Spacer(); bubble` -- hit the SwiftUI leading-Spacer trap: the
+            // spacer claims width first, the text is never proposed a bound,
+            // so it stays one line and overflowed past the pane's right edge
+            // (clipped). The assistant side (`bubble; Spacer()`) happened to
+            // wrap, so the fix restores symmetry AND caps line length in a
+            // very wide single-chat pane.
+            .frame(maxWidth: Self.bubbleMaxWidth,
+                   alignment: isUser ? .trailing : .leading)
             // Dim replayed history (context, not the live thread) and
             // queued turns (held by the proxy, not sent yet) so both
             // read as "not the active conversation".
@@ -468,6 +485,9 @@ struct ChatStreamingBubble: View, Equatable {
                 .padding(.vertical, Space.sm)
                 .background(Color.gray.opacity(0.22),
                             in: RoundedRectangle(cornerRadius: 16))
+                // Match the finalized assistant bubble's width cap so the
+                // text doesn't reflow/"snap" narrower when streaming ends.
+                .frame(maxWidth: ChatMessageRow.bubbleMaxWidth, alignment: .leading)
             Spacer(minLength: 48)
         }
     }

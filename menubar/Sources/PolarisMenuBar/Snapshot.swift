@@ -623,6 +623,35 @@ enum Snapshot {
             .padding(Space.md)
         }
 
+        // Bubble wrapping in a NARROW (multi-pane-width) column: a long user
+        // message must wrap and stay inside the pane, not overflow past the
+        // right edge (the leading-Spacer clip bug). Rendered at 360pt -- the
+        // width a side-by-side Mission Control pane actually gets -- with a
+        // long user turn + a long assistant turn so both sides are proven.
+        trace("30b-chat-bubble-wrap-narrow")
+        shot("30b-chat-bubble-wrap-narrow", into: dir, size: CGSize(width: 360, height: 340)) {
+            let noop = ChatRowActions(
+                copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+                copyToComposer: { _ in }, resend: { _ in }, retry: {},
+                regenerate: {}, toggleTool: { _ in })
+            let userLong = PolarisChat.ChatMessage(
+                role: "user",
+                text: "also the chat in the left pane is misaligned and the bubble runs off the right edge")
+            let asstLong = PolarisChat.ChatMessage(
+                role: "assistant",
+                text: "Good catch -- the user bubble hit the SwiftUI leading-Spacer trap, so its text never got a width to wrap into and overflowed the pane. Fixed with a max-width frame.")
+            return VStack(alignment: .leading, spacing: 12) {
+                ForEach([userLong, asstLong]) { msg in
+                    ChatMessageRow(message: msg, bubbleColorName: "Blue",
+                                   fontDesignName: "System", fontSizeName: "100",
+                                   busy: false, toolExpanded: false, userIndex: 1,
+                                   canRegenerate: false, actions: noop)
+                        .equatable()
+                }
+            }
+            .padding(Space.md)
+        }
+
         // Confirm cards: the ELEVATED (normally-blocked tool, lifted to a human
         // decision) variant beside an ordinary one, so a review can eyeball that
         // an elevated approval reads as heightened (red shield + banner + tint)
