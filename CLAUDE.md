@@ -461,9 +461,13 @@ section above or in `polaris <verb> -h`.
   file, and imported back losslessly (proven by TestToMarkdownRoundTrip /
   TestBundleRoundTrip). export is builtin-only (never leaks a user's private
   recipes) and also the data contract for the searchable PUBLIC RECIPE GALLERY
-  (roadmap phase 32; docs/recipe-gallery.md; `make recipes-index` ->
-  gitignored dist/recipes.json), built static-first with the site-docs
-  blueprint over that index; import installs a .json bundle or a single .md
+  (roadmap phase 32; docs/recipe-gallery.md): `gallery/index.html` is a SINGLE
+  self-contained static file (no framework, no external dep -- it dogfoods the
+  recipes' own quality bar) with search + category/level/stack facets +
+  per-recipe template/copy; `make gallery` inlines the PRF bundle
+  (`scripts/build-gallery.py`, XSS-safe) into it -> gitignored dist/gallery.html
+  (+ dist/recipes.json for the fetch fallback); import installs a .json bundle
+  or a single .md
   into your user dir (`--force` to overwrite, shadows a same-named builtin),
   rejecting foreign JSON rather than silently no-op'ing. PRF is deliberately
   NOT a bid to be an industry standard (MCP prompts / Dotprompt / fabric own

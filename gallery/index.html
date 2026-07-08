@@ -1,0 +1,290 @@
+<!doctype html>
+<!--
+  The Polaris recipe gallery: a searchable, static-first view of the recipe
+  library (PRF; see docs/recipe-format.md). Deliberately a single self-contained
+  file with NO framework and NO external dependency -- it dogfoods the very
+  quality bar the recipes preach (static-first, minimal deps, design tokens,
+  a11y AA, light + dark). Recipe data is inlined by `make gallery`; when the
+  placeholder is not replaced (opening the committed source directly) it falls
+  back to fetch('./recipes.json') so a dev can serve the dir.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Polaris Recipes</title>
+<style>
+  :root {
+    --bg: #f7f8fa; --fg: #1a1d21; --muted: #5b6570; --card: #ffffff;
+    --border: #e2e6eb; --accent: #3b6ef5; --accent-fg: #ffffff;
+    --chip: #eef1f5; --chip-on: #3b6ef5; --chip-on-fg: #ffffff;
+    --code-bg: #f2f4f7; --shadow: 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
+    --radius: 10px; --space: 16px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1216; --fg: #e6e9ee; --muted: #9aa4b0; --card: #171b21;
+      --border: #262c34; --accent: #5b86f7; --accent-fg: #0f1216;
+      --chip: #232932; --chip-on: #5b86f7; --chip-on-fg: #0f1216;
+      --code-bg: #10141a; --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  a { color: var(--accent); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
+  header h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: -.01em; }
+  header p { margin: 0; color: var(--muted); }
+  header .count { font-variant-numeric: tabular-nums; }
+  .controls { position: sticky; top: 0; background: var(--bg); padding: 20px 0 12px; z-index: 5; }
+  .search {
+    width: 100%; padding: 12px 14px; font-size: 15px; color: var(--fg);
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  }
+  .search:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .facets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .facet-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .facet-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; margin-right: 2px; }
+  .chip {
+    font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+    background: var(--chip); color: var(--fg); border: 1px solid transparent;
+  }
+  .chip[aria-pressed="true"] { background: var(--chip-on); color: var(--chip-on-fg); }
+  .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-top: 8px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 16px; box-shadow: var(--shadow); cursor: pointer; text-align: left; font: inherit; color: inherit;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .card:hover { border-color: var(--accent); }
+  .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .card h2 { margin: 0; font-size: 16px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .card .desc { color: var(--muted); font-size: 14px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: var(--chip); color: var(--muted); }
+  .badge.cat-starter { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+  .badge.tag { background: transparent; border: 1px solid var(--border); }
+  .empty { color: var(--muted); text-align: center; padding: 48px 0; }
+  /* Detail dialog */
+  dialog {
+    border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--fg);
+    max-width: 760px; width: calc(100% - 40px); padding: 0; box-shadow: 0 10px 40px rgba(0,0,0,.3);
+  }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  .dlg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 20px 20px 12px; }
+  .dlg-head h2 { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 18px; }
+  .dlg-body { padding: 0 20px 20px; }
+  .cmd {
+    display: flex; gap: 8px; align-items: center; margin: 12px 0; padding: 10px 12px;
+    background: var(--code-bg); border-radius: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+    overflow-x: auto;
+  }
+  pre {
+    background: var(--code-bg); border-radius: 8px; padding: 14px; overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.5; margin: 0;
+    max-height: 44vh;
+  }
+  .btn {
+    font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+    background: var(--accent); color: var(--accent-fg); border: none; white-space: nowrap;
+  }
+  .btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Polaris Recipes</h1>
+    <p>Opinionated, project-context-aware prompt recipes. <span class="count" id="count"></span></p>
+  </header>
+
+  <div class="controls">
+    <input class="search" id="search" type="search" placeholder="Search recipes by name, description, tag, or prompt text..." aria-label="Search recipes" autocomplete="off">
+    <div class="facets" id="facets" role="group" aria-label="Filters"></div>
+  </div>
+
+  <main id="grid" class="grid" aria-live="polite"></main>
+  <p class="empty" id="empty" hidden></p>
+</div>
+
+<dialog id="detail" aria-labelledby="dlg-title">
+  <div class="dlg-head">
+    <h2 id="dlg-title"></h2>
+    <button class="btn ghost" id="dlg-close" aria-label="Close">Close</button>
+  </div>
+  <div class="dlg-body">
+    <div class="badges" id="dlg-badges"></div>
+    <div class="cmd"><code id="dlg-cmd"></code><button class="btn" id="copy-cmd">Copy</button></div>
+    <pre id="dlg-template"></pre>
+    <div style="margin-top:10px"><button class="btn ghost" id="copy-template">Copy prompt template</button></div>
+  </div>
+</dialog>
+
+<!-- Recipe data is inlined here by `make gallery`. -->
+<script id="recipes-data" type="application/json">__RECIPES_JSON__</script>
+<script>
+(function () {
+  "use strict";
+  var state = { q: "", category: "", level: "", stack: "", recipes: [] };
+
+  function loadInline() {
+    try {
+      var parsed = JSON.parse(document.getElementById("recipes-data").textContent);
+      if (parsed && Array.isArray(parsed.recipes)) return parsed.recipes;
+    } catch (e) { /* placeholder not replaced -> fall back to fetch */ }
+    return null;
+  }
+
+  function boot(recipes) {
+    if (!recipes) {
+      showEmpty("Could not load recipes. Run `make gallery` to inline the data, or serve this dir alongside recipes.json.");
+      return;
+    }
+    state.recipes = recipes.slice().sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+    buildFacets();
+    wire();
+    render();
+  }
+
+  function uniq(vals) {
+    var seen = {}, out = [];
+    vals.forEach(function (v) { if (v && !seen[v]) { seen[v] = 1; out.push(v); } });
+    return out.sort();
+  }
+
+  function buildFacets() {
+    var el = document.getElementById("facets");
+    var cats = uniq(state.recipes.map(function (r) { return r.category; }));
+    var levels = uniq(state.recipes.map(function (r) { return r.level; }));
+    var stacks = uniq(state.recipes.map(function (r) { return r.stack; }));
+    el.innerHTML = "";
+    el.appendChild(group("Category", "category", cats));
+    if (levels.length) el.appendChild(group("Level", "level", levels));
+    if (stacks.length) el.appendChild(group("Stack", "stack", stacks));
+  }
+
+  function group(label, key, values) {
+    var g = document.createElement("div");
+    g.className = "facet-group";
+    var l = document.createElement("span");
+    l.className = "facet-label"; l.textContent = label;
+    g.appendChild(l);
+    values.forEach(function (v) {
+      var b = document.createElement("button");
+      b.className = "chip"; b.type = "button"; b.textContent = v;
+      b.setAttribute("aria-pressed", "false");
+      b.addEventListener("click", function () {
+        state[key] = state[key] === v ? "" : v;
+        syncFacet(key);
+        render();
+      });
+      b.dataset.key = key; b.dataset.val = v;
+      g.appendChild(b);
+    });
+    return g;
+  }
+
+  function syncFacet(key) {
+    document.querySelectorAll('.chip[data-key="' + key + '"]').forEach(function (b) {
+      b.setAttribute("aria-pressed", state[key] === b.dataset.val ? "true" : "false");
+    });
+  }
+
+  function matches(r) {
+    if (state.category && r.category !== state.category) return false;
+    if (state.level && r.level !== state.level) return false;
+    if (state.stack && r.stack !== state.stack) return false;
+    if (state.q) {
+      var hay = (r.name + " " + (r.description || "") + " " + (r.tags || []).join(" ") + " " + (r.template || "")).toLowerCase();
+      if (hay.indexOf(state.q) === -1) return false;
+    }
+    return true;
+  }
+
+  function render() {
+    var grid = document.getElementById("grid");
+    var shown = state.recipes.filter(matches);
+    grid.innerHTML = "";
+    shown.forEach(function (r) { grid.appendChild(card(r)); });
+    document.getElementById("count").textContent =
+      shown.length === state.recipes.length ? (state.recipes.length + " recipes") : (shown.length + " of " + state.recipes.length);
+    var empty = document.getElementById("empty");
+    if (!shown.length) { showEmpty("No recipes match your filters."); } else { empty.hidden = true; }
+  }
+
+  function showEmpty(msg) {
+    var e = document.getElementById("empty");
+    e.textContent = msg; e.hidden = false;
+  }
+
+  function badge(text, cls) {
+    var s = document.createElement("span");
+    s.className = "badge" + (cls ? " " + cls : ""); s.textContent = text;
+    return s;
+  }
+
+  function card(r) {
+    var c = document.createElement("button");
+    c.className = "card"; c.type = "button";
+    c.setAttribute("aria-label", "Open " + r.name);
+    var h = document.createElement("h2"); h.textContent = r.name; c.appendChild(h);
+    var badges = document.createElement("div"); badges.className = "badges";
+    badges.appendChild(badge(r.category, "cat-" + r.category));
+    if (r.stack) badges.appendChild(badge(r.stack));
+    if (r.level) badges.appendChild(badge(r.level));
+    c.appendChild(badges);
+    if (r.description) { var d = document.createElement("div"); d.className = "desc"; d.textContent = r.description; c.appendChild(d); }
+    if (r.tags && r.tags.length) {
+      var tg = document.createElement("div"); tg.className = "badges";
+      r.tags.forEach(function (t) { tg.appendChild(badge("#" + t, "tag")); });
+      c.appendChild(tg);
+    }
+    c.addEventListener("click", function () { openDetail(r); });
+    return c;
+  }
+
+  function openDetail(r) {
+    document.getElementById("dlg-title").textContent = r.name;
+    var badges = document.getElementById("dlg-badges");
+    badges.innerHTML = "";
+    badges.appendChild(badge(r.category, "cat-" + r.category));
+    if (r.stack) badges.appendChild(badge(r.stack));
+    if (r.level) badges.appendChild(badge(r.level));
+    (r.tags || []).forEach(function (t) { badges.appendChild(badge("#" + t, "tag")); });
+    var brief = r.category === "starter" ? ' "<your brief>"' : "";
+    var cmd = "polaris recipe run " + r.name + " <project>" + brief;
+    document.getElementById("dlg-cmd").textContent = cmd;
+    document.getElementById("dlg-template").textContent = r.template || "";
+    document.getElementById("copy-cmd").onclick = function () { copy(cmd, this); };
+    document.getElementById("copy-template").onclick = function () { copy(r.template || "", this); };
+    document.getElementById("detail").showModal();
+  }
+
+  function copy(text, btn) {
+    var prev = btn.textContent;
+    var done = function () { btn.textContent = "Copied"; setTimeout(function () { btn.textContent = prev; }, 1200); };
+    if (navigator.clipboard) { navigator.clipboard.writeText(text).then(done, done); } else { done(); }
+  }
+
+  function wire() {
+    var search = document.getElementById("search");
+    search.addEventListener("input", function () { state.q = this.value.trim().toLowerCase(); render(); });
+    document.getElementById("dlg-close").addEventListener("click", function () { document.getElementById("detail").close(); });
+  }
+
+  var inline = loadInline();
+  if (inline) { boot(inline); }
+  else {
+    fetch("./recipes.json").then(function (r) { return r.json(); })
+      .then(function (d) { boot(d.recipes || []); })
+      .catch(function () { boot(null); });
+  }
+})();
+</script>
+</body>
+</html>
