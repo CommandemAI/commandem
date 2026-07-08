@@ -1,3 +1,7 @@
++++
+tags  = ["security", "audit", "vulnerabilities"]
+level = "advanced"
++++
 <!-- Security review of the project. -->
 Perform a security review of **{{project}}** (`{{cwd}}`).
 

@@ -18,6 +18,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/BurntSushi/toml"
+
 	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
 )
@@ -35,6 +37,13 @@ type Recipe struct {
 	// project) vs "starter" (a build-a-new-project blueprint). Additive
 	// --json key; derived from the name prefix (Category).
 	Category string `json:"category"`
+	// Facets from an optional `+++ TOML +++` frontmatter block, for the
+	// searchable public gallery: free-form Tags, the primary Stack
+	// (go/astro/nextjs/...), and a difficulty Level. All additive/omitempty
+	// -- a recipe with no frontmatter simply has none of these.
+	Tags  []string `json:"tags,omitempty"`
+	Stack string   `json:"stack,omitempty"`
+	Level string   `json:"level,omitempty"`
 }
 
 // Recipe categories (the Recipe.Category field).
@@ -55,15 +64,43 @@ func Category(name string) string {
 
 var descRe = regexp.MustCompile(`^<!--\s*(.*?)\s*-->\s*\n`)
 
-// parse splits an optional leading `<!-- description -->` comment from the body.
+// frontmatterRe matches an optional leading `+++ ... +++` TOML block (Hugo
+// style; reuses the TOML dep we already have, no YAML). It must be at the very
+// top of the file, before the `<!-- description -->` comment.
+var frontmatterRe = regexp.MustCompile(`(?s)\A\+\+\+[ \t]*\n(.*?)\n\+\+\+[ \t]*\n`)
+
+// parse peels an optional `+++ TOML +++` frontmatter block, then an optional
+// `<!-- description -->` comment, off the front; the remainder is the template.
+// Both are optional and order-fixed (frontmatter, then description, then body),
+// so a recipe with neither is just its body -- the original contract.
 func parse(name, raw string, builtin bool) Recipe {
 	r := Recipe{Name: name, Builtin: builtin, Category: Category(name)}
+	raw = parseFrontmatter(raw, &r)
 	if m := descRe.FindStringSubmatch(raw); m != nil {
 		r.Description = m[1]
 		raw = raw[len(m[0]):]
 	}
 	r.Template = strings.TrimRight(raw, "\n") + "\n"
 	return r
+}
+
+// parseFrontmatter strips a leading `+++ TOML +++` block and fills the recipe's
+// facets. Malformed TOML is non-fatal: the block is still stripped (so it never
+// leaks into the rendered prompt) and the recipe simply carries no facets.
+func parseFrontmatter(raw string, r *Recipe) string {
+	m := frontmatterRe.FindStringSubmatch(raw)
+	if m == nil {
+		return raw
+	}
+	var fm struct {
+		Tags  []string `toml:"tags"`
+		Stack string   `toml:"stack"`
+		Level string   `toml:"level"`
+	}
+	if _, err := toml.Decode(m[1], &fm); err == nil {
+		r.Tags, r.Stack, r.Level = fm.Tags, fm.Stack, fm.Level
+	}
+	return raw[len(m[0]):]
 }
 
 // userDir is ~/Library/Application Support/polaris/recipes.
@@ -75,11 +112,9 @@ func userDir() (string, error) {
 	return filepath.Join(base, "recipes"), nil
 }
 
-// Load returns every recipe, user recipes shadowing a builtin of the same name,
-// sorted by name.
-func Load() ([]Recipe, error) {
+// loadBuiltinMap parses the embedded builtin recipes into a name->Recipe map.
+func loadBuiltinMap() map[string]Recipe {
 	byName := map[string]Recipe{}
-
 	entries, _ := builtinFS.ReadDir("builtin")
 	for _, e := range entries {
 		if !strings.HasSuffix(e.Name(), ".md") {
@@ -92,6 +127,30 @@ func Load() ([]Recipe, error) {
 		name := strings.TrimSuffix(e.Name(), ".md")
 		byName[name] = parse(name, string(b), true)
 	}
+	return byName
+}
+
+func sortedRecipes(byName map[string]Recipe) []Recipe {
+	out := make([]Recipe, 0, len(byName))
+	for _, r := range byName {
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// LoadBuiltin returns only the embedded builtin recipes -- no user merge, no
+// shadowing -- sorted by name. This is the canonical shipped library that
+// `recipe export` publishes to the searchable gallery, so a user's private
+// local recipe never leaks into a published index.
+func LoadBuiltin() ([]Recipe, error) {
+	return sortedRecipes(loadBuiltinMap()), nil
+}
+
+// Load returns every recipe, user recipes shadowing a builtin of the same name,
+// sorted by name.
+func Load() ([]Recipe, error) {
+	byName := loadBuiltinMap()
 
 	if dir, err := userDir(); err == nil {
 		if ents, err := os.ReadDir(dir); err == nil {
@@ -109,12 +168,7 @@ func Load() ([]Recipe, error) {
 		}
 	}
 
-	out := make([]Recipe, 0, len(byName))
-	for _, r := range byName {
-		out = append(out, r)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out, nil
+	return sortedRecipes(byName), nil
 }
 
 // Get returns one recipe by name.

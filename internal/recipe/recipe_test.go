@@ -207,5 +207,96 @@ func TestStarterBlueprints(t *testing.T) {
 		if !strings.Contains(out, "Polaris quality bar") {
 			t.Errorf("%s: missing the shared quality bar", name)
 		}
+		// Every shipped starter now carries gallery facets, and the
+		// frontmatter must NEVER leak into the rendered prompt.
+		if len(r.Tags) == 0 || r.Stack == "" || r.Level == "" {
+			t.Errorf("%s: missing facets (tags=%v stack=%q level=%q)", name, r.Tags, r.Stack, r.Level)
+		}
+		if strings.Contains(out, "+++") {
+			t.Errorf("%s: frontmatter leaked into the rendered prompt", name)
+		}
 	}
+}
+
+// TestFrontmatter pins the +++ TOML +++ facet block: parsed into fields,
+// stripped from the template, back-compatible when absent, non-fatal when
+// malformed.
+func TestFrontmatter(t *testing.T) {
+	t.Run("parsed and stripped", func(t *testing.T) {
+		raw := "+++\ntags = [\"a\", \"b\"]\nstack = \"go\"\nlevel = \"advanced\"\n+++\n<!-- desc here -->\nBody {{project}}.\n"
+		r := parse("x", raw, true)
+		if r.Description != "desc here" {
+			t.Errorf("desc = %q", r.Description)
+		}
+		if len(r.Tags) != 2 || r.Tags[0] != "a" || r.Stack != "go" || r.Level != "advanced" {
+			t.Errorf("facets = %+v", r)
+		}
+		if strings.Contains(r.Template, "+++") || strings.Contains(r.Template, "desc here") {
+			t.Errorf("frontmatter/desc leaked into template: %q", r.Template)
+		}
+		if !strings.HasPrefix(r.Template, "Body") {
+			t.Errorf("template = %q", r.Template)
+		}
+	})
+
+	t.Run("absent is back-compatible", func(t *testing.T) {
+		r := parse("x", "<!-- d -->\nBody.\n", true)
+		if r.Description != "d" || len(r.Tags) != 0 || r.Stack != "" || r.Level != "" {
+			t.Errorf("no-frontmatter recipe changed: %+v", r)
+		}
+		if !strings.HasPrefix(r.Template, "Body") {
+			t.Errorf("template = %q", r.Template)
+		}
+	})
+
+	t.Run("malformed is non-fatal and still stripped", func(t *testing.T) {
+		raw := "+++\nthis is not = valid = toml\n+++\nBody.\n"
+		r := parse("x", raw, true)
+		if len(r.Tags) != 0 || r.Stack != "" {
+			t.Errorf("malformed frontmatter yielded facets: %+v", r)
+		}
+		if strings.Contains(r.Template, "+++") {
+			t.Errorf("malformed frontmatter not stripped: %q", r.Template)
+		}
+	})
+}
+
+// TestLoadBuiltinExcludesUser guards the gallery-export contract: LoadBuiltin
+// returns only the shipped corpus, never a user's private local recipe (which
+// would otherwise leak into a published index).
+func TestLoadBuiltinExcludesUser(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir, err := userDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, "my-secret.md", "<!-- private -->\nDo secret work.\n")
+
+	// Load() (CLI listing) includes the user recipe; LoadBuiltin() (export) must not.
+	all, _ := Load()
+	if !containsRecipe(all, "my-secret") {
+		t.Fatal("Load did not pick up the user recipe")
+	}
+	shipped, _ := LoadBuiltin()
+	if containsRecipe(shipped, "my-secret") {
+		t.Error("LoadBuiltin leaked a user recipe into the publishable set")
+	}
+	for _, r := range shipped {
+		if !r.Builtin {
+			t.Errorf("LoadBuiltin returned a non-builtin: %s", r.Name)
+		}
+	}
+}
+
+func containsRecipe(rs []Recipe, name string) bool {
+	for _, r := range rs {
+		if r.Name == name {
+			return true
+		}
+	}
+	return false
 }

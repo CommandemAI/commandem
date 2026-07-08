@@ -1,3 +1,7 @@
++++
+tags  = ["review", "git", "diff"]
+level = "intermediate"
++++
 <!-- Review the uncommitted changes for correctness, risk, and missing tests. -->
 You are reviewing uncommitted changes in the project **{{project}}** (`{{cwd}}`).
 

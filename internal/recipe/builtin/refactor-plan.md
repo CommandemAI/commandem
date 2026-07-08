@@ -1,3 +1,7 @@
++++
+tags  = ["refactor", "architecture", "planning"]
+level = "intermediate"
++++
 <!-- Propose a staged, low-risk refactor plan. -->
 Propose a refactor plan for **{{project}}** (`{{cwd}}`).
 

@@ -1,3 +1,8 @@
++++
+tags  = ["web", "app", "dashboard", "auth"]
+stack = "nextjs"
+level = "advanced"
++++
 <!-- Starter: an authenticated SaaS-style dashboard with honest states. -->
 Build a production-quality APP DASHBOARD for **{{project}}** (`{{cwd}}`).
 
@@ -36,9 +41,14 @@ The brief from the user (the domain, key entities, primary workflows): {{input}}
   prefers-reduced-motion.
 - Both light and dark theme via CSS custom properties (design tokens for
   color/spacing/type -- no magic numbers sprinkled through components).
-- Performance budget: Lighthouse >= 95 on performance and accessibility for
-  content pages; optimize images (modern formats, explicit dimensions), no
-  render-blocking third-party scripts.
-- Prefer the platform: static-first, minimal JavaScript, no framework or
-  dependency unless it earns its keep. Every dependency is a liability.
+- Performance and responsiveness are the budget here (this is an
+  authenticated app, not a content page -- a marketing Lighthouse score is
+  the wrong target): a stated bundle budget (code-split routes, do not ship
+  the whole app up front), fast time-to-interactive, the server-side
+  pagination required above, and no unbounded client queries.
+- Prefer the platform, honestly: a dashboard IS a framework app (the Next.js
+  opinion above), so "static-first" does not apply -- push data fetching and
+  rendering server-side to cut client JS, but keep it typed and interactive.
+  Still: no dependency unless it earns its keep; every dependency is a
+  liability.
 - If a `polaris.toml` exists, finish by making `polaris health` pass.

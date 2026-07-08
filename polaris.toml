@@ -198,12 +198,12 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Blueprint battle-testing: conduct a fleet over all 8 starters, grade outputs, refine prompts from evidence"
-  status = "next"
+  status = "done"
   issue = 0
 
 [[phase]]
   title = "Visual-verify loop: auto dev-server screenshot + analyze --against + gap-fix task staging (autopilot --verify, visual)"
-  status = "next"
+  status = "done"
   issue = 0
 
 [[phase]]
@@ -261,4 +261,9 @@ check_interval_minutes = 15
   [[phase.task]]
     title = "P4: re-seed at resume (attach ledger to replayHistory) + give autopilot/runner the same recovery so unattended runs survive their own compactions"
     done = true
+
+[[phase]]
+  title = "Recipe gallery: recipes as a searchable public database -- +++ TOML +++ frontmatter facets (tags/stack/level) + recipe export versioned index SHIPPED; build the static searchable gallery site next (site-docs blueprint + client-side search over dist/recipes.json)"
+  status = "next"
+  issue = 0
 # <<< polaris roadmap <<<

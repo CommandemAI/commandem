@@ -1,3 +1,8 @@
++++
+tags  = ["web", "content", "blog", "rss"]
+stack = "astro"
+level = "beginner"
++++
 <!-- Starter: a content-first blog (markdown, RSS, fast). -->
 Build a production-quality BLOG for **{{project}}** (`{{cwd}}`).
 

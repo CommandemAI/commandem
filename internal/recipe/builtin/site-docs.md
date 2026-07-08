@@ -1,3 +1,8 @@
++++
+tags  = ["web", "docs", "content", "search"]
+stack = "astro"
+level = "intermediate"
++++
 <!-- Starter: a documentation site with search and honest information architecture. -->
 Build a production-quality DOCUMENTATION SITE for **{{project}}** (`{{cwd}}`).
 

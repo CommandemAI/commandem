@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal test test-race e2e menubar-test ios-test ios-test-sim vet fmt lint coverage vulncheck hooks man
+.PHONY: build install universal test test-race e2e menubar-test ios-test ios-test-sim vet fmt lint coverage vulncheck hooks man recipes-index
 
 # Fast native single-arch build for local iteration.
 build:
@@ -23,6 +23,15 @@ build:
 man: build
 	@mkdir -p man
 	./polaris man man/polaris.1
+
+# Generate the public recipe-gallery index (dist/recipes.json) from the
+# shipped builtin library. This is the data contract a static searchable
+# gallery consumes (see docs/recipe-gallery.md). dist/ is gitignored --
+# the gallery build (or CI, if we ever add it) regenerates it from source.
+recipes-index: build
+	@mkdir -p dist
+	./polaris recipe export --json > dist/recipes.json
+	@echo "wrote dist/recipes.json ($$(./polaris recipe export --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["count"])') recipes)"
 
 # `make install` builds a UNIVERSAL (arm64 + x86_64) binary. A stock
 # `go install` follows the Go *toolchain's* arch — if Go itself is the

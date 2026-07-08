@@ -1,3 +1,8 @@
++++
+tags  = ["backend", "api", "service"]
+stack = "go"
+level = "intermediate"
++++
 <!-- Starter: a backend API service (typed, observable, boring on purpose). -->
 Build a production-quality API SERVICE for **{{project}}** (`{{cwd}}`).
 

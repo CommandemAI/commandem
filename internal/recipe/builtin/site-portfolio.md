@@ -1,3 +1,8 @@
++++
+tags  = ["web", "portfolio", "static"]
+stack = "html-css"
+level = "beginner"
++++
 <!-- Starter: a personal portfolio that loads instantly and shows real work. -->
 Build a production-quality PORTFOLIO SITE for **{{project}}** (`{{cwd}}`).
 
