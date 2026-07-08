@@ -303,7 +303,11 @@ section above or in `polaris <verb> -h`.
   `activity` cross-project activity FEED (commits + finished agent runs +
   check transitions + deploys, newest-first, each event a stable id;
   `internal/activity`) -- backs the menubar home news-feed and takes an
-  optional `<pattern>` to scope to one project; `search` parallel git grep;
+  optional `<pattern>` to scope to one project; `comment` attach a LOCAL
+  note to a feed event by its stable id (`comments.jsonl`; distinct from the
+  outbound `pr --comment` / `review --post comment` GitHub-PR comments) --
+  `--list` shows recent, and `activity --json` folds each event's comments
+  in; `search` parallel git grep;
   `context` semantic retrieval over one project's code/docs (RAG;
   relevance-ranked, vs `search`'s exact grep); `monitor` HTTP health
   checks; `links` run link-check hooks; `diff`

@@ -23,6 +23,7 @@ Usage:
 
 Status & observation:
   activity               Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional <pattern> scopes to one project.
+  comment                Comment on an activity-feed event (LOCAL note; not a GitHub PR comment -- see `pr --comment`). Event ids come from `activity --json`.
   complexity             Score a task's difficulty (free, deterministic) + suggest a lighter claude model/effort for simple work.
   config                 List or show a project's claude config files.
   context                Semantic retrieval over ONE project's code/docs (relevance-ranked; vs `search`'s exact grep).
