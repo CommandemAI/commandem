@@ -342,7 +342,7 @@ struct GuidedNewView: View {
         HStack(spacing: Space.md) {
             if finished {
                 Spacer()
-                Button("Open Mission Control") { openMissionControl() }
+                Button("Open Command Center") { openMissionControl() }
                     .buttonStyle(.borderedProminent)
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.cancelAction)
