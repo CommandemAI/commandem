@@ -11,6 +11,7 @@ package main
 // this closes the last gap, the live PROCESS.
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -48,6 +49,15 @@ func maybeDetach(cmd *cobra.Command, verb string) (handled bool, code int) {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: detach failed: %v\n", err)
 		return true, 1
+	}
+	// Keep --json honest: a detached --json run returns a small confirmation
+	// object (the app decodes it to switch to a "running in background" state)
+	// instead of the final result envelope, which now lands in the log/queue.
+	if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
+		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{
+			"detached": true, "verb": verb, "pid": pid, "log": logPath,
+		})
+		return true, 0
 	}
 	fmt.Printf("polaris: %s detached (pid %d) -- it survives this terminal and the menubar app quitting.\n", verb, pid)
 	fmt.Printf("  log:     %s\n", logPath)
