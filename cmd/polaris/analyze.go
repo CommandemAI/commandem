@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/polaris/internal/webshot"
 )
 
 // analyzeDefaultPrompt keeps `analyze` inside polaris's coding-coordination
@@ -33,14 +34,40 @@ func cmdAnalyze(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "polaris: usage: polaris analyze [flags] <image> [prompt...]")
 		return 2
 	}
-	img, err := filepath.Abs(args[0])
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
-		return 1
-	}
-	if info, serr := os.Stat(img); serr != nil || info.IsDir() {
-		fmt.Fprintf(os.Stderr, "polaris: no readable image at %q\n", args[0])
-		return 1
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	// args[0] is the IMPLEMENTATION to look at: a local image, OR a URL of a
+	// running dev server, which we screenshot first via headless Chrome (the
+	// visual-verify capture, phase 28) so `analyze --against <design>` can judge
+	// the LIVE render against the design it was built from.
+	var img string
+	if isHTTPURL(args[0]) {
+		shot, serr := os.CreateTemp("", "polaris-shot-*.png")
+		if serr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: temp file: %v\n", serr)
+			return 1
+		}
+		shot.Close()
+		img = shot.Name()
+		defer os.Remove(img)
+		width, _ := cmd.Flags().GetInt("width")
+		fmt.Fprintf(os.Stderr, "polaris: capturing %s ...\n", args[0])
+		if cerr := webshot.Capture(ctx, args[0], img, webshot.Options{Width: width}); cerr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", cerr)
+			return 1
+		}
+	} else {
+		abs, aerr := filepath.Abs(args[0])
+		if aerr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", aerr)
+			return 1
+		}
+		if info, serr := os.Stat(abs); serr != nil || info.IsDir() {
+			fmt.Fprintf(os.Stderr, "polaris: no readable image at %q\n", args[0])
+			return 1
+		}
+		img = abs
 	}
 
 	model, _ := cmd.Flags().GetString("model")
@@ -82,9 +109,13 @@ func cmdAnalyze(cmd *cobra.Command, args []string) int {
 	// which repo context claude has; cwd (usually the project you're in) is
 	// the right default and keeps scoping positional, not a --project flag.
 	workDir, _ := os.Getwd()
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
 	return analyzeImage(ctx, img, prompt, workDir, model, effort, 0)
+}
+
+// isHTTPURL reports whether s is an http(s) URL (the visual-verify capture
+// path) vs a local image file.
+func isHTTPURL(s string) bool {
+	return strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://")
 }
 
 // analyzeImage runs claude on a fully-built prompt referencing an image and

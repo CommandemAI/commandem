@@ -66,7 +66,7 @@ Dispatch:
 
 Agent runtime:
   agents                 List .claude/agents/*.md across registered projects (observation only).
-  analyze                Analyze an image (e.g. a screenshot) with claude. --against <design> = verify an implementation against its mockup.
+  analyze                Analyze an image or a running dev-server URL (screenshotted via headless Chrome) with claude. --against <design> = verify an implementation against its mockup.
   approvals              List pending tool approvals across all live chats (cross-project inbox).
   approve-tool           Allow or deny a pending tool approval (from `polaris approvals`).
   auto-triage            Run a diagnostic AI session on attention-bucket projects (dry-run by default).
