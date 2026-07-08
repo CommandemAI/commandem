@@ -150,6 +150,10 @@ struct PolarisWindowView: View {
     @State private var newGroupProject: String?
     @State private var newGroupName = ""
     @State private var search = ""
+    // Home: the command center shown as an elevated SUPER-PANE over the detail
+    // (the dual panes), with the sidebar still visible. Toggled by the title-bar
+    // home button; overlays detailPanes so the panes dim beneath it.
+    @State private var homeActive = false
     @State private var showPalette = false
     @State private var showUsage = false
     @Environment(\.openSettings) private var openSettings
@@ -542,7 +546,7 @@ struct PolarisWindowView: View {
             PaletteCommand(title: "Roadmap board") { showRoadmapBoard = true },
             PaletteCommand(title: "Agent runs") { showAgents = true },
             PaletteCommand(title: "Runner control") { showRunner = true },
-            PaletteCommand(title: "Home (command center)") { selection = nil },
+            PaletteCommand(title: "Home (command center)") { homeActive = true },
             PaletteCommand(title: "Command Center (broadcast)") { showCommandCenter = true },
             PaletteCommand(title: "Review & merge agent branches") { showBranchReview = true },
             PaletteCommand(title: "Agent runs (live monitor)") { showRunMonitor = true },
@@ -655,16 +659,63 @@ struct PolarisWindowView: View {
                               chat: chatRegistry.chat(for: p.name),
                               state: chatRegistry.viewState(for: p.name))
         } else {
-            OverviewView(model: model,
-                         chatRegistry: chatRegistry,
-                         connection: connectionStatus,
-                         onSelect: { selection = $0 },
-                         onAdd: { showingAdd = true },
-                         onPalette: { showPalette = true },
-                         onUsage: { showUsage = true },
-                         onHealth: { showHealth = true },
-                         onMonitor: { showMonitor = true })
+            overviewView(onSelect: { selection = $0 })
         }
+    }
+
+    // The command-center content, parameterized on what a project tap does (the
+    // inline no-selection landing just selects; the home super-pane also closes
+    // the overlay first). Shared so the two render identically.
+    @ViewBuilder private func overviewView(onSelect: @escaping (String) -> Void) -> some View {
+        OverviewView(model: model,
+                     chatRegistry: chatRegistry,
+                     connection: connectionStatus,
+                     onSelect: onSelect,
+                     onAdd: { showingAdd = true },
+                     onPalette: { showPalette = true },
+                     onUsage: { showUsage = true },
+                     onHealth: { showHealth = true },
+                     onMonitor: { showMonitor = true })
+    }
+
+    // homeSuperPane is the command center as an elevated SUPER-PANE over the
+    // dual panes: it takes the full detail area (the rest of the space beside the
+    // sidebar) but on a TRANSLUCENT material, so the dual panes show faintly
+    // behind the frosted glass -- it reads as a pane ON TOP of them, not
+    // swapped-in detail. A titled header + a slide-down entrance sell the "over"
+    // feel; the sidebar stays visible (this overlays detailPanes only). Esc / the
+    // × / the home button dismiss.
+    @ViewBuilder private var homeSuperPane: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: "square.stack.3d.up.fill").foregroundStyle(Color.accentColor)
+                Text("Command Center").font(.headline)
+                Spacer()
+                Button {
+                    withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = false }
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).font(.title3)
+                }
+                .buttonStyle(.borderless)
+                .keyboardShortcut(.cancelAction)
+                .help("Close the command center (Esc)")
+            }
+            .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+            Divider()
+            overviewView(onSelect: { name in
+                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = false }
+                selection = name
+            })
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.regularMaterial)
+        .overlay(alignment: .leading) {
+            // A hairline + soft shadow at the sidebar seam, so the pane reads as
+            // lifted above the panes rather than flush detail content.
+            Rectangle().fill(.black.opacity(0.12)).frame(width: 0.5)
+        }
+        .shadow(color: .black.opacity(0.18), radius: 16, x: -2)
+        .transition(.move(edge: .top).combined(with: .opacity))
     }
 
     @ViewBuilder private func secondaryPane(_ content: PaneContent) -> some View {
@@ -884,7 +935,7 @@ struct PolarisWindowView: View {
                 Divider()
                 Button { showAgents = true } label: { Label("Agents", systemImage: "brain") }
                 Button { showRunner = true } label: { Label("Runner", systemImage: "play.circle") }
-                Button { selection = nil } label: { Label("Home (command center)", systemImage: "house") }
+                Button { homeActive = true } label: { Label("Home (command center)", systemImage: "house") }
                 Button { showCommandCenter = true } label: { Label("Command Center", systemImage: "square.stack.3d.up") }
                 Button { showBranchReview = true } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
                 Button { showRunMonitor = true } label: { Label("Agent runs", systemImage: "gauge.with.dots.needle.67percent") }
@@ -1142,8 +1193,13 @@ struct PolarisWindowView: View {
             }
         } detail: {
             // Panes only -- the menu that used to sit above them now lives in
-            // the title bar (TitlebarBarAccessory).
+            // the title bar (TitlebarBarAccessory). The command center overlays
+            // HERE (the detail column) so it floats over the dual panes while the
+            // sidebar stays visible.
             detailPanes
+                .overlay {
+                    if homeActive { homeSuperPane }
+                }
         }
         .onAppear {
             // Full Dock app: ensure the Dock icon + menu bar are present
@@ -1244,7 +1300,7 @@ struct PolarisWindowView: View {
             case "activity": showActivity = true
             case "approvals": showApprovals = true
             case "reviewMerge": showBranchReview = true
-            case "missionControl": selection = nil
+            case "missionControl": homeActive = true
             default: break
             }
         }
@@ -1308,16 +1364,18 @@ struct PolarisWindowView: View {
             leading: { titlebarLeadingButtons },
             center: {
                 HStack(spacing: 10) {
-                    // Home: the command-center landing (Overview) as the detail,
-                    // sidebar kept. Right beside the search pill; tinted when the
-                    // home is showing (no project selected). Cmd-Shift-H.
-                    Button { selection = nil } label: {
-                        Image(systemName: selection == nil ? "house.fill" : "house")
+                    // Home: toggle the command-center SUPER-PANE over the dual
+                    // panes (sidebar stays). Right beside the search pill; tinted
+                    // when it's up. Cmd-Shift-H.
+                    Button {
+                        withAnimation(Motion.animation(.easeInOut(duration: 0.18))) { homeActive.toggle() }
+                    } label: {
+                        Image(systemName: homeActive ? "house.fill" : "house")
                     }
                     .buttonStyle(.borderless)
-                    .foregroundStyle(selection == nil ? Color.accentColor : .secondary)
+                    .foregroundStyle(homeActive ? Color.accentColor : .secondary)
                     .keyboardShortcut("h", modifiers: [.command, .shift])
-                    .help("Home: the command center (broadcast goals/commands, message any project, watch the fleet live). Cmd-Shift-H")
+                    .help("Home: the command center over your panes (broadcast goals/commands, message any project, watch the fleet live). Cmd-Shift-H")
                     TitlebarPalettePill(action: { showPalette = true })
                 }
             },
