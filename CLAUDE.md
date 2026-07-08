@@ -454,11 +454,23 @@ section above or in `polaris <verb> -h`.
   {{input}}. Recipes carry an optional `+++ TOML +++` frontmatter block
   (tags/stack/level facets), backward-compatible (absent = the original
   body-only contract; malformed = stripped, never leaked into the prompt),
-  surfaced in `recipe ls --json`; `recipe export` emits a versioned,
-  builtin-only index (`make recipes-index` -> gitignored dist/recipes.json)
-  -- the data contract for the searchable PUBLIC RECIPE GALLERY (roadmap
-  phase 32; docs/recipe-gallery.md), which is built static-first with the
-  site-docs blueprint over that index. `migrate` import from beacon; `archive`
+  surfaced in `recipe ls --json`. `recipe export`/`recipe import` are the two
+  halves of the POLARIS RECIPE FORMAT (PRF, docs/recipe-format.md): a
+  versioned, self-identifying (`format: polaris.recipe.bundle`),
+  ROUND-TRIPPABLE interchange format so a recipe can be exported, shared as a
+  file, and imported back losslessly (proven by TestToMarkdownRoundTrip /
+  TestBundleRoundTrip). export is builtin-only (never leaks a user's private
+  recipes) and also the data contract for the searchable PUBLIC RECIPE GALLERY
+  (roadmap phase 32; docs/recipe-gallery.md; `make recipes-index` ->
+  gitignored dist/recipes.json), built static-first with the site-docs
+  blueprint over that index; import installs a .json bundle or a single .md
+  into your user dir (`--force` to overwrite, shadows a same-named builtin),
+  rejecting foreign JSON rather than silently no-op'ing. PRF is deliberately
+  NOT a bid to be an industry standard (MCP prompts / Dotprompt / fabric own
+  that space) -- it's polaris's own contract with documented interop adapters,
+  and the highest-leverage convergence is exposing recipes as MCP `prompts`
+  over the `polaris mcp` server (native slash commands in any MCP client,
+  rendered with real project context). `migrate` import from beacon; `archive`
   hide/restore a project; `notes` per-project scratchpad; `bisect`
   automated git bisect; `vscode` scaffold .vscode/tasks.json with
   polaris/claude tasks; `roadmap` show/edit a project's phases (managed

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -22,7 +23,9 @@ import (
 //	recipe add <name> [--text|--file|-]   save a recipe of your own
 //	recipe rm <name>               remove one of yours
 //	recipe export --json           dump the shipped library as a versioned
-//	                               index for the public searchable gallery
+//	                               PRF bundle (gallery index / share file)
+//	recipe import <file>           install a PRF bundle (.json) or a single
+//	                               recipe (.md); --force to overwrite
 //
 // `run` output is plain text by design: pipe it into the agent
 // (`polaris ask <p> "$(polaris recipe run review-diff <p>)"`), into chat, or
@@ -48,27 +51,79 @@ func cmdRecipe(cmd *cobra.Command, args []string) int {
 		return recipeRemove(rest)
 	case "export":
 		return recipeExport()
+	case "import":
+		return recipeImport(cmd, rest)
 	default:
-		fmt.Fprintf(os.Stderr, "polaris: unknown recipe subcommand %q (ls|show|run|add|rm|export).\n", sub)
+		fmt.Fprintf(os.Stderr, "polaris: unknown recipe subcommand %q (ls|show|run|add|rm|export|import).\n", sub)
 		return 2
 	}
 }
 
-// recipeExport emits the shipped (builtin) recipe library as a versioned JSON
-// index -- the data contract the public searchable gallery consumes. Builtin
-// only on purpose: it publishes the canonical corpus and never a user's private
-// local recipes. Regenerate the gallery index with `make recipes-index`.
+// recipeExport emits the shipped (builtin) recipe library as a Polaris Recipe
+// Format bundle (the versioned, self-identifying interchange format -- see
+// docs/recipe-format.md). It is the data contract the public searchable gallery
+// consumes AND the export half of the export/import round-trip. Builtin only on
+// purpose: it publishes the canonical corpus, never a user's private local
+// recipes. Regenerate the gallery index with `make recipes-index`.
 func recipeExport() int {
 	recipes, err := recipe.LoadBuiltin()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
-	return emitJSON(map[string]any{
-		"schema_version": 1,
-		"count":          len(recipes),
-		"recipes":        recipes,
-	})
+	return emitJSON(recipe.NewBundle(recipes))
+}
+
+// recipeImport reads a PRF bundle (.json) or a single recipe file (.md) and
+// installs each into your user recipe dir, so recipes shared as a file
+// round-trip back losslessly. Existing recipes are skipped unless --force.
+func recipeImport(cmd *cobra.Command, args []string) int {
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "polaris: `recipe import <file.json|file.md>` needs a bundle or a recipe file.")
+		return 2
+	}
+	path := args[0]
+	force, _ := cmd.Flags().GetBool("force")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: reading %s: %v\n", path, err)
+		return 1
+	}
+
+	var incoming []recipe.Recipe
+	if strings.HasSuffix(strings.ToLower(path), ".md") {
+		name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+		incoming = []recipe.Recipe{recipe.ParseFile(name, string(data))}
+	} else {
+		bundle, berr := recipe.ParseBundle(data)
+		if berr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", berr)
+			return 1
+		}
+		for _, rec := range bundle.Recipes {
+			incoming = append(incoming, rec.ToRecipe())
+		}
+	}
+
+	var wrote, skipped int
+	for _, r := range incoming {
+		ok, err := recipe.Install(r, force)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %s: %v\n", r.Name, err)
+			continue
+		}
+		if ok {
+			wrote++
+		} else {
+			skipped++
+		}
+	}
+	note := ""
+	if skipped > 0 {
+		note = fmt.Sprintf(" (%d already present; --force to overwrite)", skipped)
+	}
+	fmt.Printf("polaris: imported %d recipe(s)%s.\n", wrote, note)
+	return 0
 }
 
 func recipeList(jsonOut bool) int {
