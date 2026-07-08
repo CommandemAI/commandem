@@ -650,6 +650,39 @@ enum Snapshot {
         shot("32-feed", into: dir, size: CGSize(width: 560, height: 520)) {
             feedFixtureView()
         }
+
+        // Chat over an animated background (parked in a static snapshot); the
+        // bubbles must stay readable on the wash.
+        trace("33-chat-bg")
+        shot("33-chat-bg", into: dir, size: CGSize(width: 520, height: 360)) {
+            chatBackgroundFixtureView()
+        }
+    }
+
+    @ViewBuilder private static func chatBackgroundFixtureView() -> some View {
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            regenerate: {}, toggleTool: { _ in })
+        let msgs: [PolarisChat.ChatMessage] = [
+            PolarisChat.ChatMessage(role: "user", text: "can we set a chat background?"),
+            PolarisChat.ChatMessage(role: "assistant",
+                text: "Done — subtle tints, gradients, and a few slowly-drifting animated ones, all theme-aware and Reduce-Motion-safe."),
+        ]
+        ZStack {
+            ChatBackgroundView(bg: ChatBackgroundCatalog.byID("aurora"))
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(msgs) { m in
+                    ChatMessageRow(message: m, bubbleColorName: "Blue",
+                                   fontDesignName: "System", fontSizeName: "100",
+                                   busy: false, toolExpanded: false, userIndex: nil,
+                                   canRegenerate: false, actions: noop)
+                        .equatable()
+                }
+                Spacer()
+            }
+            .padding(Space.md)
+        }
     }
 
     // Fixture feed for the 32-feed snapshot: a commit (with a comment), an ok
