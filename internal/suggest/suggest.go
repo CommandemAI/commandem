@@ -417,6 +417,11 @@ var choiceCueRE = regexp.MustCompile(`(?i)\b(which (one|option|approach|do you)|
 // ("what do you think?") falls through to the LLM instead of getting Yes/No.
 var proposalOpenerRE = regexp.MustCompile(`(?i)\b(should i|should we|shall i|shall we|do you want me to|want me to|would you like me to|would you like me|can i go ahead|should i go ahead|go ahead and|ok(ay)? to|is it ok|does (that|this) (work|sound good)|sound good|shall i proceed|proceed\?|want me to proceed)\b`)
 
+// replyPreambleRE catches a leaked meta line a small model sometimes prepends
+// instead of just replying ("Here are three replies the developer might tap...",
+// "Sure, here you go"). Such a line is never a real tap-reply, so drop it.
+var replyPreambleRE = regexp.MustCompile(`(?i)(here are|here're|here is|following are|sure,? here|these are|reply the developer|replies the developer|developer might (tap|send)|smart[- ]?repl(y|ies)|as an ai)`)
+
 // AnswerChips returns heuristic reply Suggestions that directly ANSWER a
 // question the assistant just posed -- WITHOUT calling a model. Two shapes are
 // detected:
@@ -627,19 +632,26 @@ func SmartReplies(ctx context.Context, q Querier, assistantMsg, projectName stri
 }
 
 // buildReplyPrompt asks the model for short, developer-voiced replies to the
-// assistant's last message. The message is clipped so a long assistant turn
-// can't overflow a small on-device context window.
+// assistant's last message. It is FEW-SHOT (a small on-device model mimics the
+// terse example style far better than it follows abstract rules) and avoids
+// category words like "approve"/"redirect" -- a small model parrots those into
+// the reply itself ("Redirect to the next milestone"). The message is clipped so
+// a long assistant turn can't overflow a small context window.
 func buildReplyPrompt(assistantMsg, projectName string, n int) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "A developer is pair-programming with an AI coding assistant on the %q project.\n", projectName)
-	b.WriteString("The assistant just sent this message:\n\"\"\"\n")
+	b.WriteString("The assistant just said:\n\"\"\"\n")
 	b.WriteString(clip(assistantMsg, 1200))
 	b.WriteString("\n\"\"\"\n\n")
-	fmt.Fprintf(&b, "Suggest %d SHORT replies the DEVELOPER might tap to send back, like a messaging app's smart-reply suggestions. Each reply must be:\n", n)
-	b.WriteString("- in the developer's voice, talking TO the assistant (never the assistant's own words)\n")
-	b.WriteString("- 2 to 8 words, natural and specific to the message above\n")
-	b.WriteString("- distinct from the others: prefer one that approves/proceeds, one that redirects or requests a change, and one that asks for detail or the next step -- but only if they fit\n")
-	fmt.Fprintf(&b, "Output exactly %d lines, one reply per line, with NO numbering, bullets, or quotes.\n", n)
+	fmt.Fprintf(&b, "Write %d replies the DEVELOPER might tap to send back -- like the smart-reply chips on a phone.\n", n)
+	b.WriteString("Rules:\n")
+	b.WriteString("- The developer's voice, talking TO the assistant.\n")
+	b.WriteString("- TERSE: 2 to 6 words. Sound like texting. No filler, no trailing punctuation.\n")
+	b.WriteString("- Specific to the message above, and distinct from each other.\n")
+	b.WriteString("- Real replies, never category labels.\n\n")
+	b.WriteString("Example replies to a DIFFERENT message (for STYLE only -- do not copy these):\n")
+	b.WriteString("Ship it\nAdd a test first\nShow me the diff\nWhat broke?\n\n")
+	fmt.Fprintf(&b, "Now output ONLY %d reply lines for the message above -- nothing else. No greeting, no preamble, no sign-off, no explanation, no numbers, bullets, quotes, or labels. Just the replies, one per line.\n", n)
 	return b.String()
 }
 
@@ -650,7 +662,7 @@ func buildReplyPrompt(assistantMsg, projectName string, n int) string {
 func parseReplies(out string, n int) []Suggestion {
 	const (
 		minReplyLen = 2
-		maxReplyLen = 80
+		maxReplyLen = 64 // ~2-8 words; a leaked preamble is caught by replyPreambleRE, not length
 	)
 	var res []Suggestion
 	seen := map[string]bool{}
@@ -660,6 +672,11 @@ func parseReplies(out string, n int) []Suggestion {
 		line = strings.Trim(line, "\"'`")
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "[") {
+			continue
+		}
+		// Drop a leaked preamble/header line ("Here are three replies:") -- a
+		// real tap-reply never ends with a colon.
+		if strings.HasSuffix(line, ":") || replyPreambleRE.MatchString(line) {
 			continue
 		}
 		r := []rune(line)
