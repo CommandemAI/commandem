@@ -12,6 +12,12 @@ package main
 //     contains a polaris.toml. Auto-fixable iff there is exactly one
 //     unambiguous candidate.
 //
+//   - working_dir not absolute (e.g. "."): invalid -- git/log/status run in
+//     whatever cwd polaris has, so a "." entry can echo unrelated commits into
+//     the feed. os.Stat(".") "exists", so the missing check above skips it;
+//     this is caught explicitly. Auto-fixable only if the name resolves to one
+//     unambiguous candidate; otherwise flagged for a hand-repoint.
+//
 //   - in-repo polaris.toml's working_dir differs from the registry's:
 //     drift that surfaces when the user edits the in-repo manifest
 //     but does not re-run `polaris add`. Auto-fixable from the
@@ -388,6 +394,10 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 				fmt.Printf("   working_dir: %s\n", i.Current)
 				fmt.Printf("   effect:      `polaris log %q` and the Log tab can't auto-locate a log.\n", i.Name)
 				fmt.Printf("   fix:         edit %s/polaris.toml to a glob that matches your actual log filenames, then `polaris add %s`.\n", i.Current, i.Current)
+			case "relative":
+				fmt.Printf("!  %-26s  working_dir is not an absolute path\n", i.Name)
+				fmt.Printf("   working_dir: %q  (relative -- git/log/status would run in the wrong place)\n", i.Current)
+				fmt.Printf("   fix:         set an absolute path, e.g. edit %s, or re-register with `polaris add /absolute/path`.\n", i.ConfigPath)
 			case "no-manifest":
 				fmt.Printf("?  %-26s  current: %s\n", i.Name, i.Current)
 				fmt.Printf("   (path exists but has no polaris.toml; `polaris init` to scaffold one)\n")
@@ -469,6 +479,14 @@ func classify(p registry.ProjectConfig) *doctorIssue {
 	}
 	if wd == "" {
 		return issue("missing", "")
+	}
+	if !filepath.IsAbs(wd) {
+		// A relative working_dir (e.g. ".") is invalid: git/log/status would run
+		// in whatever cwd polaris happens to have (the activity feed showed a "."
+		// entry echoing polaris's OWN commits). os.Stat(".") "exists", so the
+		// missing-dir check below never catches it -- this is its own case.
+		// Auto-fix only if the project name resolves to one unambiguous candidate.
+		return issue("relative", findCandidate(p.Name))
 	}
 
 	st, err := os.Stat(wd)
