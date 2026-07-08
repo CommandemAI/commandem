@@ -13,9 +13,14 @@ struct ActivityFeedView: View {
     // Exactly one event's inline composer is open at a time (feed-level state),
     // so we never mount N live text fields.
     @State private var commentingOn: String?
+    @State private var kindFilter: String?               // nil = all kinds
+    @State private var detailEvent: PolarisActivity.Event? // tapped item -> detail sheet
+
+    private static let kindOrder = ["commit", "run", "check", "deploy"]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
+        let shown = kindFilter == nil ? events : events.filter { $0.kind == kindFilter }
+        return VStack(alignment: .leading, spacing: Space.sm) {
             HStack {
                 SectionHeader("Feed")
                 Spacer()
@@ -26,16 +31,22 @@ struct ActivityFeedView: View {
                 .help("Refresh the feed")
             }
 
+            if !events.isEmpty { filterChips }
+
             if loading && events.isEmpty {
                 ProgressView().controlSize(.small)
             } else if events.isEmpty {
                 Text("No recent activity across your projects yet.")
                     .foregroundStyle(.secondary).font(.callout)
+            } else if shown.isEmpty {
+                Text("No \(kindFilter ?? "") events in the feed.")
+                    .foregroundStyle(.secondary).font(.callout)
             } else {
-                ForEach(events) { e in
+                ForEach(shown) { e in
                     ActivityEventRow(
                         event: e,
                         isComposing: commentingOn == e.id,
+                        onOpenDetail: { detailEvent = e },
                         onStartComment: { commentingOn = e.id },
                         onCancelComment: { if commentingOn == e.id { commentingOn = nil } },
                         onSubmitComment: { text in Task { await submit(eventID: e.id, text: text) } })
@@ -43,6 +54,37 @@ struct ActivityFeedView: View {
             }
         }
         .task { await reload() }
+        .sheet(item: $detailEvent) { ev in
+            ActivityDetailView(event: ev,
+                               workingDir: workingDir(for: ev.project),
+                               onClose: { detailEvent = nil })
+        }
+    }
+
+    // Filter chips for the kinds actually present, "All" first.
+    private var filterChips: some View {
+        let present = ActivityFeedView.kindOrder.filter { k in events.contains { $0.kind == k } }
+        return HStack(spacing: 6) {
+            chip("All", nil)
+            ForEach(present, id: \.self) { chip($0.capitalized, $0) }
+        }
+    }
+
+    private func chip(_ label: String, _ kind: String?) -> some View {
+        let on = kindFilter == kind
+        return Button { kindFilter = kind } label: {
+            Text(label).font(.caption2)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(on ? Color.accentColor : Color.secondary.opacity(0.15),
+                            in: Capsule())
+                .foregroundStyle(on ? Color.white : .secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? [.isSelected] : [])
+    }
+
+    private func workingDir(for project: String) -> String? {
+        model.projects.first(where: { $0.name == project })?.workingDir
     }
 
     private func reload() async {
@@ -66,6 +108,7 @@ struct ActivityFeedView: View {
 struct ActivityEventRow: View, Equatable {
     let event: PolarisActivity.Event
     let isComposing: Bool
+    let onOpenDetail: () -> Void
     let onStartComment: () -> Void
     let onCancelComment: () -> Void
     let onSubmitComment: (String) -> Void
@@ -91,9 +134,13 @@ struct ActivityEventRow: View, Equatable {
                 Text(event.title).font(.caption).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.tail)
                 Spacer()
+                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
                 Text(ActivityEventRow.relAge(event.ts)).font(.caption2)
                     .foregroundStyle(.secondary).monospacedDigit()
             }
+            // Tap the item to see its detail (a commit's changed files + diff).
+            .contentShape(Rectangle())
+            .onTapGesture { onOpenDetail() }
 
             ForEach(comments) { c in
                 HStack(alignment: .top, spacing: 5) {
