@@ -14,18 +14,22 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/Scarcrux/polaris/internal/health"
-	"github.com/Scarcrux/polaris/internal/snapshot"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/Scarcrux/polaris/internal/actions"
 	"github.com/Scarcrux/polaris/internal/checks"
+	"github.com/Scarcrux/polaris/internal/health"
 	"github.com/Scarcrux/polaris/internal/memory"
 	"github.com/Scarcrux/polaris/internal/monitor"
 	"github.com/Scarcrux/polaris/internal/recipe"
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/snapshot"
+	"github.com/Scarcrux/polaris/internal/store"
 )
 
 // ----- JSON-RPC 2.0 wire types ----------------------------------------
@@ -616,8 +620,128 @@ func mcpErrorResult(msg string) mcpToolResult {
 
 // ----- server loop -----------------------------------------------------
 
-func cmdMCP(args []string) int {
-	// MCP servers are configured externally; no flags needed.
+// claudeDesktopConfigPath is where Claude Desktop reads its MCP server config
+// on macOS.
+func claudeDesktopConfigPath() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json")
+}
+
+// mcpSelfPath is the absolute path to the running polaris binary -- what Claude
+// Desktop should exec. Falls back to "polaris" (resolved on Desktop's PATH) if
+// the executable path can't be determined.
+func mcpSelfPath() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return "polaris"
+	}
+	if resolved, rerr := filepath.EvalSymlinks(exe); rerr == nil {
+		return resolved
+	}
+	return exe
+}
+
+// desktopServerEntry is the `polaris` MCP server block for Claude Desktop.
+func desktopServerEntry() map[string]any {
+	return map[string]any{
+		"command": mcpSelfPath(),
+		"args":    []string{"mcp"},
+	}
+}
+
+// mcpInstallDesktop adds (or, when remove, drops) the `polaris` server entry in
+// Claude Desktop's config, preserving every other key. Idempotent; a corrupt
+// existing config is refused, never clobbered (mirrors the .mcp.json writer).
+func mcpInstallDesktop(remove bool) int {
+	path := claudeDesktopConfigPath()
+	if path == "" {
+		fmt.Fprintln(os.Stderr, "polaris: could not determine home directory.")
+		return 1
+	}
+	root := map[string]any{}
+	if b, err := os.ReadFile(path); err == nil {
+		if jerr := json.Unmarshal(b, &root); jerr != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %s exists but is not valid JSON; refusing to modify it (fix or remove it first): %v\n", path, jerr)
+			return 1
+		}
+	} else if !os.IsNotExist(err) {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	} else if remove {
+		fmt.Println("polaris: Claude Desktop config not found; nothing to remove.")
+		return 0
+	}
+
+	servers, _ := root["mcpServers"].(map[string]any)
+	if servers == nil {
+		servers = map[string]any{}
+	}
+	if remove {
+		if _, ok := servers["polaris"]; !ok {
+			fmt.Println("polaris: not present in Claude Desktop's MCP config; nothing to do.")
+			return 0
+		}
+		delete(servers, "polaris")
+	} else {
+		servers["polaris"] = desktopServerEntry()
+	}
+	root["mcpServers"] = servers
+
+	out, err := json.MarshalIndent(root, "", "  ")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if err := store.WriteAtomic(path, append(out, '\n'), 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+
+	if remove {
+		fmt.Printf("polaris: removed the polaris MCP server from %s\n", path)
+		fmt.Println("polaris: restart Claude Desktop for it to take effect.")
+		return 0
+	}
+	fmt.Printf("polaris: wired the polaris MCP server into %s\n", path)
+	fmt.Println("polaris: restart Claude Desktop -- polaris tools (status/search/recall/open) and your recipes then appear.")
+	return 0
+}
+
+// mcpPrintConfig prints the Claude Desktop MCP config block for manual pasting
+// (or for a client whose config lives elsewhere).
+func mcpPrintConfig() int {
+	block := map[string]any{"mcpServers": map[string]any{"polaris": desktopServerEntry()}}
+	out, err := json.MarshalIndent(block, "", "  ")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	fmt.Printf("# Merge into your MCP client's config (Claude Desktop on macOS:\n#   %s):\n", claudeDesktopConfigPath())
+	fmt.Println(string(out))
+	return 0
+}
+
+func cmdMCP(cmd *cobra.Command, args []string) int {
+	// Config-management sub-actions (write Claude Desktop's MCP config) run
+	// before the stdio server starts. Everything else falls through to the
+	// server, which is configured by the MCP client, not by flags.
+	if ok, _ := cmd.Flags().GetBool("install-desktop"); ok {
+		return mcpInstallDesktop(false)
+	}
+	if ok, _ := cmd.Flags().GetBool("uninstall-desktop"); ok {
+		return mcpInstallDesktop(true)
+	}
+	if ok, _ := cmd.Flags().GetBool("print-config"); ok {
+		return mcpPrintConfig()
+	}
+
 	// Stderr is available for diagnostics (MCP clients ignore it).
 	fmt.Fprintln(os.Stderr, "polaris: MCP server started (stdio).")
 

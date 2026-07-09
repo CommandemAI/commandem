@@ -643,6 +643,34 @@ func TestPrefsSettingsFile(t *testing.T) {
 	}
 }
 
+// TestMCPInstallDesktop covers the Claude Desktop wiring surface: --print-config
+// emits the block, and --install-desktop writes it under the isolated HOME.
+func TestMCPInstallDesktop(t *testing.T) {
+	c := newCLI(t)
+
+	out, _, code := c.run("mcp", "--print-config")
+	if code != 0 {
+		t.Fatalf("mcp --print-config exit %d", code)
+	}
+	for _, want := range []string{"mcpServers", "polaris", `"mcp"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("print-config missing %q:\n%s", want, out)
+		}
+	}
+
+	if _, stderr, code := c.run("mcp", "--install-desktop"); code != 0 {
+		t.Fatalf("mcp --install-desktop exit %d: %s", code, stderr)
+	}
+	cfg := filepath.Join(c.home, "Library", "Application Support", "Claude", "claude_desktop_config.json")
+	b, err := os.ReadFile(cfg)
+	if err != nil {
+		t.Fatalf("read desktop config: %v", err)
+	}
+	if !strings.Contains(string(b), `"polaris"`) {
+		t.Errorf("desktop config missing polaris entry:\n%s", b)
+	}
+}
+
 // TestAgentQueueNoExecution proves the agent queue works WITHOUT running claude:
 // enqueue stages a plan-only run, queue lists it, kill --clear is clean. No
 // tokens, no spawned agent.
