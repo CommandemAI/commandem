@@ -302,6 +302,8 @@ struct StatsPaneView: View {
     @State private var reload = 0
     @State private var lastError: String?
 
+    private static let cache = PolarisCache<PolarisStats.Stats>()
+
     private func grouped(_ n: Int) -> String {
         panesDecimalFmt.string(from: NSNumber(value: n)) ?? "\(n)"
     }
@@ -311,7 +313,7 @@ struct StatsPaneView: View {
             VStack(alignment: .leading, spacing: Space.lg) {
                 HStack {
                     Spacer()
-                    Button("Refresh") { reload += 1 }
+                    Button("Refresh") { Self.cache.invalidate(project); reload += 1 }
                 }
                 if loading {
                     ProgressView().controlSize(.small).padding()
@@ -319,7 +321,7 @@ struct StatsPaneView: View {
                     VStack(spacing: Space.sm) {
                         Text(err).font(.caption).foregroundStyle(.red)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Button("Retry") { reload += 1 }
+                        Button("Retry") { Self.cache.invalidate(project); reload += 1 }
                     }
                 } else if let s = stats {
                     Text("Claude").font(.headline)
@@ -369,15 +371,21 @@ struct StatsPaneView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .task(id: "\(project)|\(reload)") {
-            loading = true
             lastError = nil
+            if let hit = Self.cache.cached(project) {
+                stats = hit.value
+                loading = false
+                if hit.fresh { return }   // within TTL: paint cached, skip refetch
+            } else {
+                loading = true
+            }
             let r = await PolarisExec.capture(polarisPath: model.polarisPath,
                                               ["stats", "--json", project])
             if r.ok, let data = r.output.data(using: .utf8),
                let s = try? JSONDecoder().decode(PolarisStats.Stats.self, from: data) {
                 stats = s
-            } else {
-                stats = nil
+                Self.cache.set(project, s)
+            } else if stats == nil {
                 if !r.ok {
                     lastError = r.combined.isEmpty ? "stats command failed" : r.combined
                 }
@@ -412,6 +420,9 @@ struct ConfigPaneView: View {
     @State private var saveError: String?
     @State private var lastError: String?
     @State private var reload = 0
+
+    private static let cache = PolarisCache<[PolarisConfig.Entry]>()
+
     // polaris.toml gets a structured Form editor (default) with a Raw escape
     // hatch (the tree-sitter TOML editor).
     @State private var manifestView: ManifestViewMode = .form
@@ -434,7 +445,7 @@ struct ConfigPaneView: View {
             VStack(alignment: .leading) {
                 HStack {
                     Spacer()
-                    Button("Refresh") { reload += 1 }
+                    Button("Refresh") { Self.cache.invalidate(project); reload += 1 }
                 }
                 .padding(.horizontal, 6).padding(.top, 6)
                 if loadingList { ProgressView().controlSize(.small).padding() }
@@ -442,7 +453,7 @@ struct ConfigPaneView: View {
                     VStack(spacing: Space.sm) {
                         Text(err).font(.caption).foregroundStyle(.red)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Button("Retry") { reload += 1 }
+                        Button("Retry") { Self.cache.invalidate(project); reload += 1 }
                     }
                     .padding(.horizontal, 6)
                 }
@@ -529,15 +540,21 @@ struct ConfigPaneView: View {
             }
         }
         .task(id: "\(project)|\(reload)") {
-            loadingList = true
             lastError = nil
+            if let hit = Self.cache.cached(project) {
+                entries = hit.value
+                loadingList = false
+                if hit.fresh { return }   // within TTL: paint cached, skip refetch
+            } else {
+                loadingList = true
+            }
             let r = await PolarisExec.capture(polarisPath: model.polarisPath,
                                               ["config", "--json", project])
             if r.ok, let data = r.output.data(using: .utf8),
                let parsed = try? JSONDecoder().decode([PolarisConfig.Entry].self, from: data) {
                 entries = parsed
-            } else {
-                entries = []
+                Self.cache.set(project, parsed)
+            } else if entries.isEmpty {
                 if !r.ok {
                     lastError = r.combined.isEmpty ? "config command failed" : r.combined
                 }
@@ -616,6 +633,8 @@ struct HistoryPaneView: View {
     @State private var reload = 0
     @State private var search = ""
 
+    private static let cache = PolarisCache<[PolarisSessions.SessionInfo]>()
+
     // filteredSessions: case-insensitive substring match against the
     // displayTitle, session id, AND turn content (when turns are loaded).
     private var filteredSessions: [PolarisSessions.SessionInfo] {
@@ -643,7 +662,7 @@ struct HistoryPaneView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("Clear search")
                     }
-                    Button("Refresh") { reload += 1 }
+                    Button("Refresh") { Self.cache.invalidate(project); reload += 1 }
                 }
                 .padding(.horizontal, 6).padding(.top, 6)
                 if loading {
@@ -754,11 +773,23 @@ struct HistoryPaneView: View {
             }
         }
         .task(id: "\(project)|\(reload)") {
-            loading = true
+            if let hit = Self.cache.cached(project) {
+                sessions = hit.value
+                sessionsFailed = false
+                loading = false
+                if hit.fresh { return }   // within TTL: paint cached, skip refetch
+            } else {
+                loading = true
+            }
             let fetched = await PolarisSessions.list(
                 polarisPath: model.polarisPath, project: project)
-            sessionsFailed = fetched == nil
-            sessions = fetched ?? []
+            if let fetched {
+                sessions = fetched
+                sessionsFailed = false
+                Self.cache.set(project, fetched)
+            } else if sessions.isEmpty {
+                sessionsFailed = true
+            }
             loading = false
         }
         .onChange(of: selected) { sel in

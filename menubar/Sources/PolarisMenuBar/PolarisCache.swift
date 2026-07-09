@@ -44,4 +44,11 @@ final class PolarisCache<Value> {
             store.removeValue(forKey: drop)
         }
     }
+
+    // invalidate drops a key so the next fetch misses -- what a Refresh button
+    // wants (force fresh) alongside re-firing the pane's .task.
+    func invalidate(_ key: String) {
+        lock.lock(); defer { lock.unlock() }
+        store.removeValue(forKey: key)
+    }
 }

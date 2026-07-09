@@ -38,6 +38,13 @@ struct RoadmapView: View {
     @State private var doc: RoadmapDoc?
     @State private var docExpanded = false
 
+    // Instant re-open: the roadmap payload paints from cache on remount, and the
+    // HEAVY `health --json` audit is served from a longer-TTL cache so switching
+    // to this tab doesn't re-run the full engineering audit every time. Mutations
+    // (add/set/move/remove) still fetch live via reload() and refresh the cache.
+    private static let roadmapCache = PolarisCache<RoadmapPayload>()
+    private static let healthCache = PolarisCache<HealthSummary>(freshWindow: 120)
+
     private let statuses = ["now", "next", "later", "done"]
 
     var body: some View {
@@ -56,7 +63,7 @@ struct RoadmapView: View {
                 loading = false
                 return
             }
-            await reload()
+            await reload(useCache: true)
         }
     }
 
@@ -72,7 +79,10 @@ struct RoadmapView: View {
             .buttonStyle(.borderless)
             .help("AI: prioritized next steps from the phases + engineering health")
             .disabled(suggesting || loading || noManifest)
-            Button { Task { await reload() } } label: { Image(systemName: "arrow.clockwise") }
+            Button {
+                Self.roadmapCache.invalidate(project); Self.healthCache.invalidate(project)
+                Task { await reload() }
+            } label: { Image(systemName: "arrow.clockwise") }
                 .buttonStyle(.borderless).help("Reload")
             if let onClose {
                 Button { onClose() } label: { Image(systemName: "xmark.circle.fill") }
@@ -386,8 +396,19 @@ struct RoadmapView: View {
         await PolarisExec.capture(polarisPath: model.polarisPath, args)
     }
 
-    private func reload() async {
+    private func reload(useCache: Bool = false) async {
         loadError = nil
+        // Instant paint on remount: serve the cached roadmap (+ cached health)
+        // and, if still fresh, skip the refetch entirely. Mutations pass
+        // useCache: false so they always reflect the just-written change.
+        if useCache, let hit = Self.roadmapCache.cached(project) {
+            phases = hit.value.phases
+            doc = hit.value.doc
+            noManifest = false
+            loading = false
+            if let h = Self.healthCache.cached(project) { health = h.value }
+            if hit.fresh { return }
+        }
         let r = await run(["roadmap", project, "--json"])
         if !r.ok {
             // The verb errors when there's no polaris.toml -- treat that as the
@@ -407,17 +428,27 @@ struct RoadmapView: View {
            let decoded = try? JSONDecoder().decode(RoadmapPayload.self, from: data) {
             phases = decoded.phases
             doc = decoded.doc
+            Self.roadmapCache.set(project, decoded)
         }
         loading = false
         await loadHealth()
     }
 
     private func loadHealth() async {
+        // Health is the expensive audit; serve it from a longer-TTL cache so a
+        // phase edit (or a tab re-open) doesn't re-run it every time. It
+        // self-corrects within the fresh window; the header Reload forces it.
+        if let hit = Self.healthCache.cached(project) {
+            health = hit.value
+            if hit.fresh { return }
+        }
         let r = await run(["health", project, "--json"])
         guard r.ok, let data = r.output.data(using: .utf8),
               let decoded = try? JSONDecoder().decode(HealthPayload.self, from: data),
               let p = decoded.projects.first else { return }
-        health = HealthSummary(p)
+        let summary = HealthSummary(p)
+        health = summary
+        Self.healthCache.set(project, summary)
     }
 
     private func addPhase() async {
