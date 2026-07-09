@@ -85,7 +85,7 @@ the gallery can preview it and full-text search over the prompt.
 
 ## The gallery site
 
-The gallery is `gallery/index.html` — a single self-contained static file with
+The gallery is `gallery/gallery.html` — a single self-contained static file with
 **no framework and no external dependency**, dogfooding the very quality bar the
 recipes preach (static-first, minimal deps, design tokens, a11y AA, light +
 dark). It provides:
@@ -100,9 +100,15 @@ dark). It provides:
 Build it with:
 
 ```bash
-make gallery        # -> dist/gallery.html + dist/playground.html + dist/recipes.json
-open dist/gallery.html
+make gallery        # -> dist/{index,gallery,playground}.html + dist/recipes.json
+open dist/index.html   # the landing page; links to the gallery + playground
 ```
+
+The site is three self-contained pages whose source and dist filenames match,
+so cross-links work in both layouts: `index.html` (the landing / front door,
+static — no recipe data), `gallery.html` (this searchable gallery), and
+`playground.html` (the interactive demos). `build-gallery.py` inlines the recipe
+data into the last two.
 
 ## The playground (`gallery/playground.html`)
 
@@ -127,7 +133,7 @@ un-built.
 `make gallery` runs `recipe export`, then `scripts/build-gallery.py` inlines the
 PRF bundle into the template (XSS-safe `</` escaping). The result is one file
 you can open directly (works from `file://`) or host anywhere (GitHub Pages, an
-S3 bucket, ...). The committed `gallery/index.html` also falls back to
+S3 bucket, ...). The committed `gallery/gallery.html` also falls back to
 `fetch('./recipes.json')` when the inline placeholder isn't filled, so a dev can
 serve the dir during iteration. `dist/` is gitignored — the gallery build owns
 the generated artifacts.
