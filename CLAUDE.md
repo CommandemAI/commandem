@@ -1099,10 +1099,12 @@ and **no silent execution**:
   injected -- so the concurrency bound + stop-skips-remaining behavior is
   race-tested without spawning claude.
   CROSS-PROJECT mode (`orchestrate --goal "..." --all|--group|--tag`,
-  `orchestrateAcross`; the app's Command Center surfaces it under the brand
-  name "Engage" -- the CLI verb stays `orchestrate` per the predictable-verb
-  doctrine, branding lives at the UI layer only) is the deliberate,
-  guardrail-preserving answer to
+  `orchestrateAcross`; the app's Command Center surfaces it as "Broadcast a
+  goal" -- the CLI verb stays `orchestrate` per the predictable-verb
+  doctrine, branding lives at the UI layer only. The earlier "Engage" brand
+  was dropped in a UX pass that unified the Command Center's fan-out
+  vocabulary to plain verbs: Broadcast a goal / Run a command / Queue a
+  task) is the deliberate, guardrail-preserving answer to
   "agents across ALL my projects" -- it broadcasts ONE goal to a selected
   SET of projects, each an isolated autopilot run in its OWN worktree in
   its OWN repo, instead of N sub-tasks in one project. It is the SAME
