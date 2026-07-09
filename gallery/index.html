@@ -1,290 +1,243 @@
 <!doctype html>
-<!--
-  The Polaris recipe gallery: a searchable, static-first view of the recipe
-  library (PRF; see docs/recipe-format.md). Deliberately a single self-contained
-  file with NO framework and NO external dependency -- it dogfoods the very
-  quality bar the recipes preach (static-first, minimal deps, design tokens,
-  a11y AA, light + dark). Recipe data is inlined by `make gallery`; when the
-  placeholder is not replaced (opening the committed source directly) it falls
-  back to fetch('./recipes.json') so a dev can serve the dir.
--->
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Polaris Recipes</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Polaris -- mission control for coding agents across many repos</title>
+<meta name="description" content="One surface that tells you what needs you across every repo, routes the best agent per project, and runs them unattended -- isolated, tested, and local-first. Open source, BYO subscription." />
+<!--
+  The public landing page: the front door that hangs the gallery + playground
+  + GitHub off it. Self-contained, no framework, no external deps, theme-aware,
+  a11y -- the same doctrine as the gallery it links to. Static marketing; no
+  recipe data needed (build-gallery.py copies it to dist/index.html unchanged).
+-->
 <style>
   :root {
     --bg: #f7f8fa; --fg: #1a1d21; --muted: #5b6570; --card: #ffffff;
     --border: #e2e6eb; --accent: #3b6ef5; --accent-fg: #ffffff;
-    --chip: #eef1f5; --chip-on: #3b6ef5; --chip-on-fg: #ffffff;
-    --code-bg: #f2f4f7; --shadow: 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
-    --radius: 10px; --space: 16px;
+    --chip: #eef1f5; --ok: #1a7f4b; --radius: 12px;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #0f1216; --fg: #e6e9ee; --muted: #9aa4b0; --card: #171b21;
       --border: #262c34; --accent: #5b86f7; --accent-fg: #0f1216;
-      --chip: #232932; --chip-on: #5b86f7; --chip-on-fg: #0f1216;
-      --code-bg: #10141a; --shadow: none;
+      --chip: #1d232b; --ok: #52c98b;
     }
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--fg);
-    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
-  a { color: var(--accent); }
-  .wrap { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
-  header h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: -.01em; }
-  header p { margin: 0; color: var(--muted); }
-  header .count { font-variant-numeric: tabular-nums; }
-  .controls { position: sticky; top: 0; background: var(--bg); padding: 20px 0 12px; z-index: 5; }
-  .search {
-    width: 100%; padding: 12px 14px; font-size: 15px; color: var(--fg);
-    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 0 20px; }
+
+  nav {
+    display: flex; align-items: center; gap: 20px; padding: 18px 0;
+    border-bottom: 1px solid var(--border);
   }
-  .search:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .facets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .facet-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .facet-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; margin-right: 2px; }
-  .chip {
-    font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
-    background: var(--chip); color: var(--fg); border: 1px solid transparent;
-  }
-  .chip[aria-pressed="true"] { background: var(--chip-on); color: var(--chip-on-fg); }
-  .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-top: 8px; }
-  .card {
-    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 16px; box-shadow: var(--shadow); cursor: pointer; text-align: left; font: inherit; color: inherit;
-    display: flex; flex-direction: column; gap: 8px;
-  }
-  .card:hover { border-color: var(--accent); }
-  .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .card h2 { margin: 0; font-size: 16px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-  .card .desc { color: var(--muted); font-size: 14px; }
-  .badges { display: flex; flex-wrap: wrap; gap: 6px; }
-  .badge { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: var(--chip); color: var(--muted); }
-  .badge.cat-starter { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
-  .badge.tag { background: transparent; border: 1px solid var(--border); }
-  .empty { color: var(--muted); text-align: center; padding: 48px 0; }
-  /* Detail dialog */
-  dialog {
-    border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--fg);
-    max-width: 760px; width: calc(100% - 40px); padding: 0; box-shadow: 0 10px 40px rgba(0,0,0,.3);
-  }
-  dialog::backdrop { background: rgba(0,0,0,.45); }
-  .dlg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 20px 20px 12px; }
-  .dlg-head h2 { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 18px; }
-  .dlg-body { padding: 0 20px 20px; }
-  .cmd {
-    display: flex; gap: 8px; align-items: center; margin: 12px 0; padding: 10px 12px;
-    background: var(--code-bg); border-radius: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
-    overflow-x: auto;
-  }
-  pre {
-    background: var(--code-bg); border-radius: 8px; padding: 14px; overflow-x: auto;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.5; margin: 0;
-    max-height: 44vh;
-  }
+  nav .brand { font-weight: 800; letter-spacing: -0.02em; font-size: 18px; color: var(--fg); }
+  nav .brand::before { content: "\2726"; color: var(--accent); margin-right: 7px; }
+  nav .spacer { flex: 1; }
+  nav a { color: var(--muted); font-weight: 600; font-size: 15px; }
+  nav a:hover { color: var(--fg); text-decoration: none; }
+  nav a:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .hero { padding: 64px 0 40px; }
+  .hero h1 { font-size: 42px; line-height: 1.12; letter-spacing: -0.02em; margin: 0 0 16px; max-width: 16ch; }
+  .hero p.lead { font-size: 19px; color: var(--muted); margin: 0 0 28px; max-width: 60ch; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
   .btn {
-    font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; cursor: pointer;
-    background: var(--accent); color: var(--accent-fg); border: none; white-space: nowrap;
+    display: inline-block; font-weight: 700; font-size: 15px; cursor: pointer;
+    padding: 11px 18px; border-radius: 10px; background: var(--accent);
+    color: var(--accent-fg); border: none;
   }
+  .btn:hover { text-decoration: none; opacity: 0.93; }
   .btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--border); }
-  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .install {
+    display: flex; align-items: center; gap: 10px; margin-top: 22px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; max-width: 560px;
+  }
+  .install code { font-family: var(--mono); font-size: 14px; overflow-x: auto; white-space: nowrap; flex: 1; }
+  .install .copy {
+    appearance: none; font: inherit; font-weight: 700; font-size: 13px; cursor: pointer;
+    background: var(--chip); color: var(--fg); border: none; border-radius: 7px; padding: 6px 11px;
+  }
+  .install .copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .install .copied { color: var(--ok); }
+
+  section.block { padding: 40px 0; border-top: 1px solid var(--border); }
+  section.block h2 { font-size: 26px; letter-spacing: -0.01em; margin: 0 0 8px; }
+  section.block p.sub { color: var(--muted); margin: 0 0 26px; max-width: 62ch; }
+
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } .hero h1 { font-size: 32px; } }
+  .feature {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 20px;
+  }
+  .feature h3 { margin: 0 0 6px; font-size: 17px; }
+  .feature p { margin: 0; color: var(--muted); font-size: 15px; }
+  .feature .k { font-size: 13px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
+
+  .term {
+    background: #0d1117; border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 18px 18px 20px; overflow-x: auto; color: #e6e9ee;
+  }
+  @media (prefers-color-scheme: light) { .term { background: #12161c; } }
+  .term pre { margin: 0; font-family: var(--mono); font-size: 13.5px; line-height: 1.7; white-space: pre; }
+  .term .c { color: #7d8896; }
+  .term .p { color: #5b86f7; }
+  .term .o { color: #52c98b; }
+
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 640px) { .two { grid-template-columns: 1fr; } }
+  .demo-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 20px; display: block; color: var(--fg);
+  }
+  .demo-card:hover { border-color: var(--accent); text-decoration: none; }
+  .demo-card h3 { margin: 0 0 6px; font-size: 17px; }
+  .demo-card p { margin: 0 0 10px; color: var(--muted); font-size: 15px; }
+  .demo-card .go { color: var(--accent); font-weight: 700; font-size: 14px; }
+
+  footer { border-top: 1px solid var(--border); padding: 28px 0 60px; color: var(--muted); font-size: 14px; }
+  footer .links { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 12px; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header>
-    <h1>Polaris Recipes</h1>
-    <p>Opinionated, project-context-aware prompt recipes. <span class="count" id="count"></span></p>
-    <p><a href="./playground.html">Try the interactive playground &rarr;</a> render a recipe live, or see which model tier a task routes to.</p>
-  </header>
 
-  <div class="controls">
-    <input class="search" id="search" type="search" placeholder="Search recipes by name, description, tag, or prompt text..." aria-label="Search recipes" autocomplete="off">
-    <div class="facets" id="facets" role="group" aria-label="Filters"></div>
-  </div>
+  <nav>
+    <span class="brand">Polaris</span>
+    <span class="spacer"></span>
+    <a href="./gallery.html">Recipes</a>
+    <a href="./playground.html">Playground</a>
+    <a href="https://github.com/Scarcrux/polaris">GitHub</a>
+  </nav>
 
-  <main id="grid" class="grid" aria-live="polite"></main>
-  <p class="empty" id="empty" hidden></p>
+  <section class="hero">
+    <h1>Mission control for coding agents across many repos.</h1>
+    <p class="lead">
+      You don't work in one repo. You've got eight &mdash; each with its own failing
+      checks, open PRs, half-finished Claude sessions, and now agents to run. Every
+      tool is single-repo: great <em>inside</em> a project, blind <em>across</em> them.
+      Polaris is the layer above.
+    </p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/Scarcrux/polaris">Get it on GitHub</a>
+      <a class="btn ghost" href="./playground.html">Try the playground &rarr;</a>
+    </div>
+    <div class="install">
+      <code id="install-cmd">go install github.com/Scarcrux/polaris/cmd/polaris@latest</code>
+      <button class="copy" id="install-copy" type="button">Copy</button>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Not another coding agent. The command center that runs them.</h2>
+    <p class="sub">Four things every single-repo tool can't do &mdash; because they live inside one project, and this lives above all of them.</p>
+    <div class="grid">
+      <div class="feature">
+        <div class="k">Cross-project</div>
+        <h3>What needs you, everywhere</h3>
+        <p>One attention-bucketed view across every repo: failing checks, PRs to review, agents awaiting approval. Answers "what should I do right now?", not "what's happening."</p>
+      </div>
+      <div class="feature">
+        <div class="k">Agent-agnostic</div>
+        <h3>Route the best agent per project</h3>
+        <p>claude, codex, gemini, copilot, aider &mdash; per project or per task. Polaris coordinates them; it isn't tied to one vendor's agent.</p>
+      </div>
+      <div class="feature">
+        <div class="k">Unattended, safely</div>
+        <h3>Run to a goal without babysitting</h3>
+        <p>Autopilot works in a throwaway git worktree (never your tree), refuses to accept "done" until your tests pass, and is seeded with how you solved it in your other repos. Guardrails before autonomy.</p>
+      </div>
+      <div class="feature">
+        <div class="k">Local-first</div>
+        <h3>Your data never leaves your machine</h3>
+        <p>A single Go binary. No accounts, no hosted backend, no telemetry. Bring your own Claude subscription. On-device and local models are first-class for cost + privacy.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>The 30-second version</h2>
+    <p class="sub">Three commands that show the shape of it.</p>
+    <div class="term">
+<pre><span class="p">$</span> polaris status                      <span class="c"># "what needs me right now?" across every repo</span>
+<span class="p">$</span> polaris open backend <span class="o">--agent codex</span>  <span class="c"># route the best agent per project</span>
+
+<span class="c"># Run it unattended, safely: isolated git worktree, gated on tests,</span>
+<span class="c"># seeded with how you fixed this in your other repos.</span>
+<span class="p">$</span> polaris autopilot api <span class="o">"fix the retry race"</span> <span class="o">--worktree --verify</span> <span class="o">"go test ./..."</span>
+
+<span class="p">$</span> polaris recall <span class="o">"flaky retry"</span>        <span class="c"># how did I solve this before? (any repo)</span></pre>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>See it work &mdash; in your browser, no signup</h2>
+    <p class="sub">Two demos that run 100% client-side. No server, no tokens spent.</p>
+    <div class="two">
+      <a class="demo-card" href="./playground.html">
+        <h3>Recipe playground</h3>
+        <p>Pick a recipe, type a brief, watch the prompt render against project context &mdash; exactly like <code>polaris recipe run</code>.</p>
+        <span class="go">Open the playground &rarr;</span>
+      </a>
+      <a class="demo-card" href="./playground.html">
+        <h3>Route explainer</h3>
+        <p>Paste a task, see its complexity tier and which model Polaris routes it to &mdash; a faithful port of the real, free, deterministic scorer.</p>
+        <span class="go">Open the explainer &rarr;</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Install</h2>
+    <p class="sub">One binary on your <code>$PATH</code>. No interpreter, no venv.</p>
+    <div class="term">
+<pre><span class="c"># Released version</span>
+<span class="p">$</span> go install github.com/Scarcrux/polaris/cmd/polaris@latest
+
+<span class="p">$</span> polaris --help
+<span class="p">$</span> polaris scan          <span class="c"># discover + register your repos under ~/Code</span>
+<span class="p">$</span> polaris status        <span class="c"># and you're running</span></pre>
+    </div>
+    <p class="sub" style="margin-top:18px">
+      macOS gets a menubar app + native window (chat, diff review, agent runs, roadmap) on top of the CLI.
+      Everything is driven by the same local binary &mdash; the app owns no business logic.
+    </p>
+  </section>
+
+  <footer>
+    <div class="links">
+      <a href="https://github.com/Scarcrux/polaris">GitHub</a>
+      <a href="./gallery.html">Recipe gallery</a>
+      <a href="./playground.html">Playground</a>
+      <a href="https://github.com/Scarcrux/polaris#readme">Docs</a>
+    </div>
+    Local-first. Open source. Bring your own subscription.
+  </footer>
+
 </div>
 
-<dialog id="detail" aria-labelledby="dlg-title">
-  <div class="dlg-head">
-    <h2 id="dlg-title"></h2>
-    <button class="btn ghost" id="dlg-close" aria-label="Close">Close</button>
-  </div>
-  <div class="dlg-body">
-    <div class="badges" id="dlg-badges"></div>
-    <div class="cmd"><code id="dlg-cmd"></code><button class="btn" id="copy-cmd">Copy</button></div>
-    <pre id="dlg-template"></pre>
-    <div style="margin-top:10px"><button class="btn ghost" id="copy-template">Copy prompt template</button></div>
-  </div>
-</dialog>
-
-<!-- Recipe data is inlined here by `make gallery`. -->
-<script id="recipes-data" type="application/json">__RECIPES_JSON__</script>
 <script>
 (function () {
-  "use strict";
-  var state = { q: "", category: "", level: "", stack: "", recipes: [] };
-
-  function loadInline() {
-    try {
-      var parsed = JSON.parse(document.getElementById("recipes-data").textContent);
-      if (parsed && Array.isArray(parsed.recipes)) return parsed.recipes;
-    } catch (e) { /* placeholder not replaced -> fall back to fetch */ }
-    return null;
-  }
-
-  function boot(recipes) {
-    if (!recipes) {
-      showEmpty("Could not load recipes. Run `make gallery` to inline the data, or serve this dir alongside recipes.json.");
-      return;
-    }
-    state.recipes = recipes.slice().sort(function (a, b) { return a.name < b.name ? -1 : 1; });
-    buildFacets();
-    wire();
-    render();
-  }
-
-  function uniq(vals) {
-    var seen = {}, out = [];
-    vals.forEach(function (v) { if (v && !seen[v]) { seen[v] = 1; out.push(v); } });
-    return out.sort();
-  }
-
-  function buildFacets() {
-    var el = document.getElementById("facets");
-    var cats = uniq(state.recipes.map(function (r) { return r.category; }));
-    var levels = uniq(state.recipes.map(function (r) { return r.level; }));
-    var stacks = uniq(state.recipes.map(function (r) { return r.stack; }));
-    el.innerHTML = "";
-    el.appendChild(group("Category", "category", cats));
-    if (levels.length) el.appendChild(group("Level", "level", levels));
-    if (stacks.length) el.appendChild(group("Stack", "stack", stacks));
-  }
-
-  function group(label, key, values) {
-    var g = document.createElement("div");
-    g.className = "facet-group";
-    var l = document.createElement("span");
-    l.className = "facet-label"; l.textContent = label;
-    g.appendChild(l);
-    values.forEach(function (v) {
-      var b = document.createElement("button");
-      b.className = "chip"; b.type = "button"; b.textContent = v;
-      b.setAttribute("aria-pressed", "false");
-      b.addEventListener("click", function () {
-        state[key] = state[key] === v ? "" : v;
-        syncFacet(key);
-        render();
-      });
-      b.dataset.key = key; b.dataset.val = v;
-      g.appendChild(b);
+  var btn = document.getElementById("install-copy");
+  btn.addEventListener("click", function () {
+    navigator.clipboard.writeText(document.getElementById("install-cmd").textContent).then(function () {
+      var old = btn.textContent;
+      btn.textContent = "Copied";
+      btn.classList.add("copied");
+      setTimeout(function () { btn.textContent = old; btn.classList.remove("copied"); }, 1200);
     });
-    return g;
-  }
-
-  function syncFacet(key) {
-    document.querySelectorAll('.chip[data-key="' + key + '"]').forEach(function (b) {
-      b.setAttribute("aria-pressed", state[key] === b.dataset.val ? "true" : "false");
-    });
-  }
-
-  function matches(r) {
-    if (state.category && r.category !== state.category) return false;
-    if (state.level && r.level !== state.level) return false;
-    if (state.stack && r.stack !== state.stack) return false;
-    if (state.q) {
-      var hay = (r.name + " " + (r.description || "") + " " + (r.tags || []).join(" ") + " " + (r.template || "")).toLowerCase();
-      if (hay.indexOf(state.q) === -1) return false;
-    }
-    return true;
-  }
-
-  function render() {
-    var grid = document.getElementById("grid");
-    var shown = state.recipes.filter(matches);
-    grid.innerHTML = "";
-    shown.forEach(function (r) { grid.appendChild(card(r)); });
-    document.getElementById("count").textContent =
-      shown.length === state.recipes.length ? (state.recipes.length + " recipes") : (shown.length + " of " + state.recipes.length);
-    var empty = document.getElementById("empty");
-    if (!shown.length) { showEmpty("No recipes match your filters."); } else { empty.hidden = true; }
-  }
-
-  function showEmpty(msg) {
-    var e = document.getElementById("empty");
-    e.textContent = msg; e.hidden = false;
-  }
-
-  function badge(text, cls) {
-    var s = document.createElement("span");
-    s.className = "badge" + (cls ? " " + cls : ""); s.textContent = text;
-    return s;
-  }
-
-  function card(r) {
-    var c = document.createElement("button");
-    c.className = "card"; c.type = "button";
-    c.setAttribute("aria-label", "Open " + r.name);
-    var h = document.createElement("h2"); h.textContent = r.name; c.appendChild(h);
-    var badges = document.createElement("div"); badges.className = "badges";
-    badges.appendChild(badge(r.category, "cat-" + r.category));
-    if (r.stack) badges.appendChild(badge(r.stack));
-    if (r.level) badges.appendChild(badge(r.level));
-    c.appendChild(badges);
-    if (r.description) { var d = document.createElement("div"); d.className = "desc"; d.textContent = r.description; c.appendChild(d); }
-    if (r.tags && r.tags.length) {
-      var tg = document.createElement("div"); tg.className = "badges";
-      r.tags.forEach(function (t) { tg.appendChild(badge("#" + t, "tag")); });
-      c.appendChild(tg);
-    }
-    c.addEventListener("click", function () { openDetail(r); });
-    return c;
-  }
-
-  function openDetail(r) {
-    document.getElementById("dlg-title").textContent = r.name;
-    var badges = document.getElementById("dlg-badges");
-    badges.innerHTML = "";
-    badges.appendChild(badge(r.category, "cat-" + r.category));
-    if (r.stack) badges.appendChild(badge(r.stack));
-    if (r.level) badges.appendChild(badge(r.level));
-    (r.tags || []).forEach(function (t) { badges.appendChild(badge("#" + t, "tag")); });
-    var brief = r.category === "starter" ? ' "<your brief>"' : "";
-    var cmd = "polaris recipe run " + r.name + " <project>" + brief;
-    document.getElementById("dlg-cmd").textContent = cmd;
-    document.getElementById("dlg-template").textContent = r.template || "";
-    document.getElementById("copy-cmd").onclick = function () { copy(cmd, this); };
-    document.getElementById("copy-template").onclick = function () { copy(r.template || "", this); };
-    document.getElementById("detail").showModal();
-  }
-
-  function copy(text, btn) {
-    var prev = btn.textContent;
-    var done = function () { btn.textContent = "Copied"; setTimeout(function () { btn.textContent = prev; }, 1200); };
-    if (navigator.clipboard) { navigator.clipboard.writeText(text).then(done, done); } else { done(); }
-  }
-
-  function wire() {
-    var search = document.getElementById("search");
-    search.addEventListener("input", function () { state.q = this.value.trim().toLowerCase(); render(); });
-    document.getElementById("dlg-close").addEventListener("click", function () { document.getElementById("detail").close(); });
-  }
-
-  var inline = loadInline();
-  if (inline) { boot(inline); }
-  else {
-    fetch("./recipes.json").then(function (r) { return r.json(); })
-      .then(function (d) { boot(d.recipes || []); })
-      .catch(function () { boot(null); });
-  }
+  });
 })();
 </script>
 </body>

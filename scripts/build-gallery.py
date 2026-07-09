@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""Inline the PRF recipe bundle into the static gallery pages.
+"""Build the static Polaris site into dist/ from the gallery/ templates.
 
 Invoked by `make gallery`, which first writes dist/recipes.json via
 `polaris recipe export --json`. Produces self-contained HTML files (no server,
-no external deps) -- the gallery and the playground -- plus leaves
-dist/recipes.json for a served deployment (both pages fetch it as a fallback).
+no external deps): the landing page, the recipe gallery, and the playground --
+plus leaves dist/recipes.json for a served deployment (the data-driven pages
+fetch it as a fallback).
+
+Source and dist filenames match, so cross-page links work in both layouts:
+  index.html      landing (no recipe data; the token-replace is a no-op)
+  gallery.html    searchable recipe gallery (recipe data inlined)
+  playground.html interactive demos (recipe data inlined)
 """
 import pathlib
 
@@ -14,8 +20,8 @@ data = (root / "dist" / "recipes.json").read_text()
 # <script> block. Escaping "</" -> "<\/" is invisible to JSON.parse.
 safe = data.replace("</", "<\\/")
 
-for src, dst in [("index.html", "gallery.html"), ("playground.html", "playground.html")]:
-    tpl = (root / "gallery" / src).read_text()
+for name in ["index.html", "gallery.html", "playground.html"]:
+    tpl = (root / "gallery" / name).read_text()
     out = tpl.replace("__RECIPES_JSON__", safe)
-    (root / "dist" / dst).write_text(out)
-    print("wrote dist/" + dst)
+    (root / "dist" / name).write_text(out)
+    print("wrote dist/" + name)

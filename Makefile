@@ -40,7 +40,7 @@ recipes-index: build
 # (+ dist/recipes.json for the fetch fallback). See docs/recipe-gallery.md.
 gallery: recipes-index
 	@python3 scripts/build-gallery.py
-	@echo "open dist/gallery.html dist/playground.html"
+	@echo "open dist/index.html   # landing -> gallery.html + playground.html"
 
 # `make install` builds a UNIVERSAL (arm64 + x86_64) binary. A stock
 # `go install` follows the Go *toolchain's* arch — if Go itself is the
