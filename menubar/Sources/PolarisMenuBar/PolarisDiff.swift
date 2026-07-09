@@ -477,10 +477,13 @@ private struct HunkStagingView: View {
     let workingDir: String
     let polarisPath: String?
     @State private var confirmDiscard: Int?   // raw-hunk index pending discard
+    // Parsed once per diff change, not per body eval: `diff` is @ObservedObject,
+    // so body re-runs on every publish (mode toggle, staging in flight), and
+    // re-parsing BOTH hunk lists each time was needless work on a large diff.
+    @State private var display: [PolarisDiff.Hunk] = []
+    @State private var raw: [PolarisDiff.Hunk] = []
 
     var body: some View {
-        let display = diff.parseHunks(from: diff.output)
-        let raw = diff.parseHunks(from: diff.rawOutput)
         let staged = diff.mode == .staged
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
@@ -525,16 +528,17 @@ private struct HunkStagingView: View {
             .padding(.horizontal)
             .padding(.vertical, 6)
         }
+        .task(id: [diff.output, diff.rawOutput]) {
+            display = diff.parseHunks(from: diff.output)
+            raw = diff.parseHunks(from: diff.rawOutput)
+        }
         .confirmationDialog("Discard this hunk?",
                             isPresented: Binding(get: { confirmDiscard != nil },
                                                  set: { if !$0 { confirmDiscard = nil } }),
                             titleVisibility: .visible) {
             Button("Discard hunk", role: .destructive) {
-                if let i = confirmDiscard {
-                    let raw = diff.parseHunks(from: diff.rawOutput)
-                    if i < raw.count {
-                        Task { await diff.discardHunk(raw[i], workingDir: workingDir, polarisPath: polarisPath) }
-                    }
+                if let i = confirmDiscard, i < raw.count {
+                    Task { await diff.discardHunk(raw[i], workingDir: workingDir, polarisPath: polarisPath) }
                 }
                 confirmDiscard = nil
             }
@@ -725,17 +729,33 @@ private struct DiffStagingBar: View {
 // Diff tab and the peer-review inbox.
 struct DiffText: View {
     let raw: String
+    // Split ONCE into state (keyed on raw), not per body eval. Lazy + clamped so
+    // a large full diff (the unified Diff tab, the peer-review inbox) materializes
+    // only the visible lines and can't build tens of thousands of Texts eagerly.
+    @State private var lines: [String] = []
+    @State private var total = 0
+    private static let maxLines = 4000
+
     var body: some View {
-        let lines = raw.split(separator: "\n", omittingEmptySubsequences: false)
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                let s = String(line)
+        LazyVStack(alignment: .leading, spacing: 0) {
+            if total > lines.count {
+                Text("Showing first \(lines.count) of \(total) lines. Open the file for the full diff.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, Space.xs)
+            }
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, s in
                 Text(s.isEmpty ? " " : s)
                     .font(.system(.body, design: .monospaced))
                     .foregroundStyle(diffLineColor(for: s))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
             }
+        }
+        .task(id: raw) {
+            let all = raw.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            total = all.count
+            lines = all.count > Self.maxLines ? Array(all.prefix(Self.maxLines)) : all
         }
     }
 }
@@ -879,39 +899,78 @@ private struct SplitDiffView: View {
     let raw: String
     let untracked: [String]
 
+    // Parse ONCE into state (keyed on raw), never in body: body re-evaluates on
+    // every scroll/hover/upstream change, and re-parsing the whole unified diff
+    // each time was the render cost the perf audit flagged.
+    @State private var rows: [SplitDiffRow] = []
+    @State private var totalRows = 0        // pre-clamp count, for the banner
+    @State private var didParse = false
+
+    // A giant diff (thousands of rows) is clamped: even a LazyVStack walks the
+    // full ForEach on the first layout pass, so cap the rendered rows and
+    // surface the truncation honestly.
+    private static let maxRows = 1500
+
     var body: some View {
-        let rows = parseSplitDiff(raw)
-        if rows.isEmpty && untracked.isEmpty {
-            VStack(spacing: 6) {
-                Image(systemName: "checkmark.circle")
-                    .font(.title)
-                    .foregroundStyle(.green)
-                    .accessibilityHidden(true)
-                Text("Clean")
-                    .font(.headline)
-                Text("No changes vs HEAD in this mode.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, minHeight: 120)
-            .padding()
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Working tree is clean. No changes vs HEAD in this mode.")
-        } else {
-            ScrollView([.horizontal, .vertical]) {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !rows.isEmpty {
-                        splitDiffContent(rows: rows)
-                    }
-                    if !untracked.isEmpty {
-                        Divider().padding(.vertical, 6)
-                        UntrackedFilesView(files: untracked)
-                            .padding(.horizontal)
-                            .padding(.bottom, Space.sm)
+        Group {
+            if !didParse {
+                ProgressView().controlSize(.small)
+                    .frame(maxWidth: .infinity, minHeight: 120)
+            } else if rows.isEmpty && untracked.isEmpty {
+                cleanState
+            } else {
+                ScrollView([.horizontal, .vertical]) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if totalRows > rows.count {
+                            truncationBanner
+                        }
+                        if !rows.isEmpty {
+                            splitDiffContent(rows: rows)
+                        }
+                        if !untracked.isEmpty {
+                            Divider().padding(.vertical, 6)
+                            UntrackedFilesView(files: untracked)
+                                .padding(.horizontal)
+                                .padding(.bottom, Space.sm)
+                        }
                     }
                 }
             }
         }
+        .task(id: raw) {
+            let all = parseSplitDiff(raw)
+            totalRows = all.count
+            rows = all.count > Self.maxRows ? Array(all.prefix(Self.maxRows)) : all
+            didParse = true
+        }
+    }
+
+    private var cleanState: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "checkmark.circle")
+                .font(.title)
+                .foregroundStyle(.green)
+                .accessibilityHidden(true)
+            Text("Clean")
+                .font(.headline)
+            Text("No changes vs HEAD in this mode.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 120)
+        .padding()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Working tree is clean. No changes vs HEAD in this mode.")
+    }
+
+    private var truncationBanner: some View {
+        Text("Showing first \(rows.count) of \(totalRows) rows. Open the file to see the full diff.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, Space.sm)
+            .padding(.vertical, Space.xs)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.orange.opacity(0.12))
     }
 
     @ViewBuilder
@@ -940,9 +999,13 @@ private struct SplitDiffView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.secondary.opacity(0.08))
 
-            ForEach(rows) { row in
-                let cell = side == .left ? row.left : row.right
-                splitRow(cell: cell, isHeader: cell.kind == .header && row.left.text == row.right.text)
+            // Lazy: only materialize rows scrolled into view. Both panels iterate
+            // the same `rows`, so lazy loading stays row-aligned across the split.
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(rows) { row in
+                    let cell = side == .left ? row.left : row.right
+                    splitRow(cell: cell, isHeader: cell.kind == .header && row.left.text == row.right.text)
+                }
             }
         }
         .frame(minWidth: 300)

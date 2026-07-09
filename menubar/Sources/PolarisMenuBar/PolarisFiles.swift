@@ -242,6 +242,12 @@ struct FilesPaneView: View {
     @State private var editBuffer = ""
     @State private var editOriginal = ""
     @State private var editError = ""
+    // Syntax highlighting is computed OFF the main thread into this buffer
+    // (SyntaxHighlight.highlight is O(file) regex work; running it inline in body
+    // hitched the main thread on the first paint of a large file). nil = render
+    // plain text until the highlight is ready.
+    @State private var highlighted: AttributedString?
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HSplitView {
@@ -450,19 +456,23 @@ struct FilesPaneView: View {
                     } else {
                         let lang = languageForFile(node.name)
                         ScrollView([.horizontal, .vertical]) {
-                            if let lang {
-                                Text(SyntaxHighlight.highlight(code: content, language: lang))
-                                    .font(.system(.caption, design: .monospaced))
-                                    .textSelection(.enabled)
-                                    .padding(Space.sm)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            } else {
-                                Text(content)
-                                    .font(.system(.caption, design: .monospaced))
-                                    .textSelection(.enabled)
-                                    .padding(Space.sm)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
+                            Text(highlighted ?? AttributedString(content))
+                                .font(.system(.caption, design: .monospaced))
+                                .textSelection(.enabled)
+                                .padding(Space.sm)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        // Highlight off-main; paint plain text until it's ready.
+                        // Re-keyed on file + size + appearance so a file switch or
+                        // a dark/light toggle recolors.
+                        .task(id: "\(node.relativePath)|\(content.count)|\(colorScheme == .dark)") {
+                            highlighted = nil
+                            guard let lang else { return }
+                            let dark = colorScheme == .dark
+                            let result = await Task.detached(priority: .userInitiated) {
+                                SyntaxHighlight.highlight(code: content, language: lang, isDark: dark)
+                            }.value
+                            if !Task.isCancelled { highlighted = result }
                         }
                     }
                 } else {
@@ -563,6 +573,7 @@ struct FilesPaneView: View {
         previewNode = node
         previewLoading = true
         previewContent = nil
+        highlighted = nil
 
         if isImageFile(node.name) {
             previewLoading = false
