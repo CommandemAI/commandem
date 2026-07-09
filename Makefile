@@ -33,14 +33,14 @@ recipes-index: build
 	./polaris recipe export --json > dist/recipes.json
 	@echo "wrote dist/recipes.json ($$(./polaris recipe export --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["count"])') recipes)"
 
-# Build the self-contained recipe gallery (dist/gallery.html) by inlining the
-# PRF bundle into gallery/index.html -- a single static file, no server, no
-# framework, no external deps (it dogfoods the recipes' own quality bar). Open
-# it directly, or host dist/gallery.html (+ dist/recipes.json for the fetch
-# fallback). See docs/recipe-gallery.md.
+# Build the self-contained recipe gallery + playground (dist/gallery.html,
+# dist/playground.html) by inlining the PRF bundle into the gallery/*.html
+# templates -- single static files, no server, no framework, no external deps
+# (they dogfood the recipes' own quality bar). Open them directly, or host them
+# (+ dist/recipes.json for the fetch fallback). See docs/recipe-gallery.md.
 gallery: recipes-index
 	@python3 scripts/build-gallery.py
-	@echo "open dist/gallery.html"
+	@echo "open dist/gallery.html dist/playground.html"
 
 # `make install` builds a UNIVERSAL (arm64 + x86_64) binary. A stock
 # `go install` follows the Go *toolchain's* arch — if Go itself is the
