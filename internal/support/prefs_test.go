@@ -4,8 +4,72 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+// TestSaveLoadTOMLRoundTrip writes via SavePreferences and reads back via
+// LoadPreferences against a hermetic HOME, proving the TOML file round-trips.
+func TestSaveLoadTOMLRoundTrip(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	orig := Preferences{DefaultMode: "plan", WorkerMemLimitMB: 512, Lang: "es"}
+	if err := SavePreferences(orig); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	// The on-disk file is TOML (not JSON).
+	raw, err := os.ReadFile(SettingsPath())
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if !strings.Contains(string(raw), `default_mode = "plan"`) {
+		t.Errorf("settings.toml is not TOML-shaped:\n%s", raw)
+	}
+	got, err := LoadPreferences()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if got != orig {
+		t.Errorf("round-trip mismatch: got %+v want %+v", got, orig)
+	}
+}
+
+// TestSaveMinimalFile checks that only the keys actually set are written --
+// the omitempty(string)/omitzero(int) tag mix keeps the file clean.
+func TestSaveMinimalFile(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := SavePreferences(Preferences{DefaultMode: "plan"}); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	raw, _ := os.ReadFile(SettingsPath())
+	for _, unset := range []string{"worker_mem_limit_mb", "attention_decay_hours", "ntfy_topic", "lang"} {
+		if strings.Contains(string(raw), unset) {
+			t.Errorf("unset key %q leaked into the file:\n%s", unset, raw)
+		}
+	}
+}
+
+// TestLoadMigratesLegacyJSON confirms a pre-TOML preferences.json is read once
+// and rewritten as settings.toml.
+func TestLoadMigratesLegacyJSON(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := os.MkdirAll(Dir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	legacy := filepath.Join(Dir(), "preferences.json")
+	if err := os.WriteFile(legacy, []byte(`{"default_mode":"acceptEdits","lang":"es"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadPreferences()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if got.DefaultMode != "acceptEdits" || got.Lang != "es" {
+		t.Errorf("migrated values wrong: %+v", got)
+	}
+	if _, err := os.Stat(SettingsPath()); err != nil {
+		t.Errorf("migration did not write settings.toml: %v", err)
+	}
+}
 
 func TestLoadPreferences_Missing(t *testing.T) {
 	// When the file doesn't exist, LoadPreferences returns zero-value.
