@@ -268,6 +268,9 @@ func recipeSearch(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
+	if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
+		return emitJSON(map[string]any{"registry": base, "recipes": res.Recipes, "count": res.Count})
+	}
 	if res.Count == 0 {
 		fmt.Println("No published recipes match.")
 		return 0
