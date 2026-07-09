@@ -1185,6 +1185,19 @@ standard `brief` was held to):
   scope -- it's the platform-ambition direction (other Claude projects
   driving polaris) and it stays read-only/dispatch, no new authority.
   Hand-rolled on stdlib (no MCP SDK), consistent with the dep discipline.
+  `polaris mcp --install-desktop` wires the server into Claude Desktop's
+  `claude_desktop_config.json` in one command (merge-preserving other
+  servers + top-level keys, refuses a corrupt file, `--uninstall-desktop`
+  reverses it, `--print-config` prints the block to paste) -- the same
+  one-command-install ergonomics as `statusline`/`runner --install`, so
+  "drive the polaris fleet from Claude Desktop" (status/search/recall/open
+  + your recipes) is a single step. The install stays within the read-only
+  /dispatch boundary: Desktop observes/recalls/opens, it must NEVER become
+  a silent trigger for autopilot/conduct (no human in that loop) -- which
+  is why `polaris mcp` exposes `open` but not the unattended-execution
+  verbs. The Chrome extension (browser-use agent) is a deliberate NON-goal:
+  it can't host stdio MCP or shell the binary, and the only bridge is the
+  de-scoped `polaris web` surface.
 - **Multi-provider LLM layer (`internal/llm` + `eval` /
   `eval-codebase`)** — SANCTIONED. polaris can call claude (via CLI),
   gemini, openai/codex, a **local** model (`local` provider: any
