@@ -68,6 +68,8 @@
   .badge { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: var(--chip); color: var(--muted); }
   .badge.cat-starter { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
   .badge.tag { background: transparent; border: 1px solid var(--border); }
+  .badge.community { background: color-mix(in srgb, var(--ok, #1a7f4b) 20%, transparent); color: var(--ok, #1a7f4b); font-weight: 600; }
+  .dlg-hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
   .empty { color: var(--muted); text-align: center; padding: 48px 0; }
   /* Detail dialog */
   dialog {
@@ -122,6 +124,7 @@
   <div class="dlg-body">
     <div class="badges" id="dlg-badges"></div>
     <div class="cmd"><code id="dlg-cmd"></code><button class="btn" id="copy-cmd">Copy</button></div>
+    <p class="dlg-hint" id="dlg-hint" hidden></p>
     <pre id="dlg-template"></pre>
     <div style="margin-top:10px"><button class="btn ghost" id="copy-template">Copy prompt template</button></div>
   </div>
@@ -237,6 +240,7 @@
     var h = document.createElement("h2"); h.textContent = r.name; c.appendChild(h);
     var badges = document.createElement("div"); badges.className = "badges";
     badges.appendChild(badge(r.category, "cat-" + r.category));
+    if (r.source === "community") badges.appendChild(badge("community", "community"));
     if (r.stack) badges.appendChild(badge(r.stack));
     if (r.level) badges.appendChild(badge(r.level));
     c.appendChild(badges);
@@ -255,11 +259,24 @@
     var badges = document.getElementById("dlg-badges");
     badges.innerHTML = "";
     badges.appendChild(badge(r.category, "cat-" + r.category));
+    if (r.source === "community") badges.appendChild(badge("community", "community"));
     if (r.stack) badges.appendChild(badge(r.stack));
     if (r.level) badges.appendChild(badge(r.level));
     (r.tags || []).forEach(function (t) { badges.appendChild(badge("#" + t, "tag")); });
     var brief = r.category === "starter" ? ' "<your brief>"' : "";
-    var cmd = "polaris recipe run " + r.name + " <project>" + brief;
+    var hint = document.getElementById("dlg-hint");
+    var cmd;
+    if (r.source === "community") {
+      // Community recipes aren't shipped in the binary; import the file first.
+      // `recipe import` is file-only (no URL fetch), so save the template below.
+      cmd = "polaris recipe import " + r.name + ".md";
+      hint.textContent = "Community recipe. Save the template below as " + r.name +
+        ".md, import it, then: polaris recipe run " + r.name + " <project>" + brief + ".";
+      hint.hidden = false;
+    } else {
+      cmd = "polaris recipe run " + r.name + " <project>" + brief;
+      hint.hidden = true;
+    }
     document.getElementById("dlg-cmd").textContent = cmd;
     document.getElementById("dlg-template").textContent = r.template || "";
     document.getElementById("copy-cmd").onclick = function () { copy(cmd, this); };

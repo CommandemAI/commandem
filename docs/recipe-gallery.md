@@ -130,10 +130,25 @@ client-side demos (no server, no tokens):
 `fetch('./recipes.json')`. The route explainer needs no data, so it works even
 un-built.
 
-`make gallery` runs `recipe export`, then `scripts/build-gallery.py` inlines the
-PRF bundle into the template (XSS-safe `</` escaping). The result is one file
-you can open directly (works from `file://`) or host anywhere (GitHub Pages, an
-S3 bucket, ...). The committed `gallery/gallery.html` also falls back to
-`fetch('./recipes.json')` when the inline placeholder isn't filled, so a dev can
-serve the dir during iteration. `dist/` is gitignored — the gallery build owns
-the generated artifacts.
+## Community recipes (`gallery/community/`)
+
+The gallery is a growing database, not just the shipped library. A contributor
+drops a recipe file at `gallery/community/<name>.md` (the same PRF recipe format
+as builtins) and opens a PR; `build-gallery.py` parses it — its `.md` parser
+mirrors `internal/recipe/recipe.go` (frontmatter, then an optional
+`<!-- description -->`, then the template) — tags it `source: "community"`, and
+merges it into the index. The gallery shows a **community** badge; because
+`recipe import` is file-only (no URL fetch), a community card's command is the
+import form (`polaris recipe import <name>.md`) with a hint to save the template
+first. A community name can't shadow a builtin (the build skips it), and
+`recipe export` stays builtin-only, so a user's private recipes never leak into
+a published index. See `gallery/community/README.md` for the contributor rules;
+validate a submission locally with `polaris recipe import gallery/community/<name>.md`.
+
+`make gallery` runs `recipe export`, then `scripts/build-gallery.py` merges
+community recipes and inlines the combined bundle into the pages (XSS-safe `</`
+escaping). The result is files you can open directly (works from `file://`) or
+host anywhere (GitHub Pages, an S3 bucket, ...). The pages also fall back to
+`fetch('./recipes.json')` (which the build rewrites with the merged set) when the
+inline placeholder isn't filled, so a dev can serve the dir during iteration.
+`dist/` is gitignored — the gallery build owns the generated artifacts.
