@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -21,11 +22,12 @@ import (
 // Admin routes require `Authorization: Bearer <adminToken>`; an empty adminToken
 // disables them (a read/submit-only public mirror). ratePerMin throttles writes
 // per client IP (0 = a sane default) -- submissions are a spam surface.
-func Handler(s *Store, adminToken string, ratePerMin int) http.Handler {
+func Handler(s *Store, adminToken string, ratePerMin int, trustProxy bool) http.Handler {
 	if ratePerMin <= 0 {
 		ratePerMin = 30
 	}
 	lim := &limiter{perMin: ratePerMin, buckets: map[string]*bucket{}}
+	ip := func(r *http.Request) string { return clientIP(r, trustProxy) }
 	mux := http.NewServeMux()
 
 	admin := func(r *http.Request) bool {
@@ -38,7 +40,7 @@ func Handler(s *Store, adminToken string, ratePerMin int) http.Handler {
 	}
 
 	mux.HandleFunc("POST /v1/recipes", func(w http.ResponseWriter, r *http.Request) {
-		if !lim.allow(clientIP(r)) {
+		if !lim.allow(ip(r)) {
 			writeErr(w, http.StatusTooManyRequests, "rate limited")
 			return
 		}
@@ -82,7 +84,7 @@ func Handler(s *Store, adminToken string, ratePerMin int) http.Handler {
 	})
 
 	mux.HandleFunc("GET /v1/recipes/{slug}/install", func(w http.ResponseWriter, r *http.Request) {
-		if !lim.allow(clientIP(r)) {
+		if !lim.allow(ip(r)) {
 			writeErr(w, http.StatusTooManyRequests, "rate limited")
 			return
 		}
@@ -134,7 +136,7 @@ func Handler(s *Store, adminToken string, ratePerMin int) http.Handler {
 	// ----- plugins: the executable artifact kind (stricter model) -----
 
 	mux.HandleFunc("POST /v1/plugins", func(w http.ResponseWriter, r *http.Request) {
-		if !lim.allow(clientIP(r)) {
+		if !lim.allow(ip(r)) {
 			writeErr(w, http.StatusTooManyRequests, "rate limited")
 			return
 		}
@@ -207,7 +209,7 @@ func Handler(s *Store, adminToken string, ratePerMin int) http.Handler {
 	mux.HandleFunc("GET /v1/plugins/{slug}/install", func(w http.ResponseWriter, r *http.Request) {
 		// Rate-limited: install does a flock'd index rewrite (Downloads++), so
 		// an anonymous flood could serialize writes + inflate counts.
-		if !lim.allow(clientIP(r)) {
+		if !lim.allow(ip(r)) {
 			writeErr(w, http.StatusTooManyRequests, "rate limited")
 			return
 		}
@@ -297,7 +299,28 @@ func writeErr(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
 }
 
-func clientIP(r *http.Request) string {
+// clientIP returns the throttling key. By default it is the transport peer
+// (r.RemoteAddr) -- NOT spoofable. With trustProxy (set only when the registry
+// runs behind a trusted TLS-terminating edge like Fly), it reads the real
+// client from the edge's header instead of the proxy's own address; otherwise
+// every request behind the proxy shares one bucket and the limiter is useless.
+// trustProxy MUST NOT be enabled when the port is directly reachable -- then
+// the header is attacker-controlled.
+func clientIP(r *http.Request, trustProxy bool) string {
+	if trustProxy {
+		if fly := strings.TrimSpace(r.Header.Get("Fly-Client-IP")); fly != "" {
+			return fly // Fly sets this authoritatively (edge-controlled).
+		}
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			// RIGHTMOST entry = the IP the single trusted appending proxy
+			// (nginx $proxy_add_x_forwarded_for, Caddy) actually observed and
+			// appended. The leftmost is client-supplied and spoofable -- using
+			// it was the classic XFF mistake. This assumes exactly ONE trusted
+			// hop in front (see deploy/registry/README.md).
+			parts := strings.Split(xff, ",")
+			return strings.TrimSpace(parts[len(parts)-1])
+		}
+	}
 	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
 		return host
 	}
@@ -317,7 +340,13 @@ func subtleEqual(a, b string) bool {
 	return v == 0
 }
 
-// limiter is a minimal per-IP token bucket for the write endpoint.
+// limiter is a per-IP token bucket for the write endpoints. The bucket map is
+// HARD-BOUNDED (limiterMaxBuckets): without eviction, distinct source IPs --
+// trivially rotated over IPv6 -- would grow it without limit into a memory-
+// exhaustion DoS (review finding). Eviction drops fully-recovered idle buckets
+// first, then the least-recently-seen, so memory is bounded regardless of key
+// churn; an evicted client just gets a fresh full bucket next time (no harm --
+// a bucket at full tokens was not being throttled anyway).
 type limiter struct {
 	mu      sync.Mutex
 	perMin  int
@@ -328,12 +357,17 @@ type bucket struct {
 	last   time.Time
 }
 
+const limiterMaxBuckets = 20000
+
 func (l *limiter) allow(ip string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := time.Now()
 	b := l.buckets[ip]
 	if b == nil {
+		if len(l.buckets) >= limiterMaxBuckets {
+			l.evictLocked(now)
+		}
 		b = &bucket{tokens: float64(l.perMin), last: now}
 		l.buckets[ip] = b
 	}
@@ -347,4 +381,34 @@ func (l *limiter) allow(ip string) bool {
 	}
 	b.tokens--
 	return true
+}
+
+// evictLocked (caller holds l.mu) bounds the map. It BATCHES: drop all
+// fully-recovered idle buckets, then, if still at the cap, drop the oldest down
+// to 80% so the next sweep is thousands of inserts away. That amortizes
+// eviction to ~O(log n) per insert -- a per-insert O(n) scan would itself be a
+// CPU-DoS under a distinct-IP flood.
+func (l *limiter) evictLocked(now time.Time) {
+	full := float64(l.perMin)
+	for k, b := range l.buckets {
+		if b.tokens >= full && now.Sub(b.last) > time.Minute {
+			delete(l.buckets, k)
+		}
+	}
+	if len(l.buckets) < limiterMaxBuckets {
+		return
+	}
+	type kt struct {
+		k string
+		t time.Time
+	}
+	all := make([]kt, 0, len(l.buckets))
+	for k, b := range l.buckets {
+		all = append(all, kt{k, b.last})
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].t.Before(all[j].t) })
+	target := limiterMaxBuckets * 8 / 10
+	for i := 0; i < len(all) && len(l.buckets) > target; i++ {
+		delete(l.buckets, all[i].k)
+	}
 }

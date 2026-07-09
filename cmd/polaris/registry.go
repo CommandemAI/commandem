@@ -86,6 +86,8 @@ func registryServe(cmd *cobra.Command) int {
 		dir = filepath.Join(support.Dir(), "recipe-registry")
 	}
 
+	// Admin token: --token-file wins; else POLARIS_REGISTRY_ADMIN_TOKEN (the
+	// 12-factor path for a container, where secrets arrive as env, not files).
 	var admin string
 	if tokenFile != "" {
 		t, err := readControlToken(tokenFile)
@@ -94,8 +96,19 @@ func registryServe(cmd *cobra.Command) int {
 			return 1
 		}
 		admin = t
-	} else {
-		fmt.Fprintln(os.Stderr, "polaris: no --token-file; moderation endpoints are DISABLED (submit + browse only). Pass one to moderate.")
+	} else if env := strings.TrimSpace(os.Getenv("POLARIS_REGISTRY_ADMIN_TOKEN")); env != "" {
+		admin = env
+	}
+	if admin == "" {
+		fmt.Fprintln(os.Stderr, "polaris: no admin token (--token-file or POLARIS_REGISTRY_ADMIN_TOKEN); moderation endpoints are DISABLED (submit + browse only).")
+	}
+
+	trustProxy, _ := cmd.Flags().GetBool("trust-proxy")
+	if !trustProxy && strings.TrimSpace(os.Getenv("POLARIS_REGISTRY_TRUST_PROXY")) == "1" {
+		trustProxy = true
+	}
+	if trustProxy {
+		fmt.Fprintln(os.Stderr, "polaris: --trust-proxy ON: the client IP for rate-limiting comes from Fly-Client-IP / the rightmost X-Forwarded-For. This is safe ONLY behind a SINGLE trusted proxy that terminates TLS and appends the real client IP. On a directly-exposed port the header is attacker-controlled and the limiter is spoofable.")
 	}
 
 	store, err := recipehub.Open(dir)
@@ -103,7 +116,7 @@ func registryServe(cmd *cobra.Command) int {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
-	handler := recipehub.Handler(store, admin, rate)
+	handler := recipehub.Handler(store, admin, rate, trustProxy)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()

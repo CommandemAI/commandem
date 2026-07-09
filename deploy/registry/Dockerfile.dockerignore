@@ -1,0 +1,10 @@
+# Keep the build context lean without breaking the Go build. Exclude the heavy
+# non-Go trees only -- NOT *.md globally (internal/recipe/builtin/*.md is
+# go:embed'd and must reach the build) and NOT Go sources anywhere.
+.git
+dist/
+gallery/
+docs/
+ios/
+menubar/
+**/.build/
