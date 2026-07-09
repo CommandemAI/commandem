@@ -22,7 +22,24 @@ struct SettingsWindowView: View {
     @AppStorage(ChatAppearancePrefs.designKey) private var chatFontDesign = "System"
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
     @AppStorage(ChatAppearancePrefs.speedKey) private var chatAnimationSpeed = "Normal"
+    // Chat behavior (previously reachable only from the composer bar).
+    @AppStorage("polaris.chatModelNudge") private var modelNudge = true
+    @AppStorage("polaris.switchModelOnFlag") private var switchOnFlag = false
+    @AppStorage("polaris.flagFallbackModel") private var flagFallbackModel = "opus"
+    // Layout (mirrors the sidebar/menu live controls -- same key, so no drift).
+    @AppStorage("polaris.dualPaneDefault") private var dualPaneDefault = true
+    @AppStorage("polaris.defaultSecondPane") private var defaultSecondPane = "roadmap"
+    @AppStorage("polaris.paneSplitVertical") private var paneSplitVertical = false
+    @AppStorage("polaris.roadmapCompanionHidden") private var roadmapCompanionHidden = false
+    @AppStorage("polaris.sidebarFiles") private var sidebarFiles = false
+    @AppStorage("polaris.sidebarGroup") private var sidebarGroup = "status"
+    @AppStorage("polaris.sortMode") private var sortMode = "name"
+    // Pinned / hidden projects (user data, managed here; NOT reset by defaults).
+    @AppStorage("polaris.pinnedProjects") private var pinnedRaw = ""
+    @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
     @State private var loginItemError: String?
+    @State private var showKeys = false
+    @State private var confirmReset = false
 
     var body: some View {
         Form {
@@ -38,6 +55,12 @@ struct SettingsWindowView: View {
                 }
                 Text("New chats start with these; each project can override them in its composer bar.")
                     .font(.caption).foregroundStyle(.secondary)
+                Toggle("Suggest a cheaper model for simple tasks", isOn: $modelNudge)
+                Toggle("Fall back to another model when rate-limited", isOn: $switchOnFlag)
+                Picker("Fallback model", selection: $flagFallbackModel) {
+                    ForEach(ChatModelPrefs.all, id: \.self) { Text($0).tag($0) }
+                }
+                .disabled(!switchOnFlag)
             }
             Section("Chat security") {
                 Toggle("Allow elevated tools (with per-tool approval)", isOn: $allowElevated)
@@ -72,6 +95,56 @@ struct SettingsWindowView: View {
                     ForEach(ChatAppearancePrefs.animationSpeeds, id: \.self) { Text($0).tag($0) }
                 }
             }
+            Section("Layout") {
+                Toggle("Open in dual-pane by default", isOn: $dualPaneDefault)
+                Picker("Default second pane", selection: $defaultSecondPane) {
+                    Text("Roadmap").tag("roadmap")
+                    Text("Diff (review)").tag("diff")
+                    Text("None").tag("none")
+                }
+                .disabled(!dualPaneDefault)
+                Toggle("Split panes vertically", isOn: $paneSplitVertical)
+                Toggle("Show roadmap companion pane", isOn: Binding(
+                    get: { !roadmapCompanionHidden },
+                    set: { roadmapCompanionHidden = !$0 }))
+                Toggle("Show file browser in sidebar", isOn: $sidebarFiles)
+                Picker("Group projects by", selection: $sidebarGroup) {
+                    Text("Status").tag("status")
+                    Text("Tags").tag("tags")
+                    Text("Groups").tag("groups")
+                }
+                Picker("Sort projects by", selection: $sortMode) {
+                    Text("Name").tag("name")
+                    Text("Recently active").tag("recent")
+                }
+            }
+            Section("Projects") {
+                if pinnedList.isEmpty && hiddenList.isEmpty {
+                    Text("No pinned or hidden projects. Pin or hide from a project's sidebar context menu; manage them here.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(pinnedList, id: \.self) { name in
+                    HStack {
+                        Image(systemName: "pin.fill").foregroundStyle(.orange).font(.caption)
+                        Text(name)
+                        Spacer()
+                        Button("Unpin") { removePinned(name) }.controlSize(.small)
+                    }
+                }
+                ForEach(hiddenList, id: \.self) { name in
+                    HStack {
+                        Image(systemName: "eye.slash").foregroundStyle(.secondary).font(.caption)
+                        Text(name)
+                        Spacer()
+                        Button("Unhide") { removeHidden(name) }.controlSize(.small)
+                    }
+                }
+            }
+            Section("Keyboard") {
+                Button("Configure shortcuts…") { showKeys = true }
+                Text("Rebind open / ack / snooze and see the full shortcut list.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("System") {
                 Toggle("Launch at Login", isOn: Binding(
                     get: { LoginItem.isEnabled },
@@ -85,9 +158,59 @@ struct SettingsWindowView: View {
                 Text("On-device AI: \(FoundationModelSupport.status().reason)")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section {
+                Button("Reset appearance & behavior to defaults", role: .destructive) {
+                    confirmReset = true
+                }
+                Text("Resets the chat/appearance/layout preferences above. Pinned/hidden projects, shortcuts, and Launch at Login are left alone.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
         .frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
+        .sheet(isPresented: $showKeys) { KeyBindingsView() }
+        .confirmationDialog("Reset preferences to defaults?",
+                            isPresented: $confirmReset, titleVisibility: .visible) {
+            Button("Reset", role: .destructive) { resetPrefs() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Chat defaults, appearance, and layout return to their built-in values. Your projects, shortcuts, and login item are untouched.")
+        }
+    }
+
+    // MARK: Projects management
+
+    private var pinnedList: [String] { HiddenProjects.parse(pinnedRaw).sorted() }
+    private var hiddenList: [String] { HiddenProjects.parse(hiddenRaw).sorted() }
+
+    private func removePinned(_ name: String) {
+        var s = HiddenProjects.parse(pinnedRaw); s.remove(name)
+        pinnedRaw = HiddenProjects.serialize(s)
+    }
+    private func removeHidden(_ name: String) {
+        var s = HiddenProjects.parse(hiddenRaw); s.remove(name)
+        hiddenRaw = HiddenProjects.serialize(s)
+    }
+
+    // MARK: Reset
+
+    // The appearance/behavior keys reset clears -- deliberately NOT the user's
+    // pinned/hidden projects, keybindings, or login item.
+    private static let resettableKeys: [String] = [
+        ChatModelPrefs.defaultKey, ChatModePrefs.defaultKey, ChatEffortPrefs.defaultKey,
+        "polaris.chatModelNudge", "polaris.switchModelOnFlag", "polaris.flagFallbackModel",
+        "polaris.chatAllowElevated",
+        ThemePrefs.modeKey, ThemePrefs.accentKey, StatusPalette.styleKey,
+        ChatAppearancePrefs.colorKey, ChatBackgroundCatalog.key, ChatAppearancePrefs.designKey,
+        ChatAppearancePrefs.sizeKey, ChatAppearancePrefs.speedKey,
+        "polaris.dualPaneDefault", "polaris.defaultSecondPane", "polaris.paneSplitVertical",
+        "polaris.roadmapCompanionHidden", "polaris.sidebarFiles",
+        "polaris.sidebarGroup", "polaris.sortMode",
+    ]
+
+    private func resetPrefs() {
+        let d = UserDefaults.standard
+        for key in Self.resettableKeys { d.removeObject(forKey: key) }
     }
 }
