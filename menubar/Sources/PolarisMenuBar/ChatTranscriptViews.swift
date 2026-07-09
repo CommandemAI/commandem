@@ -85,6 +85,23 @@ struct ChatMessageRow: View, Equatable {
     // overflow the pane -- the leading-Spacer fix (see bubbleRow).
     static let bubbleMaxWidth: CGFloat = 560
 
+    // Over-long bubble content is FOLDED to a preview by default. A huge message
+    // -- a big tool dump, a pasted file, a very long response -- otherwise lays
+    // out in FULL, and SwiftUI can't virtualize WITHIN a row, so a few outlier
+    // messages make a big session lag on load (the render cost VS Code avoids by
+    // folding/virtualizing). Folding bounds the per-row layout cost; the full
+    // text is one click away and always on the clipboard. Reuses the existing
+    // per-message expand flag (toolExpanded) -- a bubble and a tool row are never
+    // the same message, so there's no collision.
+    static let contentFoldThreshold = 6000
+    static func foldedPreview(_ s: String) -> String {
+        guard s.count > contentFoldThreshold else { return s }
+        let idx = s.index(s.startIndex, offsetBy: contentFoldThreshold)
+        let head = String(s[..<idx])
+        if let nl = head.lastIndex(of: "\n") { return String(head[...nl]) }
+        return head
+    }
+
     // Test-only body-eval probe (ChatMessageRowTests): counts body
     // evaluations so the Equatable boundary is provable in a unit test.
     // nil in production -- one static nil-check per body eval, the same
@@ -273,18 +290,23 @@ struct ChatMessageRow: View, Equatable {
         let chatFont = Font.system(size: ChatAppearancePrefs.size(fontSizeName),
                                    design: ChatAppearancePrefs.design(fontDesignName))
         let sentColor = ChatAppearancePrefs.color(bubbleColorName)
+        // Fold huge content by default (bounds the per-row layout cost that
+        // makes big sessions lag). `shown` is the painted text; `text` stays
+        // full for copy/select.
+        let isLong = text.count > Self.contentFoldThreshold
+        let shown = (isLong && !toolExpanded) ? Self.foldedPreview(text) : text
         return HStack {
             if isUser { Spacer(minLength: 48) }
             VStack(alignment: isUser ? .trailing : .leading, spacing: 2) {
                 Group {
                     if isSystem {
-                        Text(text)
+                        Text(shown)
                             .textSelection(.enabled)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .padding(6)
                     } else if isUser {
-                        MarkdownText(text: text, scale: ChatAppearancePrefs.chromeScale)
+                        MarkdownText(text: shown, scale: ChatAppearancePrefs.chromeScale)
                             .font(chatFont)
                             .foregroundStyle(.white)
                             .padding(.horizontal, Space.md)
@@ -292,7 +314,7 @@ struct ChatMessageRow: View, Equatable {
                             .background(sentColor,
                                         in: RoundedRectangle(cornerRadius: 16))
                     } else {
-                        MarkdownText(text: text, scale: ChatAppearancePrefs.chromeScale)
+                        MarkdownText(text: shown, scale: ChatAppearancePrefs.chromeScale)
                             .font(chatFont)
                             .padding(.horizontal, Space.md)
                             .padding(.vertical, Space.sm)
@@ -302,6 +324,14 @@ struct ChatMessageRow: View, Equatable {
                 }
                 .contextMenu {
                     menuItems
+                }
+                if isLong {
+                    Button(toolExpanded ? "Show less" : "Show full message") {
+                        actions.toggleTool(message.id)
+                    }
+                    .font(.caption2)
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
                 }
                 footer
             }
@@ -543,23 +573,26 @@ struct ChatTranscriptView: View, Equatable {
             && l.isResume == r.isResume
     }
 
-    // showAllHistory clamps the rendered historical buffer to the last
-    // historyVisibleCap by default; the banner button expands it. Shared
-    // statics so ChatPaneView's find-in-chat sees the SAME clamp.
-    static let historyVisibleCap = 30
+    // showAllHistory clamps the painted transcript to the last maxVisibleCount
+    // messages by default; the banner expands to all. Shared statics so
+    // ChatPaneView's find-in-chat sees the SAME clamp.
+    //
+    // This caps the TOTAL count, not just the historical prefix (the old
+    // behavior). A huge session -- resumed OR a long ACTIVE conversation --
+    // otherwise lays out every row: SwiftUI's LazyVStack can't stay lazy because
+    // the transcript scrolls to the last message on load, forcing top-to-bottom
+    // layout. Cutting the count is what wins the perf. claude keeps full
+    // server-side context; this is display-only.
+    static let maxVisibleCount = 60
 
     static func hiddenHistoryCount(messages: [PolarisChat.ChatMessage],
                                    showAll: Bool) -> Int {
         if showAll { return 0 }
-        let histCount = messages.prefix(while: { $0.historical }).count
-        return max(0, histCount - historyVisibleCap)
+        return max(0, messages.count - maxVisibleCount)
     }
 
-    // displayedMessages is the slice actually painted. Live messages
-    // ALWAYS render in full; only the historical PREFIX is clamped.
-    // SwiftUI lays out everything in the ForEach (the LazyVStack's
-    // scrollTo-to-last forces top-to-bottom), so cutting the count
-    // is what wins the perf -- not lazy realization.
+    // displayedMessages is the slice actually painted: the last maxVisibleCount
+    // messages by default (the banner shows the rest).
     static func displayedMessages(messages: [PolarisChat.ChatMessage],
                                   showAll: Bool) -> [PolarisChat.ChatMessage] {
         let hidden = hiddenHistoryCount(messages: messages, showAll: showAll)
