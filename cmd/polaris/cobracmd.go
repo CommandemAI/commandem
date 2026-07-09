@@ -812,6 +812,7 @@ func subcommands() []*cobra.Command {
 				fs.String("dir", "", "With serve: registry data dir (default: <support>/recipe-registry).")
 				fs.String("token-file", "", "Admin bearer-token file (serve: enables moderation; queue/approve/reject/rekey: required).")
 				fs.Int("rate", 30, "With serve: max submissions per minute per IP.")
+				fs.Bool("trust-proxy", false, "With serve: read the client IP from the edge proxy's header (ONLY behind a trusted TLS proxy; else spoofable).")
 				fs.String("registry", "", "With queue/approve/reject/rekey: the registry base URL (or POLARIS_RECIPE_REGISTRY).")
 				fs.String("note", "", "With reject: a reason recorded on the submission.")
 				fs.Bool("plugin", false, "With approve/reject: moderate a PLUGIN version (shows capabilities + source, confirms).")

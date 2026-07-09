@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -89,7 +90,7 @@ func TestSearchFiltersApproved(t *testing.T) {
 
 func TestHandlerFullLoop(t *testing.T) {
 	s, _ := Open(t.TempDir())
-	h := Handler(s, "admin-secret", 100)
+	h := Handler(s, "admin-secret", 100, false)
 
 	// Public submit.
 	body, _ := json.Marshal(map[string]string{"name": "error-audit", "raw": sampleMD, "submitter": "alice"})
@@ -145,6 +146,43 @@ func do(h http.Handler, method, path, bearer string, body []byte) *httptest.Resp
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, r)
 	return rec
+}
+
+func TestClientIPTrustProxy(t *testing.T) {
+	mk := func(remote, fly, xff string) *http.Request {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = remote
+		if fly != "" {
+			r.Header.Set("Fly-Client-IP", fly)
+		}
+		if xff != "" {
+			r.Header.Set("X-Forwarded-For", xff)
+		}
+		return r
+	}
+	// Default: RemoteAddr wins, headers ignored (not spoofable).
+	if got := clientIP(mk("9.9.9.9:1234", "1.2.3.4", "5.6.7.8"), false); got != "9.9.9.9" {
+		t.Errorf("untrusted clientIP = %q, want 9.9.9.9 (headers must be ignored)", got)
+	}
+	// Trusted: Fly-Client-IP preferred; else the RIGHTMOST XFF entry (the IP the
+	// single trusted appending proxy observed; leftmost is client-spoofable).
+	if got := clientIP(mk("10.0.0.1:1", "1.2.3.4", "9.9.9.9, 8.8.8.8"), true); got != "1.2.3.4" {
+		t.Errorf("trusted clientIP = %q, want 1.2.3.4 (Fly-Client-IP)", got)
+	}
+	if got := clientIP(mk("10.0.0.1:1", "", "9.9.9.9, 8.8.8.8"), true); got != "8.8.8.8" {
+		t.Errorf("trusted XFF clientIP = %q, want 8.8.8.8 (rightmost, not spoofable leftmost)", got)
+	}
+}
+
+func TestLimiterBucketMapIsBounded(t *testing.T) {
+	// Review finding: the per-IP map must not grow without bound (memory DoS).
+	l := &limiter{perMin: 30, buckets: map[string]*bucket{}}
+	for i := 0; i < limiterMaxBuckets*3; i++ {
+		l.allow("10." + strconv.Itoa(i/65536%256) + "." + strconv.Itoa(i/256%256) + "." + strconv.Itoa(i%256))
+	}
+	if len(l.buckets) > limiterMaxBuckets {
+		t.Errorf("bucket map grew to %d, must stay <= %d", len(l.buckets), limiterMaxBuckets)
+	}
 }
 
 func slugs(es []Entry) []string {
