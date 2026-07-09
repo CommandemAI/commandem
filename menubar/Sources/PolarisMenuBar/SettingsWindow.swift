@@ -46,6 +46,8 @@ struct SettingsWindowView: View {
     @State private var showKeys = false
     @State private var confirmReset = false
     @State private var showFileEditor = false
+    @State private var desktopConnected = false
+    @State private var desktopBusy = false
 
     var body: some View {
         Form {
@@ -169,6 +171,20 @@ struct SettingsWindowView: View {
                 Text("settings.toml is the hand-editable source of truth the CLI reads. Edit it here, or from a terminal with `polaris prefs --edit`.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section("Integrations") {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Claude Desktop")
+                        Text(desktopStatusCaption)
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    if desktopBusy { ProgressView().controlSize(.small) }
+                    Button(desktopConnected ? "Disconnect" : "Connect") { toggleDesktop() }
+                        .disabled(desktopBusy)
+                }
+            }
             Section {
                 Button("Reset appearance & behavior to defaults", role: .destructive) {
                     confirmReset = true
@@ -182,6 +198,7 @@ struct SettingsWindowView: View {
         .fixedSize(horizontal: false, vertical: true)
         .sheet(isPresented: $showKeys) { KeyBindingsView() }
         .sheet(isPresented: $showFileEditor) { SettingsFileEditor(polarisPath: model.polarisPath) }
+        .onAppear { refreshDesktopStatus() }
         .confirmationDialog("Reset preferences to defaults?",
                             isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Reset", role: .destructive) { resetPrefs() }
@@ -224,6 +241,58 @@ struct SettingsWindowView: View {
     private func resetPrefs() {
         let d = UserDefaults.standard
         for key in Self.resettableKeys { d.removeObject(forKey: key) }
+    }
+
+    // MARK: Claude Desktop integration
+
+    private var desktopConfigPath: String {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Claude/claude_desktop_config.json")
+            .path
+    }
+
+    private var desktopInstalled: Bool {
+        FileManager.default.fileExists(atPath: "/Applications/Claude.app")
+    }
+
+    private var desktopStatusCaption: String {
+        if desktopConnected {
+            return "Connected. Restart Claude Desktop if you just changed this."
+        }
+        if !desktopInstalled {
+            return "Claude Desktop isn't installed. Connecting still writes the config so it's ready once you install it."
+        }
+        return "Add polaris tools (status / search / recall / open / activity / roadmap) and your recipes to Claude Desktop over MCP."
+    }
+
+    // refreshDesktopStatus reads Claude Desktop's config and reflects whether the
+    // polaris MCP server is wired. The CLI owns the merge; the app only reads to
+    // show state (no TOML/JSON logic duplicated beyond this presence check).
+    private func refreshDesktopStatus() {
+        guard let data = FileManager.default.contents(atPath: desktopConfigPath),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let servers = root["mcpServers"] as? [String: Any] else {
+            desktopConnected = false
+            return
+        }
+        desktopConnected = servers["polaris"] != nil
+    }
+
+    private func toggleDesktop() {
+        desktopBusy = true
+        let flag = desktopConnected ? "--uninstall-desktop" : "--install-desktop"
+        Task {
+            let r = await PolarisExec.capture(polarisPath: model.polarisPath, ["mcp", flag])
+            desktopBusy = false
+            refreshDesktopStatus()
+            if r.ok {
+                model.flash(desktopConnected
+                    ? "Connected Claude Desktop. Restart it to load polaris."
+                    : "Disconnected Claude Desktop.")
+            } else {
+                model.flash("Claude Desktop wiring failed.")
+            }
+        }
     }
 }
 
