@@ -1804,6 +1804,22 @@ struct ProjectRow: View {
     }
 }
 
+// Persists which projects have dismissed the observe-only nag, so it doesn't
+// re-appear on every visit. A project that later gains a polaris.toml stops
+// being observe-only on its own (hasManifest), so this only suppresses the
+// acknowledged nag.
+enum ObserveBannerDismissals {
+    private static let key = "polaris.observeBannerDismissed"
+    static func isDismissed(_ project: String) -> Bool {
+        Set(UserDefaults.standard.stringArray(forKey: key) ?? []).contains(project)
+    }
+    static func dismiss(_ project: String) {
+        var s = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        s.insert(project)
+        UserDefaults.standard.set(Array(s), forKey: key)
+    }
+}
+
 struct ProjectDetailView: View {
     let project: PolarisProject
     @ObservedObject var model: PolarisModel
@@ -1819,6 +1835,9 @@ struct ProjectDetailView: View {
     }
     // Bumped after Set up so the callout re-checks for the manifest.
     @State private var manifestRefresh = 0
+    // Loaded per-project (this view has no .id(project.name), so state persists
+    // across switches -- reloaded in .task(id: project.name)).
+    @State private var observeDismissed = false
 
     // Chat is PASSED DOWN to ChatPaneView but NOT @ObservedObject
     // here. Observing it at this level meant every streaming token
@@ -1905,7 +1924,7 @@ struct ProjectDetailView: View {
                 .padding(.horizontal).padding(.bottom, Space.sm)
             }
 
-            if !hasManifest {
+            if !hasManifest && !observeDismissed {
                 HStack(spacing: 10) {
                     Image(systemName: "eye")
                         .foregroundStyle(.secondary)
@@ -1925,6 +1944,16 @@ struct ProjectDetailView: View {
                         state.tab = .actions
                     }
                     .buttonStyle(.bordered)
+                    Button {
+                        observeDismissed = true
+                        ObserveBannerDismissals.dismiss(project.name)
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("Dismiss (won't show again for this project)")
+                    .accessibilityLabel("Dismiss observe-only notice")
                 }
                 .padding(10)
                 .background(Color.secondary.opacity(0.08),
@@ -1943,7 +1972,10 @@ struct ProjectDetailView: View {
                                 Image(systemName: "xmark.circle.fill")
                                     .font(.caption).foregroundStyle(StatusPalette.bad)
                                     .accessibilityHidden(true)
-                                Text(c.name).font(.caption)
+                                // Name the failure as a verb ("go_test failed"),
+                                // not just the check name -- the red X alone is
+                                // easy to miss at a glance.
+                                Text("\(c.name) failed").font(.caption)
                             }
                             .accessibilityElement(children: .combine)
                             .accessibilityLabel("\(c.name): failing")
@@ -2027,6 +2059,9 @@ struct ProjectDetailView: View {
                 RoadmapView(project: project.name, model: model)
                     .id(project.name)
             }
+        }
+        .task(id: project.name) {
+            observeDismissed = ObserveBannerDismissals.isDismissed(project.name)
         }
         // No chat.stop() here. The chat is owned by ChatRegistry. As
         // of the freeze fix this view also persists across project
