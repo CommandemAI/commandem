@@ -50,3 +50,30 @@ func TestPickResumableSkipsHugeSessions(t *testing.T) {
 		t.Errorf("empty list -> empty, got %q", got)
 	}
 }
+
+// TestResumableLastChatGate covers the @latest step-1 gate: a recorded
+// last-chat session that has grown past the cap must NOT be auto-resumed
+// (it would wedge on a 100MB+ reload); resolution falls through to the
+// gated on-disk pick instead.
+func TestResumableLastChatGate(t *testing.T) {
+	const id = "sess-1"
+	cases := []struct {
+		name   string
+		id     string
+		exists bool
+		size   int64
+		want   string
+	}{
+		{"within cap resumes", id, true, 5 << 20, id},
+		{"at cap resumes (boundary)", id, true, maxResumableBytes, id},
+		{"over cap skipped", id, true, 106 << 20, ""},
+		{"missing file skipped", id, false, 1 << 10, ""},
+		{"empty id skipped", "", true, 1 << 10, ""},
+	}
+	for _, c := range cases {
+		if got := resumableLastChat(c.id, c.exists, c.size); got != c.want {
+			t.Errorf("%s: resumableLastChat(%q,%v,%d)=%q want %q",
+				c.name, c.id, c.exists, c.size, got, c.want)
+		}
+	}
+}
