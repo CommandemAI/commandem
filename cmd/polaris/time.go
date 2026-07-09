@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/sources"
 )
 
 // workSession is a cluster of git commits close enough in time to
@@ -161,10 +163,16 @@ func cmdTime(cmd *cobra.Command, args []string) int {
 	configs = filterConfigsByGroup(filterConfigsByTag(configs, tag), group)
 
 	rep := timeReport{Period: period, Since: since}
-	for _, c := range configs {
-		pt := buildProjectTime(c.Name, c.WorkingDir, since)
-		rep.Projects = append(rep.Projects, pt)
+	// Parse each project's transcripts + git concurrently (bounded).
+	rows := make([]projectTime, len(configs))
+	var g errgroup.Group
+	g.SetLimit(sources.FanoutLimit)
+	for i, c := range configs {
+		i, c := i, c
+		g.Go(func() error { rows[i] = buildProjectTime(c.Name, c.WorkingDir, since); return nil })
 	}
+	_ = g.Wait()
+	rep.Projects = append(rep.Projects, rows...)
 	sort.Slice(rep.Projects, func(i, j int) bool {
 		return rep.Projects[i].Hours > rep.Projects[j].Hours
 	})

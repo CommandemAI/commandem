@@ -700,6 +700,99 @@ func AggregateWindowRange(workingDir string, since, until time.Time) (all, windo
 // parse is skipped). until bounds the window above (zero = open).
 // Lines without a parseable timestamp are NOT counted toward the
 // window — an honest undercount beats guessing.
+// sessionMsg is a compact, parsed transcript message held in the per-file
+// record cache -- enough to aggregate all-time totals AND any window/range.
+type sessionMsg struct {
+	ts        time.Time
+	assistant bool
+	in, out   int64
+}
+
+type recordEntry struct {
+	mod  time.Time
+	size int64
+	msgs []sessionMsg
+}
+
+var (
+	recordCache = map[string]recordEntry{}
+	recordOrder []string
+	recordMu    sync.Mutex
+)
+
+const recordCacheLimit = 4000
+
+// fileRecords parses a transcript's per-message records ONCE per file version,
+// caching by (path, mtime, size). Shared by every aggregation pass, so the
+// expensive line-by-line JSON parse isn't repeated: notably the `usage`
+// double-parse (AggregateWithWindow + AggregateRanges) now hits the cache, and
+// the long-lived daemon reuses idle transcripts across ticks. FIFO-bounded. The
+// cached slice is immutable, so returning it under-then-outside the lock is safe
+// for concurrent readers (the errgroup fan-out).
+func fileRecords(path string, mod time.Time, size int64) ([]sessionMsg, error) {
+	recordMu.Lock()
+	if e, ok := recordCache[path]; ok && e.mod.Equal(mod) && e.size == size {
+		msgs := e.msgs
+		recordMu.Unlock()
+		return msgs, nil
+	}
+	recordMu.Unlock()
+
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var msgs []sessionMsg
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	for sc.Scan() {
+		var tl transcriptLine
+		if json.Unmarshal(sc.Bytes(), &tl) != nil {
+			continue
+		}
+		if tl.Type != "user" && tl.Type != "assistant" {
+			continue
+		}
+		rec := sessionMsg{assistant: tl.Type == "assistant"}
+		if tl.Timestamp != "" {
+			if t, perr := time.Parse(time.RFC3339Nano, tl.Timestamp); perr == nil {
+				rec.ts = t
+			}
+		}
+		if rec.assistant {
+			var m struct {
+				Usage struct {
+					Input       int64 `json:"input_tokens"`
+					Output      int64 `json:"output_tokens"`
+					CacheCreate int64 `json:"cache_creation_input_tokens"`
+					CacheRead   int64 `json:"cache_read_input_tokens"`
+				} `json:"usage"`
+			}
+			if json.Unmarshal(tl.Message, &m) == nil {
+				rec.in = m.Usage.Input + m.Usage.CacheCreate + m.Usage.CacheRead
+				rec.out = m.Usage.Output
+			}
+		}
+		msgs = append(msgs, rec)
+	}
+	if serr := sc.Err(); serr != nil {
+		return nil, serr
+	}
+	recordMu.Lock()
+	if _, ok := recordCache[path]; !ok {
+		recordOrder = append(recordOrder, path)
+	}
+	recordCache[path] = recordEntry{mod: mod, size: size, msgs: msgs}
+	if len(recordCache) > recordCacheLimit {
+		drop := recordOrder[0]
+		recordOrder = recordOrder[1:]
+		delete(recordCache, drop)
+	}
+	recordMu.Unlock()
+	return msgs, nil
+}
+
 func AggregateWindowFrom(dir string, since, until time.Time) (all, window Stats, err error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -714,70 +807,41 @@ func AggregateWindowFrom(dir string, since, until time.Time) (all, window Stats,
 			continue
 		}
 		all.Sessions++
-		f, ferr := os.Open(filepath.Join(dir, e.Name()))
-		if ferr != nil {
+		info, ierr := e.Info()
+		if ierr != nil {
 			continue
 		}
+		// Parse (or reuse the cached parse of) the transcript's messages.
+		msgs, serr := fileRecords(filepath.Join(dir, e.Name()), info.ModTime(), info.Size())
+		if serr != nil {
+			// Surface a scan failure (e.g. a line over the 8MB buffer) rather
+			// than returning undercounted totals -- the caller can skip/flag
+			// the project instead of trusting wrong usage numbers.
+			return all, window, fmt.Errorf("scan %s: %w", e.Name(), serr)
+		}
 		sessionInWindow := false
-		sc := bufio.NewScanner(f)
-		sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
-		for sc.Scan() {
-			var tl transcriptLine
-			if json.Unmarshal(sc.Bytes(), &tl) != nil {
-				continue
-			}
-			if tl.Type != "user" && tl.Type != "assistant" {
-				continue
-			}
-			inWin := false
-			if windowed && tl.Timestamp != "" {
-				if t, perr := time.Parse(time.RFC3339Nano, tl.Timestamp); perr == nil &&
-					!t.Before(since) && (until.IsZero() || !t.After(until)) {
-					inWin = true
-				}
-			}
-			var in, out int64
-			if tl.Type == "assistant" {
-				var m struct {
-					Usage struct {
-						Input       int64 `json:"input_tokens"`
-						Output      int64 `json:"output_tokens"`
-						CacheCreate int64 `json:"cache_creation_input_tokens"`
-						CacheRead   int64 `json:"cache_read_input_tokens"`
-					} `json:"usage"`
-				}
-				if json.Unmarshal(tl.Message, &m) == nil {
-					in = m.Usage.Input + m.Usage.CacheCreate + m.Usage.CacheRead
-					out = m.Usage.Output
-				}
+		for _, r := range msgs {
+			if r.assistant {
 				all.AssistantMessages++
-				all.InputTokens += in
-				all.OutputTokens += out
+				all.InputTokens += r.in
+				all.OutputTokens += r.out
 			} else {
 				all.UserMessages++
 			}
-			if inWin {
+			if windowed && !r.ts.IsZero() &&
+				!r.ts.Before(since) && (until.IsZero() || !r.ts.After(until)) {
 				sessionInWindow = true
-				if tl.Type == "assistant" {
+				if r.assistant {
 					window.AssistantMessages++
-					window.InputTokens += in
-					window.OutputTokens += out
+					window.InputTokens += r.in
+					window.OutputTokens += r.out
 				} else {
 					window.UserMessages++
 				}
 			}
 		}
-		serr := sc.Err()
 		if sessionInWindow {
 			window.Sessions++
-		}
-		f.Close()
-		// Surface a scan failure (e.g. a line over the 8MB buffer)
-		// rather than silently returning undercounted totals — the
-		// caller can skip/flag the project instead of trusting wrong
-		// usage numbers.
-		if serr != nil {
-			return all, window, fmt.Errorf("scan %s: %w", e.Name(), serr)
 		}
 	}
 	return all, window, nil
@@ -817,40 +881,25 @@ func aggregateRangesFrom(dir string, ranges []TimeRange) ([]int64, error) {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
 			continue
 		}
-		f, ferr := os.Open(filepath.Join(dir, e.Name()))
-		if ferr != nil {
+		info, ierr := e.Info()
+		if ierr != nil {
 			continue
 		}
-		sc := bufio.NewScanner(f)
-		sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
-		for sc.Scan() {
-			var tl transcriptLine
-			if json.Unmarshal(sc.Bytes(), &tl) != nil || tl.Type != "assistant" ||
-				tl.Timestamp == "" {
-				continue
-			}
-			t, perr := time.Parse(time.RFC3339Nano, tl.Timestamp)
-			if perr != nil {
-				continue
-			}
-			var m struct {
-				Usage struct {
-					Output int64 `json:"output_tokens"`
-				} `json:"usage"`
-			}
-			if json.Unmarshal(tl.Message, &m) != nil {
+		// Shares the per-file record cache with AggregateWindowFrom, so the
+		// estimator's second pass over the same transcripts is free.
+		msgs, serr := fileRecords(filepath.Join(dir, e.Name()), info.ModTime(), info.Size())
+		if serr != nil {
+			return out, fmt.Errorf("scan %s: %w", e.Name(), serr)
+		}
+		for _, rec := range msgs {
+			if !rec.assistant || rec.ts.IsZero() {
 				continue
 			}
 			for i, r := range ranges {
-				if !t.Before(r.Since) && (r.Until.IsZero() || !t.After(r.Until)) {
-					out[i] += m.Usage.Output
+				if !rec.ts.Before(r.Since) && (r.Until.IsZero() || !rec.ts.After(r.Until)) {
+					out[i] += rec.out
 				}
 			}
-		}
-		serr := sc.Err()
-		f.Close()
-		if serr != nil {
-			return out, fmt.Errorf("scan %s: %w", e.Name(), serr)
 		}
 	}
 	return out, nil

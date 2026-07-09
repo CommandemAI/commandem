@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/sources"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
 )
 
@@ -80,8 +82,16 @@ func cmdCost(cmd *cobra.Command, args []string) int {
 		rep.Since = since
 	}
 
-	for _, c := range configs {
-		row := buildCostRow(c.Name, c.WorkingDir, since)
+	// Parse each project's transcripts concurrently (bounded); merge serially.
+	rows := make([]costRow, len(configs))
+	var g errgroup.Group
+	g.SetLimit(sources.FanoutLimit)
+	for i, c := range configs {
+		i, c := i, c
+		g.Go(func() error { rows[i] = buildCostRow(c.Name, c.WorkingDir, since); return nil })
+	}
+	_ = g.Wait()
+	for _, row := range rows {
 		if row.Sessions > 0 {
 			rep.Projects = append(rep.Projects, row)
 		}

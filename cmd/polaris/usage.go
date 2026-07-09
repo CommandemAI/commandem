@@ -9,9 +9,11 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/sources"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
 	"github.com/Scarcrux/polaris/internal/store"
 )
@@ -249,30 +251,48 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		}
 	}
 
-	for _, c := range configs {
-		st, w, aerr := claude.AggregateWithWindow(c.WorkingDir, since)
-		if aerr != nil {
-			// Don't trust a partial parse — but don't drop the project
-			// silently either: a scan failure (e.g. an over-long
-			// transcript line) would otherwise vanish from the totals
-			// with zero signal.
+	// Parse each project's transcripts CONCURRENTLY (bounded) -- the per-file
+	// content cache makes the parse itself cheaper, and fan-out overlaps the N
+	// projects instead of reading them one at a time. Merge serially after.
+	type ures struct {
+		name  string
+		st, w claude.Stats
+		err   error
+	}
+	ur := make([]ures, len(configs))
+	var g errgroup.Group
+	g.SetLimit(sources.FanoutLimit)
+	for i, c := range configs {
+		i, c := i, c
+		g.Go(func() error {
+			st, w, aerr := claude.AggregateWithWindow(c.WorkingDir, since)
+			ur[i] = ures{name: c.Name, st: st, w: w, err: aerr}
+			return nil
+		})
+	}
+	_ = g.Wait()
+	for _, r := range ur {
+		if r.err != nil {
+			// Don't trust a partial parse -- but don't drop the project
+			// silently either: a scan failure (e.g. an over-long transcript
+			// line) would otherwise vanish from the totals with zero signal.
 			fmt.Fprintf(os.Stderr,
-				"polaris: warning: skipped %q usage (%v)\n", c.Name, aerr)
+				"polaris: warning: skipped %q usage (%v)\n", r.name, r.err)
 			continue
 		}
-		rep.Total.Sessions += st.Sessions
-		rep.Total.UserMessages += st.UserMessages
-		rep.Total.AssistantMessages += st.AssistantMessages
-		rep.Total.InputTokens += st.InputTokens
-		rep.Total.OutputTokens += st.OutputTokens
+		rep.Total.Sessions += r.st.Sessions
+		rep.Total.UserMessages += r.st.UserMessages
+		rep.Total.AssistantMessages += r.st.AssistantMessages
+		rep.Total.InputTokens += r.st.InputTokens
+		rep.Total.OutputTokens += r.st.OutputTokens
 		if rep.Window != nil {
-			rep.Window.Consumed.Sessions += w.Sessions
-			rep.Window.Consumed.UserMessages += w.UserMessages
-			rep.Window.Consumed.AssistantMessages += w.AssistantMessages
-			rep.Window.Consumed.InputTokens += w.InputTokens
-			rep.Window.Consumed.OutputTokens += w.OutputTokens
+			rep.Window.Consumed.Sessions += r.w.Sessions
+			rep.Window.Consumed.UserMessages += r.w.UserMessages
+			rep.Window.Consumed.AssistantMessages += r.w.AssistantMessages
+			rep.Window.Consumed.InputTokens += r.w.InputTokens
+			rep.Window.Consumed.OutputTokens += r.w.OutputTokens
 		}
-		rep.Projects = append(rep.Projects, usageRow{Name: c.Name, Stats: st})
+		rep.Projects = append(rep.Projects, usageRow{Name: r.name, Stats: r.st})
 	}
 	// Empirical headroom estimate (phase 3) - only when there's a
 	// current window AND at least one overage-flip was ever observed.
