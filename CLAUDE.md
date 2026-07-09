@@ -493,7 +493,13 @@ section above or in `polaris <verb> -h`.
   that space) -- it's polaris's own contract with documented interop adapters,
   and the highest-leverage convergence is exposing recipes as MCP `prompts`
   over the `polaris mcp` server (native slash commands in any MCP client,
-  rendered with real project context). `migrate` import from beacon; `archive`
+  rendered with real project context). `recipe search`/`install`/`publish`
+  talk to a RECIPE REGISTRY (`--registry` / POLARIS_RECIPE_REGISTRY):
+  `publish` submits a .md (lands pending), `search` lists approved,
+  `install` prints + confirms + saves it locally. `registry` runs/moderates
+  that registry -- `serve` the self-hostable service, `queue`/`approve`/
+  `reject` the bearer-admin moderation (see the recipe-registry scope
+  evolution; PUBLIC recipes only, never your private data). `migrate` import from beacon; `archive`
   hide/restore a project; `notes` per-project scratchpad; `bisect`
   automated git bisect; `vscode` scaffold .vscode/tasks.json with
   polaris/claude tasks; `roadmap` show/edit a project's phases (managed
@@ -1455,6 +1461,32 @@ that is recorded rather than denied.
   Distribution is personal/self-hosted (install to your own device or
   TestFlight), NOT the public App Store -- so it stays a coordination client,
   not a shipped consumer product.
+- **Recipe registry (`polaris registry` + `internal/recipehub`)** — SANCTIONED,
+  and the DELIBERATE, RECORDED crossing of the "no backend, ever" line (user
+  decision, 2026-07). This is the biggest boundary move in the project, so the
+  invariant it must NOT breach is stated first: it holds PUBLIC recipes people
+  choose to publish -- NEVER a user's private project data (repos/sessions/
+  status). "Your data never leaves your machine" stays literally true; only the
+  "zero backend" purity softens. The registry is a small HTTP service
+  (`registry serve`, stdlib net/http, Go 1.22+ method-routed mux) that is
+  OPEN + SELF-HOSTABLE: polaris runs a canonical public instance, anyone can run
+  their own -- crossing the backend line without becoming a locked SaaS, keeping
+  the sovereignty DNA. SECURITY IS LOAD-BEARING because recipes are prompts that
+  drive coding agents: every submission lands PENDING in a moderation queue and
+  is installable only after an admin approves (bearer-token `registry queue/
+  approve/reject`); provenance (submitter) travels with the entry; `recipe
+  install` PRINTS the recipe + confirms before writing (a prompt is about to
+  drive your agent); and the RiskyToolDenylist stays the runtime backstop. A
+  submission can't shadow a builtin, and `recipe export` stays builtin-only, so
+  a user's private recipes never leak into a published index. Client verbs:
+  `recipe search`/`install`/`publish` (registry via `--registry` or
+  POLARIS_RECIPE_REGISTRY). Storage is a single flock-guarded index.json via the
+  existing store primitives -- NO new DB dep (a real DB is the documented scale
+  path, not a day-one need). Phase 2 (deploy: hosting, GitHub-OAuth submitter
+  identity, domain/TLS, an in-app moderation/discover dashboard) is separate and
+  needs ops decisions. The line still held: this is a PUBLIC-ARTIFACT registry
+  (recipes, and plugins on the same rails next), NOT a store of your private
+  work -- the moat that matters is intact.
 
 ## Dependencies
 
