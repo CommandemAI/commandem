@@ -526,7 +526,13 @@ section above or in `polaris <verb> -h`.
 - **Self-management:** `version`; `update` self-update; `man` generate a
   groff man page (POLARIS.1) for the whole verb surface from the live cobra
   tree (dep-free roff, one comprehensive page); `backup`
-  export/restore state; `prefs` global preferences; `focus` Pomodoro
+  export/restore state; `prefs` global preferences -- stored as a
+  hand-editable `settings.toml` (TOML, so it takes comments; migrated once
+  from the legacy `preferences.json`). `prefs --edit` opens it in $EDITOR
+  (seeding a documented template); `prefs --json` emits the effective
+  settings + path -- the TOML-source / JSON-wire split, so humans edit TOML
+  while the app + scripts read JSON (no native TOML parsing needed Swift-
+  side; the menubar Settings' "Open Settings File" edits it in-app). `focus` Pomodoro
   timer; `account` claude login state; `claude-check` claude-version
   watcher; `daemon` foreground check-runner loop; `statusline` Claude Code
   statusLine provider (real subscription usage).

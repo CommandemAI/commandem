@@ -8,6 +8,11 @@ import SwiftUI
 // menu-bar icon. The tray submenu remains as a convenience mirror; both read
 // the same @AppStorage keys, so there is no drift surface.
 struct SettingsWindowView: View {
+    // A plain (non-observed) reference: Settings only needs the resolved
+    // polaris path to shell `prefs --json`; it must not re-render on the
+    // stream's ticks.
+    let model: PolarisModel
+
     @AppStorage(ChatModelPrefs.defaultKey) private var defaultModel = "default"
     @AppStorage(ChatModePrefs.defaultKey) private var defaultMode = "default"
     @AppStorage(ChatEffortPrefs.defaultKey) private var defaultEffort = "default"
@@ -40,6 +45,7 @@ struct SettingsWindowView: View {
     @State private var loginItemError: String?
     @State private var showKeys = false
     @State private var confirmReset = false
+    @State private var showFileEditor = false
 
     var body: some View {
         Form {
@@ -158,6 +164,11 @@ struct SettingsWindowView: View {
                 Text("On-device AI: \(FoundationModelSupport.status().reason)")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section("Settings file") {
+                Button("Open Settings File…") { showFileEditor = true }
+                Text("settings.toml is the hand-editable source of truth the CLI reads. Edit it here, or from a terminal with `polaris prefs --edit`.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section {
                 Button("Reset appearance & behavior to defaults", role: .destructive) {
                     confirmReset = true
@@ -170,6 +181,7 @@ struct SettingsWindowView: View {
         .frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
         .sheet(isPresented: $showKeys) { KeyBindingsView() }
+        .sheet(isPresented: $showFileEditor) { SettingsFileEditor(polarisPath: model.polarisPath) }
         .confirmationDialog("Reset preferences to defaults?",
                             isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Reset", role: .destructive) { resetPrefs() }
@@ -212,5 +224,101 @@ struct SettingsWindowView: View {
     private func resetPrefs() {
         let d = UserDefaults.standard
         for key in Self.resettableKeys { d.removeObject(forKey: key) }
+    }
+}
+
+// SettingsFileEditor edits settings.toml in-app with the tree-sitter TOML
+// editor. It asks the CLI for the file path (`prefs --json`), reads the raw
+// file (no TOML parsing Swift-side -- saving just writes the buffer), and
+// re-validates via the Go parser after a save.
+struct SettingsFileEditor: View {
+    let polarisPath: String?
+    @Environment(\.dismiss) private var dismiss
+    @State private var path = ""
+    @State private var text = ""
+    @State private var loading = true
+    @State private var status = ""
+    @State private var statusIsError = false
+
+    private struct Envelope: Decodable { let path: String }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label("settings.toml", systemImage: "doc.text").font(.headline)
+                Spacer()
+                if !path.isEmpty {
+                    Button {
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                    } label: { Label("Reveal", systemImage: "folder") }
+                        .help("Reveal settings.toml in Finder")
+                }
+                Button("Save") { save() }
+                    .keyboardShortcut("s", modifiers: .command)
+                    .disabled(loading || path.isEmpty)
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            .padding()
+            Divider()
+            if loading {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                PolarisSourceEditor(text: $text, languageHint: "toml")
+            }
+            if !status.isEmpty {
+                Divider()
+                Text(status).font(.caption)
+                    .foregroundStyle(statusIsError ? Color.red : .secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Space.md).padding(.vertical, 6)
+            }
+        }
+        .frame(minWidth: 580, idealWidth: 640, minHeight: 440, idealHeight: 520)
+        .task { await load() }
+    }
+
+    private func load() async {
+        let r = await PolarisExec.capture(polarisPath: polarisPath, ["prefs", "--json"])
+        guard r.ok, let d = r.output.data(using: .utf8),
+              let env = try? JSONDecoder().decode(Envelope.self, from: d) else {
+            status = "Couldn't locate the settings file (is polaris installed?)."
+            statusIsError = true
+            loading = false
+            return
+        }
+        path = env.path
+        if let content = try? String(contentsOfFile: env.path, encoding: .utf8) {
+            text = content
+        } else {
+            text = ""
+            status = "This file doesn't exist yet -- saving will create it."
+        }
+        loading = false
+    }
+
+    private func save() {
+        guard !path.isEmpty else { return }
+        // A fresh install may not have the support dir yet.
+        let dir = (path as NSString).deletingLastPathComponent
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        do {
+            try text.write(toFile: path, atomically: true, encoding: .utf8)
+        } catch {
+            status = "Write failed: \(error.localizedDescription)"
+            statusIsError = true
+            return
+        }
+        // Validate through the Go parser so a syntax error surfaces immediately.
+        Task {
+            let r = await PolarisExec.capture(polarisPath: polarisPath, ["prefs", "--json"])
+            if r.ok {
+                status = "Saved. Polaris uses these on its next run."
+                statusIsError = false
+            } else {
+                let first = r.combined.split(separator: "\n").first.map(String.init) ?? "syntax error"
+                status = "Saved, but polaris can't parse it yet: \(first)"
+                statusIsError = true
+            }
+        }
     }
 }
