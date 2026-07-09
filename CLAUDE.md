@@ -469,9 +469,14 @@ section above or in `polaris <verb> -h`.
   file, and imported back losslessly (proven by TestToMarkdownRoundTrip /
   TestBundleRoundTrip). export is builtin-only (never leaks a user's private
   recipes) and also the data contract for the searchable PUBLIC RECIPE GALLERY
-  (roadmap phase 32; docs/recipe-gallery.md): `gallery/index.html` is a SINGLE
-  self-contained static file (no framework, no external dep -- it dogfoods the
-  recipes' own quality bar) with search + category/level/stack facets +
+  (roadmap phase 32; docs/recipe-gallery.md): a static site of THREE
+  self-contained pages (source/dist filenames match so cross-links work in both
+  layouts) -- `gallery/index.html` the landing/front door, `gallery/gallery.html`
+  the searchable gallery, `gallery/playground.html` the interactive demos (a
+  recipe-templating playground + a route explainer that ports EstimateComplexity
+  + the Route policy to client-side JS, verified byte-identical to the Go
+  scorer). No framework, no external dep -- it dogfoods the recipes' own quality
+  bar -- with search + category/level/stack facets +
   per-recipe template/copy; `make gallery` inlines the PRF bundle
   (`scripts/build-gallery.py`, XSS-safe) into it -> gitignored dist/gallery.html
   (+ dist/recipes.json for the fetch fallback); import installs a .json bundle
