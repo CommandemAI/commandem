@@ -549,6 +549,8 @@ func subcommands() []*cobra.Command {
 		leafCobra("prefs [<key> [<value>]]", "Get or set global polaris preferences (e.g. default_mode).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("clear", false, "Reset the named preference to its built-in default.")
+				fs.Bool("edit", false, "Open settings.toml in $EDITOR (seeds a documented template if absent).")
+				fs.Bool("json", false, "Emit the effective settings as JSON (the wire form the app reads).")
 			}, cmdPrefs),
 		withProjectCompletion(leafCobra("stats [flags] <pattern>", "Per-project stats: messages, tokens, git commits/files.",
 			func(fs *pflag.FlagSet) {

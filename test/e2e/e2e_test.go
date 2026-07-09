@@ -99,6 +99,25 @@ func (c *cli) runStdin(stdin string, args ...string) (string, string, int) {
 	return out.String(), errb.String(), code
 }
 
+// runEnv is run with extra env vars appended to the minimal HOME+PATH base
+// (e.g. EDITOR for `prefs --edit`).
+func (c *cli) runEnv(extra []string, args ...string) (string, string, int) {
+	c.t.Helper()
+	cmd := exec.Command(binPath, args...)
+	cmd.Env = append([]string{"HOME=" + c.home, "PATH=" + os.Getenv("PATH")}, extra...)
+	var out, errb bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &errb
+	err := cmd.Run()
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		code = ee.ExitCode()
+	} else if err != nil {
+		c.t.Fatalf("run %v: %v", args, err)
+	}
+	return out.String(), errb.String(), code
+}
+
 // gitRepo creates a git repo under ~/Code/<name> with a polaris.toml and a
 // source file, then registers it via the real `polaris add`. Returns the path.
 func (c *cli) gitRepo(name string) string {
@@ -566,6 +585,61 @@ func TestTagsLifecycle(t *testing.T) {
 	}
 	if _, _, code := c.run("tag", "rm", "alpha", "mytag"); code != 0 {
 		t.Errorf("tag rm exit %d", code)
+	}
+}
+
+// TestPrefsSettingsFile drives the TOML settings file end-to-end: --json on a
+// fresh HOME, a set that writes TOML, --json reflecting it, and --edit seeding
+// a documented template via a no-op $EDITOR.
+func TestPrefsSettingsFile(t *testing.T) {
+	c := newCLI(t)
+	settingsPath := filepath.Join(c.home, "Library", "Application Support", "polaris", "settings.toml")
+
+	// --json on a fresh HOME: valid object with a path + empty settings.
+	out, _, code := c.run("prefs", "--json")
+	if code != 0 {
+		t.Fatalf("prefs --json exit %d", code)
+	}
+	if !strings.Contains(out, `"settings"`) || !strings.Contains(out, "settings.toml") {
+		t.Errorf("prefs --json shape unexpected:\n%s", out)
+	}
+
+	// Set a key -> the on-disk file is TOML, and --json reflects it.
+	if _, stderr, code := c.run("prefs", "default_mode", "plan"); code != 0 {
+		t.Fatalf("prefs set exit %d: %s", code, stderr)
+	}
+	raw, err := os.ReadFile(settingsPath)
+	if err != nil {
+		t.Fatalf("read settings.toml: %v", err)
+	}
+	if !strings.Contains(string(raw), `default_mode = "plan"`) {
+		t.Errorf("settings.toml is not TOML-shaped:\n%s", raw)
+	}
+	if out, _, _ := c.run("prefs", "--json"); !strings.Contains(out, `"default_mode": "plan"`) {
+		t.Errorf("prefs --json missing the set value:\n%s", out)
+	}
+
+	// --edit with a no-op editor ($EDITOR=true) must succeed and leave the file.
+	out, stderr, code := c.runEnv([]string{"EDITOR=true"}, "prefs", "--edit")
+	if code != 0 {
+		t.Fatalf("prefs --edit exit %d: %s", code, stderr)
+	}
+	if !strings.Contains(out, "saved") {
+		t.Errorf("prefs --edit did not confirm a save:\n%s", out)
+	}
+
+	// --edit on a FRESH HOME seeds the documented template.
+	c2 := newCLI(t)
+	if _, stderr, code := c2.runEnv([]string{"EDITOR=true"}, "prefs", "--edit"); code != 0 {
+		t.Fatalf("prefs --edit (fresh) exit %d: %s", code, stderr)
+	}
+	seeded, err := os.ReadFile(filepath.Join(c2.home, "Library", "Application Support", "polaris", "settings.toml"))
+	if err != nil {
+		t.Fatalf("read seeded settings.toml: %v", err)
+	}
+	if !strings.Contains(string(seeded), "# polaris settings") ||
+		!strings.Contains(string(seeded), "default_mode") {
+		t.Errorf("seeded template missing docs:\n%s", seeded)
 	}
 }
 
