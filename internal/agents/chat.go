@@ -115,6 +115,25 @@ func resumableLastChat(id string, exists bool, size int64) string {
 	return id
 }
 
+// largeSessionNotice returns a one-line warning when a RESUMED session's
+// transcript is over the resume size gate, else "". An EXPLICIT session pick
+// bypasses the gate by design (you can open a big conversation deliberately),
+// and such a pick PERSISTS across relaunches (ChatPickPrefs), so without this
+// the pane would silently spend minutes reloading a 100MB+ session on every
+// open with no hint why. This makes the cost visible + points at the escape
+// (start fresh) WITHOUT changing behavior -- the explicit choice is honored.
+// @latest picks never trigger it (they're pre-gated to <= the cap).
+func largeSessionNotice(size int64) string {
+	if size <= maxResumableBytes {
+		return ""
+	}
+	return fmt.Sprintf(
+		"Resuming a large session (%d MB). claude can take a while to reload it, "+
+			"and every turn works against that full context. To speed things up, "+
+			"start a fresh session from the session menu.",
+		size>>20)
+}
+
 func pickResumable(sessions []claude.Session, sizeOf func(path string) int64) string {
 	for _, s := range sessions {
 		if sizeOf(s.Path) > maxResumableBytes {
@@ -1288,6 +1307,20 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		emit(ChatEvent{Event: "message", Role: "system",
 			Ts:   time.Now().UTC().Format(time.RFC3339),
 			Text: "Couldn't resume the previous session (it may be open elsewhere); started a new chat."})
+	}
+
+	// Warn when an EXPLICIT pick resumed an over-cap session (the @latest
+	// gate can't cover explicit picks, and such a pick persists across
+	// relaunches). Honors the choice -- just surfaces WHY the reload is slow
+	// and where the escape is, instead of a silent multi-minute stall.
+	if opts.ResumeID != "" {
+		if p, ok := claude.SessionPath(opts.WorkingDir, opts.ResumeID); ok {
+			if note := largeSessionNotice(statSize(p)); note != "" {
+				emit(ChatEvent{Event: "message", Role: "system",
+					Ts:   time.Now().UTC().Format(time.RFC3339),
+					Text: note})
+			}
+		}
 	}
 
 	// Tracks whether the user ever sent a turn. A fresh (non-resumed)

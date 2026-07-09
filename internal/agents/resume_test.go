@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Scarcrux/polaris/internal/sources/claude"
@@ -75,5 +76,24 @@ func TestResumableLastChatGate(t *testing.T) {
 			t.Errorf("%s: resumableLastChat(%q,%v,%d)=%q want %q",
 				c.name, c.id, c.exists, c.size, got, c.want)
 		}
+	}
+}
+
+// TestLargeSessionNotice: an over-cap resumed session (an explicit pick,
+// which the gate can't refuse) surfaces a warning; a within-cap one is
+// silent (the normal case, including every @latest pick).
+func TestLargeSessionNotice(t *testing.T) {
+	if got := largeSessionNotice(5 << 20); got != "" {
+		t.Errorf("within-cap should be silent, got %q", got)
+	}
+	if got := largeSessionNotice(maxResumableBytes); got != "" {
+		t.Errorf("at-cap should be silent, got %q", got)
+	}
+	note := largeSessionNotice(106 << 20)
+	if note == "" {
+		t.Fatal("over-cap should warn")
+	}
+	if !strings.Contains(note, "106 MB") {
+		t.Errorf("notice should report the size in MB, got %q", note)
 	}
 }
