@@ -53,8 +53,14 @@ func cmdRecipe(cmd *cobra.Command, args []string) int {
 		return recipeExport()
 	case "import":
 		return recipeImport(cmd, rest)
+	case "publish":
+		return recipePublish(cmd, rest)
+	case "search":
+		return recipeSearch(cmd, rest)
+	case "install":
+		return recipeInstall(cmd, rest)
 	default:
-		fmt.Fprintf(os.Stderr, "polaris: unknown recipe subcommand %q (ls|show|run|add|rm|export|import).\n", sub)
+		fmt.Fprintf(os.Stderr, "polaris: unknown recipe subcommand %q (ls|show|run|add|rm|export|import|search|install|publish).\n", sub)
 		return 2
 	}
 }

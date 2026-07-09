@@ -111,8 +111,9 @@ Registry & hygiene:
   migrate                Import beacon's project registry into polaris's.
   new                    Bootstrap a new project directory with best-practice configuration.
   notes                  Per-project scratchpad: append, show, or clear timestamped notes.
-  recipe                 Reusable prompt library: render a curated/your-own template with project context.
+  recipe                 Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.
   redact                 Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.
+  registry               Run the self-hostable recipe registry (serve) or moderate submissions (queue/approve/reject).
   remove                 Un-track a project from polaris's registry (in-repo polaris.toml kept).
   roadmap                Show or edit a project's roadmap phases (managed [[phase]] block in polaris.toml).
   scan                   Scan a directory tree for git repos and register them in bulk.
