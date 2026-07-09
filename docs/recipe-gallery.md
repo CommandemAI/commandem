@@ -100,9 +100,29 @@ dark). It provides:
 Build it with:
 
 ```bash
-make gallery        # -> dist/gallery.html (recipe data inlined) + dist/recipes.json
+make gallery        # -> dist/gallery.html + dist/playground.html + dist/recipes.json
 open dist/gallery.html
 ```
+
+## The playground (`gallery/playground.html`)
+
+A sibling page, same self-contained no-framework doctrine, with two 100%
+client-side demos (no server, no tokens):
+
+- **Recipe playground** — pick a recipe, type a brief, and watch the
+  `{{placeholders}}` render live, exactly like `polaris recipe run`. The git
+  vars (`{{diff}}`/`{{status}}`/`{{files}}`) show a sample; the page is honest
+  that Polaris fills them from the real repo's git server-side (the
+  project-context rendering a static library can't do).
+- **Route explainer** — a faithful JS port of `internal/llm` `EstimateComplexity`
+  + the `Route` policy: paste a task and see its complexity tier and which model
+  tier it routes to (with the "lean on local" promotion). The port is verified
+  byte-identical to the Go scorer against `complexity_test.go`'s cases; keep the
+  two in sync (the Go source is the oracle).
+
+`make gallery` inlines the recipe data into both pages; both fall back to
+`fetch('./recipes.json')`. The route explainer needs no data, so it works even
+un-built.
 
 `make gallery` runs `recipe export`, then `scripts/build-gallery.py` inlines the
 PRF bundle into the template (XSS-safe `</` escaping). The result is one file
