@@ -479,8 +479,14 @@ section above or in `polaris <verb> -h`.
   bar -- with search + category/level/stack facets +
   per-recipe template/copy; `make gallery` inlines the PRF bundle
   (`scripts/build-gallery.py`, XSS-safe) into it -> gitignored dist/gallery.html
-  (+ dist/recipes.json for the fetch fallback); import installs a .json bundle
-  or a single .md
+  (+ dist/recipes.json for the fetch fallback). The gallery is a COMMUNITY
+  DATABASE, not just the shipped set: a contributor PRs a recipe .md to
+  `gallery/community/`, and build-gallery.py parses it (its .md parser mirrors
+  internal/recipe/recipe.go, using Python tomllib), tags it source="community"
+  (distinct badge + import-form command, since `recipe import` is file-only),
+  and merges it -- a community name can't shadow a builtin, and `recipe export`
+  stays builtin-only, so a user's private recipes never leak. import installs a
+  .json bundle or a single .md
   into your user dir (`--force` to overwrite, shadows a same-named builtin),
   rejecting foreign JSON rather than silently no-op'ing. PRF is deliberately
   NOT a bid to be an industry standard (MCP prompts / Dotprompt / fabric own
