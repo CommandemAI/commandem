@@ -22,6 +22,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/polaris/internal/actions"
+	"github.com/Scarcrux/polaris/internal/activity"
 	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/health"
 	"github.com/Scarcrux/polaris/internal/memory"
@@ -343,6 +344,36 @@ func mcpToolDefinitions() []mcpToolDef {
 				"required": []string{"query"},
 			},
 		},
+		{
+			Name:        "polaris_activity",
+			Description: "Cross-project activity feed, newest-first: git commits, finished agent runs, check transitions, and deploys across every registered project. Answers \"what's happened lately\". Equivalent to `polaris activity --json`.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"project": map[string]any{
+						"type":        "string",
+						"description": "Optional project name/pattern to scope the feed to one project.",
+					},
+					"limit": map[string]any{
+						"type":        "integer",
+						"description": "Max events (default 30).",
+					},
+				},
+			},
+		},
+		{
+			Name:        "polaris_roadmap",
+			Description: "Cross-project roadmap rollup: each project's current \"now\" phase and done/total progress, active work first. Answers \"what's in flight everywhere\". Equivalent to `polaris roadmap --json`.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"project": map[string]any{
+						"type":        "string",
+						"description": "Optional project name/pattern to scope the rollup to one project.",
+					},
+				},
+			},
+		},
 	}
 }
 
@@ -364,6 +395,10 @@ func mcpDispatchTool(ctx context.Context, name string, rawArgs json.RawMessage) 
 		return mcpToolMonitor(ctx)
 	case "polaris_recall":
 		return mcpToolRecall(rawArgs)
+	case "polaris_activity":
+		return mcpToolActivity(rawArgs)
+	case "polaris_roadmap":
+		return mcpToolRoadmap(rawArgs)
 	default:
 		return mcpToolResult{
 			Content: []mcpTextContent{{Type: "text", Text: fmt.Sprintf("unknown tool: %s", name)}},
@@ -599,6 +634,75 @@ func mcpToolMonitor(ctx context.Context) mcpToolResult {
 	out, err := json.MarshalIndent(map[string]any{"results": outResults}, "", "  ")
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("marshal monitor: %v", err))
+	}
+	return mcpTextResult(string(out))
+}
+
+func mcpToolActivity(rawArgs json.RawMessage) mcpToolResult {
+	var args struct {
+		Project string `json:"project"`
+		Limit   int    `json:"limit"`
+	}
+	_ = json.Unmarshal(rawArgs, &args) // all optional
+	if args.Limit <= 0 {
+		args.Limit = 30
+	}
+	configs, err := registry.Load()
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("load registry: %v", err))
+	}
+	if args.Project != "" {
+		cfg, code := resolveConfig(args.Project)
+		if cfg == nil {
+			return mcpErrorResult(fmt.Sprintf("could not resolve project %q (exit %d)", args.Project, code))
+		}
+		configs = []registry.ProjectConfig{*cfg}
+	}
+	events := activity.Gather(configs, args.Limit)
+	out, err := json.MarshalIndent(map[string]any{"events": events, "count": len(events)}, "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal activity: %v", err))
+	}
+	return mcpTextResult(string(out))
+}
+
+func mcpToolRoadmap(rawArgs json.RawMessage) mcpToolResult {
+	var args struct {
+		Project string `json:"project"`
+	}
+	_ = json.Unmarshal(rawArgs, &args) // optional
+	rows, _, _, _ := computeRoadmapRollup()
+	if args.Project != "" {
+		match, code := resolveConfig(args.Project)
+		if match == nil {
+			return mcpErrorResult(fmt.Sprintf("could not resolve project %q (exit %d)", args.Project, code))
+		}
+		filtered := make([]rollupRow, 0, 1)
+		for _, r := range rows {
+			if r.Project == match.Name {
+				filtered = append(filtered, r)
+			}
+		}
+		rows = filtered
+	}
+	// Totals recomputed from the returned rows so they stay consistent whether
+	// the rollup is scoped to one project or the whole registry.
+	done, total, active := 0, 0, 0
+	for _, r := range rows {
+		done += r.Done
+		total += r.Total
+		if r.Now != "" {
+			active++
+		}
+	}
+	out, err := json.MarshalIndent(map[string]any{
+		"projects": rows,
+		"done":     done,
+		"total":    total,
+		"active":   active,
+	}, "", "  ")
+	if err != nil {
+		return mcpErrorResult(fmt.Sprintf("marshal roadmap: %v", err))
 	}
 	return mcpTextResult(string(out))
 }

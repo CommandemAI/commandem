@@ -79,6 +79,8 @@ func TestMCPToolsList(t *testing.T) {
 		"polaris_open":     true,
 		"polaris_monitor":  true,
 		"polaris_recall":   true,
+		"polaris_activity": true,
+		"polaris_roadmap":  true,
 	}
 
 	if len(tools) != len(wantNames) {
@@ -137,8 +139,30 @@ func TestMCPToolsListJSON(t *testing.T) {
 	}
 	result2 := parsed["result"].(map[string]any)
 	tools := result2["tools"].([]any)
-	if len(tools) != 7 {
-		t.Errorf("tools count = %d, want 7", len(tools))
+	if len(tools) != 9 {
+		t.Errorf("tools count = %d, want 9", len(tools))
+	}
+}
+
+// TestMCPActivityAndRoadmapTools dispatches the two read-only feed tools against
+// an empty registry (hermetic HOME) and confirms each returns valid JSON, not an
+// error.
+func TestMCPActivityAndRoadmapTools(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, name := range []string{"polaris_activity", "polaris_roadmap"} {
+		result := mcpDispatchTool(context.Background(), name, json.RawMessage(`{}`))
+		if result.IsError {
+			t.Errorf("%s returned error: %+v", name, result.Content)
+			continue
+		}
+		if len(result.Content) == 0 || result.Content[0].Type != "text" {
+			t.Errorf("%s: expected text content", name)
+			continue
+		}
+		var obj map[string]any
+		if err := json.Unmarshal([]byte(result.Content[0].Text), &obj); err != nil {
+			t.Errorf("%s: content not valid JSON: %v", name, err)
+		}
 	}
 }
 
