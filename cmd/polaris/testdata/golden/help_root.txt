@@ -122,7 +122,7 @@ Registry & hygiene:
 
 Channels & servers:
   control                HTTP control surface (loopback-only, bearer-token, read-only verbs).
-  mcp                    Run an MCP (Model Context Protocol) server over stdio for AI agent integration.
+  mcp                    Run an MCP (Model Context Protocol) server over stdio for AI agent integration (--install-desktop wires Claude Desktop).
   notify                 Watch the attention bucket and send macOS notifications.
   plugins                List installed plugins (executables in ~/.config/polaris/plugins/).
   slack                  Post attention-bucket changes to Slack via Incoming Webhook.
