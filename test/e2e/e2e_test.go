@@ -19,12 +19,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 var binPath string
@@ -667,6 +669,162 @@ func TestRegistryCLIContract(t *testing.T) {
 		!strings.Contains(stderr, "token-file") {
 		t.Errorf("registry queue w/o token: code=%d stderr=%q", code, stderr)
 	}
+}
+
+// TestPluginMarketplaceLoop drives the FULL plugin loop against a live
+// registry serve on loopback: init -> publish (token minted) -> hidden until
+// moderated -> approve (--plugin --yes) -> search -> install (--yes) -> the
+// installed plugin actually RUNS via dispatch -> verify passes -> a tampered
+// script refuses to run. Slow-ish but this is the security-critical surface.
+func TestPluginMarketplaceLoop(t *testing.T) {
+	c := newCLI(t)
+
+	// Admin token for moderation.
+	tokFile := filepath.Join(c.home, "admin.tok")
+	writeF(t, tokFile, "e2e-admin-token-0123456789abcdef")
+
+	// Start the registry on a loopback port; wait for readiness.
+	const addr = "127.0.0.1:7391"
+	srv := exec.Command(binPath, "registry", "serve", "--listen", addr,
+		"--dir", filepath.Join(c.home, "reg"), "--token-file", tokFile)
+	srv.Env = []string{"HOME=" + c.home, "PATH=" + os.Getenv("PATH")}
+	if err := srv.Start(); err != nil {
+		t.Fatalf("start registry: %v", err)
+	}
+	defer func() { _ = srv.Process.Kill(); _, _ = srv.Process.Wait() }()
+	ready := false
+	for i := 0; i < 50; i++ {
+		if conn, err := net.Dial("tcp", addr); err == nil {
+			_ = conn.Close()
+			ready = true
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !ready {
+		t.Fatal("registry never became ready")
+	}
+	reg := "http://" + addr
+
+	// init scaffolds a valid artifact; tighten it into a runnable hello.
+	pluginFile := filepath.Join(c.home, "hello.plugin")
+	writeF(t, pluginFile, `+++
+schema = 1
+name = "hello"
+version = "1.0.0"
+description = "prints hello"
+interpreter = "/bin/bash"
+platforms = ["darwin"]
+
+[capabilities]
+network = false
++++
+#!/bin/bash
+echo "hello from plugin"
+`)
+
+	// Publish: pending + a publish token minted and stored client-side.
+	out, stderr, code := c.run("plugins", "publish", pluginFile, "--registry", reg, "--submitter", "alice")
+	if code != 0 {
+		t.Fatalf("publish exit %d: %s", code, stderr)
+	}
+	if !strings.Contains(out, "pending") || !strings.Contains(out, "PUBLISH TOKEN") {
+		t.Fatalf("publish output missing pending/token:\n%s", out)
+	}
+
+	// Hidden from search until moderated.
+	if out, _, _ := c.run("plugins", "search", "--registry", reg); !strings.Contains(out, "No published plugins") {
+		t.Errorf("unmoderated plugin leaked into search:\n%s", out)
+	}
+	// Install of an unapproved plugin fails.
+	if _, _, code := c.run("plugins", "install", "hello", "--yes", "--registry", reg); code == 0 {
+		t.Error("install before approval must fail")
+	}
+
+	// Moderate: queue shows it; approve with confirmation bypassed.
+	out, _, code = c.run("registry", "queue", "--registry", reg, "--token-file", tokFile)
+	if code != 0 || !strings.Contains(out, "hello") || !strings.Contains(out, "EXECUTABLES") {
+		t.Fatalf("queue exit %d:\n%s", code, out)
+	}
+	if out, stderr, code := c.run("registry", "approve", "hello", "--plugin", "--yes",
+		"--registry", reg, "--token-file", tokFile); code != 0 {
+		t.Fatalf("approve exit %d: %s%s", code, out, stderr)
+	}
+
+	// Now searchable + installable.
+	if out, _, _ := c.run("plugins", "search", "--registry", reg); !strings.Contains(out, "hello") {
+		t.Errorf("approved plugin missing from search:\n%s", out)
+	}
+	out, stderr, code = c.run("plugins", "install", "hello", "--yes", "--registry", reg)
+	if code != 0 {
+		t.Fatalf("install exit %d: %s%s", code, out, stderr)
+	}
+
+	// The installed plugin DISPATCHES and runs (network=false -> sandboxed).
+	out, stderr, code = c.run("hello")
+	if code != 0 || !strings.Contains(out, "hello from plugin") {
+		t.Fatalf("dispatch exit %d: out=%q stderr=%q", code, out, stderr)
+	}
+
+	// verify passes; then tamper the script -> exec refuses + verify fails.
+	if out, _, code := c.run("plugins", "verify"); code != 0 || !strings.Contains(out, "ok") {
+		t.Fatalf("verify exit %d:\n%s", code, out)
+	}
+	scriptPath := filepath.Join(c.home, ".config", "polaris", "plugins", "polaris-hello")
+	writeF(t, scriptPath, "#!/bin/bash\necho tampered\n")
+	if _, stderr, code := c.run("hello"); code == 0 || !strings.Contains(stderr, "differ") {
+		t.Errorf("tampered plugin must refuse to run: exit %d stderr=%q", code, stderr)
+	}
+	if _, _, code := c.run("plugins", "verify"); code == 0 {
+		t.Error("verify must fail after tamper")
+	}
+
+	// Version pin: installing hello with a wrong --version is refused (the
+	// review->install TOCTOU guard).
+	if _, stderr, code := c.run("plugins", "install", "hello", "--yes", "--version", "9.9.9", "--registry", reg); code == 0 ||
+		!strings.Contains(stderr, "pinned") {
+		t.Errorf("version-pin mismatch must be refused: exit %d stderr=%q", code, stderr)
+	}
+
+	// Verb-shadow: publishing a plugin named after a builtin verb is refused
+	// client-side before it ever reaches the registry.
+	writeF(t, filepath.Join(c.home, "status.plugin"), strings.NewReplacer(
+		`name = "hello"`, `name = "status"`).Replace(mustRead(t, pluginFile)))
+	if _, stderr, code := c.run("plugins", "publish", filepath.Join(c.home, "status.plugin"), "--registry", reg); code == 0 ||
+		!strings.Contains(stderr, "built-in") {
+		t.Errorf("publishing a verb-named plugin must be refused: exit %d stderr=%q", code, stderr)
+	}
+
+	// Rekey: admin mints a fresh token; the old stored token then fails.
+	if out, stderr, code := c.run("registry", "rekey", "hello", "--registry", reg, "--token-file", tokFile); code != 0 ||
+		!strings.Contains(out, "token") {
+		t.Fatalf("rekey exit %d: %s%s", code, out, stderr)
+	}
+	writeF(t, filepath.Join(c.home, "hello3.plugin"), strings.Replace(
+		mustRead(t, pluginFile), `version = "1.0.0"`, `version = "2.0.0"`, 1))
+	if _, stderr, code := c.run("plugins", "publish", filepath.Join(c.home, "hello3.plugin"), "--registry", reg); code == 0 ||
+		!strings.Contains(stderr, "token") {
+		t.Errorf("stale token after rekey must be refused: exit %d stderr=%q", code, stderr)
+	}
+
+	// Update rug-pull rail: a tokenless second publish (fresh HOME = no stored
+	// token) is refused by the server.
+	c2 := newCLI(t)
+	writeF(t, filepath.Join(c2.home, "hello2.plugin"), strings.Replace(
+		mustRead(t, pluginFile), `version = "1.0.0"`, `version = "1.1.0"`, 1))
+	if _, stderr, code := c2.run("plugins", "publish", filepath.Join(c2.home, "hello2.plugin"),
+		"--registry", reg); code == 0 || !strings.Contains(stderr, "token") {
+		t.Errorf("tokenless update must be refused: exit %d stderr=%q", code, stderr)
+	}
+}
+
+func mustRead(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 // TestMCPInstallDesktop covers the Claude Desktop wiring surface: --print-config

@@ -95,7 +95,18 @@ func newRootCmd() *cobra.Command {
 	// Shell completion (hidden -- plumbing, not a user-browsed verb).
 	root.AddCommand(completionCmd())
 	// Plugin management.
-	root.AddCommand(leaf("plugins", "List installed plugins (executables in ~/.config/polaris/plugins/).", cmdPlugins))
+	root.AddCommand(leafCobra("plugins [search|show|install|remove|publish|init|verify] ...",
+		"List installed plugins, or browse/install/publish community plugins via a registry.",
+		func(fs *pflag.FlagSet) {
+			fs.Bool("json", false, "Emit machine-readable JSON (list/search/show).")
+			fs.Bool("path", false, "Print the plugins directory path and exit.")
+			fs.String("registry", "", "Registry base URL (or POLARIS_RECIPE_REGISTRY).")
+			fs.String("submitter", "", "With publish: your name/handle for provenance.")
+			fs.Bool("yes", false, "With install: skip the confirmation prompt (refused when capabilities expand).")
+			fs.Bool("accept-capabilities", false, "With install/update: explicitly accept a capability EXPANSION.")
+			fs.String("version", "", "With install: pin the version to install (refuse anything else).")
+			fs.String("expect-sha", "", "With install: pin the reviewed sha256 (refuse a different build).")
+		}, cmdPluginsCobra))
 
 	// Group the ~80-verb surface so `polaris -h` reads as the conceptual
 	// taxonomy (Status / Dispatch / Agent runtime / Registry / Channels /
@@ -795,14 +806,18 @@ func subcommands() []*cobra.Command {
 				fs.String("submitter", "", "With publish: your name/handle for provenance.")
 				fs.Bool("yes", false, "With install: skip the confirmation prompt.")
 			}, cmdRecipe)),
-		leafCobra("registry [serve|queue|approve|reject] ...", "Run the self-hostable recipe registry (serve) or moderate submissions (queue/approve/reject).",
+		leafCobra("registry [serve|queue|approve|reject|rekey] ...", "Run the self-hostable artifact registry (serve) or moderate submissions (queue/approve/reject/rekey).",
 			func(fs *pflag.FlagSet) {
 				fs.String("listen", "127.0.0.1:7378", "With serve: host:port to bind.")
 				fs.String("dir", "", "With serve: registry data dir (default: <support>/recipe-registry).")
-				fs.String("token-file", "", "Admin bearer-token file (serve: enables moderation; queue/approve/reject: required).")
+				fs.String("token-file", "", "Admin bearer-token file (serve: enables moderation; queue/approve/reject/rekey: required).")
 				fs.Int("rate", 30, "With serve: max submissions per minute per IP.")
-				fs.String("registry", "", "With queue/approve/reject: the registry base URL (or POLARIS_RECIPE_REGISTRY).")
+				fs.String("registry", "", "With queue/approve/reject/rekey: the registry base URL (or POLARIS_RECIPE_REGISTRY).")
 				fs.String("note", "", "With reject: a reason recorded on the submission.")
+				fs.Bool("plugin", false, "With approve/reject: moderate a PLUGIN version (shows capabilities + source, confirms).")
+				fs.String("version", "", "With --plugin: the pending version to moderate (needed when several pend).")
+				fs.Bool("override-lint", false, "With --plugin approve: approve despite RED lint findings (deliberate, greppable).")
+				fs.Bool("yes", false, "With --plugin approve: skip the confirmation prompt.")
 			}, cmdRegistry),
 		leafCobra("cost [flags] [<pattern>]",
 			"Estimated Claude cost per project from transcript token counts.",

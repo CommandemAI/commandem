@@ -40,10 +40,41 @@ func cmdRegistry(cmd *cobra.Command, args []string) int {
 		return registryModerate(cmd, rest, true)
 	case "reject":
 		return registryModerate(cmd, rest, false)
+	case "rekey":
+		return registryRekey(cmd, rest)
 	default:
-		fmt.Fprintf(os.Stderr, "polaris: unknown registry subcommand %q (serve|queue|approve|reject).\n", sub)
+		fmt.Fprintf(os.Stderr, "polaris: unknown registry subcommand %q (serve|queue|approve|reject|rekey).\n", sub)
 		return 2
 	}
+}
+
+// registryRekey mints a fresh publish token for a plugin slug -- the admin
+// recovery path for a publisher's lost token. The old token stops working.
+func registryRekey(cmd *cobra.Command, args []string) int {
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "polaris: registry rekey <plugin-slug>")
+		return 2
+	}
+	base, err := resolveRegistryURL(cmd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 2
+	}
+	tok, err := adminToken(cmd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 2
+	}
+	var res struct {
+		Slug         string `json:"slug"`
+		PublishToken string `json:"publish_token"`
+	}
+	if err := registryRequest("POST", base+"/v1/plugins/"+args[0]+"/rekey", tok, nil, &res); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	fmt.Printf("polaris: rekeyed %s. Hand this token to the verified publisher (shown once):\n  %s\n", res.Slug, res.PublishToken)
+	return 0
 }
 
 func registryServe(cmd *cobra.Command) int {
@@ -133,7 +164,10 @@ func registryRequest(method, url, bearer string, body any, out any) error {
 		return err
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	// 24 MB: a plugin entry accumulates versions, each carrying raw+script (up
+	// to ~512 KB); the admin full-entry view for a long-lived plugin can exceed
+	// 1 MB, and a silent truncation would break moderator review.
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 24<<20))
 	if resp.StatusCode >= 300 {
 		var e struct{ Error string }
 		if json.Unmarshal(data, &e) == nil && e.Error != "" {
@@ -176,15 +210,47 @@ func registryQueue(cmd *cobra.Command) int {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
-	if res.Count == 0 {
+	var pres struct {
+		Plugins []recipehub.PendingPlugin `json:"plugins"`
+		Count   int                       `json:"count"`
+	}
+	// Best-effort: an older (recipe-only) registry has no /v1/plugins-queue, so
+	// a failure here must not sink the recipe queue.
+	if err := registryRequest("GET", base+"/v1/plugins-queue", tok, nil, &pres); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: (plugin queue unavailable: %v)\n", err)
+	}
+	if res.Count == 0 && pres.Count == 0 {
 		fmt.Println("Moderation queue is empty.")
 		return 0
 	}
-	fmt.Printf("Pending submissions (%d):\n\n", res.Count)
-	for _, e := range res.Recipes {
-		fmt.Printf("  %-24s by %-14s %s\n", e.Slug, orDash(e.Submitter), e.Recipe.Description)
+	if res.Count > 0 {
+		fmt.Printf("Pending recipes (%d):\n\n", res.Count)
+		for _, e := range res.Recipes {
+			fmt.Printf("  %-24s by %-14s %s\n", e.Slug, orDash(e.Submitter), e.Recipe.Description)
+		}
+		fmt.Println()
 	}
-	fmt.Println("\nApprove: polaris registry approve <slug>   Reject: polaris registry reject <slug> --note ...")
+	if pres.Count > 0 {
+		fmt.Printf("Pending plugins (%d) -- EXECUTABLES, review the source:\n\n", pres.Count)
+		for _, p := range pres.Plugins {
+			red, yellow := 0, 0
+			for _, f := range p.Lint {
+				if f.Severity == "red" {
+					red++
+				} else {
+					yellow++
+				}
+			}
+			lint := ""
+			if red > 0 || yellow > 0 {
+				lint = fmt.Sprintf("  [lint: %d red, %d yellow]", red, yellow)
+			}
+			fmt.Printf("  %-24s v%-8s by %-14s %s%s%s\n", p.Slug, p.Version,
+				orDash(p.Submitter), p.Manifest.Description, capsSummary(p.Manifest.Caps), lint)
+		}
+		fmt.Println()
+	}
+	fmt.Println("Approve: polaris registry approve <slug> [--plugin --version X.Y.Z]   Reject: registry reject <slug> --note ...")
 	return 0
 }
 
@@ -204,6 +270,9 @@ func registryModerate(cmd *cobra.Command, args []string, approve bool) int {
 		return 2
 	}
 	note, _ := cmd.Flags().GetString("note")
+	if isPlugin, _ := cmd.Flags().GetBool("plugin"); isPlugin {
+		return registryModeratePlugin(cmd, base, tok, args[0], approve, note)
+	}
 	var e recipehub.Entry
 	body := map[string]any{"approve": approve, "note": note}
 	if err := registryRequest("POST", base+"/v1/recipes/"+args[0]+"/moderate", tok, body, &e); err != nil {
@@ -211,6 +280,59 @@ func registryModerate(cmd *cobra.Command, args []string, approve bool) int {
 		return 1
 	}
 	fmt.Printf("polaris: %s is now %s.\n", e.Slug, e.Status)
+	return 0
+}
+
+// registryModeratePlugin approves/rejects a plugin version. Deliberately one
+// notch tighter than recipes: it fetches the pending version and puts the
+// capability box + lint + source IN FRONT OF the moderator, then confirms
+// (unless --yes). Red lint findings additionally require --override-lint,
+// which the SERVER enforces too.
+func registryModeratePlugin(cmd *cobra.Command, base, tok, slug string, approve bool, note string) int {
+	version, _ := cmd.Flags().GetString("version")
+	overrideLint, _ := cmd.Flags().GetBool("override-lint")
+	yes, _ := cmd.Flags().GetBool("yes")
+
+	if approve {
+		// Fetch the full entry (admin view) and render the pending version.
+		var entry recipehub.PluginEntry
+		if err := registryRequest("GET", base+"/v1/plugins/"+slug, tok, nil, &entry); err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+			return 1
+		}
+		var pending *recipehub.PluginVersion
+		for i := range entry.Versions {
+			v := &entry.Versions[i]
+			if v.Status == recipehub.StatusPending && (version == "" || v.Version == version) {
+				pending = v
+			}
+		}
+		if pending == nil {
+			fmt.Fprintf(os.Stderr, "polaris: no pending version %s of %q.\n", version, slug)
+			return 1
+		}
+		printPluginDetail(pluginDetail{
+			Slug: slug, Version: pending.Version, Manifest: pending.Manifest,
+			Script: pending.Script, SHA256: pending.SHA256, Lint: pending.Lint,
+			Submitter: pending.Submitter,
+		})
+		fmt.Println("\nApproving publishes this EXECUTABLE to every installer of the registry.")
+		if !yes {
+			fmt.Print("Approve? [y/N] ")
+			if !confirmYes() {
+				fmt.Println("Aborted.")
+				return 1
+			}
+		}
+	}
+
+	var v recipehub.PluginVersion
+	body := map[string]any{"version": version, "approve": approve, "override_lint": overrideLint, "note": note}
+	if err := registryRequest("POST", base+"/v1/plugins/"+slug+"/moderate", tok, body, &v); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	fmt.Printf("polaris: plugin %s v%s is now %s.\n", slug, v.Version, v.Status)
 	return 0
 }
 

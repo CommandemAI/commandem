@@ -82,6 +82,10 @@ func Handler(s *Store, adminToken string, ratePerMin int) http.Handler {
 	})
 
 	mux.HandleFunc("GET /v1/recipes/{slug}/install", func(w http.ResponseWriter, r *http.Request) {
+		if !lim.allow(clientIP(r)) {
+			writeErr(w, http.StatusTooManyRequests, "rate limited")
+			return
+		}
 		e, err := s.IncDownload(r.PathValue("slug"))
 		if err != nil {
 			writeErr(w, http.StatusNotFound, err.Error())
@@ -115,13 +119,159 @@ func Handler(s *Store, adminToken string, ratePerMin int) http.Handler {
 			Approve bool
 			Note    string
 		}
-		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024)).Decode(&in)
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024)).Decode(&in); err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid json")
+			return
+		}
 		e, err := s.Moderate(r.PathValue("slug"), in.Approve, in.Note, time.Now().UTC())
 		if err != nil {
 			writeErr(w, http.StatusNotFound, err.Error())
 			return
 		}
 		writeJSON(w, http.StatusOK, e)
+	})
+
+	// ----- plugins: the executable artifact kind (stricter model) -----
+
+	mux.HandleFunc("POST /v1/plugins", func(w http.ResponseWriter, r *http.Request) {
+		if !lim.allow(clientIP(r)) {
+			writeErr(w, http.StatusTooManyRequests, "rate limited")
+			return
+		}
+		var in struct{ Raw, Submitter, Token string }
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxPluginArtifactBytes+64*1024)).Decode(&in); err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid json")
+			return
+		}
+		v, minted, err := s.SubmitPlugin(in.Raw, in.Submitter, in.Token, time.Now().UTC())
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		// The minted token rides ONLY this response; the server keeps its hash.
+		writeJSON(w, http.StatusCreated, map[string]any{
+			"slug": v.Manifest.Name, "version": v.Version, "status": v.Status,
+			"sha256": v.SHA256, "lint": v.Lint, "publish_token": minted,
+		})
+	})
+
+	mux.HandleFunc("GET /v1/plugins", func(w http.ResponseWriter, r *http.Request) {
+		list, err := s.ListPlugins(r.URL.Query().Get("q"))
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		// Catalog rows: latest approved manifest summary, no raw bodies.
+		type row struct {
+			Slug      string         `json:"slug"`
+			Version   string         `json:"version"`
+			Manifest  PluginManifest `json:"manifest"`
+			Submitter string         `json:"submitter,omitempty"`
+			Downloads int            `json:"downloads"`
+		}
+		rows := make([]row, 0, len(list))
+		for _, e := range list {
+			v, _ := e.LatestApproved()
+			rows = append(rows, row{Slug: e.Slug, Version: v.Version, Manifest: v.Manifest,
+				Submitter: v.Submitter, Downloads: e.Downloads})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"plugins": rows, "count": len(rows)})
+	})
+
+	mux.HandleFunc("GET /v1/plugins/{slug}", func(w http.ResponseWriter, r *http.Request) {
+		e, ok, err := s.GetPlugin(r.PathValue("slug"))
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if !ok {
+			writeErr(w, http.StatusNotFound, "not found")
+			return
+		}
+		if admin(r) {
+			writeJSON(w, http.StatusOK, e) // full history for the moderator
+			return
+		}
+		v, approved := e.LatestApproved()
+		if !approved {
+			writeErr(w, http.StatusNotFound, "not found")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"slug": e.Slug, "version": v.Version, "manifest": v.Manifest, "raw": v.Raw,
+			"script": v.Script, "sha256": v.SHA256, "lint": v.Lint,
+			"submitter": v.Submitter, "downloads": e.Downloads,
+		})
+	})
+
+	mux.HandleFunc("GET /v1/plugins/{slug}/install", func(w http.ResponseWriter, r *http.Request) {
+		// Rate-limited: install does a flock'd index rewrite (Downloads++), so
+		// an anonymous flood could serialize writes + inflate counts.
+		if !lim.allow(clientIP(r)) {
+			writeErr(w, http.StatusTooManyRequests, "rate limited")
+			return
+		}
+		v, err := s.InstallPlugin(r.PathValue("slug"))
+		if err != nil {
+			writeErr(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"slug": v.Manifest.Name, "version": v.Version, "manifest": v.Manifest,
+			"script": v.Script, "sha256": v.SHA256, "lint": v.Lint, "submitter": v.Submitter,
+		})
+	})
+
+	mux.HandleFunc("GET /v1/plugins-queue", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(r) {
+			writeErr(w, http.StatusUnauthorized, "admin token required")
+			return
+		}
+		// Full source + manifest + lint: the moderator must see everything.
+		pending, err := s.PendingPlugins()
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"plugins": pending, "count": len(pending)})
+	})
+
+	mux.HandleFunc("POST /v1/plugins/{slug}/moderate", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(r) {
+			writeErr(w, http.StatusUnauthorized, "admin token required")
+			return
+		}
+		var in struct {
+			Version      string `json:"version"`
+			Approve      bool   `json:"approve"`
+			OverrideLint bool   `json:"override_lint"`
+			Note         string `json:"note"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024)).Decode(&in); err != nil {
+			// A malformed/truncated body must NOT default to a silent reject.
+			writeErr(w, http.StatusBadRequest, "invalid json")
+			return
+		}
+		v, err := s.ModeratePlugin(r.PathValue("slug"), in.Version, in.Approve, in.OverrideLint, in.Note, time.Now().UTC())
+		if err != nil {
+			// Red-lint refusal and missing-version are both client-addressable.
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, v)
+	})
+
+	mux.HandleFunc("POST /v1/plugins/{slug}/rekey", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(r) {
+			writeErr(w, http.StatusUnauthorized, "admin token required")
+			return
+		}
+		tok, err := s.RekeyPlugin(r.PathValue("slug"))
+		if err != nil {
+			writeErr(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"slug": r.PathValue("slug"), "publish_token": tok})
 	})
 
 	return mux

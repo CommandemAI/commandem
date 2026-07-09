@@ -113,7 +113,7 @@ Registry & hygiene:
   notes                  Per-project scratchpad: append, show, or clear timestamped notes.
   recipe                 Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.
   redact                 Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.
-  registry               Run the self-hostable recipe registry (serve) or moderate submissions (queue/approve/reject).
+  registry               Run the self-hostable artifact registry (serve) or moderate submissions (queue/approve/reject/rekey).
   remove                 Un-track a project from polaris's registry (in-repo polaris.toml kept).
   roadmap                Show or edit a project's roadmap phases (managed [[phase]] block in polaris.toml).
   scan                   Scan a directory tree for git repos and register them in bulk.
@@ -125,7 +125,7 @@ Channels & servers:
   control                HTTP control surface (loopback-only, bearer-token, read-only verbs).
   mcp                    Run an MCP (Model Context Protocol) server over stdio for AI agent integration (--install-desktop wires Claude Desktop).
   notify                 Watch the attention bucket and send macOS notifications.
-  plugins                List installed plugins (executables in ~/.config/polaris/plugins/).
+  plugins                List installed plugins, or browse/install/publish community plugins via a registry.
   slack                  Post attention-bucket changes to Slack via Incoming Webhook.
   sync                   One-way push of current status to a sink (notion, linear). --dry-run.
   sync-state             Sync polaris state across machines via iCloud Drive.

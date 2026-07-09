@@ -69,6 +69,12 @@ func Open(dir string) (*Store, error) {
 
 func (s *Store) indexPath() string { return filepath.Join(s.dir, "index.json") }
 
+// SanitizeSlug is the exported form: callers validate that a server-returned
+// slug is exactly what they'd sanitize (SanitizeSlug(s) == s) before using it
+// in a filesystem path -- a compromised registry must not be able to return a
+// path-traversing slug.
+func SanitizeSlug(name string) string { return sanitizeSlug(name) }
+
 // slugRe-ish: keep slugs to a safe, filename-friendly, URL-friendly charset.
 func sanitizeSlug(name string) string {
 	name = strings.TrimSpace(strings.ToLower(name))
