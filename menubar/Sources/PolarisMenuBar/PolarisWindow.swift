@@ -597,29 +597,41 @@ struct PolarisWindowView: View {
     // by project (one shared session, mirrored). Extracted from body to keep the
     // body small enough for the type-checker.
     @ViewBuilder private var detailPanes: some View {
-        if let content = secondaryContent {
-            // Two panes, even 50/50 default that remembers a resize. Side by side
-            // by default; stacked top/bottom when the user prefers it.
-            DraggableSplit(axis: paneSplitVertical ? .vertical : .horizontal,
-                           fraction: $paneSplit) {
+        Group {
+            if let content = secondaryContent {
+                // Two panes, even 50/50 default that remembers a resize. Side by side
+                // by default; stacked top/bottom when the user prefers it.
+                DraggableSplit(axis: paneSplitVertical ? .vertical : .horizontal,
+                               fraction: $paneSplit) {
+                    primaryPane
+                } second: {
+                    secondaryPane(content)
+                }
+            } else if let name = roadmapCompanionProject {
+                // Free pane -> the selected project's roadmap, featured alongside the
+                // detail. Closing it (× or the map toggle) hides it for the session.
+                DraggableSplit(axis: paneSplitVertical ? .vertical : .horizontal,
+                               fraction: $paneSplit) {
+                    primaryPane
+                } second: {
+                    RoadmapView(project: name, model: model,
+                                onClose: { roadmapCompanionHidden = true })
+                        .id(name)
+                }
+            } else {
                 primaryPane
-            } second: {
-                secondaryPane(content)
             }
-        } else if let name = roadmapCompanionProject {
-            // Free pane -> the selected project's roadmap, featured alongside the
-            // detail. Closing it (× or the map toggle) hides it for the session.
-            DraggableSplit(axis: paneSplitVertical ? .vertical : .horizontal,
-                           fraction: $paneSplit) {
-                primaryPane
-            } second: {
-                RoadmapView(project: name, model: model,
-                            onClose: { roadmapCompanionHidden = true })
-                    .id(name)
-            }
-        } else {
-            primaryPane
         }
+        // Leading gutter so the detail area (esp. the left/primary pane)
+        // clears the busy project SIDEBAR instead of butting against it with
+        // only the pane's own 8pt padding -- which read as cramped next to
+        // the dense sidebar. The RIGHT/secondary pane already gets breathing
+        // room from the 9pt split divider; this gives the primary pane a
+        // matching gap on the sidebar side. Leading-only on purpose: the
+        // right edge meets the empty window frame, which needs no gutter.
+        // Applied INSIDE detailPanes so the home super-pane overlay (added at
+        // the call site) stays full-bleed.
+        .padding(.leading, Space.md)
     }
 
     // The project whose roadmap should fill the free second pane, or nil when the
