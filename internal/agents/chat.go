@@ -97,6 +97,24 @@ func statSize(path string) int64 {
 // surface as a phantom "an agent is already running". "" if none qualify (the
 // caller then opens a fresh session). sizeOf is injected so the gate is
 // unit-testable without real files.
+// resumableLastChat gates the @latest step-1 pick (the session polaris
+// recorded as this project's last chat) by the SAME size ceiling
+// pickResumable applies to the on-disk pick. A recorded last-chat session can
+// grow into a 100MB+ monster claude takes minutes to reload -- wedging the
+// single-flight lock and surfacing as a phantom "an agent is already running"
+// / a hung chat. Without this gate on step 1, @latest would auto-resume the
+// monster before step 2's gate ever runs. Returns id when it exists and is
+// within the cap, else "" so the caller falls through to the gated on-disk
+// pick (or a fresh session). An EXPLICIT session pick still bypasses the gate
+// -- you can deliberately open a huge session, it just isn't the auto default.
+// Pure (injected exists + size) so the gate is unit-testable.
+func resumableLastChat(id string, exists bool, size int64) string {
+	if id == "" || !exists || size > maxResumableBytes {
+		return ""
+	}
+	return id
+}
+
 func pickResumable(sessions []claude.Session, sizeOf func(path string) int64) string {
 	for _, s := range sessions {
 		if sizeOf(s.Path) > maxResumableBytes {
@@ -1032,9 +1050,8 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		opts.ResumeID = ""
 		if agentStore != nil {
 			if id, ok := agentStore.LastChatSession(opts.Project); ok {
-				if _, exists := claude.SessionPath(opts.WorkingDir, id); exists {
-					opts.ResumeID = id
-				}
+				p, exists := claude.SessionPath(opts.WorkingDir, id)
+				opts.ResumeID = resumableLastChat(id, exists, statSize(p))
 			}
 		}
 		if opts.ResumeID == "" {
