@@ -55,7 +55,7 @@ struct BranchReviewView: View {
                 VStack(spacing: 6) {
                     Image(systemName: "checkmark.circle").font(.title).foregroundStyle(.secondary)
                     Text("No agent branches to review.").foregroundStyle(.secondary)
-                    Text("Run a goal across projects from the Command Center to produce some.")
+                    Text("Broadcast a goal across projects (Broadcast console) to produce some.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -550,7 +550,7 @@ struct PolarisWindowView: View {
             PaletteCommand(title: "Agent runs") { showAgents = true },
             PaletteCommand(title: "Runner control") { showRunner = true },
             PaletteCommand(title: "Home (command center)") { homeActive = true },
-            PaletteCommand(title: "Command Center (broadcast)") { showCommandCenter = true },
+            PaletteCommand(title: "Broadcast (run/queue/goal across projects)") { showCommandCenter = true },
             PaletteCommand(title: "Review & merge agent branches") { showBranchReview = true },
             PaletteCommand(title: "Agent runs (live monitor)") { showRunMonitor = true },
             PaletteCommand(title: "Git across projects") { showGitRollup = true },
@@ -966,7 +966,7 @@ struct PolarisWindowView: View {
                 Button { showAgents = true } label: { Label("Agents", systemImage: "brain") }
                 Button { showRunner = true } label: { Label("Runner", systemImage: "play.circle") }
                 Button { homeActive = true } label: { Label("Home (command center)", systemImage: "house") }
-                Button { showCommandCenter = true } label: { Label("Command Center", systemImage: "square.stack.3d.up") }
+                Button { showCommandCenter = true } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
                 Button { showBranchReview = true } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
                 Button { showRunMonitor = true } label: { Label("Agent runs", systemImage: "gauge.with.dots.needle.67percent") }
                 Button { showReceipts = true } label: { Label("Run receipts", systemImage: "receipt") }

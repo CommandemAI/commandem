@@ -48,7 +48,7 @@ struct CommandCenterView: View {
         let _ = RenderWatch.tick("CommandCenterView")
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Label("Command Center", systemImage: "square.stack.3d.up")
+                Label("Broadcast", systemImage: "square.stack.3d.up")
                     .font(.title2).bold()
                 Spacer()
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -146,11 +146,11 @@ struct CommandCenterView: View {
         }
     }
 
-    // MARK: broadcast a plan-only task to a group
+    // MARK: queue a plan-only task to a group
 
     private var broadcastTaskSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Broadcast a task to a group")
+            Text("Queue a task to a group")
                 .font(.headline)
             Text("Queues the SAME task (plan-only) for every project in the group. Nothing runs until the runner is started. `polaris enqueue --group`.")
                 .font(.caption).foregroundStyle(.secondary)
@@ -174,8 +174,8 @@ struct CommandCenterView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: "wave.3.forward")
-                Text("Engage").font(.headline)
-                Text("run a goal across projects").font(.headline).foregroundStyle(.secondary)
+                Text("Broadcast a goal").font(.headline)
+                Text("unattended fleet, one worktree each").font(.headline).foregroundStyle(.secondary)
             }
             Text("Broadcasts ONE goal to each selected project as an UNATTENDED autopilot run in its own git worktree. Preview the targets first; each run lands on a branch you review before merge. `polaris orchestrate --goal`.")
                 .font(.caption).foregroundStyle(.secondary)
@@ -200,7 +200,7 @@ struct CommandCenterView: View {
                 Button("Preview targets") { Task { await previewOrch() } }
                     .disabled(orchRunning || !orchScopeReady || goal.trimmingCharacters(in: .whitespaces).isEmpty)
                 if !orchTargets.isEmpty {
-                    Button("Engage (\(orchTargets.count))") { confirmRun = true }
+                    Button("Broadcast (\(orchTargets.count))") { confirmRun = true }
                         .disabled(orchRunning)
                 }
                 if orchRunning {
@@ -223,9 +223,9 @@ struct CommandCenterView: View {
             }
             ForEach(orchResults) { r in orchResultRow(r) }
         }
-        .confirmationDialog("Engage across \(orchTargets.count) projects?",
+        .confirmationDialog("Broadcast to \(orchTargets.count) projects?",
                             isPresented: $confirmRun, titleVisibility: .visible) {
-            Button("Engage (\(orchTargets.count))", role: .destructive) { Task { await runOrch() } }
+            Button("Broadcast (\(orchTargets.count))", role: .destructive) { Task { await runOrch() } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Each project gets an autopilot run that auto-approves tools (under the egress denylist) and spends Claude quota. Changes land on a branch per repo for you to review before merge. Stop anytime with the kill button.")
@@ -362,7 +362,7 @@ struct CommandCenterView: View {
         // Detached: the fleet backgrounded itself and outlives this app. Watch
         // it in the run monitor; it survives an app relaunch.
         if let det = try? JSONDecoder().decode(DetachedResponse.self, from: data), det.detached {
-            model.flash("Engaged in the background (pid \(det.pid)). Survives an app relaunch -- watch it in the run monitor.")
+            model.flash("Broadcast running in the background (pid \(det.pid)). Survives an app relaunch -- watch it in the run monitor.")
             return
         }
         guard let env = try? JSONDecoder().decode(OrchestrateEnvelope.self, from: data) else {
@@ -371,7 +371,7 @@ struct CommandCenterView: View {
         }
         orchResults = env.results
         orchCost = env.total_cost_usd
-        model.flash(String(format: "Engage complete: %d project(s), ~$%.2f", env.results.count, env.total_cost_usd))
+        model.flash(String(format: "Broadcast complete: %d project(s), ~$%.2f", env.results.count, env.total_cost_usd))
     }
 
     private func stopOrch() async {
@@ -390,7 +390,7 @@ struct OrchestratePreview: Decodable {
 
 // Matches the `--detach --json` confirmation from orchestrate/conduct: the run
 // backgrounded itself (survives an app relaunch) instead of returning a final
-// envelope. Shared by the Engage (orchestrate) + Conduct execute paths.
+// envelope. Shared by the Broadcast (orchestrate) + Conduct execute paths.
 struct DetachedResponse: Decodable {
     let detached: Bool
     let verb: String
