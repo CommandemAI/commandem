@@ -38,7 +38,7 @@ struct AllSessionsGraphView: View {
                 .accessibilityLabel(showAnalysis ? "Back to graph" : "Analyze")
                 .disabled(analyzing || loading)
                 if !showAnalysis {
-                    Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
+                    Button { Task { await load(force: true) } } label: { Image(systemName: "arrow.clockwise") }
                         .buttonStyle(.borderless).help("Reload").accessibilityLabel("Reload")
                 }
                 Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.title3) }
@@ -216,19 +216,34 @@ struct AllSessionsGraphView: View {
         s.count > 44 ? String(s.prefix(43)) + "…" : s
     }
 
-    private func load() async {
-        loading = true
+    private func load(force: Bool = false) async {
         loadError = nil
-        analysis = nil   // graph data changed -> stale analysis cache
+        // Instant from cache on a repeat open; a fresh-window hit skips the
+        // subprocess AND keeps the (still-valid) analysis. Only a real re-fetch
+        // invalidates the analysis.
+        if let hit = SessionGraphCache.cached("") {
+            data = hit.data
+            loading = false
+            if hit.fresh && !force { return }
+        } else {
+            loading = true
+        }
         let res = await PolarisExec.capture(polarisPath: polarisPath,
                                             ["sessions", "--graph", "--all", "--json"])
         loading = false
         guard res.ok, let json = res.output.data(using: .utf8) else {
-            loadError = res.combined.isEmpty ? "Couldn't load the graph." :
-                res.combined.trimmingCharacters(in: .whitespacesAndNewlines)
+            if data == nil {
+                loadError = res.combined.isEmpty ? "Couldn't load the graph." :
+                    res.combined.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             return
         }
-        data = try? JSONDecoder().decode(SessionGraphData.self, from: json)
-        if data == nil { loadError = "Couldn't parse the graph." }
+        if let fresh = try? JSONDecoder().decode(SessionGraphData.self, from: json) {
+            data = fresh
+            SessionGraphCache.set("", fresh)
+            analysis = nil   // re-fetched -> the LLM analysis may be stale
+        } else if data == nil {
+            loadError = "Couldn't parse the graph."
+        }
     }
 }

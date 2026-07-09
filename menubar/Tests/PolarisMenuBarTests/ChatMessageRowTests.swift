@@ -247,6 +247,23 @@ final class ChatMessageRowTests: XCTestCase {
         XCTAssertEqual(ChatTranscriptView.displayedMessages(messages: few, showAll: false).count, 5)
     }
 
+    func testChatTranscriptCacheRoundTripAndGuards() {
+        let sid = "test-sid-\(UUID().uuidString)" // unique so the process-wide cache can't collide
+        XCTAssertNil(ChatTranscriptCache.get(sid))
+
+        let msgs = [PolarisChat.ChatMessage(role: "user", text: "hi"),
+                    PolarisChat.ChatMessage(role: "assistant", text: "hello")]
+        ChatTranscriptCache.set(sid, msgs)
+        XCTAssertEqual(ChatTranscriptCache.get(sid)?.count, 2, "round-trips the transcript")
+
+        // Guards: an empty sid is ignored, and an empty transcript must NOT
+        // clobber an existing cached entry (a mid-load wipe can't erase it).
+        ChatTranscriptCache.set("", msgs)
+        XCTAssertNil(ChatTranscriptCache.get(""))
+        ChatTranscriptCache.set(sid, [])
+        XCTAssertEqual(ChatTranscriptCache.get(sid)?.count, 2, "empty set must not clear the entry")
+    }
+
     func testFoldedPreviewClampsHugeContent() {
         let short = "a normal message"
         XCTAssertEqual(ChatMessageRow.foldedPreview(short), short, "short content is never folded")
