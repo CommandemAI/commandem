@@ -408,7 +408,7 @@ struct PolarisApp: App {
         // to reach preferences -- including the default chat model -- was a
         // submenu buried in the tray dropdown).
         Settings {
-            SettingsWindowView()
+            SettingsWindowView(model: model)
                 .tint(themeAccent)
                 .preferredColorScheme(themeColorScheme)
         }
