@@ -379,8 +379,13 @@ struct DiffPaneView: View {
                 ContentUnavailableCompat(
                     title: "Couldn't load the diff",
                     systemImage: "exclamationmark.triangle",
-                    description: err)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    description: err) {
+                    Button("Retry") {
+                        Task { await diff.refresh(workingDir: workingDir, polarisPath: model.polarisPath) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if diff.lastError == nil && diff.output.isEmpty && diff.untracked.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "checkmark.circle")

@@ -57,6 +57,7 @@ struct UsageView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var report: PolarisUsage.Report?
     @State private var loading = true
+    @State private var reload = 0
     @State private var seg = 0  // 0 = local (polaris), 1 = claude.ai live
 
     var body: some View {
@@ -180,12 +181,17 @@ struct UsageView: View {
                 ContentUnavailableCompat(
                     title: "No usage data",
                     systemImage: "chart.bar",
-                    description: "Couldn't read usage.")
+                    description: "Couldn't read usage.") {
+                    Button("Retry") { loading = true; reload += 1 }
+                        .buttonStyle(.borderedProminent)
+                }
             }
         }
         .frame(minWidth: 780, idealWidth: 780, minHeight: 700, idealHeight: 700)
-        .task {
-            report = await PolarisUsage.fetch(polarisPath: model.polarisPath)
+        .task(id: reload) {
+            // A Retry (reload > 0) forces past the fetch cache in case the first
+            // attempt cached a miss.
+            report = await PolarisUsage.fetch(polarisPath: model.polarisPath, force: reload > 0)
             loading = false
         }
     }

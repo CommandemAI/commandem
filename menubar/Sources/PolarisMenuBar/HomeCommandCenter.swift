@@ -93,6 +93,11 @@ struct HomeCommandBar: View {
         .padding(Space.md)
         .background(StatusPalette.info.opacity(0.06),
                     in: RoundedRectangle(cornerRadius: Radius.md))
+        // The 6% fill nearly vanishes in light mode, leaving the pickers weakly
+        // defined against the window. A tinted edge stroke restores the inlet's
+        // boundary and the controls' contrast in both appearances.
+        .overlay(RoundedRectangle(cornerRadius: Radius.md)
+            .strokeBorder(StatusPalette.info.opacity(0.28), lineWidth: 1))
         .confirmationDialog("Dispatch \(plan.count) fleet worker(s)?",
                             isPresented: $confirmDispatch, titleVisibility: .visible) {
             Button("Dispatch fleet (\(plan.count))", role: .destructive) {
@@ -107,11 +112,9 @@ struct HomeCommandBar: View {
     @ViewBuilder private var scopeSelector: some View {
         switch mode {
         case .message:
-            Picker("", selection: $target) {
-                Text("pick a project…").tag("")
-                ForEach(model.projects) { Text($0.name).tag($0.name) }
-            }
-            .labelsHidden().frame(maxWidth: 220)
+            ProjectTypeaheadPicker(projects: model.projects.map(\.name),
+                                   selection: $target)
+                .frame(maxWidth: 220)
         case .goal, .command:
             Picker("", selection: $scope) {
                 ForEach(Scope.allCases) { Text($0.rawValue).tag($0) }
