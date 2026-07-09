@@ -1,0 +1,329 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/polaris/internal/recipe"
+	"github.com/Scarcrux/polaris/internal/recipehub"
+	"github.com/Scarcrux/polaris/internal/support"
+)
+
+// cmdRegistry is the recipe-registry surface: `serve` runs the (self-hostable)
+// registry service; queue/approve/reject are the admin moderation clients.
+func cmdRegistry(cmd *cobra.Command, args []string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "polaris: registry <serve|queue|approve|reject> ...")
+		return 2
+	}
+	sub, rest := args[0], args[1:]
+	switch sub {
+	case "serve":
+		return registryServe(cmd)
+	case "queue":
+		return registryQueue(cmd)
+	case "approve":
+		return registryModerate(cmd, rest, true)
+	case "reject":
+		return registryModerate(cmd, rest, false)
+	default:
+		fmt.Fprintf(os.Stderr, "polaris: unknown registry subcommand %q (serve|queue|approve|reject).\n", sub)
+		return 2
+	}
+}
+
+func registryServe(cmd *cobra.Command) int {
+	listen, _ := cmd.Flags().GetString("listen")
+	dir, _ := cmd.Flags().GetString("dir")
+	tokenFile, _ := cmd.Flags().GetString("token-file")
+	rate, _ := cmd.Flags().GetInt("rate")
+	if dir == "" {
+		dir = filepath.Join(support.Dir(), "recipe-registry")
+	}
+
+	var admin string
+	if tokenFile != "" {
+		t, err := readControlToken(tokenFile)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+			return 1
+		}
+		admin = t
+	} else {
+		fmt.Fprintln(os.Stderr, "polaris: no --token-file; moderation endpoints are DISABLED (submit + browse only). Pass one to moderate.")
+	}
+
+	store, err := recipehub.Open(dir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	handler := recipehub.Handler(store, admin, rate)
+
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+	srv := &http.Server{Addr: listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		<-ctx.Done()
+		sc, c := context.WithTimeout(context.Background(), 3*time.Second)
+		defer c()
+		_ = srv.Shutdown(sc)
+	}()
+	fmt.Fprintf(os.Stderr, "polaris: recipe registry serving on %s (data: %s)\n", listen, dir)
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// --- shared client plumbing -----------------------------------------------
+
+// resolveRegistryURL reads the registry base URL from --registry or the
+// POLARIS_RECIPE_REGISTRY env, trimming a trailing slash.
+func resolveRegistryURL(cmd *cobra.Command) (string, error) {
+	u, _ := cmd.Flags().GetString("registry")
+	if u == "" {
+		u = os.Getenv("POLARIS_RECIPE_REGISTRY")
+	}
+	u = strings.TrimRight(strings.TrimSpace(u), "/")
+	if u == "" {
+		return "", errors.New("no registry set (pass --registry URL or set POLARIS_RECIPE_REGISTRY)")
+	}
+	return u, nil
+}
+
+// registryRequest does one JSON request to the registry; decodes into out (may
+// be nil). A non-2xx returns the server's error message.
+func registryRequest(method, url, bearer string, body any, out any) error {
+	var rdr io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		rdr = bytes.NewReader(b)
+	}
+	req, err := http.NewRequest(method, url, rdr)
+	if err != nil {
+		return err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode >= 300 {
+		var e struct{ Error string }
+		if json.Unmarshal(data, &e) == nil && e.Error != "" {
+			return fmt.Errorf("registry: %s (%d)", e.Error, resp.StatusCode)
+		}
+		return fmt.Errorf("registry returned %d", resp.StatusCode)
+	}
+	if out != nil {
+		return json.Unmarshal(data, out)
+	}
+	return nil
+}
+
+func adminToken(cmd *cobra.Command) (string, error) {
+	tf, _ := cmd.Flags().GetString("token-file")
+	if tf == "" {
+		return "", errors.New("--token-file is required for moderation")
+	}
+	return readControlToken(tf)
+}
+
+// --- admin moderation clients ---------------------------------------------
+
+func registryQueue(cmd *cobra.Command) int {
+	base, err := resolveRegistryURL(cmd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 2
+	}
+	tok, err := adminToken(cmd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 2
+	}
+	var res struct {
+		Recipes []recipehub.Entry `json:"recipes"`
+		Count   int               `json:"count"`
+	}
+	if err := registryRequest("GET", base+"/v1/queue", tok, nil, &res); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if res.Count == 0 {
+		fmt.Println("Moderation queue is empty.")
+		return 0
+	}
+	fmt.Printf("Pending submissions (%d):\n\n", res.Count)
+	for _, e := range res.Recipes {
+		fmt.Printf("  %-24s by %-14s %s\n", e.Slug, orDash(e.Submitter), e.Recipe.Description)
+	}
+	fmt.Println("\nApprove: polaris registry approve <slug>   Reject: polaris registry reject <slug> --note ...")
+	return 0
+}
+
+func registryModerate(cmd *cobra.Command, args []string, approve bool) int {
+	if len(args) != 1 {
+		fmt.Fprintf(os.Stderr, "polaris: registry %s <slug>\n", map[bool]string{true: "approve", false: "reject"}[approve])
+		return 2
+	}
+	base, err := resolveRegistryURL(cmd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 2
+	}
+	tok, err := adminToken(cmd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 2
+	}
+	note, _ := cmd.Flags().GetString("note")
+	var e recipehub.Entry
+	body := map[string]any{"approve": approve, "note": note}
+	if err := registryRequest("POST", base+"/v1/recipes/"+args[0]+"/moderate", tok, body, &e); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	fmt.Printf("polaris: %s is now %s.\n", e.Slug, e.Status)
+	return 0
+}
+
+// --- recipe client verbs (publish / search / install) ---------------------
+
+func recipePublish(cmd *cobra.Command, args []string) int {
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "polaris: recipe publish <file.md>")
+		return 2
+	}
+	base, err := resolveRegistryURL(cmd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 2
+	}
+	raw, err := os.ReadFile(args[0])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	name, _ := cmd.Flags().GetString("as")
+	if name == "" {
+		name = strings.TrimSuffix(filepath.Base(args[0]), ".md")
+	}
+	submitter, _ := cmd.Flags().GetString("submitter")
+	var e recipehub.Entry
+	body := map[string]string{"name": name, "raw": string(raw), "submitter": submitter}
+	if err := registryRequest("POST", base+"/v1/recipes", "", body, &e); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	fmt.Printf("polaris: submitted %q (%s). It's pending moderation before it's installable.\n", e.Slug, e.Status)
+	return 0
+}
+
+func recipeSearch(cmd *cobra.Command, args []string) int {
+	base, err := resolveRegistryURL(cmd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 2
+	}
+	q := ""
+	if len(args) > 0 {
+		q = args[0]
+	}
+	var res struct {
+		Recipes []recipehub.Entry `json:"recipes"`
+		Count   int               `json:"count"`
+	}
+	endpoint := base + "/v1/recipes"
+	if q != "" {
+		endpoint += "?q=" + url.QueryEscape(q)
+	}
+	if err := registryRequest("GET", endpoint, "", nil, &res); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	if res.Count == 0 {
+		fmt.Println("No published recipes match.")
+		return 0
+	}
+	for _, e := range res.Recipes {
+		fmt.Printf("  %-24s %4d↓  %s\n", e.Slug, e.Downloads, e.Recipe.Description)
+	}
+	fmt.Printf("\nInstall one: polaris recipe install <slug>\n")
+	return 0
+}
+
+func recipeInstall(cmd *cobra.Command, args []string) int {
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "polaris: recipe install <slug>")
+		return 2
+	}
+	base, err := resolveRegistryURL(cmd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 2
+	}
+	var res struct {
+		Slug      string        `json:"slug"`
+		Raw       string        `json:"raw"`
+		Recipe    recipe.Recipe `json:"recipe"`
+		Submitter string        `json:"submitter"`
+	}
+	if err := registryRequest("GET", base+"/v1/recipes/"+args[0]+"/install", "", nil, &res); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	// A recipe is a prompt that will drive your coding agent -- show it and
+	// confirm before writing it into your library.
+	fmt.Printf("Recipe %q", res.Slug)
+	if res.Submitter != "" {
+		fmt.Printf(" by %s", res.Submitter)
+	}
+	fmt.Println()
+	if res.Recipe.Description != "" {
+		fmt.Printf("  %s\n", res.Recipe.Description)
+	}
+	fmt.Println("\n--- template ---")
+	fmt.Println(strings.TrimRight(res.Raw, "\n"))
+	fmt.Println("--- end ---")
+	fmt.Println("\nThis prompt will drive your coding agent when you run it.")
+	if yes, _ := cmd.Flags().GetBool("yes"); !yes {
+		fmt.Print("Install into your recipe library? [y/N] ")
+		if !confirmYes() {
+			fmt.Println("Aborted.")
+			return 1
+		}
+	}
+	if err := recipe.SaveUser(res.Slug, res.Raw); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	fmt.Printf("polaris: installed %q. Run it: polaris recipe run %s <project>\n", res.Slug, res.Slug)
+	return 0
+}

@@ -643,6 +643,32 @@ func TestPrefsSettingsFile(t *testing.T) {
 	}
 }
 
+// TestRegistryCLIContract covers the recipe-registry CLI wiring without a live
+// server (the full submit->moderate->install loop is covered deterministically
+// by the recipehub httptest handler test; a serve loop would add port/timing
+// flakiness against the e2e no-network doctrine).
+func TestRegistryCLIContract(t *testing.T) {
+	c := newCLI(t)
+
+	// Client verbs refuse cleanly with no registry configured.
+	if _, stderr, code := c.run("recipe", "search", "anything"); code != 2 ||
+		!strings.Contains(stderr, "no registry set") {
+		t.Errorf("recipe search w/o registry: code=%d stderr=%q", code, stderr)
+	}
+	if _, _, code := c.run("recipe", "install", "foo"); code != 2 {
+		t.Errorf("recipe install w/o registry exit = %d, want 2", code)
+	}
+
+	// registry needs a subcommand; moderation needs a token file.
+	if _, _, code := c.run("registry"); code != 2 {
+		t.Errorf("bare registry exit = %d, want 2", code)
+	}
+	if _, stderr, code := c.run("registry", "queue", "--registry", "http://127.0.0.1:1"); code != 2 ||
+		!strings.Contains(stderr, "token-file") {
+		t.Errorf("registry queue w/o token: code=%d stderr=%q", code, stderr)
+	}
+}
+
 // TestMCPInstallDesktop covers the Claude Desktop wiring surface: --print-config
 // emits the block, and --install-desktop writes it under the isolated HOME.
 func TestMCPInstallDesktop(t *testing.T) {

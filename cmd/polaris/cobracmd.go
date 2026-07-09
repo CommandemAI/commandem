@@ -170,7 +170,7 @@ var verbGroupID = map[string]string{
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "init": "registry", "new": "registry", "adopt": "registry",
-	"tag": "registry", "tags": "registry", "group": "registry", "recipe": "registry", "migrate": "registry",
+	"tag": "registry", "tags": "registry", "group": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry",
 	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
 	"redact": "registry",
@@ -782,7 +782,7 @@ func subcommands() []*cobra.Command {
 			}, cmdTags),
 		withProjectCompletion(leaf("tag [add|rm|set] <project> <tag...>", "Edit a project's tags in the registry index.", cmdTag)),
 		leaf("group [ls|create|add|rm|delete|rename|edit|show] ...", "Manage first-class project groups (named collections of projects).", cmdGroup),
-		withProjectCompletion(leafCobra("recipe [ls|show|run|add|rm|export|import] ...", "Reusable prompt library: render a curated/your-own template with project context.",
+		withProjectCompletion(leafCobra("recipe [ls|show|run|add|rm|export|import|search|install|publish] ...", "Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON (ls/show).")
 				fs.StringArray("var", nil, "With run: a key=value substitution (repeatable).")
@@ -790,7 +790,20 @@ func subcommands() []*cobra.Command {
 				fs.String("text", "", "With add: the template text inline.")
 				fs.String("file", "", "With add: read the template from a file.")
 				fs.Bool("force", false, "With import: overwrite an existing recipe of the same name.")
+				fs.String("registry", "", "With search/install/publish: the registry base URL (or POLARIS_RECIPE_REGISTRY).")
+				fs.String("as", "", "With publish: the recipe name (default: the filename).")
+				fs.String("submitter", "", "With publish: your name/handle for provenance.")
+				fs.Bool("yes", false, "With install: skip the confirmation prompt.")
 			}, cmdRecipe)),
+		leafCobra("registry [serve|queue|approve|reject] ...", "Run the self-hostable recipe registry (serve) or moderate submissions (queue/approve/reject).",
+			func(fs *pflag.FlagSet) {
+				fs.String("listen", "127.0.0.1:7378", "With serve: host:port to bind.")
+				fs.String("dir", "", "With serve: registry data dir (default: <support>/recipe-registry).")
+				fs.String("token-file", "", "Admin bearer-token file (serve: enables moderation; queue/approve/reject: required).")
+				fs.Int("rate", 30, "With serve: max submissions per minute per IP.")
+				fs.String("registry", "", "With queue/approve/reject: the registry base URL (or POLARIS_RECIPE_REGISTRY).")
+				fs.String("note", "", "With reject: a reason recorded on the submission.")
+			}, cmdRegistry),
 		leafCobra("cost [flags] [<pattern>]",
 			"Estimated Claude cost per project from transcript token counts.",
 			func(fs *pflag.FlagSet) {

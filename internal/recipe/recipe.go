@@ -147,6 +147,34 @@ func LoadBuiltin() ([]Recipe, error) {
 	return sortedRecipes(loadBuiltinMap()), nil
 }
 
+// ParseMarkdown parses a raw recipe .md (optional frontmatter + optional
+// `<!-- description -->` + template body) into a Recipe. Exported for the recipe
+// hub, which parses community submissions server-side.
+func ParseMarkdown(name, raw string) Recipe { return parse(name, raw, false) }
+
+// BuiltinNames returns the set of shipped recipe names, so the hub can refuse a
+// submission that would shadow a builtin.
+func BuiltinNames() map[string]bool {
+	names := map[string]bool{}
+	for n := range loadBuiltinMap() {
+		names[n] = true
+	}
+	return names
+}
+
+// SaveUser writes a raw recipe .md into the user recipe dir as <name>.md -- the
+// install side of `recipe install` (fetch a recipe from a registry, save it).
+func SaveUser(name, raw string) error {
+	dir, err := userDir()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return store.WriteAtomic(filepath.Join(dir, name+".md"), []byte(raw), 0o644)
+}
+
 // Load returns every recipe, user recipes shadowing a builtin of the same name,
 // sorted by name.
 func Load() ([]Recipe, error) {
