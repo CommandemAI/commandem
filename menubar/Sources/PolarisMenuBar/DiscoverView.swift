@@ -1,23 +1,29 @@
 import SwiftUI
 
-// DiscoverView is the community-recipe dashboard: browse + install recipes from
-// a recipe registry (the self-hostable `polaris registry` service). The app owns
-// no registry logic -- it shells `polaris recipe search --json` to browse and
-// `polaris recipe install <slug> --yes` to install; the Go core is the source of
-// truth. Install shows the recipe and confirms first (a recipe is a prompt that
-// will drive your agent) -- the UI analog of the CLI's confirm-before-write.
+// DiscoverView is the community marketplace dashboard: browse + install
+// recipes AND plugins from a registry (the self-hostable `polaris registry`
+// service). The app owns no registry logic -- it shells the polaris CLI
+// (`recipe search --json`, `plugins search --json`, ...) and the Go core is
+// the source of truth. Recipes confirm with a dialog (a prompt that will
+// drive your agent); plugins are EXECUTABLES, so install goes through a
+// review sheet showing the capability box + the full source first -- the UI
+// analog of the CLI's show-everything-then-confirm.
 struct DiscoverView: View {
     let polarisPath: String?
     @ObservedObject var model: PolarisModel
     @Environment(\.dismiss) private var dismiss
     @AppStorage("polaris.recipeRegistry") private var registry = ""
 
+    enum Kind: String, CaseIterable { case recipes = "Recipes", plugins = "Plugins" }
+    @State private var kind: Kind = .recipes
     @State private var query = ""
     @State private var results: [DiscoverRecipe] = []
+    @State private var pluginResults: [DiscoverPlugin] = []
     @State private var loading = false
     @State private var status = ""
     @State private var installing: String?
     @State private var confirmInstall: DiscoverRecipe?
+    @State private var reviewPlugin: DiscoverPlugin?
 
     struct DiscoverRecipe: Decodable, Identifiable {
         let slug: String
@@ -33,11 +39,41 @@ struct DiscoverView: View {
     }
     private struct SearchResult: Decodable { let recipes: [DiscoverRecipe]; let count: Int }
 
+    struct DiscoverPlugin: Decodable, Identifiable {
+        let slug: String
+        let version: String
+        let manifest: PluginManifest
+        let downloads: Int
+        let submitter: String?
+        var id: String { slug }
+    }
+    struct PluginManifest: Decodable {
+        let description: String?
+        let interpreter: String?
+        let capabilities: PluginCaps?
+    }
+    struct PluginCaps: Decodable {
+        let network: Bool?
+        let read_project: Bool?
+        let write_project: Bool?
+        let read_support: Bool?
+        let write_support: Bool?
+        let read_home: Bool?
+        let write_home: Bool?
+        let exec: [String]?
+        let env: [String]?
+    }
+    private struct PluginSearchResult: Decodable { let plugins: [DiscoverPlugin]; let count: Int }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Label("Discover recipes", systemImage: "square.grid.2x2")
+                Label("Discover", systemImage: "square.grid.2x2")
                     .font(.title2).bold()
+                Picker("", selection: $kind) {
+                    ForEach(Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 200)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
@@ -51,6 +87,7 @@ struct DiscoverView: View {
         }
         .frame(minWidth: 560, idealWidth: 660, minHeight: 460, idealHeight: 580)
         .task { if !registry.isEmpty { await search() } }
+        .onChange(of: kind) { _ in Task { await search() } }
         .confirmationDialog(
             confirmInstall.map { "Install \($0.slug)?" } ?? "",
             isPresented: Binding(get: { confirmInstall != nil },
@@ -60,6 +97,12 @@ struct DiscoverView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("A recipe is a prompt that will drive your coding agent when you run it. Install it into your library?")
+        }
+        .sheet(item: $reviewPlugin) { p in
+            PluginReviewSheet(polarisPath: polarisPath, model: model,
+                              registry: registry, slug: p.slug) {
+                Task { await search() } // refresh downloads after an install
+            }
         }
     }
 
@@ -95,20 +138,64 @@ struct DiscoverView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, Space.md).padding(.top, 6)
             }
-            if results.isEmpty && !loading {
+            let empty = kind == .recipes ? results.isEmpty : pluginResults.isEmpty
+            if empty && !loading {
                 ContentUnavailableCompat(
-                    title: status.isEmpty ? "No recipes yet" : "No matches",
+                    title: status.isEmpty ? "Nothing here yet" : "No matches",
                     systemImage: "square.grid.2x2",
-                    description: "Search the registry, or `polaris recipe publish` to contribute one.")
+                    description: kind == .recipes
+                        ? "Search the registry, or `polaris recipe publish` to contribute one."
+                        : "Search the registry, or `polaris plugins publish` to contribute one.")
             } else {
                 ScrollView {
                     LazyVStack(spacing: 8) {
-                        ForEach(results) { r in row(r) }
+                        if kind == .recipes {
+                            ForEach(results) { r in row(r) }
+                        } else {
+                            ForEach(pluginResults) { p in pluginRow(p) }
+                        }
                     }
                     .padding(Space.md)
                 }
             }
         }
+    }
+
+    private func pluginRow(_ p: DiscoverPlugin) -> some View {
+        HStack(alignment: .top, spacing: Space.md) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(p.slug).font(.callout.bold())
+                    Text("v\(p.version)").font(.caption2).foregroundStyle(.secondary)
+                    Text("executable").font(.caption2).padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(Color.orange.opacity(0.2), in: Capsule())
+                    Text("\(p.downloads)↓").font(.caption2).foregroundStyle(.tertiary)
+                }
+                if let d = p.manifest.description, !d.isEmpty {
+                    Text(d).font(.caption).foregroundStyle(.secondary)
+                }
+                if let c = p.manifest.capabilities {
+                    Text(capsLine(c)).font(.caption2).foregroundStyle(.tertiary)
+                }
+                if let by = p.submitter, !by.isEmpty {
+                    Text("by \(by)").font(.caption2).foregroundStyle(.tertiary)
+                }
+            }
+            Spacer(minLength: 8)
+            // No one-click for executables: review the source first.
+            Button("Review & install…") { reviewPlugin = p }
+                .controlSize(.small)
+        }
+        .padding(Space.sm)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+    }
+
+    private func capsLine(_ c: PluginCaps) -> String {
+        var parts: [String] = []
+        parts.append(c.network == true ? "network: yes" : "network: denied (enforced)")
+        if c.write_project == true || c.write_home == true { parts.append("writes files") }
+        if let e = c.exec, !e.isEmpty { parts.append("execs: " + e.joined(separator: ",")) }
+        return parts.joined(separator: " · ")
     }
 
     private func row(_ r: DiscoverRecipe) -> some View {
@@ -149,18 +236,32 @@ struct DiscoverView: View {
         loading = true
         status = ""
         defer { loading = false }
-        var args = ["recipe", "search", "--json", "--registry", registry]
         let q = query.trimmingCharacters(in: .whitespaces)
-        if !q.isEmpty { args.insert(q, at: 2) }
-        let r = await PolarisExec.capture(polarisPath: polarisPath, args)
-        guard r.ok, let data = r.output.data(using: .utf8),
-              let res = try? JSONDecoder().decode(SearchResult.self, from: data) else {
-            results = []
-            status = r.combined.isEmpty ? "Couldn't reach the registry." : firstLine(r.combined)
-            return
+        if kind == .recipes {
+            var args = ["recipe", "search", "--json", "--registry", registry]
+            if !q.isEmpty { args.insert(q, at: 2) }
+            let r = await PolarisExec.capture(polarisPath: polarisPath, args)
+            guard r.ok, let data = r.output.data(using: .utf8),
+                  let res = try? JSONDecoder().decode(SearchResult.self, from: data) else {
+                results = []
+                status = r.combined.isEmpty ? "Couldn't reach the registry." : firstLine(r.combined)
+                return
+            }
+            results = res.recipes
+            if res.count == 0 { status = "No published recipes match." }
+        } else {
+            var args = ["plugins", "search", "--json", "--registry", registry]
+            if !q.isEmpty { args.insert(q, at: 2) }
+            let r = await PolarisExec.capture(polarisPath: polarisPath, args)
+            guard r.ok, let data = r.output.data(using: .utf8),
+                  let res = try? JSONDecoder().decode(PluginSearchResult.self, from: data) else {
+                pluginResults = []
+                status = r.combined.isEmpty ? "Couldn't reach the registry." : firstLine(r.combined)
+                return
+            }
+            pluginResults = res.plugins
+            if res.count == 0 { status = "No published plugins match." }
         }
-        results = res.recipes
-        if res.count == 0 { status = "No published recipes match." }
     }
 
     private func install(_ r: DiscoverRecipe) async {
@@ -178,5 +279,191 @@ struct DiscoverView: View {
 
     private func firstLine(_ s: String) -> String {
         s.split(separator: "\n").first.map(String.init) ?? s
+    }
+}
+
+// PluginReviewSheet is the app's analog of the CLI's show-everything-then-
+// confirm for EXECUTABLES: it fetches the plugin detail (capabilities, lint,
+// full source) via `plugins show --json` and only then offers Install. If the
+// CLI refuses an update because capabilities EXPANDED, a distinct red action
+// appears to re-run with --accept-capabilities -- the expansion can never be
+// accepted implicitly.
+struct PluginReviewSheet: View {
+    let polarisPath: String?
+    @ObservedObject var model: PolarisModel
+    let registry: String
+    let slug: String
+    var onInstalled: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var detail: Detail?
+    @State private var loading = true
+    @State private var installing = false
+    @State private var status = ""
+    @State private var needsCapAccept = false
+    @State private var capDelta: [String] = []
+
+    struct Detail: Decodable {
+        let plugin: Inner
+        struct Inner: Decodable {
+            let slug: String
+            let version: String
+            let manifest: DiscoverView.PluginManifest
+            let script: String
+            let sha256: String
+            let submitter: String?
+            let lint: [Lint]?
+        }
+    }
+    struct Lint: Decodable, Identifiable {
+        let severity: String
+        let line: Int
+        let match: String
+        let note: String
+        var id: String { "\(line)-\(match)" }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label("Review plugin: \(slug)", systemImage: "shippingbox")
+                    .font(.headline)
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            .padding()
+            Divider()
+            if loading {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let d = detail?.plugin {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Space.md) {
+                        HStack(spacing: 8) {
+                            Text("v\(d.version)").font(.callout.bold())
+                            if let by = d.submitter, !by.isEmpty {
+                                Text("by \(by)").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        if let desc = d.manifest.description { Text(desc).font(.callout) }
+                        Text("sha256 \(d.sha256)").font(.caption2.monospaced()).foregroundStyle(.tertiary)
+                            .textSelection(.enabled)
+
+                        Text("Capabilities").font(.headline)
+                        capBox(d.manifest.capabilities)
+
+                        if let lint = d.lint, !lint.isEmpty {
+                            Text("Lint findings").font(.headline)
+                            ForEach(lint) { f in
+                                Text("[\(f.severity.uppercased())] line \(f.line): \(f.match) — \(f.note)")
+                                    .font(.caption)
+                                    .foregroundStyle(f.severity == "red" ? Color.red : Color.orange)
+                            }
+                        }
+
+                        Text("Full source (this is exactly what will run)").font(.headline)
+                        Text(d.script)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(Space.sm)
+                            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+                    }
+                    .padding()
+                }
+                Divider()
+                HStack {
+                    Text("Runs with your user account's permissions; network is denied by the runtime when declared off.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                    Spacer()
+                    if needsCapAccept && !capDelta.isEmpty {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Wants MORE than installed:").font(.caption2).foregroundStyle(.orange)
+                            ForEach(capDelta, id: \.self) { Text($0).font(.caption2.monospaced()).foregroundStyle(.orange) }
+                        }
+                    } else if !status.isEmpty {
+                        Text(status).font(.caption).foregroundStyle(.red)
+                    }
+                    if installing { ProgressView().controlSize(.small) }
+                    if needsCapAccept {
+                        Button("Accept expanded capabilities + install", role: .destructive) {
+                            Task { await install(acceptCaps: true) }
+                        }
+                        .disabled(installing)
+                    } else {
+                        Button("Install") { Task { await install(acceptCaps: false) } }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(installing)
+                    }
+                }
+                .padding()
+            } else {
+                ContentUnavailableCompat(title: "Couldn't load the plugin",
+                                         systemImage: "shippingbox",
+                                         description: status)
+            }
+        }
+        .frame(minWidth: 620, idealWidth: 700, minHeight: 480, idealHeight: 620)
+        .task {
+            let r = await PolarisExec.capture(polarisPath: polarisPath,
+                                              ["plugins", "show", slug, "--json", "--registry", registry])
+            if r.ok, let data = r.output.data(using: .utf8),
+               let d = try? JSONDecoder().decode(Detail.self, from: data) {
+                detail = d
+            } else {
+                status = r.combined.split(separator: "\n").first.map(String.init) ?? "fetch failed"
+            }
+            loading = false
+        }
+    }
+
+    @ViewBuilder private func capBox(_ c: DiscoverView.PluginCaps?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            capRow("network", c?.network == true,
+                   enforced: c?.network == true ? "allowed; not confined" : "ENFORCED: runs network-denied")
+            capRow("read project", c?.read_project == true, enforced: "declared, not enforced")
+            capRow("write project", c?.write_project == true, enforced: "declared, not enforced")
+            capRow("read support", c?.read_support == true, enforced: "declared, not enforced")
+            capRow("write support", c?.write_support == true, enforced: "declared, not enforced")
+            capRow("read home", c?.read_home == true, enforced: "declared, not enforced")
+            capRow("write home", c?.write_home == true, enforced: "declared, not enforced")
+            if let e = c?.exec, !e.isEmpty {
+                Text("exec: \(e.joined(separator: ", "))  (declared, not enforced)")
+                    .font(.caption.monospaced())
+            }
+            Text("env: \((c?.env ?? []).isEmpty ? "basics only" : (c?.env ?? []).joined(separator: ", "))  (ENFORCED allowlist)")
+                .font(.caption.monospaced())
+        }
+        .padding(Space.sm)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+    }
+
+    private func capRow(_ label: String, _ v: Bool, enforced: String) -> some View {
+        Text("\(label): \(v ? "YES" : "no")  (\(enforced))")
+            .font(.caption.monospaced())
+            .foregroundStyle(v ? .primary : .secondary)
+    }
+
+    private func install(acceptCaps: Bool) async {
+        installing = true
+        defer { installing = false }
+        // Pin the exact version + sha we reviewed: if a newer version was
+        // approved between review and install, the CLI refuses (re-review).
+        var args = ["plugins", "install", slug, "--yes", "--registry", registry]
+        if let d = detail?.plugin {
+            args += ["--version", d.version, "--expect-sha", d.sha256]
+        }
+        if acceptCaps { args.append("--accept-capabilities") }
+        let r = await PolarisExec.capture(polarisPath: polarisPath, args)
+        if r.ok {
+            model.flash("Installed plugin \(slug). Run it: polaris \(slug)")
+            onInstalled()
+            dismiss()
+        } else if r.combined.contains("capability expansion") {
+            needsCapAccept = true
+            capDelta = r.combined.split(separator: "\n").map(String.init).filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("+ ") }
+            status = "This update asks for MORE capabilities than the installed version."
+        } else {
+            status = r.combined.split(separator: "\n").first.map(String.init) ?? "install failed"
+        }
     }
 }

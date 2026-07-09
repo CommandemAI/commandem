@@ -539,7 +539,10 @@ section above or in `polaris <verb> -h`.
   notifications; `triggers` declarative reactions to attention events
   (notify/slack/enqueue-plan-only; dry-run unless `--watch`); `sync` push
   status to notion/linear; `sync-state` iCloud state sync; `mcp` MCP
-  server over stdio; `plugins` list user plugins.
+  server over stdio; `plugins` list installed plugins AND the marketplace
+  client (`search/show/install/remove/publish/init/verify` against the
+  registry's /v1/plugins; see the plugin-marketplace scope evolution +
+  docs/plugin-security.md).
 - **Self-management:** `version`; `update` self-update; `man` generate a
   groff man page (POLARIS.1) for the whole verb surface from the live cobra
   tree (dep-free roff, one comprehensive page); `backup`
@@ -1483,10 +1486,42 @@ that is recorded rather than denied.
   POLARIS_RECIPE_REGISTRY). Storage is a single flock-guarded index.json via the
   existing store primitives -- NO new DB dep (a real DB is the documented scale
   path, not a day-one need). Phase 2 (deploy: hosting, GitHub-OAuth submitter
-  identity, domain/TLS, an in-app moderation/discover dashboard) is separate and
-  needs ops decisions. The line still held: this is a PUBLIC-ARTIFACT registry
-  (recipes, and plugins on the same rails next), NOT a store of your private
-  work -- the moat that matters is intact.
+  identity, domain/TLS) is separate and needs ops decisions. The line still
+  held: this is a PUBLIC-ARTIFACT registry (recipes + plugins), NOT a store of
+  your private work -- the moat that matters is intact.
+- **Plugin marketplace (`polaris plugins` + the registry's /v1/plugins)** --
+  SANCTIONED (Sept/Oct target; design settled 2026-07 by a three-design,
+  three-adversarial-judge panel -- docs/plugin-security.md is the canonical
+  honest-claims table; do not make a security claim stronger than that table).
+  Plugins are EXECUTABLES, so the model is one notch stricter than recipes on
+  every rail: SOURCE-VISIBLE single-file scripts only (`+++ TOML +++` manifest
+  frontmatter + script, 512KB cap, interpreter allowlist sh/bash/zsh/python3,
+  NO binaries -- a moderator cannot audit bytes they cannot read; osascript
+  deliberately excluded); PER-VERSION IMMUTABILITY in the hub (PluginEntry.
+  Versions[]; an update pends while the approved version stays installable --
+  no rug-pull, no resubmit-DoS, deliberately NOT recipes' overwrite semantics);
+  PUBLISH TOKENS (minted at first publish, hash-only server-side, required for
+  updates; `registry rekey` is the admin recovery); server-side ADVISORY LINT
+  whose red findings gate approval behind an explicit `--override-lint`
+  (fatigue can't rubber-stamp silently). Client: `plugins search/show/install/
+  remove/publish/init/verify` -- install shows the manifest + a capability box
+  with per-row enforced-vs-declared labels + the FULL source, then confirms; a
+  capability EXPANSION on update refuses plain `--yes` and demands
+  `--accept-capabilities`. Runtime (execPlugin, marketplace-managed only):
+  sha256 re-verified against the lockfile (plugins.lock.json) before EVERY
+  exec; minimal-env ALLOWLIST (basics + contract + declared env -- allowlist,
+  never a blocklist scrub); `network = false` ENFORCED via a narrow
+  sandbox-exec deny-network profile, FAIL-CLOSED when sandbox-exec is missing
+  (POLARIS_NO_SANDBOX=1 is the logged override) -- the full write-confinement
+  profile is deliberately STAGED until deny-network proves reliable; and
+  marketplace plugins REFUSE to dispatch inside unattended agent runs
+  (POLARIS_AGENT_RUN marker set at RunTurn spawn) -- an honest BEST-EFFORT
+  floor in the denylist's class (env can be stripped), while HAND-DROPPED
+  plugins stay ungated (the user's own files; trust the user with escape
+  hatches). Staged with formats pinned: SSHSIG submitter signatures,
+  transparency log, local-go-build compiled tier. The app's Discover dashboard
+  gets a Plugins tab whose install goes through a REVIEW SHEET (capabilities +
+  lint + full source) -- no blind one-click for executables.
 
 ## Dependencies
 

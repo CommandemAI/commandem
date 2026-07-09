@@ -980,7 +980,15 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 	defer cancelTurn()
 	cmd := exec.CommandContext(turnCtx, claudeBin, args...)
 	cmd.Dir = workingDir
-	cmd.Env = claudeEnv()
+	// POLARIS_AGENT_RUN marks every AUTONOMOUS claude turn -- the whole RunTurn
+	// family (ask/autopilot/runner/orchestrate) AND the interactive-chat SIDECAR
+	// (an auto-run alternative-answer helper, also RunTurn). Children inherit
+	// it, so a `polaris <plugin>` invoked from any such turn's Bash is refused
+	// by the plugin dispatcher (marketplace plugins are human-invoked). The
+	// interactive chat MAIN turn spawns separately (chat.go) and is NOT marked
+	// -- a human gates every tool call there. Best-effort floor (an agent with
+	// Bash can strip the env), documented as such in docs/plugin-security.md.
+	cmd.Env = append(claudeEnv(), "POLARIS_AGENT_RUN=1")
 	reapProcessGroup(cmd)
 	stdout, perr := cmd.StdoutPipe()
 	if perr != nil {
