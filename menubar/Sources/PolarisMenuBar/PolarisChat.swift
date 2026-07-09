@@ -197,6 +197,9 @@ final class PolarisChat: ObservableObject {
     // "ready" (or first live content), so the view scrolls to the
     // bottom once instead of chasing every streamed historical line.
     private var historyBuffer: [ChatMessage] = []
+    // Set in start() when we optimistically pre-populated `messages` from the
+    // transcript cache; the `ready` replay reconciles against it.
+    private var preloadedSID: String?
 
     // Optional per-resume phase-timing callback. Set by start() when
     // POLARIS_CHAT_TIMING=1; nil otherwise. handle() and the stdout
@@ -301,6 +304,11 @@ final class PolarisChat: ObservableObject {
         }
         timingLogger = timing ? logTiming : nil
         timingLogger?("start() called for \(project) resume=\(resume ?? "<none>")")
+        // Preserve the OUTGOING session's transcript so switching back to it is
+        // instant (the chat is reused per-project, so a session switch wipes it).
+        if let sid = sessionID, !messages.isEmpty {
+            ChatTranscriptCache.set(sid, messages)
+        }
         messages.removeAll()
         streaming = ""
         lastError = nil
@@ -310,6 +318,16 @@ final class PolarisChat: ObservableObject {
         outputTokens = 0
         contextWindow = 0
         sessionID = nil
+        // Show a CACHED transcript INSTANTLY while the proxy spawns (fills the
+        // blank pane during claude's ~1-2s startup -- the loading spinner is
+        // gated on messages.isEmpty, so a non-empty preload skips it). Only an
+        // explicit resume id can hit; the replay reconciles it on `ready` (kept
+        // if identical -> no flicker, replaced if the session changed).
+        preloadedSID = nil
+        if let resume, !resume.isEmpty, !fork, let cached = ChatTranscriptCache.get(resume) {
+            messages = cached
+            preloadedSID = resume
+        }
 
         let p = Process()
         p.executableURL = URL(fileURLWithPath: polarisPath)
@@ -805,7 +823,7 @@ final class PolarisChat: ObservableObject {
         case "ready":
             loading = false  // initial load done (deterministic boundary)
             timingLogger?("received ready (\(historyBuffer.count) historical messages buffered)")
-            flushHistory()  // one batch, one scroll
+            reconcileHistory()  // one batch, one scroll (honors a cache preload)
             timingLogger?("flushed history into messages")
             // Drain a queued resend from the model-switch-on-flag flow: the
             // proxy just restarted on the fallback model (resuming the same
@@ -993,6 +1011,35 @@ final class PolarisChat: ObservableObject {
         historyBuffer.removeAll()
     }
 
+    // reconcileHistory replaces flushHistory at the `ready` boundary. When we
+    // pre-populated `messages` from the cache, the replay (historyBuffer) is
+    // authoritative: if it MATCHES the preload we keep the cached messages (same
+    // ids -> no re-diff, no flicker), else we replace with the fresh replay.
+    // Either way the result is cached for the next open.
+    private func reconcileHistory() {
+        if let sid = preloadedSID {
+            preloadedSID = nil
+            if messagesMatch(messages, historyBuffer) {
+                historyBuffer.removeAll() // identical -> keep the instant preload
+            } else {
+                messages.removeAll()
+                flushHistory()            // changed -> authoritative replay wins
+            }
+            ChatTranscriptCache.set(sid, messages)
+            return
+        }
+        flushHistory()
+        if let sid = sessionID { ChatTranscriptCache.set(sid, messages) }
+    }
+
+    private func messagesMatch(_ a: [ChatMessage], _ b: [ChatMessage]) -> Bool {
+        guard a.count == b.count else { return false }
+        for i in a.indices where a[i].role != b[i].role || a[i].text != b[i].text {
+            return false
+        }
+        return true
+    }
+
     // Attach a tool_result to its tool call (correlated by toolID),
     // searching BOTH lists (the call may be a buffered historical row
     // or a live one). No match (result arrived first / orphan) -> a
@@ -1110,6 +1157,35 @@ struct ChatEvent: Decodable {
 // — its process, transcript, and any in-flight turn — survives
 // navigating away to another project and back, instead of being torn
 // down and only partially recoverable via replay. Lazily created;
+// ChatTranscriptCache holds a few recent sessions' loaded transcripts, keyed by
+// session id, so re-opening one (a session switch, or the first open after a
+// relaunch) can paint INSTANTLY while the claude proxy spawns, instead of a
+// blank pane. In-memory + FIFO-bounded (a handful of sessions); the replay
+// remains authoritative and reconciles the preload on `ready`. Distinct from
+// claude's own server-side context -- this is display-only.
+enum ChatTranscriptCache {
+    private static var store: [String: [PolarisChat.ChatMessage]] = [:]
+    private static var order: [String] = []
+    private static let lock = NSLock()
+    private static let limit = 24
+
+    static func get(_ sid: String) -> [PolarisChat.ChatMessage]? {
+        lock.lock(); defer { lock.unlock() }
+        return store[sid]
+    }
+
+    static func set(_ sid: String, _ msgs: [PolarisChat.ChatMessage]) {
+        guard !sid.isEmpty, !msgs.isEmpty else { return }
+        lock.lock(); defer { lock.unlock() }
+        if store[sid] == nil { order.append(sid) }
+        store[sid] = msgs
+        if store.count > limit {
+            let drop = order.removeFirst()
+            store.removeValue(forKey: drop)
+        }
+    }
+}
+
 // `chats` is intentionally not @Published (mutating it must not
 // re-render the window — views observe their specific PolarisChat).
 @MainActor

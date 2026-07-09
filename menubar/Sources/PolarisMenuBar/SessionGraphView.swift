@@ -46,7 +46,7 @@ struct SessionGraphView: View {
                 Label("Conversation graph", systemImage: "point.3.connected.trianglepath.dotted")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
+                Button { Task { await load(force: true) } } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.borderless).help("Reload the graph")
                     .accessibilityLabel("Reload graph")
             }
@@ -161,21 +161,59 @@ struct SessionGraphView: View {
         return t.isEmpty ? "(untitled)" : t
     }
 
-    private func load() async {
-        loading = true
+    private func load(force: Bool = false) async {
         loadError = nil
+        // Serve the cached graph INSTANTLY (no spinner) on a repeat open; a
+        // recent-enough entry skips the re-fetch entirely, otherwise we
+        // stale-while-revalidate. `force` (the reload button) always refetches.
+        if let hit = SessionGraphCache.cached(project) {
+            data = hit.data
+            loading = false
+            if hit.fresh && !force { return }
+        } else {
+            loading = true
+        }
         let res = await PolarisExec.capture(polarisPath: polarisPath,
                                             ["sessions", "--graph", project, "--json"])
         loading = false
         guard res.ok, let json = res.output.data(using: .utf8) else {
-            loadError = res.combined.isEmpty ? "Couldn't load the session graph." :
-                res.combined.trimmingCharacters(in: .whitespacesAndNewlines)
+            if data == nil { // keep showing the cached graph if we have one
+                loadError = res.combined.isEmpty ? "Couldn't load the session graph." :
+                    res.combined.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             return
         }
         do {
-            data = try JSONDecoder().decode(SessionGraphData.self, from: json)
+            let fresh = try JSONDecoder().decode(SessionGraphData.self, from: json)
+            data = fresh
+            SessionGraphCache.set(project, fresh)
         } catch {
-            loadError = "Couldn't parse the graph: \(error.localizedDescription)"
+            if data == nil {
+                loadError = "Couldn't parse the graph: \(error.localizedDescription)"
+            }
         }
+    }
+}
+
+// SessionGraphCache is a process-wide, stale-while-revalidate cache of the
+// decoded `sessions --graph` result, keyed by project (or "" for the
+// cross-project graph). A repeat open renders instantly from cache; a
+// fresh-window hit skips the subprocess entirely. Bounded by the project count
+// (one entry each), so no eviction needed.
+enum SessionGraphCache {
+    private struct Entry { let data: SessionGraphData; let at: Date }
+    private static var store: [String: Entry] = [:]
+    private static let lock = NSLock()
+    private static let freshWindow: TimeInterval = 20
+
+    static func cached(_ key: String) -> (data: SessionGraphData, fresh: Bool)? {
+        lock.lock(); defer { lock.unlock() }
+        guard let e = store[key] else { return nil }
+        return (e.data, Date().timeIntervalSince(e.at) < freshWindow)
+    }
+
+    static func set(_ key: String, _ data: SessionGraphData) {
+        lock.lock(); defer { lock.unlock() }
+        store[key] = Entry(data: data, at: Date())
     }
 }
