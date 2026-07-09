@@ -48,6 +48,7 @@ struct SettingsWindowView: View {
     @State private var showFileEditor = false
     @State private var desktopConnected = false
     @State private var desktopBusy = false
+    @AppStorage("polaris.recipeRegistry") private var recipeRegistry = ""
 
     var body: some View {
         Form {
@@ -184,6 +185,9 @@ struct SettingsWindowView: View {
                     Button(desktopConnected ? "Disconnect" : "Connect") { toggleDesktop() }
                         .disabled(desktopBusy)
                 }
+                TextField("Recipe registry URL", text: $recipeRegistry, prompt: Text("https://recipes.example.com"))
+                Text("The recipe registry that Discover browses and `recipe search/install` use. Run your own with `polaris registry serve`.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section {
                 Button("Reset appearance & behavior to defaults", role: .destructive) {
