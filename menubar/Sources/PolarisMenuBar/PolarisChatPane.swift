@@ -485,7 +485,8 @@ struct ChatPaneView: View {
             // resolve out of order and write stale data.
             usageFetchTask?.cancel()
             usageFetchTask = Task {
-                let report = await PolarisUsage.fetch(polarisPath: model.polarisPath)
+                // Usage actually moved -> bypass the TTL cache.
+                let report = await PolarisUsage.fetch(polarisPath: model.polarisPath, force: true)
                 guard !Task.isCancelled else { return }
                 usage = report
             }

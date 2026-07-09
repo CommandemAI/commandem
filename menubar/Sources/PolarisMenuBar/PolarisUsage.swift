@@ -153,9 +153,21 @@ enum PolarisUsage {
         }
     }
 
-    static func fetch(polarisPath: String?) async -> Report? {
+    // Whole-registry session aggregation -- the heaviest verb here, and (before
+    // this cache) re-spawned on EVERY project switch from 4 uncoordinated call
+    // sites. A short TTL cache makes rapid switching free; `force` (a rate-limit
+    // delta, when usage actually changed) bypasses it. On a fetch failure we
+    // fall back to the last cached value rather than blanking the ring.
+    private static let cache = PolarisCache<Report>(freshWindow: 30)
+
+    static func fetch(polarisPath: String?, force: Bool = false) async -> Report? {
+        if !force, let hit = cache.cached(""), hit.fresh { return hit.value }
         let r = await PolarisExec.capture(polarisPath: polarisPath, ["usage", "--json"])
-        guard r.ok, let data = r.output.data(using: .utf8) else { return nil }
-        return decodeJSON(Report.self, from: data, context: "usage")
+        guard r.ok, let data = r.output.data(using: .utf8),
+              let report = decodeJSON(Report.self, from: data, context: "usage") else {
+            return cache.cached("")?.value
+        }
+        cache.set("", report)
+        return report
     }
 }
