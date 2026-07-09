@@ -1,0 +1,92 @@
+# Plugin marketplace security model
+
+Plugins are **executables that run with your user account's full permissions**.
+The marketplace distributes them, so this document states — in the same honesty
+register as the agent `RiskyToolDenylist` ("best-effort floor, not an airtight
+guarantee") — exactly what each layer of the model **enforces**, what is
+**disclosure only**, and what is **not protected at all**. Overstating a
+security claim is treated as a bug.
+
+The model was settled by a three-design adversarial review (2026-07; security /
+doctrine-fit / adoption lenses, three judges). Key structural choices: **source-
+visible single-file scripts only** (no binaries — a moderator cannot audit bytes
+they cannot read), **per-version immutability** (an update pends while the
+approved version stays installable — no rug-pull, no resubmit-DoS), and
+**publish tokens** (name continuity without key ceremony).
+
+## The honest-claims table
+
+| Layer | Class | What it actually guarantees |
+|---|---|---|
+| Source-visible artifact (script + TOML manifest in one file, 512 KB cap, interpreter allowlist `sh/bash/zsh/python3`) | **enforced** (format) | What the moderator reviews is byte-identical to what installs and runs. No install-time hooks; install is write-file + chmod. |
+| Moderation queue (pending → approved; red lint requires `--override-lint`) | **human gate** | A person read the source before anyone can install it. The residual risk is reviewer fatigue — the lint override ratchet makes rubber-stamping a deliberate, greppable act, not a reflex. |
+| Publish tokens (minted at first publish, hash-only server-side; `registry rekey` recovery) | **enforced** | Only the name's first publisher (or an admin-rekeyed successor) can submit updates. Kills name takeover and third-party malicious updates. |
+| Per-version immutability | **enforced** | An approved version's bytes never change; an update is a NEW pending version and the approved one stays installable while it waits. |
+| SHA-256 pinning (frozen server-side at submit; re-verified at install) | **enforced** | Transit corruption and registry/client disagreement are refused. Does **NOT** defend a registry that lies consistently (it can alter bytes and hash together). |
+| Per-exec re-verify (dispatcher hashes the on-disk script against the lockfile before every run) | **best-effort tripwire** | A post-install file swap that is already on disk when you run the plugin refuses to run. It is a hash-then-exec check, so it does **not** close a same-user TOCTOU race (a process swapping the file in the microsecond window between hash and exec) — a same-user attacker already has your privileges anyway; this catches the common non-racing tamper, not a determined race. |
+| Minimal-env allowlist (`PATH HOME TMPDIR LANG LC_ALL TERM SHELL USER LOGNAME` + the polaris contract vars + manifest-declared `env`) | **enforced** | An undeclared environment variable — including oddly-named credentials a blocklist would miss — never reaches a marketplace plugin. |
+| `network = false` → deny-network sandbox (`sandbox-exec`, `(deny network*)`), **fail-closed** | **enforced** | A network=false plugin cannot open sockets. If `sandbox-exec` is unavailable the plugin **refuses to run** rather than silently degrading (`POLARIS_NO_SANDBOX=1` is the explicit, warned override). |
+| Other capability fields (`read_*`, `write_*`, `exec`) | **disclosure only** | Legibility for the moderator and installer. **Not confined at runtime.** A plugin that lies about `write_home` is caught by moderation reading the source, not by a wall. |
+| Agent-runtime gate (`POLARIS_AGENT_RUN` marker; marketplace plugins refuse to dispatch inside unattended runs) | **best-effort floor** | Same class as the RiskyToolDenylist: an agent with Bash can strip the env (`env -u POLARIS_AGENT_RUN polaris <plugin>`) — and can exec anything on disk anyway, so plugins add no *new* agent authority. Hand-dropped plugins (your own files, not in the lockfile) are deliberately NOT gated: trust the user with escape hatches. |
+| First install from a **compromised registry** | **NOT protected** | If the registry itself is malicious at first contact, only the displayed source and moderation protect you — not cryptography. Read what the install screen shows you. Signing + a transparency log are the staged fix for *continuity* (see below). |
+
+## Install-time UX contract
+
+`polaris plugins install <name>` (and the app's review sheet) always shows: the
+manifest, the capability box with **per-row enforced-vs-declared labels**, lint
+findings, the sha256, and the **full source**. There is no blind one-click.
+An **update whose capabilities expand refuses a plain `--yes`** and requires
+`--accept-capabilities` — a scripted update habit stops at exactly the
+dangerous case, because an unattended `--yes` cannot have seen the expansion.
+
+## Why source-only, no binaries
+
+An approval gate that cannot audit is theater. A moderator can read a 200-line
+shell script; nobody can read a compiled binary. Multi-platform binaries would
+also triple the artifact surface for zero reviewability. The staged path for
+compiled plugins is **local `go build` from a pinned module + go.sum** (build
+executes no code, sum.golang.org gives bytes-integrity) — and it ships only
+with a moderation story that reviews the actual pinned source tree, never a
+homepage link.
+
+## Staged follow-ups (formats pinned now, shipped when triggers fire)
+
+- **Submitter signatures**: SSHSIG (`ssh-keygen -Y sign`), submitter pubkey
+  pinned at first publish + first install. No new Go dep; every Mac has the
+  tool.
+- **Registry transparency log**: append-only hash-chained approval log signed
+  by the instance key, so silent history rewrite is detectable by mirrors.
+- **Broader seatbelt confinement** (write-scope profiles): only after the
+  narrow deny-network profile proves reliable in the field — a flaky broad
+  sandbox that trains users into `--no-sandbox` is worse than an honest narrow
+  one.
+- **Compiled-plugin tier** (local go-build): trigger is a real plugin
+  outgrowing scripts.
+
+## Top attack scenarios, honestly scored
+
+1. **Malicious first submission** → moderation reads the source; lint trips the
+   obvious patterns (fetch-pipe-exec, base64-decode, credential paths); red
+   findings can't be approved silently. Residual: a skilled author can hide
+   intent from a tired reviewer — this is the model's weakest link, by design
+   acknowledged rather than papered over.
+2. **Update rug-pull (benign v1, malicious v2)** → v2 pends (v1 stays served),
+   moderation re-reads, capability expansion demands `--accept-capabilities`
+   client-side. Residual: a same-capability malicious update that survives
+   re-review.
+3. **Name takeover / third-party "update"** → publish token required; refused
+   without it. Residual: token theft from the publisher's machine (0600 file).
+4. **Typosquatting** → slugs are moderated; reviewers see the catalog. No
+   automated distance check in v1 (staged candidate).
+5. **Compromised registry** → continuity attacks (silent history rewrite) are
+   the staged transparency-log target; first-contact compromise is
+   **unprotected** and stated as such above.
+6. **Post-install tamper on disk** → per-exec sha verify refuses an
+   already-swapped file (best-effort tripwire, not race-free — see the table);
+   `polaris plugins verify` audits every managed plugin against its lockfile
+   hash on demand. A lost/corrupt lockfile does not silently downgrade a
+   managed plugin to unhardened: the dispatcher refuses a plugin that has a
+   manifest sidecar but no lockfile entry.
+7. **Agent-invoked plugin** → gated by the env marker (best-effort, see table);
+   the real containment for agent misuse remains the agent runtime's own
+   denylist + worktree isolation, not the plugin layer.

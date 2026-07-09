@@ -209,11 +209,10 @@ func TestCmdPlugins_Path(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 
-	// Just verify it doesn't crash. The output goes to stdout which
-	// we're not capturing here, but the exit code confirms no panic.
-	code := cmdPlugins([]string{"--path"})
-	if code != 0 {
-		t.Errorf("cmdPlugins(--path) = %d, want 0", code)
+	// Drive through the real cobra tree so the --path flag parse is exercised.
+	// The exit code confirms no panic.
+	if code := execute([]string{"plugins", "--path"}); code != 0 {
+		t.Errorf("plugins --path = %d, want 0", code)
 	}
 }
 
@@ -221,8 +220,7 @@ func TestCmdPlugins_Empty(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 
-	code := cmdPlugins(nil)
-	if code != 0 {
-		t.Errorf("cmdPlugins() = %d, want 0", code)
+	if code := execute([]string{"plugins"}); code != 0 {
+		t.Errorf("plugins = %d, want 0", code)
 	}
 }
