@@ -224,24 +224,38 @@ final class ChatMessageRowTests: XCTestCase {
                                               historical: true) }
     }
 
-    func testHiddenHistoryCountClampsOnlyHistoricalPrefix() {
-        var msgs = history(40)
+    func testHiddenHistoryCountClampsTotalCount() {
+        // A big session (historical prefix + a couple live) clamps to the last
+        // maxVisibleCount TOTAL -- live no longer renders uncapped, which was
+        // the "long active session still lags" gap.
+        var msgs = history(80)
         msgs.append(PolarisChat.ChatMessage(role: "user", text: "live1"))
         msgs.append(PolarisChat.ChatMessage(role: "assistant", text: "live2"))
 
         XCTAssertEqual(ChatTranscriptView.hiddenHistoryCount(messages: msgs, showAll: false),
-                       40 - ChatTranscriptView.historyVisibleCap)
+                       82 - ChatTranscriptView.maxVisibleCount)
         XCTAssertEqual(ChatTranscriptView.hiddenHistoryCount(messages: msgs, showAll: true), 0)
 
         let displayed = ChatTranscriptView.displayedMessages(messages: msgs, showAll: false)
-        XCTAssertEqual(displayed.count, ChatTranscriptView.historyVisibleCap + 2,
-                       "live messages always render in full; only the historical prefix is clamped")
-        XCTAssertEqual(displayed.last?.text, "live2")
+        XCTAssertEqual(displayed.count, ChatTranscriptView.maxVisibleCount,
+                       "the transcript paints at most maxVisibleCount messages")
+        XCTAssertEqual(displayed.last?.text, "live2", "the newest messages are kept")
 
         // Under the cap: nothing hidden, the original array is returned.
         let few = history(5)
         XCTAssertEqual(ChatTranscriptView.hiddenHistoryCount(messages: few, showAll: false), 0)
         XCTAssertEqual(ChatTranscriptView.displayedMessages(messages: few, showAll: false).count, 5)
+    }
+
+    func testFoldedPreviewClampsHugeContent() {
+        let short = "a normal message"
+        XCTAssertEqual(ChatMessageRow.foldedPreview(short), short, "short content is never folded")
+
+        let huge = String(repeating: "line of content\n", count: 2000) // well over the threshold
+        let preview = ChatMessageRow.foldedPreview(huge)
+        XCTAssertLessThan(preview.count, huge.count, "huge content is clipped to a preview")
+        XCTAssertLessThanOrEqual(preview.count, ChatMessageRow.contentFoldThreshold,
+                                 "the preview is bounded at the fold threshold")
     }
 
     func testUserIndexByIDMatchesRewindSemantics() {

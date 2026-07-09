@@ -353,17 +353,27 @@ extension ChatPaneView {
         } label: {
             // A "/" inside a rounded-square outline, matching claude's
             // command button (the old slash.circle read as a different
-            // shape from everything else in the bar).
+            // shape from everything else in the bar). Structure mirrors the
+            // + attach button so it centers + highlights identically:
+            //  - the glyph is centered in the FULL 26x26 button area (not a
+            //    nested 21x21, which read as off-center), nudged up a hair
+            //    to optically center the leaning slash in the square box;
+            //  - the outline is an INSET overlay (the claude-style square);
+            //  - hoverFill is on the full 26x26 so the whole button lights
+            //    up on hover, matching the +'s HoverFillButtonStyle (before,
+            //    the fill sat on the inner 21x21 behind the border, so the
+            //    outer ring was dead and the highlight was invisible).
             Text("/")
                 .font(ChatAppearancePrefs.chromeFont(13, weight: .semibold))
-                .frame(width: 21, height: 21)
-                .hoverFill(cornerRadius: Radius.sm) // fill the rounded square on hover
+                .offset(y: -0.5)
+                .frame(width: 26, height: 26)
                 .overlay(
                     RoundedRectangle(cornerRadius: Radius.sm)
+                        .inset(by: 3)
                         .stroke(Color.secondary.opacity(0.5), lineWidth: 1.2)
                 )
-                .frame(width: 26, height: 26)
                 .contentShape(Rectangle())
+                .hoverFill(cornerRadius: Radius.sm)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
