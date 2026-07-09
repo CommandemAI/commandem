@@ -62,7 +62,7 @@ early but real, and the tool I use daily.
 | | |
 |:-:|:-:|
 | ![Overview: attention / active / idle counts, the projects that need you with why (checks failing, awaiting review), and quick actions](docs/img/overview.png) | ![Project detail: chat with the project's agent, with an agent plan awaiting approval and tabs for code, activity, insights, actions, and roadmap](docs/img/project-detail.png) |
-| ![Command Center: run a shell command across projects in parallel, broadcast a plan-only task to a group, or engage one goal across the fleet as isolated worktree agents](docs/img/command-center.png) | ![Roadmap board: cross-project kanban of roadmap phases (Later / Next / Now / Done) with task checklists and linked GitHub issues](docs/img/roadmap-board.png) |
+| ![Command Center: run a shell command across projects in parallel, queue a plan-only task to a group, or broadcast one goal across the fleet as isolated worktree agents](docs/img/command-center.png) | ![Roadmap board: cross-project kanban of roadmap phases (Later / Next / Now / Done) with task checklists and linked GitHub issues](docs/img/roadmap-board.png) |
 
 ![Guided new project: pick a starter (landing page, blog, docs site, dashboard, API service, CLI tool) and Polaris scaffolds the conventions with it](docs/img/guided-new.png)
 
