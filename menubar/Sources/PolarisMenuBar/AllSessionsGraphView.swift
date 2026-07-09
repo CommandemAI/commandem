@@ -12,6 +12,11 @@ struct AllSessionsGraphView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var data: SessionGraphData?
+    // Derived graph model (source counts, project count, cross-project
+    // connections) computed ONCE when data is set -- not in graph(_:), which
+    // body calls on every eval (hover, toggle). Recomputing the dictionaries +
+    // sorted edge list per eval was the render cost the perf audit flagged.
+    @State private var derived: GraphDerived?
     @State private var loading = true
     @State private var loadError: String?
     @State private var analysis: String?
@@ -65,8 +70,8 @@ struct AllSessionsGraphView: View {
                 Text(loadError).font(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let data {
-            graph(data)
+        } else if let data, let derived {
+            graph(data, derived)
         }
     }
 
@@ -105,38 +110,14 @@ struct AllSessionsGraphView: View {
         analyzing = false
     }
 
-    private func graph(_ data: SessionGraphData) -> some View {
-        let title = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0.title ?? "(untitled)") })
-        let project = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0.project ?? "") })
-        var bySource: [String: Int] = [:]
-        var projects = Set<String>()
-        for n in data.nodes {
-            bySource[n.source ?? "claude", default: 0] += 1
-            if let p = n.project, !p.isEmpty { projects.insert(p) }
-        }
-        // Cross-project similar edges, de-duped (a templated prompt repeated
-        // across repos is not an insight), strongest first.
-        struct Conn: Identifiable {
-            // Stable id (content-derived) -- a fresh UUID() here would change on
-            // every body eval (this is built in graph(_:)), rebuilding the rows.
-            var id: String { pa + "\u{1}" + ta + "\u{1}" + pb + "\u{1}" + tb }
-            let pa, ta, pb, tb: String
-            let w: Double
-        }
-        var conns: [Conn] = []
-        for e in data.edges where (e.kind ?? "") == "similar" {
-            let pa = project[e.parent] ?? "", pb = project[e.child] ?? ""
-            guard !pa.isEmpty, pa != pb else { continue }
-            let ta = title[e.parent] ?? "", tb = title[e.child] ?? ""
-            if ta.prefix(32).lowercased() == tb.prefix(32).lowercased() { continue }
-            conns.append(Conn(pa: pa, ta: ta, pb: pb, tb: tb, w: e.weight ?? 0))
-        }
-        conns.sort { $0.w > $1.w }
-
+    private func graph(_ data: SessionGraphData, _ d: GraphDerived) -> some View {
+        let bySource = d.bySource
+        let projects = d.projectCount
+        let conns = d.conns
         let canvas = SessionGraphCanvas(data: data, onSelect: onSelectProject)
         return VStack(spacing: 0) {
             HStack {
-                Text("\(data.nodes.count) sessions across \(projects.count) projects "
+                Text("\(data.nodes.count) sessions across \(projects) projects "
                      + "(claude \(bySource["claude"] ?? 0), codex \(bySource["codex"] ?? 0), gemini \(bySource["gemini"] ?? 0))")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -216,6 +197,45 @@ struct AllSessionsGraphView: View {
         s.count > 44 ? String(s.prefix(43)) + "…" : s
     }
 
+    // A cross-project "similar" connection, de-duped + strongest-first.
+    struct GraphConn: Identifiable {
+        // Stable content-derived id (a fresh UUID() would change every eval).
+        var id: String { pa + "\u{1}" + ta + "\u{1}" + pb + "\u{1}" + tb }
+        let pa, ta, pb, tb: String
+        let w: Double
+    }
+
+    // Precomputed render model: everything graph(_:) used to derive per body eval.
+    struct GraphDerived {
+        let bySource: [String: Int]
+        let projectCount: Int
+        let conns: [GraphConn]
+    }
+
+    // Pure derivation, run once per data load (off the render path).
+    private static func derive(_ data: SessionGraphData) -> GraphDerived {
+        let title = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0.title ?? "(untitled)") })
+        let project = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0.project ?? "") })
+        var bySource: [String: Int] = [:]
+        var projects = Set<String>()
+        for n in data.nodes {
+            bySource[n.source ?? "claude", default: 0] += 1
+            if let p = n.project, !p.isEmpty { projects.insert(p) }
+        }
+        // Cross-project similar edges, de-duped (a templated prompt repeated
+        // across repos is not an insight), strongest first.
+        var conns: [GraphConn] = []
+        for e in data.edges where (e.kind ?? "") == "similar" {
+            let pa = project[e.parent] ?? "", pb = project[e.child] ?? ""
+            guard !pa.isEmpty, pa != pb else { continue }
+            let ta = title[e.parent] ?? "", tb = title[e.child] ?? ""
+            if ta.prefix(32).lowercased() == tb.prefix(32).lowercased() { continue }
+            conns.append(GraphConn(pa: pa, ta: ta, pb: pb, tb: tb, w: e.weight ?? 0))
+        }
+        conns.sort { $0.w > $1.w }
+        return GraphDerived(bySource: bySource, projectCount: projects.count, conns: conns)
+    }
+
     private func load(force: Bool = false) async {
         loadError = nil
         // Instant from cache on a repeat open; a fresh-window hit skips the
@@ -223,6 +243,7 @@ struct AllSessionsGraphView: View {
         // invalidates the analysis.
         if let hit = SessionGraphCache.cached("") {
             data = hit.data
+            derived = Self.derive(hit.data)
             loading = false
             if hit.fresh && !force { return }
         } else {
@@ -240,6 +261,7 @@ struct AllSessionsGraphView: View {
         }
         if let fresh = try? JSONDecoder().decode(SessionGraphData.self, from: json) {
             data = fresh
+            derived = Self.derive(fresh)
             SessionGraphCache.set("", fresh)
             analysis = nil   // re-fetched -> the LLM analysis may be stale
         } else if data == nil {
