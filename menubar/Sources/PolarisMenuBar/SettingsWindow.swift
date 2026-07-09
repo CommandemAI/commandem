@@ -15,6 +15,13 @@ struct SettingsWindowView: View {
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @AppStorage(StatusPalette.styleKey) private var statusStyle = StatusPalette.style.rawValue
     @AppStorage("polaris.chatAllowElevated") private var allowElevated = false
+    // Chat appearance -- previously reachable ONLY from the tray submenu, so the
+    // "convenience mirror" claim above had quietly become false. Mirrored here.
+    @AppStorage(ChatAppearancePrefs.colorKey) private var bubbleColor = "Blue"
+    @AppStorage(ChatBackgroundCatalog.key) private var chatBackground = "none"
+    @AppStorage(ChatAppearancePrefs.designKey) private var chatFontDesign = "System"
+    @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
+    @AppStorage(ChatAppearancePrefs.speedKey) private var chatAnimationSpeed = "Normal"
     @State private var loginItemError: String?
 
     var body: some View {
@@ -46,6 +53,23 @@ struct SettingsWindowView: View {
                 }
                 Picker("Status colors", selection: $statusStyle) {
                     ForEach(StatusPaletteStyle.allCases) { Text($0.label).tag($0.rawValue) }
+                }
+            }
+            Section("Chat appearance") {
+                Picker("Bubble color", selection: $bubbleColor) {
+                    ForEach(ChatAppearancePrefs.bubbleColors, id: \.self) { Text($0).tag($0) }
+                }
+                Picker("Background", selection: $chatBackground) {
+                    ForEach(ChatBackgroundCatalog.all) { Text($0.name).tag($0.id) }
+                }
+                Picker("Font", selection: $chatFontDesign) {
+                    ForEach(ChatAppearancePrefs.fontDesigns, id: \.self) { Text($0).tag($0) }
+                }
+                Picker("Text size", selection: $chatFontSize) {
+                    ForEach(ChatAppearancePrefs.fontSizes, id: \.self) { Text($0 + "%").tag($0) }
+                }
+                Picker("Text animation", selection: $chatAnimationSpeed) {
+                    ForEach(ChatAppearancePrefs.animationSpeeds, id: \.self) { Text($0).tag($0) }
                 }
             }
             Section("System") {

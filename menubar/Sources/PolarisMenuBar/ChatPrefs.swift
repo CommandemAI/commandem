@@ -88,9 +88,11 @@ struct ModeMenu: View {
                 }
             }
         } label: {
-            Text(ChatModePrefs.label(mode))
+            // Prefix so the app's most safety-relevant control isn't a bare,
+            // unlabeled "Ask each" pill -- it's the tool-permission mode.
+            Text("Tools: \(ChatModePrefs.label(mode))")
         }
-        .help("Claude permission mode")
+        .help("Claude tool-permission mode (plan / ask each / auto-edit / bypass)")
     }
 }
 

@@ -264,6 +264,29 @@ final class ChatMessageRowTests: XCTestCase {
         XCTAssertEqual(ChatTranscriptCache.get(sid)?.count, 2, "empty set must not clear the entry")
     }
 
+    func testPolarisCacheRoundTripFreshnessAndEviction() {
+        let c = PolarisCache<Int>(freshWindow: 60, limit: 2)
+        XCTAssertNil(c.cached("a"))
+        c.set("a", 1)
+        let hit = c.cached("a")
+        XCTAssertEqual(hit?.value, 1)
+        XCTAssertTrue(hit?.fresh ?? false, "a just-set entry is within the fresh window")
+
+        // FIFO eviction at the limit (a evicted when c is inserted).
+        c.set("b", 2)
+        c.set("c", 3)
+        XCTAssertNil(c.cached("a"), "oldest key evicted at the limit")
+        XCTAssertEqual(c.cached("b")?.value, 2)
+        XCTAssertEqual(c.cached("c")?.value, 3)
+
+        // A 0-second window: the entry still SERVES (stale-while-revalidate) but
+        // reports fresh=false so the caller refetches.
+        let s = PolarisCache<Int>(freshWindow: 0, limit: 4)
+        s.set("x", 9)
+        XCTAssertEqual(s.cached("x")?.value, 9, "stale entries still serve")
+        XCTAssertFalse(s.cached("x")?.fresh ?? true, "a 0s window is never fresh")
+    }
+
     func testFoldedPreviewClampsHugeContent() {
         let short = "a normal message"
         XCTAssertEqual(ChatMessageRow.foldedPreview(short), short, "short content is never folded")

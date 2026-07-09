@@ -16,9 +16,12 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/checks"
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/sources"
 	"github.com/Scarcrux/polaris/internal/store"
 	"github.com/Scarcrux/polaris/internal/support"
 )
@@ -64,10 +67,16 @@ func Gather(configs []registry.ProjectConfig, limit int) []Event {
 	return events
 }
 
-// commitEvents pulls the last perProject commits from each project's repo.
+// commitEvents pulls the last perProject commits from each project's repo,
+// fanning the per-project `git log` spawns out concurrently (bounded by
+// FanoutLimit) -- the same discipline git/gh/repos/search use. Serial spawns
+// were ~N process launches on a hot path (the menubar home feed).
 func commitEvents(configs []registry.ProjectConfig, perProject int) []Event {
-	var out []Event
-	for _, c := range configs {
+	results := make([][]Event, len(configs))
+	var g errgroup.Group
+	g.SetLimit(sources.FanoutLimit)
+	for i, c := range configs {
+		i, c := i, c
 		wd := strings.TrimSpace(c.WorkingDir)
 		// Skip an empty or non-ABSOLUTE working_dir: a "." (or any relative)
 		// registry entry would make `git -C .` run in polaris's OWN cwd and
@@ -76,36 +85,51 @@ func commitEvents(configs []registry.ProjectConfig, perProject int) []Event {
 		if wd == "" || !filepath.IsAbs(wd) {
 			continue
 		}
-		// Unit-separator (0x1f) delimited so a subject can contain anything.
-		cmd := exec.Command("git", "-C", wd, "log",
-			fmt.Sprintf("--max-count=%d", perProject),
-			"--no-merges", "--pretty=format:%H%x1f%cI%x1f%s")
-		raw, err := cmd.Output()
+		g.Go(func() error {
+			results[i] = commitsForProject(c.Name, wd, perProject)
+			return nil // one bad repo must not fail the whole feed
+		})
+	}
+	_ = g.Wait()
+	var out []Event
+	for _, r := range results {
+		out = append(out, r...)
+	}
+	return out
+}
+
+// commitsForProject reads the last perProject commits from one repo.
+func commitsForProject(name, wd string, perProject int) []Event {
+	// Unit-separator (0x1f) delimited so a subject can contain anything.
+	cmd := exec.Command("git", "-C", wd, "log",
+		fmt.Sprintf("--max-count=%d", perProject),
+		"--no-merges", "--pretty=format:%H%x1f%cI%x1f%s")
+	raw, err := cmd.Output()
+	if err != nil {
+		return nil // not a repo / no commits
+	}
+	var out []Event
+	for _, line := range strings.Split(strings.TrimRight(string(raw), "\n"), "\n") {
+		parts := strings.SplitN(line, "\x1f", 3)
+		if len(parts) != 3 {
+			continue
+		}
+		ts, err := time.Parse(time.RFC3339, parts[1])
 		if err != nil {
-			continue // not a repo / no commits
+			continue
 		}
-		for _, line := range strings.Split(strings.TrimRight(string(raw), "\n"), "\n") {
-			parts := strings.SplitN(line, "\x1f", 3)
-			if len(parts) != 3 {
-				continue
-			}
-			ts, err := time.Parse(time.RFC3339, parts[1])
-			if err != nil {
-				continue
-			}
-			short := parts[0]
-			if len(short) > 8 {
-				short = short[:8]
-			}
-			out = append(out, Event{
-				ID:      "commit:" + c.Name + ":" + short,
-				Kind:    KindCommit,
-				Project: c.Name,
-				TS:      ts,
-				Title:   parts[2],
-				Detail:  short,
-			})
+		short := parts[0]
+		if len(short) > 8 {
+			short = short[:8]
 		}
+		out = append(out, Event{
+			ID:      "commit:" + name + ":" + short,
+			Kind:    KindCommit,
+			Project: name,
+			TS:      ts,
+			Title:   parts[2],
+			Detail:  short,
+		})
 	}
 	return out
 }
