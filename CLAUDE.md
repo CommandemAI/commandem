@@ -780,11 +780,25 @@ action-bar storm, the typing-lag grind, the 199MB queue-parse):**
   ChatMessageRowTests pattern) the way a new verb gets an e2e case.
 - HONEST CAVEAT: SwiftUI's row-skip can be bytewise (fresh capturing closures
   defeat it; EquatableView's == was observed not being called), so the macro
-  defenses are the transcript-level gate + the history clamp + RenderWatch
+  defenses are the transcript-level gate + the message clamp + RenderWatch
   (13 named tick sites). Real-world proof of the current fix: 0.3% average
   CPU over an hour of use vs 58% before. If RenderWatch ever names a row
   storm, the escalation is pointer-stable action-box classes for row
   closures.
+- BOUNDING BIG SESSIONS (why a huge transcript can't be lazily virtualized
+  away): the transcript scrolls to the last message on load, which forces the
+  LazyVStack to lay out top-to-bottom -- so cutting what's laid out is the
+  only lever. TWO clamps do it, both display-only (claude keeps full
+  server-side context): (1) the TOTAL message clamp -- paint only the last
+  `ChatTranscriptView.maxVisibleCount` (60) messages, the banner expands the
+  rest (this replaced the older historical-PREFIX-only clamp, which left a
+  long ACTIVE session uncapped); (2) per-message CONTENT FOLDING --
+  `ChatMessageRow` folds a bubble over `contentFoldThreshold` (6000) chars to
+  a preview + "Show full message", because SwiftUI can't virtualize WITHIN a
+  row and a few outlier messages (a giant tool dump, a pasted file) otherwise
+  lay out in full. Reuses the existing toolExpanded/toggleTool flag (a bubble
+  and a tool row are never the same message). This is the "VS Code loads the
+  same session without lag" parity fix -- bound rows AND per-row content.
 
 Migration trigger: **OVERSHOT** (~24.5 kLOC, 89 files; PolarisChatPane.swift
 is now the largest at ~1,730 LOC, then PolarisWindow.swift ~1,300 -- the old
