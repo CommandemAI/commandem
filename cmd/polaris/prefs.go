@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
@@ -53,12 +55,25 @@ var knownPrefs = []struct {
 //	polaris prefs default_mode --clear    # reset to built-in default
 func cmdPrefs(cmd *cobra.Command, args []string) int {
 	clear, _ := cmd.Flags().GetBool("clear")
+	edit, _ := cmd.Flags().GetBool("edit")
+	jsonOut, _ := cmd.Flags().GetBool("json")
 	rest := args
+
+	// --edit opens the settings file in $EDITOR; it manages the file directly,
+	// not a single key, so it runs before the load/get/set flow.
+	if edit {
+		return prefsEdit()
+	}
 
 	prefs, err := support.LoadPreferences()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
+	}
+
+	// --json emits the effective settings (the wire form the app reads).
+	if jsonOut {
+		return prefsJSON(prefs)
 	}
 
 	// No args: list all preferences.
@@ -111,7 +126,7 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 }
 
 func prefsListAll(prefs support.Preferences) int {
-	fmt.Printf("polaris preferences (%s):\n\n", support.PrefsPath())
+	fmt.Printf("polaris preferences (%s):\n\n", support.SettingsPath())
 	for _, kp := range knownPrefs {
 		val := prefsGetValue(prefs, kp.Key)
 		display := val
@@ -216,6 +231,95 @@ func prefsClear(prefs *support.Preferences, key string) error {
 
 func isKnownPref(key string) bool {
 	return lookupPref(key) != nil
+}
+
+// prefsJSON emits the effective settings as a JSON object (the wire form the
+// menubar reads via `polaris prefs --json`). Includes the file path so the app
+// can open it in its editor.
+func prefsJSON(prefs support.Preferences) int {
+	return emitJSON(struct {
+		Path     string              `json:"path"`
+		Settings support.Preferences `json:"settings"`
+	}{
+		Path:     support.SettingsPath(),
+		Settings: prefs,
+	})
+}
+
+// prefsEdit opens settings.toml in $VISUAL/$EDITOR (falling back to vi),
+// seeding a documented, all-keys-commented template when the file is absent so
+// a first-time editor sees every option. After the editor exits it re-parses
+// the file and warns (without discarding it) on a syntax error.
+func prefsEdit() int {
+	path := support.SettingsPath()
+	if path == "" {
+		fmt.Fprintln(os.Stderr, "polaris: could not determine settings path.")
+		return 1
+	}
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		if err := os.MkdirAll(support.Dir(), 0o755); err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+			return 1
+		}
+		if err := os.WriteFile(path, []byte(settingsTemplate()), 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+			return 1
+		}
+	}
+	editor := firstNonEmpty(os.Getenv("VISUAL"), os.Getenv("EDITOR"), "vi")
+	// Route through the shell so an editor with args ("code -w") works, like
+	// git does. The path is quoted because the macOS support dir contains a
+	// space ("Application Support").
+	c := exec.Command("/bin/sh", "-c", fmt.Sprintf(`%s "%s"`, editor, path))
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := c.Run(); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: editor exited: %v\n", err)
+		return 1
+	}
+	if _, err := support.LoadPreferences(); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: warning: %v (the file was saved, but polaris can't parse it yet)\n", err)
+		return 1
+	}
+	fmt.Printf("polaris: saved %s\n", path)
+	return 0
+}
+
+// settingsTemplate renders the seeded settings.toml: every known key as a
+// commented example with its description, generated from knownPrefs so it can't
+// drift from the real key set.
+func settingsTemplate() string {
+	var b strings.Builder
+	b.WriteString("# polaris settings (TOML). Every key is optional; a missing or commented\n")
+	b.WriteString("# key means the built-in default applies. Uncomment and edit to override.\n")
+	b.WriteString("# List keys: `polaris prefs`   Set one: `polaris prefs <key> <value>`\n\n")
+	for _, kp := range knownPrefs {
+		b.WriteString("# " + kp.Desc + "\n")
+		if len(kp.Valid) > 0 {
+			b.WriteString("# valid: " + strings.Join(kp.Valid, " | ") + "\n")
+		}
+		b.WriteString("# " + kp.Key + " = " + prefsTemplateExample(kp.Key) + "\n\n")
+	}
+	return b.String()
+}
+
+// prefsTemplateExample returns a placeholder value for a key, typed so the
+// commented example is valid TOML if uncommented.
+func prefsTemplateExample(key string) string {
+	switch key {
+	case "worker_mem_limit_mb", "attention_decay_hours":
+		return "0"
+	default:
+		return `""`
+	}
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func lookupPref(key string) *struct {

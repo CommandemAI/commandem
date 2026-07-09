@@ -24,7 +24,8 @@ import (
 // Directories end with "/".
 var syncableFiles = []string{
 	"state.json",
-	"preferences.json",
+	"settings.toml",
+	"preferences.json", // legacy (pre-TOML); kept so an un-migrated machine still syncs
 	"notes/",
 	"history.jsonl",
 	"agents.json",
