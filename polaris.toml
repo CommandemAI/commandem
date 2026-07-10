@@ -306,4 +306,7 @@ check_interval_minutes = 15
 
   [[phase.task]]
     title = "Ownership + stalled/nudge integration for codex/gemini sessions (currently claude-only)"
+
+  [[phase.task]]
+    title = "Safety+honesty (project-audit): codex/gemini chat honors --mode (plan=>read-only), posture disclosed, README/CLAUDE.md denylist claim corrected; cwd .env restricted to secrets"
 # <<< polaris roadmap <<<
