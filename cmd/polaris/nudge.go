@@ -1,0 +1,146 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/polaris/internal/autopilot"
+	"github.com/Scarcrux/polaris/internal/sources/claude"
+)
+
+// defaultNudge keeps a stalled session moving WITHOUT fabricating a decision on
+// your behalf: it asks the agent to continue, and to surface a blocker rather
+// than guessing. A substantive answer to an agent's question is deliberately
+// NOT auto-generated -- pass an explicit message (or use `polaris suggest
+// --reply` to pick one) when you want to actually answer.
+const defaultNudge = "Please continue where you left off. If you were blocked or waiting on a decision from me, say concisely what you need to proceed rather than guessing."
+
+// lastChatSession is the claude session id polaris's chat proxy last ran for a
+// project (recorded only when a real user turn was sent), or "" if none.
+func lastChatSession(projectName string) string {
+	as, err := agents.LoadStore()
+	if err != nil || as == nil {
+		return ""
+	}
+	if st := as.Get(projectName); st != nil {
+		return st.LastChatSession
+	}
+	return ""
+}
+
+// cmdNudge auto-continues a STALLED session that polaris OWNS: it resumes the
+// session id and sends a bounded continuation, reusing the autopilot
+// guardrails (the RiskyToolDenylist floor + per-turn quota flock via RunTurn,
+// the `polaris kill` stop sentinel, turn/budget caps). It REFUSES an external
+// session -- polaris holds no stdin handle across the OS boundary and claude
+// won't --resume a live-held session, so external sessions are adopt-only
+// (`polaris chat`). This is the one new autonomy: OFF by default (nothing nudges
+// unless you run it), confirm-once unless --yes, one-shot unless --watch.
+func cmdNudge(cmd *cobra.Command, args []string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "polaris: usage: polaris nudge <pattern> [\"message\"]")
+		return 2
+	}
+	yes, _ := cmd.Flags().GetBool("yes")
+	watch, _ := cmd.Flags().GetBool("watch")
+	maxTurns, _ := cmd.Flags().GetInt("max-turns")
+	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
+	model, _ := cmd.Flags().GetString("model")
+	effort, _ := cmd.Flags().GetString("effort")
+
+	cfg, code := resolveConfig(args[0])
+	if code != 0 {
+		return code
+	}
+
+	// Ownership gate: polaris can nudge only a session it can resume by id (its
+	// last chat here IS the newest transcript). External / absent -> adopt-only.
+	owned := claude.OwnedSessionID(cfg.WorkingDir, lastChatSession(cfg.Name))
+	if owned == "" {
+		fmt.Fprintf(os.Stderr,
+			"polaris: no polaris-owned session to nudge in %s -- it's external (raw claude / an IDE) or absent.\n"+
+				"Adopt or interact with it via `polaris chat %s`.\n", cfg.Name, cfg.Name)
+		return 1
+	}
+
+	// An explicit message overrides the neutral continuation.
+	continuation := strings.TrimSpace(strings.Join(args[1:], " "))
+	if continuation == "" {
+		continuation = defaultNudge
+	}
+
+	if maxTurns < 1 {
+		maxTurns = 1
+	}
+	turns := 1
+	if watch {
+		turns = maxTurns
+	}
+
+	if !yes {
+		fmt.Printf("Nudge %s (resume session %s)?\n  message: %s\n",
+			cfg.Name, shortID(owned), truncate(continuation, 100))
+		if watch {
+			fmt.Printf("  mode: --watch, up to %d turns, budget $%.0f (`polaris kill` stops it)\n",
+				turns, maxBudget)
+		}
+		fmt.Print("Continue? [y/N] ")
+		if !confirmYes() {
+			fmt.Println("Aborted.")
+			return 0
+		}
+	}
+
+	ctx := context.Background()
+	memLimit := resolveMemLimit(cfg)
+	resumeID := owned
+	task := continuation
+	var totalCost float64
+	sent := 0
+	for i := 0; i < turns; i++ {
+		if agents.StopRequested() {
+			fmt.Println("polaris: stopped (`polaris kill`).")
+			break
+		}
+		if maxBudget > 0 && totalCost >= maxBudget {
+			fmt.Printf("polaris: budget cap $%.2f reached after %d turn(s).\n", maxBudget, sent)
+			break
+		}
+		// RunTurn applies the RiskyToolDenylist floor + the per-turn single-flight
+		// quota flock; allowWeb=false and a nil allowlist keep the full floor.
+		result, session, cost, err := agents.RunTurn(
+			ctx, cfg.WorkingDir, task, "bypassPermissions", model, effort, resumeID, memLimit, false, nil)
+		totalCost += cost
+		if err != nil {
+			if strings.Contains(err.Error(), "No conversation found") {
+				fmt.Fprintf(os.Stderr,
+					"polaris: session %s is live-held (an active chat?), so it can't be resumed to nudge.\n"+
+						"Interact with it directly via `polaris chat %s`.\n", shortID(owned), cfg.Name)
+				if sent == 0 {
+					return 1
+				}
+				break
+			}
+			fmt.Fprintf(os.Stderr, "polaris: nudge turn failed: %v\n", err)
+			if sent == 0 {
+				return 1
+			}
+			break
+		}
+		sent++
+		fmt.Printf("polaris: nudged %s (turn %d) -- %s\n", cfg.Name, sent, oneLine(truncate(result, 200)))
+		resumeID = session
+		if autopilot.ContainsSentinel(result) {
+			fmt.Println("polaris: agent signaled done.")
+			break
+		}
+		task = "Please continue." // keep subsequent --watch turns moving
+	}
+	fmt.Printf("polaris: nudged %s %d turn(s), cost ~$%.4f.\n", cfg.Name, sent, totalCost)
+	return 0
+}

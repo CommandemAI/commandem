@@ -18,6 +18,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/polaris/internal/agents"
 	"github.com/Scarcrux/polaris/internal/approvals"
 	"github.com/Scarcrux/polaris/internal/cache"
 	"github.com/Scarcrux/polaris/internal/links"
@@ -25,6 +26,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/monitor"
 	"github.com/Scarcrux/polaris/internal/project"
 	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/rules"
 	"github.com/Scarcrux/polaris/internal/sources/claude"
 	"github.com/Scarcrux/polaris/internal/sources/gh"
 	"github.com/Scarcrux/polaris/internal/sources/git"
@@ -248,6 +250,12 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	// Cheap dir scan; approvals.List prunes gates whose owning proxy has died.
 	mergeApprovalCounts(snap.Projects)
 
+	// Stamp stall-detection inputs (owned-wait timing + a recently-quiet
+	// session's parsed last turn). POST-merge for the same reason as
+	// mergeApprovalCounts: mergeSourceData replaces the Claude pointer
+	// wholesale, so an upstream stamp would be clobbered.
+	mergeStallInputs(snap.Projects)
+
 	// Warm the cache so subsequent callers within the TTL skip the full
 	// fan-out. Only the merged Projects are stored; the per-source maps
 	// are reconstructible from them (sourceMapsFromProjects). Write
@@ -273,6 +281,91 @@ func mergeApprovalCounts(projects []project.Project) {
 	for i := range projects {
 		if n := counts[projects[i].Name]; n > 0 {
 			projects[i].PendingApprovals = n
+		}
+	}
+}
+
+// Stall-parse gate: mergeStallInputs opens a transcript tail only for a project
+// that went quiet in this band -- idle at least the parse floor (skip a session
+// being actively written) and at most stallParseMaxAge (a long-abandoned
+// session is not "stuck needing a nudge now"). Bounds the parse to today's
+// recently-quiet projects; the precise, model-aware actionable threshold is
+// applied later by rules.stalledSession. The band MUST be a SUPERSET of the
+// flagged band -- see stallParseFloorDur.
+const (
+	stallParseFloorCap = 2 * time.Minute // default floor (cost control at default windows)
+	stallParseMaxAge   = 12 * time.Hour  // matches rules.stallMaxAge (superset of the flagged band)
+)
+
+// stallParseFloorDur is the idle floor below which a project's transcript is not
+// parsed. It is min(stallParseFloorCap, rules.MinStallWindow) so a small
+// POLARIS_STALL_WINDOW override (which lowers the effective flag window) still
+// gets its candidates parsed -- otherwise the flag band would sit below the
+// parse floor and stalls would silently under-report until 2m. At the default
+// window this is the full 2m (cost control preserved).
+func stallParseFloorDur() time.Duration {
+	if m := rules.MinStallWindow(); m < stallParseFloorCap {
+		return m
+	}
+	return stallParseFloorCap
+}
+
+// mergeStallInputs stamps stall-detection fields onto each project's Claude
+// status POST-merge (mergeSourceData replaces the Claude pointer wholesale, so
+// an upstream stamp would be clobbered). Two cases: an owned chat proxy waiting
+// on you (WaitingInput re-affirmed + WaitingSince, from the agent store) and a
+// recently-quiet session possibly abandoned mid-turn (the parsed last-turn role
+// + model, the inputs to the model-aware stall window in internal/rules). Keeps
+// the transcript parse off the stat-only claude.Fetch and bounded to the stall
+// band. All reads are non-fatal: a missing store or unreadable transcript just
+// leaves the stall fields zero (the project is simply not flagged stalled).
+func mergeStallInputs(projects []project.Project) {
+	as, _ := agents.LoadStore() // nil store just skips ownership + owned-wait
+	now := time.Now()
+	for i := range projects {
+		p := &projects[i]
+		if p.Claude == nil || p.Claude.LastActivity.IsZero() {
+			continue
+		}
+		// Owned wait: a polaris chat finished Claude's turn and is waiting for
+		// you. Re-affirm WaitingInput on the final (post-merge) pointer and
+		// record the exact wait-start instant -- agent-store UpdatedAt, not file
+		// mtime, so an unrelated transcript write can't reset the wait clock.
+		var lastChat string
+		if as != nil {
+			if st := as.Get(p.Name); st != nil {
+				lastChat = st.LastChatSession
+				if st.WaitingInput {
+					p.Claude.WaitingInput = true
+					p.Claude.WaitingSince = st.UpdatedAt
+				}
+			}
+		}
+		// Newest transcript (one stat-only readdir), used for both the ownership
+		// check and the last-turn parse.
+		path, _, ok := claude.NewestSessionFile(p.WorkingDir)
+		if !ok {
+			continue
+		}
+		// Ownership of the CURRENT (newest) session: polaris can nudge it only if
+		// the last chat it ran IS this session (the shared ownership rule the
+		// `nudge` verb also uses). Reuse the path just scanned -- no second scan.
+		p.Claude.OwnedSession = claude.OwnedSessionIDForPath(path, lastChat)
+		// Owned-wait already has its timing; the last-turn parse is only for the
+		// abandoned mid-turn case.
+		if p.Claude.WaitingInput {
+			continue
+		}
+		// Abandoned mid-turn candidate: quiet within the stall band. Parse the
+		// last turn to learn who spoke last + which model was responding.
+		idle := now.Sub(p.Claude.LastActivity)
+		if idle < stallParseFloorDur() || idle > stallParseMaxAge {
+			continue
+		}
+		if role, ts, model, ok := claude.LastTurnFrom(path); ok {
+			p.Claude.LastRole = role
+			p.Claude.LastTurnAt = ts
+			p.Claude.LastModel = model
 		}
 	}
 }

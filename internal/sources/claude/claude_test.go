@@ -489,3 +489,100 @@ func TestTranscriptTail(t *testing.T) {
 		t.Fatalf("small-file tail = %+v (err=%v), want the single turn", turns, err)
 	}
 }
+
+// mkTranscript writes a jsonl transcript with the given (type, role, model,
+// text, ts) lines and returns its path. Mirrors the on-disk envelope
+// (type + message{role,content,model} + timestamp).
+func mkTranscript(t *testing.T, lines []transcriptFixture) string {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "sess.jsonl")
+	var b strings.Builder
+	for _, l := range lines {
+		fmt.Fprintf(&b,
+			`{"type":%q,"timestamp":%q,"message":{"role":%q,"content":%q,"model":%q}}`+"\n",
+			l.typ, l.ts, l.role, l.text, l.model)
+	}
+	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+type transcriptFixture struct{ typ, role, model, text, ts string }
+
+func TestLastTurnFrom(t *testing.T) {
+	ts1 := "2026-07-09T10:00:00Z"
+	ts2 := "2026-07-09T10:05:00Z"
+	ts3 := "2026-07-09T10:10:00Z"
+
+	t.Run("assistant spoke last, model from that turn", func(t *testing.T) {
+		p := mkTranscript(t, []transcriptFixture{
+			{"user", "user", "", "do the thing", ts1},
+			{"assistant", "assistant", "claude-opus-4-8", "on it", ts2},
+		})
+		role, at, model, ok := LastTurnFrom(p)
+		if !ok || role != "assistant" || model != "claude-opus-4-8" {
+			t.Fatalf("got role=%q model=%q ok=%v", role, model, ok)
+		}
+		if !at.Equal(mustTime(t, ts2)) {
+			t.Errorf("ts = %v, want %v", at, ts2)
+		}
+	})
+
+	t.Run("user spoke last, model from prior assistant turn", func(t *testing.T) {
+		p := mkTranscript(t, []transcriptFixture{
+			{"assistant", "assistant", "claude-haiku-4-5", "done step 1", ts1},
+			{"user", "user", "", "now step 2", ts3},
+		})
+		role, _, model, ok := LastTurnFrom(p)
+		if !ok || role != "user" || model != "claude-haiku-4-5" {
+			t.Fatalf("got role=%q model=%q ok=%v (want user + prior assistant model)", role, model, ok)
+		}
+	})
+
+	t.Run("zero-message / abandoned spawn degrades", func(t *testing.T) {
+		p := mkTranscript(t, nil)
+		if role, _, _, ok := LastTurnFrom(p); ok {
+			t.Fatalf("empty transcript: ok=true role=%q, want ok=false", role)
+		}
+	})
+
+	t.Run("missing file degrades", func(t *testing.T) {
+		if _, _, _, ok := LastTurnFrom(filepath.Join(t.TempDir(), "nope.jsonl")); ok {
+			t.Fatal("missing file: ok=true, want false")
+		}
+	})
+}
+
+func TestOwnedSessionID(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	const workingDir = "/fake/owned"
+	dir := filepath.Join(home, ".claude", "projects", EncodePath(workingDir))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	newest := filepath.Join(dir, "abc123.jsonl")
+	if err := os.WriteFile(newest, []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// lastChat matches the newest session id -> owned.
+	if got := OwnedSessionID(workingDir, "abc123"); got != "abc123" {
+		t.Errorf("matching lastChat: got %q, want abc123", got)
+	}
+	// lastChat points at a DIFFERENT (older) session -> not owned (a nudge
+	// would resume the wrong conversation).
+	if got := OwnedSessionID(workingDir, "old999"); got != "" {
+		t.Errorf("stale lastChat: got %q, want empty", got)
+	}
+	// Empty lastChat -> not owned.
+	if got := OwnedSessionID(workingDir, ""); got != "" {
+		t.Errorf("empty lastChat: got %q, want empty", got)
+	}
+	// No sessions on disk -> not owned.
+	if got := OwnedSessionID("/fake/none", "abc123"); got != "" {
+		t.Errorf("no session dir: got %q, want empty", got)
+	}
+}

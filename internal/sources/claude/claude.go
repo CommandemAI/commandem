@@ -525,11 +525,17 @@ type Turn struct {
 	Role string    `json:"role"`
 	Text string    `json:"text"`
 	TS   time.Time `json:"ts"`
+	// Model is the assistant message's model id (e.g. "claude-opus-4-8"),
+	// empty on user turns. Additive/omitempty; feeds the model-aware stall
+	// threshold in internal/rules (a deep model legitimately goes silent
+	// longer than a fast one).
+	Model string `json:"model,omitempty"`
 }
 
 type msgEnvelope struct {
 	Role    string `json:"role"`
 	Content any    `json:"content"`
+	Model   string `json:"model"`
 }
 
 // Transcript returns the last n user/assistant turns of a session
@@ -568,7 +574,7 @@ func parseTurns(r io.Reader, n int) ([]Turn, error) {
 			continue
 		}
 		ts, _ := time.Parse(time.RFC3339Nano, tl.Timestamp)
-		turns = append(turns, Turn{Role: env.Role, Text: text, TS: ts})
+		turns = append(turns, Turn{Role: env.Role, Text: text, TS: ts, Model: env.Model})
 	}
 	if err := sc.Err(); err != nil {
 		return nil, err
@@ -643,6 +649,83 @@ func NewestSessionFile(workingDir string) (path string, mod time.Time, ok bool) 
 		}
 	}
 	return path, mod, ok
+}
+
+// OwnedSessionID reports the session id polaris can resume to nudge a project:
+// lastChat (a chat proxy's last session id) IFF it is the project's CURRENT
+// newest transcript on disk, else "". A match means polaris owns the live
+// conversation; a mismatch means lastChat points at an older session and a
+// nudge would resume the wrong one. The single ownership rule shared by the
+// snapshot stamp and the `nudge` verb, so they can't drift.
+func OwnedSessionID(workingDir, lastChat string) string {
+	if lastChat == "" {
+		return ""
+	}
+	path, _, ok := NewestSessionFile(workingDir)
+	if !ok {
+		return ""
+	}
+	return OwnedSessionIDForPath(path, lastChat)
+}
+
+// OwnedSessionIDForPath is OwnedSessionID against a newest-transcript path the
+// caller already has, so a caller that just called NewestSessionFile (e.g. the
+// snapshot stall pass) needn't scan the session dir a second time.
+func OwnedSessionIDForPath(newestPath, lastChat string) string {
+	if lastChat == "" || newestPath == "" {
+		return ""
+	}
+	if strings.TrimSuffix(filepath.Base(newestPath), ".jsonl") == lastChat {
+		return lastChat
+	}
+	return ""
+}
+
+// lastTurnTailBytes bounds the tail read behind LastTurn. Large enough that a
+// verbose final assistant turn (tool dumps) still fits after the partial-line
+// discard, small enough to stay a sub-millisecond read on a multi-hundred-MB
+// transcript -- the two-tier doctrine (Fetch stays stat-only; parsing is
+// bounded).
+const lastTurnTailBytes = 256 * 1024
+
+// LastTurn reports the last user/assistant turn of a project's newest
+// transcript -- who spoke last (role), when (ts), and the most recent
+// assistant model seen in the tail (model, "" if none) -- WITHOUT parsing the
+// whole file or every session. It is the input to the stall predicate in
+// internal/rules: role distinguishes "agent finished, waiting on you" from
+// "you spoke, agent went silent", and model tiers the idle threshold. ok=false
+// for an abandoned zero-message spawn (caller degrades to "no activity").
+//
+// Deliberately NOT called from Fetch/scanSessionDir: the per-tick status
+// fanout stays stat-only. The snapshot merge (internal/sources/polaris) calls
+// this only for the bounded set of recently-quiet projects that could be
+// stalled.
+func LastTurn(workingDir string) (role string, ts time.Time, model string, ok bool) {
+	path, _, found := NewestSessionFile(workingDir)
+	if !found {
+		return "", time.Time{}, "", false
+	}
+	return LastTurnFrom(path)
+}
+
+// LastTurnFrom is LastTurn against an explicit transcript path (path-
+// injectable for tests, mirroring Aggregate/AggregateFrom).
+func LastTurnFrom(path string) (role string, ts time.Time, model string, ok bool) {
+	turns, err := TranscriptTail(path, 0, lastTurnTailBytes)
+	if err != nil || len(turns) == 0 {
+		return "", time.Time{}, "", false
+	}
+	last := turns[len(turns)-1]
+	// Model comes from the most recent ASSISTANT turn in the tail: if the user
+	// spoke last, the relevant model is the one that was (or should be)
+	// responding.
+	for i := len(turns) - 1; i >= 0; i-- {
+		if turns[i].Model != "" {
+			model = turns[i].Model
+			break
+		}
+	}
+	return last.Role, last.TS, model, true
 }
 
 // Stats aggregates a project's Claude usage across every session

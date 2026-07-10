@@ -160,7 +160,7 @@ var verbGroupID = map[string]string{
 	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status",
 	"complexity": "status",
 	"history":    "status", "search": "status", "context": "status", "monitor": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
-	"activity": "status", "comment": "status",
+	"activity": "status", "comment": "status", "stalled": "status",
 	"stash": "status", "reviews": "status", "deps": "status", "time": "status", "pr": "agent",
 	"digest": "status", "cost": "status", "projects": "status",
 	// Dispatch
@@ -170,7 +170,7 @@ var verbGroupID = map[string]string{
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
 	"enqueue": "agent", "queue": "agent", "runner": "agent", "kill": "agent",
-	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent",
+	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "nudge": "agent",
 	"agents": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
 	"commit": "agent", "testgap": "agent",
@@ -412,6 +412,16 @@ func subcommands() []*cobra.Command {
 				fs.String("reviewer-prompt", "", "Run a second LLM pass after the model claims done: the reviewer must reply YES or explain what is missing. Useful when a shell --verify is not practical.")
 				fs.Bool("detach", false, "Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with `polaris queue --watch`, stop with `polaris kill`.")
 			}, cmdAutopilot)),
+		withProjectCompletion(leafCobra("nudge [flags] <pattern> [\"message\"]",
+			"Auto-continue a STALLED session polaris OWNS (bounded + killable). Refuses an external session (adopt via `polaris chat`). See `polaris stalled`.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("yes", false, "Skip the confirmation prompt (it resumes + auto-approves under the denylist floor).")
+				fs.Bool("watch", false, "Keep nudging until the agent signals done or a cap is hit (else one turn).")
+				fs.Int("max-turns", 6, "With --watch, the hard cap on continuation turns.")
+				fs.Float64("max-budget-usd", 5.0, "Cumulative cost cap across turns (0 = no cap).")
+				fs.String("model", "", "Claude model for the turn (empty = default).")
+				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
+			}, cmdNudge)),
 		withProjectCompletion(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.",
 			func(fs *pflag.FlagSet) {
 				fs.StringArray("task", nil, "A sub-task to run (repeatable; at least 2). Each runs in its own worktree.")
@@ -688,6 +698,11 @@ func subcommands() []*cobra.Command {
 				fs.Bool("dirty", false, "Only repos with uncommitted changes or unpushed commits.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdRepos),
+		withProjectCompletion(leafCobra("stalled [flags] [<pattern>]",
+			"List stuck Claude sessions (idle mid-task, or a chat left waiting on you); owned ones can `polaris nudge`, external ones adopt via `polaris chat`.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdStalled)),
 		withProjectCompletion(leafCobra("context [flags] <pattern> \"<query>\"",
 			"Semantic retrieval over ONE project's code/docs (relevance-ranked; vs `search`'s exact grep).",
 			func(fs *pflag.FlagSet) {
