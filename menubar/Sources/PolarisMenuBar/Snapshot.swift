@@ -808,8 +808,28 @@ enum Snapshot {
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
         win.makeFirstResponder(nil)
         host.layoutSubtreeIfNeeded()
-        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)
-        else { win.orderOut(nil); return }
+        // POLARIS_SNAPSHOT_SCALE=2 renders at 2x pixel density (crisp on retina
+        // for the marketing landing). Default 1x keeps the dev-eyeball renders
+        // byte-cheap and unchanged. We size an NSBitmapImageRep to scale*points
+        // pixels but keep its logical size at points, so cacheDisplay upsamples
+        // the real SwiftUI pipeline into it.
+        let scale = ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT_SCALE"]
+            .flatMap { Int($0) } ?? 1
+        let rep: NSBitmapImageRep?
+        if scale > 1,
+           let r = NSBitmapImageRep(bitmapDataPlanes: nil,
+                                    pixelsWide: Int(host.bounds.width) * scale,
+                                    pixelsHigh: Int(host.bounds.height) * scale,
+                                    bitsPerSample: 8, samplesPerPixel: 4,
+                                    hasAlpha: true, isPlanar: false,
+                                    colorSpaceName: .deviceRGB,
+                                    bytesPerRow: 0, bitsPerPixel: 0) {
+            r.size = host.bounds.size
+            rep = r
+        } else {
+            rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)
+        }
+        guard let rep else { win.orderOut(nil); return }
         host.cacheDisplay(in: host.bounds, to: rep)
         if let png = rep.representation(using: .png, properties: [:]) {
             try? png.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))

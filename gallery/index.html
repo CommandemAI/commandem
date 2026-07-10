@@ -4,161 +4,366 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Polaris -- mission control for coding agents across many repos</title>
-<meta name="description" content="One surface that tells you what needs you across every repo, routes the best agent per project, and runs them unattended -- isolated, tested, and local-first. Open source, BYO subscription." />
+<meta name="description" content="One window that tells you what needs you across every repo, routes the best agent per project, and runs them unattended -- isolated, tested, and local-first. Open source, BYO subscription." />
 <!--
   The public landing page: the front door that hangs the gallery + playground
-  + GitHub off it. Self-contained, no framework, no external deps, theme-aware,
-  a11y -- the same doctrine as the gallery it links to. Static marketing; no
-  recipe data needed (build-gallery.py copies it to dist/index.html unchanged).
+  + GitHub off it. Self-contained (no framework, no CDN, no external deps),
+  theme-aware, a11y -- the same doctrine as the gallery it links to. The GUI
+  screenshots are local assets under ./shots/ (committed 2x snapshot renders,
+  fixture data -- see scripts/build-gallery.py); the page stays self-contained.
 -->
 <style>
   :root {
-    --bg: #f7f8fa; --fg: #1a1d21; --muted: #5b6570; --card: #ffffff;
-    --border: #e2e6eb; --accent: #3b6ef5; --accent-fg: #ffffff;
-    --chip: #eef1f5; --ok: #1a7f4b; --radius: 12px;
+    --bg: #f7f8fa; --fg: #14171b; --muted: #5b6570; --card: #ffffff;
+    --border: #e2e6eb; --accent: #3b6ef5; --accent-2: #7a4df5; --accent-fg: #ffffff;
+    --chip: #eef1f5; --ok: #1a7f4b; --warn: #b26a00; --radius: 12px;
+    --titlebar: #eef1f5; --shadow: rgba(24,34,58,.22); --shadow-2: rgba(24,34,58,.12);
     --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0f1216; --fg: #e6e9ee; --muted: #9aa4b0; --card: #171b21;
-      --border: #262c34; --accent: #5b86f7; --accent-fg: #0f1216;
-      --chip: #1d232b; --ok: #52c98b;
+      --bg: #0d1014; --fg: #e8ebf0; --muted: #99a3b0; --card: #161b21;
+      --border: #262c34; --accent: #5b86f7; --accent-2: #9a7bf7; --accent-fg: #0d1014;
+      --chip: #1d232b; --ok: #52c98b; --warn: #e0a53c;
+      --titlebar: #1c222a; --shadow: rgba(0,0,0,.55); --shadow-2: rgba(0,0,0,.4);
     }
   }
   * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
   body {
-    margin: 0; background: var(--bg); color: var(--fg);
-    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    -webkit-font-smoothing: antialiased;
+    margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 var(--sans);
+    -webkit-font-smoothing: antialiased; overflow-x: hidden;
   }
   a { color: var(--accent); text-decoration: none; }
   a:hover { text-decoration: underline; }
-  .wrap { max-width: 960px; margin: 0 auto; padding: 0 20px; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 22px; }
+  h1, h2, h3 { letter-spacing: -0.02em; }
 
+  /* ---- nav ---- */
   nav {
     display: flex; align-items: center; gap: 20px; padding: 18px 0;
+    position: sticky; top: 0; z-index: 20;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
     border-bottom: 1px solid var(--border);
   }
-  nav .brand { font-weight: 800; letter-spacing: -0.02em; font-size: 18px; color: var(--fg); }
-  nav .brand::before { content: "\2726"; color: var(--accent); margin-right: 7px; }
+  nav .brand { font-weight: 800; letter-spacing: -0.03em; font-size: 18px; color: var(--fg); display: flex; align-items: center; gap: 8px; }
+  nav .brand .star { color: var(--accent); }
   nav .spacer { flex: 1; }
-  nav a { color: var(--muted); font-weight: 600; font-size: 15px; }
-  nav a:hover { color: var(--fg); text-decoration: none; }
-  nav a:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-  .hero { padding: 64px 0 40px; }
-  .hero h1 { font-size: 42px; line-height: 1.12; letter-spacing: -0.02em; margin: 0 0 16px; max-width: 16ch; }
-  .hero p.lead { font-size: 19px; color: var(--muted); margin: 0 0 28px; max-width: 60ch; }
-  .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-  .btn {
-    display: inline-block; font-weight: 700; font-size: 15px; cursor: pointer;
-    padding: 11px 18px; border-radius: 10px; background: var(--accent);
-    color: var(--accent-fg); border: none;
+  nav a.link { color: var(--muted); font-weight: 600; font-size: 14.5px; }
+  nav a.link:hover { color: var(--fg); text-decoration: none; }
+  nav .gh {
+    font-weight: 700; font-size: 14px; padding: 8px 14px; border-radius: 9px;
+    border: 1px solid var(--border); color: var(--fg); background: var(--card);
   }
-  .btn:hover { text-decoration: none; opacity: 0.93; }
-  .btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+  nav .gh:hover { border-color: var(--accent); text-decoration: none; }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+  /* ---- hero ---- */
+  .hero { position: relative; text-align: center; padding: 74px 0 20px; }
+  .hero::before {
+    content: ""; position: absolute; left: 50%; top: -60px; transform: translateX(-50%);
+    width: 900px; height: 520px; z-index: -1; pointer-events: none;
+    background: radial-gradient(48% 60% at 50% 40%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 72%);
+    filter: blur(24px); opacity: .8;
+  }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em;
+    background: var(--card); border: 1px solid var(--border); border-radius: 999px;
+    padding: 6px 14px; margin-bottom: 22px;
+  }
+  .eyebrow .pip { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+  .hero h1 {
+    font-size: 54px; line-height: 1.06; margin: 0 auto 18px; max-width: 15ch; font-weight: 800;
+  }
+  .hero h1 .grad {
+    background: linear-gradient(115deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero p.lead { font-size: 20px; line-height: 1.55; color: var(--muted); margin: 0 auto 28px; max-width: 56ch; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; cursor: pointer;
+    padding: 12px 20px; border-radius: 11px; background: var(--accent); color: var(--accent-fg); border: none;
+    box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--accent) 70%, transparent);
+  }
+  .btn:hover { text-decoration: none; opacity: .94; transform: translateY(-1px); }
+  .btn.ghost { background: var(--card); color: var(--fg); border: 1px solid var(--border); box-shadow: none; }
+  .btn, .install { transition: transform .12s ease, opacity .12s ease, border-color .12s ease; }
 
   .install {
-    display: flex; align-items: center; gap: 10px; margin-top: 22px;
-    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
-    padding: 12px 14px; max-width: 560px;
+    display: inline-flex; align-items: center; gap: 12px; margin: 24px auto 0;
+    background: var(--card); border: 1px solid var(--border); border-radius: 11px;
+    padding: 10px 12px 10px 16px; font-size: 14px;
   }
-  .install code { font-family: var(--mono); font-size: 14px; overflow-x: auto; white-space: nowrap; flex: 1; }
+  .install .dollar { color: var(--accent); font-family: var(--mono); font-weight: 700; }
+  .install code { font-family: var(--mono); font-size: 13.5px; overflow-x: auto; white-space: nowrap; color: var(--fg); }
   .install .copy {
-    appearance: none; font: inherit; font-weight: 700; font-size: 13px; cursor: pointer;
+    appearance: none; font: inherit; font-weight: 700; font-size: 12.5px; cursor: pointer;
     background: var(--chip); color: var(--fg); border: none; border-radius: 7px; padding: 6px 11px;
   }
-  .install .copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .install .copied { color: var(--ok); }
 
-  section.block { padding: 40px 0; border-top: 1px solid var(--border); }
-  section.block h2 { font-size: 26px; letter-spacing: -0.01em; margin: 0 0 8px; }
-  section.block p.sub { color: var(--muted); margin: 0 0 26px; max-width: 62ch; }
+  /* ---- macOS window frame for screenshots ---- */
+  .window {
+    border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--card);
+    box-shadow: 0 40px 80px -32px var(--shadow), 0 16px 30px -20px var(--shadow-2);
+  }
+  .window .titlebar {
+    display: flex; align-items: center; gap: 8px; padding: 11px 14px;
+    background: var(--titlebar); border-bottom: 1px solid var(--border);
+  }
+  .window .titlebar .dot { width: 11px; height: 11px; border-radius: 50%; }
+  .dot.r { background: #ff5f57; } .dot.y { background: #febc2e; } .dot.g { background: #28c840; }
+  .window .titlebar .t { margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .window img { display: block; width: 100%; height: auto; background: var(--card); }
 
+  .hero-shot { position: relative; max-width: 600px; margin: 44px auto 0; }
+
+  /* ---- logo/trust strip ---- */
+  .strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 26px; padding: 24px 0 4px; color: var(--muted); font-size: 14px; font-weight: 600; }
+  .strip span { display: inline-flex; align-items: center; gap: 8px; }
+  .strip .c { color: var(--accent); }
+
+  /* ---- generic block ---- */
+  section.block { padding: 56px 0; border-top: 1px solid var(--border); }
+  .sec-head { max-width: 62ch; margin: 0 0 34px; }
+  .sec-eyebrow { font-size: 13px; font-weight: 800; color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; margin: 0 0 10px; }
+  section.block h2 { font-size: 30px; margin: 0 0 10px; }
+  section.block p.sub { color: var(--muted); font-size: 17px; margin: 0; }
+
+  /* ---- alternating showcase rows ---- */
+  .showcase-row { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 46px; align-items: center; padding: 30px 0; }
+  .showcase-row + .showcase-row { margin-top: 8px; }
+  .showcase-row.rev .copy { order: 2; }
+  .showcase-row .k { font-size: 12.5px; font-weight: 800; color: var(--accent); text-transform: uppercase; letter-spacing: 0.07em; margin: 0 0 10px; }
+  .showcase-row h3 { font-size: 23px; margin: 0 0 10px; }
+  .showcase-row p { margin: 0 0 14px; color: var(--muted); font-size: 16px; }
+  .showcase-row ul { margin: 0; padding: 0; list-style: none; }
+  .showcase-row li { padding-left: 24px; position: relative; margin-bottom: 7px; font-size: 15px; }
+  .showcase-row li::before { content: "\2713"; position: absolute; left: 0; color: var(--ok); font-weight: 800; }
+
+  /* ---- feature grid (the "why") ---- */
   .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
-  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } .hero h1 { font-size: 32px; } }
   .feature {
-    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 20px;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px;
   }
-  .feature h3 { margin: 0 0 6px; font-size: 17px; }
-  .feature p { margin: 0; color: var(--muted); font-size: 15px; }
-  .feature .k { font-size: 13px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
+  .feature:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
+  .feature .ic { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; margin-bottom: 12px;
+    background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-size: 18px; }
+  .feature .k { font-size: 12px; font-weight: 800; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
+  .feature h3 { margin: 4px 0 6px; font-size: 17px; }
+  .feature p { margin: 0; color: var(--muted); font-size: 14.5px; }
 
+  /* ---- CLI (secondary) ---- */
   .term {
-    background: #0d1117; border: 1px solid var(--border); border-radius: var(--radius);
+    background: #0b0e13; border: 1px solid var(--border); border-radius: var(--radius);
     padding: 18px 18px 20px; overflow-x: auto; color: #e6e9ee;
+    box-shadow: 0 24px 50px -30px var(--shadow);
   }
-  @media (prefers-color-scheme: light) { .term { background: #12161c; } }
-  .term pre { margin: 0; font-family: var(--mono); font-size: 13.5px; line-height: 1.7; white-space: pre; }
-  .term .c { color: #7d8896; }
-  .term .p { color: #5b86f7; }
-  .term .o { color: #52c98b; }
+  .term pre { margin: 0; font-family: var(--mono); font-size: 13.5px; line-height: 1.75; white-space: pre; }
+  .term .c { color: #7d8896; } .term .p { color: #5b86f7; } .term .o { color: #52c98b; }
 
+  /* ---- demos ---- */
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  @media (max-width: 640px) { .two { grid-template-columns: 1fr; } }
   .demo-card {
     background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 20px; display: block; color: var(--fg);
+    padding: 22px; display: block; color: var(--fg);
   }
-  .demo-card:hover { border-color: var(--accent); text-decoration: none; }
+  .demo-card:hover { border-color: var(--accent); text-decoration: none; transform: translateY(-2px); }
+  .demo-card { transition: transform .12s ease, border-color .12s ease; }
   .demo-card h3 { margin: 0 0 6px; font-size: 17px; }
-  .demo-card p { margin: 0 0 10px; color: var(--muted); font-size: 15px; }
+  .demo-card p { margin: 0 0 12px; color: var(--muted); font-size: 15px; }
   .demo-card .go { color: var(--accent); font-weight: 700; font-size: 14px; }
 
-  footer { border-top: 1px solid var(--border); padding: 28px 0 60px; color: var(--muted); font-size: 14px; }
-  footer .links { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 12px; }
+  /* ---- final CTA ---- */
+  .final { text-align: center; padding: 64px 0; }
+  .final h2 { font-size: 30px; margin: 0 0 12px; }
+  .final p { color: var(--muted); font-size: 17px; margin: 0 0 24px; }
+
+  footer { border-top: 1px solid var(--border); padding: 30px 0 64px; color: var(--muted); font-size: 14px; }
+  footer .links { display: flex; flex-wrap: wrap; gap: 20px; margin-bottom: 12px; }
+
+  @media (max-width: 760px) {
+    .hero h1 { font-size: 38px; }
+    .hero p.lead { font-size: 18px; }
+    .showcase-row, .showcase-row.rev { grid-template-columns: 1fr; gap: 22px; }
+    .showcase-row.rev .copy { order: 0; }
+    .grid, .two { grid-template-columns: 1fr; }
+    nav a.link { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto; } }
 </style>
 </head>
 <body>
+
+<nav>
+  <div class="wrap" style="display:flex;align-items:center;gap:20px;width:100%;padding:0 22px;">
+    <span class="brand"><span class="star">&#10022;</span> Polaris</span>
+    <span class="spacer"></span>
+    <a class="link" href="#showcase">Product</a>
+    <a class="link" href="./gallery.html">Recipes</a>
+    <a class="link" href="./playground.html">Playground</a>
+    <a class="gh" href="https://github.com/Scarcrux/polaris">GitHub &#8599;</a>
+  </div>
+</nav>
+
 <div class="wrap">
 
-  <nav>
-    <span class="brand">Polaris</span>
-    <span class="spacer"></span>
-    <a href="./gallery.html">Recipes</a>
-    <a href="./playground.html">Playground</a>
-    <a href="https://github.com/Scarcrux/polaris">GitHub</a>
-  </nav>
-
+  <!-- ===================== HERO ===================== -->
   <section class="hero">
-    <h1>Mission control for coding agents across many repos.</h1>
+    <span class="eyebrow"><span class="pip"></span> Open source &middot; local-first &middot; bring your own subscription</span>
+    <h1>Mission control for <span class="grad">every repo you're shipping</span>.</h1>
     <p class="lead">
-      You don't work in one repo. You've got eight &mdash; each with its own failing
-      checks, open PRs, half-finished Claude sessions, and now agents to run. Every
-      tool is single-repo: great <em>inside</em> a project, blind <em>across</em> them.
-      Polaris is the layer above.
+      You don't work in one repo &mdash; you've got eight, each with failing checks, open PRs,
+      half-finished agent sessions. Polaris is the desktop command center that shows what needs
+      you across all of them, and dispatches the work back.
     </p>
     <div class="cta">
       <a class="btn" href="https://github.com/Scarcrux/polaris">Get it on GitHub</a>
       <a class="btn ghost" href="./playground.html">Try the playground &rarr;</a>
     </div>
     <div class="install">
+      <span class="dollar">$</span>
       <code id="install-cmd">go install github.com/Scarcrux/polaris/cmd/polaris@latest</code>
       <button class="copy" id="install-copy" type="button">Copy</button>
     </div>
+
+    <div class="hero-shot">
+      <div class="window">
+        <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="t">Polaris &mdash; Command Center</span></div>
+        <img src="./shots/01-overview.png" width="1440" height="1520"
+             alt="The Polaris command center: a command inlet to message a project or broadcast a goal, live fleet status, and a cross-project attention list showing which repos need review or have failing checks." />
+      </div>
+    </div>
   </section>
 
+  <div class="strip">
+    <span><span class="c">&#10003;</span> One native macOS window</span>
+    <span><span class="c">&#10003;</span> A single Go binary underneath</span>
+    <span><span class="c">&#10003;</span> claude &middot; codex &middot; gemini &middot; aider</span>
+    <span><span class="c">&#10003;</span> No hosted backend, no telemetry</span>
+  </div>
+
+  <!-- ===================== SHOWCASE ===================== -->
+  <section class="block" id="showcase">
+    <div class="sec-head">
+      <p class="sec-eyebrow">The interface</p>
+      <h2>Not another coding agent. The window that runs them all.</h2>
+      <p class="sub">Every tool is great <em>inside</em> one project and blind <em>across</em> them. Polaris lives above all of them &mdash; one surface for status, review, planning, and dispatch.</p>
+    </div>
+
+    <div class="showcase-row">
+      <div class="copy">
+        <p class="k">Plan</p>
+        <h3>One roadmap across every project</h3>
+        <p>A cross-project kanban board. Drag a card to restatus and it writes straight back to that project's roadmap, comment-preserving.</p>
+        <ul>
+          <li>Later / Next / Now / Done, every repo in one view</li>
+          <li>Task checklists, due dates, and GitHub-issue links</li>
+          <li>Author locally, sync up &mdash; never the system of record you can't leave</li>
+        </ul>
+      </div>
+      <div class="shot">
+        <div class="window">
+          <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="t">Roadmap</span></div>
+          <img loading="lazy" src="./shots/23-roadmap-board.png" width="980" height="620"
+               alt="A cross-project kanban roadmap board with Later, Next, Now, and Done columns holding cards from several repositories, some with task checklists and issue links." />
+        </div>
+      </div>
+    </div>
+
+    <div class="showcase-row rev">
+      <div class="copy">
+        <p class="k">Review</p>
+        <h3>Review agent work like a teammate</h3>
+        <p>Every PR awaiting you, across repos, in one inbox. Open the diff, get an AI review, and post it back to GitHub as a real review &mdash; approve, comment, or request changes.</p>
+        <ul>
+          <li>PRs from all your projects, not one repo at a time</li>
+          <li>AI review that becomes a genuine peer-review participant</li>
+          <li>Secret-redacted diffs, staging, and inline commentary</li>
+        </ul>
+      </div>
+      <div class="shot">
+        <div class="window">
+          <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="t">Peer review</span></div>
+          <img loading="lazy" src="./shots/24-peer-review.png" width="780" height="600"
+               alt="A peer-review inbox listing pull requests from multiple projects with author, age, and branch, ready to open and review." />
+        </div>
+      </div>
+    </div>
+
+    <div class="showcase-row">
+      <div class="copy">
+        <p class="k">Context</p>
+        <h3>Every agent session, one map</h3>
+        <p>claude, codex, and gemini sessions across all your repos, drawn as a single graph. Jump into any project's chat, code, activity, and roadmap from one window.</p>
+        <ul>
+          <li>Agent-agnostic &mdash; coordinate them, don't marry one vendor</li>
+          <li>Per-project chat with tools, diff review, and recipes built in</li>
+          <li>Cross-project memory: recall how you solved it in another repo</li>
+        </ul>
+      </div>
+      <div class="shot">
+        <div class="window">
+          <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="t">Session graph</span></div>
+          <img loading="lazy" src="./shots/20-session-graph.png" width="720" height="540"
+               alt="A constellation-style graph of coding-agent sessions across projects, each conversation drawn as a branching chain of nodes." />
+        </div>
+      </div>
+    </div>
+
+    <div class="showcase-row rev">
+      <div class="copy">
+        <p class="k">Insight</p>
+        <h3>Know where the work actually went</h3>
+        <p>Commits, finished agent runs, check transitions, and deploys &mdash; an activity feed and rollups across projects, plus a weekly digest. No timesheet.</p>
+        <ul>
+          <li>A cross-project activity feed, newest first</li>
+          <li>Per-project throughput at a glance</li>
+          <li>Real Claude usage in the menu bar, from your subscription</li>
+        </ul>
+      </div>
+      <div class="shot">
+        <div class="window">
+          <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="t">Activity</span></div>
+          <img loading="lazy" src="./shots/15-activity-chart.png" width="560" height="420"
+               alt="A horizontal bar chart of activity by project, showing relative commit and run counts across five repositories." />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== WHY (feature grid) ===================== -->
   <section class="block">
-    <h2>Not another coding agent. The command center that runs them.</h2>
-    <p class="sub">Four things every single-repo tool can't do &mdash; because they live inside one project, and this lives above all of them.</p>
+    <div class="sec-head">
+      <p class="sec-eyebrow">Why it's different</p>
+      <h2>Four things a single-repo tool can't do</h2>
+      <p class="sub">Because they live inside one project &mdash; and this lives above all of them.</p>
+    </div>
     <div class="grid">
       <div class="feature">
+        <div class="ic">&#9673;</div>
         <div class="k">Cross-project</div>
         <h3>What needs you, everywhere</h3>
         <p>One attention-bucketed view across every repo: failing checks, PRs to review, agents awaiting approval. Answers "what should I do right now?", not "what's happening."</p>
       </div>
       <div class="feature">
+        <div class="ic">&#8646;</div>
         <div class="k">Agent-agnostic</div>
         <h3>Route the best agent per project</h3>
-        <p>claude, codex, gemini, copilot, aider &mdash; per project or per task. Polaris coordinates them; it isn't tied to one vendor's agent.</p>
+        <p>claude, codex, gemini, copilot, aider &mdash; per project or per task. Polaris coordinates them; it isn't tied to any one vendor's agent.</p>
       </div>
       <div class="feature">
+        <div class="ic">&#9881;</div>
         <div class="k">Unattended, safely</div>
         <h3>Run to a goal without babysitting</h3>
-        <p>Autopilot works in a throwaway git worktree (never your tree), refuses to accept "done" until your tests pass, and is seeded with how you solved it in your other repos. Guardrails before autonomy.</p>
+        <p>Autopilot works in a throwaway git worktree (never your tree), refuses "done" until your tests pass, and is seeded with how you solved it in your other repos. Guardrails before autonomy.</p>
       </div>
       <div class="feature">
+        <div class="ic">&#9737;</div>
         <div class="k">Local-first</div>
         <h3>Your data never leaves your machine</h3>
         <p>A single Go binary. No accounts, no hosted backend, no telemetry. Bring your own Claude subscription. On-device and local models are first-class for cost + privacy.</p>
@@ -166,9 +371,13 @@
     </div>
   </section>
 
+  <!-- ===================== CLI (secondary) ===================== -->
   <section class="block">
-    <h2>The 30-second version</h2>
-    <p class="sub">Three commands that show the shape of it.</p>
+    <div class="sec-head">
+      <p class="sec-eyebrow">Under the hood</p>
+      <h2>The same power, fully scriptable</h2>
+      <p class="sub">The app owns no business logic &mdash; it's a shell over one local binary. Everything the window does is also a keyboard-first command, so it drops straight into your shell, pipes, and cron.</p>
+    </div>
     <div class="term">
 <pre><span class="p">$</span> polaris status                      <span class="c"># "what needs me right now?" across every repo</span>
 <span class="p">$</span> polaris open backend <span class="o">--agent codex</span>  <span class="c"># route the best agent per project</span>
@@ -177,20 +386,25 @@
 <span class="c"># seeded with how you fixed this in your other repos.</span>
 <span class="p">$</span> polaris autopilot api <span class="o">"fix the retry race"</span> <span class="o">--worktree --verify</span> <span class="o">"go test ./..."</span>
 
-<span class="p">$</span> polaris recall <span class="o">"flaky retry"</span>        <span class="c"># how did I solve this before? (any repo)</span></pre>
+<span class="p">$</span> polaris recall <span class="o">"flaky retry"</span>        <span class="c"># how did I solve this before? (any repo)</span>
+<span class="p">$</span> polaris status <span class="o">--json</span> | jq          <span class="c"># --json on every verb; ~80 of them</span></pre>
     </div>
   </section>
 
+  <!-- ===================== DEMOS ===================== -->
   <section class="block">
-    <h2>See it work &mdash; in your browser, no signup</h2>
-    <p class="sub">Two demos that run 100% client-side. No server, no tokens spent.</p>
+    <div class="sec-head">
+      <p class="sec-eyebrow">Try it now</p>
+      <h2>See it work &mdash; in your browser, no signup</h2>
+      <p class="sub">Two demos that run 100% client-side. No server, no tokens spent.</p>
+    </div>
     <div class="two">
       <a class="demo-card" href="./playground.html">
         <h3>Recipe playground</h3>
-        <p>Pick a recipe, type a brief, watch the prompt render against project context &mdash; exactly like <code>polaris recipe run</code>.</p>
+        <p>Pick a recipe, type a brief, and watch the prompt render against project context &mdash; exactly like <code>polaris recipe run</code>.</p>
         <span class="go">Open the playground &rarr;</span>
       </a>
-      <a class="demo-card" href="./playground.html">
+      <a class="demo-card" href="./playground.html#route">
         <h3>Route explainer</h3>
         <p>Paste a task, see its complexity tier and which model Polaris routes it to &mdash; a faithful port of the real, free, deterministic scorer.</p>
         <span class="go">Open the explainer &rarr;</span>
@@ -198,21 +412,18 @@
     </div>
   </section>
 
-  <section class="block">
-    <h2>Install</h2>
-    <p class="sub">One binary on your <code>$PATH</code>. No interpreter, no venv.</p>
-    <div class="term">
-<pre><span class="c"># Released version</span>
-<span class="p">$</span> go install github.com/Scarcrux/polaris/cmd/polaris@latest
-
-<span class="p">$</span> polaris --help
-<span class="p">$</span> polaris scan          <span class="c"># discover + register your repos under ~/Code</span>
-<span class="p">$</span> polaris status        <span class="c"># and you're running</span></pre>
+  <!-- ===================== FINAL CTA ===================== -->
+  <section class="final">
+    <h2>One binary. Every repo. On your machine.</h2>
+    <p>Install it, point it at <code>~/Code</code>, and see what needs you.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/Scarcrux/polaris">Get it on GitHub</a>
+      <a class="btn ghost" href="./gallery.html">Browse recipes &rarr;</a>
     </div>
-    <p class="sub" style="margin-top:18px">
-      macOS gets a menubar app + native window (chat, diff review, agent runs, roadmap) on top of the CLI.
-      Everything is driven by the same local binary &mdash; the app owns no business logic.
-    </p>
+    <div class="install">
+      <span class="dollar">$</span>
+      <code>polaris scan &amp;&amp; polaris status</code>
+    </div>
   </section>
 
   <footer>
@@ -230,6 +441,7 @@
 <script>
 (function () {
   var btn = document.getElementById("install-copy");
+  if (!btn) return;
   btn.addEventListener("click", function () {
     navigator.clipboard.writeText(document.getElementById("install-cmd").textContent).then(function () {
       var old = btn.textContent;
