@@ -73,14 +73,16 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 		// Disclose the safety posture honestly: codex/gemini run under their OWN
-		// sandbox/approval model, NOT polaris's RiskyToolDenylist floor (which is
-		// claude-specific). Default is full-access + auto-approve; `--mode plan`
-		// runs the agent read-only. Logged to stderr every run (the app captures
-		// it) so the elevated posture is never silent -- the autopilot --allow-web
+		// sandbox model (NOT polaris's claude-specific denylist), but polaris maps
+		// the permission mode to a real floor. Logged to stderr every run (the app
+		// captures it) so the posture is never silent -- the autopilot --allow-web
 		// discipline, applied here.
-		posture := "FULL access + auto-approve (the agent's own sandbox, NOT polaris's denylist floor)"
-		if mode == "plan" {
+		posture := "the SANDBOXED floor (auto-approve edits + commit; network/egress blocked)"
+		switch mode {
+		case "plan":
 			posture = "read-only (plan mode)"
+		case "bypassPermissions":
+			posture = "FULL access, floor LIFTED (bypassPermissions -- no sandbox, egress allowed)"
 		}
 		fmt.Fprintf(os.Stderr, "polaris: chat --agent %s runs under %s.\n", agentName, posture)
 		err := agents.ChatViaAgent(ctx, ta, agents.ChatOpts{

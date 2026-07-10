@@ -168,18 +168,32 @@ type codexAgent struct{}
 
 func (codexAgent) Name() string { return "codex" }
 
+// codexSandbox maps a polaris permission mode to codex's seatbelt sandbox --
+// the cross-agent guardrail floor. `plan` => read-only. The DEFAULT (and
+// acceptEdits) => workspace-write: a real OS sandbox that confines writes to the
+// workspace and BLOCKS NETWORK (verified: `codex sandbox curl` fails to resolve)
+// -- the codex analog of claude's non-overridable egress denylist floor, and
+// arguably stronger since it is a kernel sandbox, not deny-by-name. Only
+// `bypassPermissions` (the explicit "I want everything" mode) lifts it to
+// danger-full-access; that opt-out is disclosed on stderr by the chat verb.
+func codexSandbox(mode string) string {
+	switch mode {
+	case "plan":
+		return "read-only"
+	case "bypassPermissions":
+		return "danger-full-access"
+	default:
+		return "workspace-write"
+	}
+}
+
 func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode string) *exec.Cmd {
 	var args []string
 	if resumeID == "" {
-		// plan mode => read-only sandbox; else the full-access default (the
-		// chosen posture). -s is exec-only, so a resume inherits the session's
-		// sandbox -- and mode is part of the chatKey, so a mode change restarts
-		// a fresh session with the right sandbox rather than resuming.
-		sandbox := "danger-full-access"
-		if mode == "plan" {
-			sandbox = "read-only"
-		}
-		args = []string{"exec", "--json", "-s", sandbox, "--skip-git-repo-check"}
+		// -s is exec-only, so a resume inherits the session's sandbox -- and mode
+		// is part of the chatKey, so a mode change restarts a fresh session with
+		// the right sandbox rather than resuming.
+		args = []string{"exec", "--json", "-s", codexSandbox(mode), "--skip-git-repo-check"}
 		if model != "" && model != "default" {
 			args = append(args, "-m", model)
 		}
@@ -262,13 +276,21 @@ type geminiAgent struct{}
 func (geminiAgent) Name() string { return "gemini" }
 
 func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode string) *exec.Cmd {
-	// plan mode => gemini's read-only approval mode; else --yolo (full
-	// auto-approve, the chosen posture).
+	// Guardrail floor, mirroring codex: plan => read-only approval mode;
+	// bypassPermissions => --yolo with NO sandbox (the full-access opt-out);
+	// the DEFAULT => -s (gemini's sandbox: Seatbelt on macOS / Docker) + yolo
+	// auto-approve WITHIN it, so the agent stays useful (edits, local commands)
+	// but egress is confined. Best-effort: it depends on gemini's sandbox being
+	// available (unlike codex's always-on seatbelt); if the sandbox can't start,
+	// the run errors rather than silently running unconfined.
 	args := []string{"-o", "stream-json", "--skip-trust"}
-	if mode == "plan" {
+	switch mode {
+	case "plan":
 		args = append(args, "--approval-mode", "plan")
-	} else {
+	case "bypassPermissions":
 		args = append(args, "--yolo")
+	default:
+		args = append(args, "-s", "--approval-mode", "yolo")
 	}
 	if model != "" && model != "default" {
 		args = append(args, "-m", model)
