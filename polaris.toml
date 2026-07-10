@@ -274,4 +274,36 @@ check_interval_minutes = 15
   title = "Expose recipes as MCP prompts: wire recipe.Load into polaris mcp's prompts/list + prompts/get (the unused MCP primitive), mapping {{placeholders}} to prompt arguments -- every recipe becomes a native slash command in any MCP client, rendered with real project context. The highest-leverage interop (adopt Anthropic's standard vs invent one); the differentiator is project-context-aware prompts (fabric/dotprompt are context-free)."
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "Multi-agent chat proxy: codex + gemini as first-class chat agents"
+  status = "now"
+  note = "Interactive chat drives non-claude agents via a resume-per-turn proxy (internal/agents/agentproxy.go) emitting the shared ChatEvent protocol; the unattended runtime stays claude-only (the RiskyToolDenylist floor does not port)."
+  issue = 0
+
+  [[phase.task]]
+    title = "Resume-per-turn proxy + TurnAgent adapter interface (ChatViaAgent, shared ChatEvent protocol)"
+    done = true
+
+  [[phase.task]]
+    title = "Codex adapter -- verified end-to-end (exec/exec resume --json)"
+    done = true
+
+  [[phase.task]]
+    title = "Gemini adapter -- docs-grounded schema + unit-tested mapping"
+    done = true
+
+  [[phase.task]]
+    title = ".env auto-loading so the gemini key reaches the menubar (support-dir + cwd)"
+    done = true
+
+  [[phase.task]]
+    title = "Swift Chat-tab agent picker + header badge (per-project, claude-only controls suppressed off-claude)"
+    done = true
+
+  [[phase.task]]
+    title = "Gemini live round-trip verification (blocked on AI Studio quota / 429; confirm assistant+result mapping)"
+
+  [[phase.task]]
+    title = "Ownership + stalled/nudge integration for codex/gemini sessions (currently claude-only)"
 # <<< polaris roadmap <<<
