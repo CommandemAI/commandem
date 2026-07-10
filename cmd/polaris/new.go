@@ -7,14 +7,18 @@ package main
 // `polaris add` so the project appears in `polaris status` immediately.
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/polaris/internal/scaffold"
 	"github.com/Scarcrux/polaris/internal/store"
 )
 
@@ -36,11 +40,15 @@ func cmdNew(cmd *cobra.Command, args []string) int {
 	list, _ := cmd.Flags().GetBool("list")
 
 	if list {
-		fmt.Println("Available templates:")
+		fmt.Println("Built-in templates (scaffold a minimal project):")
 		for _, n := range templateNames {
-			desc := templateDesc(n)
-			fmt.Printf("  %-8s  %s\n", n, desc)
+			fmt.Printf("  %-16s %s\n", n, templateDesc(n))
 		}
+		fmt.Println("\nGitHub starters (clone an open-source template):")
+		for _, s := range scaffold.Starters {
+			fmt.Printf("  %-16s %s\n", s.Alias, s.Desc)
+		}
+		fmt.Println("\nOr any repo: polaris new <name> --template owner/repo[/subdir][@ref]")
 		return 0
 	}
 
@@ -50,6 +58,16 @@ func cmdNew(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	name := args[0]
+
+	// A curated alias or a GitHub spec (owner/repo, detected by a slash) routes
+	// to the template fetcher; a bare builtin name uses the local scaffold.
+	spec := tmpl
+	if s, ok := scaffold.StarterSpec(tmpl); ok {
+		spec = s
+	}
+	if ghSpec, ok := scaffold.ParseGitHubSpec(spec); ok {
+		return newFromGitHub(name, ghSpec, force)
+	}
 
 	if _, ok := templates[tmpl]; !ok {
 		fmt.Fprintf(os.Stderr,
@@ -127,6 +145,97 @@ func cmdNew(cmd *cobra.Command, args []string) int {
 	fmt.Println("  Edit polaris.toml to set a mode (check_command or process_pattern).")
 	fmt.Println("  Then: polaris add .")
 	return 0
+}
+
+// newFromGitHub scaffolds a project from a GitHub template (degit-style: the
+// tarball snapshot, no history), then adds polaris.toml + CLAUDE.md (if the
+// template lacks them), a fresh git repo with one commit, and registers it.
+func newFromGitHub(name string, sp scaffold.Spec, force bool) int {
+	dir, err := filepath.Abs(name)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+	projName := filepath.Base(dir)
+
+	if info, statErr := os.Stat(dir); statErr == nil {
+		if !info.IsDir() {
+			fmt.Fprintf(os.Stderr, "polaris: %s exists and is not a directory.\n", dir)
+			return 1
+		}
+		if !force && !dirEmpty(dir) {
+			fmt.Fprintf(os.Stderr, "polaris: %s already exists and is not empty (use --force).\n", dir)
+			return 1
+		}
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: create directory: %v\n", err)
+		return 1
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	fmt.Fprintf(os.Stderr, "polaris: fetching template %s ...\n", sp)
+	if err := scaffold.Fetch(ctx, sp, dir, githubTemplateToken()); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		return 1
+	}
+
+	// polaris needs a polaris.toml to track the project; add it + a CLAUDE.md
+	// only if the template didn't ship them (never clobber the template's files).
+	_ = writeIfMissing(filepath.Join(dir, "polaris.toml"), []byte(manifestForNew(projName, dir)))
+	_ = writeIfMissing(filepath.Join(dir, "CLAUDE.md"), []byte(claudeMDStarter(projName)))
+
+	gitInitCommit(dir, "Initial commit from template "+sp.String())
+
+	if err := registerMinimal(projName, dir, ""); err != nil {
+		fmt.Fprintf(os.Stderr, "polaris: registered locally but failed to add to registry: %v\n", err)
+	}
+
+	fmt.Printf("\npolaris: created %s from template %s\n", dir, sp)
+	fmt.Println("\nNext steps:")
+	fmt.Printf("  cd %s\n", name)
+	fmt.Println("  Read the template's README for its own setup (install deps, run dev server).")
+	fmt.Println("  Edit polaris.toml to set check_command / run_command, then: polaris add .")
+	return 0
+}
+
+// dirEmpty reports whether dir has no entries.
+func dirEmpty(dir string) bool {
+	f, err := os.Open(dir)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	_, err = f.Readdirnames(1)
+	return err == io.EOF
+}
+
+// gitInitCommit makes dir a fresh git repo with one commit (best-effort -- the
+// commit is skipped silently if git has no user identity configured).
+func gitInitCommit(dir, msg string) {
+	run := func(args ...string) {
+		c := exec.Command("git", args...)
+		c.Dir = dir
+		_ = c.Run()
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+		run("init")
+	}
+	run("add", "-A")
+	run("commit", "-m", msg)
+}
+
+// githubTemplateToken returns a token to authorize a PRIVATE template repo:
+// GITHUB_TOKEN, else `gh auth token`. Empty for public repos (no auth needed).
+func githubTemplateToken() string {
+	if t := strings.TrimSpace(os.Getenv("GITHUB_TOKEN")); t != "" {
+		return t
+	}
+	if out, err := exec.Command("gh", "auth", "token").Output(); err == nil {
+		return strings.TrimSpace(string(out))
+	}
+	return ""
 }
 
 // filesCreated returns a list of notable files that exist in dir after

@@ -458,7 +458,14 @@ section above or in `polaris <verb> -h`.
   stays for back-compat));
   `health` engineering-hygiene audit; `brief` write standing directives
   into CLAUDE.md (+ `--mirrors` for AGENTS.md/GEMINI.md); `init` scaffold
-  polaris.toml; `new` bootstrap a project; `adopt` adopt an existing repo
+  polaris.toml; `new` bootstrap a project -- a built-in language scaffold
+  (bare|go|python|node|swift) OR a GITHUB TEMPLATE (`new <name> --template
+  owner/repo[/subdir][@ref]`, degit-style: the tarball snapshot, no
+  history, extracted via `internal/scaffold` with tar-slip protection;
+  private repos via GITHUB_TOKEN / `gh auth token`), plus curated starter
+  aliases (`--list`: astro/next examples) -- then adds polaris.toml +
+  CLAUDE.md (never clobbering the template) + a fresh git commit +
+  registers it; `adopt` adopt an existing repo
   (e.g. one teleported from a claude.ai/code web session) as a tracked
   project, seeding a `[[phase]]` roadmap from its most recent local Claude
   conversation (cost-first/on-device model; heuristic fallback; `--dry-run`,

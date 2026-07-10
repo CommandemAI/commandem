@@ -281,11 +281,11 @@ func subcommands() []*cobra.Command {
 				fs.String("name", "", "Project name (default: basename of the target dir).")
 				fs.Bool("force", false, "Overwrite an existing polaris.toml.")
 			}, cmdInit),
-		leafCobra("new", "Bootstrap a new project directory with best-practice configuration.",
+		leafCobra("new", "Bootstrap a new project: a built-in language scaffold, a curated GitHub starter, or any GitHub template repo.",
 			func(fs *pflag.FlagSet) {
-				fs.String("template", "bare", "Language template (bare|go|python|node|swift).")
-				fs.Bool("force", false, "Proceed even if the directory already exists.")
-				fs.Bool("list", false, "List available templates and exit.")
+				fs.String("template", "bare", "A built-in scaffold (bare|go|python|node|swift), a curated starter (see --list), or a GitHub template: owner/repo[/subdir][@ref].")
+				fs.Bool("force", false, "Proceed even if the directory already exists (must be empty for a GitHub template).")
+				fs.Bool("list", false, "List built-in templates + curated GitHub starters and exit.")
 			}, cmdNew),
 		leafCobra("adopt", "Adopt an existing repo (e.g. one teleported from a claude.ai/code web session) as a tracked project, seeding a roadmap from its conversation.",
 			func(fs *pflag.FlagSet) {
