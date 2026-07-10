@@ -19,6 +19,7 @@ struct ChatPaneView: View {
     @Binding var mode: String
     @Binding var chatModel: String
     @Binding var chatEffort: String
+    @Binding var chatAgent: String
     @Binding var pick: SessionPick
 
     // Global chat-appearance prefs (Settings). @AppStorage so the
@@ -103,6 +104,11 @@ struct ChatPaneView: View {
     let efforts = ChatEffortPrefs.all
 
     private var effectiveResume: String? {
+        // The session picker (@latest / a picked id) is claude-specific -- those
+        // ids belong to claude sessions and can't be resumed under codex/gemini,
+        // and codex/gemini chain their own resume in-memory within a live
+        // session. So a non-claude agent always starts fresh here.
+        if chatAgent != "claude" { return nil }
         switch pick {
         case .fresh: return nil
         case .resume(let id): return id
@@ -133,7 +139,7 @@ struct ChatPaneView: View {
     // arrive pre-seeded from ProjectViewState (registry-init reads
     // from prefs), so the gate is gone.
     private var chatKey: String {
-        "\(project)|\(effectiveResume ?? "")|\(mode)|\(chatModel)|\(chatEffort)"
+        "\(project)|\(effectiveResume ?? "")|\(mode)|\(chatModel)|\(chatEffort)|\(chatAgent)"
     }
 
     var body: some View {
@@ -148,6 +154,15 @@ struct ChatPaneView: View {
                 Text(project)
                     .font(.callout.weight(.semibold))
                     .lineLimit(1).truncationMode(.tail)
+                // Which agent is proxying, shown only when it isn't the default
+                // (claude) -- so a codex/gemini session is obvious at a glance.
+                if chatAgent != "claude" {
+                    Text(ChatAgentPrefs.label(chatAgent))
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(Color.accentColor.opacity(0.18), in: Capsule())
+                        .help("This chat is proxying \(ChatAgentPrefs.label(chatAgent)). Change it in the composer's ⋯ menu → Agent.")
+                }
                 Text(sessionLabel)
                     .font(.caption).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.tail)
@@ -461,7 +476,7 @@ struct ChatPaneView: View {
             chat.controlKey = chatKey
             chat.start(polarisPath: model.polarisPath, project: project,
                        mode: mode, resume: effectiveResume,
-                       model: chatModel, effort: chatEffort)
+                       model: chatModel, effort: chatEffort, agent: chatAgent)
         }
         .task(id: project) {
             // Picker menu only - no longer on the chat-start path, so

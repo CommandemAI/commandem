@@ -287,6 +287,25 @@ enum ChatModelPrefs {
     }
 }
 
+// ChatAgentPrefs persists which coding agent a project's chat proxies, per
+// project. "claude" is the default (the full persistent stream proxy);
+// "codex"/"gemini" route to the resume-per-turn proxy (`polaris chat --agent`).
+// The model/effort/mode controls are claude-specific and are NOT sent to a
+// non-claude agent (they'd be invalid there), so switching agent starts a
+// fresh session.
+enum ChatAgentPrefs {
+    static let all = ["claude", "codex", "gemini"]
+    private static func key(_ p: String) -> String { "polaris.chatAgent.\(p)" }
+    static func label(_ a: String) -> String { a.prefix(1).uppercased() + a.dropFirst() }
+    static func agent(for project: String) -> String {
+        if let a = UserDefaults.standard.string(forKey: key(project)), all.contains(a) { return a }
+        return "claude"
+    }
+    static func setAgent(_ a: String, for project: String) {
+        UserDefaults.standard.set(a, forKey: key(project))
+    }
+}
+
 enum ChatEffortPrefs {
     static let all = ["default", "low", "medium", "high", "xhigh", "max"]
     static let defaultKey = "polaris.defaultChatEffort"
@@ -388,6 +407,9 @@ final class ProjectViewState: ObservableObject {
     @Published var chatEffort: String {
         didSet { ChatEffortPrefs.setEffort(chatEffort, for: project) }
     }
+    @Published var chatAgent: String {
+        didSet { ChatAgentPrefs.setAgent(chatAgent, for: project) }
+    }
     @Published var chatPick: SessionPick {
         didSet { ChatPickPrefs.setPick(chatPick, for: project) }
     }
@@ -404,6 +426,7 @@ final class ProjectViewState: ObservableObject {
         self.chatMode = ChatModePrefs.mode(for: project)
         self.chatModel = ChatModelPrefs.model(for: project)
         self.chatEffort = ChatEffortPrefs.effort(for: project)
+        self.chatAgent = ChatAgentPrefs.agent(for: project)
         self.chatPick = ChatPickPrefs.pick(for: project)
     }
 }
