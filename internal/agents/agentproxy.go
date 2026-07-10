@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -40,8 +41,19 @@ func LookupTurnAgent(name string) (TurnAgent, bool) {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "codex":
 		return codexAgent{}, true
+	case "gemini":
+		return geminiAgent{}, true
 	}
 	return nil, false
+}
+
+// GeminiKeyReady reports whether the env has a key gemini's headless mode can
+// use (its own GEMINI_API_KEY, or polaris's GOOGLE_AI_STUDIO_API_KEY which the
+// adapter maps through). gemini's interactive OAuth creds do NOT work headless,
+// so without a key a gemini chat can only fail -- the caller checks this to give
+// a clear message instead of a raw CLI error.
+func GeminiKeyReady() bool {
+	return os.Getenv("GEMINI_API_KEY") != "" || os.Getenv("GOOGLE_AI_STUDIO_API_KEY") != ""
 }
 
 // ChatViaAgent is the live chat proxy for a resume-per-turn agent. It mirrors
@@ -215,6 +227,100 @@ func (codexAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 			Event: "result", Ts: ts,
 			PromptTokens: e.Usage.InputTokens, OutputTokens: e.Usage.OutputTokens,
 		}}, ""
+	}
+	return nil, ""
+}
+
+// --- gemini adapter -------------------------------------------------------
+//
+// Schema grounded in real init/message captures (gemini-cli 0.44) + the
+// official stream-json event docs (init | message{role} | tool_use |
+// tool_result | error | result{stats}). Two integration facts differ from
+// codex:
+//   - Headless REQUIRES a key: gemini's interactive OAuth creds do NOT work
+//     under `-p`. The adapter maps polaris's GOOGLE_AI_STUDIO_API_KEY ->
+//     GEMINI_API_KEY (never overriding an explicit GEMINI_API_KEY).
+//   - Resume is by "latest"/index, NOT by session UUID like codex. Within one
+//     sequential proxy session (which holds the per-project lock, so no other
+//     gemini session interleaves) turns 2+ resume the session turn 1 created.
+//
+// Full auto-approve via --yolo (the chosen posture). NB: the assistant/result
+// event MAPPING is docs-grounded; the live round-trip was blocked by a 429 on
+// the test key at build time -- re-verify a real turn when quota is available.
+type geminiAgent struct{}
+
+func (geminiAgent) Name() string { return "gemini" }
+
+func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model string) *exec.Cmd {
+	args := []string{"-o", "stream-json", "--yolo", "--skip-trust"}
+	if model != "" && model != "default" {
+		args = append(args, "-m", model)
+	}
+	if resumeID != "" {
+		// gemini --resume takes "latest"/an index, not a UUID; within one proxy
+		// session the most-recent session is the one we started.
+		args = append(args, "--resume", "latest")
+	}
+	args = append(args, "-p", prompt)
+	cmd := exec.CommandContext(ctx, "gemini", args...)
+	cmd.Dir = workingDir
+	cmd.Env = geminiEnv()
+	return cmd
+}
+
+// geminiEnv maps polaris's GOOGLE_AI_STUDIO_API_KEY to the GEMINI_API_KEY that
+// gemini's headless mode needs, when only the polaris-name is set.
+func geminiEnv() []string {
+	env := os.Environ()
+	if os.Getenv("GEMINI_API_KEY") == "" {
+		if k := os.Getenv("GOOGLE_AI_STUDIO_API_KEY"); k != "" {
+			env = append(env, "GEMINI_API_KEY="+k)
+		}
+	}
+	return env
+}
+
+func (geminiAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
+	var e struct {
+		Type      string          `json:"type"`
+		SessionID string          `json:"session_id"`
+		Role      string          `json:"role"`
+		Content   string          `json:"content"`
+		Delta     bool            `json:"delta"`
+		ToolName  string          `json:"tool_name"`
+		ToolID    string          `json:"tool_id"`
+		Params    json.RawMessage `json:"parameters"`
+		Output    string          `json:"output"`
+		Status    string          `json:"status"`
+		Message   string          `json:"message"`
+		Stats     struct {
+			InputTokens  int `json:"input_tokens"`
+			OutputTokens int `json:"output_tokens"`
+		} `json:"stats"`
+	}
+	if json.Unmarshal(line, &e) != nil {
+		return nil, ""
+	}
+	ts := now.UTC().Format(time.RFC3339)
+	switch e.Type {
+	case "init":
+		return nil, e.SessionID // session id for display/ownership; no visible event
+	case "message":
+		if e.Role != "assistant" {
+			return nil, "" // skip the echoed user turn / resumed history
+		}
+		if e.Delta {
+			return []ChatEvent{{Event: "delta", Text: e.Content, Ts: ts}}, ""
+		}
+		return []ChatEvent{{Event: "message", Role: "assistant", Text: e.Content, Ts: ts}}, ""
+	case "tool_use":
+		return []ChatEvent{{Event: "tool", Tool: e.ToolName, ToolID: e.ToolID, ToolInput: string(e.Params), Ts: ts}}, ""
+	case "tool_result":
+		return []ChatEvent{{Event: "tool_result", ToolID: e.ToolID, Text: e.Output, ToolError: e.Status != "" && e.Status != "success", Ts: ts}}, ""
+	case "error":
+		return []ChatEvent{{Event: "error", Message: e.Message, Ts: ts}}, ""
+	case "result":
+		return []ChatEvent{{Event: "result", Ts: ts, PromptTokens: e.Stats.InputTokens, OutputTokens: e.Stats.OutputTokens}}, ""
 	}
 	return nil, ""
 }
