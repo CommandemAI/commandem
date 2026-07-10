@@ -141,6 +141,7 @@ Self-management:
   focus                  Start a focus session on a project (default 25m Pomodoro).
   man                    Generate a groff man page (POLARIS.1) for the command surface.
   prefs                  Get or set global polaris preferences (e.g. default_mode).
+  reminders              List upcoming polaris reminders (snoozes, focus); --disable <id> cancels one.
   statusline             Claude Code statusLine provider: caches REAL subscription usage (rate_limits) + prints a status line. Set in ~/.claude/settings.json.
   update                 Explicit self-update via go install @latest (never automatic).
   version                Print the build-stamped version; --check notifies if newer.

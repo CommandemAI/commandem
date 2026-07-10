@@ -192,7 +192,7 @@ var verbGroupID = map[string]string{
 	// Self-management
 	"version": "self", "update": "self", "backup": "self", "prefs": "self",
 	"man":   "self",
-	"focus": "self", "account": "self", "claude-check": "self", "daemon": "self",
+	"focus": "self", "reminders": "self", "account": "self", "claude-check": "self", "daemon": "self",
 	"statusline": "self",
 }
 
@@ -902,6 +902,11 @@ func subcommands() []*cobra.Command {
 				fs.Bool("stop", false, "Stop the current focus session early.")
 				fs.Bool("status", false, "Show current focus state.")
 			}, cmdFocus)),
+		leafCobra("reminders", "List upcoming polaris reminders (snoozes, focus); --disable <id> cancels one.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.String("disable", "", "Cancel the reminder with this id (e.g. snooze:<project>, focus).")
+			}, cmdReminders),
 		withProjectCompletion(leafCobra("changelog [flags] [<pattern>]",
 			"Generate a changelog from conventional commits.",
 			func(fs *pflag.FlagSet) {

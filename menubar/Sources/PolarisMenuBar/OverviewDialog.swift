@@ -48,6 +48,9 @@ struct OverviewView: View {
                 // project list.
                 if !model.projects.isEmpty {
                     HomeCommandBar(model: model, onSelect: onSelect)
+                    // Upcoming polaris reminders (snoozes, focus) -- cancellable;
+                    // hidden when there are none.
+                    HomeRemindersPanel(model: model)
                     HomeFleetFeed(model: model)
                     // The project-history news feed -- commits, agent runs,
                     // check moves, deploys across every project, with comments.

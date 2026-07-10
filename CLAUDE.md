@@ -553,7 +553,13 @@ section above or in `polaris <verb> -h`.
   settings + path -- the TOML-source / JSON-wire split, so humans edit TOML
   while the app + scripts read JSON (no native TOML parsing needed Swift-
   side; the menubar Settings' "Open Settings File" edits it in-app). `focus` Pomodoro
-  timer; `account` claude login state; `claude-check` claude-version
+  timer; `reminders` list polaris's OWN upcoming reminders (snoozes +
+  the active focus session), soonest-first, each cancellable via
+  `--disable <id>` (`snooze:<project>` or `focus`) -- polaris's
+  time-based state made visible + cancellable, NOT a general
+  reminders/calendar (that stays out of scope); backs the command
+  center's Reminders panel; `account` claude login state;
+  `claude-check` claude-version
   watcher; `daemon` foreground check-runner loop; `statusline` Claude Code
   statusLine provider (real subscription usage).
 
