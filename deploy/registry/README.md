@@ -132,10 +132,18 @@ to `X-Forwarded-For` (see the trust-proxy note above) -- otherwise drop
 ## Verified submitter identity (GitHub, optional)
 
 By default a recipe submission's `submitter` is a self-claimed string. To make
-it a **verified GitHub login**, the server calls GitHub's `/user` with the
-token a `recipe publish` obtains via GitHub's **device flow** — no server-side
-GitHub credential is needed (the server only validates the token). The one
-operator step:
+it a **verified GitHub login**, the server calls GitHub's `/user` with the token
+the publisher's `recipe publish` sends — no server-side GitHub credential is
+needed (the server only validates the token). Two ways a publisher gets a token:
+
+**Simplest — the `gh` CLI (no OAuth app):** if the publisher has `gh`
+authenticated, `polaris recipe publish x.md` just uses `gh auth token`
+automatically and the entry records their verified login. Nothing to configure.
+(That token is broad, so it's the right choice for a registry you *own*; for an
+untrusted third-party registry, prefer the scoped device flow below.)
+
+**Device flow (for publishers without `gh`, or a scoped token):** set up an
+OAuth app so `recipe publish` runs GitHub's device flow. The one operator step:
 
 1. Register a **GitHub OAuth App** (Settings → Developer settings → OAuth Apps),
    and enable **"Device Flow"** on it. The callback URL is unused for device
