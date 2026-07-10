@@ -111,7 +111,7 @@ Registry & hygiene:
   init                   Scaffold a polaris.toml manifest in the current dir.
   manifest               Show or edit a project's polaris.toml convention fields (comment-preserving).
   migrate                Import beacon's project registry into polaris's.
-  new                    Bootstrap a new project directory with best-practice configuration.
+  new                    Bootstrap a new project: a built-in language scaffold, a curated GitHub starter, or any GitHub template repo.
   notes                  Per-project scratchpad: append, show, or clear timestamped notes.
   recipe                 Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.
   redact                 Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.

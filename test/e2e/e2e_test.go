@@ -324,6 +324,22 @@ func TestEnvVerb(t *testing.T) {
 	}
 }
 
+// TestNewListTemplates: `new --list` shows built-ins + the curated GitHub
+// starters + the general owner/repo syntax (the fetch itself is unit-tested in
+// internal/scaffold; e2e stays offline).
+func TestNewListTemplates(t *testing.T) {
+	c := newCLI(t)
+	out, _, code := c.run("new", "--list")
+	if code != 0 {
+		t.Fatalf("new --list exit %d:\n%s", code, out)
+	}
+	for _, want := range []string{"Built-in templates", "go", "GitHub starters", "astro", "owner/repo"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("new --list missing %q:\n%s", want, out)
+		}
+	}
+}
+
 func TestRecipe(t *testing.T) {
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")
