@@ -328,4 +328,10 @@ check_interval_minutes = 15
   [[phase.task]]
     title = "Recipe-registry phase 2: GitHub device-flow verified submitter identity (internal/githubauth; server derives the login)"
     done = true
+
+[[phase]]
+  title = "GitHub templates for `new`: scaffold a project from any open-source GitHub template (degit-style tarball, tar-slip safe) + curated starters"
+  status = "done"
+  note = "internal/scaffold; new --template owner/repo[/subdir][@ref]; verified end to end."
+  issue = 0
 # <<< polaris roadmap <<<
