@@ -244,7 +244,10 @@
     var badges = [];
     if (r.category) badges.push(r.category);
     if (r.level) badges.push(r.level);
-    (r.stack || []).slice(0, 4).forEach(function (s) { badges.push(s); });
+    // stack is a string in the exported corpus (e.g. "go", "any"); tolerate an
+    // array too so either shape renders instead of throwing on .forEach.
+    var stack = Array.isArray(r.stack) ? r.stack : (r.stack ? [r.stack] : []);
+    stack.slice(0, 4).forEach(function (s) { badges.push(s); });
     metaEl.innerHTML = (r.description ? escapeHtml(r.description) + " &middot; " : "") +
       badges.map(function (b) { return '<span class="badge">' + escapeHtml(b) + "</span>"; }).join("");
     var vars = {
@@ -287,7 +290,12 @@
   (function initRecipes() {
     var raw = document.getElementById("recipes-data").textContent.trim();
     if (raw && raw.indexOf("__RECIPES") !== 0) {
-      try { loadRecipes(JSON.parse(raw).recipes || []); return; } catch (e) { /* fall through */ }
+      // Guard ONLY the parse -- a render error inside loadRecipes must surface
+      // (in the console), not be swallowed into the fetch fallback, which would
+      // hide a real bug behind a "works on the server, blank locally" symptom.
+      var parsed = null;
+      try { parsed = JSON.parse(raw); } catch (e) { parsed = null; }
+      if (parsed) { loadRecipes(parsed.recipes || []); return; }
     }
     fetch("./recipes.json").then(function (r) { return r.json(); })
       .then(function (d) { loadRecipes(d.recipes || []); })
