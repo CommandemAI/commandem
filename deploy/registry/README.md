@@ -81,6 +81,44 @@ polaris registry queue --token-file admin.tok
 - **Data lives on the `/data` volume.** Without the volume, submissions are
   ephemeral (fine for a throwaway test).
 
+## Cloudflare Tunnel -> your own subdomain (no container host needed)
+
+Run the registry wherever (your Mac, a box) and let Cloudflare front it with
+TLS on a hostname on YOUR domain. Nothing runs "in" Cloudflare (Workers/Pages
+can't host a stateful Go server); the tunnel just routes the edge to your local
+port. Verified end-to-end over a public tunnel.
+
+Instant, no domain (ephemeral URL):
+
+```bash
+polaris registry serve --listen 127.0.0.1:7378 \
+  --token-file admin.tok           # (no --trust-proxy for a throwaway test)
+cloudflared tunnel --url http://127.0.0.1:7378
+# -> https://<random>.trycloudflare.com  (TLS by Cloudflare)
+```
+
+Your subdomain (one-time login; `<old-domain>` must be on Cloudflare):
+
+```bash
+cloudflared tunnel login                              # browser: pick the zone
+cloudflared tunnel create polaris-registry
+cloudflared tunnel route dns polaris-registry registry.<old-domain>
+# ~/.cloudflared/config.yml:
+#   tunnel: polaris-registry
+#   credentials-file: ~/.cloudflared/<UUID>.json
+#   ingress:
+#     - hostname: registry.<old-domain>
+#       service: http://127.0.0.1:7378
+#     - service: http_status:404
+polaris registry serve --listen 127.0.0.1:7378 --token-file admin.tok --trust-proxy
+cloudflared tunnel run polaris-registry
+```
+
+Now clients use `POLARIS_RECIPE_REGISTRY=https://registry.<old-domain>`. With
+`--trust-proxy`, the rate limiter reads Cloudflare's authoritative
+`CF-Connecting-IP` header (Cloudflare overwrites it, so it's not client-
+forgeable through the edge) -- correct out of the box, nothing to configure.
+
 ## Other hosts
 
 Any platform that terminates TLS and runs a container works the same way

@@ -164,13 +164,19 @@ func TestClientIPTrustProxy(t *testing.T) {
 	if got := clientIP(mk("9.9.9.9:1234", "1.2.3.4", "5.6.7.8"), false); got != "9.9.9.9" {
 		t.Errorf("untrusted clientIP = %q, want 9.9.9.9 (headers must be ignored)", got)
 	}
-	// Trusted: Fly-Client-IP preferred; else the RIGHTMOST XFF entry (the IP the
-	// single trusted appending proxy observed; leftmost is client-spoofable).
+	// Trusted: an authoritative edge header wins; else the RIGHTMOST XFF entry
+	// (the IP the single trusted appending proxy observed; leftmost is spoofable).
 	if got := clientIP(mk("10.0.0.1:1", "1.2.3.4", "9.9.9.9, 8.8.8.8"), true); got != "1.2.3.4" {
 		t.Errorf("trusted clientIP = %q, want 1.2.3.4 (Fly-Client-IP)", got)
 	}
 	if got := clientIP(mk("10.0.0.1:1", "", "9.9.9.9, 8.8.8.8"), true); got != "8.8.8.8" {
 		t.Errorf("trusted XFF clientIP = %q, want 8.8.8.8 (rightmost, not spoofable leftmost)", got)
+	}
+	// Cloudflare's CF-Connecting-IP is authoritative and preferred.
+	cf := mk("10.0.0.1:1", "", "9.9.9.9")
+	cf.Header.Set("CF-Connecting-IP", "203.0.113.7")
+	if got := clientIP(cf, true); got != "203.0.113.7" {
+		t.Errorf("trusted clientIP = %q, want 203.0.113.7 (CF-Connecting-IP)", got)
 	}
 }
 
