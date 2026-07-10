@@ -192,7 +192,7 @@ var verbGroupID = map[string]string{
 	// Self-management
 	"version": "self", "update": "self", "backup": "self", "prefs": "self",
 	"man":   "self",
-	"focus": "self", "reminders": "self", "account": "self", "claude-check": "self", "daemon": "self",
+	"focus": "self", "reminders": "self", "env": "self", "account": "self", "claude-check": "self", "daemon": "self",
 	"statusline": "self",
 }
 
@@ -923,6 +923,13 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("disable", "", "Cancel the reminder with this id (e.g. snooze:<project>, focus).")
 			}, cmdReminders),
+		leafCobra("env", "Manage per-directory trust for a cwd .env (direnv-style): a ./.env loads only after you --allow this dir.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("allow", false, "Trust this directory's ./.env (pinned to its current content).")
+				fs.Bool("revoke", false, "Remove trust for this directory's ./.env.")
+				fs.Bool("list", false, "List trusted .env directories.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdEnv),
 		withProjectCompletion(leafCobra("changelog [flags] [<pattern>]",
 			"Generate a changelog from conventional commits.",
 			func(fs *pflag.FlagSet) {

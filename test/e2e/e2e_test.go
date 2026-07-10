@@ -305,6 +305,25 @@ func TestChatAgentGating(t *testing.T) {
 	}
 }
 
+// TestEnvVerb covers the .env trust verb's empty states + JSON contract on a
+// fresh HOME (the trust round-trip is unit-tested in internal/support).
+func TestEnvVerb(t *testing.T) {
+	c := newCLI(t)
+	// --list on a fresh HOME: no trusted dirs, exit 0.
+	if out, _, code := c.run("env", "--list"); code != 0 || !strings.Contains(out, "No trusted") {
+		t.Errorf("env --list on fresh HOME: exit %d\n%s", code, out)
+	}
+	// --json is a parseable object.
+	out, _, code := c.run("env", "--json")
+	if code != 0 {
+		t.Fatalf("env --json exit %d:\n%s", code, out)
+	}
+	var v map[string]any
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Errorf("env --json not valid JSON: %v\n%s", err, out)
+	}
+}
+
 func TestRecipe(t *testing.T) {
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")

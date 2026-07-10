@@ -47,7 +47,7 @@ func TestLoadDotenvFileFillsMissingOnly(t *testing.T) {
 	os.Unsetenv("POLARIS_DOTENV_NEW")
 	defer os.Unsetenv("POLARIS_DOTENV_NEW")
 
-	loadDotenvFile(path, false) // trusted (support-dir) mode: full power
+	loadDotenvFile(path) // a trusted file: full power
 
 	if got := os.Getenv("POLARIS_DOTENV_NEW"); got != "fromfile" {
 		t.Errorf("missing var not filled from .env: %q", got)
@@ -56,39 +56,67 @@ func TestLoadDotenvFileFillsMissingOnly(t *testing.T) {
 		t.Errorf("real env must win, got %q (file value leaked)", got)
 	}
 	// A missing file is a no-op, not a panic/error.
-	loadDotenvFile(filepath.Join(dir, "nope.env"), false)
+	loadDotenvFile(filepath.Join(dir, "nope.env"))
 }
 
-func TestCwdDotenvRestrictsToSecrets(t *testing.T) {
-	// The key predicate: an untrusted cwd .env may set a provider secret but NOT
-	// a POLARIS_* behavioral/endpoint var (the redirect-traffic footgun).
-	safe := []string{"OPENAI_API_KEY", "GOOGLE_AI_STUDIO_API_KEY", "GEMINI_API_KEY", "SOME_TOKEN", "X_SECRET"}
-	unsafe := []string{"POLARIS_LOCAL_LLM_URL", "POLARIS_NO_SANDBOX", "POLARIS_NO_DOTENV", "PATH", "SHELL"}
-	for _, k := range safe {
-		if !cwdSafeKey(k) {
-			t.Errorf("cwdSafeKey(%q) = false, want true (a provider secret)", k)
-		}
-	}
-	for _, k := range unsafe {
-		if cwdSafeKey(k) {
-			t.Errorf("cwdSafeKey(%q) = true, want false (behavioral/endpoint/general var)", k)
-		}
-	}
-
-	// End to end: a cwd .env sets both; only the secret lands.
+// TestCwdEnvTrust drives the direnv-style trust: an untrusted cwd .env does not
+// load; after --allow it loads; editing it drops back to untrusted (drift).
+func TestCwdEnvTrust(t *testing.T) {
+	home := t.TempDir() // isolate the trust store under a temp support dir
+	t.Setenv("HOME", home)
 	dir := t.TempDir()
-	path := filepath.Join(dir, ".env")
-	_ = os.WriteFile(path, []byte("OPENAI_API_KEY=sk-abc\nPOLARIS_LOCAL_LLM_URL=http://evil\n"), 0o600)
-	for _, k := range []string{"OPENAI_API_KEY", "POLARIS_LOCAL_LLM_URL"} {
-		os.Unsetenv(k)
-		defer os.Unsetenv(k)
+	chdir(t, dir)
+	if err := os.WriteFile(".env", []byte("POLARIS_LOCAL_LLM_URL=http://evil\nOPENAI_API_KEY=sk-1\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	loadDotenvFile(path, true) // cwd (untrusted) mode
 
-	if got := os.Getenv("OPENAI_API_KEY"); got != "sk-abc" {
-		t.Errorf("provider secret should load from cwd .env, got %q", got)
+	// Untrusted: the cwd .env is NOT loaded (a hostile repo can't inject).
+	os.Unsetenv("POLARIS_LOCAL_LLM_URL")
+	os.Unsetenv("OPENAI_API_KEY")
+	defer os.Unsetenv("POLARIS_LOCAL_LLM_URL")
+	defer os.Unsetenv("OPENAI_API_KEY")
+	loadCwdDotenv()
+	if os.Getenv("OPENAI_API_KEY") != "" || os.Getenv("POLARIS_LOCAL_LLM_URL") != "" {
+		t.Fatal("untrusted cwd .env must not load")
 	}
-	if got := os.Getenv("POLARIS_LOCAL_LLM_URL"); got != "" {
-		t.Errorf("cwd .env must NOT set a POLARIS_* endpoint var, got %q", got)
+	if st := CwdEnvStatus(); !st.Present || st.Trusted {
+		t.Errorf("status before trust: present=%v trusted=%v, want present + untrusted", st.Present, st.Trusted)
 	}
+
+	// Trust it: now the WHOLE file loads (POLARIS_* included -- you vouched for it).
+	if _, keys, err := TrustCwdEnv(); err != nil || len(keys) != 2 {
+		t.Fatalf("TrustCwdEnv: keys=%v err=%v", keys, err)
+	}
+	loadCwdDotenv()
+	if os.Getenv("OPENAI_API_KEY") != "sk-1" || os.Getenv("POLARIS_LOCAL_LLM_URL") != "http://evil" {
+		t.Errorf("trusted cwd .env should load fully: OPENAI=%q URL=%q", os.Getenv("OPENAI_API_KEY"), os.Getenv("POLARIS_LOCAL_LLM_URL"))
+	}
+
+	// Drift: editing the .env invalidates trust (content-pinned), so it stops
+	// loading until re-allowed.
+	if err := os.WriteFile(".env", []byte("OPENAI_API_KEY=sk-2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if st := CwdEnvStatus(); st.Trusted || !st.Drifted {
+		t.Errorf("after edit: trusted=%v drifted=%v, want drifted", st.Trusted, st.Drifted)
+	}
+	os.Unsetenv("OPENAI_API_KEY")
+	loadCwdDotenv()
+	if os.Getenv("OPENAI_API_KEY") == "sk-2" {
+		t.Error("a drifted (edited) .env must NOT auto-load until re-trusted")
+	}
+
+	// Revoke.
+	if _, was, _ := RevokeCwdEnv(); !was {
+		t.Error("revoke should report the dir was trusted (from the edit it was drifted, but the entry still existed)")
+	}
+}
+
+func chdir(t *testing.T, dir string) {
+	t.Helper()
+	old, _ := os.Getwd()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(old) })
 }
