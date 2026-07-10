@@ -55,7 +55,7 @@ Dispatch:
   ack                    Mute a project from the attention bucket until its state changes.
   approve                Execute the plan a prior `ask` stored, or runner-awaiting runs.
   ask                    Run a headless claude agent in --mode plan (dry-run) by default.
-  chat                   Live bidirectional Claude proxy as NDJSON.
+  chat                   Live bidirectional agent proxy as NDJSON (claude default; --agent codex for a codex session).
   check                  Run a project's check_command on demand (or --tag/--group to run a whole set).
   deploy                 Run the pre-deploy readiness gate (git clean, tests, health), then the project's deploy_command.
   exec                   Run a shell command across projects in parallel and aggregate the output (the cross-project broadcast console). Or `exec <pattern> "<cmd>"`.

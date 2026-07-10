@@ -53,6 +53,32 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	// --agent routes a NON-claude agent (codex/gemini) through the
+	// resume-per-turn proxy (agents.ChatViaAgent), which emits the same
+	// ChatEvent protocol. claude (default) stays on the persistent stream
+	// proxy (agents.Chat). See the multi-agent proxy design.
+	if agentName, _ := cmd.Flags().GetString("agent"); agentName != "" && agentName != "claude" {
+		ta, ok := agents.LookupTurnAgent(agentName)
+		if !ok {
+			fmt.Fprintf(os.Stderr,
+				"polaris: chat --agent %q is not supported yet (codex works; gemini needs GEMINI_API_KEY + its event schema derived).\n",
+				agentName)
+			return 2
+		}
+		err := agents.ChatViaAgent(ctx, ta, agents.ChatOpts{
+			Project:    cfg.Name,
+			WorkingDir: cfg.WorkingDir,
+			ResumeID:   resume,
+			Model:      model,
+			MemLimitMB: resolveMemLimit(cfg),
+		}, os.Stdin, os.Stdout)
+		if err != nil && ctx.Err() == nil {
+			fmt.Fprintf(os.Stderr, "polaris: chat (%s): %v\n", agentName, err)
+			return 1
+		}
+		return 0
+	}
+
 	err := agents.Chat(ctx, agents.ChatOpts{
 		Project:    cfg.Name,
 		WorkingDir: cfg.WorkingDir,

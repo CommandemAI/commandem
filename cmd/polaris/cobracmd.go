@@ -525,8 +525,9 @@ func subcommands() []*cobra.Command {
 				fs.IntP("limit", "n", 40, "Tail the last N events (0 = all).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdTrace)),
-		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional Claude proxy as NDJSON.",
+		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional agent proxy as NDJSON (claude default; --agent codex for a codex session).",
 			func(fs *pflag.FlagSet) {
+				fs.String("agent", "claude", "Agent to proxy: claude (default) or codex (resume-per-turn). gemini is pending its key/schema.")
 				fs.String("mode", "default", "Claude permission mode ("+agents.ModesHelp()+").")
 				fs.String("resume", "", "Resume a prior Claude session id.")
 				fs.Bool("fork", false, "With --resume: branch into a NEW session (leaves the original).")

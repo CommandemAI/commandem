@@ -341,7 +341,10 @@ section above or in `polaris <verb> -h`.
   health) then run deploy_command (`--check` gate-only, `--force`,
   `--skip-tests`, `--yes`, `--json`); `next` dequeue queue_file;
   `ask` headless plan agent;
-  `approve` execute a stored plan; `chat` live claude proxy; `pull` git
+  `approve` execute a stored plan; `chat` live agent proxy (claude
+  default; `--agent codex` proxies a codex session via the
+  resume-per-turn model -- see the multi-agent proxy scope evolution);
+  `pull` git
   pull across projects; `rewind` branch a chat session rewound to before
   message N (the edit/rewind engine).
 - **Agent runtime:** `enqueue` queue a task; `queue` list runs; `runner`
@@ -1296,9 +1299,39 @@ standard `brief` was held to):
   flagged BEFORE it answers, not discovered after. Apple's fixed-small
   on-device model is never promoted this way -- only the variable-
   capability `local` server. NB: this multi-provider layer is the
-  EVAL/REVIEW surface only -- the interactive `chat` / `autopilot` /
-  `runner` agent runtime is claude-bound (claude stream-json + the
-  PreToolUse hook); switching `--model` (or `auto`) does not change those.
+  EVAL/REVIEW surface only -- the `autopilot` / `runner` UNATTENDED agent
+  runtime is claude-bound (claude stream-json + the PreToolUse hook +
+  the RiskyToolDenylist floor); switching `--model` (or `auto`) does not
+  change those. The INTERACTIVE `chat` proxy is no longer claude-only,
+  though -- see the multi-agent proxy scope evolution below.
+- **Multi-agent chat proxy (`chat --agent codex|gemini`,
+  `internal/agents/agentproxy.go`)** -- SANCTIONED, and a DELIBERATE
+  refinement of the "interactive runtime is claude-bound" line (user
+  decision, 2026-07). The INTERACTIVE `chat` proxy now drives non-claude
+  agents as first-class citizens; the doctrine that stays true is that
+  the UNATTENDED runtime (`autopilot`/`runner`) is still claude-only,
+  because its RiskyToolDenylist floor is enforced via claude's
+  `--disallowedTools` and does NOT port to other CLIs. Architecture: the
+  claude proxy (`chat.go`) is UNTOUCHED -- it holds one persistent
+  `--input-format stream-json` process. codex/gemini instead use the
+  RESUME-PER-TURN model (each turn a fresh headless `exec resume`/
+  `--resume` invocation chained by session id), so they get a SEPARATE
+  proxy (`ChatViaAgent` + a `TurnAgent` adapter per agent) that emits the
+  SAME `ChatEvent` NDJSON protocol -- the desktop Chat pane consumes every
+  agent identically. Each agent CLI's stream format is an EXTERNAL
+  contract (re-verify on a CLI upgrade), like claude's. Codex (0.135)
+  works today (`codex exec --json` + `exec resume`; full auto-approve via
+  `-s danger-full-access`, the user's chosen posture). Gemini is
+  recognized but its adapter is PENDING: headless `gemini -p` requires
+  `GEMINI_API_KEY` (it won't use the interactive OAuth creds), so its
+  stream-json event schema must be derived from a keyed run before an
+  adapter ships -- deliberately NOT shipped with a guessed schema
+  (honesty doctrine). The SAFETY asymmetry is recorded honestly: the
+  claude egress floor is not portable, so an unattended codex/gemini run
+  relies on that CLI's OWN model (codex sandbox modes, gemini
+  `--approval-mode`); the user opted into full auto-approve for the
+  interactive case. See the multi-agent-proxy project memory for the
+  derived contracts.
 - **`auto-triage` / `brief-me` / `review`** are AI-analysis sessions over
   project state (dry-run by default, budget-capped -- the guardrail
   doctrine holds). In scope as coding-coordination; they moved polaris
