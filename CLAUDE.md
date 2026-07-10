@@ -577,8 +577,14 @@ section above or in `polaris <verb> -h`.
   `--disable <id>` (`snooze:<project>` or `focus`) -- polaris's
   time-based state made visible + cancellable, NOT a general
   reminders/calendar (that stays out of scope); backs the command
-  center's Reminders panel; `account` claude login state;
-  `claude-check` claude-version
+  center's Reminders panel; `env` manage per-directory trust for a cwd
+  `.env` (direnv-style): polaris auto-loads provider keys from a `.env`,
+  but a `./.env` loads ONLY after you `env --allow` this dir (trust is
+  content-pinned, so an edit re-requires it) -- so cd'ing into an
+  untrusted repo can't silently inject env (redirect LLM traffic, disable
+  a guard); the support-dir `.env` stays always-trusted (`--revoke`,
+  `--list`, `--json`); `account` claude login state; `claude-check`
+  claude-version
   watcher; `daemon` foreground check-runner loop; `statusline` Claude Code
   statusLine provider (real subscription usage).
 
