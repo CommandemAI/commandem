@@ -819,7 +819,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("force", false, "With import: overwrite an existing recipe of the same name.")
 				fs.String("registry", "", "With search/install/publish: the registry base URL (or POLARIS_RECIPE_REGISTRY).")
 				fs.String("as", "", "With publish: the recipe name (default: the filename).")
-				fs.String("submitter", "", "With publish: your name/handle for provenance.")
+				fs.String("submitter", "", "With publish: your name/handle for provenance (used only when --anonymous or no GitHub app is set; otherwise the registry derives a verified GitHub login).")
+				fs.Bool("anonymous", false, "With publish: skip GitHub sign-in; submit with --submitter (unverified).")
+				fs.Bool("reauth", false, "With publish: force a fresh GitHub device-flow sign-in (ignore the cached token).")
 				fs.Bool("yes", false, "With install: skip the confirmation prompt.")
 			}, cmdRecipe)),
 		leafCobra("registry [serve|queue|approve|reject|rekey] ...", "Run the self-hostable artifact registry (serve) or moderate submissions (queue/approve/reject/rekey).",
