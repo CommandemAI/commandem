@@ -308,8 +308,12 @@ func writeErr(w http.ResponseWriter, code int, msg string) {
 // the header is attacker-controlled.
 func clientIP(r *http.Request, trustProxy bool) string {
 	if trustProxy {
-		if fly := strings.TrimSpace(r.Header.Get("Fly-Client-IP")); fly != "" {
-			return fly // Fly sets this authoritatively (edge-controlled).
+		// Authoritative, edge-set client-IP headers (the proxy overwrites them,
+		// so a client can't forge them THROUGH the proxy). Cloudflare +Fly.
+		for _, h := range []string{"CF-Connecting-IP", "Fly-Client-IP"} {
+			if v := strings.TrimSpace(r.Header.Get(h)); v != "" {
+				return v
+			}
 		}
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 			// RIGHTMOST entry = the IP the single trusted appending proxy
