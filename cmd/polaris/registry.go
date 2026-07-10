@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -407,13 +408,24 @@ func recipePublish(cmd *cobra.Command, args []string) int {
 	return 0
 }
 
-// resolveGitHubToken returns a GitHub token for verified publishing: a cached
-// one (unless --reauth), else a fresh device-flow sign-in cached for next time.
-// Needs POLARIS_GITHUB_CLIENT_ID (the registry operator's public OAuth-app id).
+// resolveGitHubToken returns a GitHub token for verified publishing. Order:
+//  1. POLARIS_GITHUB_CLIENT_ID set -> the OAuth DEVICE FLOW (a scoped read:user
+//     token; the right choice for publishing to a registry you don't control).
+//  2. else the local `gh` CLI's token (convenient for your OWN registry -- no
+//     OAuth app needed; it is a broader token, so prefer the device flow for
+//     an untrusted registry).
+//
+// An empty return + error means neither is available (caller falls back to
+// --anonymous / --submitter).
 func resolveGitHubToken(cmd *cobra.Command) (string, error) {
 	clientID := strings.TrimSpace(os.Getenv("POLARIS_GITHUB_CLIENT_ID"))
 	if clientID == "" {
-		return "", errors.New("no POLARIS_GITHUB_CLIENT_ID")
+		if out, err := exec.Command("gh", "auth", "token").Output(); err == nil {
+			if tok := strings.TrimSpace(string(out)); tok != "" {
+				return tok, nil
+			}
+		}
+		return "", errors.New("no POLARIS_GITHUB_CLIENT_ID and gh is not authenticated")
 	}
 	reauth, _ := cmd.Flags().GetBool("reauth")
 	if !reauth {
