@@ -108,7 +108,7 @@ func registryServe(cmd *cobra.Command) int {
 		trustProxy = true
 	}
 	if trustProxy {
-		fmt.Fprintln(os.Stderr, "polaris: --trust-proxy ON: the client IP for rate-limiting comes from Fly-Client-IP / the rightmost X-Forwarded-For. This is safe ONLY behind a SINGLE trusted proxy that terminates TLS and appends the real client IP. On a directly-exposed port the header is attacker-controlled and the limiter is spoofable.")
+		fmt.Fprintln(os.Stderr, "polaris: --trust-proxy ON: the client IP for rate-limiting comes from CF-Connecting-IP / Fly-Client-IP / the rightmost X-Forwarded-For. This is safe ONLY behind a SINGLE trusted proxy (Cloudflare, Fly, or one appending reverse proxy) that terminates TLS. On a directly-exposed port the header is attacker-controlled and the limiter is spoofable.")
 	}
 
 	store, err := recipehub.Open(dir)
