@@ -1335,17 +1335,22 @@ standard `brief` was held to):
   not yet confirmed against live output -- re-verify a real gemini turn
   when the key's quota frees up, and fix any field-name drift. The SAFETY
   asymmetry is recorded honestly: the claude egress floor
-  (`--disallowedTools`) is not portable, so a codex/gemini chat runs under
-  that CLI's OWN model, NOT polaris's denylist -- and it is
-  INTERACTIVE-only (the unattended runner/autopilot stays claude-only).
-  `chat --agent` HONORS `--mode`: `plan` runs the agent read-only (codex
-  `-s read-only`, gemini `--approval-mode plan`), any other mode is the
-  full-access + auto-approve default (codex `-s danger-full-access`,
-  gemini `--yolo`). The posture is disclosed on stderr every run (the
-  `--mode` flag is NOT silently dropped -- a project-audit finding, fixed).
-  The README's "Agent safety model" carries the matching non-claude
-  carve-out so the denylist claim stays true. See the multi-agent-proxy
-  project memory for the derived contracts.
+  (`--disallowedTools`) is not portable, so polaris maps `--mode` to each
+  agent's NATIVE SANDBOX instead -- CROSS-AGENT GUARDRAIL PARITY, the
+  floor on by default for all three (INTERACTIVE chat only; the unattended
+  runner/autopilot stays claude-only). codex: default `-s workspace-write`
+  (a real macOS seatbelt sandbox -- confines writes to the workspace +
+  BLOCKS NETWORK, verified via `codex sandbox curl`; arguably STRONGER
+  than claude's deny-by-name), `plan` => read-only. gemini: default `-s`
+  (its sandbox) + auto-approve within it (best-effort -- depends on
+  gemini's sandbox being available), `plan` => `--approval-mode plan`.
+  `bypassPermissions` is the explicit opt-out (codex `danger-full-access`
+  / gemini bare `--yolo`, no sandbox), disclosed on stderr every run like
+  `autopilot --allow-web`. So the denylist-floor CLAIM is now honest
+  across agents (a project-audit finding, fixed: `--mode` was silently
+  dropped + the default ran full-access). The README's "Agent safety
+  model" carries the matching per-agent carve-out. See the
+  multi-agent-proxy project memory for the derived contracts.
 - **`auto-triage` / `brief-me` / `review`** are AI-analysis sessions over
   project state (dry-run by default, budget-capped -- the guardrail
   doctrine holds). In scope as coding-coordination; they moved polaris
