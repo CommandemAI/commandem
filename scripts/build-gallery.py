@@ -101,5 +101,20 @@ for name in ["index.html", "gallery.html", "playground.html"]:
     (root / "dist" / name).write_text(out)
     print("wrote dist/" + name)
 
+# Copy the landing's GUI screenshots (committed 2x snapshot renders -- fixture
+# data, no secrets; regenerate with POLARIS_SNAPSHOT_SCALE=2 make snapshots then
+# refresh gallery/shots/). Local assets keep the page self-contained -- no CDN.
+import shutil
+
+shots_src = root / "gallery" / "shots"
+if shots_src.is_dir():
+    shots_dst = root / "dist" / "shots"
+    shots_dst.mkdir(exist_ok=True)
+    n = 0
+    for png in sorted(shots_src.glob("*.png")):
+        shutil.copy2(png, shots_dst / png.name)
+        n += 1
+    print("copied %d screenshot(s) to dist/shots/" % n)
+
 community = sum(1 for r in recipes if r.get("source") == "community")
 print("recipes: %d builtin + %d community" % (len(recipes) - community, community))
