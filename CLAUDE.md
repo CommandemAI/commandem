@@ -1321,12 +1321,20 @@ standard `brief` was held to):
   agent identically. Each agent CLI's stream format is an EXTERNAL
   contract (re-verify on a CLI upgrade), like claude's. Codex (0.135)
   works today (`codex exec --json` + `exec resume`; full auto-approve via
-  `-s danger-full-access`, the user's chosen posture). Gemini is
-  recognized but its adapter is PENDING: headless `gemini -p` requires
-  `GEMINI_API_KEY` (it won't use the interactive OAuth creds), so its
-  stream-json event schema must be derived from a keyed run before an
-  adapter ships -- deliberately NOT shipped with a guessed schema
-  (honesty doctrine). The SAFETY asymmetry is recorded honestly: the
+  `-s danger-full-access`, the user's chosen posture), verified end to
+  end. Gemini (0.44) now has an adapter too, with an honesty caveat:
+  headless `gemini -p` requires `GEMINI_API_KEY` (it won't use the
+  interactive OAuth creds; the adapter maps polaris's
+  GOOGLE_AI_STUDIO_API_KEY through), and resume is by "latest"/index not
+  by UUID. Its event schema is DOCS-GROUNDED (official gemini-cli
+  stream-json docs: init | message{role} | tool_use | tool_result |
+  error | result{stats}) PLUS the real init/message lines captured from
+  the CLI -- not guessed. The wiring is verified (routing, key preflight,
+  key mapping, spawn), but the LIVE round-trip was blocked by a 429
+  RESOURCE_EXHAUSTED on the test key, so the assistant/result MAPPING is
+  not yet confirmed against live output -- re-verify a real gemini turn
+  when the key's quota frees up, and fix any field-name drift. The SAFETY
+  asymmetry is recorded honestly: the
   claude egress floor is not portable, so an unattended codex/gemini run
   relies on that CLI's OWN model (codex sandbox modes, gemini
   `--approval-mode`); the user opted into full auto-approve for the
