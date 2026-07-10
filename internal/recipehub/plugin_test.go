@@ -145,7 +145,7 @@ func TestPluginLintGatesApproval(t *testing.T) {
 func TestModeratePluginMalformedBodyDoesNotReject(t *testing.T) {
 	// Review finding: a malformed moderate body must 400, not silently reject.
 	s, _ := Open(t.TempDir())
-	h := Handler(s, "admin-secret", 100, false)
+	h := Handler(s, "admin-secret", 100, false, nil)
 	body, _ := json.Marshal(map[string]string{"raw": artifact("keep", "1.0.0", "", benignScript)})
 	if do(h, "POST", "/v1/plugins", "", body).Code != http.StatusCreated {
 		t.Fatal("submit failed")
@@ -184,7 +184,7 @@ func TestPluginLintSkipsComments(t *testing.T) {
 
 func TestPluginHandlerLoop(t *testing.T) {
 	s, _ := Open(t.TempDir())
-	h := Handler(s, "admin-secret", 100, false)
+	h := Handler(s, "admin-secret", 100, false, nil)
 
 	// Submit; the response carries the minted token exactly once.
 	body, _ := json.Marshal(map[string]string{"raw": artifact("greet", "1.0.0", "", benignScript), "submitter": "alice"})

@@ -18,6 +18,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/polaris/internal/githubauth"
 	"github.com/Scarcrux/polaris/internal/recipe"
 	"github.com/Scarcrux/polaris/internal/recipehub"
 	"github.com/Scarcrux/polaris/internal/support"
@@ -116,7 +117,10 @@ func registryServe(cmd *cobra.Command) int {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
 		return 1
 	}
-	handler := recipehub.Handler(store, admin, rate, trustProxy)
+	// GitHub-verified submitter identity: the server resolves a submit request's
+	// bearer token to a verified login via GitHub's /user (no server credentials
+	// needed). Only kicks in when a client sends a device-flow token.
+	handler := recipehub.Handler(store, admin, rate, trustProxy, githubauth.VerifyToken)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
@@ -371,14 +375,77 @@ func recipePublish(cmd *cobra.Command, args []string) int {
 		name = strings.TrimSuffix(filepath.Base(args[0]), ".md")
 	}
 	submitter, _ := cmd.Flags().GetString("submitter")
+	// GitHub-verified identity (default): sign in via the device flow so the
+	// registry derives a verified login. --anonymous (or no OAuth app configured)
+	// falls back to the self-claimed --submitter.
+	bearer := ""
+	if anon, _ := cmd.Flags().GetBool("anonymous"); !anon {
+		if tok, err := resolveGitHubToken(cmd); err != nil {
+			fmt.Fprintf(os.Stderr,
+				"polaris: GitHub sign-in unavailable (%v); publishing UNVERIFIED. Set POLARIS_GITHUB_CLIENT_ID or pass --anonymous --submitter <handle>.\n", err)
+		} else {
+			bearer = tok
+		}
+	}
+
 	var e recipehub.Entry
 	body := map[string]string{"name": name, "raw": string(raw), "submitter": submitter}
-	if err := registryRequest("POST", base+"/v1/recipes", "", body, &e); err != nil {
+	if err := registryRequest("POST", base+"/v1/recipes", bearer, body, &e); err != nil {
 		fmt.Fprintf(os.Stderr, "polaris: %v\n", err)
+		if bearer != "" {
+			fmt.Fprintln(os.Stderr, "  (if the token expired, re-run with --reauth)")
+		}
 		return 1
 	}
-	fmt.Printf("polaris: submitted %q (%s). It's pending moderation before it's installable.\n", e.Slug, e.Status)
+	who := ""
+	if e.SubmitterVerified {
+		who = fmt.Sprintf(" as verified @%s", e.Submitter)
+	} else if e.Submitter != "" {
+		who = fmt.Sprintf(" as %s (unverified)", e.Submitter)
+	}
+	fmt.Printf("polaris: submitted %q (%s)%s. It's pending moderation before it's installable.\n", e.Slug, e.Status, who)
 	return 0
+}
+
+// resolveGitHubToken returns a GitHub token for verified publishing: a cached
+// one (unless --reauth), else a fresh device-flow sign-in cached for next time.
+// Needs POLARIS_GITHUB_CLIENT_ID (the registry operator's public OAuth-app id).
+func resolveGitHubToken(cmd *cobra.Command) (string, error) {
+	clientID := strings.TrimSpace(os.Getenv("POLARIS_GITHUB_CLIENT_ID"))
+	if clientID == "" {
+		return "", errors.New("no POLARIS_GITHUB_CLIENT_ID")
+	}
+	reauth, _ := cmd.Flags().GetBool("reauth")
+	if !reauth {
+		if tok := cachedGitHubToken(); tok != "" {
+			return tok, nil // optimistic; the server verifies + a 401 asks for --reauth
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	d, err := githubauth.StartDeviceFlow(ctx, clientID, "read:user")
+	if err != nil {
+		return "", err
+	}
+	fmt.Fprintf(os.Stderr, "polaris: sign in to GitHub -- open %s and enter code: %s\n", d.VerificationURI, d.UserCode)
+	tok, err := githubauth.PollToken(ctx, clientID, d)
+	if err != nil {
+		return "", err
+	}
+	cacheGitHubToken(tok)
+	return tok, nil
+}
+
+func githubTokenPath() string { return support.Path("github_token") }
+
+func cachedGitHubToken() string {
+	b, _ := os.ReadFile(githubTokenPath())
+	return strings.TrimSpace(string(b))
+}
+
+func cacheGitHubToken(tok string) {
+	_ = os.MkdirAll(support.Dir(), 0o755)
+	_ = os.WriteFile(githubTokenPath(), []byte(tok), 0o600)
 }
 
 func recipeSearch(cmd *cobra.Command, args []string) int {

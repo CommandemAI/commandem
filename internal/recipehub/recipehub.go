@@ -42,15 +42,19 @@ const (
 
 // Entry is one submitted recipe plus registry metadata.
 type Entry struct {
-	Slug        string        `json:"slug"` // unique id (the recipe name)
-	Recipe      recipe.Recipe `json:"recipe"`
-	Raw         string        `json:"raw"` // the original .md, served on install
-	Submitter   string        `json:"submitter,omitempty"`
-	Status      Status        `json:"status"`
-	SubmittedAt time.Time     `json:"submitted_at"`
-	ModeratedAt time.Time     `json:"moderated_at,omitempty"`
-	Downloads   int           `json:"downloads"`
-	RejectNote  string        `json:"reject_note,omitempty"`
+	Slug      string        `json:"slug"` // unique id (the recipe name)
+	Recipe    recipe.Recipe `json:"recipe"`
+	Raw       string        `json:"raw"` // the original .md, served on install
+	Submitter string        `json:"submitter,omitempty"`
+	// SubmitterVerified is true when Submitter is a GitHub login the registry
+	// authenticated server-side (via the device-flow token), not a self-claimed
+	// string -- real provenance for moderation.
+	SubmitterVerified bool      `json:"submitter_verified,omitempty"`
+	Status            Status    `json:"status"`
+	SubmittedAt       time.Time `json:"submitted_at"`
+	ModeratedAt       time.Time `json:"moderated_at,omitempty"`
+	Downloads         int       `json:"downloads"`
+	RejectNote        string    `json:"reject_note,omitempty"`
 }
 
 // Store is a file-backed recipe registry.
@@ -140,7 +144,14 @@ func (s *Store) mutate(fn func(m map[string]Entry) error) error {
 // Submit records a new submission (or re-submits an existing slug back into the
 // queue). It parses the .md server-side, refuses a name that shadows a builtin,
 // and always lands PENDING -- never auto-published. now is injected for testing.
+// Submit records an UNVERIFIED submission (self-claimed submitter).
 func (s *Store) Submit(name, raw, submitter string, now time.Time) (Entry, error) {
+	return s.SubmitVerified(name, raw, submitter, false, now)
+}
+
+// SubmitVerified records a submission, marking whether the submitter is a
+// GitHub-verified login (the server resolved it from the device-flow token).
+func (s *Store) SubmitVerified(name, raw, submitter string, verified bool, now time.Time) (Entry, error) {
 	slug := sanitizeSlug(name)
 	if slug == "" {
 		return Entry{}, errors.New("recipe name is required")
@@ -154,12 +165,13 @@ func (s *Store) Submit(name, raw, submitter string, now time.Time) (Entry, error
 	var out Entry
 	err := s.mutate(func(m map[string]Entry) error {
 		e := Entry{
-			Slug:        slug,
-			Recipe:      recipe.ParseMarkdown(slug, raw),
-			Raw:         raw,
-			Submitter:   strings.TrimSpace(submitter),
-			Status:      StatusPending,
-			SubmittedAt: now,
+			Slug:              slug,
+			Recipe:            recipe.ParseMarkdown(slug, raw),
+			Raw:               raw,
+			Submitter:         strings.TrimSpace(submitter),
+			SubmitterVerified: verified,
+			Status:            StatusPending,
+			SubmittedAt:       now,
 		}
 		// Preserve prior download count on a re-submit; reset moderation.
 		if prev, ok := m[slug]; ok {

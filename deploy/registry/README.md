@@ -129,9 +129,28 @@ as `POLARIS_REGISTRY_ADMIN_TOKEN` (or `--token-file`); (3) if you keep
 to `X-Forwarded-For` (see the trust-proxy note above) -- otherwise drop
 `--trust-proxy` (override the CMD) and accept a coarser limiter.
 
+## Verified submitter identity (GitHub, optional)
+
+By default a recipe submission's `submitter` is a self-claimed string. To make
+it a **verified GitHub login**, the server calls GitHub's `/user` with the
+token a `recipe publish` obtains via GitHub's **device flow** — no server-side
+GitHub credential is needed (the server only validates the token). The one
+operator step:
+
+1. Register a **GitHub OAuth App** (Settings → Developer settings → OAuth Apps),
+   and enable **"Device Flow"** on it. The callback URL is unused for device
+   flow; any placeholder is fine.
+2. Give the **client id** (public, no secret) to publishers:
+   `export POLARIS_GITHUB_CLIENT_ID=<client-id>`.
+
+Then `polaris recipe publish x.md` signs the user in (a code + `github.com/login/device`
+prompt), and the entry records `submitter_verified: true` with their real login.
+Without the env set, publishing falls back to `--anonymous --submitter <handle>`
+(unverified). There is no default client id — GitHub identity is off until you
+configure it.
+
 ## Staged hardening (not needed for a test)
 
 - Run as nonroot (needs a volume-ownership init step; distroless-static has no
   shell to chown the mount).
 - SSHSIG submitter signatures + a transparency log (see docs/plugin-security.md).
-- GitHub-OAuth submitter identity (publish tokens already give name continuity).

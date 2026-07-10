@@ -1565,10 +1565,21 @@ that is recorded rather than denied.
   `recipe search`/`install`/`publish` (registry via `--registry` or
   POLARIS_RECIPE_REGISTRY). Storage is a single flock-guarded index.json via the
   existing store primitives -- NO new DB dep (a real DB is the documented scale
-  path, not a day-one need). Phase 2 (deploy: hosting, GitHub-OAuth submitter
-  identity, domain/TLS) is separate and needs ops decisions. The line still
-  held: this is a PUBLIC-ARTIFACT registry (recipes + plugins), NOT a store of
-  your private work -- the moat that matters is intact.
+  path, not a day-one need). Phase 2 progress: the DEPLOY path shipped
+  (distroless Docker image + fly.toml + Cloudflare Tunnel; `--trust-proxy` reads
+  the edge's client-IP header) and GITHUB-OAUTH SUBMITTER IDENTITY shipped
+  (`internal/githubauth`): `recipe publish` signs the human in via GitHub's
+  DEVICE FLOW (a public client id, no secret -- the flow `gh` uses; token cached
+  under the support dir), and the server resolves the token to a VERIFIED login
+  by calling GitHub `/user` (no server-side GitHub credentials) -- so the
+  submitter is authenticated, not a self-claimed string (Entry.SubmitterVerified;
+  a bad token 401s, an absent token stays anonymous/self-claimed via
+  `--anonymous --submitter`). The only operator step is registering a GitHub
+  OAuth App (device-flow enabled) and setting POLARIS_GITHUB_CLIENT_ID; there is
+  no default app id, so GitHub identity is off until configured. Remaining phase
+  2: the canonical public HOSTING (domain/TLS/where) -- a real ops decision, not
+  code. The line still held: this is a PUBLIC-ARTIFACT registry (recipes +
+  plugins), NOT a store of your private work -- the moat that matters is intact.
 - **Plugin marketplace (`polaris plugins` + the registry's /v1/plugins)** --
   SANCTIONED (Sept/Oct target; design settled 2026-07 by a three-design,
   three-adversarial-judge panel -- docs/plugin-security.md is the canonical

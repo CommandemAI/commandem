@@ -2,7 +2,9 @@ package recipehub
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -90,7 +92,7 @@ func TestSearchFiltersApproved(t *testing.T) {
 
 func TestHandlerFullLoop(t *testing.T) {
 	s, _ := Open(t.TempDir())
-	h := Handler(s, "admin-secret", 100, false)
+	h := Handler(s, "admin-secret", 100, false, nil)
 
 	// Public submit.
 	body, _ := json.Marshal(map[string]string{"name": "error-audit", "raw": sampleMD, "submitter": "alice"})
@@ -130,6 +132,42 @@ func TestHandlerFullLoop(t *testing.T) {
 	rec = do(h, "GET", "/v1/recipes/error-audit/install", "", nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Audit errors") {
 		t.Fatalf("install = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// TestSubmitGitHubVerifiedIdentity: a submit bearing a GitHub token gets a
+// server-derived verified login; a bad token 401s; no token stays self-claimed.
+func TestSubmitGitHubVerifiedIdentity(t *testing.T) {
+	s, _ := Open(t.TempDir())
+	verify := func(_ context.Context, tok string) (string, error) {
+		if tok == "good-token" {
+			return "octocat", nil
+		}
+		return "", fmt.Errorf("bad token")
+	}
+	h := Handler(s, "admin-secret", 100, false, verify)
+	body := func(name string) []byte {
+		b, _ := json.Marshal(map[string]string{"name": name, "raw": sampleMD, "submitter": "self-claimed"})
+		return b
+	}
+
+	// Verified: the server IGNORES the claimed submitter and uses the GitHub login.
+	rec := do(h, "POST", "/v1/recipes", "good-token", body("verified-one"))
+	if rec.Code != http.StatusCreated ||
+		!strings.Contains(rec.Body.String(), `"submitter":"octocat"`) ||
+		!strings.Contains(rec.Body.String(), `"submitter_verified":true`) {
+		t.Errorf("verified submit should carry the GitHub login + flag: %d %s", rec.Code, rec.Body)
+	}
+	// Invalid token: a failed auth attempt is a 401, not a silent downgrade.
+	if rec := do(h, "POST", "/v1/recipes", "bad-token", body("nope")); rec.Code != http.StatusUnauthorized {
+		t.Errorf("invalid github token should 401, got %d", rec.Code)
+	}
+	// No token: anonymous self-claimed submission (unverified).
+	rec = do(h, "POST", "/v1/recipes", "", body("anon-one"))
+	if rec.Code != http.StatusCreated ||
+		!strings.Contains(rec.Body.String(), `"submitter":"self-claimed"`) ||
+		strings.Contains(rec.Body.String(), `"submitter_verified":true`) {
+		t.Errorf("anonymous submit should stay self-claimed + unverified: %d %s", rec.Code, rec.Body)
 	}
 }
 
