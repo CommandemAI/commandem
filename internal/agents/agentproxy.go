@@ -1,0 +1,220 @@
+package agents
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os/exec"
+	"strings"
+	"sync"
+	"time"
+)
+
+// TurnAgent drives a coding-agent CLI in the RESUME-PER-TURN model: unlike
+// claude's persistent stream-json stdin process (chat.go), each user turn is a
+// fresh headless invocation that resumes the prior session id and streams its
+// own events. codex and gemini work this way. An adapter maps the agent's
+// native stream to the shared ChatEvent protocol, so the same UI (the desktop
+// Chat pane / `polaris chat`) consumes every agent identically.
+//
+// The agent CLIs' on-disk / stream formats are EXTERNAL contracts (like claude's
+// stream-json); re-verify an adapter on an agent-CLI upgrade.
+type TurnAgent interface {
+	// Name is the routing id ("codex", "gemini").
+	Name() string
+	// Command builds one headless turn. resumeID is "" for a session's first
+	// turn, else the prior session id to resume; prompt is the user's message.
+	// The command must stream JSONL events to stdout and run in workingDir.
+	Command(ctx context.Context, workingDir, resumeID, prompt, model string) *exec.Cmd
+	// MapEvent parses one stdout JSONL line into zero or more ChatEvents and,
+	// when the line carries the session id, returns it (so the proxy resumes the
+	// next turn against it). A result event's Session is filled by the proxy.
+	MapEvent(line []byte, now time.Time) (events []ChatEvent, sessionID string)
+}
+
+// LookupTurnAgent returns the resume-per-turn adapter for a non-claude agent.
+// The bool is false for an unknown or not-yet-supported agent.
+func LookupTurnAgent(name string) (TurnAgent, bool) {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "codex":
+		return codexAgent{}, true
+	}
+	return nil, false
+}
+
+// ChatViaAgent is the live chat proxy for a resume-per-turn agent. It mirrors
+// Chat's contract exactly -- reads polaris user-turn lines ({"text":"..."}) from
+// in, emits ChatEvent NDJSON on out (hello -> per-turn message/tool/result, or
+// error) -- so the same client drives claude and these agents interchangeably.
+// Each turn takes the per-project single-flight quota lock (like autopilot),
+// serializing against other agent work on the project.
+func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Reader, out io.Writer) error {
+	var emitMu sync.Mutex
+	enc := json.NewEncoder(out)
+	emit := func(e ChatEvent) { emitMu.Lock(); _ = enc.Encode(e); emitMu.Unlock() }
+
+	emit(ChatEvent{
+		Event: "hello", Ts: nowRFC(), Schema: ChatSchemaVersion,
+		Mode: agent.Name(), Project: opts.Project, Resumed: opts.ResumeID,
+	})
+
+	resumeID := opts.ResumeID
+	if resumeID == ResumeLatest {
+		// These agents have no cross-invocation "latest" the proxy can resume
+		// blind; a fresh session starts and its id is captured on turn 1.
+		resumeID = ""
+	}
+
+	sc := bufio.NewScanner(in)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	for sc.Scan() {
+		var msg struct {
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(sc.Bytes(), &msg) != nil || strings.TrimSpace(msg.Text) == "" {
+			continue
+		}
+		sid, err := runAgentTurn(ctx, agent, opts, resumeID, msg.Text, emit)
+		if sid != "" {
+			resumeID = sid
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			emit(ChatEvent{Event: "error", Ts: nowRFC(), Message: err.Error()})
+		}
+	}
+	return sc.Err()
+}
+
+// runAgentTurn runs one resume-per-turn invocation: spawn, stream-map its events
+// to the client, and return the session id to resume next turn. The session id
+// is stamped onto the turn's result event so the client tracks it.
+func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
+	release, err := Acquire(opts.WorkingDir, opts.Project, "chat:"+agent.Name())
+	if err != nil {
+		return "", fmt.Errorf("%s is busy on another run: %w", agent.Name(), err)
+	}
+	defer release()
+
+	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return "", err
+	}
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+
+	sessionID := ""
+	sc := bufio.NewScanner(stdout)
+	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	for sc.Scan() {
+		evts, sid := agent.MapEvent(sc.Bytes(), time.Now())
+		if sid != "" {
+			sessionID = sid
+		}
+		for _, e := range evts {
+			if e.Event == "result" && e.Session == "" {
+				e.Session = sessionID
+			}
+			emit(e)
+		}
+	}
+	if werr := cmd.Wait(); werr != nil {
+		return sessionID, fmt.Errorf("%s: %v: %s", agent.Name(), werr, oneLineTrunc(stderr.String(), 200))
+	}
+	return sessionID, nil
+}
+
+func nowRFC() string { return time.Now().UTC().Format(time.RFC3339) }
+
+func oneLineTrunc(s string, n int) string {
+	s = strings.TrimSpace(strings.ReplaceAll(s, "\n", " "))
+	if r := []rune(s); n > 0 && len(r) > n {
+		return string(r[:n]) + "..."
+	}
+	return s
+}
+
+// --- codex adapter --------------------------------------------------------
+//
+// Contract derived + verified against codex-cli 0.135 (see the multi-agent
+// proxy memory). Turn 1: `codex exec --json -s danger-full-access
+// --skip-git-repo-check <prompt>`; turn N: `codex exec resume --json <thread>
+// <prompt>` (sandbox + model inherit -- -s/-m are not valid on `resume`).
+// Full auto-approve + full access per the user's chosen posture.
+
+type codexAgent struct{}
+
+func (codexAgent) Name() string { return "codex" }
+
+func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model string) *exec.Cmd {
+	var args []string
+	if resumeID == "" {
+		args = []string{"exec", "--json", "-s", "danger-full-access", "--skip-git-repo-check"}
+		if model != "" && model != "default" {
+			args = append(args, "-m", model)
+		}
+		args = append(args, prompt)
+	} else {
+		// resume inherits the session's sandbox + model; -s/-m are exec-only.
+		args = []string{"exec", "resume", "--json", resumeID, prompt}
+	}
+	cmd := exec.CommandContext(ctx, "codex", args...)
+	cmd.Dir = workingDir
+	return cmd
+}
+
+func (codexAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
+	var e struct {
+		Type     string `json:"type"`
+		ThreadID string `json:"thread_id"`
+		Item     struct {
+			Type    string `json:"type"`
+			Text    string `json:"text"`
+			Command string `json:"command"`
+		} `json:"item"`
+		Usage struct {
+			InputTokens  int `json:"input_tokens"`
+			OutputTokens int `json:"output_tokens"`
+		} `json:"usage"`
+	}
+	if json.Unmarshal(line, &e) != nil {
+		return nil, ""
+	}
+	ts := now.UTC().Format(time.RFC3339)
+	switch e.Type {
+	case "thread.started":
+		return nil, e.ThreadID // session id for resume; no visible event
+	case "item.completed":
+		switch e.Item.Type {
+		case "agent_message":
+			return []ChatEvent{{Event: "message", Role: "assistant", Text: e.Item.Text, Ts: ts}}, ""
+		case "reasoning":
+			if strings.TrimSpace(e.Item.Text) == "" {
+				return nil, ""
+			}
+			return []ChatEvent{{Event: "thinking", Text: e.Item.Text, Ts: ts}}, ""
+		default:
+			// command_execution / file_change / web_search / ... -> a generic
+			// tool row so nothing is silently dropped, whatever codex adds next.
+			input := e.Item.Command
+			if input == "" {
+				input = e.Item.Text
+			}
+			return []ChatEvent{{Event: "tool", Tool: e.Item.Type, ToolInput: input, Ts: ts}}, ""
+		}
+	case "turn.completed":
+		return []ChatEvent{{
+			Event: "result", Ts: ts,
+			PromptTokens: e.Usage.InputTokens, OutputTokens: e.Usage.OutputTokens,
+		}}, ""
+	}
+	return nil, ""
+}
