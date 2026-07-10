@@ -879,3 +879,149 @@ func TestSuggestSharpened(t *testing.T) {
 		}
 	}
 }
+
+// --- Stalled-session detection -------------------------------------------
+
+func claudeProj(name string, cs *project.ClaudeStatus) project.Project {
+	return project.Project{Name: name, Claude: cs}
+}
+
+func TestStalledSession_TruthTable(t *testing.T) {
+	now := time.Date(2026, 7, 9, 12, 0, 0, 0, time.UTC)
+	ago := func(d time.Duration) time.Time { return now.Add(-d) }
+
+	cases := []struct {
+		name string
+		cs   *project.ClaudeStatus
+		want bool
+	}{
+		{"nil claude", nil, false},
+		{
+			"fresh waiting-input is ambient, NOT stalled",
+			&project.ClaudeStatus{WaitingInput: true, WaitingSince: ago(5 * time.Minute), LastActivity: ago(5 * time.Minute)},
+			false,
+		},
+		{
+			"aged owned wait past the flat window IS stalled",
+			&project.ClaudeStatus{WaitingInput: true, WaitingSince: ago(45 * time.Minute), LastActivity: ago(45 * time.Minute)},
+			true,
+		},
+		{
+			"owned wait beyond maxAge drops out (abandoned)",
+			&project.ClaudeStatus{WaitingInput: true, WaitingSince: ago(20 * time.Hour), LastActivity: ago(20 * time.Hour)},
+			false,
+		},
+		{
+			"agent spoke last, external, past flat floor IS stalled",
+			&project.ClaudeStatus{LastRole: "assistant", LastTurnAt: ago(40 * time.Minute), LastActivity: ago(40 * time.Minute)},
+			true,
+		},
+		{
+			"agent spoke last, under flat floor is NOT stalled",
+			&project.ClaudeStatus{LastRole: "assistant", LastTurnAt: ago(20 * time.Minute), LastActivity: ago(20 * time.Minute)},
+			false,
+		},
+		{
+			// You spoke, a HAIKU should respond; 20m of silence (> haiku's 15m
+			// half-window) is suspicious even though it's under the 30m floor.
+			"user spoke last on haiku, model-tiered (shorter) window fires",
+			&project.ClaudeStatus{LastRole: "user", LastModel: "claude-haiku-4-5", LastTurnAt: ago(20 * time.Minute), LastActivity: ago(20 * time.Minute)},
+			true,
+		},
+		{
+			// Same 20m silence but OPUS legitimately thinks longer (45m window):
+			// not yet stalled.
+			"user spoke last on opus, model-tiered (longer) window not yet fired",
+			&project.ClaudeStatus{LastRole: "user", LastModel: "claude-opus-4-8", LastTurnAt: ago(20 * time.Minute), LastActivity: ago(20 * time.Minute)},
+			false,
+		},
+		{
+			"opus does fire once past its longer window",
+			&project.ClaudeStatus{LastRole: "user", LastModel: "claude-opus-4-8", LastTurnAt: ago(50 * time.Minute), LastActivity: ago(50 * time.Minute)},
+			true,
+		},
+		{
+			"no parsed last-turn is not stalled (no signal)",
+			&project.ClaudeStatus{LastActivity: ago(40 * time.Minute)},
+			false,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := stalledSession(claudeProj("p", c.cs), now); got != c.want {
+				t.Errorf("stalledSession = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestStalledSession_InFlightAgentNotStalled(t *testing.T) {
+	now := time.Now()
+	p := claudeProj("p", &project.ClaudeStatus{
+		LastRole: "user", LastModel: "claude-haiku-4-5",
+		LastTurnAt: now.Add(-40 * time.Minute), LastActivity: now.Add(-40 * time.Minute),
+	})
+	// An actively-running agent is making progress, not stalled.
+	p.Agent = &project.AgentStatus{Phase: "executing"}
+	if stalledSession(p, now) {
+		t.Error("a project with an in-flight agent run must not be flagged stalled")
+	}
+}
+
+func TestStalled_ElevatesToAttentionBucket(t *testing.T) {
+	// A stalled session must reach the attention bucket (so it rides
+	// notify/triggers), NOT get pre-empted by the WaitingInput->active promotion.
+	p := claudeProj("p", &project.ClaudeStatus{
+		WaitingInput: true,
+		WaitingSince: time.Now().Add(-45 * time.Minute),
+		LastActivity: time.Now().Add(-45 * time.Minute),
+	})
+	if got := Bucket(p); got != BucketAttention {
+		t.Errorf("Bucket = %q, want attention for an aged owned wait", got)
+	}
+	// A fresh wait stays ambient (active, never attention).
+	fresh := claudeProj("p", &project.ClaudeStatus{
+		WaitingInput: true, WaitingSince: time.Now().Add(-2 * time.Minute), LastActivity: time.Now().Add(-2 * time.Minute),
+	})
+	if got := Bucket(fresh); got == BucketAttention {
+		t.Errorf("Bucket = %q, a fresh wait must NOT be attention", got)
+	}
+}
+
+func TestStalled_SuggestOwnedVsExternal(t *testing.T) {
+	owned := claudeProj("proj", &project.ClaudeStatus{
+		WaitingInput: true, OwnedSession: "sess1",
+		WaitingSince: time.Now().Add(-45 * time.Minute), LastActivity: time.Now().Add(-45 * time.Minute),
+	})
+	if s := Suggest(owned); !strings.Contains(s, "nudge") {
+		t.Errorf("owned suggest = %q, want a nudge hint", s)
+	}
+	external := claudeProj("proj", &project.ClaudeStatus{
+		LastRole: "assistant", LastTurnAt: time.Now().Add(-40 * time.Minute), LastActivity: time.Now().Add(-40 * time.Minute),
+	})
+	if s := Suggest(external); !strings.Contains(s, "adopt") {
+		t.Errorf("external suggest = %q, want an adopt hint", s)
+	}
+}
+
+func TestStalled_HashStability(t *testing.T) {
+	// A non-stalled project's hash must be byte-identical with the stall code in
+	// place (the boolean fold is written only-when-true).
+	quiet := project.Project{Name: "p", IsPeriodic: true, CheckOK: boolp(true)}
+	quietClaude := project.Project{Name: "p", IsPeriodic: true, CheckOK: boolp(true),
+		Claude: &project.ClaudeStatus{LastActivity: time.Now().Add(-5 * time.Minute)}}
+	if Hash(quiet) != Hash(quietClaude) {
+		t.Error("a non-stalled project's hash changed with a fresh Claude status present")
+	}
+	// A stalled project folds in "stalled" so its hash differs from the same
+	// project not-yet-stalled, and an ack auto-invalidates when it un-stalls.
+	stalled := claudeProj("p", &project.ClaudeStatus{
+		WaitingInput: true, WaitingSince: time.Now().Add(-45 * time.Minute), LastActivity: time.Now().Add(-45 * time.Minute),
+	})
+	unstalled := claudeProj("p", &project.ClaudeStatus{
+		WaitingInput: false, LastActivity: time.Now().Add(-45 * time.Minute),
+	})
+	if Hash(stalled) == Hash(unstalled) {
+		t.Error("stalled and un-stalled hashes must differ (ack auto-invalidation)")
+	}
+}

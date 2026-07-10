@@ -36,6 +36,139 @@ func focusWindow() time.Duration {
 	return defaultFocusWindow
 }
 
+// Stall policy. A "stalled" Claude session is one that needs a push: either an
+// owned polaris chat left waiting on you past a flat window, or a
+// recently-quiet session that appears abandoned mid-turn. It rides the existing
+// attention pipeline (Bucket -> notify/triggers) rather than a new event
+// source. defaultStallWindow is >= the focus window on purpose: a normal
+// mid-conversation pause must NOT alarm (that stays ambient-active), only an
+// AGED wait escalates.
+const defaultStallWindow = 30 * time.Minute
+
+// stallMaxAge bounds the stall signal above: a session quiet longer than this
+// is abandoned/forgotten (yesterday's work), not "stuck needing a nudge now",
+// so it drops out of attention rather than nagging forever. Matches the
+// snapshot parse gate (stallParseMaxAge).
+const stallMaxAge = 12 * time.Hour
+
+// stallWindow is defaultStallWindow, overridable via POLARIS_STALL_WINDOW (a Go
+// duration). Clamped to >= 1m so a misconfigured value can't make attention
+// hair-trigger.
+func stallWindow() time.Duration {
+	if v := os.Getenv("POLARIS_STALL_WINDOW"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d >= time.Minute {
+			return d
+		}
+	}
+	return defaultStallWindow
+}
+
+// MinStallWindow is the SMALLEST idle at which any session could be flagged
+// stalled -- the (clamped) stall window on its most aggressive tier (haiku,
+// base/2). The snapshot stall pass sizes its transcript-parse gate from this so
+// the parse band always covers the flag band, even under a small
+// POLARIS_STALL_WINDOW override (otherwise a sub-4m window would flag below the
+// parse floor and silently under-report). Exported to keep one source of truth
+// for the window math.
+func MinStallWindow() time.Duration { return stallWindow() / 2 }
+
+// stallWindowForModel tiers the idle threshold for the "you spoke, the agent
+// should be responding but has gone silent" case by the session's model: a fast
+// model (haiku) that produces nothing is suspicious sooner, while a deep model
+// (opus at high effort) legitimately thinks/tool-loops longer and gets more
+// grace. The other case ("agent finished, waiting on you") uses the flat
+// stallWindow() instead -- a human pause is model-independent, so the floor
+// stays >= focus there.
+func stallWindowForModel(model string) time.Duration {
+	base := stallWindow()
+	m := strings.ToLower(model)
+	switch {
+	case strings.Contains(m, "haiku"):
+		return base / 2 // fast: silence is suspicious sooner
+	case strings.Contains(m, "opus"):
+		return base * 3 / 2 // deep: legitimately silent longer
+	default:
+		return base // sonnet / unknown
+	}
+}
+
+// inFlightAgent reports whether an agent run is actively in motion, so the
+// session is making progress and is NOT stalled.
+func inFlightAgent(p project.Project) bool {
+	return phaseIs(p, agents.Running, agents.Planning, agents.Executing, agents.Queued)
+}
+
+// stallElapsed is how long the session has been stalled-eligible (0 if the
+// inputs are absent). Owned-wait measures from WaitingSince (the exact
+// wait-start), the abandoned case from the last parsed turn.
+func stallElapsed(p project.Project, now time.Time) time.Duration {
+	if p.Claude == nil {
+		return 0
+	}
+	if p.Claude.WaitingInput {
+		since := p.Claude.WaitingSince
+		if since.IsZero() {
+			since = p.Claude.LastActivity
+		}
+		if since.IsZero() {
+			return 0
+		}
+		return now.Sub(since)
+	}
+	if !p.Claude.LastTurnAt.IsZero() {
+		return now.Sub(p.Claude.LastTurnAt)
+	}
+	return 0
+}
+
+// stalledSession reports whether a Claude session needs a push. Two cases:
+//   - Owned wait: a polaris chat finished Claude's turn and has waited past the
+//     flat stallWindow (but < stallMaxAge). WaitingSince is the wait clock.
+//   - Abandoned mid-turn: a recently-quiet session (parsed LastRole/LastTurnAt),
+//     not covered by an in-flight run, idle past the window. The window is
+//     model-tiered only when YOU spoke last (the agent should be responding);
+//     when the AGENT spoke last (it's waiting on you), the flat floor applies.
+//
+// A fresh WaitingInput with no aging is deliberately NOT stalled -- that stays
+// ambient-active, never attention. Inputs are stamped by
+// snapshot.mergeStallInputs; the predicate is pure (now injected) for testing.
+func stalledSession(p project.Project, now time.Time) bool {
+	if p.Claude == nil {
+		return false
+	}
+	if p.Claude.WaitingInput {
+		since := p.Claude.WaitingSince
+		if since.IsZero() {
+			since = p.Claude.LastActivity
+		}
+		if since.IsZero() {
+			return false
+		}
+		d := now.Sub(since)
+		return d > stallWindow() && d < stallMaxAge
+	}
+	if p.Claude.LastRole == "" || p.Claude.LastTurnAt.IsZero() || inFlightAgent(p) {
+		return false
+	}
+	d := now.Sub(p.Claude.LastTurnAt)
+	if d < 0 || d >= stallMaxAge {
+		return false
+	}
+	win := stallWindow() // agent spoke last -> waiting on you -> flat floor
+	if p.Claude.LastRole == "user" {
+		win = stallWindowForModel(p.Claude.LastModel) // agent should respond -> tiered
+	}
+	return d > win
+}
+
+// Stalled reports whether the project's Claude session needs a push (see
+// stalledSession). Exported for `polaris stalled` + the stuck-session panel.
+func Stalled(p project.Project) bool { return stalledSession(p, time.Now()) }
+
+// StallElapsed is how long the session has been stalled (0 when not). Exported
+// for the verb's display.
+func StallElapsed(p project.Project) time.Duration { return stallElapsed(p, time.Now()) }
+
 // Focus reports whether a project is "what you're working on now":
 // currently open in VS Code, OR recent enough Claude activity. UNION
 // by design - either signal alone means you're on it. AMBIENT only:
@@ -335,6 +468,13 @@ func baseBucket(p project.Project) string {
 	if p.PendingApprovals > 0 {
 		return BucketAttention
 	}
+	// A Claude session that stalled -- an owned chat left waiting on you, or a
+	// recently-quiet session abandoned mid-turn -- needs a push. Self-contained
+	// (excludes in-flight runs), so its position here is safe even before the
+	// agent-phase checks below.
+	if stalledSession(p, time.Now()) {
+		return BucketAttention
+	}
 	// Checked before periodic/long-run state so a quiet project with a
 	// pending review still surfaces.
 	if reviewRequested(p) {
@@ -381,6 +521,16 @@ func Suggest(p project.Project) string {
 		}
 		return fmt.Sprintf("%d tool %s awaiting Allow/Deny - open the chat or the Approvals inbox",
 			p.PendingApprovals, noun)
+	}
+	// A stalled session is high-priority: you're mid-work and it needs a push.
+	// Owned (a polaris chat we can nudge) vs external (adopt/open only) -- the
+	// honest capability boundary, rendered in the suggestion text.
+	if stalledSession(p, time.Now()) {
+		ago := CompactSince(stallElapsed(p, time.Now()))
+		if p.Claude != nil && p.Claude.OwnedSession != "" {
+			return fmt.Sprintf("session stalled %s - `polaris nudge %s` to continue it (or reopen the chat)", ago, p.Name)
+		}
+		return fmt.Sprintf("session idle %s mid-task - `polaris chat %s` to adopt (see `polaris stalled`)", ago, p.Name)
 	}
 	if monitorDown(p) {
 		return fmt.Sprintf("service is down (check deployment) - `polaris monitor --history %s`", p.Name)
@@ -499,6 +649,12 @@ func Hash(p project.Project) string {
 	if p.PendingApprovals > 0 {
 		fmt.Fprintf(h, "pending_approvals=%d\n", p.PendingApprovals)
 	}
+	// Stalled folds in as a BOOLEAN (never the elapsed time), so a non-stalled
+	// project's hash stays byte-identical, a stalled ack holds across ticks, and
+	// it auto-invalidates the moment the session un-stalls (you reply / it runs).
+	if stalledSession(p, time.Now()) {
+		fmt.Fprint(h, "stalled\n")
+	}
 	// Custom attention rule inputs folded in so an ack auto-invalidates
 	// when the underlying state changes (e.g., a commit lands and
 	// clears a stale-branch trigger).
@@ -511,9 +667,15 @@ func Hash(p project.Project) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// WaitingInputTag returns a "waiting for input" annotation when a
-// live chat session is waiting for the user to type. Empty otherwise.
+// WaitingInputTag returns the chat-level status annotation: "(stalled Nm)" when
+// the session has stalled (aged past the window), else "(waiting for input)"
+// for a fresh live chat waiting on you. Empty otherwise. Stall takes precedence
+// so an aged wait reads as stuck, not merely waiting.
 func WaitingInputTag(p project.Project) string {
+	now := time.Now()
+	if stalledSession(p, now) {
+		return "  (stalled " + CompactSince(stallElapsed(p, now)) + ")"
+	}
 	if p.Claude != nil && p.Claude.WaitingInput {
 		return "  (waiting for input)"
 	}

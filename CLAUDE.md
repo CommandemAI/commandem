@@ -310,7 +310,13 @@ section above or in `polaris <verb> -h`.
   in; `search` parallel git grep;
   `context` semantic retrieval over one project's code/docs (RAG;
   relevance-ranked, vs `search`'s exact grep); `monitor` HTTP health
-  checks; `links` run link-check hooks; `diff`
+  checks; `links` run link-check hooks; `stalled` list stuck Claude
+  sessions (a chat left waiting on you past a window, or a session gone
+  quiet mid-task) -- rides the existing attention->notify->trigger
+  pipeline (no new event source), labels each owned (nudge-able) vs
+  external (adopt-only), idle threshold is model-tiered (a fast model's
+  silence is suspicious sooner than a deep one) and env-overridable
+  (POLARIS_STALL_WINDOW); `diff`
   uncommitted changes; `repos` cross-project git-state rollup (dirty /
   ahead / behind origin / extra-branch counts across every project in
   parallel; `--all`/`--group`/`--tag`, `--dirty`, `--json`) -- the
@@ -339,7 +345,17 @@ section above or in `polaris <verb> -h`.
   pull across projects; `rewind` branch a chat session rewound to before
   message N (the edit/rewind engine).
 - **Agent runtime:** `enqueue` queue a task; `queue` list runs; `runner`
-  plan-only queue drainer; `kill` hard-stop the runtime; `autopilot`
+  plan-only queue drainer; `kill` hard-stop the runtime; `nudge`
+  auto-continue a STALLED session polaris OWNS (resume-by-id + a bounded
+  continuation, one-shot unless `--watch`) -- reuses the autopilot
+  guardrails (RiskyToolDenylist floor + per-turn quota flock via RunTurn,
+  the `polaris kill` stop sentinel, turn/budget caps), confirms once
+  unless `--yes`, OFF by default. REFUSES an external (raw-claude/IDE)
+  session -- polaris holds no stdin handle across the OS boundary and
+  claude won't `--resume` a live-held session, so external is adopt-only
+  (`polaris chat`). Sends your explicit message or a neutral keep-going
+  continuation; it deliberately does NOT fabricate a decision (use
+  `polaris suggest --reply` to pick a real answer). `autopilot`
   unattended run-to-goal; `orchestrate` bounded parallel fan-out of
   independent sub-tasks (each an isolated autopilot run; deliberate, not
   a swarm) -- OR cross-project with `--goal "..." --all/--group/--tag`
