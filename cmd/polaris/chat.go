@@ -72,9 +72,21 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 				"polaris: chat --agent gemini needs GEMINI_API_KEY (or GOOGLE_AI_STUDIO_API_KEY) in the env -- gemini's interactive OAuth login is not used in headless mode.")
 			return 2
 		}
+		// Disclose the safety posture honestly: codex/gemini run under their OWN
+		// sandbox/approval model, NOT polaris's RiskyToolDenylist floor (which is
+		// claude-specific). Default is full-access + auto-approve; `--mode plan`
+		// runs the agent read-only. Logged to stderr every run (the app captures
+		// it) so the elevated posture is never silent -- the autopilot --allow-web
+		// discipline, applied here.
+		posture := "FULL access + auto-approve (the agent's own sandbox, NOT polaris's denylist floor)"
+		if mode == "plan" {
+			posture = "read-only (plan mode)"
+		}
+		fmt.Fprintf(os.Stderr, "polaris: chat --agent %s runs under %s.\n", agentName, posture)
 		err := agents.ChatViaAgent(ctx, ta, agents.ChatOpts{
 			Project:    cfg.Name,
 			WorkingDir: cfg.WorkingDir,
+			Mode:       mode,
 			ResumeID:   resume,
 			Model:      model,
 			MemLimitMB: resolveMemLimit(cfg),

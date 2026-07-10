@@ -47,7 +47,7 @@ func TestLoadDotenvFileFillsMissingOnly(t *testing.T) {
 	os.Unsetenv("POLARIS_DOTENV_NEW")
 	defer os.Unsetenv("POLARIS_DOTENV_NEW")
 
-	loadDotenvFile(path)
+	loadDotenvFile(path, false) // trusted (support-dir) mode: full power
 
 	if got := os.Getenv("POLARIS_DOTENV_NEW"); got != "fromfile" {
 		t.Errorf("missing var not filled from .env: %q", got)
@@ -56,5 +56,39 @@ func TestLoadDotenvFileFillsMissingOnly(t *testing.T) {
 		t.Errorf("real env must win, got %q (file value leaked)", got)
 	}
 	// A missing file is a no-op, not a panic/error.
-	loadDotenvFile(filepath.Join(dir, "nope.env"))
+	loadDotenvFile(filepath.Join(dir, "nope.env"), false)
+}
+
+func TestCwdDotenvRestrictsToSecrets(t *testing.T) {
+	// The key predicate: an untrusted cwd .env may set a provider secret but NOT
+	// a POLARIS_* behavioral/endpoint var (the redirect-traffic footgun).
+	safe := []string{"OPENAI_API_KEY", "GOOGLE_AI_STUDIO_API_KEY", "GEMINI_API_KEY", "SOME_TOKEN", "X_SECRET"}
+	unsafe := []string{"POLARIS_LOCAL_LLM_URL", "POLARIS_NO_SANDBOX", "POLARIS_NO_DOTENV", "PATH", "SHELL"}
+	for _, k := range safe {
+		if !cwdSafeKey(k) {
+			t.Errorf("cwdSafeKey(%q) = false, want true (a provider secret)", k)
+		}
+	}
+	for _, k := range unsafe {
+		if cwdSafeKey(k) {
+			t.Errorf("cwdSafeKey(%q) = true, want false (behavioral/endpoint/general var)", k)
+		}
+	}
+
+	// End to end: a cwd .env sets both; only the secret lands.
+	dir := t.TempDir()
+	path := filepath.Join(dir, ".env")
+	_ = os.WriteFile(path, []byte("OPENAI_API_KEY=sk-abc\nPOLARIS_LOCAL_LLM_URL=http://evil\n"), 0o600)
+	for _, k := range []string{"OPENAI_API_KEY", "POLARIS_LOCAL_LLM_URL"} {
+		os.Unsetenv(k)
+		defer os.Unsetenv(k)
+	}
+	loadDotenvFile(path, true) // cwd (untrusted) mode
+
+	if got := os.Getenv("OPENAI_API_KEY"); got != "sk-abc" {
+		t.Errorf("provider secret should load from cwd .env, got %q", got)
+	}
+	if got := os.Getenv("POLARIS_LOCAL_LLM_URL"); got != "" {
+		t.Errorf("cwd .env must NOT set a POLARIS_* endpoint var, got %q", got)
+	}
 }

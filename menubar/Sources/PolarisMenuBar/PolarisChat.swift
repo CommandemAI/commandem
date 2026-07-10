@@ -346,12 +346,15 @@ final class PolarisChat: ObservableObject {
                 if fork { args.append("--fork") } // branch into a new session id
             }
         } else {
-            // codex/gemini: the resume-per-turn proxy. mode/model/effort are
+            // codex/gemini: the resume-per-turn proxy. model/effort are
             // claude-specific (a claude model id would be invalid here), so they
-            // are deliberately omitted -- the agent uses its own default. resume
-            // is passed only if the caller has an id for THIS agent (the pane
-            // clears it across agents, so a claude session is never cross-resumed).
-            args = ["chat", "--agent", agent]
+            // are omitted -- the agent uses its own default. mode IS passed:
+            // "plan" runs the agent read-only (codex -s read-only / gemini
+            // --approval-mode plan); any other mode is the full-access default.
+            // resume is passed only if the caller has an id for THIS agent (the
+            // pane clears it across agents, so a claude session is never
+            // cross-resumed).
+            args = ["chat", "--agent", agent, "--mode", mode]
             if let resume, !resume.isEmpty { args += ["--resume", resume] }
         }
         args.append(project)

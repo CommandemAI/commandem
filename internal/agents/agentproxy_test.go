@@ -1,6 +1,10 @@
 package agents
 
 import (
+	"context"
+	"encoding/json"
+	"os/exec"
+	"strings"
 	"testing"
 	"time"
 )
@@ -48,8 +52,8 @@ func TestCodexMapEvent(t *testing.T) {
 
 func TestCodexCommandShape(t *testing.T) {
 	a := codexAgent{}
-	// First turn: fresh exec with the full-access sandbox + the prompt.
-	first := a.Command(t.Context(), "/repo", "", "do the thing", "")
+	// First turn (default mode): fresh exec with the full-access sandbox.
+	first := a.Command(t.Context(), "/repo", "", "do the thing", "", "")
 	args := first.Args
 	if !hasSeq(args, "exec", "--json") || !contains(args, "danger-full-access") || args[len(args)-1] != "do the thing" {
 		t.Errorf("first-turn args wrong: %v", args)
@@ -57,14 +61,137 @@ func TestCodexCommandShape(t *testing.T) {
 	if first.Dir != "/repo" {
 		t.Errorf("cmd.Dir = %q, want /repo", first.Dir)
 	}
+	// plan mode => read-only sandbox, never full-access (the audit fix: --mode
+	// is honored, not silently dropped).
+	plan := a.Command(t.Context(), "/repo", "", "look only", "", "plan")
+	if !contains(plan.Args, "read-only") || contains(plan.Args, "danger-full-access") {
+		t.Errorf("plan mode must run read-only, got: %v", plan.Args)
+	}
 	// Resume turn: `exec resume --json <id> <prompt>`, no -s/-m (exec-only).
-	res := a.Command(t.Context(), "/repo", "sess-1", "keep going", "")
+	res := a.Command(t.Context(), "/repo", "sess-1", "keep going", "", "")
 	if !hasSeq(res.Args, "exec", "resume", "--json") || !contains(res.Args, "sess-1") {
 		t.Errorf("resume args wrong: %v", res.Args)
 	}
 	if contains(res.Args, "-s") || contains(res.Args, "danger-full-access") {
 		t.Errorf("resume must not carry -s/sandbox (exec-only): %v", res.Args)
 	}
+}
+
+func TestGeminiCommandShape(t *testing.T) {
+	a := geminiAgent{}
+	// Default mode => --yolo (full auto-approve), stream-json, no model.
+	def := a.Command(t.Context(), "/repo", "", "go", "", "")
+	if !contains(def.Args, "--yolo") || !hasSeq(def.Args, "-o", "stream-json") || contains(def.Args, "-m") {
+		t.Errorf("default gemini args wrong: %v", def.Args)
+	}
+	// plan mode => --approval-mode plan (read-only), NOT --yolo.
+	plan := a.Command(t.Context(), "/repo", "", "look", "", "plan")
+	if !hasSeq(plan.Args, "--approval-mode", "plan") || contains(plan.Args, "--yolo") {
+		t.Errorf("plan gemini must be read-only, got: %v", plan.Args)
+	}
+	// Resume => --resume latest (index-based, not the codex UUID model).
+	res := a.Command(t.Context(), "/repo", "some-uuid", "more", "", "")
+	if !hasSeq(res.Args, "--resume", "latest") {
+		t.Errorf("gemini resume must use 'latest', got: %v", res.Args)
+	}
+	// The adapter maps GOOGLE_AI_STUDIO_API_KEY -> GEMINI_API_KEY without
+	// overriding an explicit GEMINI_API_KEY.
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "studio-key")
+	env := a.Command(t.Context(), "/repo", "", "go", "", "").Environ()
+	if !containsPrefix(env, "GEMINI_API_KEY=studio-key") {
+		t.Errorf("GOOGLE_AI_STUDIO_API_KEY not mapped to GEMINI_API_KEY: %v", filterEnv(env, "GEMINI_API_KEY"))
+	}
+}
+
+// fakeAgent drives ChatViaAgent without a real CLI: its Command emits two
+// canned JSONL lines via printf, and it records the resumeID it was given each
+// turn so the test can assert resume threading.
+type fakeAgent struct{ seenResume []string }
+
+func (*fakeAgent) Name() string { return "fake" }
+func (f *fakeAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode string) *exec.Cmd {
+	f.seenResume = append(f.seenResume, resumeID)
+	return exec.CommandContext(ctx, "printf", "%s", "MSG\nDONE\n")
+}
+func (*fakeAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
+	switch string(line) {
+	case "MSG":
+		return []ChatEvent{{Event: "message", Role: "assistant", Text: "hi"}}, "S1"
+	case "DONE":
+		return []ChatEvent{{Event: "result"}}, "" // session stamped by the proxy
+	}
+	return nil, ""
+}
+
+func TestChatViaAgentLoop(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // the single-flight Acquire lock lives under HOME
+	f := &fakeAgent{}
+	in := strings.NewReader("{\"text\":\"one\"}\n{\"text\":\"two\"}\n")
+	var out strings.Builder
+	if err := ChatViaAgent(context.Background(), f, ChatOpts{Project: "p", WorkingDir: t.TempDir()}, in, &out); err != nil {
+		t.Fatalf("ChatViaAgent: %v", err)
+	}
+
+	var events []ChatEvent
+	for _, ln := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		var e ChatEvent
+		if json.Unmarshal([]byte(ln), &e) == nil {
+			events = append(events, e)
+		}
+	}
+	if len(events) == 0 || events[0].Event != "hello" || events[0].Mode != "fake" {
+		t.Fatalf("first event must be hello for the agent, got %+v", events)
+	}
+	// Each of the two turns emits a message + a result; the result carries the
+	// session id the proxy stamped from MapEvent's returned "S1".
+	var gotMsg, gotResultWithSession int
+	for _, e := range events {
+		if e.Event == "message" && e.Text == "hi" {
+			gotMsg++
+		}
+		if e.Event == "result" && e.Session == "S1" {
+			gotResultWithSession++
+		}
+	}
+	if gotMsg != 2 || gotResultWithSession != 2 {
+		t.Errorf("want 2 messages + 2 session-stamped results, got msg=%d result=%d", gotMsg, gotResultWithSession)
+	}
+	// Turn 1 starts fresh (resume ""); turn 2 resumes the captured session "S1".
+	if len(f.seenResume) != 2 || f.seenResume[0] != "" || f.seenResume[1] != "S1" {
+		t.Errorf("resume threading wrong: %v (want [\"\", \"S1\"])", f.seenResume)
+	}
+}
+
+func TestGeminiKeyReady(t *testing.T) {
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "")
+	if GeminiKeyReady() {
+		t.Error("no key -> not ready")
+	}
+	t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "k")
+	if !GeminiKeyReady() {
+		t.Error("GOOGLE_AI_STUDIO_API_KEY should satisfy readiness")
+	}
+}
+
+func containsPrefix(ss []string, p string) bool {
+	for _, s := range ss {
+		if s == p {
+			return true
+		}
+	}
+	return false
+}
+
+func filterEnv(ss []string, k string) []string {
+	var out []string
+	for _, s := range ss {
+		if len(s) >= len(k) && s[:len(k)] == k {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func TestLookupTurnAgent(t *testing.T) {

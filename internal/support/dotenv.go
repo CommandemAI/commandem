@@ -26,13 +26,21 @@ func LoadDotenv() {
 	if os.Getenv("POLARIS_NO_DOTENV") != "" {
 		return
 	}
-	loadDotenvFile(".env")       // cwd (dev convenience) wins over the global home
-	loadDotenvFile(Path(".env")) // support-dir canonical home
+	// The cwd .env is UNTRUSTED (you may have just cd'd into someone else's
+	// repo): it may set only provider SECRETS, never behavioral/endpoint config
+	// -- otherwise a hostile repo's .env could redirect LLM/embedding traffic
+	// (POLARIS_LOCAL_LLM_URL, ...) or disable a guard (POLARIS_NO_SANDBOX)
+	// silently. The support-dir .env is polaris's own trusted config home and
+	// keeps full power.
+	loadDotenvFile(".env", true)        // cwd: secrets only
+	loadDotenvFile(Path(".env"), false) // support-dir: full
 }
 
-// loadDotenvFile fills missing env vars from one .env file. A missing file is
-// normal (not an error); a malformed line is skipped, never fatal.
-func loadDotenvFile(path string) {
+// loadDotenvFile fills missing env vars from one .env file. When secretsOnly, a
+// key is applied only if it looks like a provider secret (cwdSafeKey) -- the
+// untrusted-cwd protection. A missing file is normal (not an error); a
+// malformed line is skipped, never fatal.
+func loadDotenvFile(path string, secretsOnly bool) {
 	f, err := os.Open(path)
 	if err != nil {
 		return
@@ -45,10 +53,27 @@ func loadDotenvFile(path string) {
 		if !ok {
 			continue
 		}
+		if secretsOnly && !cwdSafeKey(k) {
+			continue
+		}
 		if _, exists := os.LookupEnv(k); !exists {
 			_ = os.Setenv(k, v)
 		}
 	}
+}
+
+// cwdSafeKey reports whether an untrusted cwd .env may set this variable: only a
+// provider SECRET (an API key/token), never the POLARIS_* namespace (all of
+// polaris's endpoint/behavioral/guard knobs) or a general var like PATH. The
+// support-dir .env bypasses this (it is trusted).
+func cwdSafeKey(k string) bool {
+	up := strings.ToUpper(k)
+	if strings.HasPrefix(up, "POLARIS_") {
+		return false
+	}
+	return strings.Contains(up, "API_KEY") || strings.Contains(up, "APIKEY") ||
+		strings.HasSuffix(up, "_TOKEN") || strings.Contains(up, "SECRET") ||
+		strings.HasSuffix(up, "_KEY")
 }
 
 // parseDotenvLine parses one `KEY=VALUE` (or `export KEY=VALUE`) line. Blank
