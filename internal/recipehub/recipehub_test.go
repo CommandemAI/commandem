@@ -171,6 +171,20 @@ func TestSubmitGitHubVerifiedIdentity(t *testing.T) {
 	}
 }
 
+// TestCORSHeaders: the gallery fetches cross-origin, so public reads carry
+// Access-Control-Allow-Origin and OPTIONS preflight returns 204.
+func TestCORSHeaders(t *testing.T) {
+	s, _ := Open(t.TempDir())
+	h := Handler(s, "", 100, false, nil)
+	rec := do(h, "GET", "/v1/recipes", "", nil)
+	if rec.Header().Get("Access-Control-Allow-Origin") != "*" {
+		t.Errorf("missing CORS header on GET: %v", rec.Header())
+	}
+	if pre := do(h, "OPTIONS", "/v1/recipes", "", nil); pre.Code != http.StatusNoContent {
+		t.Errorf("OPTIONS preflight = %d, want 204", pre.Code)
+	}
+}
+
 func do(h http.Handler, method, path, bearer string, body []byte) *httptest.ResponseRecorder {
 	var r *http.Request
 	if body != nil {
