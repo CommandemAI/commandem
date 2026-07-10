@@ -1334,12 +1334,18 @@ standard `brief` was held to):
   RESOURCE_EXHAUSTED on the test key, so the assistant/result MAPPING is
   not yet confirmed against live output -- re-verify a real gemini turn
   when the key's quota frees up, and fix any field-name drift. The SAFETY
-  asymmetry is recorded honestly: the
-  claude egress floor is not portable, so an unattended codex/gemini run
-  relies on that CLI's OWN model (codex sandbox modes, gemini
-  `--approval-mode`); the user opted into full auto-approve for the
-  interactive case. See the multi-agent-proxy project memory for the
-  derived contracts.
+  asymmetry is recorded honestly: the claude egress floor
+  (`--disallowedTools`) is not portable, so a codex/gemini chat runs under
+  that CLI's OWN model, NOT polaris's denylist -- and it is
+  INTERACTIVE-only (the unattended runner/autopilot stays claude-only).
+  `chat --agent` HONORS `--mode`: `plan` runs the agent read-only (codex
+  `-s read-only`, gemini `--approval-mode plan`), any other mode is the
+  full-access + auto-approve default (codex `-s danger-full-access`,
+  gemini `--yolo`). The posture is disclosed on stderr every run (the
+  `--mode` flag is NOT silently dropped -- a project-audit finding, fixed).
+  The README's "Agent safety model" carries the matching non-claude
+  carve-out so the denylist claim stays true. See the multi-agent-proxy
+  project memory for the derived contracts.
 - **`auto-triage` / `brief-me` / `review`** are AI-analysis sessions over
   project state (dry-run by default, budget-capped -- the guardrail
   doctrine holds). In scope as coding-coordination; they moved polaris

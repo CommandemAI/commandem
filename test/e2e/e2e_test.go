@@ -283,6 +283,28 @@ func TestStalledAndNudge(t *testing.T) {
 	}
 }
 
+// TestChatAgentGating drives the multi-agent chat entry: an unknown agent and a
+// keyless gemini both refuse cleanly (exit 2) WITHOUT spawning any agent CLI --
+// the gate the safety story depends on.
+func TestChatAgentGating(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+
+	// Unknown agent -> usage error, never spawns anything.
+	if _, _, code := c.run("chat", "--agent", "bogus", "alpha"); code != 2 {
+		t.Errorf("chat --agent bogus: exit %d, want 2", code)
+	}
+	// gemini with no key -> clear refusal naming the key, never spawns gemini.
+	// POLARIS_NO_DOTENV=1 guarantees no .env supplies a key regardless of cwd.
+	out, stderr, code := c.runEnv([]string{"POLARIS_NO_DOTENV=1"}, "chat", "--agent", "gemini", "alpha")
+	if code != 2 {
+		t.Fatalf("chat --agent gemini (no key): exit %d, want 2\nout=%s\nerr=%s", code, out, stderr)
+	}
+	if !strings.Contains(stderr, "GEMINI_API_KEY") {
+		t.Errorf("gemini no-key refusal should name the key: %s", stderr)
+	}
+}
+
 func TestRecipe(t *testing.T) {
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")
