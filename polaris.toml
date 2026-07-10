@@ -316,4 +316,16 @@ check_interval_minutes = 15
   status = "done"
   note = "The three post-audit follow-ons, all shipped + tested."
   issue = 0
+
+  [[phase.task]]
+    title = "Cross-agent guardrail parity: codex -s workspace-write / gemini sandbox floor by default (network blocked); bypassPermissions opts out"
+    done = true
+
+  [[phase.task]]
+    title = "Env trust model: direnv-style per-directory trust for cwd .env (content-pinned; polaris env --allow/--revoke/--list)"
+    done = true
+
+  [[phase.task]]
+    title = "Recipe-registry phase 2: GitHub device-flow verified submitter identity (internal/githubauth; server derives the login)"
+    done = true
 # <<< polaris roadmap <<<
