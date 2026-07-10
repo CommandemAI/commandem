@@ -68,19 +68,55 @@ func TestCodexCommandShape(t *testing.T) {
 }
 
 func TestLookupTurnAgent(t *testing.T) {
-	if _, ok := LookupTurnAgent("codex"); !ok {
-		t.Error("codex should resolve")
-	}
-	if _, ok := LookupTurnAgent("CODEX"); !ok {
-		t.Error("agent lookup should be case-insensitive")
-	}
-	// gemini is recognized-but-pending; an unbuilt adapter must not resolve as
-	// a working one (honesty: don't ship a guessed schema).
-	if _, ok := LookupTurnAgent("gemini"); ok {
-		t.Error("gemini should NOT resolve until its adapter is built + verified")
+	for _, name := range []string{"codex", "CODEX", "gemini", "Gemini"} {
+		if _, ok := LookupTurnAgent(name); !ok {
+			t.Errorf("%q should resolve (case-insensitive)", name)
+		}
 	}
 	if _, ok := LookupTurnAgent("nope"); ok {
 		t.Error("unknown agent should not resolve")
+	}
+}
+
+// TestGeminiMapEvent covers the docs-grounded gemini stream-json schema
+// (init/message/tool_use/tool_result/result), incl. the two lines really
+// captured from gemini-cli 0.44 (init + user message).
+func TestGeminiMapEvent(t *testing.T) {
+	now := time.Date(2026, 7, 10, 0, 0, 0, 0, time.UTC)
+	a := geminiAgent{}
+
+	// init (REAL capture) -> session id, no visible event.
+	evts, sid := a.MapEvent([]byte(`{"type":"init","timestamp":"t","session_id":"b64614bd-d7c1","model":"gemini-2.5-flash"}`), now)
+	if len(evts) != 0 || sid != "b64614bd-d7c1" {
+		t.Fatalf("init: events=%d sid=%q", len(evts), sid)
+	}
+	// user message (REAL capture) -> skipped (client already showed it).
+	if evts, _ := a.MapEvent([]byte(`{"type":"message","role":"user","content":"hi"}`), now); len(evts) != 0 {
+		t.Errorf("user message should be skipped, got %+v", evts)
+	}
+	// assistant delta -> a streaming delta.
+	evts, _ = a.MapEvent([]byte(`{"type":"message","role":"assistant","content":"po","delta":true}`), now)
+	if len(evts) != 1 || evts[0].Event != "delta" || evts[0].Text != "po" {
+		t.Fatalf("assistant delta mapped wrong: %+v", evts)
+	}
+	// assistant non-delta -> a complete message.
+	evts, _ = a.MapEvent([]byte(`{"type":"message","role":"assistant","content":"pong"}`), now)
+	if len(evts) != 1 || evts[0].Event != "message" || evts[0].Text != "pong" {
+		t.Fatalf("assistant message mapped wrong: %+v", evts)
+	}
+	// tool_use + tool_result.
+	evts, _ = a.MapEvent([]byte(`{"type":"tool_use","tool_name":"Bash","tool_id":"b1","parameters":{"command":"ls"}}`), now)
+	if len(evts) != 1 || evts[0].Event != "tool" || evts[0].Tool != "Bash" || evts[0].ToolID != "b1" {
+		t.Fatalf("tool_use mapped wrong: %+v", evts)
+	}
+	evts, _ = a.MapEvent([]byte(`{"type":"tool_result","tool_id":"b1","status":"error","output":"boom"}`), now)
+	if len(evts) != 1 || evts[0].Event != "tool_result" || !evts[0].ToolError || evts[0].Text != "boom" {
+		t.Fatalf("tool_result mapped wrong: %+v", evts)
+	}
+	// result{stats} -> a result with tokens.
+	evts, _ = a.MapEvent([]byte(`{"type":"result","status":"success","stats":{"input_tokens":50,"output_tokens":5,"total_tokens":55}}`), now)
+	if len(evts) != 1 || evts[0].Event != "result" || evts[0].PromptTokens != 50 || evts[0].OutputTokens != 5 {
+		t.Fatalf("result mapped wrong: %+v", evts)
 	}
 }
 

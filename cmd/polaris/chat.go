@@ -61,8 +61,15 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		ta, ok := agents.LookupTurnAgent(agentName)
 		if !ok {
 			fmt.Fprintf(os.Stderr,
-				"polaris: chat --agent %q is not supported yet (codex works; gemini needs GEMINI_API_KEY + its event schema derived).\n",
+				"polaris: chat --agent %q is not supported (try: claude, codex, gemini).\n",
 				agentName)
+			return 2
+		}
+		// gemini's headless mode needs an API key (its interactive OAuth creds
+		// don't work under -p); fail clearly instead of a raw CLI error.
+		if ta.Name() == "gemini" && !agents.GeminiKeyReady() {
+			fmt.Fprintln(os.Stderr,
+				"polaris: chat --agent gemini needs GEMINI_API_KEY (or GOOGLE_AI_STUDIO_API_KEY) in the env -- gemini's interactive OAuth login is not used in headless mode.")
 			return 2
 		}
 		err := agents.ChatViaAgent(ctx, ta, agents.ChatOpts{
