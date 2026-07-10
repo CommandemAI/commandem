@@ -1,6 +1,7 @@
 package recipehub
 
 import (
+	"context"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -22,7 +23,12 @@ import (
 // Admin routes require `Authorization: Bearer <adminToken>`; an empty adminToken
 // disables them (a read/submit-only public mirror). ratePerMin throttles writes
 // per client IP (0 = a sane default) -- submissions are a spam surface.
-func Handler(s *Store, adminToken string, ratePerMin int, trustProxy bool) http.Handler {
+//
+// githubVerify, when non-nil, resolves a submit request's `Authorization: Bearer
+// <github-token>` to a verified GitHub login (the server derives the submitter
+// identity rather than trusting the claimed string); nil disables GitHub
+// identity, so submissions stay self-claimed.
+func Handler(s *Store, adminToken string, ratePerMin int, trustProxy bool, githubVerify func(context.Context, string) (string, error)) http.Handler {
 	if ratePerMin <= 0 {
 		ratePerMin = 30
 	}
@@ -31,12 +37,7 @@ func Handler(s *Store, adminToken string, ratePerMin int, trustProxy bool) http.
 	mux := http.NewServeMux()
 
 	admin := func(r *http.Request) bool {
-		if adminToken == "" {
-			return false
-		}
-		h := r.Header.Get("Authorization")
-		return strings.HasPrefix(h, "Bearer ") &&
-			subtleEqual(strings.TrimPrefix(h, "Bearer "), adminToken)
+		return adminToken != "" && subtleEqual(bearerToken(r), adminToken)
 	}
 
 	mux.HandleFunc("POST /v1/recipes", func(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +50,20 @@ func Handler(s *Store, adminToken string, ratePerMin int, trustProxy bool) http.
 			writeErr(w, http.StatusBadRequest, "invalid json")
 			return
 		}
-		e, err := s.Submit(in.Name, in.Raw, in.Submitter, time.Now().UTC())
+		// A bearer token on the (public) submit route is a GitHub device-flow
+		// token: resolve it to a verified login server-side. A present-but-invalid
+		// token is a failed auth attempt (401), not a silent downgrade; an absent
+		// token is an anonymous self-claimed submission.
+		submitter, verified := in.Submitter, false
+		if tok := bearerToken(r); tok != "" && githubVerify != nil {
+			login, verr := githubVerify(r.Context(), tok)
+			if verr != nil {
+				writeErr(w, http.StatusUnauthorized, "github auth failed: "+verr.Error())
+				return
+			}
+			submitter, verified = login, true
+		}
+		e, err := s.SubmitVerified(in.Name, in.Raw, submitter, verified, time.Now().UTC())
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
@@ -342,6 +356,15 @@ func subtleEqual(a, b string) bool {
 		v |= a[i] ^ b[i]
 	}
 	return v == 0
+}
+
+// bearerToken extracts the `Authorization: Bearer <token>` value, or "".
+func bearerToken(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	if strings.HasPrefix(h, "Bearer ") {
+		return strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
+	}
+	return ""
 }
 
 // limiter is a per-IP token bucket for the write endpoints. The bucket map is
