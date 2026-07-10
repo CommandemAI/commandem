@@ -52,20 +52,25 @@ func TestCodexMapEvent(t *testing.T) {
 
 func TestCodexCommandShape(t *testing.T) {
 	a := codexAgent{}
-	// First turn (default mode): fresh exec with the full-access sandbox.
+	// Default mode => the FLOOR: workspace-write sandbox (edits+commit, network
+	// blocked), NOT danger-full-access -- the guardrail-parity default.
 	first := a.Command(t.Context(), "/repo", "", "do the thing", "", "")
 	args := first.Args
-	if !hasSeq(args, "exec", "--json") || !contains(args, "danger-full-access") || args[len(args)-1] != "do the thing" {
-		t.Errorf("first-turn args wrong: %v", args)
+	if !hasSeq(args, "exec", "--json") || !contains(args, "workspace-write") || contains(args, "danger-full-access") || args[len(args)-1] != "do the thing" {
+		t.Errorf("default must be the workspace-write floor, got: %v", args)
 	}
 	if first.Dir != "/repo" {
 		t.Errorf("cmd.Dir = %q, want /repo", first.Dir)
 	}
-	// plan mode => read-only sandbox, never full-access (the audit fix: --mode
-	// is honored, not silently dropped).
+	// plan mode => read-only.
 	plan := a.Command(t.Context(), "/repo", "", "look only", "", "plan")
 	if !contains(plan.Args, "read-only") || contains(plan.Args, "danger-full-access") {
 		t.Errorf("plan mode must run read-only, got: %v", plan.Args)
+	}
+	// bypassPermissions => full-access opt-out (danger-full-access).
+	full := a.Command(t.Context(), "/repo", "", "everything", "", "bypassPermissions")
+	if !contains(full.Args, "danger-full-access") {
+		t.Errorf("bypassPermissions must lift to danger-full-access, got: %v", full.Args)
 	}
 	// Resume turn: `exec resume --json <id> <prompt>`, no -s/-m (exec-only).
 	res := a.Command(t.Context(), "/repo", "sess-1", "keep going", "", "")
@@ -79,15 +84,21 @@ func TestCodexCommandShape(t *testing.T) {
 
 func TestGeminiCommandShape(t *testing.T) {
 	a := geminiAgent{}
-	// Default mode => --yolo (full auto-approve), stream-json, no model.
+	// Default mode => the FLOOR: sandbox (-s) + auto-approve within it, NOT bare
+	// --yolo. stream-json, no model.
 	def := a.Command(t.Context(), "/repo", "", "go", "", "")
-	if !contains(def.Args, "--yolo") || !hasSeq(def.Args, "-o", "stream-json") || contains(def.Args, "-m") {
-		t.Errorf("default gemini args wrong: %v", def.Args)
+	if !contains(def.Args, "-s") || !hasSeq(def.Args, "--approval-mode", "yolo") || !hasSeq(def.Args, "-o", "stream-json") || contains(def.Args, "-m") {
+		t.Errorf("default gemini must be sandboxed floor, got: %v", def.Args)
 	}
-	// plan mode => --approval-mode plan (read-only), NOT --yolo.
+	// plan mode => --approval-mode plan (read-only), no sandbox-yolo.
 	plan := a.Command(t.Context(), "/repo", "", "look", "", "plan")
-	if !hasSeq(plan.Args, "--approval-mode", "plan") || contains(plan.Args, "--yolo") {
+	if !hasSeq(plan.Args, "--approval-mode", "plan") {
 		t.Errorf("plan gemini must be read-only, got: %v", plan.Args)
+	}
+	// bypassPermissions => bare --yolo, NO sandbox (the full-access opt-out).
+	full := a.Command(t.Context(), "/repo", "", "everything", "", "bypassPermissions")
+	if !contains(full.Args, "--yolo") || contains(full.Args, "-s") {
+		t.Errorf("bypassPermissions must be --yolo with no sandbox, got: %v", full.Args)
 	}
 	// Resume => --resume latest (index-based, not the codex UUID model).
 	res := a.Command(t.Context(), "/repo", "some-uuid", "more", "", "")
