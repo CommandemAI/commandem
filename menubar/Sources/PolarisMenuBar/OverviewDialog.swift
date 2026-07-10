@@ -51,6 +51,9 @@ struct OverviewView: View {
                     // Upcoming polaris reminders (snoozes, focus) -- cancellable;
                     // hidden when there are none.
                     HomeRemindersPanel(model: model)
+                    // Stuck Claude sessions -- Open (adopt) any, Nudge the
+                    // owned ones; hidden when nothing is stuck.
+                    HomeStuckSessionsPanel(model: model, onSelect: onSelect)
                     HomeFleetFeed(model: model)
                     // The project-history news feed -- commits, agent runs,
                     // check moves, deploys across every project, with comments.

@@ -41,6 +41,7 @@ Status & observation:
   screenshots            List recent screenshots, or --watch for new ones to analyze.
   search                 git grep across every registered project, in parallel.
   sessions               List claude sessions for a project; --view tails one.
+  stalled                List stuck Claude sessions (idle mid-task, or a chat left waiting on you); owned ones can `polaris nudge`, external ones adopt via `polaris chat`.
   stash                  Show git stashes across all (or one) registered project(s).
   stats                  Per-project stats: messages, tokens, git commits/files.
   status                 Cross-project status (sources: registry + git + gh + claude). --since shows what changed.
@@ -83,6 +84,7 @@ Agent runtime:
   eval-codebase          Send a codebase summary to an LLM for independent quality assessment (dry-run by default).
   issue                  Enqueue a task from a GitHub issue (or failing CI run). Fetches title+body via gh, queues an AgentRun.
   kill                   Hard kill the agent runtime + drop a cross-process stop sentinel.
+  nudge                  Auto-continue a STALLED session polaris OWNS (bounded + killable). Refuses an external session (adopt via `polaris chat`). See `polaris stalled`.
   orchestrate            Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.
   post-commit            Capture a lesson from the latest git commit (runs as a .git/hooks/post-commit script).
   pr                     Act on a GitHub PR (diff/view/approve/request-changes/comment/merge) via gh.

@@ -243,6 +243,46 @@ func TestStatusRuns(t *testing.T) {
 	}
 }
 
+// TestStalledAndNudge drives the stalled-session surface end to end: the
+// observation verb's --json contract and the nudge verb's honest boundary (it
+// refuses a session polaris does not own, never injecting).
+func TestStalledAndNudge(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+
+	// stalled --json is an object with a "stalled" ARRAY (never null), empty in
+	// a hermetic env with no claude sessions.
+	out, _, code := c.run("stalled", "--json")
+	if code != 0 {
+		t.Fatalf("stalled --json exit %d:\n%s", code, out)
+	}
+	var v struct {
+		Count   int   `json:"count"`
+		Stalled []any `json:"stalled"`
+	}
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatalf("stalled --json invalid: %v\n%s", err, out)
+	}
+	if v.Stalled == nil {
+		t.Errorf("stalled --json: 'stalled' must be [] not null:\n%s", out)
+	}
+
+	// nudge on a project with no polaris-owned session refuses cleanly (exit 1)
+	// and points at `polaris chat` -- it never injects into an unowned session.
+	out, stderr, code := c.run("nudge", "alpha", "--yes")
+	if code != 1 {
+		t.Errorf("nudge with no owned session: exit %d, want 1\nout=%s\nerr=%s", code, out, stderr)
+	}
+	if !strings.Contains(stderr, "chat") {
+		t.Errorf("nudge refusal should point at `polaris chat`:\n%s", stderr)
+	}
+
+	// nudge with no args is a usage error (exit 2).
+	if _, _, code := c.run("nudge"); code != 2 {
+		t.Errorf("nudge no-args exit %d, want 2", code)
+	}
+}
+
 func TestRecipe(t *testing.T) {
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")

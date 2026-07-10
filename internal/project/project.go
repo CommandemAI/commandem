@@ -162,6 +162,36 @@ type ClaudeStatus struct {
 	// finished Claude's turn and is waiting for the user to type.
 	// Populated from agents.State.WaitingInput during snapshot merge.
 	WaitingInput bool `json:"waiting_input,omitempty"`
+
+	// The next four are stall-detection inputs, all additive/omitempty
+	// (contract-resilience: additive-only, no SchemaVersion bump). They are
+	// stamped during the snapshot merge (internal/sources/polaris) only for
+	// the bounded set of recently-quiet projects that could be stalled, so the
+	// stat-only Fetch hot path is untouched. Consumed by rules.stalledSession.
+
+	// WaitingSince is the exact instant a chat proxy finished Claude's turn and
+	// began waiting for the user (agents.State.UpdatedAt when WaitingInput).
+	// Keyed on instead of LastActivity (file mtime) for the owned-wait case, so
+	// an unrelated write to the transcript can't reset the wait clock.
+	WaitingSince time.Time `json:"waiting_since,omitempty"`
+	// LastRole is who spoke last in the newest transcript ("user"|"assistant").
+	// Distinguishes "agent finished, waiting on you" from "you spoke, agent
+	// went silent". Empty when not parsed (fresh/abandoned/not a candidate).
+	LastRole string `json:"last_role,omitempty"`
+	// LastTurnAt is the timestamp of that last turn (parsed from the
+	// transcript, not file mtime).
+	LastTurnAt time.Time `json:"last_turn_at,omitempty"`
+	// LastModel is the most recent assistant model id in the newest
+	// transcript's tail (e.g. "claude-opus-4-8"). Tiers the idle threshold: a
+	// fast model that goes silent is suspicious sooner than a deep one.
+	LastModel string `json:"last_model,omitempty"`
+	// OwnedSession is the claude session id polaris can resume to nudge this
+	// project's CURRENT (newest) session -- set only when the chat proxy's last
+	// session id equals the newest transcript on disk. Empty for an external
+	// (raw-claude/IDE) session, which is adopt/open only (the honest capability
+	// boundary). This is the single ownership signal for rules.Suggest, the
+	// `stalled` verb, and `nudge`.
+	OwnedSession string `json:"owned_session,omitempty"`
 }
 
 // AgentStatus is the per-project view of a phase-15b headless Claude
