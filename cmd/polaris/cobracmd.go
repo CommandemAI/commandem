@@ -1120,6 +1120,10 @@ func initLocale() {
 
 func execute(args []string) int {
 	log.Init()
+	// Fill missing provider keys (e.g. GOOGLE_AI_STUDIO_API_KEY for gemini) from
+	// polaris's .env files before any verb runs. Real env always wins; opt out
+	// with POLARIS_NO_DOTENV=1.
+	support.LoadDotenv()
 	initLocale()
 	root := newRootCmd()
 	root.SetArgs(args)
