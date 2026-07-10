@@ -2013,6 +2013,7 @@ struct ProjectDetailView: View {
                              chat: chat, mode: $state.chatMode,
                              chatModel: $state.chatModel,
                              chatEffort: $state.chatEffort,
+                             chatAgent: $state.chatAgent,
                              pick: $state.chatPick)
             case .files:
                 FilesPaneView(project: project.name,

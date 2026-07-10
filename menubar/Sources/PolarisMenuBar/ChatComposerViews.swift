@@ -43,7 +43,10 @@ extension ChatPaneView {
     // estimate, so only the latest draft is ever evaluated.
     func scheduleNudge() {
         nudgeTask?.cancel()
-        guard modelNudgeEnabled, rewindBeforeIndex == nil else { modelNudge = nil; return }
+        // The cheaper-model nudge suggests claude models; irrelevant for codex/gemini.
+        guard modelNudgeEnabled, rewindBeforeIndex == nil, chatAgent == "claude" else {
+            modelNudge = nil; return
+        }
         let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard ChatModelNudge.wordCount(trimmed) >= ChatModelNudge.minWords else {
             modelNudge = nil; return
@@ -312,12 +315,22 @@ extension ChatPaneView {
                     }
                 }
             }
-            Section("Model") {
-                Picker("Model", selection: $chatModel) {
-                    ForEach(models, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
+            Section("Agent") {
+                Picker("Agent", selection: $chatAgent) {
+                    ForEach(ChatAgentPrefs.all, id: \.self) { Text(ChatAgentPrefs.label($0)).tag($0) }
                 }
-                Picker("Effort", selection: $chatEffort) {
-                    ForEach(efforts, id: \.self) { Text($0).tag($0) }
+            }
+            // Model / effort are claude-only (a claude model id is invalid for
+            // codex/gemini, which use their own default), so hide them when a
+            // non-claude agent is selected.
+            if chatAgent == "claude" {
+                Section("Model") {
+                    Picker("Model", selection: $chatModel) {
+                        ForEach(models, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
+                    }
+                    Picker("Effort", selection: $chatEffort) {
+                        ForEach(efforts, id: \.self) { Text($0).tag($0) }
+                    }
                 }
             }
             Section("When flagged") {
