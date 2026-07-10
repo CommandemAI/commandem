@@ -21,6 +21,7 @@ The .md parser mirrors internal/recipe/recipe.go (frontmatter, then an optional
 <!-- description --> comment, then the template body); keep the two in sync.
 """
 import json
+import os
 import pathlib
 import re
 import tomllib
@@ -88,9 +89,15 @@ export["count"] = len(recipes)
 # <script> block. Escaping "</" -> "<\/" is invisible to JSON.parse.
 safe = json.dumps(export).replace("</", "<\\/")
 
+# The live community registry the gallery fetches approved submissions from
+# (POLARIS_RECIPE_REGISTRY overrides; empty disables the merge). A trailing-slash
+# is trimmed client-side. Kept as a plain string token so index/playground (which
+# don't use it) simply carry an unused constant.
+registry_url = os.environ.get("POLARIS_RECIPE_REGISTRY", "https://scarcrux-polaris-registry.azurewebsites.net").strip().rstrip("/")
+
 for name in ["index.html", "gallery.html", "playground.html"]:
     tpl = (root / "gallery" / name).read_text()
-    out = tpl.replace("__RECIPES_JSON__", safe)
+    out = tpl.replace("__RECIPES_JSON__", safe).replace("__REGISTRY_URL__", registry_url)
     (root / "dist" / name).write_text(out)
     print("wrote dist/" + name)
 

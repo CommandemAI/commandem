@@ -290,7 +290,23 @@ func Handler(s *Store, adminToken string, ratePerMin int, trustProxy bool, githu
 		writeJSON(w, http.StatusOK, map[string]string{"slug": r.PathValue("slug"), "publish_token": tok})
 	})
 
-	return mux
+	// CORS: the public read endpoints are fetched cross-origin by the static
+	// recipe gallery (a different origin). `*` is safe -- the API is public-read,
+	// and CORS never bypasses the bearer auth on submit/moderate.
+	return corsWrap(mux)
+}
+
+func corsWrap(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 // stripRaw drops the (large) raw body from list results; install carries it.

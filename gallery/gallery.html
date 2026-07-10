@@ -296,11 +296,43 @@
     document.getElementById("dlg-close").addEventListener("click", function () { document.getElementById("detail").close(); });
   }
 
+  // The live community registry (build-gallery.py injects the URL; empty when
+  // unset -> gallery shows only the shipped/community-file recipes).
+  var REGISTRY_URL = "__REGISTRY_URL__";
+
+  // mergeRegistry folds APPROVED community submissions from the live registry
+  // into the baked set (tagged source="community"), so the gallery reflects the
+  // registry without a rebuild. A registry that is down / unreachable is a no-op
+  // -- the shipped recipes always render.
+  function mergeRegistry(baked, done) {
+    var url = (REGISTRY_URL || "").replace(/\/+$/, "");
+    if (!url || url.indexOf("__") === 0) { done(baked); return; }
+    var seen = {}; baked.forEach(function (r) { seen[r.name] = 1; });
+    fetch(url + "/v1/recipes")
+      .then(function (r) { return r.ok ? r.json() : { recipes: [] }; })
+      .then(function (d) {
+        (d.recipes || []).forEach(function (e) {
+          var rec = e.recipe || {};
+          if (!rec.name || seen[rec.name]) return; // never shadow a builtin
+          rec.source = "community";
+          rec.category = rec.category || "community";
+          rec.submitter = e.submitter;
+          rec.verified = !!e.submitter_verified;
+          rec.downloads = e.downloads;
+          baked.push(rec);
+        });
+        done(baked);
+      })
+      .catch(function () { done(baked); });
+  }
+
+  function start(recipes) { mergeRegistry(recipes || [], boot); }
+
   var inline = loadInline();
-  if (inline) { boot(inline); }
+  if (inline) { start(inline); }
   else {
     fetch("./recipes.json").then(function (r) { return r.json(); })
-      .then(function (d) { boot(d.recipes || []); })
+      .then(function (d) { start(d.recipes || []); })
       .catch(function () { boot(null); });
   }
 })();
