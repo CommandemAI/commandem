@@ -276,7 +276,8 @@ final class PolarisChat: ObservableObject {
     // prior claude session id (the History -> Chat bridge). Safe to
     // call again after stop(); a no-op if already running.
     func start(polarisPath: String?, project: String, mode: String,
-               resume: String?, fork: Bool = false, model: String = "", effort: String = "") {
+               resume: String?, fork: Bool = false, model: String = "", effort: String = "",
+               agent: String = "claude") {
         guard process == nil else { return }
         generation &+= 1
         everStarted = true
@@ -332,14 +333,26 @@ final class PolarisChat: ObservableObject {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: polarisPath)
         // Stdlib `flag` quirk: flags MUST precede the positional.
-        var args = ["chat", "--mode", mode]
-        if model != "" && model != "default" { args += ["--model", model] }
-        if ["low", "medium", "high"].contains(effort) {
-            args += ["--effort", effort]
-        }
-        if let resume, !resume.isEmpty {
-            args += ["--resume", resume]
-            if fork { args.append("--fork") } // branch into a new session id
+        let isClaude = agent.isEmpty || agent == "claude"
+        var args: [String]
+        if isClaude {
+            args = ["chat", "--mode", mode]
+            if model != "" && model != "default" { args += ["--model", model] }
+            if ["low", "medium", "high"].contains(effort) {
+                args += ["--effort", effort]
+            }
+            if let resume, !resume.isEmpty {
+                args += ["--resume", resume]
+                if fork { args.append("--fork") } // branch into a new session id
+            }
+        } else {
+            // codex/gemini: the resume-per-turn proxy. mode/model/effort are
+            // claude-specific (a claude model id would be invalid here), so they
+            // are deliberately omitted -- the agent uses its own default. resume
+            // is passed only if the caller has an id for THIS agent (the pane
+            // clears it across agents, so a claude session is never cross-resumed).
+            args = ["chat", "--agent", agent]
+            if let resume, !resume.isEmpty { args += ["--resume", resume] }
         }
         args.append(project)
         p.arguments = args
@@ -350,13 +363,15 @@ final class PolarisChat: ObservableObject {
         // breaking chat. The Go proxy still only activates prompts in
         // "default" mode regardless.
         var env = ProcessInfo.processInfo.environment
-        env["POLARIS_CHAT_APPROVE"] = "1"
+        // Interactive approval is claude-proxy-only; codex/gemini auto-approve
+        // via their own flags (their proxy ignores these env vars anyway).
+        if isClaude { env["POLARIS_CHAT_APPROVE"] = "1" }
         // Elevated approval (opt-in, persisted): let normally-denied tools
         // (git push / gh / curl / wget / WebFetch) PROMPT instead of being
         // hard-walled. Passed via env for the same skew-safety as APPROVE (an
         // old binary ignores an unknown env var). The Go proxy still keeps the
         // hard floor and only honors this alongside a live approval gate.
-        if UserDefaults.standard.bool(forKey: "polaris.chatAllowElevated") {
+        if isClaude && UserDefaults.standard.bool(forKey: "polaris.chatAllowElevated") {
             env["POLARIS_CHAT_ALLOW_ELEVATED"] = "1"
         }
         p.environment = env
