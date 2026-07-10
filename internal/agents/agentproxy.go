@@ -26,9 +26,11 @@ type TurnAgent interface {
 	// Name is the routing id ("codex", "gemini").
 	Name() string
 	// Command builds one headless turn. resumeID is "" for a session's first
-	// turn, else the prior session id to resume; prompt is the user's message.
-	// The command must stream JSONL events to stdout and run in workingDir.
-	Command(ctx context.Context, workingDir, resumeID, prompt, model string) *exec.Cmd
+	// turn, else the prior session id to resume; prompt is the user's message;
+	// mode is the polaris permission mode ("plan" => run the agent READ-ONLY via
+	// its own sandbox, anything else => the full-access default). The command
+	// must stream JSONL events to stdout and run in workingDir.
+	Command(ctx context.Context, workingDir, resumeID, prompt, model, mode string) *exec.Cmd
 	// MapEvent parses one stdout JSONL line into zero or more ChatEvents and,
 	// when the line carries the session id, returns it (so the proxy resumes the
 	// next turn against it). A result event's Session is filled by the proxy.
@@ -112,7 +114,7 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 	}
 	defer release()
 
-	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model)
+	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, opts.Mode)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return "", err
@@ -166,10 +168,18 @@ type codexAgent struct{}
 
 func (codexAgent) Name() string { return "codex" }
 
-func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model string) *exec.Cmd {
+func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode string) *exec.Cmd {
 	var args []string
 	if resumeID == "" {
-		args = []string{"exec", "--json", "-s", "danger-full-access", "--skip-git-repo-check"}
+		// plan mode => read-only sandbox; else the full-access default (the
+		// chosen posture). -s is exec-only, so a resume inherits the session's
+		// sandbox -- and mode is part of the chatKey, so a mode change restarts
+		// a fresh session with the right sandbox rather than resuming.
+		sandbox := "danger-full-access"
+		if mode == "plan" {
+			sandbox = "read-only"
+		}
+		args = []string{"exec", "--json", "-s", sandbox, "--skip-git-repo-check"}
 		if model != "" && model != "default" {
 			args = append(args, "-m", model)
 		}
@@ -251,8 +261,15 @@ type geminiAgent struct{}
 
 func (geminiAgent) Name() string { return "gemini" }
 
-func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model string) *exec.Cmd {
-	args := []string{"-o", "stream-json", "--yolo", "--skip-trust"}
+func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode string) *exec.Cmd {
+	// plan mode => gemini's read-only approval mode; else --yolo (full
+	// auto-approve, the chosen posture).
+	args := []string{"-o", "stream-json", "--skip-trust"}
+	if mode == "plan" {
+		args = append(args, "--approval-mode", "plan")
+	} else {
+		args = append(args, "--yolo")
+	}
 	if model != "" && model != "default" {
 		args = append(args, "-m", model)
 	}
