@@ -23,7 +23,12 @@ struct RootView: View {
 
     var body: some View {
         if api.configured {
-            StatusView()
+            TabView {
+                StatusView()
+                    .tabItem { Label("Fleet", systemImage: "square.stack.3d.up") }
+                ChatView()
+                    .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
+            }
         } else {
             SetupView()
         }

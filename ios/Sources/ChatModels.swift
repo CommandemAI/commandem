@@ -1,0 +1,96 @@
+import Foundation
+
+// Wire models for the remote chat + reachability surface (the mobile-parity
+// endpoints: /api/health, /api/sessions, /api/session, /api/chat, /api/pair).
+
+struct HealthResponse: Codable {
+    let ok: Bool
+    let app: String?
+    let version: String?
+    let allowDispatch: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case ok, app, version
+        case allowDispatch = "allow_dispatch"
+    }
+}
+
+struct ChatSession: Codable, Identifiable, Hashable {
+    let id: String
+    let title: String?
+    let lastActivity: Date?
+    let messages: Int
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, messages
+        case lastActivity = "last_activity"
+    }
+}
+
+struct SessionsResponse: Codable {
+    let project: String
+    let sessions: [ChatSession]?
+}
+
+struct ChatMessage: Codable, Identifiable, Hashable {
+    let role: String // user | assistant
+    let text: String
+    let ts: Date?
+    // Stable identity: role+text+ts is unique enough for a transcript; a UUID
+    // is minted for streamed messages that have no server id.
+    var id: String { "\(role)-\(ts?.timeIntervalSince1970 ?? 0)-\(text.hashValue)" }
+}
+
+struct SessionMessagesResponse: Codable {
+    let project: String
+    let id: String
+    let messages: [ChatMessage]?
+}
+
+// A ChatEvent is one NDJSON line streamed from POST /api/chat. The proxy's
+// vocabulary is broad; the client only needs a few kinds to render a live turn
+// (text deltas, the assistant's final text, the session id, errors).
+struct ChatEvent: Codable {
+    let event: String?       // "delta" | "assistant" | "result" | "session" | "error" | ...
+    let text: String?        // delta / assistant text
+    let sessionId: String?   // the (possibly new) session id to resume next
+    let message: String?     // error message
+
+    enum CodingKeys: String, CodingKey {
+        case event, text, message
+        case sessionId = "session_id"
+    }
+}
+
+struct PairResponse: Codable {
+    let token: String
+    let name: String
+    let allowDispatch: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case token, name
+        case allowDispatch = "allow_dispatch"
+    }
+}
+
+// PairingPayload parses the commandem://pair?u=<url>&c=<code> QR contents (the
+// string a scanned QR yields). Pure -> testable without the camera.
+struct PairingPayload {
+    let url: String
+    let code: String
+
+    init?(_ scanned: String) {
+        guard let comps = URLComponents(string: scanned),
+              comps.scheme == "commandem", comps.host == "pair",
+              let items = comps.queryItems else { return nil }
+        var u: String?
+        var cc: String?
+        for it in items {
+            if it.name == "u" { u = it.value }
+            if it.name == "c" { cc = it.value }
+        }
+        guard let uu = u, let code = cc, !uu.isEmpty, !code.isEmpty else { return nil }
+        url = uu
+        self.code = code
+    }
+}

@@ -18,7 +18,7 @@ let package = Package(
         .target(
             name: "Commandem",
             path: "Sources",
-            sources: ["Models.swift", "DemoData.swift", "CommandemAPI.swift", "Keychain.swift"]
+            sources: ["Models.swift", "ChatModels.swift", "DemoData.swift", "CommandemAPI.swift", "CommandemAPI+Chat.swift", "Keychain.swift"]
         ),
         .testTarget(
             name: "CommandemTests",
