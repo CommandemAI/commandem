@@ -186,7 +186,7 @@ var verbGroupID = map[string]string{
 	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
 	"redact": "registry",
 	// Channels & servers
-	"control": "channels", "web": "channels", "webhook": "channels", "slack": "channels",
+	"control": "channels", "web": "channels", "pair": "channels", "webhook": "channels", "slack": "channels",
 	"notify": "channels", "triggers": "channels", "sync": "channels", "sync-state": "channels", "mcp": "channels",
 	"plugins": "channels",
 	// Self-management
@@ -751,6 +751,13 @@ func subcommands() []*cobra.Command {
 				fs.Duration("interval", 30*time.Second, "With --watch: polling cadence (floor 250ms).")
 				fs.Bool("json", false, "Emit machine-readable JSON (dry-run).")
 			}, cmdTriggers),
+		leafCobra("pair", "Pair a phone with the web surface: print a QR + one-time code that mints a per-device revocable token.",
+			func(fs *pflag.FlagSet) {
+				fs.String("name", "", "Suggested device name (e.g. iPhone).")
+				fs.String("url", "", "The URL the device should dial (default: Tailscale MagicDNS, else <hostname>.local:7375).")
+				fs.Bool("list", false, "List paired devices.")
+				fs.String("revoke", "", "Revoke the device with this name.")
+			}, cmdPair),
 		leafCobra("web", "Serve a mobile-responsive web dashboard for project status and dispatch.",
 			func(fs *pflag.FlagSet) {
 				fs.String("listen", webDefaultListen, "Host:port to bind.")

@@ -1,0 +1,157 @@
+package main
+
+// `commandem pair` -- scan-to-pair a phone/tablet with the web surface.
+// Prints an ANSI QR encoding commandem://pair?u=<url>&c=<code>; the iOS app
+// scans it (the commandem:// scheme is registered) and POSTs /api/pair. The
+// code is one-time + 2-minute TTL; see devices.go for the model. Manual
+// fallback: the URL + 9-digit code are printed under the QR.
+//
+//	commandem pair [--name iPhone] [--url https://mac.tailnet.ts.net:7375]
+//	commandem pair --list
+//	commandem pair --revoke <name>
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+
+	qrcode "github.com/skip2/go-qrcode"
+	"github.com/spf13/cobra"
+)
+
+func cmdPair(cmd *cobra.Command, _ []string) int {
+	list, _ := cmd.Flags().GetBool("list")
+	revoke, _ := cmd.Flags().GetString("revoke")
+	name, _ := cmd.Flags().GetString("name")
+	url, _ := cmd.Flags().GetString("url")
+
+	if list {
+		return pairList()
+	}
+	if revoke != "" {
+		return pairRevoke(revoke)
+	}
+
+	if url == "" {
+		url = detectWebURL()
+	}
+	code, err := armPairing(name, 2*time.Minute)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: arm pairing: %v\n", err)
+		return 1
+	}
+	payload := fmt.Sprintf("commandem://pair?u=%s&c=%s", url, code)
+	q, err := qrcode.New(payload, qrcode.Medium)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: qr: %v\n", err)
+		return 1
+	}
+	fmt.Println(renderANSIQR(q.Bitmap()))
+	fmt.Printf("Scan with the Commandem iOS app (valid 2 minutes, single use).\n")
+	fmt.Printf("Manual entry:\n  URL:  %s\n  Code: %s\n", url, code)
+	fmt.Printf("\nThe server must be running (`commandem web --token-file ... [--allow-dispatch]`).\n")
+	fmt.Printf("Manage devices: `commandem pair --list`, `commandem pair --revoke <name>`.\n")
+	return 0
+}
+
+func pairList() int {
+	ds, err := loadDevices()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if len(ds.Devices) == 0 {
+		fmt.Println("No paired devices. Run `commandem pair` to pair one.")
+		return 0
+	}
+	fmt.Printf("%-20s %-20s %s\n", "name", "created", "last seen")
+	for _, d := range ds.Devices {
+		last := "never"
+		if !d.LastSeen.IsZero() {
+			last = d.LastSeen.Local().Format("2006-01-02 15:04")
+		}
+		fmt.Printf("%-20s %-20s %s\n", d.Name, d.Created.Local().Format("2006-01-02 15:04"), last)
+	}
+	return 0
+}
+
+func pairRevoke(name string) int {
+	ds, err := loadDevices()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	kept := ds.Devices[:0]
+	found := false
+	for _, d := range ds.Devices {
+		if d.Name == name {
+			found = true
+			continue
+		}
+		kept = append(kept, d)
+	}
+	if !found {
+		fmt.Fprintf(os.Stderr, "commandem: no paired device named %q (see `commandem pair --list`).\n", name)
+		return 1
+	}
+	ds.Devices = kept
+	if err := saveDevices(ds); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	fmt.Printf("commandem: revoked %q. The running web server picks this up on its next request.\n", name)
+	return 0
+}
+
+// detectWebURL best-efforts the URL a phone should dial: the machine's
+// Tailscale MagicDNS name if the tailscale CLI is present (the normal
+// deployment), else the LAN hostname. Port is the web default.
+func detectWebURL() string {
+	if out, err := exec.Command("tailscale", "status", "--json").Output(); err == nil {
+		var st struct {
+			Self struct {
+				DNSName string `json:"DNSName"`
+			} `json:"Self"`
+		}
+		if json.Unmarshal(out, &st) == nil {
+			if d := strings.TrimSuffix(st.Self.DNSName, "."); d != "" {
+				return "http://" + d + ":7375"
+			}
+		}
+	}
+	host, err := os.Hostname()
+	if err != nil || host == "" {
+		host = "localhost"
+	}
+	if !strings.HasSuffix(host, ".local") && !strings.Contains(host, ".") {
+		host += ".local"
+	}
+	return "http://" + host + ":7375"
+}
+
+// renderANSIQR draws the QR bitmap with half-height block characters (two
+// module rows per text line), the compact terminal QR style.
+func renderANSIQR(bm [][]bool) string {
+	var b strings.Builder
+	for y := 0; y < len(bm); y += 2 {
+		for x := 0; x < len(bm[y]); x++ {
+			top := bm[y][x]
+			bot := y+1 < len(bm) && bm[y+1][x]
+			switch {
+			case top && bot:
+				b.WriteRune('█')
+			case top:
+				b.WriteRune('▀')
+			case bot:
+				b.WriteRune('▄')
+			default:
+				b.WriteRune(' ')
+			}
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
+}

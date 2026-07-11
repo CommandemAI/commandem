@@ -560,7 +560,11 @@ section above or in `commandem <verb> -h`.
   automatically to `log`/`diff`/`search` output (opt out with
   POLARIS_NO_REDACT=1).
 - **Channels & servers:** `control` loopback read-only HTTP; `web` mobile
-  dashboard (status-only unless `--allow-dispatch`); `webhook` GitHub
+  dashboard (status-only unless `--allow-dispatch`); `pair` scan-to-pair a
+  phone with the web surface -- prints a QR + one-time code that mints a
+  per-device REVOCABLE token (devices.json, hash-only; `--list`/`--revoke`),
+  so pairing is a scan not a 64-char paste and a lost device is killed
+  individually (the static `--token-file` token still works); `webhook` GitHub
   webhook receiver; `slack` post attention to Slack; `notify` macOS
   notifications; `triggers` declarative reactions to attention events
   (notify/slack/enqueue-plan-only; dry-run unless `--watch`); `sync` push

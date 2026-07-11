@@ -195,6 +195,9 @@ type webConfig struct {
 
 type webServer struct {
 	cfg webConfig
+	// devices authenticates per-device tokens minted by `commandem pair`
+	// (devices.json, hash-only). Additive to the static cfg.Token.
+	devices *deviceAuther
 	// Embedded for the promoted allow / buckets; auth + limiter live in
 	// httpauth.go, shared with the control surface.
 	*rateLimiter
@@ -211,6 +214,7 @@ type webServer struct {
 
 func newWebServer(cfg webConfig) *webServer {
 	return &webServer{
+		devices:     newDeviceAuther(),
 		cfg:         cfg,
 		rateLimiter: newRateLimiter(cfg.Rate),
 		push:        newPushManager(),
@@ -245,9 +249,23 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Pairing: unauthenticated BY DESIGN (the one-time code is the auth; see
+	// devices.go for TTL/single-use/anti-bruteforce). Rate-limited like
+	// everything else, and inert unless `commandem pair` armed a code.
+	if r.Method == http.MethodPost && r.URL.Path == "/api/pair" {
+		if !s.allow(ip, now) {
+			http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+			return
+		}
+		s.handlePair(w, r)
+		return
+	}
+
 	// Auth gate (everything else: the /api/* data + dispatch surface).
-	if !bearerAuth(r, s.cfg.Token) {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="polaris-web"`)
+	// A request authenticates with EITHER the static --token-file token or a
+	// per-device token minted by `commandem pair` (revocable individually).
+	if !bearerAuth(r, s.cfg.Token) && !s.devices.authenticate(bearerToken(r)) {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="commandem-web"`)
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -288,6 +306,8 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleConductPlan(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/conduct/execute":
 		s.handleConductExecute(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/health":
+		s.handleHealth(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/sessions":
 		s.handleSessions(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/session":
