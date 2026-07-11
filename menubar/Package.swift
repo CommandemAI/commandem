@@ -1,9 +1,9 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
-// PolarisMenuBar is the macOS menubar shell — a thin SwiftUI front-end
-// that consumes the Go CLI's `polaris stream` NDJSON output and shells
-// back to `polaris` for dispatch verbs. No business logic lives here;
+// CommandemMenuBar is the macOS menubar shell — a thin SwiftUI front-end
+// that consumes the Go CLI's `commandem stream` NDJSON output and shells
+// back to `commandem` for dispatch verbs. No business logic lives here;
 // the Go core remains the source of truth for project/source state.
 //
 // The test target is split out so `swift test` runs the unit suite
@@ -16,11 +16,11 @@ import PackageDescription
 // the Shell tab's real interactive terminal (PTY + ANSI/VT100 emulation) is
 // exactly the "don't hand-roll it" case the dependency doctrine allows -- the
 // same reasoning that took bubbletea for the Go TUI. It also exposes the color
-// + font hooks that let the terminal honor polaris's AppTheme / StatusPalette
+// + font hooks that let the terminal honor commandem's AppTheme / StatusPalette
 // (bg/fg follow the appearance mode, caret/selection follow the accent, and a
 // color-blind-safe ANSI palette rides the existing toggle).
 let package = Package(
-    name: "PolarisMenuBar",
+    name: "CommandemMenuBar",
     platforms: [.macOS(.v14)],
     dependencies: [
         .package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.13.0"),
@@ -33,36 +33,36 @@ let package = Package(
     ],
     targets: [
         .executableTarget(
-            name: "PolarisMenuBar",
+            name: "CommandemMenuBar",
             dependencies: [
                 .product(name: "SwiftTerm", package: "SwiftTerm"),
                 .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor"),
                 .product(name: "CodeEditLanguages", package: "CodeEditLanguages"),
             ],
-            path: "Sources/PolarisMenuBar"
+            path: "Sources/CommandemMenuBar"
         ),
-        // polaris-embed: a tiny CLI wrapping Apple's Natural Language on-device
+        // commandem-embed: a tiny CLI wrapping Apple's Natural Language on-device
         // embeddings (NLContextualEmbedding / NLEmbedding). The Go core shells
         // out to it as the `apple` embedding provider -- no SwiftTerm/UI deps,
         // just Foundation + NaturalLanguage system frameworks. Built product is
-        // "PolarisEmbed"; build.sh installs it as ~/go/bin/polaris-embed.
+        // "CommandemEmbed"; build.sh installs it as ~/go/bin/commandem-embed.
         .executableTarget(
-            name: "PolarisEmbed",
-            path: "Sources/PolarisEmbed"
+            name: "CommandemEmbed",
+            path: "Sources/CommandemEmbed"
         ),
-        // polaris-generate: a tiny CLI wrapping Apple's on-device Foundation
+        // commandem-generate: a tiny CLI wrapping Apple's on-device Foundation
         // Models (macOS 26 Apple Intelligence) for text generation. The Go core
         // shells out to it as the `apple` LLM provider -- the generation analog
-        // of PolarisEmbed. Just Foundation + FoundationModels, no UI deps.
-        // build.sh installs the built product as ~/go/bin/polaris-generate.
+        // of CommandemEmbed. Just Foundation + FoundationModels, no UI deps.
+        // build.sh installs the built product as ~/go/bin/commandem-generate.
         .executableTarget(
-            name: "PolarisGenerate",
-            path: "Sources/PolarisGenerate"
+            name: "CommandemGenerate",
+            path: "Sources/CommandemGenerate"
         ),
         .testTarget(
-            name: "PolarisMenuBarTests",
-            dependencies: ["PolarisMenuBar"],
-            path: "Tests/PolarisMenuBarTests"
+            name: "CommandemMenuBarTests",
+            dependencies: ["CommandemMenuBar"],
+            path: "Tests/CommandemMenuBarTests"
         )
     ]
 )

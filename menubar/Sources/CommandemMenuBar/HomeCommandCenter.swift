@@ -1,0 +1,538 @@
+import SwiftUI
+
+// The command-center pieces that turn the Overview landing into a true home
+// where work gets DONE and the live fleet is visible -- embedded by OverviewView.
+//
+// HomeCommandBar is the inlet (the one place to act from home); HomeFleetFeed is
+// the real-time agent-run + approval stream. Both are pure transport: the Go
+// core owns chat sessions, decomposition, fan-out, guardrails, and attention
+// policy; these views shell `commandem chat/conduct/exec/queue/approvals/kill` and
+// render the results. Rows reuse the Equatable Mission* structs so a 3s poll or
+// a keystroke re-renders only what changed (the render-storm lesson).
+
+// MARK: - Command inlet
+
+struct HomeCommandBar: View {
+    @ObservedObject var model: CommandemModel
+    let onSelect: (String) -> Void
+
+    enum Mode: String, CaseIterable, Identifiable {
+        case message = "Message a project"
+        case goal = "Broadcast goal"
+        case command = "Run command"
+        var id: String { rawValue }
+    }
+    enum Scope: String, CaseIterable, Identifiable {
+        case all = "All", group = "Group"
+        var id: String { rawValue }
+    }
+
+    @State private var mode: Mode = .message
+    @State private var target = ""           // message mode: the project
+    @State private var scope: Scope = .all    // broadcast modes
+    @State private var scopeGroup = ""
+    @State private var text = ""
+    @State private var busy = false
+    @State private var error = ""
+    @State private var plan: [ConductPlanItem] = []
+    @State private var confirmDispatch = false
+    @State private var dispatching = false
+    @State private var execResults: [ExecResult] = []
+    @State private var execSummary = ""
+
+    private var groups: [String] {
+        Array(Set(model.projects.compactMap { model.effectiveGroup($0) })).sorted()
+    }
+    private var ready: Bool {
+        let hasText = !text.trimmingCharacters(in: .whitespaces).isEmpty
+        switch mode {
+        case .message: return hasText && !target.isEmpty
+        case .goal, .command:
+            return hasText && (scope == .all
+                || !scopeGroup.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(spacing: 6) {
+                Image(systemName: "wave.3.forward").foregroundStyle(StatusPalette.info)
+                Text("Command inlet").font(.headline)
+                Spacer()
+            }
+            Picker("", selection: $mode) {
+                ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+
+            HStack(spacing: Space.sm) {
+                scopeSelector
+                Spacer()
+            }
+
+            HStack(spacing: Space.sm) {
+                Image(systemName: modeIcon).foregroundStyle(.secondary)
+                TextField(placeholder, text: $text, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                    .lineLimit(1...4)
+                    .font(mode == .command ? .system(.body, design: .monospaced) : .body)
+                    .onSubmit(submit)
+                Button(sendLabel, action: submit)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(busy || !ready)
+                if busy { ProgressView().controlSize(.small) }
+            }
+
+            Text(hint).font(.caption).foregroundStyle(.secondary)
+            if !error.isEmpty {
+                Text(error).font(.caption).foregroundStyle(StatusPalette.bad)
+            }
+            if mode == .goal, !plan.isEmpty { planSection }
+            if mode == .command, !execResults.isEmpty { execSection }
+        }
+        .padding(Space.md)
+        .background(StatusPalette.info.opacity(0.06),
+                    in: RoundedRectangle(cornerRadius: Radius.md))
+        // The 6% fill nearly vanishes in light mode, leaving the pickers weakly
+        // defined against the window. A tinted edge stroke restores the inlet's
+        // boundary and the controls' contrast in both appearances.
+        .overlay(RoundedRectangle(cornerRadius: Radius.md)
+            .strokeBorder(StatusPalette.info.opacity(0.28), lineWidth: 1))
+        .confirmationDialog("Dispatch \(plan.count) fleet worker(s)?",
+                            isPresented: $confirmDispatch, titleVisibility: .visible) {
+            Button("Dispatch fleet (\(plan.count))", role: .destructive) {
+                Task { await dispatchFleet() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Each card becomes one UNATTENDED autopilot worker in its own isolated git worktree (no re-decomposition). Tools auto-approve under the egress denylist and Claude quota is spent. Changes land on a branch per repo to review. Stop anytime with commandem kill.")
+        }
+    }
+
+    @ViewBuilder private var scopeSelector: some View {
+        switch mode {
+        case .message:
+            ProjectTypeaheadPicker(projects: model.projects.map(\.name),
+                                   selection: $target)
+                .frame(maxWidth: 220)
+        case .goal, .command:
+            Picker("", selection: $scope) {
+                ForEach(Scope.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden().frame(width: 150)
+            if scope == .group {
+                if groups.isEmpty {
+                    TextField("group", text: $scopeGroup)
+                        .textFieldStyle(.roundedBorder).frame(maxWidth: 150)
+                } else {
+                    Picker("", selection: $scopeGroup) {
+                        Text("group…").tag("")
+                        ForEach(groups, id: \.self) { Text($0).tag($0) }
+                    }
+                    .labelsHidden().frame(maxWidth: 150)
+                }
+            }
+        }
+    }
+
+    private var modeIcon: String {
+        switch mode {
+        case .message: return "bubble.left.and.text.bubble.right"
+        case .goal: return "flag.checkered"
+        case .command: return "terminal"
+        }
+    }
+    private var placeholder: String {
+        switch mode {
+        case .message: return "message to send to the project's chat"
+        case .goal: return "goal for the fleet, e.g. add a CI badge and fix lint"
+        case .command: return "shell command, e.g. git status -s"
+        }
+    }
+    private var sendLabel: String {
+        switch mode {
+        case .message: return "Send"
+        case .goal: return "Plan fleet"
+        case .command: return "Run"
+        }
+    }
+    private var hint: String {
+        switch mode {
+        case .message: return "Delivers straight to that project's chat (starting a session if needed) and opens it."
+        case .goal: return "Decomposes the goal into a tailored task per project (dry-run first), then dispatches isolated worktree agents. commandem conduct."
+        case .command: return "Runs in each selected project in parallel; output is secret-redacted. commandem exec."
+        }
+    }
+
+    // Dispatch preview + aggregated command output (goal / command modes).
+    @ViewBuilder private var planSection: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(spacing: Space.sm) {
+                Text("Plan: \(plan.count) worker(s)").font(.subheadline.weight(.semibold))
+                Spacer()
+                if dispatching {
+                    ProgressView().controlSize(.small)
+                    Text("fleet in flight").font(.caption).foregroundStyle(StatusPalette.info)
+                } else {
+                    Button("Dispatch fleet (\(plan.count))") { confirmDispatch = true }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+            ForEach(plan) { p in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(p.project).font(.caption.weight(.semibold))
+                    Text(p.task).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Space.sm)
+                .background(Color.secondary.opacity(0.08),
+                            in: RoundedRectangle(cornerRadius: Radius.sm))
+            }
+        }
+    }
+
+    @ViewBuilder private var execSection: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            Text("Output · \(execSummary)").font(.subheadline.weight(.semibold))
+            ForEach(execResults) { r in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Circle().fill(r.ok ? StatusPalette.good : StatusPalette.bad)
+                            .frame(width: 7, height: 7)
+                        Text(r.project).font(.caption.weight(.semibold))
+                        Text(r.statusLabel).font(.caption2).foregroundStyle(.secondary)
+                    }
+                    let out = r.displayText
+                    if !out.isEmpty {
+                        Text(out).font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(6)
+                            .background(Color.secondary.opacity(0.08),
+                                        in: RoundedRectangle(cornerRadius: Radius.sm))
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: actions
+
+    private func submit() {
+        guard ready, !busy else { return }
+        switch mode {
+        case .message: sendToProject()
+        case .goal: Task { await planFleet() }
+        case .command: Task { await runCommand() }
+        }
+    }
+
+    // sendToProject delivers the message straight to the project's chat: if a
+    // session is live, send now; otherwise stage it as pendingResend so the chat
+    // pane fires it the instant it starts on navigation. Either way we jump to
+    // the project so the user sees the conversation. (pendingResend survives the
+    // pane's start/stop -- the same mechanism the plan-approval flow uses.)
+    private func sendToProject() {
+        let proj = target
+        let msg = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !proj.isEmpty, !msg.isEmpty else { return }
+        let chat = ChatRegistry.shared.chat(for: proj)
+        ChatRegistry.shared.viewState(for: proj).tab = .chat
+        if chat.isRunning {
+            chat.send(msg)
+        } else {
+            chat.pendingResend = msg
+        }
+        text = ""
+        onSelect(proj)
+        model.flash("Sent to \(proj)")
+    }
+
+    private func conductArgs(execute: Bool, assigns: [ConductPlanItem] = []) -> [String] {
+        var a = ["conduct", text.trimmingCharacters(in: .whitespaces)]
+        switch scope {
+        case .all: a.append("--all")
+        case .group: a += ["--group", scopeGroup.trimmingCharacters(in: .whitespaces)]
+        }
+        // --detach backgrounds the fleet in its own session so it survives this
+        // app quitting/relaunching; watched via the fleet feed + `commandem queue`.
+        if execute { a += ["--execute", "--yes", "--detach"] }
+        a.append("--json")
+        for p in assigns { a += ["--assign", "\(p.project)=\(p.task)"] }
+        return a
+    }
+    private func execArgs() -> [String] {
+        var a = ["exec"]
+        switch scope {
+        case .all: a.append("--all")
+        case .group: a += ["--group", scopeGroup.trimmingCharacters(in: .whitespaces)]
+        }
+        a.append(text.trimmingCharacters(in: .whitespaces))
+        a += ["--yes", "--json"]
+        return a
+    }
+
+    private func planFleet() async {
+        busy = true; error = ""; plan = []
+        defer { busy = false }
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, conductArgs(execute: false))
+        guard let d = r.output.data(using: .utf8),
+              let env = try? JSONDecoder().decode(ConductPlanEnvelope.self, from: d) else {
+            error = r.combined.isEmpty ? "conduct exited \(r.exitCode)" : firstLine(r.combined)
+            return
+        }
+        plan = env.plan
+        if plan.isEmpty { error = "the conductor produced no per-project tasks" }
+    }
+
+    private func dispatchFleet() async {
+        dispatching = true
+        model.flash("Dispatching \(plan.count) worker(s) in the background...")
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath,
+                                          conductArgs(execute: true, assigns: plan))
+        dispatching = false
+        let data = r.output.data(using: .utf8) ?? Data()
+        // Detached: the fleet backgrounded itself and outlives this app. Watch
+        // it in the fleet feed; it survives an app relaunch.
+        if let det = try? JSONDecoder().decode(DetachedResponse.self, from: data), det.detached {
+            model.flash("Fleet dispatched in the background (pid \(det.pid)). Survives an app relaunch -- watch the fleet feed.")
+            plan = []
+        } else if r.ok {
+            model.flash("Fleet dispatched. Watch the fleet feed; stop with commandem kill.")
+            plan = []
+        } else {
+            error = r.combined.isEmpty ? "conduct exited \(r.exitCode)" : firstLine(r.combined)
+        }
+    }
+
+    private func runCommand() async {
+        busy = true; error = ""; execResults = []; execSummary = ""
+        defer { busy = false }
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, execArgs())
+        guard let d = r.output.data(using: .utf8),
+              let env = try? JSONDecoder().decode(ExecEnvelope.self, from: d) else {
+            error = r.combined.isEmpty ? "exec exited \(r.exitCode)" : firstLine(r.combined)
+            return
+        }
+        execResults = env.results
+        execSummary = "\(env.count - env.failed)/\(env.count) ok"
+    }
+
+    private func firstLine(_ s: String) -> String {
+        s.split(separator: "\n").first.map(String.init) ?? s
+    }
+}
+
+// MARK: - Live fleet feed (agent runs + approvals)
+
+// HomeFleetFeed streams the cross-project agent runtime into the home: workers
+// in flight (the conductor stage) and pending tool approvals, each actionable
+// inline. Polls the cheap file-backed feeds every 3s, change-detected so an
+// unchanged tick is a render no-op; the poll dies with the view (home closed).
+// HomeFleetFixture pre-seeds the feed for the snapshot harness (no polling).
+struct HomeFleetFixture {
+    var runs: [AgentRunJSON] = []
+    var approvals: [ApprovalEntryJSON] = []
+    var receipts: [AgentReceipt] = []
+    var git: ReposSummary? = nil
+}
+
+struct HomeFleetFeed: View {
+    @ObservedObject var model: CommandemModel
+
+    @State private var runs: [AgentRunJSON] = []
+    @State private var approvals: [ApprovalEntryJSON] = []
+    @State private var receipts: [AgentReceipt] = []
+    @State private var git: ReposSummary? = nil
+    @State private var loaded = false
+
+    var fixture: HomeFleetFixture? = nil
+
+    private var running: [AgentRunJSON] { runs.filter { $0.isInFlight } }
+    private var queued: [AgentRunJSON] { runs.filter { $0.isPending } }
+
+    // Latest receipt per (project, branch) -- the branches an agent run left to
+    // review (the same dedup the Review & Merge cockpit uses).
+    private var reviewRows: [AgentReceipt] {
+        var seen = Set<String>(); var out: [AgentReceipt] = []
+        for r in receipts.reversed() {
+            guard let b = r.branch, !b.isEmpty else { continue }
+            let key = r.project + "\t" + b
+            if seen.contains(key) { continue }
+            seen.insert(key); out.append(r)
+        }
+        return out
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.md) {
+            atAGlance          // always visible -> reads as a command center even when idle
+            fleetSection
+            if !approvals.isEmpty { approvalsSection }
+            if !reviewRows.isEmpty { branchesSection }
+            if let g = git { gitSection(g) }
+        }
+        .task {
+            if let f = fixture {
+                runs = f.runs; approvals = f.approvals; receipts = f.receipts; git = f.git
+                loaded = true; return
+            }
+            await refreshGit() // expensive (git across every repo): once on open
+            while !Task.isCancelled {
+                await pollFast()
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+            }
+        }
+    }
+
+    // MARK: sections
+
+    private var atAGlance: some View {
+        HStack(spacing: Space.sm) {
+            glance("\(running.count)", "running", running.isEmpty ? .secondary : StatusPalette.info)
+            glance("\(queued.count)", "queued", queued.isEmpty ? .secondary : StatusPalette.info)
+            glance("\(approvals.count)", "approvals", approvals.isEmpty ? .secondary : StatusPalette.warn)
+            glance("\(reviewRows.count)", "to review", reviewRows.isEmpty ? .secondary : StatusPalette.good)
+            glance("\(git?.dirty ?? 0)", "dirty", (git?.dirty ?? 0) > 0 ? StatusPalette.warn : .secondary)
+            Spacer()
+        }
+    }
+
+    private var fleetSection: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(spacing: Space.sm) {
+                Image(systemName: "gauge.with.dots.needle.67percent").foregroundStyle(StatusPalette.info)
+                Text("Fleet").font(.headline)
+                if !running.isEmpty || !queued.isEmpty {
+                    Text("\(running.count) running · \(queued.count) queued")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if !running.isEmpty || !queued.isEmpty {
+                    Button("Stop all", role: .destructive) { Task { await killAll() } }
+                        .controlSize(.small)
+                }
+            }
+            if running.isEmpty && queued.isEmpty {
+                Text("No agents running. Broadcast a goal above to dispatch a fleet.")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
+                ForEach(running) { r in
+                    MissionStageRow(run: r, live: true, onKill: { Task { await kill(r) } }).equatable()
+                }
+                ForEach(queued) { r in
+                    MissionStageRow(run: r, live: false, onKill: { Task { await kill(r) } }).equatable()
+                }
+            }
+        }
+    }
+
+    private var approvalsSection: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(spacing: 6) {
+                Image(systemName: "hand.raised").foregroundStyle(StatusPalette.warn)
+                Text("Approvals").font(.headline)
+                Spacer()
+            }
+            ForEach(approvals.prefix(6)) { a in
+                MissionApprovalRow(approval: a, onDecide: { allow in
+                    CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: a.id, allow: allow)
+                    approvals.removeAll { $0.id == a.id }
+                    model.flash("\(allow ? "Allowed" : "Denied") \(a.tool) in \(a.project)")
+                }).equatable()
+            }
+        }
+    }
+
+    private var branchesSection: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.triangle.merge").foregroundStyle(StatusPalette.good)
+                Text("Branches to review").font(.headline)
+                Text("\(reviewRows.count)").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+            }
+            ForEach(Array(reviewRows.prefix(5).enumerated()), id: \.offset) { _, r in
+                HStack(spacing: Space.sm) {
+                    Text(r.project).font(.caption.weight(.semibold))
+                        .frame(width: 150, alignment: .leading).lineLimit(1).truncationMode(.tail)
+                    Text("\(r.branch ?? "")  \(r.diff_stat ?? "")")
+                        .font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    if let c = r.cost_usd, c > 0 {
+                        Text(String(format: "~$%.2f", c)).font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    private func gitSection(_ s: ReposSummary) -> some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(spacing: 6) {
+                Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(StatusPalette.info)
+                Text("Git across projects").font(.headline)
+                Spacer()
+                Text("\(s.git)/\(s.total) repos").font(.caption2).foregroundStyle(.secondary)
+            }
+            HStack(spacing: Space.md) {
+                glance("\(s.dirty)", "dirty", s.dirty > 0 ? StatusPalette.warn : StatusPalette.good)
+                glance("\(s.ahead)", "ahead", s.ahead > 0 ? StatusPalette.info : StatusPalette.good)
+                glance("\(s.behind)", "behind", s.behind > 0 ? StatusPalette.bad : StatusPalette.good)
+                glance("\(s.extra_branches)", "extra br", s.extra_branches > 0 ? StatusPalette.info : StatusPalette.good)
+                Spacer()
+            }
+        }
+    }
+
+    private func glance(_ value: String, _ label: String, _ color: Color) -> some View {
+        VStack(spacing: 0) {
+            Text(value).font(.title3.weight(.semibold)).foregroundStyle(color)
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(minWidth: 54)
+    }
+
+    // MARK: data
+
+    private func pollFast() async {
+        async let r = fetch(["queue", "--json"], as: [AgentRunJSON].self)
+        async let a = fetch(["approvals", "--json"], as: [ApprovalEntryJSON].self)
+        async let rec = fetchReceipts()
+        let (nr, na, nrec) = await (r, a, rec)
+        if let nr, nr != runs { runs = nr }
+        if let na, na != approvals { approvals = na }
+        if let nrec, nrec != receipts { receipts = nrec }
+        loaded = true
+    }
+    private func refreshGit() async {
+        if let g = await fetchGit(), g != git { git = g }
+    }
+    private func fetch<T: Decodable>(_ args: [String], as: T.Type) async -> T? {
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, args)
+        guard let d = r.output.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: d)
+    }
+    private func fetchReceipts() async -> [AgentReceipt]? {
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, ["queue", "--receipts", "--json"])
+        guard let d = r.output.data(using: .utf8),
+              let v = try? JSONDecoder().decode(ReceiptEnvelope.self, from: d) else { return nil }
+        return v.receipts
+    }
+    private func fetchGit() async -> ReposSummary? {
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, ["repos", "--json"])
+        guard let d = r.output.data(using: .utf8),
+              let v = try? JSONDecoder().decode(ReposEnvelope.self, from: d) else { return nil }
+        return v.summary
+    }
+    private func kill(_ r: AgentRunJSON) async {
+        _ = await CommandemExec.capture(commandemPath: model.commandemPath, ["kill", "--run", r.run_id])
+        model.flash("Killed \(r.project) run"); await pollFast()
+    }
+    private func killAll() async {
+        _ = await CommandemExec.capture(commandemPath: model.commandemPath, ["kill", "--all"])
+        model.flash("Stopped all runs (halt between turns)"); await pollFast()
+    }
+}

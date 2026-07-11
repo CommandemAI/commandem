@@ -37,7 +37,7 @@ func TestMCPParseRequest(t *testing.T) {
 		},
 		{
 			name:       "tools/call with arguments",
-			input:      `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"polaris_status","arguments":{}}}`,
+			input:      `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"commandem_status","arguments":{}}}`,
 			wantMethod: "tools/call",
 			wantHasID:  true,
 		},
@@ -72,15 +72,15 @@ func TestMCPToolsList(t *testing.T) {
 	tools := mcpToolDefinitions()
 
 	wantNames := map[string]bool{
-		"polaris_status":   true,
-		"polaris_search":   true,
-		"polaris_health":   true,
-		"polaris_projects": true,
-		"polaris_open":     true,
-		"polaris_monitor":  true,
-		"polaris_recall":   true,
-		"polaris_activity": true,
-		"polaris_roadmap":  true,
+		"commandem_status":   true,
+		"commandem_search":   true,
+		"commandem_health":   true,
+		"commandem_projects": true,
+		"commandem_open":     true,
+		"commandem_monitor":  true,
+		"commandem_recall":   true,
+		"commandem_activity": true,
+		"commandem_roadmap":  true,
 	}
 
 	if len(tools) != len(wantNames) {
@@ -149,7 +149,7 @@ func TestMCPToolsListJSON(t *testing.T) {
 // error.
 func TestMCPActivityAndRoadmapTools(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	for _, name := range []string{"polaris_activity", "polaris_roadmap"} {
+	for _, name := range []string{"commandem_activity", "commandem_roadmap"} {
 		result := mcpDispatchTool(context.Background(), name, json.RawMessage(`{}`))
 		if result.IsError {
 			t.Errorf("%s returned error: %+v", name, result.Content)
@@ -172,7 +172,7 @@ func TestMCPInitializeResponse(t *testing.T) {
 		ProtocolVersion: "2024-11-05",
 		Capabilities:    mcpCapabilities{Tools: &struct{}{}},
 		ServerInfo: mcpServerInfo{
-			Name:    "polaris",
+			Name:    "commandem",
 			Version: "test",
 		},
 	}
@@ -195,7 +195,7 @@ func TestMCPInitializeResponse(t *testing.T) {
 		t.Error("capabilities missing tools")
 	}
 	info := parsed["serverInfo"].(map[string]any)
-	if info["name"] != "polaris" {
+	if info["name"] != "commandem" {
 		t.Errorf("serverInfo.name = %v, want polaris", info["name"])
 	}
 }
@@ -230,13 +230,13 @@ func TestMCPProjectsToolDirect(t *testing.T) {
 // TestMCPToolCallParams verifies the params for a tools/call are
 // parsed correctly.
 func TestMCPToolCallParams(t *testing.T) {
-	raw := json.RawMessage(`{"name":"polaris_search","arguments":{"query":"fetchSnapshot","ext":".go"}}`)
+	raw := json.RawMessage(`{"name":"commandem_search","arguments":{"query":"fetchSnapshot","ext":".go"}}`)
 	var params mcpToolCallParams
 	if err := json.Unmarshal(raw, &params); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if params.Name != "polaris_search" {
-		t.Errorf("name = %q, want polaris_search", params.Name)
+	if params.Name != "commandem_search" {
+		t.Errorf("name = %q, want commandem_search", params.Name)
 	}
 
 	var args struct {

@@ -253,7 +253,7 @@ func resolveForPrompt(project string) (name, cwd string) {
 func mcpToolDefinitions() []mcpToolDef {
 	return []mcpToolDef{
 		{
-			Name:        "polaris_status",
+			Name:        "commandem_status",
 			Description: "Returns attention-grouped project status across all tracked projects. Equivalent to `commandem status --json`.",
 			InputSchema: map[string]any{
 				"type":       "object",
@@ -261,7 +261,7 @@ func mcpToolDefinitions() []mcpToolDef {
 			},
 		},
 		{
-			Name:        "polaris_search",
+			Name:        "commandem_search",
 			Description: "Cross-project code search via git grep across every registered project. Equivalent to `commandem search --json`.",
 			InputSchema: map[string]any{
 				"type": "object",
@@ -279,7 +279,7 @@ func mcpToolDefinitions() []mcpToolDef {
 			},
 		},
 		{
-			Name:        "polaris_health",
+			Name:        "commandem_health",
 			Description: "Engineering hygiene audit across registered projects. Checks pre-commit hooks, tests, linters, trunk-based dev, git cleanliness, CLAUDE.md brief, gitignore coverage. Equivalent to `commandem health --json`.",
 			InputSchema: map[string]any{
 				"type": "object",
@@ -292,15 +292,15 @@ func mcpToolDefinitions() []mcpToolDef {
 			},
 		},
 		{
-			Name:        "polaris_projects",
-			Description: "List all projects tracked in polaris's registry with their working directories, modes, and config paths.",
+			Name:        "commandem_projects",
+			Description: "List all projects tracked in commandem's registry with their working directories, modes, and config paths.",
 			InputSchema: map[string]any{
 				"type":       "object",
 				"properties": map[string]any{},
 			},
 		},
 		{
-			Name:        "polaris_open",
+			Name:        "commandem_open",
 			Description: "Dispatch a project: open it in Claude Code, VS Code, or Terminal.",
 			InputSchema: map[string]any{
 				"type": "object",
@@ -319,7 +319,7 @@ func mcpToolDefinitions() []mcpToolDef {
 			},
 		},
 		{
-			Name:        "polaris_monitor",
+			Name:        "commandem_monitor",
 			Description: "HTTP health check results for projects with health_url configured. Equivalent to `commandem monitor --json`.",
 			InputSchema: map[string]any{
 				"type":       "object",
@@ -327,8 +327,8 @@ func mcpToolDefinitions() []mcpToolDef {
 			},
 		},
 		{
-			Name:        "polaris_recall",
-			Description: "Search polaris's CROSS-PROJECT memory of lessons (decisions/mistakes/patterns/fixes) recorded across every project. Use it to find how a similar problem was solved before -- including in OTHER repos this agent isn't working in. Equivalent to `commandem recall --json`.",
+			Name:        "commandem_recall",
+			Description: "Search commandem's CROSS-PROJECT memory of lessons (decisions/mistakes/patterns/fixes) recorded across every project. Use it to find how a similar problem was solved before -- including in OTHER repos this agent isn't working in. Equivalent to `commandem recall --json`.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -345,7 +345,7 @@ func mcpToolDefinitions() []mcpToolDef {
 			},
 		},
 		{
-			Name:        "polaris_activity",
+			Name:        "commandem_activity",
 			Description: "Cross-project activity feed, newest-first: git commits, finished agent runs, check transitions, and deploys across every registered project. Answers \"what's happened lately\". Equivalent to `commandem activity --json`.",
 			InputSchema: map[string]any{
 				"type": "object",
@@ -362,7 +362,7 @@ func mcpToolDefinitions() []mcpToolDef {
 			},
 		},
 		{
-			Name:        "polaris_roadmap",
+			Name:        "commandem_roadmap",
 			Description: "Cross-project roadmap rollup: each project's current \"now\" phase and done/total progress, active work first. Answers \"what's in flight everywhere\". Equivalent to `commandem roadmap --json`.",
 			InputSchema: map[string]any{
 				"type": "object",
@@ -381,23 +381,23 @@ func mcpToolDefinitions() []mcpToolDef {
 
 func mcpDispatchTool(ctx context.Context, name string, rawArgs json.RawMessage) mcpToolResult {
 	switch name {
-	case "polaris_status":
+	case "commandem_status":
 		return mcpToolStatus(ctx)
-	case "polaris_search":
+	case "commandem_search":
 		return mcpToolSearch(ctx, rawArgs)
-	case "polaris_health":
+	case "commandem_health":
 		return mcpToolHealth(ctx, rawArgs)
-	case "polaris_projects":
+	case "commandem_projects":
 		return mcpToolProjects()
-	case "polaris_open":
+	case "commandem_open":
 		return mcpToolOpen(rawArgs)
-	case "polaris_monitor":
+	case "commandem_monitor":
 		return mcpToolMonitor(ctx)
-	case "polaris_recall":
+	case "commandem_recall":
 		return mcpToolRecall(rawArgs)
-	case "polaris_activity":
+	case "commandem_activity":
 		return mcpToolActivity(rawArgs)
-	case "polaris_roadmap":
+	case "commandem_roadmap":
 		return mcpToolRoadmap(rawArgs)
 	default:
 		return mcpToolResult{
@@ -735,12 +735,12 @@ func claudeDesktopConfigPath() string {
 }
 
 // mcpSelfPath is the absolute path to the running commandem binary -- what Claude
-// Desktop should exec. Falls back to "polaris" (resolved on Desktop's PATH) if
+// Desktop should exec. Falls back to "commandem" (resolved on Desktop's PATH) if
 // the executable path can't be determined.
 func mcpSelfPath() string {
 	exe, err := os.Executable()
 	if err != nil {
-		return "polaris"
+		return "commandem"
 	}
 	if resolved, rerr := filepath.EvalSymlinks(exe); rerr == nil {
 		return resolved
@@ -748,7 +748,7 @@ func mcpSelfPath() string {
 	return exe
 }
 
-// desktopServerEntry is the `polaris` MCP server block for Claude Desktop.
+// desktopServerEntry is the `commandem` MCP server block for Claude Desktop.
 func desktopServerEntry() map[string]any {
 	return map[string]any{
 		"command": mcpSelfPath(),
@@ -756,7 +756,13 @@ func desktopServerEntry() map[string]any {
 	}
 }
 
-// mcpInstallDesktop adds (or, when remove, drops) the `polaris` server entry in
+// mcpServerKey is the server name under mcpServers. legacyMCPServerKey is the
+// pre-rename name, cleaned up on uninstall so a user who installed before the
+// rename isn't left with an orphaned "polaris" entry.
+const mcpServerKey = "commandem"
+const legacyMCPServerKey = "polaris"
+
+// mcpInstallDesktop adds (or, when remove, drops) the `commandem` server entry in
 // Claude Desktop's config, preserving every other key. Idempotent; a corrupt
 // existing config is refused, never clobbered (mirrors the .mcp.json writer).
 func mcpInstallDesktop(remove bool) int {
@@ -784,13 +790,17 @@ func mcpInstallDesktop(remove bool) int {
 		servers = map[string]any{}
 	}
 	if remove {
-		if _, ok := servers["polaris"]; !ok {
+		_, has := servers[mcpServerKey]
+		_, hasLegacy := servers[legacyMCPServerKey]
+		if !has && !hasLegacy {
 			fmt.Println("commandem: not present in Claude Desktop's MCP config; nothing to do.")
 			return 0
 		}
-		delete(servers, "polaris")
+		delete(servers, mcpServerKey)
+		delete(servers, legacyMCPServerKey) // clean up a pre-rename entry too
 	} else {
-		servers["polaris"] = desktopServerEntry()
+		delete(servers, legacyMCPServerKey) // migrate a pre-rename entry to the new key
+		servers[mcpServerKey] = desktopServerEntry()
 	}
 	root["mcpServers"] = servers
 
@@ -821,7 +831,7 @@ func mcpInstallDesktop(remove bool) int {
 // mcpPrintConfig prints the Claude Desktop MCP config block for manual pasting
 // (or for a client whose config lives elsewhere).
 func mcpPrintConfig() int {
-	block := map[string]any{"mcpServers": map[string]any{"polaris": desktopServerEntry()}}
+	block := map[string]any{"mcpServers": map[string]any{mcpServerKey: desktopServerEntry()}}
 	out, err := json.MarshalIndent(block, "", "  ")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -887,7 +897,7 @@ func cmdMCP(cmd *cobra.Command, args []string) int {
 				ProtocolVersion: negotiateMCPProtocol(req.Params),
 				Capabilities:    mcpCapabilities{Tools: &struct{}{}, Prompts: &struct{}{}},
 				ServerInfo: mcpServerInfo{
-					Name:    "polaris",
+					Name:    "commandem",
 					Version: resolveVersion(),
 				},
 			}

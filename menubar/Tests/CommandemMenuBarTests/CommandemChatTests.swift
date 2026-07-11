@@ -1,0 +1,378 @@
+import XCTest
+@testable import CommandemMenuBar
+
+// Tests for CommandemChat's state machine: ChatEvent decoding +
+// handle() / flushHistory / attachToolResult. The chat is the
+// most user-facing surface; its event-routing logic determines
+// whether messages show up at all.
+@MainActor
+final class CommandemChatTests: XCTestCase {
+
+    // Convenience: pipe lines arrive as Data through handle(); tests
+    // are nicer with multiline string literals.
+    fileprivate func handleJSONHelper(_ chat: CommandemChat, _ line: String) {
+        if let data = line.data(using: .utf8) { chat.handle(data) }
+    }
+
+    func testDecodeHelloEvent() throws {
+        let json = """
+        {"event":"hello","ts":"2026-05-21T00:00:00Z",
+         "schema_version":4,"mode":"default","project":"P"}
+        """.data(using: .utf8)!
+        let e = try JSONDecoder().decode(ChatEvent.self, from: json)
+        XCTAssertEqual(e.event, "hello")
+        XCTAssertEqual(e.schemaVersion, 4)
+        XCTAssertEqual(e.mode, "default")
+        XCTAssertEqual(e.project, "P")
+    }
+
+    func testDecodeRateLimitEvent() throws {
+        // The wire shape per ratelimit.jsonl. Required for the chat
+        // headroom banner to fire correctly.
+        let json = """
+        {"event":"ratelimit","ts":"2026-05-21T00:00:00Z",
+         "rate_status":"allowed","rate_type":"five_hour",
+         "resets_at":"2026-05-21T05:00:00Z","overage":false}
+        """.data(using: .utf8)!
+        let e = try JSONDecoder().decode(ChatEvent.self, from: json)
+        XCTAssertEqual(e.event, "ratelimit")
+        XCTAssertEqual(e.rateStatus, "allowed")
+        XCTAssertEqual(e.rateType, "five_hour")
+        XCTAssertEqual(e.overage, false)
+    }
+
+    func testElevatedConfirmDecodesAndDrivesPendingConfirm() throws {
+        // The Go proxy labels a normally-denied (liftable) tool it routes to
+        // the gate under elevated approval. The window must carry that label
+        // through to the card so it can show the heightened "normally blocked"
+        // prompt instead of a plain one.
+        let c = CommandemChat()
+        handleJSONHelper(c, """
+        {"event":"confirm","ts":"2026-07-05T00:00:00Z","confirm_id":"t1",
+         "tool":"Bash","tool_input":"git push origin main",
+         "elevated":true,"elevated_note":"git push"}
+        """)
+        let pc = try XCTUnwrap(c.pendingConfirm)
+        XCTAssertTrue(pc.elevated)
+        XCTAssertEqual(pc.elevatedNote, "git push")
+        XCTAssertEqual(pc.tool, "Bash")
+
+        // An ordinary (non-elevated) confirm keeps the plain styling.
+        let c2 = CommandemChat()
+        handleJSONHelper(c2, """
+        {"event":"confirm","ts":"2026-07-05T00:00:00Z","confirm_id":"t2",
+         "tool":"Bash","tool_input":"ls -la"}
+        """)
+        let pc2 = try XCTUnwrap(c2.pendingConfirm)
+        XCTAssertFalse(pc2.elevated)
+        XCTAssertEqual(pc2.elevatedNote, "")
+    }
+
+    func testRateLimitSeverity() throws {
+        // The banner-state classifier. The regression this guards: claude
+        // emits "allowed_warning" (nearing the window limit but with
+        // headroom left) which was being shown as the red "rate limited"
+        // — marking projects limited before they actually were. Only
+        // "rejected" is a hard limit.
+        func rl(_ status: String, overage: Bool = false) -> CommandemChat.RateLimit {
+            CommandemChat.RateLimit(status: status, type: "five_hour",
+                                  resetsAt: nil, overage: overage)
+        }
+        // Plain allowed, no overage -> nothing shown.
+        XCTAssertEqual(rl("allowed").severity, .silent)
+        // Approaching the limit is NOT a hard limit.
+        XCTAssertEqual(rl("allowed_warning").severity, .warning)
+        // Only an actual rejection is "rate limited".
+        XCTAssertEqual(rl("rejected").severity, .blocked)
+        // Case-insensitive (the view lowercases too).
+        XCTAssertEqual(rl("REJECTED").severity, .blocked)
+        // Allowed but drawing on the overage allowance -> overage line.
+        XCTAssertEqual(rl("allowed", overage: true).severity, .overage)
+        // A rejection while on overage is still a hard limit, not overage.
+        XCTAssertEqual(rl("rejected", overage: true).severity, .blocked)
+        // An unforeseen intermediate status degrades to the soft warning,
+        // never a false hard limit.
+        XCTAssertEqual(rl("queued").severity, .warning)
+    }
+
+    func testDecodeMessageWithHistorical() throws {
+        // historical=true is the load-bearing flag the resume
+        // pipeline uses to buffer instead of paint.
+        let json = """
+        {"event":"message","ts":"2026-05-21T00:00:00Z",
+         "role":"assistant","text":"Hello","historical":true}
+        """.data(using: .utf8)!
+        let e = try JSONDecoder().decode(ChatEvent.self, from: json)
+        XCTAssertEqual(e.role, "assistant")
+        XCTAssertEqual(e.historical, true)
+    }
+
+    func testHandleHelloSetsConnected() {
+        let c = CommandemChat()
+        XCTAssertFalse(c.connected)
+        handleJSONHelper(c, """
+        {"event":"hello","ts":"2026-05-21T00:00:00Z","schema_version":4}
+        """)
+        XCTAssertTrue(c.connected,
+                      "hello must flip connected so the UI exits its disconnected state")
+    }
+
+    func testHandleSessionUpdatesSessionID() {
+        let c = CommandemChat()
+        handleJSONHelper(c, """
+        {"event":"session","ts":"2026-05-21T00:00:00Z",
+         "session_id":"984e7201-0cdc-4b87-abec-51366108a006"}
+        """)
+        XCTAssertEqual(c.sessionID, "984e7201-0cdc-4b87-abec-51366108a006")
+    }
+
+    func testHistoricalMessageDoesNotAppendUntilFlush() {
+        // A historical message buffers; it should NOT enter
+        // chat.messages until ready (or first live content) flushes.
+        let c = CommandemChat()
+        handleJSONHelper(c, """
+        {"event":"message","ts":"2026-05-21T00:00:00Z",
+         "role":"assistant","text":"old turn","historical":true}
+        """)
+        XCTAssertEqual(c.messages.count, 0,
+                       "historical messages must buffer, not paint")
+    }
+
+    func testReadyFlushesBufferedHistory() {
+        let c = CommandemChat()
+        for i in 0..<5 {
+            handleJSONHelper(c, """
+            {"event":"message","ts":"2026-05-21T00:00:00Z",
+             "role":"assistant","text":"msg \(i)","historical":true}
+            """)
+        }
+        XCTAssertEqual(c.messages.count, 0)
+        handleJSONHelper(c, """
+        {"event":"ready","ts":"2026-05-21T00:00:00Z"}
+        """)
+        XCTAssertEqual(c.messages.count, 5,
+                       "ready must flush the historical buffer in one batch")
+        XCTAssertFalse(c.loading,
+                       "ready clears the initial loading overlay")
+    }
+
+    func testLiveMessageAppendsImmediately() {
+        let c = CommandemChat()
+        handleJSONHelper(c, """
+        {"event":"message","ts":"2026-05-21T00:00:00Z",
+         "role":"user","text":"hi"}
+        """)
+        XCTAssertEqual(c.messages.count, 1,
+                       "non-historical messages must paint immediately")
+        XCTAssertEqual(c.messages[0].role, "user")
+        XCTAssertEqual(c.messages[0].text, "hi")
+    }
+
+    func testResultEventClearsStreamingAndBusy() {
+        let c = CommandemChat()
+        handleJSONHelper(c, """
+        {"event":"hello","ts":"2026-05-21T00:00:00Z","schema_version":4}
+        """)
+        // result terminates the turn; busy must drop.
+        handleJSONHelper(c, """
+        {"event":"result","ts":"2026-05-21T00:00:00Z","cost_usd":0.123}
+        """)
+        XCTAssertFalse(c.busy)
+        XCTAssertEqual(c.streaming, "")
+        XCTAssertEqual(c.costUSD, 0.123, accuracy: 0.0001)
+    }
+
+    // MARK: - cleanChatText
+
+    func testCleanChatTextStripsTaskNotification() {
+        let input = """
+        Some text before.
+        <task-notification>
+        <task-id>bjzq3t1jy</task-id>
+        <tool-use-id>toolu_01Ju2VeyX4JjBye9HeUPssLM</tool-use-id>
+        <output-file>/tmp/tasks/bjzq3t1jy.output</output-file>
+        <status>completed</status>
+        <summary>Background command completed</summary>
+        </task-notification>
+        Some text after.
+        """
+        let cleaned = CommandemChat.cleanChatText(input)
+        XCTAssertFalse(cleaned.contains("task-notification"))
+        XCTAssertFalse(cleaned.contains("bjzq3t1jy"))
+        XCTAssertTrue(cleaned.contains("Some text before."))
+        XCTAssertTrue(cleaned.contains("Some text after."))
+    }
+
+    func testCleanChatTextStripsSystemReminder() {
+        let input = "Hello.\n<system-reminder>You must do X.</system-reminder>\nWorld."
+        let cleaned = CommandemChat.cleanChatText(input)
+        XCTAssertFalse(cleaned.contains("system-reminder"))
+        XCTAssertFalse(cleaned.contains("You must do X"))
+        XCTAssertTrue(cleaned.contains("Hello."))
+        XCTAssertTrue(cleaned.contains("World."))
+    }
+
+    func testCleanChatTextPreservesNormalMarkdown() {
+        let input = "# Title\n\n```swift\nlet x = 1\n```\n\nSome **bold** text."
+        let cleaned = CommandemChat.cleanChatText(input)
+        XCTAssertEqual(cleaned, input)
+    }
+
+    func testCleanChatTextCollapsesExtraBlankLines() {
+        let input = "Before.\n\n\n\n\nAfter."
+        let cleaned = CommandemChat.cleanChatText(input)
+        XCTAssertFalse(cleaned.contains("\n\n\n"))
+    }
+
+    func testCleanChatTextStripsIDEDiagnostics() {
+        let input = "Code looks good.\n<ide_diagnostics>error at line 5</ide_diagnostics>"
+        let cleaned = CommandemChat.cleanChatText(input)
+        XCTAssertFalse(cleaned.contains("ide_diagnostics"))
+        XCTAssertTrue(cleaned.contains("Code looks good."))
+    }
+
+    func testCleanChatTextStripsIDEOpenedFile() {
+        let input = "<ide_opened_file>The user opened foo.go in the IDE.</ide_opened_file>why did it crash?"
+        let cleaned = CommandemChat.cleanChatText(input)
+        XCTAssertFalse(cleaned.contains("ide_opened_file"))
+        XCTAssertFalse(cleaned.contains("opened foo.go"))
+        XCTAssertTrue(cleaned.contains("why did it crash?"))
+    }
+
+    // C4: an unknown proxy event must neither render a message nor set
+    // lastError -- the forward-compat `default: break` contract, so a new
+    // Go-side ChatEvent can ship without breaking an older shell.
+    func testUnknownEventIsForwardCompatNoOp() {
+        let c = CommandemChat()
+        c.lastError = nil
+        handleJSONHelper(c, #"{"event":"some_future_event","ts":"2026-05-21T00:00:00Z"}"#)
+        XCTAssertEqual(c.messages.count, 0, "unknown event must not render a message")
+        XCTAssertNil(c.lastError, "unknown event must not set lastError")
+        XCTAssertFalse(c.busy, "unknown event must not change busy state")
+    }
+
+    // MARK: - Phase 29: accepted_mid_turn (chat steering)
+
+    func testDecodeAcceptedMidTurnEvent() throws {
+        // Mirrors the queued ack's identifying field (pending), plus the
+        // additive event name. Decode must not throw on the new shape.
+        let json = """
+        {"event":"accepted_mid_turn","ts":"2026-05-21T00:00:00Z","pending":1}
+        """.data(using: .utf8)!
+        let e = try JSONDecoder().decode(ChatEvent.self, from: json)
+        XCTAssertEqual(e.event, "accepted_mid_turn")
+        XCTAssertEqual(e.pending, 1)
+    }
+
+    func testAcceptedMidTurnConvertsQueuedToSteering() {
+        // A send-while-busy message shows as queued optimistically; when the
+        // NEW proxy reports it was delivered INTO the running turn, the bubble
+        // flips to the "delivered mid-turn" (steering) state.
+        let c = CommandemChat()
+        handleJSONHelper(c, #"{"event":"hello","ts":"2026-05-21T00:00:00Z","schema_version":4}"#)
+        handleJSONHelper(c, #"{"event":"message","ts":"2026-05-21T00:00:00Z","role":"user","text":"first"}"#)
+        c.messages.append(CommandemChat.ChatMessage(role: "user", text: "steer me", queued: true))
+        handleJSONHelper(c, #"{"event":"accepted_mid_turn","ts":"2026-05-21T00:00:00Z","pending":1}"#)
+        let held = c.messages.last!
+        XCTAssertFalse(held.queued, "an accepted mid-turn message is no longer queued")
+        XCTAssertTrue(held.steering, "it flips to the delivered-mid-turn steering state")
+    }
+
+    func testAcceptedMidTurnMissingIsGracefulQueuedFallback() {
+        // Old proxy: no accepted_mid_turn ever arrives. The queued rendering
+        // must remain (the contract's graceful fallback).
+        let c = CommandemChat()
+        c.messages.append(CommandemChat.ChatMessage(role: "user", text: "held", queued: true))
+        handleJSONHelper(c, #"{"event":"delta","ts":"2026-05-21T00:00:00Z","text":"tok"}"#)
+        XCTAssertTrue(c.messages.last!.queued, "without accepted_mid_turn the bubble stays queued")
+        XCTAssertFalse(c.messages.last!.steering)
+    }
+
+    func testResultClearsSteeringState() {
+        // The steering annotation is transient: the running turn consuming it
+        // (result) clears it back to an ordinary bubble.
+        let c = CommandemChat()
+        c.messages.append({
+            var m = CommandemChat.ChatMessage(role: "user", text: "steered")
+            m.steering = true
+            return m
+        }())
+        handleJSONHelper(c, #"{"event":"result","ts":"2026-05-21T00:00:00Z","cost_usd":0.01}"#)
+        XCTAssertFalse(c.messages.last!.steering,
+                       "result must clear steering (the turn consumed the mid-turn message)")
+    }
+
+    // MARK: - Phase 30: sidecar (side questions)
+
+    func testDecodeSidecarStartEvent() throws {
+        let json = """
+        {"event":"sidecar_start","ts":"2026-05-21T00:00:00Z",
+         "id":"11111111-2222-3333-4444-555555555555"}
+        """.data(using: .utf8)!
+        let e = try JSONDecoder().decode(ChatEvent.self, from: json)
+        XCTAssertEqual(e.event, "sidecar_start")
+        XCTAssertEqual(e.sidecarID, "11111111-2222-3333-4444-555555555555")
+    }
+
+    func testDecodeSidecarResultEvent() throws {
+        let json = """
+        {"event":"sidecar_result","ts":"2026-05-21T00:00:00Z",
+         "id":"abc","text":"The failing test is TestFoo."}
+        """.data(using: .utf8)!
+        let e = try JSONDecoder().decode(ChatEvent.self, from: json)
+        XCTAssertEqual(e.event, "sidecar_result")
+        XCTAssertEqual(e.sidecarID, "abc")
+        XCTAssertEqual(e.text, "The failing test is TestFoo.")
+    }
+
+    func testDecodeSidecarErrorEvent() throws {
+        let json = """
+        {"event":"sidecar_error","ts":"2026-05-21T00:00:00Z",
+         "id":"abc","message":"busy"}
+        """.data(using: .utf8)!
+        let e = try JSONDecoder().decode(ChatEvent.self, from: json)
+        XCTAssertEqual(e.event, "sidecar_error")
+        XCTAssertEqual(e.sidecarID, "abc")
+        XCTAssertEqual(e.message, "busy")
+    }
+
+    func testSidecarLifecycleStartThenResult() {
+        // sidecar_start flips the bubble's spinner; sidecar_result fills the
+        // answer. Correlated by id. (askSidecar needs a live pipe, so the
+        // bubble is seeded directly and the events drive handle().)
+        let c = CommandemChat()
+        var m = CommandemChat.ChatMessage(role: "sidecar", text: "why did it fail?")
+        m.sidecarID = "side-1"
+        c.messages.append(m)
+        handleJSONHelper(c, #"{"event":"sidecar_start","ts":"2026-05-21T00:00:00Z","id":"side-1"}"#)
+        XCTAssertTrue(c.messages.last!.sidecarStarted, "sidecar_start flips the started flag")
+        XCTAssertNil(c.messages.last!.sidecarAnswer)
+        handleJSONHelper(c, #"{"event":"sidecar_result","ts":"2026-05-21T00:00:00Z","id":"side-1","text":"TestFoo is flaky."}"#)
+        XCTAssertEqual(c.messages.last!.sidecarAnswer, "TestFoo is flaky.")
+        XCTAssertFalse(c.messages.last!.sidecarError)
+    }
+
+    func testSidecarErrorSurfacesInlineOnBubble() {
+        // A third in-flight sidecar is refused with sidecar_error "busy"; it
+        // must land on the bubble (inline), not raise lastError (no alert).
+        let c = CommandemChat()
+        var m = CommandemChat.ChatMessage(role: "sidecar", text: "one more?")
+        m.sidecarID = "side-2"
+        c.messages.append(m)
+        handleJSONHelper(c, #"{"event":"sidecar_error","ts":"2026-05-21T00:00:00Z","id":"side-2","message":"busy"}"#)
+        XCTAssertEqual(c.messages.last!.sidecarAnswer, "busy")
+        XCTAssertTrue(c.messages.last!.sidecarError)
+        XCTAssertNil(c.lastError, "a sidecar error is inline, never a top-level chat error")
+    }
+
+    func testSidecarEventForUnknownIDIsNoOp() {
+        // A result for an id we don't have (already torn down) must not crash
+        // or mutate unrelated state.
+        let c = CommandemChat()
+        c.messages.append(CommandemChat.ChatMessage(role: "assistant", text: "hi"))
+        handleJSONHelper(c, #"{"event":"sidecar_result","ts":"2026-05-21T00:00:00Z","id":"ghost","text":"x"}"#)
+        XCTAssertEqual(c.messages.count, 1)
+        XCTAssertEqual(c.messages.last!.role, "assistant")
+    }
+
+}

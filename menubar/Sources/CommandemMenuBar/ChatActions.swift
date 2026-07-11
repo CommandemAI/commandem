@@ -1,0 +1,199 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+// ChatPaneView: session/turn actions (reconnect, stop, fork, edit-rewind,
+// flagged-turn retry) and image attachment plumbing (drop / paste / picker).
+// Split verbatim from CommandemChatPane.swift; pure code motion.
+extension ChatPaneView {
+    // Switch to the fallback model and re-ask the flagged prompt. Changing
+    // chatModel restarts the proxy on that model (resuming the session);
+    // the chat drains pendingResend on `ready`. No-op when already on the
+    // fallback, so a fallback that also refuses cannot loop.
+    func retryFlaggedOnFallback() {
+        guard let flagged = chat.flaggedTurn, flagFallbackModel != chatModel else { return }
+        chat.flaggedTurn = nil
+        chat.pendingResend = flagged.text
+        chatModel = flagFallbackModel
+    }
+
+    // stopGenerating halts the current turn but keeps the conversation:
+    // it ends the claude process (abandoning the in-flight reply), then
+    // restarts resuming this project's own last session (@latest). A
+    // brief delay lets the stopped session flush so the resume succeeds.
+    // reconnectChat respawns the proxy after a session-ended error, resuming the
+    // latest conversation -- the recovery path the error message promises but had
+    // no button for.
+    func reconnectChat() {
+        chat.lastError = nil
+        chat.start(commandemPath: model.commandemPath, project: project,
+                   mode: mode, resume: "@latest",
+                   model: chatModel, effort: chatEffort)
+    }
+
+    func stopGenerating() {
+        // Fast path: cancel the turn in-band, keeping the session alive (no
+        // kill + respawn). The terminal event clears `busy`.
+        chat.interrupt()
+        // Fallback: if claude doesn't terminate the turn shortly (interrupt
+        // ignored / older CLI), hard-stop the old way so stop is never a
+        // no-op. When the interrupt worked, busy has cleared and this is a
+        // no-op -- so the common case pays no respawn cost at all.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            guard chat.busy else { return }
+            chat.stop()
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            chat.start(commandemPath: model.commandemPath, project: project,
+                       mode: mode, resume: "@latest",
+                       model: chatModel, effort: chatEffort)
+        }
+    }
+
+    // forkConversation branches the live session into a new one
+    // (claude --fork-session): stop the current proxy, then restart resumed
+    // from this session's id with fork=true. The original session is left on
+    // disk untouched; the chat continues in the new branch.
+    func forkConversation() {
+        guard let sid = chat.sessionID, !sid.isEmpty else { return }
+        chat.stop()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            chat.start(commandemPath: model.commandemPath, project: project,
+                       mode: mode, resume: sid, fork: true,
+                       model: chatModel, effort: chatEffort)
+            model.flash("Forked conversation; original kept")
+        }
+    }
+
+    // editAndRewind rewinds the live session to before the edited message,
+    // then resumes the branched session and re-sends the edited text. The
+    // original session is untouched; on any failure it degrades to a normal
+    // send so the message is never lost.
+    func editAndRewind(text: String, beforeUserIndex: Int) {
+        guard let sid = chat.sessionID, !sid.isEmpty else {
+            chat.send(text); return
+        }
+        let commandemPath = model.commandemPath
+        Task { @MainActor in
+            guard let newID = await CommandemRewind.rewind(
+                commandemPath: commandemPath, project: project,
+                session: sid, before: beforeUserIndex) else {
+                model.flash("Couldn't rewind; sent as a new message instead")
+                chat.send(text)
+                return
+            }
+            chat.stop()
+            // pendingResend is drained once the resumed session is ready.
+            chat.pendingResend = text
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            chat.start(commandemPath: commandemPath, project: project,
+                       mode: mode, resume: newID,
+                       model: chatModel, effort: chatEffort)
+            model.flash("Rewound to message \(beforeUserIndex); original kept")
+        }
+    }
+
+    // handleChatDrop is the Finder/app drop entry point. NSItemProvider
+    // loads are async on a background queue, so every @State mutation
+    // (addImages / pendingImages) is hopped to the main actor.
+    //
+    // Image-ness is decided SYNCHRONOUSLY (registeredContentTypes /
+    // canLoadObject(NSImage)) before `accepted` is set, so the OS
+    // accept-vs-reject cursor is honest: image files & in-app image
+    // drags accept; folders, PDFs, text, etc. reject (their registered
+    // UTIs - public.folder/com.adobe.pdf/public.plain-text - do not
+    // conform to .image). Conservative edge: a Finder image delivered
+    // ONLY as public.file-url with no concrete type would also reject
+    // (under-accept), which is the honest failure direction - never
+    // accept-then-silently-drop. addImages is a second image-only guard.
+    private func providerIsImage(_ p: NSItemProvider) -> Bool {
+        if p.registeredContentTypes.contains(where: { $0.conforms(to: .image) }) {
+            return true
+        }
+        return p.canLoadObject(ofClass: NSImage.self)
+    }
+
+    func handleChatDrop(_ providers: [NSItemProvider]) -> Bool {
+        var accepted = false
+        for p in providers where providerIsImage(p) {
+            accepted = true
+            if p.canLoadObject(ofClass: URL.self) {
+                _ = p.loadObject(ofClass: URL.self) { url, _ in
+                    guard let url, url.isFileURL else { return }
+                    DispatchQueue.main.async { _ = addImages(from: [url]) }
+                }
+            } else if p.canLoadObject(ofClass: NSImage.self) {
+                _ = p.loadObject(ofClass: NSImage.self) { obj, _ in
+                    guard let img = obj as? NSImage,
+                          let b64 = Self.pngBase64(img) else { return }
+                    DispatchQueue.main.async { chat.pendingImages.append(b64) }
+                }
+            }
+        }
+        return accepted
+    }
+
+    // attachImage grabs an image off the clipboard if present, else
+    // opens a file picker; encodes it to base64 PNG for the next send.
+    // addImages appends every loadable IMAGE among `urls` (non-image
+    // files are silently skipped - chat attachments are image-only,
+    // see claudeUserMessage). Shared by the file picker and Finder
+    // drag-drop. Returns how many it added.
+    @discardableResult
+    private func addImages(from urls: [URL]) -> Int {
+        var n = 0
+        for url in urls {
+            if let img = NSImage(contentsOf: url),
+               let b64 = Self.pngBase64(img) {
+                chat.pendingImages.append(b64)
+                n += 1
+            }
+        }
+        return n
+    }
+
+    // addClipboardImages appends image OBJECTS on the general
+    // pasteboard (a copied screenshot) plus any image FILE urls on it.
+    // Shared by the paperclip button and the ⌘V paste command.
+    @discardableResult
+    func addClipboardImages() -> Bool {
+        let pb = NSPasteboard.general
+        var added = false
+        if let imgs = pb.readObjects(
+            forClasses: [NSImage.self], options: nil) as? [NSImage] {
+            for img in imgs {
+                if let b64 = Self.pngBase64(img) {
+                    chat.pendingImages.append(b64)
+                    added = true
+                }
+            }
+        }
+        if let urls = pb.readObjects(
+            forClasses: [NSURL.self], options: nil) as? [URL],
+            addImages(from: urls) > 0 {
+            added = true
+        }
+        return added
+    }
+
+    func attachImage() {
+        if addClipboardImages() { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.png, .jpeg, .tiff, .gif, .image]
+        if panel.runModal() == .OK {
+            addImages(from: panel.urls)
+        }
+    }
+
+    private static func pngBase64(_ image: NSImage) -> String? {
+        guard let tiff = image.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff),
+              let png = rep.representation(using: .png, properties: [:])
+        else { return nil }
+        return png.base64EncodedString()
+    }
+}
