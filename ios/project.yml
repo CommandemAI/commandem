@@ -1,26 +1,26 @@
-# XcodeGen spec for the Polaris iOS app. The .xcodeproj is generated (gitignored)
+# XcodeGen spec for the Commandem iOS app. The .xcodeproj is generated (gitignored)
 # from this git-friendly YAML -- the same "no committed Xcode project" doctrine
 # the macOS app follows. Regenerate with `xcodegen generate` (or ./ios/build.sh).
 #
 # The app is a THIN CLIENT of the Go core's HTTP API (`commandem web`/`control`):
 # no business logic lives here -- it renders /api/status and dispatches via
 # /api/dispatch, exactly like the menubar shell consumes `commandem stream`.
-name: Polaris
+name: Commandem
 options:
-  bundleIdPrefix: <old-bundle-prefix>
+  bundleIdPrefix: com.scarcrux
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
 
 targets:
-  Polaris:
+  Commandem:
     type: application
     platform: iOS
     sources:
       - Sources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: <old-bundle-prefix>.polaris
+        PRODUCT_BUNDLE_IDENTIFIER: com.scarcrux.commandem
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1,2"    # iPhone + iPad
@@ -31,7 +31,7 @@ targets:
     info:
       path: Sources/Info.plist
       properties:
-        CFBundleDisplayName: Polaris
+        CFBundleDisplayName: Commandem
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -42,17 +42,17 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
 
-  # Unit tests (hosted in the app so @testable import Polaris works). Run via
+  # Unit tests (hosted in the app so @testable import Commandem works). Run via
   # `make ios-test` from the repo root -- xcodebuild + the installed simulator
   # runtime; deliberately NOT in pre-commit (xcodebuild takes minutes, the hook
   # budget is seconds), same tier as `make snapshots`.
-  PolarisTests:
+  CommandemTests:
     type: bundle.unit-test
     platform: iOS
     sources:
       - Tests
     dependencies:
-      - target: Polaris
+      - target: Commandem
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
@@ -61,10 +61,10 @@ targets:
         DEVELOPMENT_TEAM: ""
 
 schemes:
-  Polaris:
+  Commandem:
     build:
       targets:
-        Polaris: all
+        Commandem: all
     test:
       targets:
-        - PolarisTests
+        - CommandemTests

@@ -90,7 +90,7 @@ ios-test:
 IOS_SIM ?= platform=iOS Simulator,name=iPhone 16,OS=18.2
 ios-test-sim:
 	cd ios && xcodegen generate
-	cd ios && xcodebuild test -project Polaris.xcodeproj -scheme Polaris \
+	cd ios && xcodebuild test -project Commandem.xcodeproj -scheme Commandem \
 		-destination '$(IOS_SIM)' -derivedDataPath build \
 		CODE_SIGNING_ALLOWED=NO -quiet
 # Visual harness: render every menubar view off-screen to PNGs so a UI change

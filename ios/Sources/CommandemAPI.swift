@@ -1,12 +1,12 @@
 import Foundation
 
-// PolarisAPI is the HTTP client + connection config. The base URL (the user's
-// LAN/Tailscale address for `polaris web`) lives in UserDefaults; the bearer
+// CommandemAPI is the HTTP client + connection config. The base URL (the user's
+// LAN/Tailscale address for `commandem web`) lives in UserDefaults; the bearer
 // token in the Keychain. Every screen talks to the Go core through this.
 @MainActor
-final class PolarisAPI: ObservableObject {
+final class CommandemAPI: ObservableObject {
     @Published var baseURL: String {
-        didSet { UserDefaults.standard.set(baseURL, forKey: "polaris.baseURL") }
+        didSet { UserDefaults.standard.set(baseURL, forKey: "commandem.baseURL") }
     }
     @Published var token: String {
         didSet { Keychain.save(token) }
@@ -17,13 +17,13 @@ final class PolarisAPI: ObservableObject {
     // client, and a zero-friction first-run tour). Dispatch/conduct simulate
     // success; nothing leaves the phone.
     @Published var demo: Bool {
-        didSet { UserDefaults.standard.set(demo, forKey: "polaris.demoMode") }
+        didSet { UserDefaults.standard.set(demo, forKey: "commandem.demoMode") }
     }
 
     init() {
-        let url = UserDefaults.standard.string(forKey: "polaris.baseURL") ?? ""
+        let url = UserDefaults.standard.string(forKey: "commandem.baseURL") ?? ""
         let tok = Keychain.load() ?? ""
-        let dm = UserDefaults.standard.bool(forKey: "polaris.demoMode")
+        let dm = UserDefaults.standard.bool(forKey: "commandem.demoMode")
         baseURL = url
         token = tok
         demo = dm
@@ -84,7 +84,7 @@ final class PolarisAPI: ObservableObject {
         if let http = resp as? HTTPURLResponse, http.statusCode == 401 { throw APIError.status(401) }
         // 403 = a config state (dispatch not enabled), not a network failure.
         if let http = resp as? HTTPURLResponse, http.statusCode == 403 {
-            throw APIError.message("dispatch is disabled on the server (start polaris web with --allow-dispatch)")
+            throw APIError.message("dispatch is disabled on the server (start commandem web with --allow-dispatch)")
         }
         if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             if let ok = obj["ok"] as? Bool, !ok {
@@ -144,7 +144,7 @@ final class PolarisAPI: ObservableObject {
         let (data, resp) = try await URLSession.shared.data(for: req)
         if let http = resp as? HTTPURLResponse, http.statusCode == 401 { throw APIError.status(401) }
         if let http = resp as? HTTPURLResponse, http.statusCode == 403 {
-            throw APIError.message("dispatch is disabled on the server (start polaris web with --allow-dispatch)")
+            throw APIError.message("dispatch is disabled on the server (start commandem web with --allow-dispatch)")
         }
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw APIError.message("Unexpected response from the server.")

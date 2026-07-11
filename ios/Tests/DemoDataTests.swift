@@ -1,5 +1,5 @@
 import XCTest
-@testable import Polaris
+@testable import Commandem
 
 // DemoDataTests keeps the App Review demo coherent: the fixtures must light up
 // every screen. A fixture drift (e.g. a run phase outside FleetView's in-flight

@@ -4,7 +4,7 @@ import SwiftUI
 // view ("what needs me right now?"), pull-to-refresh, tap a project for detail
 // + dispatch. Mirrors the CLI/menubar grouping (Go computes the buckets).
 struct StatusView: View {
-    @EnvironmentObject var api: PolarisAPI
+    @EnvironmentObject var api: CommandemAPI
     @State private var data: StatusResponse?
     @State private var error: String?
     @State private var loading = true
@@ -23,11 +23,11 @@ struct StatusView: View {
                     .listStyle(.insetGrouped)
                     .overlay { if allEmpty(data) { emptyState } }
                 } else if let error {
-                    ContentUnavailableView("Couldn't reach Polaris", systemImage: "wifi.exclamationmark",
+                    ContentUnavailableView("Couldn't reach Commandem", systemImage: "wifi.exclamationmark",
                                            description: Text(error))
                 }
             }
-            .navigationTitle("Polaris")
+            .navigationTitle("Commandem")
             .navigationDestination(for: Project.self) { p in
                 ProjectDetailView(project: p)
             }

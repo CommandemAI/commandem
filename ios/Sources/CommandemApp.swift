@@ -1,13 +1,13 @@
 import SwiftUI
 
-// PolarisApp is the iOS client for the Polaris command center: a phone-native
+// CommandemApp is the iOS client for the Commandem command center: a phone-native
 // view of "what needs me across every repo" over the Go core's HTTP API, with
 // tap-to-dispatch (ack/snooze/open). Deliberately thin -- attention bucketing,
 // summaries, and suggested actions are all computed Go-side and rendered here,
-// the same contract the macOS shell has with `polaris stream`.
+// the same contract the macOS shell has with `commandem stream`.
 @main
-struct PolarisApp: App {
-    @StateObject private var api = PolarisAPI()
+struct CommandemApp: App {
+    @StateObject private var api = CommandemAPI()
 
     var body: some Scene {
         WindowGroup {
@@ -19,7 +19,7 @@ struct PolarisApp: App {
 }
 
 struct RootView: View {
-    @EnvironmentObject var api: PolarisAPI
+    @EnvironmentObject var api: CommandemAPI
 
     var body: some View {
         if api.configured {
