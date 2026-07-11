@@ -1013,10 +1013,10 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 // it must not run concurrently with `ask`/`approve` or another chat.
 func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error {
 	// Optional phase timing for chat-resume perf diagnosis. Enabled
-	// with POLARIS_CHAT_TIMING=1; writes one line per phase boundary
+	// with COMMANDEM_CHAT_TIMING=1; writes one line per phase boundary
 	// to stderr with cumulative ms since Chat() entry. Cheap when
 	// disabled (a single env lookup at start).
-	timing := os.Getenv("POLARIS_CHAT_TIMING") == "1"
+	timing := os.Getenv("COMMANDEM_CHAT_TIMING") == "1"
 	chatStart := time.Now()
 	tlog := func(phase string) {
 		if !timing {

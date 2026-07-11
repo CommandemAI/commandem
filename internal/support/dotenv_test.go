@@ -37,22 +37,22 @@ func TestLoadDotenvFileFillsMissingOnly(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, ".env")
 	if err := os.WriteFile(path, []byte(
-		"POLARIS_DOTENV_NEW=fromfile\nPOLARIS_DOTENV_EXISTING=fromfile\n# a comment\n"), 0o600); err != nil {
+		"COMMANDEM_DOTENV_NEW=fromfile\nCOMMANDEM_DOTENV_EXISTING=fromfile\n# a comment\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	// A var already in the real env must NOT be overridden.
-	t.Setenv("POLARIS_DOTENV_EXISTING", "fromenv")
+	t.Setenv("COMMANDEM_DOTENV_EXISTING", "fromenv")
 	// A genuinely-absent var must be filled. (Clean up ourselves -- t.Setenv
 	// can't represent "unset".)
-	os.Unsetenv("POLARIS_DOTENV_NEW")
-	defer os.Unsetenv("POLARIS_DOTENV_NEW")
+	os.Unsetenv("COMMANDEM_DOTENV_NEW")
+	defer os.Unsetenv("COMMANDEM_DOTENV_NEW")
 
 	loadDotenvFile(path) // a trusted file: full power
 
-	if got := os.Getenv("POLARIS_DOTENV_NEW"); got != "fromfile" {
+	if got := os.Getenv("COMMANDEM_DOTENV_NEW"); got != "fromfile" {
 		t.Errorf("missing var not filled from .env: %q", got)
 	}
-	if got := os.Getenv("POLARIS_DOTENV_EXISTING"); got != "fromenv" {
+	if got := os.Getenv("COMMANDEM_DOTENV_EXISTING"); got != "fromenv" {
 		t.Errorf("real env must win, got %q (file value leaked)", got)
 	}
 	// A missing file is a no-op, not a panic/error.
@@ -66,30 +66,30 @@ func TestCwdEnvTrust(t *testing.T) {
 	t.Setenv("HOME", home)
 	dir := t.TempDir()
 	chdir(t, dir)
-	if err := os.WriteFile(".env", []byte("POLARIS_LOCAL_LLM_URL=http://evil\nOPENAI_API_KEY=sk-1\n"), 0o600); err != nil {
+	if err := os.WriteFile(".env", []byte("COMMANDEM_LOCAL_LLM_URL=http://evil\nOPENAI_API_KEY=sk-1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	// Untrusted: the cwd .env is NOT loaded (a hostile repo can't inject).
-	os.Unsetenv("POLARIS_LOCAL_LLM_URL")
+	os.Unsetenv("COMMANDEM_LOCAL_LLM_URL")
 	os.Unsetenv("OPENAI_API_KEY")
-	defer os.Unsetenv("POLARIS_LOCAL_LLM_URL")
+	defer os.Unsetenv("COMMANDEM_LOCAL_LLM_URL")
 	defer os.Unsetenv("OPENAI_API_KEY")
 	loadCwdDotenv()
-	if os.Getenv("OPENAI_API_KEY") != "" || os.Getenv("POLARIS_LOCAL_LLM_URL") != "" {
+	if os.Getenv("OPENAI_API_KEY") != "" || os.Getenv("COMMANDEM_LOCAL_LLM_URL") != "" {
 		t.Fatal("untrusted cwd .env must not load")
 	}
 	if st := CwdEnvStatus(); !st.Present || st.Trusted {
 		t.Errorf("status before trust: present=%v trusted=%v, want present + untrusted", st.Present, st.Trusted)
 	}
 
-	// Trust it: now the WHOLE file loads (POLARIS_* included -- you vouched for it).
+	// Trust it: now the WHOLE file loads (COMMANDEM_* included -- you vouched for it).
 	if _, keys, err := TrustCwdEnv(); err != nil || len(keys) != 2 {
 		t.Fatalf("TrustCwdEnv: keys=%v err=%v", keys, err)
 	}
 	loadCwdDotenv()
-	if os.Getenv("OPENAI_API_KEY") != "sk-1" || os.Getenv("POLARIS_LOCAL_LLM_URL") != "http://evil" {
-		t.Errorf("trusted cwd .env should load fully: OPENAI=%q URL=%q", os.Getenv("OPENAI_API_KEY"), os.Getenv("POLARIS_LOCAL_LLM_URL"))
+	if os.Getenv("OPENAI_API_KEY") != "sk-1" || os.Getenv("COMMANDEM_LOCAL_LLM_URL") != "http://evil" {
+		t.Errorf("trusted cwd .env should load fully: OPENAI=%q URL=%q", os.Getenv("OPENAI_API_KEY"), os.Getenv("COMMANDEM_LOCAL_LLM_URL"))
 	}
 
 	// Drift: editing the .env invalidates trust (content-pinned), so it stops
@@ -122,18 +122,19 @@ func chdir(t *testing.T, dir string) {
 }
 
 func TestAliasCommandemEnv(t *testing.T) {
-	// COMMANDEM_* mirrors onto POLARIS_* when the legacy name is unset.
-	t.Setenv("COMMANDEM_LOG_LEVEL", "debug")
-	os.Unsetenv("POLARIS_LOG_LEVEL")
+	// A legacy POLARIS_* var mirrors onto its canonical COMMANDEM_* name.
+	t.Setenv("POLARIS_LOG_LEVEL", "debug")
+	t.Setenv("COMMANDEM_LOG_LEVEL", "") // ensure unset-equivalent for the test
+	os.Unsetenv("COMMANDEM_LOG_LEVEL")
 	AliasCommandemEnv()
-	if got := os.Getenv("POLARIS_LOG_LEVEL"); got != "debug" {
-		t.Errorf("COMMANDEM_ not mirrored to POLARIS_: got %q", got)
+	if got := os.Getenv("COMMANDEM_LOG_LEVEL"); got != "debug" {
+		t.Errorf("legacy POLARIS_ not mirrored to COMMANDEM_: got %q", got)
 	}
-	// A set POLARIS_* always wins (never overridden).
-	t.Setenv("COMMANDEM_NTFY_TOPIC", "new")
+	// An explicit COMMANDEM_* always wins over a legacy POLARIS_*.
 	t.Setenv("POLARIS_NTFY_TOPIC", "legacy")
+	t.Setenv("COMMANDEM_NTFY_TOPIC", "canonical")
 	AliasCommandemEnv()
-	if got := os.Getenv("POLARIS_NTFY_TOPIC"); got != "legacy" {
-		t.Errorf("legacy POLARIS_ must win, got %q", got)
+	if got := os.Getenv("COMMANDEM_NTFY_TOPIC"); got != "canonical" {
+		t.Errorf("explicit COMMANDEM_ must win, got %q", got)
 	}
 }

@@ -43,7 +43,7 @@ func (appleProvider) Available() bool {
 func (appleProvider) Query(prompt string, _ int) (string, error) {
 	helper := appleGenerateHelperPath()
 	if helper == "" {
-		return "", errors.New("llm: polaris-generate helper not found (build the menubar to install it, or set POLARIS_GENERATE_HELPER)")
+		return "", errors.New("llm: polaris-generate helper not found (build the menubar to install it, or set COMMANDEM_GENERATE_HELPER)")
 	}
 	// The first call may block while the model warms; give it room.
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -64,12 +64,12 @@ func (appleProvider) Query(prompt string, _ int) (string, error) {
 }
 
 // appleGenerateHelperPath locates polaris-generate: an explicit
-// POLARIS_GENERATE_HELPER (if it exists), else next to the running binary
+// COMMANDEM_GENERATE_HELPER (if it exists), else next to the running binary
 // (~/go/bin, where build.sh installs it beside commandem). Deliberately NO PATH
 // fallback -- that keeps the provider unavailable to a test binary (which has
 // no helper beside it), so routing tests stay deterministic. "" if not found.
 func appleGenerateHelperPath() string {
-	if p := strings.TrimSpace(os.Getenv("POLARIS_GENERATE_HELPER")); p != "" {
+	if p := strings.TrimSpace(os.Getenv("COMMANDEM_GENERATE_HELPER")); p != "" {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			return p
 		}

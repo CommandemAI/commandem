@@ -735,8 +735,8 @@ func TestClaudeArgs(t *testing.T) {
 // Per-project single-flight: the SAME working dir is refused while
 // live; DIFFERENT projects run concurrently (the multi-project fix).
 func TestPerProjectLock(t *testing.T) {
-	t.Setenv("POLARIS_MAX_AGENTS", "")             // no global cap
-	t.Setenv("POLARIS_MAX_AGENTS_PER_PROJECT", "") // default: 1
+	t.Setenv("COMMANDEM_MAX_AGENTS", "")             // no global cap
+	t.Setenv("COMMANDEM_MAX_AGENTS_PER_PROJECT", "") // default: 1
 	lp := filepath.Join(t.TempDir(), "agents.lock")
 
 	rel, err := AcquireAt(lp, "/work/projA", "ProjA", "chat")
@@ -792,20 +792,20 @@ func TestAcquireReclaimsStaleLock(t *testing.T) {
 }
 
 func TestGlobalCapEnv(t *testing.T) {
-	t.Setenv("POLARIS_MAX_AGENTS", "")
+	t.Setenv("COMMANDEM_MAX_AGENTS", "")
 	if _, has := globalCap(); has {
-		t.Error("unset POLARIS_MAX_AGENTS must mean no global cap")
+		t.Error("unset COMMANDEM_MAX_AGENTS must mean no global cap")
 	}
-	t.Setenv("POLARIS_MAX_AGENTS", "3")
+	t.Setenv("COMMANDEM_MAX_AGENTS", "3")
 	if n, has := globalCap(); !has || n != 3 {
 		t.Errorf("globalCap = (%d,%v), want (3,true)", n, has)
 	}
 	// 0 / negative / garbage -> no cap (the per-project guard, not a
 	// global floor, is the un-disable-able correctness invariant).
 	for _, bad := range []string{"0", "-2", "abc"} {
-		t.Setenv("POLARIS_MAX_AGENTS", bad)
+		t.Setenv("COMMANDEM_MAX_AGENTS", bad)
 		if _, has := globalCap(); has {
-			t.Errorf("POLARIS_MAX_AGENTS=%q must yield no cap", bad)
+			t.Errorf("COMMANDEM_MAX_AGENTS=%q must yield no cap", bad)
 		}
 	}
 }
@@ -813,8 +813,8 @@ func TestGlobalCapEnv(t *testing.T) {
 // With an explicit global cap, total concurrent runs across DISTINCT
 // projects are bounded; the refusal is flagged Global.
 func TestGlobalCapBoundsDistinctProjects(t *testing.T) {
-	t.Setenv("POLARIS_MAX_AGENTS", "2")
-	t.Setenv("POLARIS_MAX_AGENTS_PER_PROJECT", "") // default 1, distinct keys
+	t.Setenv("COMMANDEM_MAX_AGENTS", "2")
+	t.Setenv("COMMANDEM_MAX_AGENTS_PER_PROJECT", "") // default 1, distinct keys
 	lp := filepath.Join(t.TempDir(), "agents.lock")
 
 	r1, e1 := AcquireAt(lp, "/w/a", "A", "chat")
@@ -842,11 +842,11 @@ func TestGlobalCapBoundsDistinctProjects(t *testing.T) {
 // A project that deliberately fans out concurrent workers raises the
 // per-project cap; 0 = unlimited within a project.
 func TestPerProjectCapOverride(t *testing.T) {
-	t.Setenv("POLARIS_MAX_AGENTS", "")
+	t.Setenv("COMMANDEM_MAX_AGENTS", "")
 	lp := filepath.Join(t.TempDir(), "agents.lock")
 	const dir = "/w/fanout"
 
-	t.Setenv("POLARIS_MAX_AGENTS_PER_PROJECT", "3")
+	t.Setenv("COMMANDEM_MAX_AGENTS_PER_PROJECT", "3")
 	var rels []func()
 	for i := 0; i < 3; i++ {
 		r, e := AcquireAt(lp, dir, "Fan", "worker")
@@ -863,7 +863,7 @@ func TestPerProjectCapOverride(t *testing.T) {
 	}
 
 	// 0 -> unlimited within the project.
-	t.Setenv("POLARIS_MAX_AGENTS_PER_PROJECT", "0")
+	t.Setenv("COMMANDEM_MAX_AGENTS_PER_PROJECT", "0")
 	for i := 0; i < 6; i++ {
 		r, e := AcquireAt(lp, dir, "Fan", "worker")
 		if e != nil {

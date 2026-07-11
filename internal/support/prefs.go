@@ -25,7 +25,7 @@ type Preferences struct {
 	AttentionDecayHours int    `json:"attention_decay_hours,omitempty" toml:"attention_decay_hours,omitzero"`
 	NtfyTopic           string `json:"ntfy_topic,omitempty" toml:"ntfy_topic,omitempty"`
 	// Lang is the preferred UI locale (language subtag, e.g. "es"). Empty
-	// means "detect from the environment". The POLARIS_LANG env var overrides
+	// means "detect from the environment". The COMMANDEM_LANG env var overrides
 	// this for a single invocation. See internal/i18n.
 	Lang string `json:"lang,omitempty" toml:"lang,omitempty"`
 }

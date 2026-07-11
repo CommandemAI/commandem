@@ -308,14 +308,14 @@ func TestRenderPlistAgent_KeepAliveBranch(t *testing.T) {
 	}
 }
 
-// LabelPrefix honors POLARIS_LABEL_PREFIX and falls back to the default;
+// LabelPrefix honors COMMANDEM_LABEL_PREFIX and falls back to the default;
 // every job label derives from that single prefix (no copy-pasted literal).
 func TestLabelPrefixOverride(t *testing.T) {
-	t.Setenv("POLARIS_LABEL_PREFIX", "")
+	t.Setenv("COMMANDEM_LABEL_PREFIX", "")
 	if got := LabelPrefix(); got != defaultLabelPrefix {
 		t.Errorf("default LabelPrefix() = %q, want %q", got, defaultLabelPrefix)
 	}
-	t.Setenv("POLARIS_LABEL_PREFIX", "com.example.pol")
+	t.Setenv("COMMANDEM_LABEL_PREFIX", "com.example.pol")
 	if got := LabelPrefix(); got != "com.example.pol" {
 		t.Errorf("overridden LabelPrefix() = %q, want com.example.pol", got)
 	}

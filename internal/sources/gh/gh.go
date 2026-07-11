@@ -9,8 +9,8 @@
 // (~1.0s with gh vs ~0.15s without, 10 repos) because each repo spawns
 // `gh` + a network GitHub API call. PR/review state does not change
 // second-to-second, so Fetch serves a cached result while it is
-// younger than the TTL (default 90s; `POLARIS_GH_CACHE_TTL` Go
-// duration overrides, `POLARIS_GH_NO_CACHE=1` disables). Honest
+// younger than the TTL (default 90s; `COMMANDEM_GH_CACHE_TTL` Go
+// duration overrides, `COMMANDEM_GH_NO_CACHE=1` disables). Honest
 // trade-off: PR/review changes surface up to one TTL late; in return
 // warm status (and every menubar `stream` tick) drops back under the
 // sub-second target and stops hammering the GitHub API.
@@ -48,10 +48,10 @@ type ghCache struct {
 	Results     map[string]project.GHStatus `json:"results"`
 }
 
-func cacheDisabled() bool { return os.Getenv("POLARIS_GH_NO_CACHE") == "1" }
+func cacheDisabled() bool { return os.Getenv("COMMANDEM_GH_NO_CACHE") == "1" }
 
 func cacheTTL() time.Duration {
-	if v := os.Getenv("POLARIS_GH_CACHE_TTL"); v != "" {
+	if v := os.Getenv("COMMANDEM_GH_CACHE_TTL"); v != "" {
 		if d, err := time.ParseDuration(v); err == nil && d >= 0 {
 			return d
 		}

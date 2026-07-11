@@ -16,7 +16,7 @@ func TestInputCharBudgetOnDeviceFitsWindow(t *testing.T) {
 }
 
 func TestContextTokensLocalEnvOverride(t *testing.T) {
-	t.Setenv("POLARIS_LOCAL_LLM_CONTEXT", "16000")
+	t.Setenv("COMMANDEM_LOCAL_LLM_CONTEXT", "16000")
 	if got := ContextTokens(localProvider{}); got != 16000 {
 		t.Errorf("local context = %d, want 16000 from env", got)
 	}

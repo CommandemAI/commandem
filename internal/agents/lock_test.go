@@ -17,8 +17,8 @@ import (
 // is the only thing that frees the project. Distinct from
 // TestAcquireReclaimsStaleLock, which exercises the dead-pid path.
 func TestAcquireReclaimsAgedLiveLock(t *testing.T) {
-	t.Setenv("POLARIS_MAX_AGENTS", "")
-	t.Setenv("POLARIS_MAX_AGENTS_PER_PROJECT", "")
+	t.Setenv("COMMANDEM_MAX_AGENTS", "")
+	t.Setenv("COMMANDEM_MAX_AGENTS_PER_PROJECT", "")
 	lp := filepath.Join(t.TempDir(), "agents.lock")
 
 	old := time.Now().UTC().Add(-(maxHolderAge + time.Hour)).Format(time.RFC3339)
@@ -87,8 +87,8 @@ func TestFreshLiveLockNotReclaimed(t *testing.T) {
 // artifact, so this isolates exactly the flock invariant. Run with
 // -race to also catch shared-state data races.
 func TestLockConcurrentFanoutNoLeak(t *testing.T) {
-	t.Setenv("POLARIS_MAX_AGENTS", "")
-	t.Setenv("POLARIS_MAX_AGENTS_PER_PROJECT", "")
+	t.Setenv("COMMANDEM_MAX_AGENTS", "")
+	t.Setenv("COMMANDEM_MAX_AGENTS_PER_PROJECT", "")
 	lp := filepath.Join(t.TempDir(), "agents.lock")
 
 	const workers, iters = 4, 10
@@ -128,8 +128,8 @@ func TestLockConcurrentFanoutNoLeak(t *testing.T) {
 // instant, callers see only nil or *ErrBusy (never a torn read), and
 // nothing leaks once contention ends.
 func TestLockSameKeySerializes(t *testing.T) {
-	t.Setenv("POLARIS_MAX_AGENTS", "")
-	t.Setenv("POLARIS_MAX_AGENTS_PER_PROJECT", "") // default 1
+	t.Setenv("COMMANDEM_MAX_AGENTS", "")
+	t.Setenv("COMMANDEM_MAX_AGENTS_PER_PROJECT", "") // default 1
 	lp := filepath.Join(t.TempDir(), "agents.lock")
 	const key = "/w/contended"
 

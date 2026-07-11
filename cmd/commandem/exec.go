@@ -27,7 +27,7 @@ import (
 //
 // Read-oriented by design: --dry-run previews the targets, a multi-project run
 // confirms once (blast radius) unless --yes, and output is secret-redacted like
-// log/diff/search (POLARIS_NO_REDACT=1 opts out). It is deliberately NOT an
+// log/diff/search (COMMANDEM_NO_REDACT=1 opts out). It is deliberately NOT an
 // agent verb -- it runs a shell command you typed, not an autonomous task, so
 // it carries no denylist/quota machinery; you own the command.
 func cmdExec(cmd *cobra.Command, args []string) int {

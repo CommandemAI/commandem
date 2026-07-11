@@ -28,7 +28,7 @@ import (
 //   - Default (retrieval, free): surfaces relevant/frequent/recent prior
 //     prompts from the project's sessions. A trailing "<query>" (e.g. the
 //     current draft) makes it context-aware; embeddings sharpen it when
-//     POLARIS_EMBED_MODEL is set.
+//     COMMANDEM_EMBED_MODEL is set.
 //   - --generate (opt-in, may spend tokens): a model reads the recent
 //     conversation and synthesizes fresh next-prompts, routed cost-first so it
 //     prefers a free local model. The interactive analog of `autopilot --seed`.

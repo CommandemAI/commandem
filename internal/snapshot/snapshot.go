@@ -133,11 +133,11 @@ func sourceMapsFromProjects(projects []project.Project) (map[string]project.GitS
 // defaultFanoutTimeout bounds the whole source fan-out. Generous enough for a
 // cold gh cache across many repos (~10s/call at concurrency 8, so ~70s for ~50
 // repos), but finite so a wedged source can't stall a stream tick forever.
-// Override with POLARIS_SNAPSHOT_TIMEOUT (a Go duration).
+// Override with COMMANDEM_SNAPSHOT_TIMEOUT (a Go duration).
 const defaultFanoutTimeout = 90 * time.Second
 
 func fanoutTimeout() time.Duration {
-	if v := os.Getenv("POLARIS_SNAPSHOT_TIMEOUT"); v != "" {
+	if v := os.Getenv("COMMANDEM_SNAPSHOT_TIMEOUT"); v != "" {
 		if d, err := time.ParseDuration(v); err == nil && d > 0 {
 			return d
 		}
@@ -299,7 +299,7 @@ const (
 
 // stallParseFloorDur is the idle floor below which a project's transcript is not
 // parsed. It is min(stallParseFloorCap, rules.MinStallWindow) so a small
-// POLARIS_STALL_WINDOW override (which lowers the effective flag window) still
+// COMMANDEM_STALL_WINDOW override (which lowers the effective flag window) still
 // gets its candidates parsed -- otherwise the flag band would sit below the
 // parse floor and stalls would silently under-report until 2m. At the default
 // window this is the full 2m (cost control preserved).

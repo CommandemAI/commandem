@@ -27,20 +27,20 @@ import (
 //     double-spawning a session on one project - and keeps two chats
 //     off the same resumed session. A deliberate parallel workflow
 //     (e.g. a project fanning out N concurrent sonnet workers) raises
-//     POLARIS_MAX_AGENTS_PER_PROJECT (0 = unlimited).
+//     COMMANDEM_MAX_AGENTS_PER_PROJECT (0 = unlimited).
 //   - Global (all projects): default unlimited. Serializing projects
 //     against each other would defeat commandem's whole purpose (a
 //     command center across MANY projects). The quota-conscious set
-//     POLARIS_MAX_AGENTS=N to bound total concurrent runs.
+//     COMMANDEM_MAX_AGENTS=N to bound total concurrent runs.
 //
 // The lock file holds the live holders. Holders whose pid is gone are
 // stale and silently pruned, so a crashed run never wedges a project.
 
 // perProjectCap is the max concurrent runs allowed for ONE working
-// dir. Default 1; POLARIS_MAX_AGENTS_PER_PROJECT overrides (>=1, or 0
+// dir. Default 1; COMMANDEM_MAX_AGENTS_PER_PROJECT overrides (>=1, or 0
 // for unlimited so a fan-out workflow is unconstrained per project).
 func perProjectCap() (limit int, unlimited bool) {
-	if v := os.Getenv("POLARIS_MAX_AGENTS_PER_PROJECT"); v != "" {
+	if v := os.Getenv("COMMANDEM_MAX_AGENTS_PER_PROJECT"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
 			if n == 0 {
 				return 0, true
@@ -54,11 +54,11 @@ func perProjectCap() (limit int, unlimited bool) {
 }
 
 // globalCap returns an optional ceiling on TOTAL concurrent agents
-// across all projects, from POLARIS_MAX_AGENTS. Unset/invalid -> no
+// across all projects, from COMMANDEM_MAX_AGENTS. Unset/invalid -> no
 // global cap. Opt-in by design: commandem coordinates many projects, so
 // it must not serialize them against one another out of the box.
 func globalCap() (limit int, has bool) {
-	if v := os.Getenv("POLARIS_MAX_AGENTS"); v != "" {
+	if v := os.Getenv("COMMANDEM_MAX_AGENTS"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 1 {
 			return n, true
 		}
@@ -81,7 +81,7 @@ func (e *ErrBusy) Error() string {
 	ago := time.Since(e.Since).Round(time.Second)
 	if e.Global {
 		return fmt.Sprintf(
-			"global agent limit (%d) reached; oldest is %q (pid %d, %s ago) - stop one or raise POLARIS_MAX_AGENTS",
+			"global agent limit (%d) reached; oldest is %q (pid %d, %s ago) - stop one or raise COMMANDEM_MAX_AGENTS",
 			e.Limit, e.Project, e.PID, ago)
 	}
 	return fmt.Sprintf(

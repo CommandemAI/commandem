@@ -3,7 +3,7 @@
 // layer the power-user community builds by hand -- chunk, embed, retrieve --
 // kept local-first and in-scope (it indexes the project commandem already
 // coordinates, no external service). When an embedding model is configured
-// (POLARIS_EMBED_MODEL, the same opt-in as semantic memory) retrieval is cosine
+// (COMMANDEM_EMBED_MODEL, the same opt-in as semantic memory) retrieval is cosine
 // over embeddings; unconfigured, it falls back to term-overlap ranking, which
 // still beats a binary grep match for "what's relevant to this question".
 //

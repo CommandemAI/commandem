@@ -106,7 +106,7 @@ func init() { resolveForRoute = Resolve }
 // Complexity-aware callers set Quality from EstimateComplexity (trivial/simple
 // -> low, moderate -> medium, hard -> high). If the operator's local server is
 // capable enough for the band (EffectiveLocalTier, auto-detected from the model
-// name or POLARIS_LOCAL_LLM_TIER), local is promoted to the front.
+// name or COMMANDEM_LOCAL_LLM_TIER), local is promoted to the front.
 func Route(pref RoutePref) (Provider, string, error) {
 	avail := func(name string) Provider {
 		p, err := resolveForRoute(name)
@@ -123,7 +123,7 @@ func Route(pref RoutePref) (Provider, string, error) {
 		if p := avail("local"); p != nil {
 			return p, "local required: no cloud egress", nil
 		}
-		return nil, "", fmt.Errorf("local provider required but not configured (set POLARIS_LOCAL_LLM_URL + POLARIS_LOCAL_LLM_MODEL)")
+		return nil, "", fmt.Errorf("local provider required but not configured (set COMMANDEM_LOCAL_LLM_URL + COMMANDEM_LOCAL_LLM_MODEL)")
 	}
 
 	var order []string
@@ -147,7 +147,7 @@ func Route(pref RoutePref) (Provider, string, error) {
 		why = "quality-first"
 	}
 	// Lean on local: if the operator's local model is capable enough for this
-	// band (auto-detected from its name, or POLARIS_LOCAL_LLM_TIER), prefer it.
+	// band (auto-detected from its name, or COMMANDEM_LOCAL_LLM_TIER), prefer it.
 	if localLeanCovers(pref.Quality) {
 		order = promoteLocal(order)
 		why += " (local-preferred)"
@@ -206,9 +206,9 @@ func (openaiProvider) Query(prompt string, maxTokens int) (string, error) {
 // localProvider talks to a local model server over the OpenAI-compatible
 // /chat/completions API -- ollama, LM Studio, llama.cpp, and vLLM all expose
 // it, so a single provider covers every common local runtime. Point
-// POLARIS_LOCAL_LLM_URL at the server's base (e.g. http://localhost:11434/v1
-// for ollama, http://localhost:1234/v1 for LM Studio); POLARIS_LOCAL_LLM_MODEL
-// names the model; POLARIS_LOCAL_LLM_KEY is the bearer token if the server
+// COMMANDEM_LOCAL_LLM_URL at the server's base (e.g. http://localhost:11434/v1
+// for ollama, http://localhost:1234/v1 for LM Studio); COMMANDEM_LOCAL_LLM_MODEL
+// names the model; COMMANDEM_LOCAL_LLM_KEY is the bearer token if the server
 // requires one (most local servers don't).
 type localProvider struct{}
 
@@ -220,11 +220,11 @@ func (localProvider) Query(prompt string, maxTokens int) (string, error) {
 }
 
 func localBaseURL() string {
-	return strings.TrimRight(os.Getenv("POLARIS_LOCAL_LLM_URL"), "/")
+	return strings.TrimRight(os.Getenv("COMMANDEM_LOCAL_LLM_URL"), "/")
 }
 
 func localModel() string {
-	if m := os.Getenv("POLARIS_LOCAL_LLM_MODEL"); m != "" {
+	if m := os.Getenv("COMMANDEM_LOCAL_LLM_MODEL"); m != "" {
 		return m
 	}
 	return "local-model"
@@ -233,12 +233,12 @@ func localModel() string {
 func queryLocal(prompt string, maxTokens int) (string, error) {
 	base := localBaseURL()
 	if base == "" {
-		return "", errors.New("POLARIS_LOCAL_LLM_URL not set (e.g. http://localhost:11434/v1)")
+		return "", errors.New("COMMANDEM_LOCAL_LLM_URL not set (e.g. http://localhost:11434/v1)")
 	}
 	// Local servers mimic the OpenAI Chat Completions shape, so the request +
 	// the parser are shared with the openai provider.
 	return queryOpenAICompatible(base+"/chat/completions",
-		os.Getenv("POLARIS_LOCAL_LLM_KEY"), localModel(), prompt, maxTokens)
+		os.Getenv("COMMANDEM_LOCAL_LLM_KEY"), localModel(), prompt, maxTokens)
 }
 
 func geminiCLIPath() string {

@@ -14,14 +14,14 @@ import (
 
 // ContextTokens returns a provider's total context window in tokens (input +
 // output). apple is 4096; a local server is env-tunable
-// (POLARIS_LOCAL_LLM_CONTEXT, default 8192); the cloud providers are
+// (COMMANDEM_LOCAL_LLM_CONTEXT, default 8192); the cloud providers are
 // effectively large for commandem's diff-sized prompts.
 func ContextTokens(p Provider) int {
 	switch p.Name() {
 	case "apple":
 		return 4096
 	case "local":
-		if v := os.Getenv("POLARIS_LOCAL_LLM_CONTEXT"); v != "" {
+		if v := os.Getenv("COMMANDEM_LOCAL_LLM_CONTEXT"); v != "" {
 			if n, err := strconv.Atoi(v); err == nil && n > 0 {
 				return n
 			}

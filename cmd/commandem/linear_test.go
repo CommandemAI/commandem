@@ -146,7 +146,7 @@ func TestResolveLinearAPIKey_EmptyFile(t *testing.T) {
 
 // TestResolveLinearAPIKey_Env verifies env fallback.
 func TestResolveLinearAPIKey_Env(t *testing.T) {
-	t.Setenv("POLARIS_LINEAR_API_KEY", "env_key_xyz")
+	t.Setenv("COMMANDEM_LINEAR_API_KEY", "env_key_xyz")
 	key, err := resolveLinearAPIKey("")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -158,7 +158,7 @@ func TestResolveLinearAPIKey_Env(t *testing.T) {
 
 // TestResolveLinearAPIKey_NoSource verifies error when nothing configured.
 func TestResolveLinearAPIKey_NoSource(t *testing.T) {
-	t.Setenv("POLARIS_LINEAR_API_KEY", "")
+	t.Setenv("COMMANDEM_LINEAR_API_KEY", "")
 	_, err := resolveLinearAPIKey("")
 	if err == nil {
 		t.Fatal("expected error when no API key source")
@@ -167,7 +167,7 @@ func TestResolveLinearAPIKey_NoSource(t *testing.T) {
 
 // TestResolveLinearTeamID verifies env-based resolution.
 func TestResolveLinearTeamID(t *testing.T) {
-	t.Setenv("POLARIS_LINEAR_TEAM_ID", "team-abc")
+	t.Setenv("COMMANDEM_LINEAR_TEAM_ID", "team-abc")
 	got := resolveLinearTeamID()
 	if got != "team-abc" {
 		t.Errorf("got %q, want team-abc", got)
@@ -181,8 +181,8 @@ func TestCmdSync_LinearTarget(t *testing.T) {
 	// it doesn't produce the "unknown sync target" error path.
 	// With no API key and no env, it should fail gracefully but with
 	// the right error (not "unknown target").
-	t.Setenv("POLARIS_LINEAR_API_KEY", "")
-	t.Setenv("POLARIS_LINEAR_TEAM_ID", "")
+	t.Setenv("COMMANDEM_LINEAR_API_KEY", "")
+	t.Setenv("COMMANDEM_LINEAR_TEAM_ID", "")
 	// cmdLinearSync with --dry-run should not need an API key.
 	code := cmdLinearSync([]string{"--dry-run"})
 	// Dry-run without a snapshot source may fail, but it should NOT

@@ -86,7 +86,7 @@ func TestSlackPost_InvalidURL(t *testing.T) {
 
 // TestResolveSlackWebhookURL_FlagPrecedence verifies flag beats env.
 func TestResolveSlackWebhookURL_FlagPrecedence(t *testing.T) {
-	t.Setenv("POLARIS_SLACK_WEBHOOK_URL", "https://env-url")
+	t.Setenv("COMMANDEM_SLACK_WEBHOOK_URL", "https://env-url")
 	got := resolveSlackWebhookURL("https://flag-url")
 	if got != "https://flag-url" {
 		t.Errorf("expected flag value, got %q", got)
@@ -96,7 +96,7 @@ func TestResolveSlackWebhookURL_FlagPrecedence(t *testing.T) {
 // TestResolveSlackWebhookURL_EnvFallback verifies env is used when
 // flag is empty.
 func TestResolveSlackWebhookURL_EnvFallback(t *testing.T) {
-	t.Setenv("POLARIS_SLACK_WEBHOOK_URL", "https://env-url")
+	t.Setenv("COMMANDEM_SLACK_WEBHOOK_URL", "https://env-url")
 	got := resolveSlackWebhookURL("")
 	if got != "https://env-url" {
 		t.Errorf("expected env value, got %q", got)
@@ -105,7 +105,7 @@ func TestResolveSlackWebhookURL_EnvFallback(t *testing.T) {
 
 // TestResolveSlackWebhookURL_Empty verifies empty when neither set.
 func TestResolveSlackWebhookURL_Empty(t *testing.T) {
-	t.Setenv("POLARIS_SLACK_WEBHOOK_URL", "")
+	t.Setenv("COMMANDEM_SLACK_WEBHOOK_URL", "")
 	got := resolveSlackWebhookURL("")
 	if got != "" {
 		t.Errorf("expected empty, got %q", got)

@@ -370,7 +370,7 @@ func cmdLog(cmd *cobra.Command, args []string) int {
 
 	// Redact likely secrets from log content before it hits the terminal (or
 	// the app's Log tab, which shells this verb). Streamed line-by-line so
-	// --follow stays live. POLARIS_NO_REDACT=1 restores the raw passthrough.
+	// --follow stays live. COMMANDEM_NO_REDACT=1 restores the raw passthrough.
 	if secrets.Enabled() {
 		pipe, perr := execCmd.StdoutPipe()
 		if perr != nil {

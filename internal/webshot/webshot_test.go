@@ -40,13 +40,13 @@ func TestChromeArgsDefaults(t *testing.T) {
 	}
 }
 
-// POLARIS_CHROME override is honored when it points at a real file.
+// COMMANDEM_CHROME override is honored when it points at a real file.
 func TestChromePathOverride(t *testing.T) {
 	f := t.TempDir() + "/fake-chrome"
 	if err := writeExec(t, f); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("POLARIS_CHROME", f)
+	t.Setenv("COMMANDEM_CHROME", f)
 	got, ok := ChromePath()
 	if !ok || got != f {
 		t.Errorf("override not honored: got %q ok=%v", got, ok)
@@ -59,11 +59,11 @@ func writeExec(t *testing.T, path string) error {
 }
 
 // TestCaptureLive exercises the REAL headless-Chrome capture. Opt-in
-// (POLARIS_WEBSHOT_LIVE=1) so the normal suite stays fast + doesn't launch a
+// (COMMANDEM_WEBSHOT_LIVE=1) so the normal suite stays fast + doesn't launch a
 // browser; skipped when no browser is present.
 func TestCaptureLive(t *testing.T) {
-	if os.Getenv("POLARIS_WEBSHOT_LIVE") == "" {
-		t.Skip("set POLARIS_WEBSHOT_LIVE=1 to run the real headless-Chrome capture")
+	if os.Getenv("COMMANDEM_WEBSHOT_LIVE") == "" {
+		t.Skip("set COMMANDEM_WEBSHOT_LIVE=1 to run the real headless-Chrome capture")
 	}
 	if _, ok := ChromePath(); !ok {
 		t.Skip("no headless browser found")

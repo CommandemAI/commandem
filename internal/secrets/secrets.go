@@ -4,7 +4,7 @@
 // dashboard. It is deliberately conservative (specific, well-known token
 // shapes + a keyed-assignment heuristic) to avoid corrupting legitimate output
 // like git SHAs or UUIDs. It is NOT a secret scanner or a git-history cleaner;
-// it's a display-time mask. On by default; POLARIS_NO_REDACT=1 disables it.
+// it's a display-time mask. On by default; COMMANDEM_NO_REDACT=1 disables it.
 package secrets
 
 import (
@@ -72,9 +72,9 @@ func Redact(text string) (string, int) {
 }
 
 // Enabled reports whether display-time redaction is on. Default true; set
-// POLARIS_NO_REDACT=1 (or true) to turn it off for a session.
+// COMMANDEM_NO_REDACT=1 (or true) to turn it off for a session.
 func Enabled() bool {
-	v := strings.TrimSpace(os.Getenv("POLARIS_NO_REDACT"))
+	v := strings.TrimSpace(os.Getenv("COMMANDEM_NO_REDACT"))
 	if v == "" {
 		return true
 	}

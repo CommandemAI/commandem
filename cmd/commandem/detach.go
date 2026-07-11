@@ -25,13 +25,13 @@ import (
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
-const detachedEnv = "POLARIS_DETACHED"
+const detachedEnv = "COMMANDEM_DETACHED"
 
 // maybeDetach backgrounds this run when --detach is set. It returns
 // handled=true when THIS (parent) process has spawned the detached child and
 // should exit with `code`; handled=false when the process should proceed
 // normally -- either --detach wasn't set, or we ARE the already-detached child
-// (guarded by POLARIS_DETACHED=1 so we never re-detach in a loop).
+// (guarded by COMMANDEM_DETACHED=1 so we never re-detach in a loop).
 //
 // A detached run can't show a confirmation prompt, so --detach requires --yes.
 // The kill switch is unaffected: `commandem kill --all` drops a stop sentinel the
@@ -68,7 +68,7 @@ func maybeDetach(cmd *cobra.Command, verb string) (handled bool, code int) {
 
 // detachSelf re-execs this exact commandem command as a background daemon in its
 // OWN session (Setsid: no controlling tty, own process group), stdio redirected
-// to a log under the support log dir, with POLARIS_DETACHED=1 in its
+// to a log under the support log dir, with COMMANDEM_DETACHED=1 in its
 // environment so it proceeds instead of detaching again. The parent does not
 // wait (Release); the child reparents to launchd when the parent exits.
 func detachSelf() (pid int, logPath string, err error) {

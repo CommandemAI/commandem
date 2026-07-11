@@ -607,10 +607,10 @@ write_project = false
 +++
 #!/bin/bash
 # Polaris plugin contract (set by the dispatcher):
-#   POLARIS_PLUGIN=1
-#   POLARIS_SUPPORT_DIR  commandem state dir
-#   POLARIS_REGISTRY_DIR the project registry dir
-#   POLARIS_BIN          path to the commandem binary (call verbs via "$POLARIS_BIN")
+#   COMMANDEM_PLUGIN=1
+#   COMMANDEM_SUPPORT_DIR  commandem state dir
+#   COMMANDEM_REGISTRY_DIR the project registry dir
+#   COMMANDEM_BIN          path to the commandem binary (call verbs via "$COMMANDEM_BIN")
 set -euo pipefail
 
 echo "hello from ` + name + `"

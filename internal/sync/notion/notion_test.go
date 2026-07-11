@@ -45,15 +45,15 @@ func TestLoadConfigEnvOverridesFile(t *testing.T) {
 	}
 
 	// File-only: both come from the file.
-	t.Setenv("POLARIS_NOTION_TOKEN", "")
-	t.Setenv("POLARIS_NOTION_DB", "")
+	t.Setenv("COMMANDEM_NOTION_TOKEN", "")
+	t.Setenv("COMMANDEM_NOTION_DB", "")
 	c, err := LoadConfig()
 	if err != nil || c.Token != "file-tok" || c.DatabaseID != "file-db" {
 		t.Fatalf("file config: %+v err=%v", c, err)
 	}
 
 	// Env overrides token, file still supplies db.
-	t.Setenv("POLARIS_NOTION_TOKEN", "env-tok")
+	t.Setenv("COMMANDEM_NOTION_TOKEN", "env-tok")
 	c, err = LoadConfig()
 	if err != nil || c.Token != "env-tok" || c.DatabaseID != "file-db" {
 		t.Fatalf("env-over-file: %+v err=%v", c, err)
@@ -62,8 +62,8 @@ func TestLoadConfigEnvOverridesFile(t *testing.T) {
 
 func TestLoadConfigUnconfiguredErrors(t *testing.T) {
 	t.Setenv("HOME", t.TempDir()) // no notion.toml there
-	t.Setenv("POLARIS_NOTION_TOKEN", "")
-	t.Setenv("POLARIS_NOTION_DB", "")
+	t.Setenv("COMMANDEM_NOTION_TOKEN", "")
+	t.Setenv("COMMANDEM_NOTION_DB", "")
 	if _, err := LoadConfig(); err == nil {
 		t.Error("expected error when neither env nor file configured")
 	}

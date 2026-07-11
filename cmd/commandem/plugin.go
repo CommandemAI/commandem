@@ -47,10 +47,10 @@ func findPlugin(name string) string {
 // pluginContractEnv is the env commandem guarantees every plugin.
 func pluginContractEnv() []string {
 	return []string{
-		"POLARIS_PLUGIN=1",
-		"POLARIS_SUPPORT_DIR=" + support.Dir(),
-		"POLARIS_REGISTRY_DIR=" + support.Path("projects"),
-		"POLARIS_BIN=" + selfPath(),
+		"COMMANDEM_PLUGIN=1",
+		"COMMANDEM_SUPPORT_DIR=" + support.Dir(),
+		"COMMANDEM_REGISTRY_DIR=" + support.Path("projects"),
+		"COMMANDEM_BIN=" + selfPath(),
 	}
 }
 
@@ -89,7 +89,7 @@ const sandboxExecPath = "/usr/bin/sandbox-exec"
 // execPlugin runs a plugin executable, passing through stdio. Marketplace-
 // installed plugins (present in the lockfile) get the stricter runtime:
 //
-//   - refused inside UNATTENDED agent runs (POLARIS_AGENT_RUN marker). This is
+//   - refused inside UNATTENDED agent runs (COMMANDEM_AGENT_RUN marker). This is
 //     a best-effort floor in the RiskyToolDenylist honesty class -- an agent
 //     with Bash can strip env vars -- not an airtight wall; see
 //     docs/plugin-security.md.
@@ -98,7 +98,7 @@ const sandboxExecPath = "/usr/bin/sandbox-exec"
 //   - minimal-env ALLOWLIST (basics + contract + manifest-declared env).
 //   - network=false is ENFORCED via a deny-network sandbox profile, FAIL-
 //     CLOSED: if sandbox-exec is unavailable the plugin refuses to run rather
-//     than silently running unconfined (POLARIS_NO_SANDBOX=1 is the logged,
+//     than silently running unconfined (COMMANDEM_NO_SANDBOX=1 is the logged,
 //     explicit override).
 //
 // Hand-dropped plugins (not in the lockfile) keep the original permissive
@@ -124,7 +124,7 @@ func execPlugin(path string, args []string) int {
 	var env []string
 
 	if managed {
-		if os.Getenv("POLARIS_AGENT_RUN") == "1" {
+		if os.Getenv("COMMANDEM_AGENT_RUN") == "1" {
 			fmt.Fprintf(os.Stderr, "commandem: plugin %q refused inside an unattended agent run (marketplace plugins are human-invoked; see docs/plugin-security.md).\n", name)
 			return 1
 		}
@@ -143,12 +143,12 @@ func execPlugin(path string, args []string) int {
 			if _, err := os.Stat(sandboxExecPath); err == nil {
 				cmdArgs = append([]string{"-p", denyNetworkProfile, path}, args...)
 				cmdPath = sandboxExecPath
-			} else if os.Getenv("POLARIS_NO_SANDBOX") == "1" {
-				fmt.Fprintf(os.Stderr, "commandem: WARNING: sandbox-exec unavailable; running %q WITHOUT the promised network denial (POLARIS_NO_SANDBOX=1 override).\n", name)
+			} else if os.Getenv("COMMANDEM_NO_SANDBOX") == "1" {
+				fmt.Fprintf(os.Stderr, "commandem: WARNING: sandbox-exec unavailable; running %q WITHOUT the promised network denial (COMMANDEM_NO_SANDBOX=1 override).\n", name)
 			} else {
 				// Fail CLOSED: the install screen promised network denial; if we
 				// can't keep the promise we refuse rather than silently degrade.
-				fmt.Fprintf(os.Stderr, "commandem: plugin %q declares network = false but sandbox-exec is unavailable to enforce it; refusing to run (set POLARIS_NO_SANDBOX=1 to override explicitly).\n", name)
+				fmt.Fprintf(os.Stderr, "commandem: plugin %q declares network = false but sandbox-exec is unavailable to enforce it; refusing to run (set COMMANDEM_NO_SANDBOX=1 to override explicitly).\n", name)
 				return 1
 			}
 		}

@@ -114,11 +114,11 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		// doesn't ignore it) but silently ignores an unknown env var,
 		// so new-app/old-binary skew degrades to prior behavior
 		// instead of breaking chat entirely.
-		InteractiveApproval: approve || os.Getenv("POLARIS_CHAT_APPROVE") == "1",
+		InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1",
 		// Same skew-safe dual source as InteractiveApproval: the desktop
 		// client sets the ENV var (an old binary ignores an unknown env var
 		// but errors on an unknown --flag), a human CLI user the flag.
-		AllowElevated: allowElevated || os.Getenv("POLARIS_CHAT_ALLOW_ELEVATED") == "1",
+		AllowElevated: allowElevated || os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1",
 		MemLimitMB:    resolveMemLimit(cfg),
 	}, os.Stdin, os.Stdout)
 	if err != nil && ctx.Err() == nil {

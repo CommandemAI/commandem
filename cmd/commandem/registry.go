@@ -88,7 +88,7 @@ func registryServe(cmd *cobra.Command) int {
 		dir = filepath.Join(support.Dir(), "recipe-registry")
 	}
 
-	// Admin token: --token-file wins; else POLARIS_REGISTRY_ADMIN_TOKEN (the
+	// Admin token: --token-file wins; else COMMANDEM_REGISTRY_ADMIN_TOKEN (the
 	// 12-factor path for a container, where secrets arrive as env, not files).
 	var admin string
 	if tokenFile != "" {
@@ -98,15 +98,15 @@ func registryServe(cmd *cobra.Command) int {
 			return 1
 		}
 		admin = t
-	} else if env := strings.TrimSpace(os.Getenv("POLARIS_REGISTRY_ADMIN_TOKEN")); env != "" {
+	} else if env := strings.TrimSpace(os.Getenv("COMMANDEM_REGISTRY_ADMIN_TOKEN")); env != "" {
 		admin = env
 	}
 	if admin == "" {
-		fmt.Fprintln(os.Stderr, "commandem: no admin token (--token-file or POLARIS_REGISTRY_ADMIN_TOKEN); moderation endpoints are DISABLED (submit + browse only).")
+		fmt.Fprintln(os.Stderr, "commandem: no admin token (--token-file or COMMANDEM_REGISTRY_ADMIN_TOKEN); moderation endpoints are DISABLED (submit + browse only).")
 	}
 
 	trustProxy, _ := cmd.Flags().GetBool("trust-proxy")
-	if !trustProxy && strings.TrimSpace(os.Getenv("POLARIS_REGISTRY_TRUST_PROXY")) == "1" {
+	if !trustProxy && strings.TrimSpace(os.Getenv("COMMANDEM_REGISTRY_TRUST_PROXY")) == "1" {
 		trustProxy = true
 	}
 	if trustProxy {
@@ -143,15 +143,15 @@ func registryServe(cmd *cobra.Command) int {
 // --- shared client plumbing -----------------------------------------------
 
 // resolveRegistryURL reads the registry base URL from --registry or the
-// POLARIS_RECIPE_REGISTRY env, trimming a trailing slash.
+// COMMANDEM_RECIPE_REGISTRY env, trimming a trailing slash.
 func resolveRegistryURL(cmd *cobra.Command) (string, error) {
 	u, _ := cmd.Flags().GetString("registry")
 	if u == "" {
-		u = os.Getenv("POLARIS_RECIPE_REGISTRY")
+		u = os.Getenv("COMMANDEM_RECIPE_REGISTRY")
 	}
 	u = strings.TrimRight(strings.TrimSpace(u), "/")
 	if u == "" {
-		return "", errors.New("no registry set (pass --registry URL or set POLARIS_RECIPE_REGISTRY)")
+		return "", errors.New("no registry set (pass --registry URL or set COMMANDEM_RECIPE_REGISTRY)")
 	}
 	return u, nil
 }
@@ -383,7 +383,7 @@ func recipePublish(cmd *cobra.Command, args []string) int {
 	if anon, _ := cmd.Flags().GetBool("anonymous"); !anon {
 		if tok, err := resolveGitHubToken(cmd); err != nil {
 			fmt.Fprintf(os.Stderr,
-				"commandem: GitHub sign-in unavailable (%v); publishing UNVERIFIED. Set POLARIS_GITHUB_CLIENT_ID or pass --anonymous --submitter <handle>.\n", err)
+				"commandem: GitHub sign-in unavailable (%v); publishing UNVERIFIED. Set COMMANDEM_GITHUB_CLIENT_ID or pass --anonymous --submitter <handle>.\n", err)
 		} else {
 			bearer = tok
 		}
@@ -409,7 +409,7 @@ func recipePublish(cmd *cobra.Command, args []string) int {
 }
 
 // resolveGitHubToken returns a GitHub token for verified publishing. Order:
-//  1. POLARIS_GITHUB_CLIENT_ID set -> the OAuth DEVICE FLOW (a scoped read:user
+//  1. COMMANDEM_GITHUB_CLIENT_ID set -> the OAuth DEVICE FLOW (a scoped read:user
 //     token; the right choice for publishing to a registry you don't control).
 //  2. else the local `gh` CLI's token (convenient for your OWN registry -- no
 //     OAuth app needed; it is a broader token, so prefer the device flow for
@@ -418,14 +418,14 @@ func recipePublish(cmd *cobra.Command, args []string) int {
 // An empty return + error means neither is available (caller falls back to
 // --anonymous / --submitter).
 func resolveGitHubToken(cmd *cobra.Command) (string, error) {
-	clientID := strings.TrimSpace(os.Getenv("POLARIS_GITHUB_CLIENT_ID"))
+	clientID := strings.TrimSpace(os.Getenv("COMMANDEM_GITHUB_CLIENT_ID"))
 	if clientID == "" {
 		if out, err := exec.Command("gh", "auth", "token").Output(); err == nil {
 			if tok := strings.TrimSpace(string(out)); tok != "" {
 				return tok, nil
 			}
 		}
-		return "", errors.New("no POLARIS_GITHUB_CLIENT_ID and gh is not authenticated")
+		return "", errors.New("no COMMANDEM_GITHUB_CLIENT_ID and gh is not authenticated")
 	}
 	reauth, _ := cmd.Flags().GetBool("reauth")
 	if !reauth {

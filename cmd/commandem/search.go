@@ -88,7 +88,7 @@ func cmdSearch(cmd *cobra.Command, args []string) int {
 			matches, trunc := gitGrep(gctx, p.WorkingDir, query, ext,
 				maxPerProject, ignoreCase)
 			// Mask likely secrets in the matched line so a grep across every
-			// repo can't spill a key onto the terminal. POLARIS_NO_REDACT=1 opts out.
+			// repo can't spill a key onto the terminal. COMMANDEM_NO_REDACT=1 opts out.
 			for i := range matches {
 				matches[i].Text = secrets.Apply(matches[i].Text)
 			}

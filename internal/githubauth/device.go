@@ -43,7 +43,7 @@ type DeviceAuth struct {
 // VerificationURI to the user, then calls PollToken.
 func StartDeviceFlow(ctx context.Context, clientID, scope string) (*DeviceAuth, error) {
 	if clientID == "" {
-		return nil, fmt.Errorf("no GitHub OAuth client id (set POLARIS_GITHUB_CLIENT_ID)")
+		return nil, fmt.Errorf("no GitHub OAuth client id (set COMMANDEM_GITHUB_CLIENT_ID)")
 	}
 	form := url.Values{"client_id": {clientID}, "scope": {scope}}
 	var out struct {

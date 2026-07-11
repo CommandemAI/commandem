@@ -38,7 +38,7 @@ func Capture(ctx context.Context, url, outPath string, opts Options) error {
 	}
 	chrome, ok := ChromePath()
 	if !ok {
-		return errors.New("webshot: no headless browser found (install Google Chrome, or set POLARIS_CHROME to a chrome/chromium binary)")
+		return errors.New("webshot: no headless browser found (install Google Chrome, or set COMMANDEM_CHROME to a chrome/chromium binary)")
 	}
 	if abs, err := filepath.Abs(outPath); err == nil {
 		outPath = abs
@@ -129,10 +129,10 @@ func chromeArgs(url, outPath, userDataDir string, opts Options) []string {
 	}
 }
 
-// ChromePath locates a headless-capable browser: POLARIS_CHROME override, then
+// ChromePath locates a headless-capable browser: COMMANDEM_CHROME override, then
 // the standard macOS app locations, then PATH.
 func ChromePath() (string, bool) {
-	if p := os.Getenv("POLARIS_CHROME"); p != "" {
+	if p := os.Getenv("COMMANDEM_CHROME"); p != "" {
 		if isExec(p) {
 			return p, true
 		}

@@ -15,7 +15,7 @@ Flag conventions (consistent across the surface):
   --watch      re-poll a loop (kubectl sense); --follow tails a file
   --yes        skip the confirmation prompt
 
-Color follows the terminal (NO_COLOR / POLARIS_COLOR=always|never).
+Color follows the terminal (NO_COLOR / COMMANDEM_COLOR=always|never).
 See `commandem <verb> -h` for per-verb help.
 
 Usage:

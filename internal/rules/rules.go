@@ -25,10 +25,10 @@ import (
 const defaultFocusWindow = 30 * time.Minute
 
 // focusWindow is defaultFocusWindow, overridable via
-// POLARIS_FOCUS_WINDOW (a Go duration: 45m, 2h, ...). Invalid /
+// COMMANDEM_FOCUS_WINDOW (a Go duration: 45m, 2h, ...). Invalid /
 // non-positive values fall back to the default.
 func focusWindow() time.Duration {
-	if v := os.Getenv("POLARIS_FOCUS_WINDOW"); v != "" {
+	if v := os.Getenv("COMMANDEM_FOCUS_WINDOW"); v != "" {
 		if d, err := time.ParseDuration(v); err == nil && d > 0 {
 			return d
 		}
@@ -51,11 +51,11 @@ const defaultStallWindow = 30 * time.Minute
 // snapshot parse gate (stallParseMaxAge).
 const stallMaxAge = 12 * time.Hour
 
-// stallWindow is defaultStallWindow, overridable via POLARIS_STALL_WINDOW (a Go
+// stallWindow is defaultStallWindow, overridable via COMMANDEM_STALL_WINDOW (a Go
 // duration). Clamped to >= 1m so a misconfigured value can't make attention
 // hair-trigger.
 func stallWindow() time.Duration {
-	if v := os.Getenv("POLARIS_STALL_WINDOW"); v != "" {
+	if v := os.Getenv("COMMANDEM_STALL_WINDOW"); v != "" {
 		if d, err := time.ParseDuration(v); err == nil && d >= time.Minute {
 			return d
 		}
@@ -67,7 +67,7 @@ func stallWindow() time.Duration {
 // stalled -- the (clamped) stall window on its most aggressive tier (haiku,
 // base/2). The snapshot stall pass sizes its transcript-parse gate from this so
 // the parse band always covers the flag band, even under a small
-// POLARIS_STALL_WINDOW override (otherwise a sub-4m window would flag below the
+// COMMANDEM_STALL_WINDOW override (otherwise a sub-4m window would flag below the
 // parse floor and silently under-report). Exported to keep one source of truth
 // for the window math.
 func MinStallWindow() time.Duration { return stallWindow() / 2 }

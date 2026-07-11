@@ -97,7 +97,7 @@ func TestCandidateNamesCoversRenamePrefixes(t *testing.T) {
 	// match is case-insensitive too), so the assertion is on
 	// lowercase coverage -- one entry per logically distinct token,
 	// regardless of casing.
-	t.Setenv("POLARIS_PROJECT_PREFIXES", "work-,acme-")
+	t.Setenv("COMMANDEM_PROJECT_PREFIXES", "work-,acme-")
 	got := candidateNames("GameSim", "gamesim")
 	gotLower := map[string]bool{}
 	for _, g := range got {
@@ -334,7 +334,7 @@ func TestCandidateNamesDedupesCaseInsensitive(t *testing.T) {
 func TestCandidateNamesSlugDiffersFromName(t *testing.T) {
 	// Name with spaces/special chars produces a different slug; both
 	// should appear in the candidates, along with any configured prefixes.
-	t.Setenv("POLARIS_PROJECT_PREFIXES", "work-,acme-")
+	t.Setenv("COMMANDEM_PROJECT_PREFIXES", "work-,acme-")
 	got := candidateNames("Demo Bot", "demo-bot")
 	gotLower := map[string]bool{}
 	for _, g := range got {

@@ -74,7 +74,7 @@ func newCLI(t *testing.T) *cli {
 }
 
 // run executes the real binary with a minimal, deterministic env (HOME + PATH
-// only -- no POLARIS_* / API keys leak in) and returns stdout, stderr, exit code.
+// only -- no COMMANDEM_* / API keys leak in) and returns stdout, stderr, exit code.
 func (c *cli) run(args ...string) (string, string, int) {
 	return c.runStdin("", args...)
 }
@@ -295,8 +295,8 @@ func TestChatAgentGating(t *testing.T) {
 		t.Errorf("chat --agent bogus: exit %d, want 2", code)
 	}
 	// gemini with no key -> clear refusal naming the key, never spawns gemini.
-	// POLARIS_NO_DOTENV=1 guarantees no .env supplies a key regardless of cwd.
-	out, stderr, code := c.runEnv([]string{"POLARIS_NO_DOTENV=1"}, "chat", "--agent", "gemini", "alpha")
+	// COMMANDEM_NO_DOTENV=1 guarantees no .env supplies a key regardless of cwd.
+	out, stderr, code := c.runEnv([]string{"COMMANDEM_NO_DOTENV=1"}, "chat", "--agent", "gemini", "alpha")
 	if code != 2 {
 		t.Fatalf("chat --agent gemini (no key): exit %d, want 2\nout=%s\nerr=%s", code, out, stderr)
 	}

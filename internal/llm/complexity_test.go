@@ -57,9 +57,9 @@ func TestInferLocalTier(t *testing.T) {
 // A capable local model (declared or inferred high) is PREFERRED even on a
 // quality-first (high) route -- the "lean on local" contract.
 func TestRouteLocalLeanPromotesLocalOnHigh(t *testing.T) {
-	t.Setenv("POLARIS_LOCAL_LLM_URL", "http://localhost:11434/v1")
-	t.Setenv("POLARIS_LOCAL_LLM_MODEL", "qwen2.5-coder:32b") // infers high
-	t.Setenv("POLARIS_LOCAL_LLM_TIER", "")                   // rely on inference
+	t.Setenv("COMMANDEM_LOCAL_LLM_URL", "http://localhost:11434/v1")
+	t.Setenv("COMMANDEM_LOCAL_LLM_MODEL", "qwen2.5-coder:32b") // infers high
+	t.Setenv("COMMANDEM_LOCAL_LLM_TIER", "")                   // rely on inference
 	p, why, err := Route(RoutePref{Quality: "high"})
 	if err != nil {
 		t.Fatalf("high route errored: %v", err)
@@ -72,8 +72,8 @@ func TestRouteLocalLeanPromotesLocalOnHigh(t *testing.T) {
 // A small local model must NOT be leaned on for a high task, and the adequacy
 // note must flag it.
 func TestLocalAdequacyNoteFlagsSmallModel(t *testing.T) {
-	t.Setenv("POLARIS_LOCAL_LLM_MODEL", "llama3.2:3b") // low tier
-	t.Setenv("POLARIS_LOCAL_LLM_TIER", "")
+	t.Setenv("COMMANDEM_LOCAL_LLM_MODEL", "llama3.2:3b") // low tier
+	t.Setenv("COMMANDEM_LOCAL_LLM_TIER", "")
 	if note := LocalAdequacyNote("high"); note == "" {
 		t.Error("expected an adequacy note for a 3B model on a high task")
 	}
@@ -81,7 +81,7 @@ func TestLocalAdequacyNoteFlagsSmallModel(t *testing.T) {
 		t.Errorf("no note expected for a low task, got %q", note)
 	}
 	// A high-tier local model on a high task -> no note.
-	t.Setenv("POLARIS_LOCAL_LLM_MODEL", "qwen2.5-coder:32b")
+	t.Setenv("COMMANDEM_LOCAL_LLM_MODEL", "qwen2.5-coder:32b")
 	if note := LocalAdequacyNote("high"); note != "" {
 		t.Errorf("no note expected for a 32B model on a high task, got %q", note)
 	}
@@ -89,9 +89,9 @@ func TestLocalAdequacyNoteFlagsSmallModel(t *testing.T) {
 
 // Medium tier prefers the local server ahead of the cloud CLIs.
 func TestRouteMediumPrefersLocal(t *testing.T) {
-	t.Setenv("POLARIS_LOCAL_LLM_URL", "http://localhost:11434/v1")
-	t.Setenv("POLARIS_LOCAL_LLM_MODEL", "mistral:7b")
-	t.Setenv("POLARIS_LOCAL_LLM_TIER", "")
+	t.Setenv("COMMANDEM_LOCAL_LLM_URL", "http://localhost:11434/v1")
+	t.Setenv("COMMANDEM_LOCAL_LLM_MODEL", "mistral:7b")
+	t.Setenv("COMMANDEM_LOCAL_LLM_TIER", "")
 	p, why, err := Route(RoutePref{Quality: "medium"})
 	if err != nil {
 		t.Fatalf("medium route errored: %v", err)

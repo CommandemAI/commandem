@@ -122,7 +122,7 @@ func TestExecPlugin_EnvVars(t *testing.T) {
 
 	// Create a plugin that writes env vars to a file.
 	outFile := filepath.Join(dir, "env-out.txt")
-	script := "#!/bin/sh\nenv | grep POLARIS_ > " + outFile + "\n"
+	script := "#!/bin/sh\nenv | grep COMMANDEM_ > " + outFile + "\n"
 	pluginPath := filepath.Join(pluginsDir, "polaris-envcheck")
 	if err := os.WriteFile(pluginPath, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -139,7 +139,7 @@ func TestExecPlugin_EnvVars(t *testing.T) {
 	}
 	output := string(data)
 
-	for _, want := range []string{"POLARIS_PLUGIN=1", "POLARIS_SUPPORT_DIR=", "POLARIS_REGISTRY_DIR=", "POLARIS_BIN="} {
+	for _, want := range []string{"COMMANDEM_PLUGIN=1", "COMMANDEM_SUPPORT_DIR=", "COMMANDEM_REGISTRY_DIR=", "COMMANDEM_BIN="} {
 		if !strings.Contains(output, want) {
 			t.Errorf("plugin env missing %q in:\n%s", want, output)
 		}

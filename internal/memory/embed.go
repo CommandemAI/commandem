@@ -14,9 +14,9 @@ import (
 	"time"
 )
 
-// Embeddings are OPTIONAL and local-first. When POLARIS_EMBED_MODEL is set (and
-// a base URL is resolvable -- POLARIS_EMBED_URL, else the existing
-// POLARIS_LOCAL_LLM_URL), memory upgrades from term-overlap to SEMANTIC (cosine)
+// Embeddings are OPTIONAL and local-first. When COMMANDEM_EMBED_MODEL is set (and
+// a base URL is resolvable -- COMMANDEM_EMBED_URL, else the existing
+// COMMANDEM_LOCAL_LLM_URL), memory upgrades from term-overlap to SEMANTIC (cosine)
 // retrieval against an OpenAI-compatible /v1/embeddings endpoint (ollama /
 // LM Studio / llama.cpp / vLLM). When unset or unreachable, retrieval degrades
 // cleanly to term-overlap -- no hard dependency, nothing leaves the machine.
@@ -24,22 +24,22 @@ import (
 // stdlib only, no provider SDK.
 
 func embedURL() string {
-	if u := strings.TrimRight(os.Getenv("POLARIS_EMBED_URL"), "/"); u != "" {
+	if u := strings.TrimRight(os.Getenv("COMMANDEM_EMBED_URL"), "/"); u != "" {
 		return u
 	}
-	return strings.TrimRight(os.Getenv("POLARIS_LOCAL_LLM_URL"), "/")
+	return strings.TrimRight(os.Getenv("COMMANDEM_LOCAL_LLM_URL"), "/")
 }
 
-func embedModel() string { return os.Getenv("POLARIS_EMBED_MODEL") }
+func embedModel() string { return os.Getenv("COMMANDEM_EMBED_MODEL") }
 
 // embedBackend resolves which embedding backend is active:
-//   - "apple": POLARIS_EMBED_MODEL=apple AND the on-device polaris-embed helper
+//   - "apple": COMMANDEM_EMBED_MODEL=apple AND the on-device polaris-embed helper
 //     is installed (Apple Natural Language embeddings -- no server, no network).
 //   - "remote": any other non-empty model name AND a base URL (the OpenAI-
 //     compatible /v1/embeddings path -- ollama / LM Studio / vLLM).
 //   - "": not configured -> callers degrade to term-overlap.
 //
-// It is EXPLICIT (no auto-detection): an empty POLARIS_EMBED_MODEL means
+// It is EXPLICIT (no auto-detection): an empty COMMANDEM_EMBED_MODEL means
 // "off", preserving the long-standing contract that unconfigured == term-overlap.
 func embedBackend() string {
 	switch strings.ToLower(strings.TrimSpace(embedModel())) {
@@ -59,10 +59,10 @@ func embedBackend() string {
 }
 
 // appleHelperPath locates the polaris-embed helper: an explicit
-// POLARIS_EMBED_HELPER, else next to the running binary (where build.sh installs
+// COMMANDEM_EMBED_HELPER, else next to the running binary (where build.sh installs
 // it, ~/go/bin), else anywhere on PATH. "" if not found.
 func appleHelperPath() string {
-	if p := strings.TrimSpace(os.Getenv("POLARIS_EMBED_HELPER")); p != "" {
+	if p := strings.TrimSpace(os.Getenv("COMMANDEM_EMBED_HELPER")); p != "" {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			return p
 		}
@@ -110,14 +110,14 @@ func embedApple(ctx context.Context, text string) ([]float32, error) {
 }
 
 func embedKey() string {
-	if k := os.Getenv("POLARIS_EMBED_KEY"); k != "" {
+	if k := os.Getenv("COMMANDEM_EMBED_KEY"); k != "" {
 		return k
 	}
-	return os.Getenv("POLARIS_LOCAL_LLM_KEY")
+	return os.Getenv("COMMANDEM_LOCAL_LLM_KEY")
 }
 
 // EmbedAvailable reports whether semantic retrieval is configured: either the
-// Apple on-device helper (POLARIS_EMBED_MODEL=apple) or a remote OpenAI-
+// Apple on-device helper (COMMANDEM_EMBED_MODEL=apple) or a remote OpenAI-
 // compatible endpoint (a model name + base URL). Cheap, no network.
 func EmbedAvailable() bool {
 	return embedBackend() != ""

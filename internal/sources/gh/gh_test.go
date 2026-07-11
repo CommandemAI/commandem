@@ -82,16 +82,16 @@ func TestCacheServeable(t *testing.T) {
 }
 
 func TestCacheTTLEnv(t *testing.T) {
-	t.Setenv("POLARIS_GH_CACHE_TTL", "5s")
+	t.Setenv("COMMANDEM_GH_CACHE_TTL", "5s")
 	if got := cacheTTL(); got != 5*time.Second {
 		t.Errorf("ttl = %v want 5s", got)
 	}
-	t.Setenv("POLARIS_GH_CACHE_TTL", "garbage")
+	t.Setenv("COMMANDEM_GH_CACHE_TTL", "garbage")
 	if got := cacheTTL(); got != defaultCacheTTL {
 		t.Errorf("bad duration must fall back to default, got %v", got)
 	}
 	// TTL of 0 disables serving even on a brand-new cache.
-	t.Setenv("POLARIS_GH_CACHE_TTL", "0s")
+	t.Setenv("COMMANDEM_GH_CACHE_TTL", "0s")
 	c := ghCache{FetchedAt: time.Now(), CurrentUser: "me",
 		CoveredDirs: []string{"/a"}}
 	if c.serveable([]string{"/a"}, "me", time.Now()) {
