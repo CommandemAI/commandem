@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/example-org/private-repo/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/approvals"
 )
 
 func TestCmdApprovalsListExit(t *testing.T) {

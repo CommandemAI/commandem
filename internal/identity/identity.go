@@ -15,7 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // palette is the curated accent set a project's color is hashed into.

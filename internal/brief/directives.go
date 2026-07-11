@@ -13,8 +13,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/example-org/private-repo/internal/store"
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // DirectivesPath is the single user-owned source of standing directives

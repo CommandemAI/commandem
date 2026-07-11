@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/example-org/private-repo/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func TestReportAllOK(t *testing.T) {

@@ -19,10 +19,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/githubauth"
-	"github.com/example-org/private-repo/internal/recipe"
-	"github.com/example-org/private-repo/internal/recipehub"
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/githubauth"
+	"github.com/CommandemAI/commandem/internal/recipe"
+	"github.com/CommandemAI/commandem/internal/recipehub"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // cmdRegistry is the recipe-registry surface: `serve` runs the (self-hostable)

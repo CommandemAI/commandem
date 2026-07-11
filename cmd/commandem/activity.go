@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/activity"
-	"github.com/example-org/private-repo/internal/registry"
+	"github.com/CommandemAI/commandem/internal/activity"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // cmdActivity prints the cross-project activity feed -- git commits, finished

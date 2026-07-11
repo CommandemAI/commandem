@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/i18n"
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/i18n"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // knownPrefs lists every preference key, its description, and valid

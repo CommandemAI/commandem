@@ -30,7 +30,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/example-org/private-repo/internal/project"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 // nonAlnum matches every character Claude Code rewrites to '-' when it

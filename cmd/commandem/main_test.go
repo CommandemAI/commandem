@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/example-org/private-repo/internal/agents"
-	"github.com/example-org/private-repo/internal/project"
-	"github.com/example-org/private-repo/internal/rules"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/rules"
 )
 
 func boolp(b bool) *bool { return &b }

@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/example-org/private-repo/internal/registry"
-	"github.com/example-org/private-repo/internal/store"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 func TestSplitJSONL(t *testing.T) {

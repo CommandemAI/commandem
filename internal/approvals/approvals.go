@@ -25,8 +25,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/example-org/private-repo/internal/store"
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // Entry is one pending tool approval. Socket is the proxy's permission

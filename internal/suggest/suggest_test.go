@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/example-org/private-repo/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 func TestCleanPrompt(t *testing.T) {

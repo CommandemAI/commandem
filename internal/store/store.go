@@ -27,7 +27,7 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/example-org/private-repo/internal/log"
+	"github.com/CommandemAI/commandem/internal/log"
 )
 
 // WithLock runs fn while holding an exclusive cross-process advisory

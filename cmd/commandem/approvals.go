@@ -10,7 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/approvals"
 )
 
 // cmdApprovals lists pending tool approvals across every live chat

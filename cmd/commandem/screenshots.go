@@ -11,7 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/screenshot"
+	"github.com/CommandemAI/commandem/internal/screenshot"
 )
 
 // cmdScreenshots lists recent screenshots from the macOS screenshot save

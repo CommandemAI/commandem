@@ -13,11 +13,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/agents"
-	"github.com/example-org/private-repo/internal/autopilot"
-	"github.com/example-org/private-repo/internal/reseed"
-	"github.com/example-org/private-repo/internal/strutil"
-	"github.com/example-org/private-repo/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/autopilot"
+	"github.com/CommandemAI/commandem/internal/reseed"
+	"github.com/CommandemAI/commandem/internal/strutil"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 // cmdAutopilot drives a claude session toward a goal with NO human in the

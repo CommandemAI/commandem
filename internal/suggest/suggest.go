@@ -30,7 +30,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/example-org/private-repo/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // Prompt is one user-authored message harvested from a session transcript.

@@ -42,11 +42,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/agents"
-	"github.com/example-org/private-repo/internal/project"
-	"github.com/example-org/private-repo/internal/registry"
-	"github.com/example-org/private-repo/internal/rules"
-	"github.com/example-org/private-repo/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/snapshot"
 )
 
 const (

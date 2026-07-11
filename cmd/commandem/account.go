@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/actions"
-	"github.com/example-org/private-repo/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/actions"
+	"github.com/CommandemAI/commandem/internal/claudebin"
 )
 
 // cmdAccount wraps the `claude auth` flow so the desktop shell can

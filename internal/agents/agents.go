@@ -32,10 +32,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/example-org/private-repo/internal/claudebin"
-	"github.com/example-org/private-repo/internal/log"
-	"github.com/example-org/private-repo/internal/store"
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // Phase is the lifecycle of one agent task. The dry-run-first

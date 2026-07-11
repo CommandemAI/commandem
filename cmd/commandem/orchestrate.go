@@ -17,12 +17,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/agents"
-	"github.com/example-org/private-repo/internal/autopilot"
-	"github.com/example-org/private-repo/internal/orchestrate"
-	"github.com/example-org/private-repo/internal/registry"
-	"github.com/example-org/private-repo/internal/reseed"
-	"github.com/example-org/private-repo/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/autopilot"
+	"github.com/CommandemAI/commandem/internal/orchestrate"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/reseed"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 // maxFanout is the hard ceiling on concurrent sub-agents -- the line between a

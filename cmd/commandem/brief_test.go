@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/example-org/private-repo/internal/brief"
+	"github.com/CommandemAI/commandem/internal/brief"
 )
 
 // briefSyncOne is what powers the AGENTS.md/GEMINI.md mirrors (and the

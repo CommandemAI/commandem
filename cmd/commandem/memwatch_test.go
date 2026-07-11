@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/example-org/private-repo/internal/registry"
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 func TestResolveMemLimit_ProjectOverridesAll(t *testing.T) {

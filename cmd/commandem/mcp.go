@@ -21,16 +21,16 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/actions"
-	"github.com/example-org/private-repo/internal/activity"
-	"github.com/example-org/private-repo/internal/checks"
-	"github.com/example-org/private-repo/internal/health"
-	"github.com/example-org/private-repo/internal/memory"
-	"github.com/example-org/private-repo/internal/monitor"
-	"github.com/example-org/private-repo/internal/recipe"
-	"github.com/example-org/private-repo/internal/registry"
-	"github.com/example-org/private-repo/internal/snapshot"
-	"github.com/example-org/private-repo/internal/store"
+	"github.com/CommandemAI/commandem/internal/actions"
+	"github.com/CommandemAI/commandem/internal/activity"
+	"github.com/CommandemAI/commandem/internal/checks"
+	"github.com/CommandemAI/commandem/internal/health"
+	"github.com/CommandemAI/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/monitor"
+	"github.com/CommandemAI/commandem/internal/recipe"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // ----- JSON-RPC 2.0 wire types ----------------------------------------

@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/secrets"
 )
 
 // cmdRedact is a stdin->stdout filter that masks likely credentials

@@ -18,7 +18,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/launchd"
+	"github.com/CommandemAI/commandem/internal/launchd"
 )
 
 // version is injected at build time via -ldflags "-X main.version=...".
@@ -140,7 +140,7 @@ func cmdUpdate(cmd *cobra.Command, _ []string) int {
 		return 1
 	}
 	before := resolveVersion()
-	const mod = "github.com/example-org/private-repo/cmd/polaris@latest"
+	const mod = "github.com/CommandemAI/commandem/cmd/polaris@latest"
 	fmt.Printf("commandem: go install %s ...\n", mod)
 	goCmd := exec.Command("go", "install", mod)
 	goCmd.Stdout, goCmd.Stderr = os.Stderr, os.Stderr

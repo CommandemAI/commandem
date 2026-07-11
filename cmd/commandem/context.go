@@ -8,10 +8,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/checks"
-	"github.com/example-org/private-repo/internal/coderag"
-	"github.com/example-org/private-repo/internal/memory"
-	"github.com/example-org/private-repo/internal/registry"
+	"github.com/CommandemAI/commandem/internal/checks"
+	"github.com/CommandemAI/commandem/internal/coderag"
+	"github.com/CommandemAI/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // cmdContext is polaris's RAG retrieval: given a question, it returns the most

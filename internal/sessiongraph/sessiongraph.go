@@ -21,8 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/example-org/private-repo/internal/store"
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // Branch is one recorded parent->child branch (a rewind/fork).

@@ -12,14 +12,14 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/checks"
-	"github.com/example-org/private-repo/internal/llm"
-	"github.com/example-org/private-repo/internal/memory"
-	"github.com/example-org/private-repo/internal/registry"
-	"github.com/example-org/private-repo/internal/sources/claude"
-	"github.com/example-org/private-repo/internal/store"
-	"github.com/example-org/private-repo/internal/suggest"
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/checks"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/suggest"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // cmdSuggest proposes the developer's next chat message to their coding agent,

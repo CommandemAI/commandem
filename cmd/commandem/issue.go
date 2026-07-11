@@ -13,7 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // cmdIssue turns a GitHub issue (or a failing CI run) into a queued AgentRun.

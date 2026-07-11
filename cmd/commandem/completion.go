@@ -8,8 +8,8 @@ package main
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/agents"
-	"github.com/example-org/private-repo/internal/registry"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // enumFlagValues maps a flag name to its fixed candidate set, so

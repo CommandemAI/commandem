@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/example-org/private-repo/internal/agents"
-	"github.com/example-org/private-repo/internal/checks"
-	"github.com/example-org/private-repo/internal/project"
-	"github.com/example-org/private-repo/internal/registry"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/checks"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // TestStampGroups materializes group membership onto projects from a

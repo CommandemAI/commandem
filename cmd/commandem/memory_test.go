@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/example-org/private-repo/internal/memory"
+	"github.com/CommandemAI/commandem/internal/memory"
 )
 
 func TestBuildMemorySeed(t *testing.T) {

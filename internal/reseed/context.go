@@ -12,8 +12,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/example-org/private-repo/internal/coderag"
-	"github.com/example-org/private-repo/internal/memory"
+	"github.com/CommandemAI/commandem/internal/coderag"
+	"github.com/CommandemAI/commandem/internal/memory"
 )
 
 const (

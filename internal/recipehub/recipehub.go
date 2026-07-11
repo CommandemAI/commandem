@@ -27,8 +27,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/example-org/private-repo/internal/recipe"
-	"github.com/example-org/private-repo/internal/store"
+	"github.com/CommandemAI/commandem/internal/recipe"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // Status is a submission's moderation state.

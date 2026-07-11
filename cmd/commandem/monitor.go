@@ -17,9 +17,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/monitor"
-	"github.com/example-org/private-repo/internal/registry"
-	"github.com/example-org/private-repo/internal/rules"
+	"github.com/CommandemAI/commandem/internal/monitor"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/rules"
 )
 
 func cmdMonitor(cmd *cobra.Command, args []string) int {

@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/example-org/private-repo/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
 )
 
 func geminiHome() (string, bool) {

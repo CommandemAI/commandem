@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/example-org/private-repo/internal/project"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 // benchProjects builds n varied projects that exercise every rules branch

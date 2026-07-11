@@ -10,9 +10,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/llm"
-	"github.com/example-org/private-repo/internal/registry"
-	"github.com/example-org/private-repo/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // cmdAdopt registers an EXISTING repository as a tracked polaris project and

@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/example-org/private-repo/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // cmdTag edits a single project's tags in the registry index (the

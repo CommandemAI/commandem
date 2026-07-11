@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/rules"
-	"github.com/example-org/private-repo/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/snapshot"
 )
 
 // StalledSession is one stuck Claude session surfaced by `polaris stalled`: a

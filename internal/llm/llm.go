@@ -24,8 +24,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/example-org/private-repo/internal/claudebin"
-	"github.com/example-org/private-repo/internal/strutil"
+	"github.com/CommandemAI/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/strutil"
 )
 
 // cliQueryTimeout bounds a CLI-provider subprocess (claude/gemini/codex). The

@@ -14,8 +14,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/llm"
-	"github.com/example-org/private-repo/internal/strutil"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/strutil"
 )
 
 func cmdEvalCodebase(cmd *cobra.Command, args []string) int {

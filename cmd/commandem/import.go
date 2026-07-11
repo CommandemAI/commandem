@@ -9,10 +9,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/registry"
-	"github.com/example-org/private-repo/internal/sources/claude"
-	"github.com/example-org/private-repo/internal/sources/codex"
-	"github.com/example-org/private-repo/internal/sources/gemini"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/sources/codex"
+	"github.com/CommandemAI/commandem/internal/sources/gemini"
 )
 
 // importCandidate is a project discovered in agent history, merged across every

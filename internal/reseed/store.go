@@ -12,8 +12,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/example-org/private-repo/internal/store"
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // maxLedgerLines bounds the accumulated ledger so injecting it every turn stays

@@ -13,11 +13,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/agents"
-	"github.com/example-org/private-repo/internal/launchd"
-	"github.com/example-org/private-repo/internal/log"
-	"github.com/example-org/private-repo/internal/registry"
-	"github.com/example-org/private-repo/internal/worktree"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/launchd"
+	"github.com/CommandemAI/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/worktree"
 )
 
 // runnerRunRetention is how long a terminal agent run stays in

@@ -13,9 +13,9 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/example-org/private-repo/internal/registry"
-	"github.com/example-org/private-repo/internal/secrets"
-	"github.com/example-org/private-repo/internal/sources"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/secrets"
+	"github.com/CommandemAI/commandem/internal/sources"
 )
 
 // cmdExec runs a shell command in each selected project's working_dir, in

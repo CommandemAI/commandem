@@ -12,12 +12,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/health"
-	"github.com/example-org/private-repo/internal/monitor"
-	"github.com/example-org/private-repo/internal/registry"
-	gitsrc "github.com/example-org/private-repo/internal/sources/git"
-	"github.com/example-org/private-repo/internal/store"
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/health"
+	"github.com/CommandemAI/commandem/internal/monitor"
+	"github.com/CommandemAI/commandem/internal/registry"
+	gitsrc "github.com/CommandemAI/commandem/internal/sources/git"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // gateItem is one pre-deploy readiness check. blocking=true means a "fail" stops

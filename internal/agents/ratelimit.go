@@ -6,8 +6,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/example-org/private-repo/internal/store"
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // rateLimitLogMaxLines caps ratelimit.jsonl. claude emits rate-limit

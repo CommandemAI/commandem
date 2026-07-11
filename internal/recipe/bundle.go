@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/example-org/private-repo/internal/store"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // The Polaris Recipe Format (PRF): a versioned, portable interchange format for

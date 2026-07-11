@@ -8,9 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/launchd"
-	"github.com/example-org/private-repo/internal/links"
-	"github.com/example-org/private-repo/internal/registry"
+	"github.com/CommandemAI/commandem/internal/launchd"
+	"github.com/CommandemAI/commandem/internal/links"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // cmdLinks runs each registered project's links_check_command hook and

@@ -36,7 +36,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/example-org/private-repo/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/approvals"
 )
 
 // interactiveApprovalMatcher is the claude hook `matcher` (a regex

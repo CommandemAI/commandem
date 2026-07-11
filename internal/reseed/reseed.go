@@ -16,8 +16,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/example-org/private-repo/internal/llm"
-	"github.com/example-org/private-repo/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // reservedLedgerTokens caps the distilled ledger's output size; the rest of the
