@@ -23,7 +23,7 @@ The brief from the user (what is sold, catalog size, brand): {{input}}
   checkout.session.completed (idempotent, signature-verified).
 - Legal scaffolds: returns, privacy, terms placeholders as real routes.
 
-## The Polaris quality bar (non-negotiable, set this up FIRST)
+## The Commandem quality bar (non-negotiable, set this up FIRST)
 
 - Trunk-based git with Conventional Commits; small atomic commits as you go,
   never one mega-commit at the end.

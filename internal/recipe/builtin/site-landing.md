@@ -22,7 +22,7 @@ source of truth): {{input}}
 - Contact/signup form posts to a placeholder endpoint with client validation
   and an accessible error/success state -- wire-ready, not wired.
 
-## The Polaris quality bar (non-negotiable, set this up FIRST)
+## The Commandem quality bar (non-negotiable, set this up FIRST)
 
 - Trunk-based git with Conventional Commits; small atomic commits as you go,
   never one mega-commit at the end.
