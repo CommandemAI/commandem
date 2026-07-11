@@ -112,3 +112,15 @@ func minFloat(a, b float64) float64 {
 	}
 	return b
 }
+
+// bearerToken extracts the raw Bearer token from a request ("" if absent);
+// used by auth paths that compare against a hashed store rather than one
+// static value.
+func bearerToken(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	const prefix = "Bearer "
+	if !strings.HasPrefix(h, prefix) {
+		return ""
+	}
+	return strings.TrimSpace(h[len(prefix):])
+}

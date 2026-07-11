@@ -220,3 +220,53 @@ func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(v)
 }
+
+// --- GET /api/health: authenticated capability probe --------------------
+//
+// The client reachability contract (the app must never lie about why it's
+// dead): a TIMEOUT means the Mac is unreachable; /healthz 204 (unauthenticated)
+// means the server is up; a 401 HERE means the token is bad; a 200 confirms the
+// token AND tells the client what this server can do (allow_dispatch gates the
+// chat composer + dispatch buttons client-side). `now` lets the client detect
+// clock skew when rendering snapshot ages.
+func (s *webServer) handleHealth(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]any{
+		"ok":             true,
+		"app":            "commandem",
+		"version":        resolveVersion(),
+		"allow_dispatch": s.cfg.AllowDispatch,
+		"now":            time.Now().UTC().Format(time.RFC3339),
+	})
+}
+
+// --- POST /api/pair: exchange a one-time pairing code for a device token ---
+
+func (s *webServer) handlePair(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Code string `json:"code"`
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Code) == "" {
+		http.Error(w, `{"error":"invalid pairing request"}`, http.StatusBadRequest)
+		return
+	}
+	suggested, ok := consumePairing(strings.TrimSpace(req.Code))
+	if !ok {
+		// Deliberately generic: no signal whether a pairing is armed at all.
+		http.Error(w, `{"error":"pairing failed"}`, http.StatusForbidden)
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		name = suggested
+	}
+	token, finalName, err := mintDeviceToken(name)
+	if err != nil {
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]any{
+		"token": token, "name": finalName,
+		"allow_dispatch": s.cfg.AllowDispatch,
+	})
+}
