@@ -933,7 +933,7 @@ func TestMCPInstallDesktop(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("mcp --print-config exit %d", code)
 	}
-	for _, want := range []string{"mcpServers", "polaris", `"mcp"`} {
+	for _, want := range []string{"mcpServers", "commandem", `"mcp"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("print-config missing %q:\n%s", want, out)
 		}
@@ -947,8 +947,8 @@ func TestMCPInstallDesktop(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read desktop config: %v", err)
 	}
-	if !strings.Contains(string(b), `"polaris"`) {
-		t.Errorf("desktop config missing polaris entry:\n%s", b)
+	if !strings.Contains(string(b), `"commandem"`) {
+		t.Errorf("desktop config missing commandem entry:\n%s", b)
 	}
 }
 

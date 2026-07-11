@@ -41,7 +41,7 @@ func TestMCPInstallDesktopMergesAndPreserves(t *testing.T) {
 	}
 	root := readDesktopCfg(t, cfg)
 	servers := root["mcpServers"].(map[string]any)
-	if _, ok := servers["polaris"]; !ok {
+	if _, ok := servers["commandem"]; !ok {
 		t.Error("commandem server not added")
 	}
 	if _, ok := servers["other"]; !ok {
@@ -62,7 +62,7 @@ func TestMCPInstallDesktopMergesAndPreserves(t *testing.T) {
 	}
 	root = readDesktopCfg(t, cfg)
 	servers = root["mcpServers"].(map[string]any)
-	if _, ok := servers["polaris"]; ok {
+	if _, ok := servers["commandem"]; ok {
 		t.Error("commandem not removed on uninstall")
 	}
 	if _, ok := servers["other"]; !ok {
@@ -80,7 +80,7 @@ func TestMCPInstallDesktopFreshFile(t *testing.T) {
 	}
 	cfg := filepath.Join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json")
 	root := readDesktopCfg(t, cfg)
-	if _, ok := root["mcpServers"].(map[string]any)["polaris"]; !ok {
+	if _, ok := root["mcpServers"].(map[string]any)["commandem"]; !ok {
 		t.Error("commandem missing after fresh install")
 	}
 }

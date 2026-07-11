@@ -67,14 +67,18 @@ func appleHelperPath() string {
 			return p
 		}
 	}
-	if exe, err := os.Executable(); err == nil {
-		cand := filepath.Join(filepath.Dir(exe), "polaris-embed")
-		if st, err := os.Stat(cand); err == nil && !st.IsDir() {
-			return cand
+	// Prefer the renamed helper; fall back to the legacy name so a not-yet-
+	// rebuilt install (still ~/go/bin/polaris-embed) keeps working.
+	for _, name := range []string{"commandem-embed", "polaris-embed"} {
+		if exe, err := os.Executable(); err == nil {
+			cand := filepath.Join(filepath.Dir(exe), name)
+			if st, err := os.Stat(cand); err == nil && !st.IsDir() {
+				return cand
+			}
 		}
-	}
-	if p, err := exec.LookPath("polaris-embed"); err == nil {
-		return p
+		if p, err := exec.LookPath(name); err == nil {
+			return p
+		}
 	}
 	return ""
 }
