@@ -75,14 +75,14 @@ func TestRedactIdempotent(t *testing.T) {
 
 func TestApplyRespectsEnvGate(t *testing.T) {
 	in := "ghp_1234567890abcdefghijklmnopqrstuvwxyz"
-	t.Setenv("POLARIS_NO_REDACT", "1")
+	t.Setenv("COMMANDEM_NO_REDACT", "1")
 	if Enabled() {
-		t.Fatal("Enabled() should be false with POLARIS_NO_REDACT=1")
+		t.Fatal("Enabled() should be false with COMMANDEM_NO_REDACT=1")
 	}
 	if Apply(in) != in {
 		t.Error("Apply should be a no-op when disabled")
 	}
-	t.Setenv("POLARIS_NO_REDACT", "")
+	t.Setenv("COMMANDEM_NO_REDACT", "")
 	if !Enabled() {
 		t.Fatal("Enabled() should default true")
 	}

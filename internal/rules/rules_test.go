@@ -307,18 +307,18 @@ func TestFocus(t *testing.T) {
 		})
 	}
 
-	// POLARIS_FOCUS_WINDOW widens/narrows the window; invalid falls back.
+	// COMMANDEM_FOCUS_WINDOW widens/narrows the window; invalid falls back.
 	old := cl(45 * time.Minute) // outside the 30m default
 	if Focus(old, now) {
 		t.Fatal("45m should be outside the default 30m window")
 	}
-	t.Setenv("POLARIS_FOCUS_WINDOW", "2h")
+	t.Setenv("COMMANDEM_FOCUS_WINDOW", "2h")
 	if !Focus(old, now) {
 		t.Error("45m should be inside an overridden 2h window")
 	}
-	t.Setenv("POLARIS_FOCUS_WINDOW", "nonsense")
+	t.Setenv("COMMANDEM_FOCUS_WINDOW", "nonsense")
 	if Focus(old, now) {
-		t.Error("invalid POLARIS_FOCUS_WINDOW must fall back to the 30m default")
+		t.Error("invalid COMMANDEM_FOCUS_WINDOW must fall back to the 30m default")
 	}
 }
 

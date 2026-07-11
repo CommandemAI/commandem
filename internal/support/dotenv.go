@@ -17,7 +17,7 @@ import (
 // provider keys (GOOGLE_AI_STUDIO_API_KEY / GEMINI_API_KEY / OPENAI_API_KEY,
 // ...) work without a manual `export`. It NEVER overrides a variable already
 // present in the real environment -- the real env always wins -- and it is a
-// no-op under POLARIS_NO_DOTENV=1.
+// no-op under COMMANDEM_NO_DOTENV=1.
 //
 // Two files, precedence real env > cwd .env > support-dir .env:
 //  1. ./.env -- loaded ONLY if you have TRUSTED this directory (`commandem env
@@ -30,34 +30,33 @@ import (
 //
 // No external dependency (stdlib-first): a tiny KEY=VALUE parser, not godotenv.
 func LoadDotenv() {
-	if os.Getenv("POLARIS_NO_DOTENV") != "" {
+	if os.Getenv("COMMANDEM_NO_DOTENV") != "" {
 		return
 	}
 	loadCwdDotenv()              // cwd first (wins) -- gated on directory trust
 	loadDotenvFile(Path(".env")) // support-dir home -- always trusted
 }
 
-// AliasCommandemEnv mirrors every COMMANDEM_* environment variable onto its
-// legacy POLARIS_* name when the POLARIS_ one is UNSET, so the brand rename
-// accepts the new COMMANDEM_* names without touching the ~60 os.Getenv call
-// sites (they still read POLARIS_*). The real POLARIS_* always wins if both are
-// set, so nobody's existing setup changes. Idempotent -- safe to call before
-// AND after LoadDotenv (once for shell-set control vars like
-// COMMANDEM_NO_DOTENV, once for vars a .env file provides).
+// AliasCommandemEnv accepts the LEGACY POLARIS_* environment variables by
+// mirroring each onto its canonical COMMANDEM_* name when the COMMANDEM_ one is
+// UNSET. The code reads COMMANDEM_* everywhere; this keeps an older setup that
+// still exports POLARIS_* working. An explicit COMMANDEM_* always wins.
+// Idempotent -- safe to call before AND after LoadDotenv (once for shell-set
+// control vars like POLARIS_NO_DOTENV, once for vars a .env file provides).
 func AliasCommandemEnv() {
-	const newPrefix, oldPrefix = "COMMANDEM_", "POLARIS_"
+	const canonPrefix, legacyPrefix = "COMMANDEM_", "POLARIS_"
 	for _, kv := range os.Environ() {
 		i := strings.IndexByte(kv, '=')
 		if i < 0 {
 			continue
 		}
 		k := kv[:i]
-		if !strings.HasPrefix(k, newPrefix) {
+		if !strings.HasPrefix(k, legacyPrefix) {
 			continue
 		}
-		legacy := oldPrefix + k[len(newPrefix):]
-		if _, ok := os.LookupEnv(legacy); !ok {
-			os.Setenv(legacy, kv[i+1:])
+		canon := canonPrefix + k[len(legacyPrefix):]
+		if _, ok := os.LookupEnv(canon); !ok {
+			os.Setenv(canon, kv[i+1:])
 		}
 	}
 }

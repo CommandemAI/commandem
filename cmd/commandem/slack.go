@@ -123,7 +123,7 @@ func resolveSlackWebhookURL(flagValue string) string {
 	if flagValue != "" {
 		return flagValue
 	}
-	return os.Getenv("POLARIS_SLACK_WEBHOOK_URL")
+	return os.Getenv("COMMANDEM_SLACK_WEBHOOK_URL")
 }
 
 // slackFormatMessage builds the Slack message text for an attention

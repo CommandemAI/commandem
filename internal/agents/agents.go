@@ -915,10 +915,10 @@ func RunSidecar(ctx context.Context, workingDir, prompt, model, effort string, m
 // deliberately generous -- the point is to bound a HUNG turn, not a busy one.
 const defaultTurnTimeout = 20 * time.Minute
 
-// turnTimeout returns the per-turn cap, overridable with POLARIS_TURN_TIMEOUT
+// turnTimeout returns the per-turn cap, overridable with COMMANDEM_TURN_TIMEOUT
 // (a Go duration, e.g. "45m") for unusually long-horizon runs.
 func turnTimeout() time.Duration {
-	if v := os.Getenv("POLARIS_TURN_TIMEOUT"); v != "" {
+	if v := os.Getenv("COMMANDEM_TURN_TIMEOUT"); v != "" {
 		if d, err := time.ParseDuration(v); err == nil && d > 0 {
 			return d
 		}
@@ -980,7 +980,7 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 	defer cancelTurn()
 	cmd := exec.CommandContext(turnCtx, claudeBin, args...)
 	cmd.Dir = workingDir
-	// POLARIS_AGENT_RUN marks every AUTONOMOUS claude turn -- the whole RunTurn
+	// COMMANDEM_AGENT_RUN marks every AUTONOMOUS claude turn -- the whole RunTurn
 	// family (ask/autopilot/runner/orchestrate) AND the interactive-chat SIDECAR
 	// (an auto-run alternative-answer helper, also RunTurn). Children inherit
 	// it, so a `commandem <plugin>` invoked from any such turn's Bash is refused
@@ -988,7 +988,7 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 	// interactive chat MAIN turn spawns separately (chat.go) and is NOT marked
 	// -- a human gates every tool call there. Best-effort floor (an agent with
 	// Bash can strip the env), documented as such in docs/plugin-security.md.
-	cmd.Env = append(claudeEnv(), "POLARIS_AGENT_RUN=1")
+	cmd.Env = append(claudeEnv(), "COMMANDEM_AGENT_RUN=1")
 	reapProcessGroup(cmd)
 	stdout, perr := cmd.StdoutPipe()
 	if perr != nil {

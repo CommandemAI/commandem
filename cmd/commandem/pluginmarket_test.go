@@ -40,7 +40,7 @@ func seedManagedPlugin(t *testing.T, name, script string, caps recipehub.PluginC
 func TestExecPluginAgentGate(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	path := seedManagedPlugin(t, "gated", "#!/bin/bash\necho hi\n", recipehub.PluginCapabilities{Network: true}, false)
-	t.Setenv("POLARIS_AGENT_RUN", "1")
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
 	if code := execPlugin(path, nil); code == 0 {
 		t.Error("marketplace plugin must be refused inside an agent run")
 	}
@@ -57,7 +57,7 @@ func TestExecPluginHandDroppedUnaffectedByAgentGate(t *testing.T) {
 	if err := os.WriteFile(path, []byte("#!/bin/bash\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("POLARIS_AGENT_RUN", "1")
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
 	if code := execPlugin(path, nil); code != 0 {
 		t.Errorf("hand-dropped plugin must stay runnable (exit %d)", code)
 	}
@@ -105,9 +105,9 @@ func TestExecPluginDenyNetworkWrapsOrFailsClosed(t *testing.T) {
 		if code := execPlugin(path, nil); code == 0 {
 			t.Error("network=false without sandbox-exec must fail closed")
 		}
-		t.Setenv("POLARIS_NO_SANDBOX", "1")
+		t.Setenv("COMMANDEM_NO_SANDBOX", "1")
 		if code := execPlugin(path, nil); code != 0 {
-			t.Errorf("explicit POLARIS_NO_SANDBOX=1 override must run (exit %d)", code)
+			t.Errorf("explicit COMMANDEM_NO_SANDBOX=1 override must run (exit %d)", code)
 		}
 	}
 }

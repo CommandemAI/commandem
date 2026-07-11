@@ -20,7 +20,7 @@ import (
 
 // defaultLabelPrefix is the reverse-DNS namespace (scarcrux.com) for every
 // commandem launchd job. It is the single source the six job labels derive
-// from, overridable via POLARIS_LABEL_PREFIX so a fork/contributor isn't
+// from, overridable via COMMANDEM_LABEL_PREFIX so a fork/contributor isn't
 // pinned to one brand. Changing it orphans any jobs already installed under
 // the old prefix -- bootout + reinstall to migrate (or set the env var to
 // keep an existing namespace).
@@ -29,13 +29,13 @@ const defaultLabelPrefix = "com.scarcrux.commandem"
 // legacyLabelPrefix is the pre-rename (Polaris) namespace. On install we bootout
 // any job still registered under it for the SAME job id (see migrateLegacyLabel),
 // so renaming the prefix doesn't leave a duplicate agent running under the old
-// brand. No-op under a custom POLARIS_LABEL_PREFIX.
+// brand. No-op under a custom COMMANDEM_LABEL_PREFIX.
 const legacyLabelPrefix = "com.scarcrux.polaris"
 
 // LabelPrefix returns the active reverse-DNS prefix for launchd job ids:
-// POLARIS_LABEL_PREFIX if set, else defaultLabelPrefix.
+// COMMANDEM_LABEL_PREFIX if set, else defaultLabelPrefix.
 func LabelPrefix() string {
-	if p := strings.TrimSpace(os.Getenv("POLARIS_LABEL_PREFIX")); p != "" {
+	if p := strings.TrimSpace(os.Getenv("COMMANDEM_LABEL_PREFIX")); p != "" {
 		return p
 	}
 	return defaultLabelPrefix
@@ -363,7 +363,7 @@ func uninstallFor(label string) error {
 // migrateLegacyLabel unloads + removes the pre-rename (com.scarcrux.polaris.*)
 // plist for the SAME job id before its commandem-prefixed replacement is
 // installed, so the Polaris->Commandem rename never leaves a duplicate agent
-// running under the old brand. No-op under a custom POLARIS_LABEL_PREFIX (the
+// running under the old brand. No-op under a custom COMMANDEM_LABEL_PREFIX (the
 // new label won't carry the default prefix) or when no legacy plist exists.
 func migrateLegacyLabel(newLabel string) {
 	if !strings.HasPrefix(newLabel, defaultLabelPrefix) {

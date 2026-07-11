@@ -70,14 +70,14 @@ func TestRankSemanticLimitAndFloor(t *testing.T) {
 }
 
 func TestEmbedAvailableEnv(t *testing.T) {
-	t.Setenv("POLARIS_EMBED_URL", "")
-	t.Setenv("POLARIS_LOCAL_LLM_URL", "")
-	t.Setenv("POLARIS_EMBED_MODEL", "")
+	t.Setenv("COMMANDEM_EMBED_URL", "")
+	t.Setenv("COMMANDEM_LOCAL_LLM_URL", "")
+	t.Setenv("COMMANDEM_EMBED_MODEL", "")
 	if EmbedAvailable() {
 		t.Error("no config -> not available")
 	}
-	t.Setenv("POLARIS_EMBED_URL", "http://localhost:1234/v1")
-	t.Setenv("POLARIS_EMBED_MODEL", "nomic-embed-text")
+	t.Setenv("COMMANDEM_EMBED_URL", "http://localhost:1234/v1")
+	t.Setenv("COMMANDEM_EMBED_MODEL", "nomic-embed-text")
 	if !EmbedAvailable() {
 		t.Error("url+model -> available")
 	}

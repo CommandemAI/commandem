@@ -17,7 +17,7 @@ package main
 //     paths or times in the output.
 //   - queue --json (empty)    -- outputs `[]` literally; trivially stable.
 //   - projects (empty text)   -- embeds the registry path (a tmp dir);
-//     NORMALIZED: the seeded HOME is replaced with "$POLARIS_HOME" before
+//     NORMALIZED: the seeded HOME is replaced with "$COMMANDEM_HOME" before
 //     comparing/writing.
 //   - projects --json (empty) -- also embeds the registry path in
 //     "registry_dir"; same NORMALIZATION applied. The "projects" key is
@@ -39,7 +39,7 @@ package main
 // ===========
 // Re-generate all golden files:
 //
-//	POLARIS_UPDATE_GOLDEN=1 go test ./cmd/commandem/ -run TestGoldenOutputs
+//	COMMANDEM_UPDATE_GOLDEN=1 go test ./cmd/commandem/ -run TestGoldenOutputs
 //
 // Verify (default):
 //
@@ -64,14 +64,14 @@ type goldenCase struct {
 
 // normalizePolarisHome replaces every occurrence of the seeded HOME
 // tmp dir path (and the Library/Application Support/commandem sub-path that
-// support.Dir() builds from it) with the placeholder "$POLARIS_HOME".
+// support.Dir() builds from it) with the placeholder "$COMMANDEM_HOME".
 // This makes any output that embeds the registry/state path byte-stable.
 func normalizePolarisHome(home, out string) string {
 	// support.Dir() returns filepath.Join(home, "Library", "Application Support", "commandem")
 	supportDir := filepath.Join(home, "Library", "Application Support", "commandem")
-	out = strings.ReplaceAll(out, supportDir, "$POLARIS_SUPPORT")
+	out = strings.ReplaceAll(out, supportDir, "$COMMANDEM_SUPPORT")
 	// Also replace bare HOME in case any output embeds it directly.
-	out = strings.ReplaceAll(out, home, "$POLARIS_HOME")
+	out = strings.ReplaceAll(out, home, "$COMMANDEM_HOME")
 	return out
 }
 
@@ -131,9 +131,9 @@ var goldenCases = []goldenCase{
 //
 // Update / regenerate:
 //
-//	POLARIS_UPDATE_GOLDEN=1 go test ./cmd/commandem/ -run TestGoldenOutputs
+//	COMMANDEM_UPDATE_GOLDEN=1 go test ./cmd/commandem/ -run TestGoldenOutputs
 func TestGoldenOutputs(t *testing.T) {
-	update := os.Getenv("POLARIS_UPDATE_GOLDEN") == "1"
+	update := os.Getenv("COMMANDEM_UPDATE_GOLDEN") == "1"
 	goldenDir := filepath.Join("testdata", "golden")
 
 	// Seeded empty environment: HOME -> fresh tmp dir; registry is always empty.
@@ -169,13 +169,13 @@ func TestGoldenOutputs(t *testing.T) {
 			// Verify mode: compare against the stored golden.
 			wantBytes, err := os.ReadFile(goldenPath)
 			if err != nil {
-				t.Fatalf("golden file missing (%s); run with POLARIS_UPDATE_GOLDEN=1 to generate: %v",
+				t.Fatalf("golden file missing (%s); run with COMMANDEM_UPDATE_GOLDEN=1 to generate: %v",
 					goldenPath, err)
 			}
 			want := string(wantBytes)
 
 			if got != want {
-				t.Errorf("output mismatch for %q (re-run with POLARIS_UPDATE_GOLDEN=1 to regenerate):\n%s",
+				t.Errorf("output mismatch for %q (re-run with COMMANDEM_UPDATE_GOLDEN=1 to regenerate):\n%s",
 					tc.name, diffText(want, got))
 			}
 		})

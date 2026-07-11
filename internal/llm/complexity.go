@@ -190,13 +190,13 @@ func inferLocalTier(model string) string {
 }
 
 // EffectiveLocalTier is the capability tier commandem trusts the local server at:
-// an explicit POLARIS_LOCAL_LLM_TIER (low|medium|high) wins, else it is inferred
-// from POLARIS_LOCAL_LLM_MODEL's name, else "medium" (assume mid-capable; the
+// an explicit COMMANDEM_LOCAL_LLM_TIER (low|medium|high) wins, else it is inferred
+// from COMMANDEM_LOCAL_LLM_MODEL's name, else "medium" (assume mid-capable; the
 // env overrides). This is the auto-detected "lean on local" dial -- a big local
 // model earns higher-tier routing without any config; a small one is caught by
 // LocalAdequacyNote before it answers.
 func EffectiveLocalTier() string {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("POLARIS_LOCAL_LLM_TIER"))) {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("COMMANDEM_LOCAL_LLM_TIER"))) {
 	case "high":
 		return "high"
 	case "medium", "mid":
@@ -204,7 +204,7 @@ func EffectiveLocalTier() string {
 	case "low":
 		return "low"
 	}
-	if t := inferLocalTier(os.Getenv("POLARIS_LOCAL_LLM_MODEL")); t != "" {
+	if t := inferLocalTier(os.Getenv("COMMANDEM_LOCAL_LLM_MODEL")); t != "" {
 		return t
 	}
 	return "medium"
@@ -216,7 +216,7 @@ func EffectiveLocalTier() string {
 // the cost-first route. Apple's fixed-small on-device model is never promoted
 // this way -- only the variable-capability `local` server.
 func localLeanCovers(quality string) bool {
-	if strings.TrimSpace(os.Getenv("POLARIS_LOCAL_LLM_URL")) == "" {
+	if strings.TrimSpace(os.Getenv("COMMANDEM_LOCAL_LLM_URL")) == "" {
 		return false // no local server configured -> nothing to lean on
 	}
 	switch EffectiveLocalTier() {
@@ -236,7 +236,7 @@ func localLeanCovers(quality string) bool {
 // it so a too-small local model (a 3B answering a hard task) is flagged before
 // it produces a weak result, not discovered after.
 func LocalAdequacyNote(quality string) string {
-	model := strings.TrimSpace(os.Getenv("POLARIS_LOCAL_LLM_MODEL"))
+	model := strings.TrimSpace(os.Getenv("COMMANDEM_LOCAL_LLM_MODEL"))
 	if model == "" {
 		return ""
 	}
@@ -249,7 +249,7 @@ func LocalAdequacyNote(quality string) string {
 	if !inadequate {
 		return ""
 	}
-	return fmt.Sprintf("local model %q looks %s-tier for a %s task; a larger local model or a cloud provider will do better (POLARIS_LOCAL_LLM_TIER overrides)", model, tier, quality)
+	return fmt.Sprintf("local model %q looks %s-tier for a %s task; a larger local model or a cloud provider will do better (COMMANDEM_LOCAL_LLM_TIER overrides)", model, tier, quality)
 }
 
 // promoteLocal moves "local" to the front of the routing order (preserving the

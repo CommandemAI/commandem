@@ -49,14 +49,14 @@ type Config struct {
 // ConfigPath is the on-disk fallback location.
 func ConfigPath() string { return support.Path("notion.toml") }
 
-// LoadConfig resolves config: env (POLARIS_NOTION_TOKEN /
-// POLARIS_NOTION_DB) takes precedence over the notion.toml file so a
+// LoadConfig resolves config: env (COMMANDEM_NOTION_TOKEN /
+// COMMANDEM_NOTION_DB) takes precedence over the notion.toml file so a
 // shell can override without editing files. Returns a friendly error
 // if neither yields both fields.
 func LoadConfig() (Config, error) {
 	c := Config{
-		Token:      os.Getenv("POLARIS_NOTION_TOKEN"),
-		DatabaseID: os.Getenv("POLARIS_NOTION_DB"),
+		Token:      os.Getenv("COMMANDEM_NOTION_TOKEN"),
+		DatabaseID: os.Getenv("COMMANDEM_NOTION_DB"),
 	}
 	if c.Token == "" || c.DatabaseID == "" {
 		if p := ConfigPath(); p != "" {
@@ -73,7 +73,7 @@ func LoadConfig() (Config, error) {
 	}
 	if c.Token == "" || c.DatabaseID == "" {
 		return Config{}, fmt.Errorf(
-			"notion not configured: set POLARIS_NOTION_TOKEN + POLARIS_NOTION_DB, "+
+			"notion not configured: set COMMANDEM_NOTION_TOKEN + COMMANDEM_NOTION_DB, "+
 				"or write token/database_id to %s", ConfigPath())
 	}
 	return c, nil

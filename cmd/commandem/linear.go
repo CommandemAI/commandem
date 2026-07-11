@@ -32,7 +32,7 @@ func cmdLinearSync(args []string) int {
 		fmt.Fprintln(flagSet.Output(),
 			"  Creates issues for projects in attention; marks done when resolved.")
 		fmt.Fprintln(flagSet.Output(),
-			"  Team ID from POLARIS_LINEAR_TEAM_ID env or `commandem prefs set linear_team_id`.")
+			"  Team ID from COMMANDEM_LINEAR_TEAM_ID env or `commandem prefs set linear_team_id`.")
 		flagSet.PrintDefaults()
 	}
 	apiKeyFile := flagSet.String("api-key-file", "",
@@ -54,7 +54,7 @@ func cmdLinearSync(args []string) int {
 	teamID := resolveLinearTeamID()
 	if teamID == "" && !*dryRun {
 		fmt.Fprintln(os.Stderr,
-			"commandem: Linear team ID required. Set POLARIS_LINEAR_TEAM_ID or"+
+			"commandem: Linear team ID required. Set COMMANDEM_LINEAR_TEAM_ID or"+
 				" `commandem prefs set linear_team_id <id>`.")
 		return 1
 	}
@@ -143,7 +143,7 @@ type linearConfig struct {
 }
 
 // resolveLinearAPIKey reads the API key from the given file path, or
-// from the POLARIS_LINEAR_API_KEY environment variable.
+// from the COMMANDEM_LINEAR_API_KEY environment variable.
 func resolveLinearAPIKey(filePath string) (string, error) {
 	if filePath != "" {
 		data, err := os.ReadFile(filePath)
@@ -156,17 +156,17 @@ func resolveLinearAPIKey(filePath string) (string, error) {
 		}
 		return key, nil
 	}
-	key := os.Getenv("POLARIS_LINEAR_API_KEY")
+	key := os.Getenv("COMMANDEM_LINEAR_API_KEY")
 	if key == "" {
 		return "", errors.New(
-			"Linear API key required: use --api-key-file or set POLARIS_LINEAR_API_KEY")
+			"Linear API key required: use --api-key-file or set COMMANDEM_LINEAR_API_KEY")
 	}
 	return key, nil
 }
 
 // resolveLinearTeamID reads the team ID from environment.
 func resolveLinearTeamID() string {
-	return os.Getenv("POLARIS_LINEAR_TEAM_ID")
+	return os.Getenv("COMMANDEM_LINEAR_TEAM_ID")
 }
 
 // linearIssueTitle builds the canonical issue title for dedup.

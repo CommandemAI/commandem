@@ -16,7 +16,7 @@ import (
 
 // cmdContext is commandem's RAG retrieval: given a question, it returns the most
 // RELEVANT regions of a project's own code and docs (file:line + excerpt),
-// ranked by embedding cosine when POLARIS_EMBED_MODEL is set, else term
+// ranked by embedding cosine when COMMANDEM_EMBED_MODEL is set, else term
 // overlap. Output is plain text by design -- pipe it into the agent as grounding
 // (`commandem ask <p> "$(commandem context <p> 'how does X work')\n\nNow ..."`).
 //
@@ -67,7 +67,7 @@ func cmdContext(cmd *cobra.Command, args []string) int {
 		})
 	}
 
-	mode := "term-overlap (set POLARIS_EMBED_MODEL=apple for on-device semantic ranking)"
+	mode := "term-overlap (set COMMANDEM_EMBED_MODEL=apple for on-device semantic ranking)"
 	if st.Semantic {
 		mode = "semantic (embeddings)"
 	}

@@ -31,7 +31,7 @@ import (
 // can be replaced with immediate write-through.
 //
 // Live, opt-in only: spends one short claude session (two small turns).
-// Set POLARIS_PROBE_MIDTURN=1 to enable; otherwise this test skips
+// Set COMMANDEM_PROBE_MIDTURN=1 to enable; otherwise this test skips
 // (same gating as TestProbeRateLimitEvent -- it must never spend quota
 // in a plain `go test ./...`).
 //
@@ -40,8 +40,8 @@ import (
 // It is a discovery probe, not a contract test: it asserts nothing
 // beyond "claude ran"; the classification is reported via t.Logf.
 func TestProbeMidTurnStdin(t *testing.T) {
-	if os.Getenv("POLARIS_PROBE_MIDTURN") != "1" {
-		t.Skip("set POLARIS_PROBE_MIDTURN=1 to run the probe " +
+	if os.Getenv("COMMANDEM_PROBE_MIDTURN") != "1" {
+		t.Skip("set COMMANDEM_PROBE_MIDTURN=1 to run the probe " +
 			"(spends one short claude session)")
 	}
 

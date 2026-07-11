@@ -76,11 +76,11 @@ func lookup(key, loc string) string {
 }
 
 // Detect resolves a language subtag from the environment, in precedence order:
-// POLARIS_LANG (commandem-specific override), then the POSIX LC_ALL / LC_MESSAGES
+// COMMANDEM_LANG (commandem-specific override), then the POSIX LC_ALL / LC_MESSAGES
 // / LANG. The value is reduced to its primary subtag and lowercased
 // ("es_ES.UTF-8" -> "es"). Returns "" when nothing is set.
 func Detect() string {
-	for _, k := range []string{"POLARIS_LANG", "LC_ALL", "LC_MESSAGES", "LANG"} {
+	for _, k := range []string{"COMMANDEM_LANG", "LC_ALL", "LC_MESSAGES", "LANG"} {
 		if v := os.Getenv(k); strings.TrimSpace(v) != "" {
 			return primarySubtag(v)
 		}
