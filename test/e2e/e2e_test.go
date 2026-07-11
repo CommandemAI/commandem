@@ -692,7 +692,7 @@ func TestTagsLifecycle(t *testing.T) {
 // a documented template via a no-op $EDITOR.
 func TestPrefsSettingsFile(t *testing.T) {
 	c := newCLI(t)
-	settingsPath := filepath.Join(c.home, "Library", "Application Support", "polaris", "settings.toml")
+	settingsPath := filepath.Join(c.home, "Library", "Application Support", "commandem", "settings.toml")
 
 	// --json on a fresh HOME: valid object with a path + empty settings.
 	out, _, code := c.run("prefs", "--json")
@@ -732,7 +732,7 @@ func TestPrefsSettingsFile(t *testing.T) {
 	if _, stderr, code := c2.runEnv([]string{"EDITOR=true"}, "prefs", "--edit"); code != 0 {
 		t.Fatalf("prefs --edit (fresh) exit %d: %s", code, stderr)
 	}
-	seeded, err := os.ReadFile(filepath.Join(c2.home, "Library", "Application Support", "polaris", "settings.toml"))
+	seeded, err := os.ReadFile(filepath.Join(c2.home, "Library", "Application Support", "commandem", "settings.toml"))
 	if err != nil {
 		t.Fatalf("read seeded settings.toml: %v", err)
 	}

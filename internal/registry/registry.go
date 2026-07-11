@@ -1,5 +1,5 @@
 // Package registry loads polaris's project list from TOML files in the
-// polaris config directory ($HOME/Library/Application Support/polaris/
+// polaris config directory ($HOME/Library/Application Support/commandem/
 // projects/). This is the sole project registry; the beacon source
 // adapter was retired (2026-05). `polaris migrate` imports beacon's
 // existing projects/ dir via a one-time file copy.
@@ -157,12 +157,12 @@ type tomlProject struct {
 }
 
 // Dir returns polaris's project registry directory:
-// $HOME/Library/Application Support/polaris/projects/
+// $HOME/Library/Application Support/commandem/projects/
 // Returns empty string if UserHomeDir fails (extremely unlikely on macOS).
 func Dir() string { return support.Path("projects") }
 
 // ArchiveDir returns the archived project subdirectory:
-// $HOME/Library/Application Support/polaris/projects/archived/
+// $HOME/Library/Application Support/commandem/projects/archived/
 // Projects moved here are hidden from Load() (which skips subdirectories)
 // but remain recoverable via restore.
 func ArchiveDir() string {
