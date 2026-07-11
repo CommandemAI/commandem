@@ -1,26 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Commandem">
+  <!-- The "flagship" command-hub mark: vertical brand lighting, a dominant hub
+       (~2.2x the satellites) with an accent core — one center commanding many.
+       Matches Tools/iconGen.swift (the .icns) and the tray glyph. -->
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#3b6ef5"/>
-      <stop offset="1" stop-color="#5b86f7"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6f96f9"/>
+      <stop offset="0.58" stop-color="#3b6ef5"/>
+      <stop offset="1" stop-color="#2a52d4"/>
+    </linearGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5b86f7"/>
+      <stop offset="1" stop-color="#2f5ade"/>
     </linearGradient>
   </defs>
-  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#g)"/>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)"/>
   <g stroke="#fff" stroke-width="6" stroke-linecap="round">
-    <line x1="64" y1="64" x2="102" y2="64"/>
-    <line x1="64" y1="64" x2="83" y2="97"/>
-    <line x1="64" y1="64" x2="45" y2="97"/>
-    <line x1="64" y1="64" x2="26" y2="64"/>
-    <line x1="64" y1="64" x2="45" y2="31"/>
-    <line x1="64" y1="64" x2="83" y2="31"/>
+    <line x1="64" y1="64" x2="99" y2="64"/>
+    <line x1="64" y1="64" x2="81.5" y2="94.3"/>
+    <line x1="64" y1="64" x2="46.5" y2="94.3"/>
+    <line x1="64" y1="64" x2="29" y2="64"/>
+    <line x1="64" y1="64" x2="46.5" y2="33.7"/>
+    <line x1="64" y1="64" x2="81.5" y2="33.7"/>
   </g>
   <g fill="#fff">
-    <circle cx="102" cy="64" r="7"/>
-    <circle cx="83" cy="97" r="7"/>
-    <circle cx="45" cy="97" r="7"/>
-    <circle cx="26" cy="64" r="7"/>
-    <circle cx="45" cy="31" r="7"/>
-    <circle cx="83" cy="31" r="7"/>
+    <circle cx="99" cy="64" r="7"/>
+    <circle cx="81.5" cy="94.3" r="7"/>
+    <circle cx="46.5" cy="94.3" r="7"/>
+    <circle cx="29" cy="64" r="7"/>
+    <circle cx="46.5" cy="33.7" r="7"/>
+    <circle cx="81.5" cy="33.7" r="7"/>
   </g>
-  <circle cx="64" cy="64" r="13" fill="#fff"/>
+  <circle cx="64" cy="64" r="15.6" fill="#fff"/>
+  <circle cx="64" cy="64" r="8.6" fill="url(#core)"/>
 </svg>
