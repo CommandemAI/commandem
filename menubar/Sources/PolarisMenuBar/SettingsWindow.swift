@@ -19,7 +19,7 @@ struct SettingsWindowView: View {
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @AppStorage(StatusPalette.styleKey) private var statusStyle = StatusPalette.style.rawValue
-    @AppStorage("polaris.chatAllowElevated") private var allowElevated = false
+    @AppStorage("commandem.chatAllowElevated") private var allowElevated = false
     // Chat appearance -- previously reachable ONLY from the tray submenu, so the
     // "convenience mirror" claim above had quietly become false. Mirrored here.
     @AppStorage(ChatAppearancePrefs.colorKey) private var bubbleColor = "Blue"
@@ -28,27 +28,27 @@ struct SettingsWindowView: View {
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
     @AppStorage(ChatAppearancePrefs.speedKey) private var chatAnimationSpeed = "Normal"
     // Chat behavior (previously reachable only from the composer bar).
-    @AppStorage("polaris.chatModelNudge") private var modelNudge = true
-    @AppStorage("polaris.switchModelOnFlag") private var switchOnFlag = false
-    @AppStorage("polaris.flagFallbackModel") private var flagFallbackModel = "opus"
+    @AppStorage("commandem.chatModelNudge") private var modelNudge = true
+    @AppStorage("commandem.switchModelOnFlag") private var switchOnFlag = false
+    @AppStorage("commandem.flagFallbackModel") private var flagFallbackModel = "opus"
     // Layout (mirrors the sidebar/menu live controls -- same key, so no drift).
-    @AppStorage("polaris.dualPaneDefault") private var dualPaneDefault = true
-    @AppStorage("polaris.defaultSecondPane") private var defaultSecondPane = "roadmap"
-    @AppStorage("polaris.paneSplitVertical") private var paneSplitVertical = false
-    @AppStorage("polaris.roadmapCompanionHidden") private var roadmapCompanionHidden = false
-    @AppStorage("polaris.sidebarFiles") private var sidebarFiles = false
-    @AppStorage("polaris.sidebarGroup") private var sidebarGroup = "status"
-    @AppStorage("polaris.sortMode") private var sortMode = "name"
+    @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
+    @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = "roadmap"
+    @AppStorage("commandem.paneSplitVertical") private var paneSplitVertical = false
+    @AppStorage("commandem.roadmapCompanionHidden") private var roadmapCompanionHidden = false
+    @AppStorage("commandem.sidebarFiles") private var sidebarFiles = false
+    @AppStorage("commandem.sidebarGroup") private var sidebarGroup = "status"
+    @AppStorage("commandem.sortMode") private var sortMode = "name"
     // Pinned / hidden projects (user data, managed here; NOT reset by defaults).
-    @AppStorage("polaris.pinnedProjects") private var pinnedRaw = ""
-    @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
+    @AppStorage("commandem.pinnedProjects") private var pinnedRaw = ""
+    @AppStorage("commandem.hiddenProjects") private var hiddenRaw = ""
     @State private var loginItemError: String?
     @State private var showKeys = false
     @State private var confirmReset = false
     @State private var showFileEditor = false
     @State private var desktopConnected = false
     @State private var desktopBusy = false
-    @AppStorage("polaris.recipeRegistry") private var recipeRegistry = ""
+    @AppStorage("commandem.recipeRegistry") private var recipeRegistry = ""
 
     var body: some View {
         Form {
@@ -232,14 +232,14 @@ struct SettingsWindowView: View {
     // pinned/hidden projects, keybindings, or login item.
     private static let resettableKeys: [String] = [
         ChatModelPrefs.defaultKey, ChatModePrefs.defaultKey, ChatEffortPrefs.defaultKey,
-        "polaris.chatModelNudge", "polaris.switchModelOnFlag", "polaris.flagFallbackModel",
-        "polaris.chatAllowElevated",
+        "commandem.chatModelNudge", "commandem.switchModelOnFlag", "commandem.flagFallbackModel",
+        "commandem.chatAllowElevated",
         ThemePrefs.modeKey, ThemePrefs.accentKey, StatusPalette.styleKey,
         ChatAppearancePrefs.colorKey, ChatBackgroundCatalog.key, ChatAppearancePrefs.designKey,
         ChatAppearancePrefs.sizeKey, ChatAppearancePrefs.speedKey,
-        "polaris.dualPaneDefault", "polaris.defaultSecondPane", "polaris.paneSplitVertical",
-        "polaris.roadmapCompanionHidden", "polaris.sidebarFiles",
-        "polaris.sidebarGroup", "polaris.sortMode",
+        "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
+        "commandem.roadmapCompanionHidden", "commandem.sidebarFiles",
+        "commandem.sidebarGroup", "commandem.sortMode",
     ]
 
     private func resetPrefs() {

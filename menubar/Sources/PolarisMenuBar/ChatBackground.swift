@@ -19,7 +19,7 @@ struct ChatBackground: Identifiable {
 }
 
 enum ChatBackgroundCatalog {
-    static let key = "polaris.chatBackground"
+    static let key = "commandem.chatBackground"
 
     // Curated, tasteful, subtle. Ordered None -> static -> animated.
     static let all: [ChatBackground] = [

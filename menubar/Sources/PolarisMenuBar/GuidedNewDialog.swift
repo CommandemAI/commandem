@@ -38,7 +38,7 @@ struct GuidedNewView: View {
     // Where new projects are created. A small persisted pref (defaults to
     // ~/Code, the long-standing convention) surfaced as a compact
     // "Create in:" row on the describe step; NSOpenPanel picks a folder.
-    @AppStorage("polaris.newProjectParentDir")
+    @AppStorage("commandem.newProjectParentDir")
     private var parentDir: String = NSHomeDirectory() + "/Code"
 
     // Step 3: sequential creation checklist.
