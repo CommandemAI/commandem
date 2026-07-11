@@ -1,5 +1,5 @@
 import XCTest
-@testable import Polaris
+@testable import Commandem
 
 // ModelsTests pins the WIRE CONTRACT: the JSON literals here are copied from
 // the Go emitters (webProjectJSON / webStatusResponse / webRunJSON /
@@ -10,7 +10,7 @@ final class ModelsTests: XCTestCase {
 
     func testStatusResponseDecodesWireJSON() throws {
         let json = """
-        {"attention":[{"name":"polaris","working_dir":"/x","bucket":"attention",
+        {"attention":[{"name":"commandem","working_dir":"/x","bucket":"attention",
           "summary":"PR awaiting review","tags":"git:+2","suggest":"review it",
           "git_branch":"master","git_dirty":true,"git_ahead":2,"git_behind":0}],
          "active":[],"idle":[{"name":"beacon","bucket":"idle","summary":"clean"}],
@@ -18,7 +18,7 @@ final class ModelsTests: XCTestCase {
         """
         let s = try JSONDecoder().decode(StatusResponse.self, from: Data(json.utf8))
         XCTAssertEqual(s.attention.count, 1)
-        XCTAssertEqual(s.attention[0].name, "polaris")
+        XCTAssertEqual(s.attention[0].name, "commandem")
         XCTAssertEqual(s.attention[0].gitAhead, 2)
         XCTAssertEqual(s.attention[0].suggest, "review it")
         // Optional-tolerant: idle project omits working_dir/tags/suggest/git.
@@ -29,7 +29,7 @@ final class ModelsTests: XCTestCase {
 
     func testWebRunDecodesEnrichedAndMinimal() throws {
         let enriched = """
-        {"run_id":"1751-abc","project":"polaris","task":"add tests","phase":"executing",
+        {"run_id":"1751-abc","project":"commandem","task":"add tests","phase":"executing",
          "kind":"conduct","out_tokens":12400,"started_at":"2026-07-04T10:00:00Z",
          "live":"editing rules_test.go"}
         """
