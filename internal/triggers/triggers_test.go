@@ -12,7 +12,7 @@ func TestMatch(t *testing.T) {
 		{Name: "errors", Project: "", Contains: "error", Do: "enqueue", Task: "investigate"},
 	}}
 
-	// "*" + no contains -> always; "polaris"+"check" matches; "error" filter excludes.
+	// "*" + no contains -> always; "commandem"+"check" matches; "error" filter excludes.
 	got := cfg.Match("Polaris", "OK (5 checks) -- review")
 	names := map[string]bool{}
 	for _, f := range got {
@@ -28,7 +28,7 @@ func TestMatch(t *testing.T) {
 		t.Error("the error rule should NOT match a non-error reason")
 	}
 
-	// An error reason on a different project: * and errors fire, polaris-checks doesn't.
+	// An error reason on a different project: * and errors fire, commandem-checks doesn't.
 	got = cfg.Match("beacon", "error: build failed")
 	names = map[string]bool{}
 	for _, f := range got {

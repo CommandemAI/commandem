@@ -61,7 +61,7 @@ func cmdVSCode(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	// brief.AtomicWrite is commandem's atomic writer into user-tracked dirs
-	// (.polaris-tmp + rename), the same one `brief` uses to write CLAUDE.md.
+	// (.commandem-tmp + rename), the same one `brief` uses to write CLAUDE.md.
 	if err := brief.AtomicWrite(path, []byte(content)); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: write %s: %v\n", path, err)
 		return 1

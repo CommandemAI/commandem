@@ -2,7 +2,7 @@
 // on-disk locations. Before this, every store (state.json,
 // agents.json, agents.lock, check_state.json, history.jsonl, the
 // projects/ registry, notion.toml) independently hardcoded
-// `filepath.Join(home, "Library", "Application Support", "polaris",
+// `filepath.Join(home, "Library", "Application Support", "commandem",
 // ...)` with three different UserHomeDir error styles - the
 // duplication CLAUDE.md's migration-trigger-status names as the main
 // debt.
@@ -62,7 +62,7 @@ func ExpandHome(p string) string {
 
 // dirName is the application-support base directory name. The product was
 // renamed Polaris -> Commandem; see migrateLegacyDir for the one-time move of
-// the old "polaris" tree so a user's registry/state/agents/memory carry over.
+// the old "commandem" tree so a user's registry/state/agents/memory carry over.
 const dirName = "commandem"
 
 // legacyDirName is the pre-rename base directory name, migrated from once.
@@ -86,7 +86,7 @@ func Dir() string {
 }
 
 // migrateLegacyDir performs the one-time Polaris -> Commandem support-dir
-// rename: if the new "commandem" dir is absent but the legacy "polaris" dir
+// rename: if the new "commandem" dir is absent but the legacy "commandem" dir
 // exists, move it so the user's registry/state/agents/memory carry over. It is
 // best-effort and never destructive -- if the new dir already exists it does
 // nothing, and a rename failure just leaves the legacy dir in place (the user

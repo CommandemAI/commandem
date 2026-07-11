@@ -1,7 +1,7 @@
 // Package links runs each project's links_check_command hook (e.g.
 // `npm run links:check`) on demand or on a schedule, captures the result,
 // and tracks broken-link state over time. The cron + registry + reporting
-// live here in polaris; each repo only exposes the hook. Mirrors the
+// live here in commandem; each repo only exposes the hook. Mirrors the
 // monitor package's shape: an engine (Run/RunAll) + a resilient state file
 // (links.json), feeding the attention bucket + the single notification
 // stream.

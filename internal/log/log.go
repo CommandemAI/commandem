@@ -1,4 +1,4 @@
-// Package log provides leveled diagnostic logging for polaris. All
+// Package log provides leveled diagnostic logging for commandem. All
 // output goes to stderr; user-facing messages stay in the verb layer
 // as direct fmt.Fprintf(os.Stderr, ...) calls. This package is for
 // developer/operator diagnostics only.

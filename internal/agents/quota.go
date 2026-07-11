@@ -5,7 +5,7 @@ package agents
 //
 // The one honest anchor we have is claude's own `isUsingOverage`: it
 // flips true when the window's INCLUDED allowance is spent. At that
-// instant, polaris-observed consumption in that window is a *lower
+// instant, commandem-observed consumption in that window is a *lower
 // bound* on the real ceiling (commandem is blind to claude.ai / other
 // CLI use, which draws the same quota). So a "% used" computed
 // against samples of that bound is an UPPER bound on true usage —
@@ -99,7 +99,7 @@ func flipsFromBytes(data []byte) []QuotaWindow {
 	return out
 }
 
-// QuotaEstimate summarizes ceiling samples — polaris-observed output
+// QuotaEstimate summarizes ceiling samples — commandem-observed output
 // tokens at the moment the included allowance was hit, one per
 // window. Output tokens are the proxy (least cache-inflated; the work
 // produced). Min/Median/Max are reported raw so the UI can show the

@@ -259,7 +259,7 @@ func linearFindIssue(ctx context.Context, cl *http.Client, cfg linearConfig, tit
 }
 
 // linearCreateIssue creates a new issue in the configured team with
-// the "polaris" label.
+// the "commandem" label.
 func linearCreateIssue(ctx context.Context, cl *http.Client, cfg linearConfig, title, description string) error {
 	query := `mutation($input: IssueCreateInput!) {
 		issueCreate(input: $input) {

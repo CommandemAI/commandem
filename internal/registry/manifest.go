@@ -140,7 +140,7 @@ const (
 	phaseBlockEnd   = "# <<< commandem roadmap <<<"
 	// phaseBlockStartPrefix is the STABLE part of the start marker. Detection
 	// (strip/locate) keys on the prefix, not the full line, so the descriptive
-	// parenthetical can change (e.g. "Polaris app" -> "Commandem app") without
+	// parenthetical can change (e.g. "Commandem app" -> "Commandem app") without
 	// orphaning a block already written to a repo's manifest -- it's still found
 	// and rewritten with the current full marker.
 	phaseBlockStartPrefix = "# >>> commandem roadmap"

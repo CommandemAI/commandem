@@ -269,7 +269,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 
 // ToProjects converts ProjectConfigs to project.Project values with
 // only the static fields populated (Name, WorkingDir, IsPeriodic).
-// Augmentation sources (git, gh, future polaris-internal check runner)
+// Augmentation sources (git, gh, future commandem-internal check runner)
 // fill the remaining runtime fields.
 func ToProjects(configs []ProjectConfig) []project.Project {
 	out := make([]project.Project, 0, len(configs))

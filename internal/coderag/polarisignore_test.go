@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// TestGatherRespectsPolaris_ignore confirms that files matching .polarisignore
+// TestGatherRespectsPolaris_ignore confirms that files matching .commandemignore
 // patterns are excluded from the coderag index while unignored files remain.
-// Uses .toml and .json (both in codeExts) to exercise the polarisignore gate
+// Uses .toml and .json (both in codeExts) to exercise the commandemignore gate
 // distinctly from the extension filter.
 func TestGatherRespectsPolaris_ignore(t *testing.T) {
 	dir := t.TempDir()

@@ -56,7 +56,7 @@ func TestMCPInstallDesktopMergesAndPreserves(t *testing.T) {
 		t.Fatalf("second install exit %d", code)
 	}
 
-	// Uninstall drops only polaris.
+	// Uninstall drops only commandem.
 	if code := mcpInstallDesktop(true); code != 0 {
 		t.Fatalf("uninstall exit %d", code)
 	}

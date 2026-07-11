@@ -599,7 +599,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 	}
 
 	// The agent store backing the run records. FAIL CLOSED on a load failure:
-	// unattended bypassPermissions workers that are invisible to `polaris
+	// unattended bypassPermissions workers that are invisible to `commandem
 	// queue` and un-targetable by `kill --run` violate the guardrails-before-
 	// autonomy doctrine, so we refuse to dispatch rather than degrade.
 	// (LoadStore already self-heals a CORRUPT file by quarantine; an error

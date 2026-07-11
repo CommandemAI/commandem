@@ -11,7 +11,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/store"
 )
 
-// The Polaris Recipe Format (PRF): a versioned, portable interchange format for
+// The Commandem Recipe Format (PRF): a versioned, portable interchange format for
 // recipes. `recipe export` writes a Bundle; `recipe import` reads one back,
 // round-tripping without loss. See docs/recipe-format.md for the spec.
 //

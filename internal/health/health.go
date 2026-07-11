@@ -96,7 +96,7 @@ type State struct {
 func StatePath() string { return support.Path("health.json") }
 
 // CurrentSchemaVersion is the health.json schema this binary writes. A
-// loaded file stamped higher was written by a newer polaris; the verb's
+// loaded file stamped higher was written by a newer commandem; the verb's
 // read-modify-write path refuses to rewrite it (see cmdHealth) so a
 // downgrade can't strip fields it doesn't understand.
 const CurrentSchemaVersion = 1
@@ -952,7 +952,7 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 	ackedBranches := LoadState().Projects[c.Name].AckedBranches
 
 	checks := []Result{
-		// Polaris-readiness first: a registered project should carry the
+		// Commandem-readiness first: a registered project should carry the
 		// committed contract (polaris.toml) and a roadmap. Manifest before
 		// roadmap so a single --apply scaffolds the manifest, then seeds
 		// phases into it.
@@ -979,7 +979,7 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 	return hp
 }
 
-// checkPolarisManifest verifies the project carries its committed polaris
+// checkPolarisManifest verifies the project carries its committed commandem
 // contract (an in-repo polaris.toml). A registered project without one is
 // tracked by the registry entry alone; scaffolding the manifest makes the
 // contract explicit + version-controlled. Fixable.

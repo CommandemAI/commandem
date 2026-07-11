@@ -401,7 +401,7 @@ func TestStoreConcurrentSaves(t *testing.T) {
 	}
 }
 
-// TestStoreCrossProcessNoLostUpdate models two independent polaris
+// TestStoreCrossProcessNoLostUpdate models two independent commandem
 // processes (separate Store instances at the same path) each writing a
 // different record. Before the flock+reload fix, the second writer's
 // whole-file save clobbered the first's record; now each reloads under

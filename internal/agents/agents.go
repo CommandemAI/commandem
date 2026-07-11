@@ -207,7 +207,7 @@ func (s *Store) SetWaitingInput(project string, waiting bool) error {
 
 // LastChatSession returns the project's recorded most-recent chat
 // session id (and whether one is recorded). Used by the chat proxy to
-// resolve "@latest" to Polaris's OWN last conversation rather than the
+// resolve "@latest" to Commandem's OWN last conversation rather than the
 // newest file on disk (which is often the user's live IDE session).
 func (s *Store) LastChatSession(project string) (string, bool) {
 	s.mu.RLock()

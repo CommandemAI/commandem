@@ -8,7 +8,7 @@
 // `claude` CLI installs to /opt/homebrew/bin or ~/.local/bin,
 // NEITHER on that PATH, so exec.LookPath fails and chat never
 // starts ("`claude` is not on PATH"). Same lesson already applied to
-// locating the `polaris` binary itself (menubar findPolaris()).
+// locating the `commandem` binary itself (menubar findPolaris()).
 //
 // Returning an ABSOLUTE path also makes the subsequent exec
 // PATH-independent and pins which `claude` runs when several versions

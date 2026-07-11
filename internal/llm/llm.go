@@ -93,7 +93,7 @@ func init() { resolveForRoute = Resolve }
 
 // Route is commandem's model router: it picks the best AVAILABLE provider for a
 // task by a fixed policy and returns it with a one-line reason. `--model auto`
-// resolves through here, so every eval/review/analysis verb can let polaris
+// resolves through here, so every eval/review/analysis verb can let commandem
 // choose; `commandem route` exposes the same decision for inspection. It never
 // spends tokens -- it reads only each provider's Available() and cost.
 //

@@ -442,7 +442,7 @@ enum Snapshot {
         }
 
         // The real tree-sitter source editor (CodeEditSourceEditor) editing a
-        // sample polaris.toml. Confirms it lays out + highlights off-screen.
+        // sample commandem.toml. Confirms it lays out + highlights off-screen.
         trace("22-source-editor")
         shot("22-source-editor", into: dir, size: CGSize(width: 640, height: 460)) {
             SourceEditorSnapshotHost(text:

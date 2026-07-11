@@ -20,7 +20,7 @@ func stopSentinelPath() string { return support.Path("agents.runner.stop") }
 
 // RequestStop writes the sentinel. Idempotent. Ensures the support
 // dir exists first (mirrors the stores' save()), so it works on a
-// machine that has never run polaris.
+// machine that has never run commandem.
 func RequestStop() error {
 	p := stopSentinelPath()
 	if p == "" {

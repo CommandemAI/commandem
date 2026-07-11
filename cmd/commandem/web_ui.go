@@ -1,6 +1,6 @@
 package main
 
-// webDashboardHTML is the self-contained HTML/CSS/JS for the polaris
+// webDashboardHTML is the self-contained HTML/CSS/JS for the commandem
 // web dashboard. Mobile-first responsive layout, dark theme, inline
 // everything (no CDN, no framework, no build step). The browser
 // prompts for the bearer token on first load and stores it in

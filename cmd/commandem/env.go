@@ -10,7 +10,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
-// cmdEnv manages per-directory trust for a cwd `.env` (direnv-style): polaris
+// cmdEnv manages per-directory trust for a cwd `.env` (direnv-style): commandem
 // loads a `./.env` only after you `--allow` this directory, so cd'ing into an
 // untrusted repo can't silently pull in its env (redirect LLM traffic, disable
 // a guard). The support-dir .env stays always-trusted. Default (no flag) shows

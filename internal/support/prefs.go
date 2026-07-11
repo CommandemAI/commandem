@@ -10,7 +10,7 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-// Preferences holds user-configurable global defaults for polaris.
+// Preferences holds user-configurable global defaults for commandem.
 // Stored as TOML in ~/Library/Application Support/commandem/settings.toml --
 // a hand-editable settings file (comments allowed, `commandem prefs --edit`),
 // with `commandem prefs --json` as the machine-readable wire form the app reads.
@@ -95,7 +95,7 @@ func loadLegacyJSON() (Preferences, bool) {
 	return p, true
 }
 
-// ValidModeNames lists the claude --permission-mode values polaris
+// ValidModeNames lists the claude --permission-mode values commandem
 // recognizes, used for validation in SavePreferences and the prefs
 // verb. Duplicated from internal/agents to avoid a dependency cycle
 // (support is imported by agents, not the reverse).

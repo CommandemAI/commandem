@@ -818,7 +818,7 @@ func projectsMatchingTagGroup(tag, group string) (map[string]bool, error) {
 // cmdDaemon runs a long-lived process that executes each periodic
 // project's check_command on its check_interval_minutes cadence.
 // Results land in ~/Library/Application Support/commandem/check_state.json
-// (read by the polaris-native status source) and state transitions
+// (read by the commandem-native status source) and state transitions
 // append to history.jsonl.
 //
 // With --notify, the daemon also runs the attention notification
@@ -1722,7 +1722,7 @@ func resolveConfig(pattern string) (*registry.ProjectConfig, int) {
 }
 
 // cmdRun starts a project's run_command detached, in its own process
-// group so it survives commandem exiting. Output goes to a polaris
+// group so it survives commandem exiting. Output goes to a commandem
 // run-log. This is an explicit verb - never daemon-triggered.
 func cmdRun(args []string) int {
 	flagSet := flag.NewFlagSet("run", flag.ContinueOnError)
@@ -1772,7 +1772,7 @@ func cmdRun(args []string) int {
 
 // startDetachedRun launches `command` via /bin/sh -c in the project's
 // working_dir, detached in its own process group so it outlives the
-// commandem CLI, with stdout+stderr appended to the project's polaris
+// commandem CLI, with stdout+stderr appended to the project's commandem
 // run-log. Shared by `commandem run` (run_command) and `commandem next`
 // (the dequeued queue_file line). Returns the pid and log path.
 func startDetachedRun(cfg *registry.ProjectConfig, command string) (int, string, error) {

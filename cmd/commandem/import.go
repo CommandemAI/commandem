@@ -27,7 +27,7 @@ type importCandidate struct {
 // you've used a coding agent in -- claude (~/.claude/projects), codex
 // (~/.codex/sessions), or gemini (~/.gemini) -- is discovered by its real
 // working_dir and registered, no manual `add` per project. The lowest-friction
-// on-ramp: install polaris, run `commandem import --apply`, and every project +
+// on-ramp: install commandem, run `commandem import --apply`, and every project +
 // its (now cross-agent) conversation graph is there.
 //
 // Dry-run-first (registry-writing): plain `import` lists what it would add;

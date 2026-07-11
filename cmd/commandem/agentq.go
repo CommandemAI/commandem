@@ -86,7 +86,7 @@ func approveRuns(all bool, runID string) int {
 
 // executeRun runs one awaiting-approval AgentRun with write
 // permission. Phase transitions are committed BEFORE the spawn
-// (crash-safe, the polaris-next discipline); RiskyToolDenylist
+// (crash-safe, the commandem-next discipline); RiskyToolDenylist
 // applies inside agents.Execute exactly as everywhere else.
 func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) error {
 	cfg := projectByName(r.Project)

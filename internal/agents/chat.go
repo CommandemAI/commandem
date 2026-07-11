@@ -97,7 +97,7 @@ func statSize(path string) int64 {
 // surface as a phantom "an agent is already running". "" if none qualify (the
 // caller then opens a fresh session). sizeOf is injected so the gate is
 // unit-testable without real files.
-// resumableLastChat gates the @latest step-1 pick (the session polaris
+// resumableLastChat gates the @latest step-1 pick (the session commandem
 // recorded as this project's last chat) by the SAME size ceiling
 // pickResumable applies to the on-disk pick. A recorded last-chat session can
 // grow into a 100MB+ monster claude takes minutes to reload -- wedging the
@@ -173,7 +173,7 @@ const resumePeekTimeout = 3 * time.Second
 // stream-json contracts (see the probe note in CLAUDE.md).
 const claudeStopRefusal = "refusal"
 
-// ChatEvent is one polaris-framed line emitted on the proxy stdout.
+// ChatEvent is one commandem-framed line emitted on the proxy stdout.
 // A small, stable surface mapped from claude's stream-json so the
 // Swift side never parses claude's schema directly.
 type ChatEvent struct {
@@ -337,7 +337,7 @@ func chatArgs(mode, resumeID string, fork bool, model, effort, settingsJSON stri
 	return a
 }
 
-// userTurn is the polaris-side stdin line the window writes: text and
+// userTurn is the commandem-side stdin line the window writes: text and
 // optional base64-encoded images (PNG). The proxy wraps it into
 // claude's stream-json user envelope so the renderer never has to
 // know claude's wire format.
@@ -1047,8 +1047,8 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	}
 
 	// "@latest" resolution, in priority order:
-	//  1. The chat session POLARIS itself last ran for this project
-	//     (recorded in agents.json) -- preferred because it is one polaris
+	//  1. The chat session Commandem itself last ran for this project
+	//     (recorded in agents.json) -- preferred because it is one commandem
 	//     owns, so it is not the user's actively-held interactive session.
 	//  2. Otherwise the NEWEST session on disk (claude.Sessions is sorted
 	//     newest-first). This is the fix for projects you use claude in
@@ -1402,7 +1402,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	}
 
 	// Record this session as the project's @latest target so the next
-	// "Most recent" open resumes THIS conversation (Polaris's own),
+	// "Most recent" open resumes THIS conversation (Commandem's own),
 	// never the user's live IDE session. Only when a real user turn was
 	// sent: an abandoned spawn has nothing worth resuming and is pruned
 	// below. liveSessionID is whatever claude actually ran as (it may
@@ -1618,7 +1618,7 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, e
 	}
 }
 
-// pumpOutput reads claude's stream-json stdout and emits polaris
+// pumpOutput reads claude's stream-json stdout and emits commandem
 // ChatEvents. It captures the session id from the system/init line
 // (for post-exit pruning), persists ratelimit telemetry, decrements the
 // mid-turn `pending` depth on each turn-terminal event, and records

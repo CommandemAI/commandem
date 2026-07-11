@@ -14,7 +14,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
-// cmdBrief propagates polaris-awareness + the standing directives into
+// cmdBrief propagates commandem-awareness + the standing directives into
 // each registered project's CLAUDE.md, inside a delimited managed
 // block (everything the user wrote is preserved). Dry-run by default
 // (it writes into N committed repos - the blast radius must be

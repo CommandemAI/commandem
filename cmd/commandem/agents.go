@@ -1,7 +1,7 @@
 package main
 
 // `commandem agents` lists the `.claude/agents/*.md` files registered
-// across polaris-tracked projects. Observation-only by design: the
+// across commandem-tracked projects. Observation-only by design: the
 // ROADMAP's agent-customization pillar is adoption-gated (no
 // `.claude/agents` in any tracked repo today), so v1 SCAFFOLDS the
 // surface without propagating. Once a project starts authoring

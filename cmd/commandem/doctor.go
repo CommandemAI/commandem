@@ -236,7 +236,7 @@ func toolDep(name, purpose, fix string) depCheck {
 }
 
 // likelyParents are the directories `commandem doctor` searches for a
-// missing project. Ordered by likelihood for the conventional polaris
+// missing project. Ordered by likelihood for the conventional commandem
 // user; expanding this list is harmless beyond a small CPU cost.
 // POLARIS_DOCTOR_PARENTS (a `:`-separated list of absolute dirs) PREPENDS
 // to the defaults, so the recovery search isn't hardcoded to one machine's
@@ -635,7 +635,7 @@ func readInRepoWorkingDir(dir string) string {
 
 // patchWorkingDir rewrites just the `working_dir = "..."` line of a
 // registry toml in place. Atomic via store.WriteAtomic; the rest of
-// the file (including comments, ordering, schema fields polaris
+// the file (including comments, ordering, schema fields commandem
 // doesn't model) is preserved byte-for-byte.
 func patchWorkingDir(path, newWD string) error {
 	data, err := os.ReadFile(path)

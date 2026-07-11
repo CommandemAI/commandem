@@ -427,7 +427,7 @@ func TestViewNoProjects(t *testing.T) {
 	}
 }
 
-// TestViewHeader: View always starts with "polaris".
+// TestViewHeader: View always starts with "commandem".
 func TestViewHeader(t *testing.T) {
 	m := newTestModel()
 	v := m.View()
