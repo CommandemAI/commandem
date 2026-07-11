@@ -228,7 +228,7 @@ func assemble(ctx context.Context, configs []registry.ProjectConfig, store *chec
 	return projects
 }
 
-// Available reports whether the polaris-native source has any data
+// Available reports whether the commandem-native source has any data
 // (registry contains at least one project). When false, callers fall
 // back to the beacon source for the transitional period.
 func Available() bool {

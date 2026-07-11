@@ -18,7 +18,7 @@ func (f *fakeQ) Query(prompt string, _ int) (string, error) {
 
 func TestDecomposeValidatesAndDedups(t *testing.T) {
 	projects := []ProjectBrief{{Name: "polaris"}, {Name: "beacon"}}
-	// A hallucinated project (ghost) and a case-variant dup (POLARIS) must drop.
+	// A hallucinated project (ghost) and a case-variant dup (Commandem) must drop.
 	q := &fakeQ{resp: `Sure, here:
 	[{"project":"polaris","task":"add a flag"},
 	 {"project":"ghost","task":"nope"},

@@ -1044,7 +1044,7 @@ func TestCheckCLAUDEMDBrief_HasCLAUDEMDNoMarkers(t *testing.T) {
 	}
 }
 
-// ---- polaris-readiness checks + fixes -----------------------------------
+// ---- commandem-readiness checks + fixes -----------------------------------
 
 func TestCheckPolarisManifestAndRoadmap(t *testing.T) {
 	dir := t.TempDir()

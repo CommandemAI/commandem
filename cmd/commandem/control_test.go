@@ -16,7 +16,7 @@ import (
 // newTestServer returns a controlServer suitable for httptest.
 // AuditPath is a temp file the test can read to assert audit entries
 // landed; BinPath is "true" by default so verb exec produces exit 0
-// and empty stdio without spawning real polaris.
+// and empty stdio without spawning real commandem.
 func newTestServer(t *testing.T, opts ...func(*controlConfig)) (*controlServer, string) {
 	t.Helper()
 	auditPath := filepath.Join(t.TempDir(), "audit.jsonl")

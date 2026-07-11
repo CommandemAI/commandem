@@ -1,4 +1,4 @@
-// Package polarisignore reads per-project .polarisignore files and gates
+// Package commandemignore reads per-project .commandemignore files and gates
 // sensitive paths out of the coderag index and session-import ingestion.
 // Pattern semantics follow gitignore conventions: patterns without a slash
 // match the file basename anywhere in the tree; patterns with a slash are
@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-// Load reads .polarisignore from dir. Returns nil, nil when the file is absent.
+// Load reads .commandemignore from dir. Returns nil, nil when the file is absent.
 func Load(dir string) ([]string, error) {
 	f, err := os.Open(filepath.Join(dir, ".polarisignore"))
 	if os.IsNotExist(err) {

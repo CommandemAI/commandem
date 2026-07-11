@@ -14,7 +14,7 @@ import (
 )
 
 // pluginDir returns the directory where commandem looks for plugin
-// executables. Uses ~/.config/polaris/plugins/ (XDG-ish even on macOS;
+// executables. Uses ~/.config/commandem/plugins/ (XDG-ish even on macOS;
 // the application-support dir is for commandem's own state, plugins are
 // user-installed extensions that belong in the config tree).
 func pluginDir() string {
@@ -25,9 +25,9 @@ func pluginDir() string {
 	return filepath.Join(home, ".config", "polaris", "plugins")
 }
 
-// findPlugin checks whether a plugin named polaris-<name> exists in
+// findPlugin checks whether a plugin named commandem-<name> exists in
 // the plugins directory and is executable. Returns the full path or ""
-// if not found. name must already be stripped of the "polaris-" prefix.
+// if not found. name must already be stripped of the "commandem-" prefix.
 func findPlugin(name string) string {
 	dir := pluginDir()
 	if dir == "" {
@@ -179,7 +179,7 @@ func selfPath() string {
 	return os.Args[0]
 }
 
-// listPlugins returns the sorted names (without the polaris- prefix)
+// listPlugins returns the sorted names (without the commandem- prefix)
 // of all executable plugins in the plugins directory.
 func listPlugins() []string {
 	dir := pluginDir()

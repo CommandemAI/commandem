@@ -12,7 +12,7 @@ import (
 )
 
 // CurrentSchemaVersion is the links.json schema this binary writes. A file
-// stamped higher was written by a newer polaris; MutateState refuses to
+// stamped higher was written by a newer commandem; MutateState refuses to
 // rewrite it so a downgrade can't strip its fields (same ceiling as
 // monitor.json / state.json).
 const CurrentSchemaVersion = 1

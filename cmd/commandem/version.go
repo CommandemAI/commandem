@@ -213,7 +213,7 @@ func parseSemver(s string) []int {
 // latestTag returns the highest semver tag for the commandem repo.
 //
 // It tries the authenticated `gh` CLI first: the repo is PRIVATE, so
-// an unauthenticated GitHub API request 404s. gh is already a polaris
+// an unauthenticated GitHub API request 404s. gh is already a commandem
 // dependency (internal/sources/gh) and reuses the user's existing
 // auth. If gh is absent / not logged in, it falls back to an
 // unauthenticated GitHub API GET so a public repo (or a fork) still

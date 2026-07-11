@@ -80,7 +80,7 @@ func reconcileStale(s *Store, alive func(int) bool, lstart func(int) string, now
 // executing -> done, with failed/killed as terminal off-ramps. Mode
 // is the claude --mode the run was enqueued with (default "plan" =
 // dry-run-first). Unattended records provenance: true when a runner
-// dequeued it, false for a human `commandem ask`. PID is the polaris
+// dequeued it, false for a human `commandem ask`. PID is the commandem
 // worker process executing it (the kill switch / crash reconciler
 // target); 0 while queued.
 type AgentRun struct {

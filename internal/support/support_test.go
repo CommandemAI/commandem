@@ -159,7 +159,7 @@ func TestPathIsAbsolute(t *testing.T) {
 }
 
 // TestMigrateLegacyDir verifies the one-time Polaris->Commandem support-dir
-// move: the legacy "polaris" tree is renamed to "commandem" (carrying its
+// move: the legacy "commandem" tree is renamed to "commandem" (carrying its
 // contents), it's a no-op when the new dir already exists, and it never
 // destroys the legacy data. Tested via migrateLegacyDir directly because the
 // public Dir() migration runs behind a process-wide sync.Once.

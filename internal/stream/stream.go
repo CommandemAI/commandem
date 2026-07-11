@@ -4,7 +4,7 @@
 // It owns the wire format: schema version, the envelope (event + ts),
 // and the small typed event set (hello/snapshot/attention_enter/
 // attention_leave/error). The polling loop that decides WHEN to emit
-// stays in cmd/commandem because it depends on polaris-internal pieces
+// stays in cmd/commandem because it depends on commandem-internal pieces
 // (fetchSnapshot, the rules package, ack/snooze state) -- this package
 // only owns HOW the wire looks.
 //

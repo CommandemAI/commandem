@@ -1,6 +1,6 @@
 package main
 
-// Cobra dispatch tree. Polaris's verb count overshot the original
+// Cobra dispatch tree. Commandem's verb count overshot the original
 // stdlib-flag trigger (run() once held a ~30-case switch); this
 // migration replaced that switch + printRootHelp with a cobra
 // command tree.

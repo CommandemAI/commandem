@@ -5,7 +5,7 @@ package project
 
 import "time"
 
-// Project is the polaris-typed view of a project, populated by one or
+// Project is the commandem-typed view of a project, populated by one or
 // more sources keyed by working_dir. Beacon-side fields are populated
 // by the beacon source. Augmentation sources (git, gh, ...) fill their
 // respective pointer fields when they have something to add.
@@ -165,7 +165,7 @@ type ClaudeStatus struct {
 
 	// The next four are stall-detection inputs, all additive/omitempty
 	// (contract-resilience: additive-only, no SchemaVersion bump). They are
-	// stamped during the snapshot merge (internal/sources/polaris) only for
+	// stamped during the snapshot merge (internal/sources/commandem) only for
 	// the bounded set of recently-quiet projects that could be stalled, so the
 	// stat-only Fetch hot path is untouched. Consumed by rules.stalledSession.
 

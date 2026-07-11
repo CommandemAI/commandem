@@ -308,7 +308,7 @@ func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mo
 }
 
 // geminiEnv maps commandem's GOOGLE_AI_STUDIO_API_KEY to the GEMINI_API_KEY that
-// gemini's headless mode needs, when only the polaris-name is set.
+// gemini's headless mode needs, when only the commandem-name is set.
 func geminiEnv() []string {
 	env := os.Environ()
 	if os.Getenv("GEMINI_API_KEY") == "" {

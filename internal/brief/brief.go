@@ -1,9 +1,9 @@
 // Package brief renders and merges commandem's managed instruction
 // block into a project's CLAUDE.md.
 //
-// Problem it solves: registered projects have no awareness of polaris
+// Problem it solves: registered projects have no awareness of commandem
 // / polaris.toml, and there's no way to propagate a standing
-// directive (e.g. an iCloud-hygiene rule) to every project. polaris
+// directive (e.g. an iCloud-hygiene rule) to every project. commandem
 // already owns a committed per-project contract (polaris.toml /
 // SPEC); this extends that to the project's *agent instructions*:
 // a single delimited block in CLAUDE.md that commandem owns and
@@ -18,7 +18,7 @@ import "strings"
 
 // Markers are HTML comments: invisible in rendered Markdown,
 // unambiguous to find, and stable across regenerations. Everything
-// BETWEEN them is polaris-owned; everything outside is the user's and
+// BETWEEN them is commandem-owned; everything outside is the user's and
 // is never modified.
 const (
 	StartMarker = "<!-- commandem:managed:start -->"
@@ -44,7 +44,7 @@ const (
 )
 
 // RenderBlock builds the full managed block (markers included) from
-// the user's directives text. The polaris-awareness preamble is
+// the user's directives text. The commandem-awareness preamble is
 // fixed; `directives` is spliced in verbatim (trimmed). It is
 // deliberately project-agnostic - identical across every project so a
 // rename never churns the block.

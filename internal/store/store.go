@@ -48,7 +48,7 @@ import (
 // path fires only on a genuine flock/open error, never on contention.
 // TryLock takes a NON-blocking exclusive lock on path+".lck" and returns
 // a release func to drop it. ok is false when another process already
-// holds the lock -- the single-instance guard use (a second `polaris
+// holds the lock -- the single-instance guard use (a second `commandem
 // daemon` declines instead of running a duplicate scheduler). Unlike
 // WithLock, the lock is HELD until release() is called (or the process
 // exits), not just for the duration of a callback. err is only a real

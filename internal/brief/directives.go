@@ -72,7 +72,7 @@ func LoadOrScaffoldDirectives() (string, bool, error) {
 // AtomicWrite writes via a sibling temp file + rename so a crash mid-
 // write never leaves a half-written file (CLAUDE.md, the queue file).
 // Distinct from store.WriteAtomic: this targets project-tracked dirs
-// with a `.polaris-tmp` sibling and no parent mkdir, not the support dir.
+// with a `.commandem-tmp` sibling and no parent mkdir, not the support dir.
 func AtomicWrite(path string, data []byte) error {
 	tmp := path + ".polaris-tmp"
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)

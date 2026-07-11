@@ -27,7 +27,7 @@ type usageRow struct {
 
 // windowReport is consumption within the current rate-limit rolling
 // window, derived from claude's own resets_at. Hard accounting of
-// polaris-observed runs - NOT a quota percentage (no headroom API).
+// commandem-observed runs - NOT a quota percentage (no headroom API).
 type windowReport struct {
 	Type     string       `json:"type"`
 	Status   string       `json:"status"`
@@ -37,7 +37,7 @@ type windowReport struct {
 	Consumed claude.Stats `json:"consumed"`
 	// Empirical estimate (phase 3). Nil until >=1 overage-flip has
 	// ever been observed. PctUsed is an UPPER bound (vs the median
-	// observed limit-hit) - polaris-observed proxy, not ground truth.
+	// observed limit-hit) - commandem-observed proxy, not ground truth.
 	Estimate *agents.QuotaEstimate `json:"estimate,omitempty"`
 	PctUsed  int                   `json:"pct_used,omitempty"`
 }
@@ -102,7 +102,7 @@ func buildActivityReport(sc *claude.StatsCache) *activityReport {
 	return a
 }
 
-// quotaSample is one persisted ceiling observation: polaris-observed
+// quotaSample is one persisted ceiling observation: commandem-observed
 // output tokens consumed in a past window UP TO the moment its
 // included allowance was hit. Cached so each window is measured once.
 type quotaSample struct {
@@ -122,7 +122,7 @@ const maxQuotaSamples = 50
 
 // estimateQuota measures any not-yet-cached overage-flip windows
 // (bounded to the most recent maxQuotaSamples) and returns the
-// empirical estimate. Each window's sample is polaris-observed output tokens in
+// empirical estimate. Each window's sample is commandem-observed output tokens in
 // [Start, FlipTS] across all registered projects - a conservative
 // lower bound on the true ceiling. The cache is keyed by window, so a
 // window is measured exactly ONCE; an uncached batch is computed in a

@@ -49,7 +49,7 @@ func CodeContext(ctx context.Context, workingDir, project, query string, k int) 
 	return strings.TrimSpace(b.String())
 }
 
-// Lessons returns a compact block of relevant CROSS-project lessons from polaris
+// Lessons returns a compact block of relevant CROSS-project lessons from commandem
 // memory (project="" searches every project), keyed on the recovered ledger --
 // so after a compaction the agent regains "how you solved this elsewhere", not
 // just this session's facts. "" when memory is empty or nothing matches.
