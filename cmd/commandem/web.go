@@ -198,6 +198,9 @@ type webServer struct {
 	// devices authenticates per-device tokens minted by `commandem pair`
 	// (devices.json, hash-only). Additive to the static cfg.Token.
 	devices *deviceAuther
+	// idem dedupes POST /api/chat retries so a flaky-link resend can't spend a
+	// second turn (double quota). In-memory, TTL'd, bounded.
+	idem *idemGuard
 	// Embedded for the promoted allow / buckets; auth + limiter live in
 	// httpauth.go, shared with the control surface.
 	*rateLimiter
@@ -215,6 +218,7 @@ type webServer struct {
 func newWebServer(cfg webConfig) *webServer {
 	return &webServer{
 		devices:     newDeviceAuther(),
+		idem:        newIdemGuard(),
 		cfg:         cfg,
 		rateLimiter: newRateLimiter(cfg.Rate),
 		push:        newPushManager(),
@@ -314,6 +318,8 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleSessionMessages(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/chat":
 		s.handleChat(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/run/diff":
+		s.handleRunDiff(w, r)
 	default:
 		http.NotFound(w, r)
 	}

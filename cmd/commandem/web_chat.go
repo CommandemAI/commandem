@@ -7,9 +7,11 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
@@ -149,12 +151,13 @@ func extractText(raw json.RawMessage) string {
 // --- POST /api/chat: resume a session + send one turn, stream NDJSON ---
 
 type webChatRequest struct {
-	Project string `json:"project"`
-	Resume  string `json:"resume"` // session id to continue; "" starts fresh
-	Message string `json:"message"`
-	Mode    string `json:"mode"`  // "" -> default
-	Model   string `json:"model"` // "" -> claude default
-	Effort  string `json:"effort"`
+	Project        string `json:"project"`
+	Resume         string `json:"resume"` // session id to continue; "" starts fresh
+	Message        string `json:"message"`
+	Mode           string `json:"mode"`  // "" -> default
+	Model          string `json:"model"` // "" -> claude default
+	Effort         string `json:"effort"`
+	IdempotencyKey string `json:"idempotency_key"`
 }
 
 func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
@@ -174,6 +177,12 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 	p, code := resolveProject(req.Project)
 	if code != 0 {
 		http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
+		return
+	}
+	// Dedupe a retried turn (flaky link) so it can't spend a second slice of
+	// quota. A duplicate key within the TTL is a no-op 409, not a re-run.
+	if k := strings.TrimSpace(req.IdempotencyKey); k != "" && !s.idem.claim(k) {
+		http.Error(w, `{"error":"duplicate turn (idempotency key already in flight)"}`, http.StatusConflict)
 		return
 	}
 
@@ -269,4 +278,140 @@ func (s *webServer) handlePair(w http.ResponseWriter, r *http.Request) {
 		"token": token, "name": finalName,
 		"allow_dispatch": s.cfg.AllowDispatch,
 	})
+}
+
+// --- GET /api/run/diff: review an agent-run's branch from the phone ---
+//
+// The Cursor review-loop leg: an isolated (worktree) run lands its changes on a
+// branch that persists in the repo. This serves that branch's diff -- computed
+// against the merge-base with HEAD (the standard PR diff, so it shows exactly
+// what the agent changed since it diverged) -- redacted for secrets and capped.
+//
+//   GET /api/run/diff?project=X&branch=Y      (or &run=<run_id>)
+//
+// Read-only: it runs `git diff`, never mutates. The branch is passed as an exec
+// ARG (never a shell string) and rejected if it looks like a flag, so a token
+// holder can't turn it into arbitrary git options.
+
+const webDiffCap = 512 * 1024 // 512 KB of diff text; truncated past this
+
+func (s *webServer) handleRunDiff(w http.ResponseWriter, r *http.Request) {
+	p, code := resolveProject(r.URL.Query().Get("project"))
+	if code != 0 {
+		http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
+		return
+	}
+	branch := strings.TrimSpace(r.URL.Query().Get("branch"))
+	if runID := strings.TrimSpace(r.URL.Query().Get("run")); runID != "" && branch == "" {
+		// Resolve the branch from the run id.
+		if st, err := agents.LoadStore(); err == nil {
+			for _, run := range st.ListRuns() {
+				if run.RunID == runID {
+					branch = run.WorktreeBranch
+					break
+				}
+			}
+		}
+	}
+	if branch == "" {
+		http.Error(w, `{"error":"missing branch or run"}`, http.StatusBadRequest)
+		return
+	}
+	if !validGitRef(branch) {
+		http.Error(w, `{"error":"invalid branch name"}`, http.StatusBadRequest)
+		return
+	}
+
+	diff, stat, truncated, err := gitBranchDiff(p.WorkingDir, branch)
+	if err != nil {
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		return
+	}
+	redacted, _ := secrets.Redact(diff)
+	writeJSON(w, map[string]any{
+		"project": p.Name, "branch": branch, "stat": stat,
+		"diff": redacted, "truncated": truncated,
+	})
+}
+
+// validGitRef rejects refs that could be misread as a flag or a path traversal;
+// git ref rules already forbid most odd characters, this guards the exec seam.
+func validGitRef(ref string) bool {
+	if ref == "" || strings.HasPrefix(ref, "-") || strings.Contains(ref, "..") ||
+		strings.ContainsAny(ref, " \t\n~^:?*[\\") {
+		return false
+	}
+	return true
+}
+
+// gitBranchDiff returns the diff of `branch` since it diverged from HEAD
+// (merge-base), its --shortstat line, and whether the diff was truncated at the
+// cap. The branch is always passed after `--` never as an option.
+func gitBranchDiff(dir, branch string) (diff, stat string, truncated bool, err error) {
+	base := "HEAD"
+	if mb, e := runGit(dir, "merge-base", "HEAD", branch); e == nil && strings.TrimSpace(mb) != "" {
+		base = strings.TrimSpace(mb)
+	}
+	stat, _ = runGit(dir, "diff", "--shortstat", base, branch)
+	stat = strings.TrimSpace(stat)
+	full, err := runGit(dir, "diff", base, branch)
+	if err != nil {
+		return "", stat, false, err
+	}
+	if len(full) > webDiffCap {
+		full = full[:webDiffCap] + "\n... [diff truncated at 512 KB -- review the rest on the Mac]\n"
+		truncated = true
+	}
+	return full, stat, truncated, nil
+}
+
+// --- idempotency: dedupe chat-turn retries on flaky mobile links ---
+//
+// A dropped connection mid-turn makes a phone retry; without a guard that
+// re-runs the turn and spends a second slice of quota. The client sends a
+// stable idempotency_key per turn attempt (the SAME key on a retry); the first
+// wins, a duplicate within the TTL gets 409 instead of a second claude spawn.
+// In-memory by design: the risk is seconds-apart resends, and a server restart
+// is a fine boundary.
+
+type idemGuard struct {
+	mu   sync.Mutex
+	seen map[string]time.Time
+}
+
+func newIdemGuard() *idemGuard { return &idemGuard{seen: map[string]time.Time{}} }
+
+const (
+	idemTTL     = 15 * time.Minute
+	idemMaxKeys = 4096
+)
+
+// claim records key and reports whether it is NEW (true = proceed, false = a
+// duplicate within the TTL). Sweeps expired entries opportunistically.
+func (g *idemGuard) claim(key string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	now := time.Now()
+	if at, ok := g.seen[key]; ok && now.Sub(at) < idemTTL {
+		return false
+	}
+	if len(g.seen) >= idemMaxKeys {
+		for k, at := range g.seen {
+			if now.Sub(at) >= idemTTL {
+				delete(g.seen, k)
+			}
+		}
+		if len(g.seen) >= idemMaxKeys { // still full of fresh keys: drop oldest
+			var oldK string
+			var oldAt time.Time
+			for k, at := range g.seen {
+				if oldK == "" || at.Before(oldAt) {
+					oldK, oldAt = k, at
+				}
+			}
+			delete(g.seen, oldK)
+		}
+	}
+	g.seen[key] = now
+	return true
 }
