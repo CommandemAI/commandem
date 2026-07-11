@@ -1,14 +1,20 @@
-# Deploying the polaris registry
+# Deploying the commandem registry
 
-The registry (`polaris registry serve`) is a small self-hostable HTTP service
+The registry (`commandem registry serve`) is a small self-hostable HTTP service
 that holds PUBLIC recipes + plugins -- never anyone's private project data. This
 directory deploys it as a container behind a TLS-terminating edge, so you can
 run a real Phase-2 test **without a custom domain** (you get a free
 `*.fly.dev` HTTPS name).
 
+> The canonical public instance runs on Azure as
+> `scarcrux-polaris-registry.azurewebsites.net` (the resource keeps its
+> original name; the brand rename lives at the domain/UI layer, not the
+> backend hostname). Point a `commandem.app` custom domain in front of it when
+> you want a branded URL -- no resource recreation needed.
+
 ## What's here
 
-- `Dockerfile` -- builds a Linux `polaris` and runs ONLY `registry serve` in a
+- `Dockerfile` -- builds a Linux `commandem` and runs ONLY `registry serve` in a
   distroless image (no shell, no interpreters; the registry stores plugins, it
   does not execute them).
 - `Dockerfile.dockerignore` -- keeps the heavy non-Go trees out of the build
@@ -22,7 +28,7 @@ so **every build command runs from the repo root** with `-f`:
 
 ```bash
 # from the repo root:
-docker build -f deploy/registry/Dockerfile -t polaris-registry .
+docker build -f deploy/registry/Dockerfile -t commandem-registry .
 ```
 
 ## Deploy to Fly (no domain needed)
@@ -30,7 +36,7 @@ docker build -f deploy/registry/Dockerfile -t polaris-registry .
 ```bash
 # once, from the repo root:
 fly launch --no-deploy --config deploy/registry/fly.toml --dockerfile deploy/registry/Dockerfile
-fly volumes create polaris_registry_data --size 1 --config deploy/registry/fly.toml
+fly volumes create commandem_registry_data --size 1 --config deploy/registry/fly.toml
 
 # the ADMIN token (moderation) -- a platform secret, NOT baked into the image:
 fly secrets set POLARIS_REGISTRY_ADMIN_TOKEN="$(openssl rand -hex 32)" --config deploy/registry/fly.toml
@@ -42,12 +48,16 @@ Your registry is now at `https://<app>.fly.dev`. Point any client at it:
 
 ```bash
 export POLARIS_RECIPE_REGISTRY=https://<app>.fly.dev
-polaris recipe search              # browse
-polaris plugins search             # browse plugins
+commandem recipe search            # browse
+commandem plugins search           # browse plugins
 # moderation (keep the admin token in a local file):
 echo -n "<the token you set>" > admin.tok && chmod 600 admin.tok
-polaris registry queue --token-file admin.tok
+commandem registry queue --token-file admin.tok
 ```
+
+> The admin token env var stays `POLARIS_REGISTRY_ADMIN_TOKEN` and the client
+> env var stays `POLARIS_RECIPE_REGISTRY` for now -- the `POLARIS_*` -> `COMMANDEM_*`
+> env rename is deferred (documented in RENAME.md) so live deploys keep working.
 
 ## Security notes (read before exposing it)
 
@@ -66,11 +76,11 @@ polaris registry queue --token-file admin.tok
   behind a SINGLE trusted proxy that terminates TLS and the raw port is not
   publicly reachable. **Do not enable `--trust-proxy` on a directly-exposed
   port** -- the header would then be attacker-controlled and the limiter
-  spoofable. polaris logs a warning at startup when it is on.
+  spoofable. commandem logs a warning at startup when it is on.
   - On **Fly** the `Fly-Client-IP` header is authoritative -- nothing to
     configure.
-  - On a **generic proxy** (nginx/Caddy/Render/Railway) there is no
-    `Fly-Client-IP`; polaris then reads the **rightmost** `X-Forwarded-For`
+  - On a **generic proxy** (nginx/Caddy/Render/Railway/Azure) there is no
+    `Fly-Client-IP`; commandem then reads the **rightmost** `X-Forwarded-For`
     entry -- the IP your proxy observed and APPENDED. So your proxy MUST append
     (nginx `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, Caddy
     default) and MUST sit as the single hop in front. A proxy that passes a
@@ -91,30 +101,30 @@ port. Verified end-to-end over a public tunnel.
 Instant, no domain (ephemeral URL):
 
 ```bash
-polaris registry serve --listen 127.0.0.1:7378 \
+commandem registry serve --listen 127.0.0.1:7378 \
   --token-file admin.tok           # (no --trust-proxy for a throwaway test)
 cloudflared tunnel --url http://127.0.0.1:7378
 # -> https://<random>.trycloudflare.com  (TLS by Cloudflare)
 ```
 
-Your subdomain (one-time login; `<old-domain>` must be on Cloudflare):
+Your subdomain (one-time login; `commandem.app` must be on Cloudflare):
 
 ```bash
 cloudflared tunnel login                              # browser: pick the zone
-cloudflared tunnel create polaris-registry
-cloudflared tunnel route dns polaris-registry registry.<old-domain>
+cloudflared tunnel create commandem-registry
+cloudflared tunnel route dns commandem-registry registry.commandem.app
 # ~/.cloudflared/config.yml:
-#   tunnel: polaris-registry
+#   tunnel: commandem-registry
 #   credentials-file: ~/.cloudflared/<UUID>.json
 #   ingress:
-#     - hostname: registry.<old-domain>
+#     - hostname: registry.commandem.app
 #       service: http://127.0.0.1:7378
 #     - service: http_status:404
-polaris registry serve --listen 127.0.0.1:7378 --token-file admin.tok --trust-proxy
-cloudflared tunnel run polaris-registry
+commandem registry serve --listen 127.0.0.1:7378 --token-file admin.tok --trust-proxy
+cloudflared tunnel run commandem-registry
 ```
 
-Now clients use `POLARIS_RECIPE_REGISTRY=https://registry.<old-domain>`. With
+Now clients use `POLARIS_RECIPE_REGISTRY=https://registry.commandem.app`. With
 `--trust-proxy`, the rate limiter reads Cloudflare's authoritative
 `CF-Connecting-IP` header (Cloudflare overwrites it, so it's not client-
 forgeable through the edge) -- correct out of the box, nothing to configure.
@@ -122,22 +132,22 @@ forgeable through the edge) -- correct out of the box, nothing to configure.
 ## Other hosts
 
 Any platform that terminates TLS and runs a container works the same way
-(Render, Railway, a VPS behind Caddy/nginx). The invariants: (1) the edge does
-TLS and forwards to the container's plain-HTTP port; (2) the admin token arrives
-as `POLARIS_REGISTRY_ADMIN_TOKEN` (or `--token-file`); (3) if you keep
-`--trust-proxy` on, the proxy must be a SINGLE hop that APPENDS the real client
-to `X-Forwarded-For` (see the trust-proxy note above) -- otherwise drop
-`--trust-proxy` (override the CMD) and accept a coarser limiter.
+(Render, Railway, Azure App Service, a VPS behind Caddy/nginx). The invariants:
+(1) the edge does TLS and forwards to the container's plain-HTTP port; (2) the
+admin token arrives as `POLARIS_REGISTRY_ADMIN_TOKEN` (or `--token-file`); (3)
+if you keep `--trust-proxy` on, the proxy must be a SINGLE hop that APPENDS the
+real client to `X-Forwarded-For` (see the trust-proxy note above) -- otherwise
+drop `--trust-proxy` (override the CMD) and accept a coarser limiter.
 
 ## Verified submitter identity (GitHub, optional)
 
 By default a recipe submission's `submitter` is a self-claimed string. To make
 it a **verified GitHub login**, the server calls GitHub's `/user` with the token
-the publisher's `recipe publish` sends — no server-side GitHub credential is
+the publisher's `recipe publish` sends -- no server-side GitHub credential is
 needed (the server only validates the token). Two ways a publisher gets a token:
 
-**Simplest — the `gh` CLI (no OAuth app):** if the publisher has `gh`
-authenticated, `polaris recipe publish x.md` just uses `gh auth token`
+**Simplest -- the `gh` CLI (no OAuth app):** if the publisher has `gh`
+authenticated, `commandem recipe publish x.md` just uses `gh auth token`
 automatically and the entry records their verified login. Nothing to configure.
 (That token is broad, so it's the right choice for a registry you *own*; for an
 untrusted third-party registry, prefer the scoped device flow below.)
@@ -145,16 +155,16 @@ untrusted third-party registry, prefer the scoped device flow below.)
 **Device flow (for publishers without `gh`, or a scoped token):** set up an
 OAuth app so `recipe publish` runs GitHub's device flow. The one operator step:
 
-1. Register a **GitHub OAuth App** (Settings → Developer settings → OAuth Apps),
+1. Register a **GitHub OAuth App** (Settings -> Developer settings -> OAuth Apps),
    and enable **"Device Flow"** on it. The callback URL is unused for device
    flow; any placeholder is fine.
 2. Give the **client id** (public, no secret) to publishers:
    `export POLARIS_GITHUB_CLIENT_ID=<client-id>`.
 
-Then `polaris recipe publish x.md` signs the user in (a code + `github.com/login/device`
+Then `commandem recipe publish x.md` signs the user in (a code + `github.com/login/device`
 prompt), and the entry records `submitter_verified: true` with their real login.
 Without the env set, publishing falls back to `--anonymous --submitter <handle>`
-(unverified). There is no default client id — GitHub identity is off until you
+(unverified). There is no default client id -- GitHub identity is off until you
 configure it.
 
 ## Staged hardening (not needed for a test)

@@ -1,15 +1,15 @@
-# Fly.io deploy for the polaris recipe + plugin registry.
+# Fly.io deploy for the commandem recipe + plugin registry.
 # TLS is terminated at Fly's edge; the app speaks plain HTTP on 8080 internally.
 # Copy + edit `app`/`primary_region`, then: fly launch --no-deploy && fly deploy.
-app = "polaris-registry"        # <-- change to your unique app name
+app = "commandem-registry"      # <-- change to your unique app name
 primary_region = "sjc"          # <-- pick a region near you
 
 [build]
   dockerfile = "Dockerfile"
 
-# Persistent registry index. Create once: fly volumes create polaris_registry_data --size 1
+# Persistent registry index. Create once: fly volumes create commandem_registry_data --size 1
 [[mounts]]
-  source = "polaris_registry_data"
+  source = "commandem_registry_data"
   destination = "/data"
 
 [http_service]
