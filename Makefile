@@ -1,6 +1,6 @@
 # Stamped build: injects `git describe` so the binary self-reports an
 # honest version without a hand-maintained constant. Plain
-# `go install ./cmd/polaris` still works — it falls back to Go
+# `go install ./cmd/commandem` still works — it falls back to Go
 # build-info (module version when installed by tag, else dev+commit).
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-X main.version=$(VERSION)"
@@ -16,13 +16,13 @@ endif
 
 # Fast native single-arch build for local iteration.
 build:
-	CGO_ENABLED=0 go build $(LDFLAGS) -o ./polaris ./cmd/polaris
+	CGO_ENABLED=0 go build $(LDFLAGS) -o ./commandem ./cmd/commandem
 
-# Generate the groff man page (man/polaris.1) from the live command tree.
+# Generate the groff man page (man/commandem.1) from the live command tree.
 # Packagers install it into a $MANPATH/man1 directory.
 man: build
 	@mkdir -p man
-	./polaris man man/polaris.1
+	./commandem man man/commandem.1
 
 # Generate the public recipe-gallery index (dist/recipes.json) from the
 # shipped builtin library. This is the data contract a static searchable
@@ -30,8 +30,8 @@ man: build
 # the gallery build (or CI, if we ever add it) regenerates it from source.
 recipes-index: build
 	@mkdir -p dist
-	./polaris recipe export --json > dist/recipes.json
-	@echo "wrote dist/recipes.json ($$(./polaris recipe export --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["count"])') recipes)"
+	./commandem recipe export --json > dist/recipes.json
+	@echo "wrote dist/recipes.json ($$(./commandem recipe export --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["count"])') recipes)"
 
 # Build the self-contained recipe gallery + playground (dist/gallery.html,
 # dist/playground.html) by inlining the PRF bundle into the gallery/*.html
@@ -45,19 +45,19 @@ gallery: recipes-index
 # `make install` builds a UNIVERSAL (arm64 + x86_64) binary. A stock
 # `go install` follows the Go *toolchain's* arch — if Go itself is the
 # Intel build (common: a Homebrew/installer Go under Rosetta on Apple
-# Silicon), it emits an Intel-only `polaris`. macOS then runs that
+# Silicon), it emits an Intel-only `commandem`. macOS then runs that
 # under Rosetta and shows the "Intel app, support ending" deprecation
 # warning. A universal binary runs natively on Apple Silicon (no
-# Rosetta, no warning) and still runs on Intel Macs. polaris is pure
+# Rosetta, no warning) and still runs on Intel Macs. commandem is pure
 # Go stdlib (CGO off), so cross-compiling both slices is clean.
 install: universal
 universal:
 	@mkdir -p "$(GOBINDIR)"
-	CGO_ENABLED=0 GOARCH=arm64 go build $(LDFLAGS) -o /tmp/polaris-arm64 ./cmd/polaris
-	CGO_ENABLED=0 GOARCH=amd64 go build $(LDFLAGS) -o /tmp/polaris-amd64 ./cmd/polaris
-	lipo -create -output "$(GOBINDIR)/polaris" /tmp/polaris-arm64 /tmp/polaris-amd64
-	@rm -f /tmp/polaris-arm64 /tmp/polaris-amd64
-	@file "$(GOBINDIR)/polaris"
+	CGO_ENABLED=0 GOARCH=arm64 go build $(LDFLAGS) -o /tmp/commandem-arm64 ./cmd/commandem
+	CGO_ENABLED=0 GOARCH=amd64 go build $(LDFLAGS) -o /tmp/commandem-amd64 ./cmd/commandem
+	lipo -create -output "$(GOBINDIR)/commandem" /tmp/commandem-arm64 /tmp/commandem-amd64
+	@rm -f /tmp/commandem-arm64 /tmp/commandem-amd64
+	@file "$(GOBINDIR)/commandem"
 
 test:
 	go test ./...
@@ -67,7 +67,7 @@ test:
 # is caught locally, not in production.
 test-race:
 	CGO_ENABLED=1 go test -race ./...
-# End-to-end: build the REAL binary and drive actual `polaris <verb>`
+# End-to-end: build the REAL binary and drive actual `commandem <verb>`
 # commands in an isolated HOME, asserting on stdout/exit code (test/e2e).
 # Runs as part of `make test` too (it's under ./...); this target is the
 # focused, verbose way to run just the blackbox checks before a release.
@@ -104,7 +104,7 @@ snapshots:
 	rm -f $(SNAPDIR)/*.png
 	@POLARIS_SNAPSHOT=$(abspath $(SNAPDIR)) menubar/.build/debug/PolarisMenuBar >/dev/null 2>&1 & \
 	pid=$$!; for i in $$(seq 1 60); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; kill $$pid 2>/dev/null || true
-	@echo "polaris: rendered $$(ls -1 $(SNAPDIR)/*.png 2>/dev/null | wc -l | tr -d ' ') view(s) to $(SNAPDIR)"
+	@echo "commandem: rendered $$(ls -1 $(SNAPDIR)/*.png 2>/dev/null | wc -l | tr -d ' ') view(s) to $(SNAPDIR)"
 vet:
 	go vet ./...
 fmt:
@@ -112,12 +112,12 @@ fmt:
 lint: fmt vet
 	@UNFORMATTED=$$(gofmt -l ./cmd ./internal); \
 	if [ -n "$$UNFORMATTED" ]; then \
-		echo "polaris: unformatted files:"; echo "$$UNFORMATTED"; exit 1; \
+		echo "commandem: unformatted files:"; echo "$$UNFORMATTED"; exit 1; \
 	fi
 coverage:
-	go test -coverprofile=/tmp/polaris-coverage.out ./...
-	go tool cover -html=/tmp/polaris-coverage.out -o /tmp/polaris-coverage.html
-	@echo "polaris: coverage report at /tmp/polaris-coverage.html"
+	go test -coverprofile=/tmp/commandem-coverage.out ./...
+	go tool cover -html=/tmp/commandem-coverage.out -o /tmp/commandem-coverage.html
+	@echo "commandem: coverage report at /tmp/commandem-coverage.html"
 
 # Scan the actual call paths for known vulnerabilities (stdlib + deps).
 # The toolchain pin in go.mod keeps the stdlib patched; re-run this after
@@ -135,4 +135,4 @@ vulncheck:
 hooks:
 	@HOOKDIR="$$(git rev-parse --git-path hooks)"; \
 	install -m 0755 scripts/git-hooks/post-commit "$$HOOKDIR/post-commit"; \
-	echo "polaris: installed post-commit hook -> $$HOOKDIR/post-commit"
+	echo "commandem: installed post-commit hook -> $$HOOKDIR/post-commit"

@@ -1,0 +1,12 @@
+Cross-project status (sources: registry + git + gh + claude). --since shows what changed.
+
+Usage:
+  commandem status [flags]
+
+Flags:
+      --by-group         Section the output by project group.
+      --group string     Filter to projects in this group.
+  -h, --help             help for status
+      --json             Emit machine-readable JSON.
+      --since duration   Show what CHANGED in this lookback window (e.g. 24h) instead of the current snapshot.
+      --tag string       Filter to projects with this tag.

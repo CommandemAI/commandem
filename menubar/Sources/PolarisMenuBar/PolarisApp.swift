@@ -22,7 +22,7 @@ enum InstanceGuard {
     private static let logURL: URL = {
         let base = (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                     ?? URL(fileURLWithPath: NSTemporaryDirectory()))
-            .appendingPathComponent("polaris", isDirectory: true)
+            .appendingPathComponent("commandem", isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base.appendingPathComponent("instance-guard.log")
     }()
@@ -41,7 +41,7 @@ enum InstanceGuard {
         // close), so there's never a stale lock.
         let dir = (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                    ?? URL(fileURLWithPath: NSTemporaryDirectory()))
-            .appendingPathComponent("polaris", isDirectory: true)
+            .appendingPathComponent("commandem", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let lockPath = dir.appendingPathComponent(".singleton.lock").path
         let fd = open(lockPath, O_CREAT | O_RDWR, 0o644)
