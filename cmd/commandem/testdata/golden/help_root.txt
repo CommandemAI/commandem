@@ -127,6 +127,7 @@ Channels & servers:
   control                HTTP control surface (loopback-only, bearer-token, read-only verbs).
   mcp                    Run an MCP (Model Context Protocol) server over stdio for AI agent integration (--install-desktop wires Claude Desktop).
   notify                 Watch the attention bucket and send macOS notifications.
+  pair                   Pair a phone with the web surface: print a QR + one-time code that mints a per-device revocable token.
   plugins                List installed plugins, or browse/install/publish community plugins via a registry.
   slack                  Post attention-bucket changes to Slack via Incoming Webhook.
   sync                   One-way push of current status to a sink (notion, linear). --dry-run.
