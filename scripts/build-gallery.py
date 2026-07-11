@@ -93,7 +93,7 @@ safe = json.dumps(export).replace("</", "<\\/")
 # (POLARIS_RECIPE_REGISTRY overrides; empty disables the merge). A trailing-slash
 # is trimmed client-side. Kept as a plain string token so index/playground (which
 # don't use it) simply carry an unused constant.
-registry_url = os.environ.get("POLARIS_RECIPE_REGISTRY", "https://scarcrux-polaris-registry.azurewebsites.net").strip().rstrip("/")
+registry_url = os.environ.get("POLARIS_RECIPE_REGISTRY", "/api/registry").strip().rstrip("/")
 
 for name in ["index.html", "gallery.html", "playground.html"]:
     tpl = (root / "gallery" / name).read_text()
