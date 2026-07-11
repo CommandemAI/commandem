@@ -21,17 +21,17 @@
   <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)"/>
   <!-- arrows: y-down rotation, so the palette order is mirrored vs the CG
        (y-up) renderer to keep the two visually identical -->
-  <use href="#arrow" fill="#ff6259" stroke="#ff6259"/>
-  <use href="#arrow" fill="#d96fe8" stroke="#d96fe8" transform="rotate(60 64 64)"/>
-  <use href="#arrow" fill="#49dbd4" stroke="#49dbd4" transform="rotate(120 64 64)"/>
-  <use href="#arrow" fill="#4fd06a" stroke="#4fd06a" transform="rotate(180 64 64)"/>
-  <use href="#arrow" fill="#f7d154" stroke="#f7d154" transform="rotate(240 64 64)"/>
-  <use href="#arrow" fill="#f2a93b" stroke="#f2a93b" transform="rotate(300 64 64)"/>
-  <use href="#wedge" fill="#ff6259"/>
-  <use href="#wedge" fill="#d96fe8" transform="rotate(60 64 64)"/>
-  <use href="#wedge" fill="#49dbd4" transform="rotate(120 64 64)"/>
-  <use href="#wedge" fill="#4fd06a" transform="rotate(180 64 64)"/>
-  <use href="#wedge" fill="#f7d154" transform="rotate(240 64 64)"/>
-  <use href="#wedge" fill="#f2a93b" transform="rotate(300 64 64)"/>
+  <use href="#arrow" fill="#ff3b30" stroke="#ff3b30"/>
+  <use href="#arrow" fill="#e83df0" stroke="#e83df0" transform="rotate(60 64 64)"/>
+  <use href="#arrow" fill="#0ce0e0" stroke="#0ce0e0" transform="rotate(120 64 64)"/>
+  <use href="#arrow" fill="#32d74b" stroke="#32d74b" transform="rotate(180 64 64)"/>
+  <use href="#arrow" fill="#ffd60a" stroke="#ffd60a" transform="rotate(240 64 64)"/>
+  <use href="#arrow" fill="#ff9f0a" stroke="#ff9f0a" transform="rotate(300 64 64)"/>
+  <use href="#wedge" fill="#ff3b30"/>
+  <use href="#wedge" fill="#e83df0" transform="rotate(60 64 64)"/>
+  <use href="#wedge" fill="#0ce0e0" transform="rotate(120 64 64)"/>
+  <use href="#wedge" fill="#32d74b" transform="rotate(180 64 64)"/>
+  <use href="#wedge" fill="#ffd60a" transform="rotate(240 64 64)"/>
+  <use href="#wedge" fill="#ff9f0a" transform="rotate(300 64 64)"/>
   <circle cx="64" cy="64" r="15.6" fill="url(#blend)"/>
 </svg>
