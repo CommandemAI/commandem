@@ -1,6 +1,6 @@
 package main
 
-// `polaris doctor` audits the central registry for stale state -- the
+// `commandem doctor` audits the central registry for stale state -- the
 // usual culprit is a project the user renamed or moved on disk
 // (`MyApp` -> `myname-myapp`, iCloud -> ~/Code, etc.) while
 // the registry still points at the old path. It detects two
@@ -13,18 +13,18 @@ package main
 //     unambiguous candidate.
 //
 //   - working_dir not absolute (e.g. "."): invalid -- git/log/status run in
-//     whatever cwd polaris has, so a "." entry can echo unrelated commits into
+//     whatever cwd commandem has, so a "." entry can echo unrelated commits into
 //     the feed. os.Stat(".") "exists", so the missing check above skips it;
 //     this is caught explicitly. Auto-fixable only if the name resolves to one
 //     unambiguous candidate; otherwise flagged for a hand-repoint.
 //
 //   - in-repo polaris.toml's working_dir differs from the registry's:
 //     drift that surfaces when the user edits the in-repo manifest
-//     but does not re-run `polaris add`. Auto-fixable from the
+//     but does not re-run `commandem add`. Auto-fixable from the
 //     in-repo value (the SPEC source of truth).
 //
 // Default is read-only ("dry-run is the default" -- same posture as
-// `polaris brief` and `polaris sync`). `--apply` writes the
+// `commandem brief` and `commandem sync`). `--apply` writes the
 // registry. Nothing in the user's repos is ever modified -- the only
 // writes are to ~/Library/Application Support/commandem/projects/*.toml.
 
@@ -77,7 +77,7 @@ func dep(name, status string, required bool, detail, fix string) depCheck {
 }
 
 // depsAudit is the full external-dependency preflight: the REQUIRED tools
-// (claude/git), plus every OPTIONAL provider + toolchain polaris can lean on
+// (claude/git), plus every OPTIONAL provider + toolchain commandem can lean on
 // -- so a new user sees the whole "is my machine set up?" picture at once
 // instead of discovering each gap by hitting a wall, one verb at a time.
 //
@@ -235,7 +235,7 @@ func toolDep(name, purpose, fix string) depCheck {
 	return dep(name, depSkip, false, "not set up (optional; "+purpose+")", fix)
 }
 
-// likelyParents are the directories `polaris doctor` searches for a
+// likelyParents are the directories `commandem doctor` searches for a
 // missing project. Ordered by likelihood for the conventional polaris
 // user; expanding this list is harmless beyond a small CPU cost.
 // POLARIS_DOCTOR_PARENTS (a `:`-separated list of absolute dirs) PREPENDS
@@ -392,15 +392,15 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 				fmt.Printf("!  %-26s  log_glob matches zero files\n", i.Name)
 				fmt.Printf("   log_glob:    %q\n", i.InRepoWD)
 				fmt.Printf("   working_dir: %s\n", i.Current)
-				fmt.Printf("   effect:      `polaris log %q` and the Log tab can't auto-locate a log.\n", i.Name)
-				fmt.Printf("   fix:         edit %s/polaris.toml to a glob that matches your actual log filenames, then `polaris add %s`.\n", i.Current, i.Current)
+				fmt.Printf("   effect:      `commandem log %q` and the Log tab can't auto-locate a log.\n", i.Name)
+				fmt.Printf("   fix:         edit %s/polaris.toml to a glob that matches your actual log filenames, then `commandem add %s`.\n", i.Current, i.Current)
 			case "relative":
 				fmt.Printf("!  %-26s  working_dir is not an absolute path\n", i.Name)
 				fmt.Printf("   working_dir: %q  (relative -- git/log/status would run in the wrong place)\n", i.Current)
-				fmt.Printf("   fix:         set an absolute path, e.g. edit %s, or re-register with `polaris add /absolute/path`.\n", i.ConfigPath)
+				fmt.Printf("   fix:         set an absolute path, e.g. edit %s, or re-register with `commandem add /absolute/path`.\n", i.ConfigPath)
 			case "no-manifest":
 				fmt.Printf("?  %-26s  current: %s\n", i.Name, i.Current)
-				fmt.Printf("   (path exists but has no polaris.toml; `polaris init` to scaffold one)\n")
+				fmt.Printf("   (path exists but has no polaris.toml; `commandem init` to scaffold one)\n")
 			default:
 				fmt.Printf("?  %-26s  current: %s  (no unambiguous candidate found)\n",
 					i.Name, i.Current)
@@ -429,7 +429,7 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 		return 1
 	}
 	if applied > 0 {
-		fmt.Printf("\napplied %d fix(es). Re-run `polaris doctor` to confirm.\n", applied)
+		fmt.Printf("\napplied %d fix(es). Re-run `commandem doctor` to confirm.\n", applied)
 	}
 	return 0
 }
@@ -482,7 +482,7 @@ func classify(p registry.ProjectConfig) *doctorIssue {
 	}
 	if !filepath.IsAbs(wd) {
 		// A relative working_dir (e.g. ".") is invalid: git/log/status would run
-		// in whatever cwd polaris happens to have (the activity feed showed a "."
+		// in whatever cwd commandem happens to have (the activity feed showed a "."
 		// entry echoing polaris's OWN commits). os.Stat(".") "exists", so the
 		// missing-dir check below never catches it -- this is its own case.
 		// Auto-fix only if the project name resolves to one unambiguous candidate.
@@ -520,9 +520,9 @@ func classify(p registry.ProjectConfig) *doctorIssue {
 		return d
 	}
 
-	// log_glob freshness check (catches a "polaris log dead-ended
+	// log_glob freshness check (catches a "commandem log dead-ended
 	// on a stale glob" case during the audit, not at the next
-	// `polaris log` call). Only meaningful for long-running
+	// `commandem log` call). Only meaningful for long-running
 	// projects that declare log_glob; periodic projects don't
 	// have one and that's fine.
 	if p.LogGlob != "" {
@@ -678,7 +678,7 @@ func replaceWorkingDir(data []byte, newWD string) ([]byte, bool) {
 }
 
 // slugFromName mirrors the same slugging registry.Register uses so
-// `polaris doctor` writes back to the right file. Keep these two in
+// `commandem doctor` writes back to the right file. Keep these two in
 // sync if the slugging rule changes.
 func slugFromName(name string) string {
 	s := strings.ToLower(strings.TrimSpace(name))

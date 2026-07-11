@@ -23,7 +23,7 @@ type Reminder struct {
 	Remaining string    `json:"remaining"`
 }
 
-// collectReminders gathers every upcoming polaris reminder, soonest first.
+// collectReminders gathers every upcoming commandem reminder, soonest first.
 // The slice is always non-nil so `--json` emits `[]`, never `null` (a null
 // would fail a strict array decoder, e.g. the Swift panel).
 func collectReminders(now time.Time) []Reminder {
@@ -75,7 +75,7 @@ func cmdReminders(cmd *cobra.Command, args []string) int {
 		fmt.Printf("  %-7s %-22s fires %s (in %s)\n",
 			r.Kind, r.Label+who, r.FiresAt.Local().Format("Jan 2 15:04"), r.Remaining)
 	}
-	fmt.Println("\nDisable one: polaris reminders --disable <id>")
+	fmt.Println("\nDisable one: commandem reminders --disable <id>")
 	return 0
 }
 
@@ -102,7 +102,7 @@ func disableReminder(id string) int {
 		fmt.Printf("commandem: cleared the snooze for %s (it re-enters attention now).\n", name)
 		return 0
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown reminder id %q (see `polaris reminders --json`).\n", id)
+		fmt.Fprintf(os.Stderr, "commandem: unknown reminder id %q (see `commandem reminders --json`).\n", id)
 		return 2
 	}
 }

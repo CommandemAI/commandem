@@ -1,7 +1,7 @@
 // Package activity aggregates a cross-project, reverse-chronological feed of
 // coding activity -- git commits, finished agent runs, check transitions, and
-// deploys -- from the append-only stores polaris already keeps. It backs the
-// `polaris activity` verb and the menubar home feed. Each event carries a
+// deploys -- from the append-only stores commandem already keeps. It backs the
+// `commandem activity` verb and the menubar home feed. Each event carries a
 // STABLE id (kind:project:discriminator) so a comment can be attached to it
 // (internal/comment).
 package activity
@@ -198,7 +198,7 @@ type deployLine struct {
 	Forced  bool   `json:"forced"`
 }
 
-// deployEvents reads deploys.jsonl (written by `polaris deploy`) directly -- the
+// deployEvents reads deploys.jsonl (written by `commandem deploy`) directly -- the
 // receipt type lives in cmd, but the file is a plain JSONL under the support dir.
 func deployEvents(configs []registry.ProjectConfig) []Event {
 	data, err := os.ReadFile(support.Path("deploys.jsonl"))

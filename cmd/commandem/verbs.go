@@ -123,11 +123,11 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 	}
 
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris open` requires a project pattern.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem open` requires a project pattern.")
 		return 2
 	}
 	if len(args) > 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris open` takes a single pattern argument.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem open` takes a single pattern argument.")
 		return 2
 	}
 	pattern := args[0]
@@ -154,7 +154,7 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 	}
 }
 
-// printAgents lists the coding-agent CLIs polaris can dispatch to and whether
+// printAgents lists the coding-agent CLIs commandem can dispatch to and whether
 // each is installed -- the discovery surface for `open --agent` / the
 // per-project `agent =` field.
 func printAgents() int {
@@ -180,7 +180,7 @@ func cmdAck(cmd *cobra.Command, args []string) int {
 	clear, _ := cmd.Flags().GetBool("clear")
 
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris ack` requires a single project pattern.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem ack` requires a single project pattern.")
 		return 2
 	}
 	pattern := args[0]
@@ -252,7 +252,7 @@ func cmdSnooze(cmd *cobra.Command, args []string) int {
 	clear, _ := cmd.Flags().GetBool("clear")
 
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris snooze` requires a single project pattern.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem snooze` requires a single project pattern.")
 		return 2
 	}
 	pattern := args[0]
@@ -314,7 +314,7 @@ func cmdLog(cmd *cobra.Command, args []string) int {
 
 	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr,
-			"commandem: `polaris log` requires a single project pattern.")
+			"commandem: `commandem log` requires a single project pattern.")
 		return 2
 	}
 	pattern := args[0]
@@ -554,8 +554,8 @@ func cmdProjects(cmd *cobra.Command, _ []string) int {
 	}
 
 	if len(configs) == 0 {
-		fmt.Printf("No projects in polaris registry (%s).\n", registry.Dir())
-		fmt.Println("Run `polaris scan` to discover repos in ~/Code, or `polaris import` if you've used claude in them.")
+		fmt.Printf("No projects in commandem registry (%s).\n", registry.Dir())
+		fmt.Println("Run `commandem scan` to discover repos in ~/Code, or `commandem import` if you've used claude in them.")
 		return 0
 	}
 
@@ -580,7 +580,7 @@ func cmdProjects(cmd *cobra.Command, _ []string) int {
 func cmdMigrate(args []string) int {
 	flagSet := flag.NewFlagSet("migrate", flag.ContinueOnError)
 	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris migrate")
+		fmt.Fprintln(flagSet.Output(), "Usage: commandem migrate")
 		fmt.Fprintln(flagSet.Output(),
 			"  Copy beacon's project TOMLs into polaris's registry directory.")
 		fmt.Fprintln(flagSet.Output(),
@@ -603,7 +603,7 @@ func cmdMigrate(args []string) int {
 	fmt.Printf("commandem: copied %d new project(s) from beacon, skipped %d already present.\n",
 		copied, skipped)
 	if copied > 0 {
-		fmt.Println("commandem: run `polaris projects` to verify.")
+		fmt.Println("commandem: run `commandem projects` to verify.")
 	}
 	return 0
 }
@@ -611,7 +611,7 @@ func cmdMigrate(args []string) int {
 // ----- check (on-demand check execution) ----------------------------
 
 // cmdCheck runs a project's check_command on demand. Foundation for
-// phase 11b (eventually polaris runs check schedules itself instead
+// phase 11b (eventually commandem runs check schedules itself instead
 // of relying on beacon). Resolves the pattern against polaris's own
 // registry; falls back gracefully when the registry is empty.
 func cmdCheck(cmd *cobra.Command, args []string) int {
@@ -626,8 +626,8 @@ func cmdCheck(cmd *cobra.Command, args []string) int {
 	}
 	if len(configs) == 0 {
 		fmt.Fprintf(os.Stderr,
-			"commandem: no projects in polaris registry (%s).\n"+
-				"commandem: run `polaris scan` (or `polaris import`) to register projects.\n",
+			"commandem: no projects in commandem registry (%s).\n"+
+				"commandem: run `commandem scan` (or `commandem import`) to register projects.\n",
 			registry.Dir())
 		return 1
 	}
@@ -640,7 +640,7 @@ func cmdCheck(cmd *cobra.Command, args []string) int {
 
 	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr,
-			"commandem: `polaris check` requires a single project pattern (or --tag/--group).")
+			"commandem: `commandem check` requires a single project pattern (or --tag/--group).")
 		return 2
 	}
 	cfg, err := checks.MatchConfig(args[0], configs)
@@ -756,7 +756,7 @@ func checkMany(configs []registry.ProjectConfig, tag, group string, jsonOut bool
 				passed--
 			}
 		}
-		fmt.Printf("\npolaris: %d/%d project(s) passing.\n", passed, len(reports))
+		fmt.Printf("\ncommandem: %d/%d project(s) passing.\n", passed, len(reports))
 	}
 	if anyFailed {
 		return 1
@@ -823,10 +823,10 @@ func projectsMatchingTagGroup(tag, group string) (map[string]bool, error) {
 //
 // With --notify, the daemon also runs the attention notification
 // watcher in-process. With --web (+ --web-token-file), it also
-// serves the web dashboard. This lets a single `polaris daemon`
+// serves the web dashboard. This lets a single `commandem daemon`
 // process replace three separate long-lived processes.
 //
-// Foreground-only today; launchd or `polaris daemon &` is the path
+// Foreground-only today; launchd or `commandem daemon &` is the path
 // for keeping it alive across terminal sessions.
 func cmdDaemon(cmd *cobra.Command, _ []string) int {
 	tickStr, _ := cmd.Flags().GetString("tick")
@@ -869,7 +869,7 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 		plist, _ := launchd.PlistPath()
 		fmt.Printf("commandem: launchd agent installed and loaded (%s).\n", plist)
 		fmt.Println("commandem: the daemon now runs at login and restarts if it dies.")
-		fmt.Println("commandem: undo with `polaris daemon --uninstall`.")
+		fmt.Println("commandem: undo with `commandem daemon --uninstall`.")
 		return 0
 	}
 	if uninstall {
@@ -906,7 +906,7 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 	}
 
 	// Single-instance guard: a launchd-installed daemon plus a manual
-	// foreground `polaris daemon` (easy during debugging) would run two
+	// foreground `commandem daemon` (easy during debugging) would run two
 	// schedulers -- duplicate check executions and whole-map
 	// last-writer-wins on check_state.json. Decline the second. Held for
 	// the daemon's lifetime via the deferred release. Best-effort: a
@@ -914,7 +914,7 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 	// `store` package before the local `store` var below shadows it.
 	if release, ok, lerr := store.TryLock(support.Path("daemon")); lerr == nil && !ok {
 		fmt.Fprintln(os.Stderr,
-			"commandem: another `polaris daemon` is already running; not starting a second.")
+			"commandem: another `commandem daemon` is already running; not starting a second.")
 		return 1
 	} else {
 		defer release()
@@ -1042,7 +1042,7 @@ func cmdHistory(cmd *cobra.Command, _ []string) int {
 		return 1
 	}
 	if len(entries) == 0 {
-		fmt.Println("No history yet (run `polaris daemon` to start recording).")
+		fmt.Println("No history yet (run `commandem daemon` to start recording).")
 		return 0
 	}
 	if jsonOut {
@@ -1070,7 +1070,7 @@ func cmdHistory(cmd *cobra.Command, _ []string) int {
 
 // cmdSessions lists a project's Claude Code sessions, or with --view
 // tails the most recent transcript. Project pattern resolves against
-// polaris's own registry (same path as `polaris check`).
+// polaris's own registry (same path as `commandem check`).
 // maxGraphNodes bounds the combined --all graph so the O(n^2) similarity pass
 // stays cheap across a whole portfolio of sessions.
 const maxGraphNodes = 500
@@ -1122,7 +1122,7 @@ func cmdSessionsGraphAll(jsonOut, dot, analyze bool, model string) int {
 		return 1
 	}
 	if len(configs) == 0 {
-		fmt.Fprintln(os.Stderr, "commandem: no projects in the registry (run `polaris scan` or `polaris import`).")
+		fmt.Fprintln(os.Stderr, "commandem: no projects in the registry (run `commandem scan` or `commandem import`).")
 		return 1
 	}
 
@@ -1327,7 +1327,7 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 
 	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr,
-			"commandem: `polaris sessions` requires a single project pattern (or --graph --all).")
+			"commandem: `commandem sessions` requires a single project pattern (or --graph --all).")
 		return 2
 	}
 	pattern := args[0]
@@ -1339,8 +1339,8 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	}
 	if len(configs) == 0 {
 		fmt.Fprintf(os.Stderr,
-			"commandem: no projects in polaris registry (%s).\n"+
-				"commandem: run `polaris scan` (or `polaris import`) to register projects.\n",
+			"commandem: no projects in commandem registry (%s).\n"+
+				"commandem: run `commandem scan` (or `commandem import`) to register projects.\n",
 			registry.Dir())
 		return 1
 	}
@@ -1513,7 +1513,7 @@ func printSessionsList(projectName, pattern string, sessions []claude.Session, n
 	if limit < len(sessions) {
 		fmt.Printf("\n  ... %d older (raise --n to see more)\n", len(sessions)-limit)
 	}
-	fmt.Printf("\nView the latest: polaris sessions %s --view\n", pattern)
+	fmt.Printf("\nView the latest: commandem sessions %s --view\n", pattern)
 }
 
 // shortID trims a session UUID to its first segment for compact display.
@@ -1532,7 +1532,7 @@ func shortID(id string) string {
 // cmdInit scaffolds a polaris.toml manifest in a project repo so it
 // can "adopt the format" with one command. Refuses to clobber an
 // existing manifest unless --force. The manifest is the authoritative
-// self-description (see SPEC.md); `polaris add` materializes it into
+// self-description (see SPEC.md); `commandem add` materializes it into
 // the central registry.
 func cmdInit(cmd *cobra.Command, args []string) int {
 	nameFlag, _ := cmd.Flags().GetString("name")
@@ -1542,7 +1542,7 @@ func cmdInit(cmd *cobra.Command, args []string) int {
 	if len(args) == 1 {
 		target = args[0]
 	} else if len(args) > 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris init` takes at most one path.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem init` takes at most one path.")
 		return 2
 	}
 	abs, err := filepath.Abs(target)
@@ -1566,7 +1566,7 @@ func cmdInit(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	fmt.Printf("commandem: wrote %s\n", manifestPath)
-	fmt.Println("commandem: edit it (uncomment a mode), then `polaris add " + target + "`.")
+	fmt.Println("commandem: edit it (uncomment a mode), then `commandem add " + target + "`.")
 	return 0
 }
 
@@ -1576,7 +1576,7 @@ func cmdInit(cmd *cobra.Command, args []string) int {
 func cmdAdd(args []string) int {
 	flagSet := flag.NewFlagSet("add", flag.ContinueOnError)
 	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris add <path>")
+		fmt.Fprintln(flagSet.Output(), "Usage: commandem add <path>")
 		fmt.Fprintln(flagSet.Output(),
 			"  Reads <path>/polaris.toml, validates, registers it. Re-run to re-sync.")
 		flagSet.PrintDefaults()
@@ -1589,7 +1589,7 @@ func cmdAdd(args []string) int {
 	}
 	rest := flagSet.Args()
 	if len(rest) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris add` requires a project path.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem add` requires a project path.")
 		return 2
 	}
 	abs, err := filepath.Abs(rest[0])
@@ -1601,7 +1601,7 @@ func cmdAdd(args []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		if _, statErr := os.Stat(registry.ManifestPath(abs)); statErr != nil {
-			fmt.Fprintf(os.Stderr, "commandem: run `polaris init %s` first to create one.\n", abs)
+			fmt.Fprintf(os.Stderr, "commandem: run `commandem init %s` first to create one.\n", abs)
 		}
 		return 1
 	}
@@ -1610,7 +1610,7 @@ func cmdAdd(args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	// Drop the snapshot cache so a running `polaris stream` (the menubar
+	// Drop the snapshot cache so a running `commandem stream` (the menubar
 	// sidebar) re-reads the registry on its next tick and the new project
 	// appears immediately, instead of waiting out the cache TTL.
 	cache.Invalidate()
@@ -1622,14 +1622,14 @@ func cmdAdd(args []string) int {
 		mode = "long-running"
 	}
 	fmt.Printf("commandem: registered %q (%s) -> %s\n", cfg.Name, mode, out)
-	fmt.Println("commandem: `polaris status` will now include it.")
+	fmt.Println("commandem: `commandem status` will now include it.")
 	return 0
 }
 
 // cmdRemove un-tracks a project: deletes its materialized registry
 // entry. It deliberately does NOT delete the project's in-repo
 // polaris.toml (the source of truth, SPEC §1) - re-add anytime with
-// `polaris add <path>`. The pattern resolves against the registry
+// `commandem add <path>`. The pattern resolves against the registry
 // like ack/snooze/ask, so a prefix works. Deletion keys off the
 // resolved config's ConfigPath (the exact file it loaded from), not a
 // slug recomputed from the name - the registry filename can drift from
@@ -1637,11 +1637,11 @@ func cmdAdd(args []string) int {
 func cmdRemove(args []string) int {
 	flagSet := flag.NewFlagSet("remove", flag.ContinueOnError)
 	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris remove <pattern>")
+		fmt.Fprintln(flagSet.Output(), "Usage: commandem remove <pattern>")
 		fmt.Fprintln(flagSet.Output(),
 			"  Un-tracks the project (deletes its registry entry). The in-repo")
 		fmt.Fprintln(flagSet.Output(),
-			"  polaris.toml is untouched; re-add with `polaris add <path>`.")
+			"  polaris.toml is untouched; re-add with `commandem add <path>`.")
 		flagSet.PrintDefaults()
 	}
 	if err := flagSet.Parse(args); err != nil {
@@ -1652,7 +1652,7 @@ func cmdRemove(args []string) int {
 	}
 	rest := flagSet.Args()
 	if len(rest) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris remove` requires a single project pattern.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem remove` requires a single project pattern.")
 		return 2
 	}
 	cfg, code := resolveConfig(rest[0])
@@ -1676,7 +1676,7 @@ func cmdRemove(args []string) int {
 	}
 	cache.Invalidate() // refresh a running stream/sidebar promptly (see cmdAdd)
 	fmt.Printf("commandem: removed %q from the registry (%s).\n", cfg.Name, out)
-	fmt.Printf("commandem: in-repo polaris.toml untouched; re-add with `polaris add %s`.\n",
+	fmt.Printf("commandem: in-repo polaris.toml untouched; re-add with `commandem add %s`.\n",
 		cfg.WorkingDir)
 	return 0
 }
@@ -1708,8 +1708,8 @@ func resolveConfig(pattern string) (*registry.ProjectConfig, int) {
 	}
 	if len(configs) == 0 {
 		fmt.Fprintf(os.Stderr,
-			"commandem: no projects in polaris registry (%s).\n"+
-				"commandem: run `polaris scan` (or `polaris import`) to register projects.\n",
+			"commandem: no projects in commandem registry (%s).\n"+
+				"commandem: run `commandem scan` (or `commandem import`) to register projects.\n",
 			registry.Dir())
 		return nil, 1
 	}
@@ -1722,12 +1722,12 @@ func resolveConfig(pattern string) (*registry.ProjectConfig, int) {
 }
 
 // cmdRun starts a project's run_command detached, in its own process
-// group so it survives polaris exiting. Output goes to a polaris
+// group so it survives commandem exiting. Output goes to a polaris
 // run-log. This is an explicit verb - never daemon-triggered.
 func cmdRun(args []string) int {
 	flagSet := flag.NewFlagSet("run", flag.ContinueOnError)
 	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris run <pattern>")
+		fmt.Fprintln(flagSet.Output(), "Usage: commandem run <pattern>")
 		fmt.Fprintln(flagSet.Output(),
 			"  Starts the matched project's run_command detached in its")
 		fmt.Fprintln(flagSet.Output(),
@@ -1742,7 +1742,7 @@ func cmdRun(args []string) int {
 	}
 	rest := flagSet.Args()
 	if len(rest) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris run` requires a single project pattern.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem run` requires a single project pattern.")
 		return 2
 	}
 	cfg, code := resolveConfig(rest[0])
@@ -1752,7 +1752,7 @@ func cmdRun(args []string) int {
 	if strings.TrimSpace(cfg.RunCommand) == "" {
 		fmt.Fprintf(os.Stderr,
 			"commandem: %s has no run_command in its manifest (%s).\n"+
-				"commandem: add `run_command = \"...\"` and `polaris add` to re-sync.\n",
+				"commandem: add `run_command = \"...\"` and `commandem add` to re-sync.\n",
 			cfg.Name, cfg.ConfigPath)
 		return 2
 	}
@@ -1765,15 +1765,15 @@ func cmdRun(args []string) int {
 	fmt.Printf("commandem: started %s (pid %d, detached).\n", cfg.Name, pid)
 	fmt.Printf("commandem: output -> %s\n", logPath)
 	if cfg.ProcessPattern != "" {
-		fmt.Printf("commandem: track with `polaris status`; stop with `polaris stop %s`.\n", rest[0])
+		fmt.Printf("commandem: track with `commandem status`; stop with `commandem stop %s`.\n", rest[0])
 	}
 	return 0
 }
 
 // startDetachedRun launches `command` via /bin/sh -c in the project's
 // working_dir, detached in its own process group so it outlives the
-// polaris CLI, with stdout+stderr appended to the project's polaris
-// run-log. Shared by `polaris run` (run_command) and `polaris next`
+// commandem CLI, with stdout+stderr appended to the project's polaris
+// run-log. Shared by `commandem run` (run_command) and `commandem next`
 // (the dequeued queue_file line). Returns the pid and log path.
 func startDetachedRun(cfg *registry.ProjectConfig, command string) (int, string, error) {
 	logDir := support.LogDir()
@@ -1790,14 +1790,14 @@ func startDetachedRun(cfg *registry.ProjectConfig, command string) (int, string,
 		return 0, "", fmt.Errorf("cannot open run-log: %w", err)
 	}
 	defer lf.Close()
-	fmt.Fprintf(lf, "\n=== polaris run %s @ %s ===\n%s\n",
+	fmt.Fprintf(lf, "\n=== commandem run %s @ %s ===\n%s\n",
 		cfg.Name, time.Now().Format(time.RFC3339), command)
 
 	cmd := exec.Command("/bin/sh", "-c", command)
 	cmd.Dir = cfg.WorkingDir
 	cmd.Stdout = lf
 	cmd.Stderr = lf
-	// Own process group so the job outlives the polaris CLI exiting.
+	// Own process group so the job outlives the commandem CLI exiting.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		return 0, "", err
@@ -1827,21 +1827,21 @@ func dequeueQueueLine(content string) (item, rest string, ok bool) {
 }
 
 // cmdNext dequeues the next entry from a project's queue_file and
-// starts it detached (same mechanism as `polaris run`). The dequeue
+// starts it detached (same mechanism as `commandem run`). The dequeue
 // is committed (file rewritten atomically) BEFORE the process starts:
 // a crash in between loses one queued item rather than risking a
 // double-run - the safer failure direction. No cross-process lock
-// (single-user CLI); concurrent `polaris next` is last-writer-wins on
+// (single-user CLI); concurrent `commandem next` is last-writer-wins on
 // the rewrite, documented not guarded. Explicit verb; never
 // daemon-triggered.
 func cmdNext(args []string) int {
 	flagSet := flag.NewFlagSet("next", flag.ContinueOnError)
 	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris next <pattern>")
+		fmt.Fprintln(flagSet.Output(), "Usage: commandem next <pattern>")
 		fmt.Fprintln(flagSet.Output(),
 			"  Dequeues the next line from the project's queue_file and")
 		fmt.Fprintln(flagSet.Output(),
-			"  starts it detached (like `polaris run`). Blank/# lines skipped.")
+			"  starts it detached (like `commandem run`). Blank/# lines skipped.")
 		flagSet.PrintDefaults()
 	}
 	if err := flagSet.Parse(args); err != nil {
@@ -1852,7 +1852,7 @@ func cmdNext(args []string) int {
 	}
 	rest := flagSet.Args()
 	if len(rest) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris next` requires a single project pattern.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem next` requires a single project pattern.")
 		return 2
 	}
 	cfg, code := resolveConfig(rest[0])
@@ -1909,7 +1909,7 @@ func cmdNext(args []string) int {
 func cmdStop(args []string) int {
 	flagSet := flag.NewFlagSet("stop", flag.ContinueOnError)
 	flagSet.Usage = func() {
-		fmt.Fprintln(flagSet.Output(), "Usage: polaris stop <pattern>")
+		fmt.Fprintln(flagSet.Output(), "Usage: commandem stop <pattern>")
 		fmt.Fprintln(flagSet.Output(),
 			"  Kills the matched project's process (by manifest process_pattern).")
 		flagSet.PrintDefaults()
@@ -1922,7 +1922,7 @@ func cmdStop(args []string) int {
 	}
 	rest := flagSet.Args()
 	if len(rest) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris stop` requires a single project pattern.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem stop` requires a single project pattern.")
 		return 2
 	}
 	cfg, code := resolveConfig(rest[0])
@@ -1989,7 +1989,7 @@ func checkHealthy(name string, force bool) error {
 		detail = "(unknown check)"
 	}
 	return fmt.Errorf("commandem: %s has failing checks: %s.\n"+
-		"  See `polaris status` / `polaris check %s` for details, or "+
+		"  See `commandem status` / `commandem check %s` for details, or "+
 		"pass --force to dispatch anyway (e.g. asking the agent to "+
 		"fix exactly this).", name, detail, name)
 }
@@ -1998,11 +1998,11 @@ func checkHealthy(name string, force bool) error {
 
 // cmdAsk runs a headless Claude agent against a project. Default
 // --mode plan is read-only dry-run-first: Claude proposes, changes
-// nothing, the plan is stored, and an explicit `polaris approve`
+// nothing, the plan is stored, and an explicit `commandem approve`
 // executes it. Non-plan modes (acceptEdits/dontAsk/bypassPermissions)
 // are the user's explicit "approve in advance" path - they execute
 // immediately with no approve step. Flags precede positionals
-// (stdlib flag): polaris ask --mode plan <pattern> <task...>
+// (stdlib flag): commandem ask --mode plan <pattern> <task...>
 func cmdAsk(cmd *cobra.Command, args []string) int {
 	model, _ := cmd.Flags().GetString("model")
 	effort, _ := cmd.Flags().GetString("effort")
@@ -2017,7 +2017,7 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: polaris ask [--mode M] <pattern> <task...>")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem ask [--mode M] <pattern> <task...>")
 		return 2
 	}
 	cfg, code := resolveConfig(args[0])
@@ -2071,7 +2071,7 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 	now := time.Now().UTC()
 	st := &agents.State{Project: cfg.Name, Task: task, Model: model, Effort: effort, CreatedAt: now}
 	// Record Running before the (blocking) subprocess so a concurrent
-	// `polaris status` in another terminal sees the agent in flight.
+	// `commandem status` in another terminal sees the agent in flight.
 	st.Phase = agents.Running
 	_ = agentStore.Set(st)
 
@@ -2097,21 +2097,21 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 	}
 	if mode == "plan" {
 		if wt != nil {
-			presentWorktree(wt, "polaris ask run") // plan is read-only; will almost always discard
+			presentWorktree(wt, "commandem ask run") // plan is read-only; will almost always discard
 		}
 		st.Plan = out
 		st.Phase = agents.Planned
 		if serr := agentStore.Set(st); serr != nil {
-			// The plan is printed below, but `polaris approve` reads it back
+			// The plan is printed below, but `commandem approve` reads it back
 			// from here -- if this write is lost, approve silently can't find it.
-			fmt.Fprintf(os.Stderr, "commandem: warning: could not persist plan (%v); `polaris approve` won't find it\n", serr)
+			fmt.Fprintf(os.Stderr, "commandem: warning: could not persist plan (%v); `commandem approve` won't find it\n", serr)
 		}
 		fmt.Printf("\n--- proposed plan (%s) ---\n%s\n\n", cfg.Name, out)
-		fmt.Printf("commandem: review above, then `polaris approve %s` to execute.\n", args[0])
+		fmt.Printf("commandem: review above, then `commandem approve %s` to execute.\n", args[0])
 		return 0
 	}
 	if wt != nil {
-		presentWorktree(wt, "polaris ask run")
+		presentWorktree(wt, "commandem ask run")
 	}
 	st.Plan = out
 	st.Phase = agents.Executed
@@ -2120,7 +2120,7 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 	return 0
 }
 
-// cmdApprove executes the plan a prior `polaris ask` (plan mode)
+// cmdApprove executes the plan a prior `commandem ask` (plan mode)
 // stored, this time with write permission (acceptEdits). Requires a
 // project whose recorded agent task is still in the Planned phase -
 // the dry-run-first gate: nothing executes that wasn't planned and
@@ -2136,7 +2136,7 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 		return approveRuns(allRuns, runID)
 	}
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris approve` requires a single project pattern (or --run/--all).")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem approve` requires a single project pattern (or --run/--all).")
 		return 2
 	}
 	cfg, code := resolveConfig(args[0])
@@ -2154,7 +2154,7 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 	}
 	st := agentStore.Get(cfg.Name)
 	if st == nil {
-		fmt.Fprintf(os.Stderr, "commandem: no agent task recorded for %s - run `polaris ask` first.\n", cfg.Name)
+		fmt.Fprintf(os.Stderr, "commandem: no agent task recorded for %s - run `commandem ask` first.\n", cfg.Name)
 		return 1
 	}
 	if st.Phase != agents.Planned {
@@ -2189,7 +2189,7 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 // the fetch closure calls snapshot.Fetch + rules directly (no stream
 // parsing); dispatch shells back to this same binary so the TUI need
 // not import internal/actions. Refuses non-TTY stdout so
-// `polaris ui | cat` / non-interactive ssh degrades cleanly to a
+// `commandem ui | cat` / non-interactive ssh degrades cleanly to a
 // message instead of a crash.
 func cmdUI(cmd *cobra.Command, _ []string) int {
 	intervalStr, _ := cmd.Flags().GetString("interval")
@@ -2202,7 +2202,7 @@ func cmdUI(cmd *cobra.Command, _ []string) int {
 
 	if fi, _ := os.Stdout.Stat(); fi == nil || fi.Mode()&os.ModeCharDevice == 0 {
 		fmt.Fprintln(os.Stderr,
-			"commandem: `polaris ui` needs an interactive terminal. Use `polaris status` for non-interactive output.")
+			"commandem: `commandem ui` needs an interactive terminal. Use `commandem status` for non-interactive output.")
 		return 1
 	}
 
@@ -2275,13 +2275,13 @@ func cmdUI(cmd *cobra.Command, _ []string) int {
 
 // cmdSync pushes polaris's current per-project status to a downstream
 // sink. STRICTLY ONE-WAY and contractual (SPEC §6): the sink is never
-// read back into polaris state. Only target today: notion. Flags
-// follow the target (stdlib flag quirk): polaris sync notion --dry-run
+// read back into commandem state. Only target today: notion. Flags
+// follow the target (stdlib flag quirk): commandem sync notion --dry-run
 func cmdSync(cmd *cobra.Command, args []string) int {
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: polaris sync <notion|linear> [flags]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync <notion|linear> [flags]")
 		return 2
 	}
 	target := args[0]

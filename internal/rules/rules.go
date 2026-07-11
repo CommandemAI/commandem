@@ -1,6 +1,6 @@
 // Package rules is polaris's attention policy: which bucket a project
 // lands in, the one-line suggested next action, the per-source status
-// tags, and the ack-invalidation hash. Extracted from cmd/polaris so
+// tags, and the ack-invalidation hash. Extracted from cmd/commandem so
 // the policy fed by four augmentation sources has one home (cohesion-
 // motivated, slightly ahead of the strict >10-branch trigger).
 package rules
@@ -37,7 +37,7 @@ func focusWindow() time.Duration {
 }
 
 // Stall policy. A "stalled" Claude session is one that needs a push: either an
-// owned polaris chat left waiting on you past a flat window, or a
+// owned commandem chat left waiting on you past a flat window, or a
 // recently-quiet session that appears abandoned mid-turn. It rides the existing
 // attention pipeline (Bucket -> notify/triggers) rather than a new event
 // source. defaultStallWindow is >= the focus window on purpose: a normal
@@ -122,7 +122,7 @@ func stallElapsed(p project.Project, now time.Time) time.Duration {
 }
 
 // stalledSession reports whether a Claude session needs a push. Two cases:
-//   - Owned wait: a polaris chat finished Claude's turn and has waited past the
+//   - Owned wait: a commandem chat finished Claude's turn and has waited past the
 //     flat stallWindow (but < stallMaxAge). WaitingSince is the wait clock.
 //   - Abandoned mid-turn: a recently-quiet session (parsed LastRole/LastTurnAt),
 //     not covered by an in-flight run, idle past the window. The window is
@@ -162,7 +162,7 @@ func stalledSession(p project.Project, now time.Time) bool {
 }
 
 // Stalled reports whether the project's Claude session needs a push (see
-// stalledSession). Exported for `polaris stalled` + the stuck-session panel.
+// stalledSession). Exported for `commandem stalled` + the stuck-session panel.
 func Stalled(p project.Project) bool { return stalledSession(p, time.Now()) }
 
 // StallElapsed is how long the session has been stalled (0 when not). Exported
@@ -523,23 +523,23 @@ func Suggest(p project.Project) string {
 			p.PendingApprovals, noun)
 	}
 	// A stalled session is high-priority: you're mid-work and it needs a push.
-	// Owned (a polaris chat we can nudge) vs external (adopt/open only) -- the
+	// Owned (a commandem chat we can nudge) vs external (adopt/open only) -- the
 	// honest capability boundary, rendered in the suggestion text.
 	if stalledSession(p, time.Now()) {
 		ago := CompactSince(stallElapsed(p, time.Now()))
 		if p.Claude != nil && p.Claude.OwnedSession != "" {
-			return fmt.Sprintf("session stalled %s - `polaris nudge %s` to continue it (or reopen the chat)", ago, p.Name)
+			return fmt.Sprintf("session stalled %s - `commandem nudge %s` to continue it (or reopen the chat)", ago, p.Name)
 		}
-		return fmt.Sprintf("session idle %s mid-task - `polaris chat %s` to adopt (see `polaris stalled`)", ago, p.Name)
+		return fmt.Sprintf("session idle %s mid-task - `commandem chat %s` to adopt (see `commandem stalled`)", ago, p.Name)
 	}
 	if monitorDown(p) {
-		return fmt.Sprintf("service is down (check deployment) - `polaris monitor --history %s`", p.Name)
+		return fmt.Sprintf("service is down (check deployment) - `commandem monitor --history %s`", p.Name)
 	}
 	if linksBroken(p) {
-		return fmt.Sprintf("broken links found - `polaris links %s`", p.Name)
+		return fmt.Sprintf("broken links found - `commandem links %s`", p.Name)
 	}
 	if phaseIs(p, agents.Planned, agents.AwaitingApproval) {
-		return fmt.Sprintf("review the agent plan, then `polaris approve %s`", p.Name)
+		return fmt.Sprintf("review the agent plan, then `commandem approve %s`", p.Name)
 	}
 	if phaseIs(p, agents.Killed) {
 		return fmt.Sprintf("agent run was killed - review the partial diff in %s", p.Name)
@@ -564,12 +564,12 @@ func Suggest(p project.Project) string {
 		}
 		// Name WHICH checks failed + the command to run them, not just a count.
 		if len(failed) > 0 {
-			return fmt.Sprintf("investigate failing check(s): %s - `polaris check %s`", strings.Join(failed, ", "), p.Name)
+			return fmt.Sprintf("investigate failing check(s): %s - `commandem check %s`", strings.Join(failed, ", "), p.Name)
 		}
-		return fmt.Sprintf("checks are failing - `polaris check %s`", p.Name)
+		return fmt.Sprintf("checks are failing - `commandem check %s`", p.Name)
 	}
 	if p.LastCompletion != "" && p.RunningPID == nil {
-		return fmt.Sprintf("review the finished run: `polaris log %s`, then `polaris next %s`", p.Name, p.Name)
+		return fmt.Sprintf("review the finished run: `commandem log %s`, then `commandem next %s`", p.Name, p.Name)
 	}
 	if s := customSuggest(p); s != "" {
 		return s

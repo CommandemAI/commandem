@@ -72,7 +72,7 @@ func TestParseAgentFrontmatter_UnknownKeysIgnored(t *testing.T) {
 	// VS Code superset keys (handoffs, target, mcp-servers, hooks,
 	// argument-hint, user-invocable) must not break or pollute the
 	// shared-core fields. Claude's own runtime ignores unknowns
-	// per the doctrine; polaris does the same.
+	// per the doctrine; commandem does the same.
 	src := `---
 name: hybrid
 description: one-line

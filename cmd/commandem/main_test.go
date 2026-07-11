@@ -245,7 +245,7 @@ func TestOldestQueued(t *testing.T) {
 	}
 }
 
-// TestNewestLogByGlob covers `polaris log`'s fallback when
+// TestNewestLogByGlob covers `commandem log`'s fallback when
 // last_completion is empty: walk the manifest's log_glob and pick
 // the newest matching file by mtime. This guards a real failure mode
 // where (a) no fallback existed and (b) a project's log_glob had

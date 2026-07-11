@@ -12,8 +12,8 @@ import (
 
 // Preferences holds user-configurable global defaults for polaris.
 // Stored as TOML in ~/Library/Application Support/commandem/settings.toml --
-// a hand-editable settings file (comments allowed, `polaris prefs --edit`),
-// with `polaris prefs --json` as the machine-readable wire form the app reads.
+// a hand-editable settings file (comments allowed, `commandem prefs --edit`),
+// with `commandem prefs --json` as the machine-readable wire form the app reads.
 // The json tags drive `--json`; the toml tags drive the on-disk file.
 // BurntSushi's toml tags need care to keep the file minimal (only keys you
 // actually set): `omitempty` omits empty strings but NOT numeric 0, while
@@ -43,9 +43,9 @@ func legacyPrefsPath() string {
 // settingsHeader is prepended to every programmatic write so the file always
 // points the reader at how to edit it. Hand-edits (via `--edit` or the in-app
 // editor) write the literal buffer and keep any comments the user added; only
-// `polaris prefs <key> <value>` re-encodes canonically.
-const settingsHeader = "# polaris settings -- edit by hand or via `polaris prefs <key> <value>`.\n" +
-	"# Run `polaris prefs` to list keys, `polaris prefs --edit` to open this file.\n\n"
+// `commandem prefs <key> <value>` re-encodes canonically.
+const settingsHeader = "# commandem settings -- edit by hand or via `commandem prefs <key> <value>`.\n" +
+	"# Run `commandem prefs` to list keys, `commandem prefs --edit` to open this file.\n\n"
 
 // LoadPreferences reads settings.toml. A missing file returns a zero-value
 // Preferences (every field empty, meaning "use the hardcoded default"). If

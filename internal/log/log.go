@@ -80,7 +80,7 @@ func logf(l Level, tag, format string, args ...any) {
 	// unanswerable. Local time, second precision -- enough to correlate
 	// events without sub-second/zone noise.
 	ts := time.Now().Format("2006-01-02 15:04:05")
-	fmt.Fprintf(os.Stderr, "polaris: %s [%s] %s\n", ts, tag, msg)
+	fmt.Fprintf(os.Stderr, "commandem: %s [%s] %s\n", ts, tag, msg)
 }
 
 // Debugf logs at Debug level.

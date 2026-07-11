@@ -79,7 +79,7 @@ func savePluginLock(l pluginLock) error {
 }
 
 // mutatePluginLock runs fn against the freshly-loaded lock under an exclusive
-// flock, then persists it -- so two concurrent polaris processes (install +
+// flock, then persists it -- so two concurrent commandem processes (install +
 // remove, or two installs) can't lose each other's update. (Review finding.)
 func mutatePluginLock(fn func(l *pluginLock)) error {
 	return store.WithLock(pluginLockPath(), func() error {
@@ -163,15 +163,15 @@ func pluginsList(cmd *cobra.Command) int {
 	}
 	if len(names) == 0 {
 		fmt.Printf("No plugins installed (%s).\n", pluginDir())
-		fmt.Println("Browse a registry: polaris plugins search   Hand-drop: place polaris-<name> executables there.")
+		fmt.Println("Browse a registry: commandem plugins search   Hand-drop: place polaris-<name> executables there.")
 		return 0
 	}
 	fmt.Printf("commandem: plugins (%s)\n\n", pluginDir())
 	for _, n := range names {
 		if e, ok := lock.Plugins[n]; ok {
-			fmt.Printf("  polaris %-20s v%-8s marketplace (by %s)\n", n, e.Version, orDash(e.Submitter))
+			fmt.Printf("  commandem %-20s v%-8s marketplace (by %s)\n", n, e.Version, orDash(e.Submitter))
 		} else {
-			fmt.Printf("  polaris %-20s %-9s hand-dropped\n", n, "")
+			fmt.Printf("  commandem %-20s %-9s hand-dropped\n", n, "")
 		}
 	}
 	fmt.Printf("\n%d plugin(s) installed.\n", len(names))
@@ -211,7 +211,7 @@ func pluginsSearch(cmd *cobra.Command, args []string) int {
 		caps := capsSummary(p.Manifest.Caps)
 		fmt.Printf("  %-22s v%-8s %4d↓  %s%s\n", p.Slug, p.Version, p.Downloads, p.Manifest.Description, caps)
 	}
-	fmt.Println("\nInspect one: polaris plugins show <name>   Install: polaris plugins install <name>")
+	fmt.Println("\nInspect one: commandem plugins show <name>   Install: commandem plugins install <name>")
 	return 0
 }
 
@@ -307,7 +307,7 @@ func printCapabilityBox(c recipehub.PluginCapabilities) {
 	if len(c.Env) > 0 {
 		fmt.Printf("  %-16s %s (ENFORCED: only these + basics pass through)\n", "env:", strings.Join(c.Env, ", "))
 	} else {
-		fmt.Printf("  %-16s (ENFORCED: only PATH/HOME/basics + the polaris contract vars)\n", "env:")
+		fmt.Printf("  %-16s (ENFORCED: only PATH/HOME/basics + the commandem contract vars)\n", "env:")
 	}
 }
 
@@ -326,7 +326,7 @@ func capsSummary(c recipehub.PluginCapabilities) string {
 }
 
 // verbShadowed reports whether installing <name> would collide with a real
-// polaris verb (the plugin would never dispatch -- cobra wins -- but refuse
+// commandem verb (the plugin would never dispatch -- cobra wins -- but refuse
 // for clarity, and so a malicious registry can't squat on verb names).
 func verbShadowed(name string) bool {
 	for _, c := range newRootCmd().Commands() {
@@ -427,7 +427,7 @@ func pluginsInstall(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	if verbShadowed(d.Slug) {
-		fmt.Fprintf(os.Stderr, "commandem: %q is a built-in polaris verb; a plugin by that name would never dispatch. Refusing.\n", d.Slug)
+		fmt.Fprintf(os.Stderr, "commandem: %q is a built-in commandem verb; a plugin by that name would never dispatch. Refusing.\n", d.Slug)
 		return 1
 	}
 
@@ -447,7 +447,7 @@ func pluginsInstall(cmd *cobra.Command, args []string) int {
 			if !acceptCaps {
 				// A scripted --yes habit must stop exactly here: an unattended
 				// --yes cannot have seen the expansion.
-				fmt.Fprintln(os.Stderr, "\npolaris: capability expansion requires an explicit --accept-capabilities (a plain --yes is not enough).")
+				fmt.Fprintln(os.Stderr, "\ncommandem: capability expansion requires an explicit --accept-capabilities (a plain --yes is not enough).")
 				return 1
 			}
 		}
@@ -492,7 +492,7 @@ func pluginsInstall(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	fmt.Printf("commandem: installed %s v%s. Run it: polaris %s\n", d.Slug, d.Version, d.Slug)
+	fmt.Printf("commandem: installed %s v%s. Run it: commandem %s\n", d.Slug, d.Version, d.Slug)
 	return 0
 }
 
@@ -543,7 +543,7 @@ func pluginsPublish(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	if verbShadowed(manifest.Name) {
-		fmt.Fprintf(os.Stderr, "commandem: %q is a built-in polaris verb; pick another plugin name.\n", manifest.Name)
+		fmt.Fprintf(os.Stderr, "commandem: %q is a built-in commandem verb; pick another plugin name.\n", manifest.Name)
 		return 1
 	}
 	submitter, _ := cmd.Flags().GetString("submitter")
@@ -608,9 +608,9 @@ write_project = false
 #!/bin/bash
 # Polaris plugin contract (set by the dispatcher):
 #   POLARIS_PLUGIN=1
-#   POLARIS_SUPPORT_DIR  polaris state dir
+#   POLARIS_SUPPORT_DIR  commandem state dir
 #   POLARIS_REGISTRY_DIR the project registry dir
-#   POLARIS_BIN          path to the polaris binary (call verbs via "$POLARIS_BIN")
+#   POLARIS_BIN          path to the commandem binary (call verbs via "$POLARIS_BIN")
 set -euo pipefail
 
 echo "hello from ` + name + `"
@@ -619,7 +619,7 @@ echo "hello from ` + name + `"
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	fmt.Printf("commandem: scaffolded %s. Develop it locally (copy to %s/polaris-%s to test),\nthen publish: polaris plugins publish %s --registry <url>\n",
+	fmt.Printf("commandem: scaffolded %s. Develop it locally (copy to %s/polaris-%s to test),\nthen publish: commandem plugins publish %s --registry <url>\n",
 		path, pluginDir(), name, path)
 	return 0
 }

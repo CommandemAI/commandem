@@ -8,8 +8,8 @@ import (
 
 // TestJSONVerbsEmptyStateEmitObject guards the --json contract on the
 // empty-state path: with --json, a consumer must get a JSON object on stdout,
-// never human "polaris:" help text. Regression: monitor + links printed two
-// `polaris:` lines to stdout (not stderr) when no project had a check / links
+// never human "commandem:" help text. Regression: monitor + links printed two
+// `commandem:` lines to stdout (not stderr) when no project had a check / links
 // command configured, so `monitor --json | jq` choked on non-JSON.
 //
 // HOME is seeded to an empty temp dir, so the registry is empty and both

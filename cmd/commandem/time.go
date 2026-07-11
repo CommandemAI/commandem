@@ -150,7 +150,7 @@ func cmdTime(cmd *cobra.Command, args []string) int {
 		return cmdTimeSingle(args[0], since, period, jsonOut)
 	}
 	if len(args) > 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris time` accepts zero or one project pattern.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem time` accepts zero or one project pattern.")
 		return 2
 	}
 

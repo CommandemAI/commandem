@@ -29,7 +29,7 @@ const (
 	// BundleSchemaVersion bumps ONLY on a breaking change to the Bundle/Record
 	// shape (a renamed or removed field); added optional fields are additive
 	// and an importer tolerates a newer version. Same discipline as the
-	// `polaris stream` schema.
+	// `commandem stream` schema.
 	BundleSchemaVersion = 1
 )
 
@@ -96,7 +96,7 @@ func NewBundle(recipes []Recipe) Bundle {
 
 // ParseBundle decodes and validates a bundle. It tolerates a NEWER
 // schema_version (additive fields are ignored) but rejects JSON that isn't a
-// polaris recipe bundle, so `recipe import` can't be pointed at an arbitrary
+// commandem recipe bundle, so `recipe import` can't be pointed at an arbitrary
 // file and silently do nothing.
 func ParseBundle(data []byte) (Bundle, error) {
 	var b Bundle
@@ -108,7 +108,7 @@ func ParseBundle(data []byte) (Bundle, error) {
 		if got == "" {
 			got = "<none>"
 		}
-		return Bundle{}, fmt.Errorf("not a polaris recipe bundle (format=%s, want %s)", got, BundleFormat)
+		return Bundle{}, fmt.Errorf("not a commandem recipe bundle (format=%s, want %s)", got, BundleFormat)
 	}
 	if b.SchemaVersion < 1 {
 		return Bundle{}, fmt.Errorf("unsupported bundle schema_version %d", b.SchemaVersion)

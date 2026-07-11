@@ -33,7 +33,7 @@ func cmdTrace(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris trace` requires a single project pattern.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem trace` requires a single project pattern.")
 		return 2
 	}
 

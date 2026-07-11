@@ -1,7 +1,7 @@
 // Package agents - memory watchdog for long-lived worker subprocesses.
 //
 // macOS does not reliably enforce RLIMIT_RSS or RLIMIT_AS for Mach-based
-// processes, so polaris uses active RSS monitoring instead: a goroutine
+// processes, so commandem uses active RSS monitoring instead: a goroutine
 // polls `ps -o rss= -p <pid>` every 5 seconds, and if RSS exceeds the
 // configured limit for 3 consecutive checks (15 seconds sustained), it
 // SIGTERMs the process.
@@ -80,14 +80,14 @@ func watchMemory(ctx context.Context, pid, limitMB int, onExceed func(rssMB int)
 			consecutive++
 			rssMB := int(rssKB / 1024)
 			fmt.Fprintf(os.Stderr,
-				"polaris: worker pid %d RSS %d MB exceeds limit %d MB (%d/%d)\n",
+				"commandem: worker pid %d RSS %d MB exceeds limit %d MB (%d/%d)\n",
 				pid, rssMB, limitMB, consecutive, MemExceedThreshold)
 			if consecutive >= MemExceedThreshold {
 				if onExceed != nil {
 					onExceed(rssMB)
 				}
 				fmt.Fprintf(os.Stderr,
-					"polaris: killing worker pid %d (RSS %d MB exceeded %d MB for %d consecutive checks)\n",
+					"commandem: killing worker pid %d (RSS %d MB exceeded %d MB for %d consecutive checks)\n",
 					pid, rssMB, limitMB, MemExceedThreshold)
 				_ = kill(pid, syscall.SIGTERM)
 				escalateKill(ctx, pid, ticker, readRSS, kill)
@@ -117,7 +117,7 @@ func escalateKill(ctx context.Context, pid int, ticker *time.Ticker,
 		}
 	}
 	fmt.Fprintf(os.Stderr,
-		"polaris: worker pid %d still alive after SIGTERM; sending SIGKILL\n", pid)
+		"commandem: worker pid %d still alive after SIGTERM; sending SIGKILL\n", pid)
 	_ = kill(pid, syscall.SIGKILL)
 }
 

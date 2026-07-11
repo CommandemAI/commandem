@@ -41,7 +41,7 @@ func cmdApprovals(cmd *cobra.Command, _ []string) int {
 		fmt.Printf("  %-14s id=%s\n", "", e.ID)
 	}
 	fmt.Println()
-	fmt.Println("Answer: polaris approve-tool <id> --allow | --deny [--reason \"...\"]")
+	fmt.Println("Answer: commandem approve-tool <id> --allow | --deny [--reason \"...\"]")
 	return 0
 }
 
@@ -55,7 +55,7 @@ func cmdApproveTool(cmd *cobra.Command, args []string) int {
 	deny, _ := cmd.Flags().GetBool("deny")
 	reason, _ := cmd.Flags().GetString("reason")
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: polaris approve-tool <id> --allow | --deny [--reason \"...\"]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem approve-tool <id> --allow | --deny [--reason \"...\"]")
 		return 2
 	}
 	if allow == deny { // both set or neither

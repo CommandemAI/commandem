@@ -16,8 +16,8 @@ import (
 // composer's "this looks simple -- a lighter model would do" nudge (the app
 // shells it, debounced, on the draft) and is independently useful:
 //
-//	polaris complexity "rename foo to bar across the repo"
-//	polaris complexity --json "<task>"    # {tier, score, model_hint, effort_hint}
+//	commandem complexity "rename foo to bar across the repo"
+//	commandem complexity --json "<task>"    # {tier, score, model_hint, effort_hint}
 //
 // FREE by construction: the estimate spends nothing, so the chat nudge costs
 // no quota. The hints are CLAUDE tiers (chat is claude-bound), distinct from
@@ -26,7 +26,7 @@ func cmdComplexity(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	text := strings.TrimSpace(strings.Join(args, " "))
 	if text == "" {
-		fmt.Fprintln(os.Stderr, "commandem: usage: polaris complexity [--json] \"<task text>\"")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem complexity [--json] \"<task text>\"")
 		return 2
 	}
 	c := llm.EstimateComplexity(text)

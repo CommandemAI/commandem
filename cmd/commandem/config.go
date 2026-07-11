@@ -10,8 +10,8 @@ import (
 )
 
 // claudeConfigFiles are the Claude-related config/instruction files a
-// project may carry, surfaced read-only by `polaris config` (and the
-// window's Config tab). Project-scoped only - polaris never reads or
+// project may carry, surfaced read-only by `commandem config` (and the
+// window's Config tab). Project-scoped only - commandem never reads or
 // writes the user's global ~/.claude.
 var claudeConfigFiles = []struct {
 	Name string // stable key the UI/CLI selects by
@@ -34,15 +34,15 @@ type configEntry struct {
 // cmdConfig lists (or prints) a project's Claude config/instruction
 // files. Read-only and project-scoped - an inspector, not an editor.
 //
-//	polaris config <pattern>            # human list
-//	polaris config --json <pattern>     # machine list (window)
-//	polaris config --show CLAUDE.md <pattern>  # print one file
+//	commandem config <pattern>            # human list
+//	commandem config --json <pattern>     # machine list (window)
+//	commandem config --show CLAUDE.md <pattern>  # print one file
 func cmdConfig(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	show, _ := cmd.Flags().GetString("show")
 
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris config` requires a single project pattern.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem config` requires a single project pattern.")
 		return 2
 	}
 	cfg, code := resolveConfig(args[0])

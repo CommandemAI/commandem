@@ -21,7 +21,7 @@ func readDesktopCfg(t *testing.T, path string) map[string]any {
 }
 
 // TestMCPInstallDesktopMergesAndPreserves is the load-bearing test: installing
-// must add the polaris server without disturbing the user's other keys, be
+// must add the commandem server without disturbing the user's other keys, be
 // idempotent, and uninstall only its own entry.
 func TestMCPInstallDesktopMergesAndPreserves(t *testing.T) {
 	home := t.TempDir()
@@ -42,7 +42,7 @@ func TestMCPInstallDesktopMergesAndPreserves(t *testing.T) {
 	root := readDesktopCfg(t, cfg)
 	servers := root["mcpServers"].(map[string]any)
 	if _, ok := servers["polaris"]; !ok {
-		t.Error("polaris server not added")
+		t.Error("commandem server not added")
 	}
 	if _, ok := servers["other"]; !ok {
 		t.Error("existing 'other' server was clobbered")
@@ -63,7 +63,7 @@ func TestMCPInstallDesktopMergesAndPreserves(t *testing.T) {
 	root = readDesktopCfg(t, cfg)
 	servers = root["mcpServers"].(map[string]any)
 	if _, ok := servers["polaris"]; ok {
-		t.Error("polaris not removed on uninstall")
+		t.Error("commandem not removed on uninstall")
 	}
 	if _, ok := servers["other"]; !ok {
 		t.Error("uninstall dropped the 'other' server too")
@@ -81,7 +81,7 @@ func TestMCPInstallDesktopFreshFile(t *testing.T) {
 	cfg := filepath.Join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json")
 	root := readDesktopCfg(t, cfg)
 	if _, ok := root["mcpServers"].(map[string]any)["polaris"]; !ok {
-		t.Error("polaris missing after fresh install")
+		t.Error("commandem missing after fresh install")
 	}
 }
 

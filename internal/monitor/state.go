@@ -97,7 +97,7 @@ func SaveState(ms MonitorState) error {
 
 // MutateState runs load -> update -> save for monitor.json under a
 // cross-process lock, so concurrent writers (the menubar shelling
-// `polaris monitor --json`, a CLI one-shot, and the `--watch` loop)
+// `commandem monitor --json`, a CLI one-shot, and the `--watch` loop)
 // can't lose a ConsecutiveDown increment -- the count that drives the
 // attention bucket once it reaches the down threshold. update sees
 // freshly-loaded state.
@@ -105,7 +105,7 @@ func MutateState(update func(*MonitorState)) error {
 	return store.WithLock(statePath(), func() error {
 		state := LoadState()
 		if state.SchemaVersion > CurrentSchemaVersion {
-			return fmt.Errorf("monitor.json written by a newer polaris (v%d > v%d); refusing to rewrite (run `polaris update`)",
+			return fmt.Errorf("monitor.json written by a newer commandem (v%d > v%d); refusing to rewrite (run `commandem update`)",
 				state.SchemaVersion, CurrentSchemaVersion)
 		}
 		update(&state)

@@ -1,6 +1,6 @@
 // Package tui is polaris's interactive terminal UI -- split-pane,
 // keyboard-only, SSH-friendly. Project data and dispatch are injected
-// as funcs so this package has no import cycle with cmd/polaris.
+// as funcs so this package has no import cycle with cmd/commandem.
 package tui
 
 import (
@@ -27,7 +27,7 @@ type Row struct {
 	Group   string // first-class group name ("" when ungrouped)
 	Action  string // rules.Suggest (shown for the selected attention row)
 
-	// Detail fields for the right pane (populated by cmd/polaris).
+	// Detail fields for the right pane (populated by cmd/commandem).
 	WorkingDir   string
 	GitBranch    string
 	GitDirty     bool
@@ -38,7 +38,7 @@ type Row struct {
 
 // FetchFunc returns the current rows. DispatchFunc performs an action
 // ("open"|"ack"|"snooze") on a project; its error (if any) is shown in
-// the status line. Both are injected by cmd/polaris.
+// the status line. Both are injected by cmd/commandem.
 type FetchFunc func(ctx context.Context) ([]Row, error)
 type DispatchFunc func(action, project string) error
 
@@ -551,7 +551,7 @@ func (m Model) viewBottomBar(w int) string {
 
 func (m Model) viewHelp() string {
 	return `
-  polaris TUI -- Keyboard Reference
+  commandem TUI -- Keyboard Reference
 
   j / Down     Move down          o   Open project
   k / Up       Move up            a   Ack (mute until change)

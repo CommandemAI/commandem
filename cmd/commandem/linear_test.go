@@ -30,7 +30,7 @@ func TestLinearIssueDescription(t *testing.T) {
 	if !strings.Contains(desc, "Suggested action: investigate") {
 		t.Errorf("missing suggestion line: %q", desc)
 	}
-	if !strings.Contains(desc, "Synced by polaris at") {
+	if !strings.Contains(desc, "Synced by commandem at") {
 		t.Errorf("missing sync timestamp: %q", desc)
 	}
 }
@@ -174,7 +174,7 @@ func TestResolveLinearTeamID(t *testing.T) {
 	}
 }
 
-// TestCmdSync_LinearTarget verifies that `polaris sync linear` dispatches
+// TestCmdSync_LinearTarget verifies that `commandem sync linear` dispatches
 // to the linear handler (dry-run, no real API calls).
 func TestCmdSync_LinearTarget(t *testing.T) {
 	// Verify the dispatch by calling cmdSync with "linear" and checking

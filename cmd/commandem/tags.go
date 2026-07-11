@@ -53,7 +53,7 @@ func filterConfigsByTag(configs []registry.ProjectConfig, tag string) []registry
 
 // filterByGroup returns only projects whose materialized Group matches
 // group (case-insensitive). An empty group returns the slice unchanged.
-// Projects carry Group stamped by the polaris source (registry.GroupMap).
+// Projects carry Group stamped by the commandem source (registry.GroupMap).
 func filterByGroup(projects []project.Project, group string) []project.Project {
 	if group == "" {
 		return projects
@@ -89,7 +89,7 @@ func filterConfigsByGroup(configs []registry.ProjectConfig, group string) []regi
 	return out
 }
 
-// tagCount is one entry in the `polaris tags` output.
+// tagCount is one entry in the `commandem tags` output.
 type tagCount struct {
 	Tag   string `json:"tag"`
 	Count int    `json:"count"`
@@ -126,7 +126,7 @@ func cmdTags(cmd *cobra.Command, _ []string) int {
 	}
 
 	if len(configs) == 0 {
-		fmt.Println("No projects in the polaris registry.")
+		fmt.Println("No projects in the commandem registry.")
 		return 0
 	}
 	if len(tags) == 0 {

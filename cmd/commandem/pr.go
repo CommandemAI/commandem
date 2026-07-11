@@ -1,9 +1,9 @@
 package main
 
 // PR-centric peer-review: AI-review a specific pull request (or commit range)
-// and post the findings back as a GitHub review (`polaris review --pr N
+// and post the findings back as a GitHub review (`commandem review --pr N
 // --post ...`), plus the raw PR dispatch actions the review pane needs
-// (`polaris pr <pat> --number N --approve|--merge|--comment|--diff`). All
+// (`commandem pr <pat> --number N --approve|--merge|--comment|--diff`). All
 // GitHub interaction is `gh`-backed dispatch (same model as `open`); the
 // outward-facing actions confirm unless --yes.
 
@@ -175,7 +175,7 @@ func ghPRReview(ctx context.Context, workingDir string, number int, mode, body s
 // Outward-facing actions confirm unless --yes.
 func cmdPR(cmd *cobra.Command, args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris pr` requires a project <pattern> and --number.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem pr` requires a project <pattern> and --number.")
 		return 2
 	}
 	p, code := resolveProject(strings.Join(args, " "))

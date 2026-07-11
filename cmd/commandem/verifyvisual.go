@@ -1,6 +1,6 @@
 package main
 
-// `polaris verify-visual` is the design->code pipeline's closing loop (roadmap
+// `commandem verify-visual` is the design->code pipeline's closing loop (roadmap
 // phase 28): launch the project's dev server, screenshot the live render,
 // verify it against the design with claude (MATCHES/CLOSE/DIVERGES + gaps), and
 // -- with --enqueue -- STAGE the gaps as a plan-only fix task. One command for
@@ -38,7 +38,7 @@ const (
 
 func cmdVerifyVisual(cmd *cobra.Command, args []string) int {
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: polaris verify-visual [flags] <pattern> --against <design>")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem verify-visual [flags] <pattern> --against <design>")
 		return 2
 	}
 	against, _ := cmd.Flags().GetString("against")
@@ -152,7 +152,7 @@ func cmdVerifyVisual(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Println(out)
 	if staged != "" {
-		fmt.Printf("\npolaris: staged a fix task for %d gap(s) (run %s). `polaris queue` to review; `polaris approve --run %s` to execute.\n",
+		fmt.Printf("\ncommandem: staged a fix task for %d gap(s) (run %s). `commandem queue` to review; `commandem approve --run %s` to execute.\n",
 			len(gaps), shortID(staged), staged)
 	}
 	return 0
@@ -235,7 +235,7 @@ func enqueueGapFix(cfg *registry.ProjectConfig, design string, gaps []string, mo
 	for _, g := range gaps {
 		b.WriteString("- " + g + "\n")
 	}
-	b.WriteString("Then re-run `polaris verify-visual` to confirm.")
+	b.WriteString("Then re-run `commandem verify-visual` to confirm.")
 	r := &agents.AgentRun{
 		RunID:      agents.NewRunID(),
 		Project:    cfg.Name,

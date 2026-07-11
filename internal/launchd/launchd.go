@@ -3,7 +3,7 @@
 // the v0.4.0 release notes (write plist + launchctl load) with a
 // single `commandem launchd install`.
 //
-// Scope: user-only (~/Library/LaunchAgents); polaris is a personal
+// Scope: user-only (~/Library/LaunchAgents); commandem is a personal
 // command center and there's no reason for a system-wide daemon.
 package launchd
 
@@ -19,7 +19,7 @@ import (
 )
 
 // defaultLabelPrefix is the reverse-DNS namespace (scarcrux.com) for every
-// polaris launchd job. It is the single source the six job labels derive
+// commandem launchd job. It is the single source the six job labels derive
 // from, overridable via POLARIS_LABEL_PREFIX so a fork/contributor isn't
 // pinned to one brand. Changing it orphans any jobs already installed under
 // the old prefix -- bootout + reinstall to migrate (or set the env var to
@@ -47,7 +47,7 @@ func LabelPrefix() string {
 // once at package init (the env doesn't change within a CLI process).
 var (
 	// Label is the daemon job. (Matches the Bundle ID convention even
-	// though polaris isn't a bundled app; launchctl doesn't care.)
+	// though commandem isn't a bundled app; launchctl doesn't care.)
 	Label = LabelPrefix() + ".daemon"
 	// RunnerLabel is the phase-15b agent runner.
 	RunnerLabel = LabelPrefix() + ".runner"

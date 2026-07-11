@@ -1,7 +1,7 @@
 // Package registry loads polaris's project list from TOML files in the
-// polaris config directory ($HOME/Library/Application Support/commandem/
+// commandem config directory ($HOME/Library/Application Support/commandem/
 // projects/). This is the sole project registry; the beacon source
-// adapter was retired (2026-05). `polaris migrate` imports beacon's
+// adapter was retired (2026-05). `commandem migrate` imports beacon's
 // existing projects/ dir via a one-time file copy.
 package registry
 
@@ -187,7 +187,7 @@ func Load() ([]ProjectConfig, error) {
 
 // InvalidConfig is a registry .toml that failed to decode or validate.
 // LoadFromCollect returns these instead of aborting the whole load, so
-// `polaris doctor` can report them and the other surfaces still show the
+// `commandem doctor` can report them and the other surfaces still show the
 // projects that ARE valid.
 type InvalidConfig struct {
 	Path string

@@ -22,7 +22,7 @@ import (
 
 // gateItem is one pre-deploy readiness check. blocking=true means a "fail" stops
 // the deploy (unless --force); a non-blocking failure renders as an advisory
-// warning. The shape is part of the `polaris deploy --json` contract.
+// warning. The shape is part of the `commandem deploy --json` contract.
 type gateItem struct {
 	Name     string `json:"name"`
 	Status   string `json:"status"` // pass | fail | warn | skip
@@ -106,17 +106,17 @@ func cmdDeploy(cmd *cobra.Command, args []string) int {
 	}
 
 	if strings.TrimSpace(cfg.DeployCommand) == "" {
-		fmt.Fprintf(os.Stderr, "\npolaris: %s has no deploy_command in its manifest (%s).\n"+
-			"commandem: add `deploy_command = \"...\"` and `polaris add` to re-sync.\n", cfg.Name, cfg.ConfigPath)
+		fmt.Fprintf(os.Stderr, "\ncommandem: %s has no deploy_command in its manifest (%s).\n"+
+			"commandem: add `deploy_command = \"...\"` and `commandem add` to re-sync.\n", cfg.Name, cfg.ConfigPath)
 		return 2
 	}
 
 	if !ready {
 		if !force {
-			fmt.Fprintln(os.Stderr, "\npolaris: not ready -- fix the blocking item(s) above, or pass --force to deploy anyway.")
+			fmt.Fprintln(os.Stderr, "\ncommandem: not ready -- fix the blocking item(s) above, or pass --force to deploy anyway.")
 			return 1
 		}
-		fmt.Println("\npolaris: gate FAILED but --force given; deploying anyway.")
+		fmt.Println("\ncommandem: gate FAILED but --force given; deploying anyway.")
 	}
 
 	if !yes {
@@ -129,7 +129,7 @@ func cmdDeploy(cmd *cobra.Command, args []string) int {
 	}
 
 	version := gitDescribe(cfg.WorkingDir)
-	fmt.Printf("\npolaris: deploying %s...\n", cfg.Name)
+	fmt.Printf("\ncommandem: deploying %s...\n", cfg.Name)
 	start := time.Now()
 	dc := exec.Command("/bin/sh", "-c", cfg.DeployCommand)
 	dc.Dir = cfg.WorkingDir
@@ -139,7 +139,7 @@ func cmdDeploy(cmd *cobra.Command, args []string) int {
 	runErr := dc.Run()
 	elapsed := time.Since(start)
 
-	// Receipt for every attempt (success OR failure) -- `polaris deploy --history`
+	// Receipt for every attempt (success OR failure) -- `commandem deploy --history`
 	// reads these. Timestamp/duration are stamped here, not in the pure store.
 	writeDeployReceipt(deployReceipt{
 		TS: time.Now().UTC().Format(time.RFC3339), Project: cfg.Name, Version: version,
@@ -147,10 +147,10 @@ func cmdDeploy(cmd *cobra.Command, args []string) int {
 	})
 
 	if runErr != nil {
-		fmt.Fprintf(os.Stderr, "\npolaris: deploy FAILED after %s: %v\n", elapsed.Round(time.Second), runErr)
+		fmt.Fprintf(os.Stderr, "\ncommandem: deploy FAILED after %s: %v\n", elapsed.Round(time.Second), runErr)
 		return 1
 	}
-	fmt.Printf("\npolaris: deployed %s in %s.\n", cfg.Name, elapsed.Round(time.Second))
+	fmt.Printf("\ncommandem: deployed %s in %s.\n", cfg.Name, elapsed.Round(time.Second))
 
 	// Auto-arm monitoring: a project that declares synthetic checks is VERIFIED
 	// right after ship (a real check run, not just a suggestion), closing the
@@ -288,10 +288,10 @@ func armMonitor(cfg registry.ProjectConfig) {
 			fmt.Printf("  [~] %s\n", r.Status)
 		}
 	}
-	fmt.Printf("commandem: keep watching with `polaris monitor %s --watch`.\n", cfg.Name)
+	fmt.Printf("commandem: keep watching with `commandem monitor %s --watch`.\n", cfg.Name)
 }
 
-// deployReceipt records one deploy for `polaris deploy --history` -- what shipped
+// deployReceipt records one deploy for `commandem deploy --history` -- what shipped
 // (version), when, whether it succeeded, and whether the gate was forced. Written
 // to deploys.jsonl (append-only, capped), mirroring the agent-run receipts.
 type deployReceipt struct {
@@ -337,7 +337,7 @@ func readDeployReceipts(project string, n int) []deployReceipt {
 }
 
 // showDeployHistory prints the recent deploy receipts for project (--json for the
-// machine-readable shape). Backs `polaris deploy <pat> --history`.
+// machine-readable shape). Backs `commandem deploy <pat> --history`.
 func showDeployHistory(project string, jsonOut bool) int {
 	receipts := readDeployReceipts(project, 20)
 	if jsonOut {

@@ -18,9 +18,9 @@ import (
 // easy restoration. This is lighter than adding an "archived" field
 // to the TOML schema: the filesystem is the flag.
 //
-//	polaris archive <pattern>            # archive (hide from status)
-//	polaris archive <pattern> --restore  # restore (un-archive)
-//	polaris archive --list               # list archived projects
+//	commandem archive <pattern>            # archive (hide from status)
+//	commandem archive <pattern> --restore  # restore (un-archive)
+//	commandem archive --list               # list archived projects
 func cmdArchive(cmd *cobra.Command, args []string) int {
 	list, _ := cmd.Flags().GetBool("list")
 	restore, _ := cmd.Flags().GetBool("restore")
@@ -31,7 +31,7 @@ func cmdArchive(cmd *cobra.Command, args []string) int {
 
 	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr,
-			"commandem: `polaris archive` requires a single project pattern (or --list).")
+			"commandem: `commandem archive` requires a single project pattern (or --list).")
 		return 2
 	}
 	pattern := args[0]
@@ -73,7 +73,7 @@ func archiveProject(pattern string) int {
 		return 1
 	}
 	fmt.Printf("commandem: archived %s (hidden from status).\n", cfg.Name)
-	fmt.Printf("commandem: restore with `polaris archive %s --restore`.\n", pattern)
+	fmt.Printf("commandem: restore with `commandem archive %s --restore`.\n", pattern)
 	return 0
 }
 
@@ -145,6 +145,6 @@ func archiveList() int {
 		fmt.Printf("  %-28s  %s\n", c.Name, wd)
 	}
 	fmt.Println()
-	fmt.Println("Restore with `polaris archive <name> --restore`.")
+	fmt.Println("Restore with `commandem archive <name> --restore`.")
 	return 0
 }

@@ -1,6 +1,6 @@
 package main
 
-// `polaris bisect` automates git bisect run with polaris project
+// `commandem bisect` automates git bisect run with commandem project
 // integration. Resolves the target project via the registry, runs
 // `git bisect start <bad> <good>` then `git bisect run <test-command>`
 // in its working_dir, and prints the first bad commit.

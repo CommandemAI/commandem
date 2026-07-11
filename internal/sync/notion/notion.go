@@ -2,12 +2,12 @@
 // push of polaris's current per-project status into a Notion
 // database. This is contractual (SPEC §6, ROADMAP anti-goals):
 // Notion is a downstream sink, never a source. Nothing here ever
-// reads project state back from Notion; polaris remains the system
+// reads project state back from Notion; commandem remains the system
 // of record, local-first.
 //
 // stdlib net/http only — no Notion SDK dependency. Decoupled from
 // the core: callers pass []Row (mapped from project.Project), so
-// this package imports neither cmd/polaris nor internal/project.
+// this package imports neither cmd/commandem nor internal/project.
 package notion
 
 import (
@@ -191,9 +191,9 @@ func do(cl *http.Client, req *http.Request) (map[string]any, error) {
 }
 
 // findPageID queries the DB for a page whose Name title equals name.
-// This is the only read polaris does against Notion and it is purely
+// This is the only read commandem does against Notion and it is purely
 // for upsert idempotency — it never maps Notion data back into
-// polaris state.
+// commandem state.
 func findPageID(ctx context.Context, cl *http.Client, cfg Config, name string) (string, error) {
 	body := map[string]any{
 		"filter": map[string]any{

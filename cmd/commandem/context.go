@@ -18,9 +18,9 @@ import (
 // RELEVANT regions of a project's own code and docs (file:line + excerpt),
 // ranked by embedding cosine when POLARIS_EMBED_MODEL is set, else term
 // overlap. Output is plain text by design -- pipe it into the agent as grounding
-// (`polaris ask <p> "$(polaris context <p> 'how does X work')\n\nNow ..."`).
+// (`commandem ask <p> "$(commandem context <p> 'how does X work')\n\nNow ..."`).
 //
-// Distinct from `polaris search` (cross-project EXACT git grep); context is
+// Distinct from `commandem search` (cross-project EXACT git grep); context is
 // single-project and relevance-ranked.
 func cmdContext(cmd *cobra.Command, args []string) int {
 	k, _ := cmd.Flags().GetInt("k")
@@ -28,7 +28,7 @@ func cmdContext(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 
 	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris context <project> \"<query>\"` needs a project and a query.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem context <project> \"<query>\"` needs a project and a query.")
 		return 2
 	}
 	pattern, query := args[0], strings.TrimSpace(strings.Join(args[1:], " "))

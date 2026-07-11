@@ -1,6 +1,6 @@
 package main
 
-// `polaris eval-codebase` sends a structured summary of a project's
+// `commandem eval-codebase` sends a structured summary of a project's
 // codebase to an LLM for independent quality assessment. DRY-RUN by
 // default. Useful for getting an outside perspective on architecture,
 // code quality, and completeness from a model that didn't write the code.
@@ -55,7 +55,7 @@ func cmdEvalCodebase(cmd *cobra.Command, args []string) int {
 	tokens := len(prompt) / 4
 
 	if !execute {
-		fmt.Println("polaris eval-codebase: DRY-RUN (add --execute to send)")
+		fmt.Println("commandem eval-codebase: DRY-RUN (add --execute to send)")
 		fmt.Println()
 		fmt.Printf("Target: %s\n", workDir)
 		fmt.Printf("Model:  %s\n", model)
@@ -84,7 +84,7 @@ func cmdEvalCodebase(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 
-	fmt.Printf("polaris eval-codebase: sending to %s (~%d tokens)...\n", model, tokens)
+	fmt.Printf("commandem eval-codebase: sending to %s (~%d tokens)...\n", model, tokens)
 	response, err := provider.Query(prompt, maxTokens)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %s query failed: %v\n", model, err)

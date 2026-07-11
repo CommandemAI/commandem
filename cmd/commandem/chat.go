@@ -18,10 +18,10 @@ import (
 // same safety floor as `ask`/`approve`); it just resolves the project,
 // wires stdin/stdout, and translates signals into a clean shutdown.
 //
-// Protocol: reads polaris user-turn lines ({"text":"..."}) on stdin,
+// Protocol: reads commandem user-turn lines ({"text":"..."}) on stdin,
 // emits ChatEvent NDJSON on stdout (hello -> session -> delta/message/
 // tool/result, error on failure). Schema-versioned in the hello event,
-// the same discipline as `polaris stream`.
+// the same discipline as `commandem stream`.
 func cmdChat(cmd *cobra.Command, args []string) int {
 	resume, _ := cmd.Flags().GetString("resume")
 	fork, _ := cmd.Flags().GetBool("fork")
@@ -38,7 +38,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: polaris chat [--mode M] [--resume ID] <pattern>")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem chat [--mode M] [--resume ID] <pattern>")
 		return 2
 	}
 	cfg, code := resolveConfig(args[0])
@@ -73,7 +73,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 		// Disclose the safety posture honestly: codex/gemini run under their OWN
-		// sandbox model (NOT polaris's claude-specific denylist), but polaris maps
+		// sandbox model (NOT polaris's claude-specific denylist), but commandem maps
 		// the permission mode to a real floor. Logged to stderr every run (the app
 		// captures it) so the posture is never silent -- the autopilot --allow-web
 		// discipline, applied here.
@@ -110,7 +110,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		Effort:     effort,
 		// Either the flag (explicit CLI use) or the env var. The
 		// desktop client uses the ENV var deliberately: an older
-		// polaris binary errors on an unknown --flag (Go's flag pkg
+		// commandem binary errors on an unknown --flag (Go's flag pkg
 		// doesn't ignore it) but silently ignores an unknown env var,
 		// so new-app/old-binary skew degrades to prior behavior
 		// instead of breaking chat entirely.

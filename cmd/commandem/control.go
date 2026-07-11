@@ -1,6 +1,6 @@
 package main
 
-// `polaris control` is the HTTP control surface noted in ROADMAP 14c.
+// `commandem control` is the HTTP control surface noted in ROADMAP 14c.
 // The doctrine there labels 14c "DELIBERATELY NOT IMPLEMENTED" with
 // three explicit revisit triggers (a real consumer that cannot use
 // SSH, mandatory-loopback bind, explicit opt-in + security review).
@@ -40,7 +40,7 @@ package main
 //     denials are logged the same way.
 //
 // Dispatch is by subprocess: each accepted request spawns the same
-// polaris binary as `polaris <verb> <args...>` with stdout, stderr,
+// commandem binary as `commandem <verb> <args...>` with stdout, stderr,
 // and exit code captured into a JSON response. The subprocess
 // model is deliberate -- it inherits every per-verb safety the CLI
 // already enforces (the agents lock, the cross-process stop
@@ -138,7 +138,7 @@ func cmdControl(cmd *cobra.Command, _ []string) int {
 	if !stream.IsLoopback(listen) {
 		fmt.Fprintf(os.Stderr,
 			"commandem: refusing to bind %s (only loopback addresses accepted).\n"+
-				"  For remote access, run `polaris control` locally and ssh-tunnel to it.\n",
+				"  For remote access, run `commandem control` locally and ssh-tunnel to it.\n",
 			listen)
 		return 2
 	}
@@ -398,7 +398,7 @@ func (s *controlServer) handleVerbExec(w http.ResponseWriter, r *http.Request, i
 	}
 
 	// Spawn the same binary. Inherit env; the subprocess sees the
-	// usual polaris config / support dir. Per-request deadline to
+	// usual commandem config / support dir. Per-request deadline to
 	// keep a stuck verb from pinning the server forever.
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()

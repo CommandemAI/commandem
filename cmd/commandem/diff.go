@@ -1,6 +1,6 @@
 package main
 
-// `polaris diff` shows uncommitted changes across all registered
+// `commandem diff` shows uncommitted changes across all registered
 // projects (or one matched project) in a single view. Uses `git diff`
 // and `git diff --cached` per project, run in parallel via errgroup.
 // Non-git projects are skipped with a count surfaced.
@@ -68,7 +68,7 @@ func cmdDiff(cmd *cobra.Command, args []string) int {
 	}
 	projects = filterConfigsByGroup(filterConfigsByTag(projects, tag), group)
 	if len(projects) == 0 {
-		fmt.Println("No projects in the polaris registry.")
+		fmt.Println("No projects in the commandem registry.")
 		return 0
 	}
 

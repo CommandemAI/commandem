@@ -22,8 +22,8 @@ import (
 //
 // Examples:
 //
-//	polaris issue beacon 123              # fix issue #123 in beacon
-//	polaris issue beacon --check 9876543  # fix the failing CI run
+//	commandem issue beacon 123              # fix issue #123 in beacon
+//	commandem issue beacon --check 9876543  # fix the failing CI run
 func cmdIssue(cmd *cobra.Command, args []string) int {
 	checkRunID, _ := cmd.Flags().GetString("check")
 	model, _ := cmd.Flags().GetString("model")
@@ -39,13 +39,13 @@ func cmdIssue(cmd *cobra.Command, args []string) int {
 
 	if checkRunID != "" {
 		if len(args) < 1 {
-			fmt.Fprintln(os.Stderr, "commandem: usage: polaris issue [flags] <pattern> --check <run-id>")
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem issue [flags] <pattern> --check <run-id>")
 			return 2
 		}
 	} else {
 		if len(args) < 2 {
-			fmt.Fprintln(os.Stderr, "commandem: usage: polaris issue [flags] <pattern> <issue-number>\n"+
-				"       polaris issue [flags] <pattern> --check <run-id>")
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem issue [flags] <pattern> <issue-number>\n"+
+				"       commandem issue [flags] <pattern> --check <run-id>")
 			return 2
 		}
 	}
@@ -101,7 +101,7 @@ func cmdIssue(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Printf("commandem: queued for %s (mode %s, run %s):\n  %s\n",
 		cfg.Name, mode, r.RunID, shorten(task, 80))
-	fmt.Println("commandem: inspect with `polaris queue`; nothing runs until `polaris runner`.")
+	fmt.Println("commandem: inspect with `commandem queue`; nothing runs until `commandem runner`.")
 	return 0
 }
 

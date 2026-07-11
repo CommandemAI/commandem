@@ -1,10 +1,10 @@
 package main
 
-// `polaris new` bootstraps a new project directory with best-practice
+// `commandem new` bootstraps a new project directory with best-practice
 // configuration: git init, polaris.toml, CLAUDE.md, .gitignore, and
 // .pre-commit-config.yaml pre-filled for the chosen language template.
 // After scaffolding, it registers the project via the same path as
-// `polaris add` so the project appears in `polaris status` immediately.
+// `commandem add` so the project appears in `commandem status` immediately.
 
 import (
 	"context"
@@ -48,13 +48,13 @@ func cmdNew(cmd *cobra.Command, args []string) int {
 		for _, s := range scaffold.Starters {
 			fmt.Printf("  %-16s %s\n", s.Alias, s.Desc)
 		}
-		fmt.Println("\nOr any repo: polaris new <name> --template owner/repo[/subdir][@ref]")
+		fmt.Println("\nOr any repo: commandem new <name> --template owner/repo[/subdir][@ref]")
 		return 0
 	}
 
 	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr,
-			"commandem: `polaris new` requires a project name.")
+			"commandem: `commandem new` requires a project name.")
 		return 2
 	}
 	name := args[0]
@@ -126,12 +126,12 @@ func cmdNew(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr,
 			"commandem: registered locally but failed to add to registry: %v\n", err)
 		fmt.Fprintln(os.Stderr,
-			"commandem: run `polaris add` manually after configuring a mode.")
+			"commandem: run `commandem add` manually after configuring a mode.")
 		// Not fatal; the files are already on disk.
 	}
 
 	// Summary.
-	fmt.Printf("\npolaris: created %s (template: %s)\n", dir, tmpl)
+	fmt.Printf("\ncommandem: created %s (template: %s)\n", dir, tmpl)
 	fmt.Println("  Files:")
 	for _, f := range filesCreated(dir) {
 		rel, _ := filepath.Rel(dir, f)
@@ -143,7 +143,7 @@ func cmdNew(cmd *cobra.Command, args []string) int {
 	fmt.Println("\nNext steps:")
 	fmt.Printf("  cd %s\n", name)
 	fmt.Println("  Edit polaris.toml to set a mode (check_command or process_pattern).")
-	fmt.Println("  Then: polaris add .")
+	fmt.Println("  Then: commandem add .")
 	return 0
 }
 
@@ -181,7 +181,7 @@ func newFromGitHub(name string, sp scaffold.Spec, force bool) int {
 		return 1
 	}
 
-	// polaris needs a polaris.toml to track the project; add it + a CLAUDE.md
+	// commandem needs a polaris.toml to track the project; add it + a CLAUDE.md
 	// only if the template didn't ship them (never clobber the template's files).
 	_ = writeIfMissing(filepath.Join(dir, "polaris.toml"), []byte(manifestForNew(projName, dir)))
 	_ = writeIfMissing(filepath.Join(dir, "CLAUDE.md"), []byte(claudeMDStarter(projName)))
@@ -192,11 +192,11 @@ func newFromGitHub(name string, sp scaffold.Spec, force bool) int {
 		fmt.Fprintf(os.Stderr, "commandem: registered locally but failed to add to registry: %v\n", err)
 	}
 
-	fmt.Printf("\npolaris: created %s from template %s\n", dir, sp)
+	fmt.Printf("\ncommandem: created %s from template %s\n", dir, sp)
 	fmt.Println("\nNext steps:")
 	fmt.Printf("  cd %s\n", name)
 	fmt.Println("  Read the template's README for its own setup (install deps, run dev server).")
-	fmt.Println("  Edit polaris.toml to set check_command / run_command, then: polaris add .")
+	fmt.Println("  Edit polaris.toml to set check_command / run_command, then: commandem add .")
 	return 0
 }
 
@@ -380,9 +380,9 @@ let package = Package(
 // ----- template content ------------------------------------------------
 
 func manifestForNew(name, dir string) string {
-	return fmt.Sprintf(`# polaris project manifest - see SPEC.md for the full contract.
+	return fmt.Sprintf(`# commandem project manifest - see SPEC.md for the full contract.
 # Committed at the project root; this is the authoritative
-# self-description. Re-run `+"`polaris add .`"+` after editing.
+# self-description. Re-run `+"`commandem add .`"+` after editing.
 
 name = "%s"
 working_dir = "%s"
@@ -426,7 +426,7 @@ Thumbs.db
 .idea/
 .vscode/
 
-# polaris iCloud hygiene
+# commandem iCloud hygiene
 *.nosync/
 `
 

@@ -1,10 +1,10 @@
 // Package agentcli is the registry of interactive coding-agent CLIs polaris
 // can dispatch a project to (P1 of the v2 "cross-project conductor" roadmap).
 //
-// Doctrine (ROADMAP "dispatch, don't reimplement"): polaris launches each
+// Doctrine (ROADMAP "dispatch, don't reimplement"): commandem launches each
 // vendor's NATIVE agentic CLI -- it does not reimplement any provider's stream
 // protocol or tool-use loop. Each CLI owns its own permissions, tool-calling,
-// and session handling; polaris is the conductor that routes the right agent
+// and session handling; commandem is the conductor that routes the right agent
 // to the right project. This is interactive DISPATCH only -- the in-app chat
 // and the unattended runner/autopilot stay Claude-protocol-bound by design.
 package agentcli

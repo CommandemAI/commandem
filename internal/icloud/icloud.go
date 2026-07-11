@@ -3,7 +3,7 @@
 // it leaves a duplicate named "<base> <N>.<ext>" (e.g. "chat 2.go"). The
 // real file is the un-numbered one (and is in git); the numbered duplicate
 // is stale churn. The standing iCloud-hygiene directive calls for sweeping
-// them; this is the implementation that backs `polaris doctor`.
+// them; this is the implementation that backs `commandem doctor`.
 package icloud
 
 import (

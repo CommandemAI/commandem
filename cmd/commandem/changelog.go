@@ -89,7 +89,7 @@ func cmdChangelog(cmd *cobra.Command, args []string) int {
 	// no arg -> cwd.
 	var dir string
 	if len(args) > 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris changelog` accepts at most one positional argument (project pattern).")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem changelog` accepts at most one positional argument (project pattern).")
 		return 2
 	}
 	if len(args) == 1 {

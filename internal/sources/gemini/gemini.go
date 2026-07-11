@@ -64,7 +64,7 @@ type Discovered struct {
 }
 
 // DiscoverProjects enumerates every working_dir gemini has sessions for, so
-// `polaris import` can register projects you've used the Gemini CLI in.
+// `commandem import` can register projects you've used the Gemini CLI in.
 func DiscoverProjects() []Discovered {
 	root, ok := geminiHome()
 	if !ok {

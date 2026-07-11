@@ -1,12 +1,12 @@
 package main
 
-// polaris conduct -- stage 2 of the multi-agent conductor. One goal in, a
+// commandem conduct -- stage 2 of the multi-agent conductor. One goal in, a
 // coordinated fleet out: DECOMPOSE the goal into tailored per-project
 // sub-tasks (internal/conductor, over a routed LLM), DISPATCH each as an
 // isolated autopilot run in its own git worktree in its own repo (the SAME
 // cross-project machinery `orchestrate --goal` uses -- runAcrossProjects --
 // so every guardrail is inherited unchanged: RiskyToolDenylist floor, per-run
-// turn/budget caps, `polaris kill`, receipts, branches you review before
+// turn/budget caps, `commandem kill`, receipts, branches you review before
 // merge), then INTEGRATE the outcomes into a short synthesis.
 //
 // Honesty note (also in -h): the DEFAULT DRY-RUN already spends a small
@@ -50,7 +50,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 
 	goal := strings.TrimSpace(strings.Join(args, " "))
 	if goal == "" {
-		fmt.Fprintln(os.Stderr, "commandem: conduct needs a goal: polaris conduct \"<goal>\" [--all|--group <g>|--tag <t>]")
+		fmt.Fprintln(os.Stderr, "commandem: conduct needs a goal: commandem conduct \"<goal>\" [--all|--group <g>|--tag <t>]")
 		return 2
 	}
 	// JSON confirm rule: --execute --json REQUIRES --yes. Stricter than
@@ -158,7 +158,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 		if verifyCmd != "" {
 			caps += fmt.Sprintf(", verify(%s)", verifyCmd)
 		}
-		fmt.Printf("  caps: %s; stops on AUTOPILOT_DONE or `polaris kill`.\n", caps)
+		fmt.Printf("  caps: %s; stops on AUTOPILOT_DONE or `commandem kill`.\n", caps)
 	}
 
 	if !execute {
@@ -166,15 +166,15 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 			return emitJSON(map[string]any{"plan": plans, "dry_run": true})
 		}
 		if len(assigns) > 0 {
-			fmt.Println("\npolaris: dry run (plan given via --assign; no LLM spent). Re-run with --execute to dispatch the fleet (worktree-isolated, denylist floor).")
+			fmt.Println("\ncommandem: dry run (plan given via --assign; no LLM spent). Re-run with --execute to dispatch the fleet (worktree-isolated, denylist floor).")
 		} else {
-			fmt.Println("\npolaris: dry run (the plan above already spent a small LLM call). Re-run with --execute to dispatch the fleet (worktree-isolated, denylist floor).")
+			fmt.Println("\ncommandem: dry run (the plan above already spent a small LLM call). Re-run with --execute to dispatch the fleet (worktree-isolated, denylist floor).")
 		}
 		return 0
 	}
 
 	if agents.StopRequested() {
-		fmt.Fprintln(os.Stderr, "commandem: a stop sentinel is set (`polaris kill`); clear it with `polaris kill --clear` first.")
+		fmt.Fprintln(os.Stderr, "commandem: a stop sentinel is set (`commandem kill`); clear it with `commandem kill --clear` first.")
 		return 1
 	}
 
@@ -256,7 +256,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	for _, r := range results {
 		totalCost += r.CostUSD
 	}
-	fmt.Printf("\npolaris: conduct complete -- %d project(s), ~$%.2f total.\n", len(results), totalCost)
+	fmt.Printf("\ncommandem: conduct complete -- %d project(s), ~$%.2f total.\n", len(results), totalCost)
 	for i, o := range outcomes {
 		fmt.Printf("  %-24s %s\n", o.Project, orchestrateStatus(results[i]))
 		if o.Branch != "" {
@@ -267,9 +267,9 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 		}
 	}
 	if review != "" {
-		fmt.Printf("\npolaris: synthesis:\n%s\n", review)
+		fmt.Printf("\ncommandem: synthesis:\n%s\n", review)
 	}
-	fmt.Println("\npolaris: review each project's branch, then merge the ones you want (git -C <dir> merge <branch>).")
+	fmt.Println("\ncommandem: review each project's branch, then merge the ones you want (git -C <dir> merge <branch>).")
 	return 0
 }
 

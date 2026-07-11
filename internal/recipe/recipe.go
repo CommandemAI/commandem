@@ -2,10 +2,10 @@
 // prompt templates you apply to a project. It ships a curated starter set
 // (embedded, so a fresh install is useful immediately) and merges in your own
 // recipes from the support dir. A rendered recipe is plain text -- pipe it into
-// `polaris ask`, `polaris chat`, or your clipboard. The value is the same one
+// `commandem ask`, `commandem chat`, or your clipboard. The value is the same one
 // the power-user prompt-pattern tools (fabric et al.) provide, kept in-scope as
 // coding-coordination: the prompts are about reviewing, testing, explaining, and
-// refactoring the code polaris already coordinates.
+// refactoring the code commandem already coordinates.
 package recipe
 
 import (
@@ -107,7 +107,7 @@ func parseFrontmatter(raw string, r *Recipe) string {
 func userDir() (string, error) {
 	base := support.Dir()
 	if base == "" {
-		return "", fmt.Errorf("could not resolve the polaris support dir")
+		return "", fmt.Errorf("could not resolve the commandem support dir")
 	}
 	return filepath.Join(base, "recipes"), nil
 }
@@ -210,7 +210,7 @@ func Get(name string) (Recipe, error) {
 			return r, nil
 		}
 	}
-	return Recipe{}, fmt.Errorf("no recipe %q (see `polaris recipe ls`)", name)
+	return Recipe{}, fmt.Errorf("no recipe %q (see `commandem recipe ls`)", name)
 }
 
 var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)

@@ -1,6 +1,6 @@
 package main
 
-// `polaris auto-triage` runs a diagnostic Claude session on projects
+// `commandem auto-triage` runs a diagnostic Claude session on projects
 // in the attention bucket. DRY-RUN by default (never calls Claude
 // without --execute). Budget-capped to limit quota draw per invocation.
 
@@ -56,7 +56,7 @@ func cmdAutoTriage(cmd *cobra.Command, args []string) int {
 		pattern = args[0]
 	} else if len(args) > 1 {
 		fmt.Fprintln(os.Stderr,
-			"commandem: `polaris auto-triage` takes at most one pattern argument.")
+			"commandem: `commandem auto-triage` takes at most one pattern argument.")
 		return 2
 	}
 

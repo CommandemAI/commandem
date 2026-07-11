@@ -26,7 +26,7 @@ import (
 // continuation prompt each time the model pauses, until a stop condition
 // is met. It is the most autonomous verb, so it follows the runtime
 // doctrine hardest: explicit opt-in confirmation, always-on turn + budget
-// backstops, honors `polaris kill`, and logs every turn (no silent run).
+// backstops, honors `commandem kill`, and logs every turn (no silent run).
 func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	untilStr, _ := cmd.Flags().GetString("until")
 	// max-turns / max-budget-usd are registered as pflag Int/Float64 (not
@@ -48,7 +48,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	allowList := parseAllow(allowStr)
 
 	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: polaris autopilot [flags] <pattern> <goal...>")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem autopilot [flags] <pattern> <goal...>")
 		return 2
 	}
 	cfg, code := resolveConfig(args[0])
@@ -67,11 +67,11 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 	goal := strings.Join(args[1:], " ")
 
-	// A kill sentinel left over from a prior `polaris kill` would stop the
+	// A kill sentinel left over from a prior `commandem kill` would stop the
 	// run on turn 1. Surface that rather than silently doing nothing.
 	if agents.StopRequested() {
 		fmt.Fprintln(os.Stderr,
-			"commandem: a stop sentinel is set (`polaris kill`); clear it with `polaris kill --clear` before autopilot.")
+			"commandem: a stop sentinel is set (`commandem kill`); clear it with `commandem kill --clear` before autopilot.")
 		return 1
 	}
 
@@ -99,7 +99,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	if maxBudget > 0 {
 		stopList += fmt.Sprintf(" | $%.2f", maxBudget)
 	}
-	stopList += " | polaris kill"
+	stopList += " | commandem kill"
 	if !yes {
 		fmt.Printf("commandem: AUTOPILOT on %s will run claude unattended, AUTO-APPROVING every tool\n", cfg.Name)
 		if allowWeb {
@@ -156,7 +156,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 	hooks := autopilot.Hooks{
 		Log: func(msg string) { fmt.Printf("commandem: autopilot: %s\n", msg) },
-		// agents.StopRequested polls the same sentinel `polaris kill` sets,
+		// agents.StopRequested polls the same sentinel `commandem kill` sets,
 		// so the emergency brake halts autopilot between turns.
 		ShouldStop: agents.StopRequested,
 	}
@@ -203,7 +203,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		}
 	}
 
-	// Record the run as in-flight so a concurrent `polaris status` sees it.
+	// Record the run as in-flight so a concurrent `commandem status` sees it.
 	agentStore, _ := agents.LoadStore()
 	if agentStore != nil {
 		_ = agentStore.Set(&agents.State{
@@ -260,7 +260,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 	branch, diffStat := "", ""
 	if wt != nil {
-		diffStat = presentWorktree(wt, "polaris autopilot run") // "" when the run changed nothing (branch discarded)
+		diffStat = presentWorktree(wt, "commandem autopilot run") // "" when the run changed nothing (branch discarded)
 		if diffStat != "" {
 			branch = wt.Branch
 		}
@@ -282,7 +282,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// to capture without a separate opt-in flag. Silent on failure.
 	if out.Reason == "verified" {
 		autoCapture(cfg.Name, goal, verifyCmd, out.LastText)
-		fmt.Printf("commandem: lesson auto-captured (polaris recall to retrieve).\n")
+		fmt.Printf("commandem: lesson auto-captured (commandem recall to retrieve).\n")
 	}
 
 	// P6 receipt: a persistent audit record of this finished run (cost,
@@ -330,7 +330,7 @@ func presentWorktree(wt *worktree.Worktree, msg string) string {
 	}
 	stat, _ := wt.Stat()
 	_ = wt.Remove() // drop the temp dir, keep the branch for review
-	fmt.Printf("\npolaris: changes isolated on branch %s (%s).\n", wt.Branch, stat)
+	fmt.Printf("\ncommandem: changes isolated on branch %s (%s).\n", wt.Branch, stat)
 	fmt.Printf("  review:  git -C %s show %s\n", wt.Repo, wt.Branch)
 	fmt.Printf("  merge:   git -C %s merge %s\n", wt.Repo, wt.Branch)
 	fmt.Printf("  discard: git -C %s branch -D %s\n", wt.Repo, wt.Branch)

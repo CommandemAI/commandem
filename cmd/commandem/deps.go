@@ -1,6 +1,6 @@
 package main
 
-// `polaris deps` shows which registered projects import/depend on
+// `commandem deps` shows which registered projects import/depend on
 // each other. Scans manifest files (go.mod, package.json,
 // requirements.txt, Package.swift) in each project's working_dir
 // and matches dependency strings against other registered projects'

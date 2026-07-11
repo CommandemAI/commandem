@@ -32,7 +32,7 @@ func rateLimitLogPath() string {
 // rateLimitRecord is one persisted observation. Flat + stable so the
 // future estimator can stream-parse the history cheaply.
 type rateLimitRecord struct {
-	TS       string `json:"ts"`        // when polaris observed it (RFC3339)
+	TS       string `json:"ts"`        // when commandem observed it (RFC3339)
 	Project  string `json:"project"`   // which project's run
 	Session  string `json:"session"`   // claude session id (if known yet)
 	Status   string `json:"status"`    // rate_limit_info.status

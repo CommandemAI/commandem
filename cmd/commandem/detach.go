@@ -34,7 +34,7 @@ const detachedEnv = "POLARIS_DETACHED"
 // (guarded by POLARIS_DETACHED=1 so we never re-detach in a loop).
 //
 // A detached run can't show a confirmation prompt, so --detach requires --yes.
-// The kill switch is unaffected: `polaris kill --all` drops a stop sentinel the
+// The kill switch is unaffected: `commandem kill --all` drops a stop sentinel the
 // run polls between turns regardless of who its parent is.
 func maybeDetach(cmd *cobra.Command, verb string) (handled bool, code int) {
 	detach, _ := cmd.Flags().GetBool("detach")
@@ -61,12 +61,12 @@ func maybeDetach(cmd *cobra.Command, verb string) (handled bool, code int) {
 	}
 	fmt.Printf("commandem: %s detached (pid %d) -- it survives this terminal and the menubar app quitting.\n", verb, pid)
 	fmt.Printf("  log:     %s\n", logPath)
-	fmt.Printf("  monitor: polaris queue --watch   (or tail the log)\n")
-	fmt.Printf("  stop:    polaris kill --all\n")
+	fmt.Printf("  monitor: commandem queue --watch   (or tail the log)\n")
+	fmt.Printf("  stop:    commandem kill --all\n")
 	return true, 0
 }
 
-// detachSelf re-execs this exact polaris command as a background daemon in its
+// detachSelf re-execs this exact commandem command as a background daemon in its
 // OWN session (Setsid: no controlling tty, own process group), stdio redirected
 // to a log under the support log dir, with POLARIS_DETACHED=1 in its
 // environment so it proceeds instead of detaching again. The parent does not
@@ -74,7 +74,7 @@ func maybeDetach(cmd *cobra.Command, verb string) (handled bool, code int) {
 func detachSelf() (pid int, logPath string, err error) {
 	exe, err := os.Executable()
 	if err != nil {
-		return 0, "", fmt.Errorf("locate polaris binary: %w", err)
+		return 0, "", fmt.Errorf("locate commandem binary: %w", err)
 	}
 	logDir := support.LogDir()
 	if logDir == "" {
@@ -87,7 +87,7 @@ func detachSelf() (pid int, logPath string, err error) {
 		return 0, "", fmt.Errorf("open detach log: %w", err)
 	}
 	defer lf.Close()
-	fmt.Fprintf(lf, "\n=== polaris (detached) @ %s ===\nargs: %v\n", time.Now().Format(time.RFC3339), os.Args[1:])
+	fmt.Fprintf(lf, "\n=== commandem (detached) @ %s ===\nargs: %v\n", time.Now().Format(time.RFC3339), os.Args[1:])
 
 	child := exec.Command(exe, os.Args[1:]...)
 	child.Env = append(os.Environ(), detachedEnv+"=1")

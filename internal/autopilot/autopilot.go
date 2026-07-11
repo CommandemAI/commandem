@@ -9,7 +9,7 @@
 //
 //   - It stops on ANY of: the model emitting the completion Sentinel, an
 //     external goal-check (--until) passing, a turn cap, a cumulative
-//     budget cap, or the `polaris kill` stop sentinel / a cancelled ctx.
+//     budget cap, or the `commandem kill` stop sentinel / a cancelled ctx.
 //   - Every turn is logged (the caller's Log hook), so the run is
 //     reviewable rather than invisible.
 //   - The loop itself is pure: claude execution, the goal-check, and the

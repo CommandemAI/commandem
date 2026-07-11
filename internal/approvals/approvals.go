@@ -1,7 +1,7 @@
 // Package approvals is the cross-process registry of pending tool
 // approvals: when a live chat proxy gates a consequential tool, it
-// writes an Entry here so any process (the `polaris approvals` listing,
-// the `polaris stream` inbox feed, the menubar) can see and answer it,
+// writes an Entry here so any process (the `commandem approvals` listing,
+// the `commandem stream` inbox feed, the menubar) can see and answer it,
 // not just the chat pane that spawned it.
 //
 // It is a DIRECTORY of one-file-per-approval (approvals/<id>.json), not
@@ -30,7 +30,7 @@ import (
 )
 
 // Entry is one pending tool approval. Socket is the proxy's permission
-// rendezvous socket: `polaris approve-tool` dials it to deliver the
+// rendezvous socket: `commandem approve-tool` dials it to deliver the
 // decision. OwnerPID + ProcStarted identify the owning proxy so a stale
 // entry (proxy crashed) can be reconciled away (pid-reuse defended by
 // the process start time).

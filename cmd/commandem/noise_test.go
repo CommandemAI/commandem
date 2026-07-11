@@ -28,7 +28,7 @@ func TestNoisyLine(t *testing.T) {
 	if strings.Index(got, "web") > strings.Index(got, "api") {
 		t.Errorf("should be strongest-first (web before api): %q", got)
 	}
-	if !strings.Contains(got, "polaris snooze web") {
+	if !strings.Contains(got, "commandem snooze web") {
 		t.Errorf("snooze hint should target the noisiest project: %q", got)
 	}
 }

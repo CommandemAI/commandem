@@ -311,7 +311,7 @@ url = "https://example.com/"
 	}
 }
 
-// TestRegisterPreservesChecks pins the ENCODE side: `polaris add` writes
+// TestRegisterPreservesChecks pins the ENCODE side: `commandem add` writes
 // the [[check]] array back out and a reload reads it intact.
 func TestRegisterPreservesChecks(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
