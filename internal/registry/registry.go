@@ -1,4 +1,4 @@
-// Package registry loads polaris's project list from TOML files in the
+// Package registry loads commandem's project list from TOML files in the
 // commandem config directory ($HOME/Library/Application Support/commandem/
 // projects/). This is the sole project registry; the beacon source
 // adapter was retired (2026-05). `commandem migrate` imports beacon's
@@ -156,7 +156,7 @@ type tomlProject struct {
 	RoadmapDoc           string          `toml:"roadmap_doc"` // markdown roadmap companion (path)
 }
 
-// Dir returns polaris's project registry directory:
+// Dir returns commandem's project registry directory:
 // $HOME/Library/Application Support/commandem/projects/
 // Returns empty string if UserHomeDir fails (extremely unlikely on macOS).
 func Dir() string { return support.Path("projects") }
@@ -290,8 +290,8 @@ func ToProjects(configs []ProjectConfig) []project.Project {
 	return out
 }
 
-// MigrateFromBeacon copies beacon's TOML files into polaris's registry
-// directory. Existing TOMLs in polaris's registry are not overwritten
+// MigrateFromBeacon copies beacon's TOML files into commandem's registry
+// directory. Existing TOMLs in commandem's registry are not overwritten
 // (skipped); the call is safe to re-run. Returns counts so the caller
 // can report progress.
 //

@@ -18,7 +18,7 @@ import (
 // cmdTrace reconstructs what an agent actually DID in a session: the prompts you
 // sent and every tool it ran (key arg, error status, latency), recovered from
 // the on-disk transcript. The power-user "trace/replay" inspector, native to
-// polaris's session history.
+// commandem's session history.
 //
 //   - `trace <project>`              timeline of the latest session
 //   - `trace <project> --session ID` a specific session (id prefix ok)

@@ -483,7 +483,7 @@ func classify(p registry.ProjectConfig) *doctorIssue {
 	if !filepath.IsAbs(wd) {
 		// A relative working_dir (e.g. ".") is invalid: git/log/status would run
 		// in whatever cwd commandem happens to have (the activity feed showed a "."
-		// entry echoing polaris's OWN commits). os.Stat(".") "exists", so the
+		// entry echoing commandem's OWN commits). os.Stat(".") "exists", so the
 		// missing-dir check below never catches it -- this is its own case.
 		// Auto-fix only if the project name resolves to one unambiguous candidate.
 		return issue("relative", findCandidate(p.Name))

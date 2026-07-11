@@ -1,5 +1,5 @@
 // Package monitor provides HTTP health checking for deployed services.
-// Each project in polaris's registry can optionally declare a
+// Each project in commandem's registry can optionally declare a
 // health_url; this package performs GET requests against those URLs
 // and tracks up/down state over time. Results feed into the status
 // view (project.MonitorInfo) and the attention policy (rules.Bucket).

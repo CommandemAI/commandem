@@ -30,7 +30,7 @@ import (
 // do). Even with --fanout above this, the orchestrator caps here.
 const maxFanout = 6
 
-// cmdOrchestrate is polaris's DELIBERATE, BOUNDED parallel fan-out: when a goal
+// cmdOrchestrate is commandem's DELIBERATE, BOUNDED parallel fan-out: when a goal
 // genuinely splits into independent sub-tasks, run them concurrently instead of
 // serially. Each sub-task is an ordinary autopilot run in its OWN throwaway git
 // worktree, so parallel agents never touch each other's files or your live tree,

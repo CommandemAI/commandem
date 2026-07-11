@@ -1,4 +1,4 @@
-// Package actions holds polaris's dispatch primitives - the "how to
+// Package actions holds commandem's dispatch primitives - the "how to
 // open a project" mechanics, extracted from cmd/commandem/main.go once
 // the verb surface grew past open/log (run, stop, ask, approve all
 // shipped). main.go owns arg parsing + orchestration; this package

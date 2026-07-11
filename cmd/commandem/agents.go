@@ -124,7 +124,7 @@ func loadAgentFiles(workingDir string) ([]agentFile, error) {
 }
 
 // parseAgentFrontmatter pulls the YAML-ish frontmatter from one
-// agent file. The format is documented as YAML, but polaris's
+// agent file. The format is documented as YAML, but commandem's
 // reader stays minimal -- it pulls `name`, `description`, and
 // `model` line-by-line so we don't take a yaml dep for one verb's
 // listing surface. Description may be multi-line via "key: |"; we
