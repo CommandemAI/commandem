@@ -34,7 +34,7 @@ package main
 //     client unable to monopolize the server.
 //
 //   - Audit log. Every request lands one line in
-//     ~/Library/Application Support/polaris/control-audit.jsonl
+//     ~/Library/Application Support/commandem/control-audit.jsonl
 //     via internal/store.AppendLine -- time, remote addr, verb,
 //     args, exit code, latency, decision. Auth failures and rate
 //     denials are logged the same way.

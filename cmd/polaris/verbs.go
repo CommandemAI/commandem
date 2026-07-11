@@ -817,7 +817,7 @@ func projectsMatchingTagGroup(tag, group string) (map[string]bool, error) {
 
 // cmdDaemon runs a long-lived process that executes each periodic
 // project's check_command on its check_interval_minutes cadence.
-// Results land in ~/Library/Application Support/polaris/check_state.json
+// Results land in ~/Library/Application Support/commandem/check_state.json
 // (read by the polaris-native status source) and state transitions
 // append to history.jsonl.
 //

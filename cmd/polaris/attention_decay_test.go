@@ -24,7 +24,7 @@ func attentionProject(name string) project.Project {
 func TestPersistAttentionDecayQuarantinesCorrupt(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	dir := filepath.Join(home, "Library", "Application Support", "polaris")
+	dir := filepath.Join(home, "Library", "Application Support", "commandem")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestPersistAttentionDecayQuarantinesCorrupt(t *testing.T) {
 func TestPersistAttentionDecayRefusesNewerSchema(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	dir := filepath.Join(home, "Library", "Application Support", "polaris")
+	dir := filepath.Join(home, "Library", "Application Support", "commandem")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -17,7 +17,7 @@ import (
 const CurrentSchemaVersion = 1
 
 // MonitorState is the persisted monitoring state, written to
-// ~/Library/Application Support/polaris/monitor.json via
+// ~/Library/Application Support/commandem/monitor.json via
 // store.WriteAtomic.
 type MonitorState struct {
 	SchemaVersion int                     `json:"schema_version"`

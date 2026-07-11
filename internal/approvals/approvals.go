@@ -46,7 +46,7 @@ type Entry struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-// Dir is the registry directory: ~/Library/Application Support/polaris/approvals/.
+// Dir is the registry directory: ~/Library/Application Support/commandem/approvals/.
 func Dir() string { return support.Path("approvals") }
 
 func entryPath(id string) string {

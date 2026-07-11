@@ -35,7 +35,7 @@ func TestLoadConfigEnvOverridesFile(t *testing.T) {
 	dir := t.TempDir()
 	// Point ConfigPath at a temp file via HOME so the test is hermetic.
 	t.Setenv("HOME", dir)
-	cfgDir := filepath.Join(dir, "Library", "Application Support", "polaris")
+	cfgDir := filepath.Join(dir, "Library", "Application Support", "commandem")
 	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

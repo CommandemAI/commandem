@@ -27,7 +27,7 @@ type HistoryEntry struct {
 
 // History is the append-only on-disk log of state transitions
 // (check_failed, check_recovered, etc.). Phase 11c — replaces beacon's
-// history.jsonl. Located at ~/Library/Application Support/polaris/
+// history.jsonl. Located at ~/Library/Application Support/commandem/
 // history.jsonl.
 type History struct {
 	path string

@@ -1,6 +1,7 @@
 package support
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -43,7 +44,7 @@ func TestDirAndPathHonorHome(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
-	wantBase := filepath.Join(home, "Library", "Application Support", "polaris")
+	wantBase := filepath.Join(home, "Library", "Application Support", "commandem")
 	if got := Dir(); got != wantBase {
 		t.Errorf("Dir() = %q, want %q", got, wantBase)
 	}
@@ -73,13 +74,13 @@ func TestPathDoesNotMutateCallerSlice(t *testing.T) {
 }
 
 // TestDirIsUnderExpectedBase verifies the returned path ends with the
-// polaris-specific suffix regardless of the home dir value.
+// commandem-specific suffix regardless of the home dir value.
 func TestDirIsUnderExpectedBase(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
 	dir := Dir()
-	want := filepath.Join("Library", "Application Support", "polaris")
+	want := filepath.Join("Library", "Application Support", "commandem")
 	// Use Rel to confirm the relative path from home to dir is exactly the suffix.
 	rel, err := filepath.Rel(home, dir)
 	if err != nil {
@@ -124,9 +125,9 @@ func TestPathConsistentWithDir(t *testing.T) {
 func TestPathNestedParts(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	got := Path("projects", "polaris", "polaris.toml")
-	want := filepath.Join(home, "Library", "Application Support", "polaris",
-		"projects", "polaris", "polaris.toml")
+	got := Path("projects", "proj", "commandem.toml")
+	want := filepath.Join(home, "Library", "Application Support", "commandem",
+		"projects", "proj", "commandem.toml")
 	if got != want {
 		t.Errorf("nested Path = %q, want %q", got, want)
 	}
@@ -154,6 +155,55 @@ func TestPathIsAbsolute(t *testing.T) {
 	}
 	if !filepath.IsAbs(p) {
 		t.Errorf("Path(foo) = %q is not absolute", p)
+	}
+}
+
+// TestMigrateLegacyDir verifies the one-time Polaris->Commandem support-dir
+// move: the legacy "polaris" tree is renamed to "commandem" (carrying its
+// contents), it's a no-op when the new dir already exists, and it never
+// destroys the legacy data. Tested via migrateLegacyDir directly because the
+// public Dir() migration runs behind a process-wide sync.Once.
+func TestMigrateLegacyDir(t *testing.T) {
+	// Case 1: legacy exists, new absent -> moved with contents intact.
+	base := t.TempDir()
+	legacy := filepath.Join(base, legacyDirName)
+	if err := os.MkdirAll(filepath.Join(legacy, "projects"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(legacy, "state.json")
+	if err := os.WriteFile(marker, []byte(`{"schema_version":1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	newDir := filepath.Join(base, dirName)
+	migrateLegacyDir(base, newDir)
+	if _, err := os.Stat(filepath.Join(newDir, "state.json")); err != nil {
+		t.Errorf("migrated state.json not found in new dir: %v", err)
+	}
+	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+		t.Errorf("legacy dir should be gone after a successful rename")
+	}
+
+	// Case 2: new dir already exists -> no-op, legacy left untouched.
+	base2 := t.TempDir()
+	legacy2 := filepath.Join(base2, legacyDirName)
+	newDir2 := filepath.Join(base2, dirName)
+	_ = os.MkdirAll(legacy2, 0o755)
+	_ = os.WriteFile(filepath.Join(legacy2, "old.txt"), []byte("x"), 0o644)
+	_ = os.MkdirAll(newDir2, 0o755)
+	_ = os.WriteFile(filepath.Join(newDir2, "new.txt"), []byte("y"), 0o644)
+	migrateLegacyDir(base2, newDir2)
+	if _, err := os.Stat(filepath.Join(newDir2, "new.txt")); err != nil {
+		t.Errorf("existing new dir must be preserved: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(legacy2, "old.txt")); err != nil {
+		t.Errorf("legacy must be left intact when new dir exists: %v", err)
+	}
+
+	// Case 3: no legacy dir -> no-op, no new dir created.
+	base3 := t.TempDir()
+	migrateLegacyDir(base3, filepath.Join(base3, dirName))
+	if _, err := os.Stat(filepath.Join(base3, dirName)); !os.IsNotExist(err) {
+		t.Errorf("no dir should be created when there's nothing to migrate")
 	}
 }
 

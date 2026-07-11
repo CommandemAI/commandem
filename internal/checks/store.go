@@ -13,7 +13,7 @@ import (
 )
 
 // CheckStore persists the most recent Report per project, keyed by name.
-// File location: ~/Library/Application Support/polaris/check_state.json.
+// File location: ~/Library/Application Support/commandem/check_state.json.
 // Writes are atomic (tmp + rename). Concurrent access is mu-protected
 // so the scheduler can update while polaris status reads.
 type CheckStore struct {

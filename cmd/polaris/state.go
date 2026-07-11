@@ -15,7 +15,7 @@ import (
 	"github.com/Scarcrux/polaris/internal/support"
 )
 
-// State is persisted in ~/Library/Application Support/polaris/state.json.
+// State is persisted in ~/Library/Application Support/commandem/state.json.
 // Acked entries suppress a project from the attention bucket as long
 // as its attention-relevant state is unchanged (hash match). Snoozed
 // entries suppress until a timestamp passes. AttentionTimestamps track

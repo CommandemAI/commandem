@@ -6,7 +6,7 @@
 //
 // Sources live in internal/sources/<name>/ and contribute their own
 // data into project.Project. Dispatch actions live in internal/actions/.
-// State (ack/snooze) persists to ~/Library/Application Support/polaris/.
+// State (ack/snooze) persists to ~/Library/Application Support/commandem/.
 package main
 
 import "os"

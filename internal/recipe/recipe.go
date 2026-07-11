@@ -103,7 +103,7 @@ func parseFrontmatter(raw string, r *Recipe) string {
 	return raw[len(m[0]):]
 }
 
-// userDir is ~/Library/Application Support/polaris/recipes.
+// userDir is ~/Library/Application Support/commandem/recipes.
 func userDir() (string, error) {
 	base := support.Dir()
 	if base == "" {

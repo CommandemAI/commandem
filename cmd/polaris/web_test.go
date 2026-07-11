@@ -764,7 +764,7 @@ func TestWebConductExecuteHTTP(t *testing.T) {
 func TestWebGroupsEndpoint(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	dir := home + "/Library/Application Support/polaris/groups"
+	dir := home + "/Library/Application Support/commandem/groups"
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
