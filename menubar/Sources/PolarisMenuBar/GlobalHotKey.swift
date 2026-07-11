@@ -2,7 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 
 // GlobalHotKey registers ONE system-wide hotkey (⌃⌥⌘P by default) that summons
-// the Polaris window from any app -- the "invoke from anywhere" affordance a
+// the Commandem window from any app -- the "invoke from anywhere" affordance a
 // Raycast/Spotlight/Cursor user reaches for. It uses Carbon's
 // RegisterEventHotKey: dependency-free (no SPM package) and, unlike an NSEvent
 // global monitor, it needs NO Accessibility permission and consumes the chord.
