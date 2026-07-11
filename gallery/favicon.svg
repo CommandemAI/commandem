@@ -1,37 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Commandem">
-  <!-- The "fleet dispatch" command-hub mark: six arrows, one color per
-       project/agent, radiating from a full color-wheel hub (each wedge
-       aligned with its arrow, white bloom at center). Matches
-       Tools/iconGen.swift (the .icns); the menu-bar tray glyph stays
-       monochrome (macOS template images are system-recolored). -->
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#77a0fa"/>
-      <stop offset="0.58" stop-color="#3b6ef5"/>
-      <stop offset="1" stop-color="#2446c8"/>
-    </linearGradient>
-    <radialGradient id="blend" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#fff" stop-opacity="0.60"/>
-      <stop offset="0.5" stop-color="#fff" stop-opacity="0.12"/>
-      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
-    </radialGradient>
-    <path id="arrow" d="M110 64 L91.5 58.6 L91.5 69.4 Z" stroke-width="2.4" stroke-linejoin="round"/>
-    <path id="wedge" d="M64 64 L77.51 56.2 A15.6 15.6 0 0 1 77.51 71.8 Z"/>
-  </defs>
-  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)"/>
-  <!-- arrows: y-down rotation, so the palette order is mirrored vs the CG
-       (y-up) renderer to keep the two visually identical -->
-  <use href="#arrow" fill="#ff3b30" stroke="#ff3b30"/>
-  <use href="#arrow" fill="#e83df0" stroke="#e83df0" transform="rotate(60 64 64)"/>
-  <use href="#arrow" fill="#0ce0e0" stroke="#0ce0e0" transform="rotate(120 64 64)"/>
-  <use href="#arrow" fill="#32d74b" stroke="#32d74b" transform="rotate(180 64 64)"/>
-  <use href="#arrow" fill="#ffd60a" stroke="#ffd60a" transform="rotate(240 64 64)"/>
-  <use href="#arrow" fill="#ff9f0a" stroke="#ff9f0a" transform="rotate(300 64 64)"/>
-  <use href="#wedge" fill="#ff3b30"/>
-  <use href="#wedge" fill="#e83df0" transform="rotate(60 64 64)"/>
-  <use href="#wedge" fill="#0ce0e0" transform="rotate(120 64 64)"/>
-  <use href="#wedge" fill="#32d74b" transform="rotate(180 64 64)"/>
-  <use href="#wedge" fill="#ffd60a" transform="rotate(240 64 64)"/>
-  <use href="#wedge" fill="#ff9f0a" transform="rotate(300 64 64)"/>
-  <circle cx="64" cy="64" r="15.6" fill="url(#blend)"/>
+  <!-- Neutral favicon: the mascot's face flattened to tab size -- no smile,
+       blush, glow, or antenna. Flat two-tone + mint eyes so it reads at 16px.
+       The expressive mascot (MascotFace.swift) lives in the app and on the
+       Dock; the tab gets the calm mark. The GitHub-invertocat / Discord-Clyde
+       split: illustrated character in the product, simplified face in the tab. -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#241866"/>
+  <rect x="22" y="26" width="84" height="78" rx="38" fill="#EFECFA"/>
+  <rect x="32" y="38" width="64" height="48" rx="24" fill="#2B1E7E"/>
+  <rect x="44" y="56" width="14" height="12" rx="6" fill="#5FE6C8"/>
+  <rect x="70" y="56" width="14" height="12" rx="6" fill="#5FE6C8"/>
 </svg>
