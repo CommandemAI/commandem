@@ -17,9 +17,9 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/Scarcrux/polaris/internal/log"
-	"github.com/Scarcrux/polaris/internal/project"
-	"github.com/Scarcrux/polaris/internal/sources"
+	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/Scarcrux/commandem/internal/sources"
 )
 
 // Fetch inspects each working_dir; for those that are git repos, runs

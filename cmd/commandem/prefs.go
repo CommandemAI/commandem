@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/i18n"
-	"github.com/Scarcrux/polaris/internal/support"
+	"github.com/Scarcrux/commandem/internal/i18n"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // knownPrefs lists every preference key, its description, and valid

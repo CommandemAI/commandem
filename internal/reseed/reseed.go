@@ -16,8 +16,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Scarcrux/polaris/internal/llm"
-	"github.com/Scarcrux/polaris/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
 // reservedLedgerTokens caps the distilled ledger's output size; the rest of the

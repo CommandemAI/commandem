@@ -21,8 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/store"
-	"github.com/Scarcrux/polaris/internal/support"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // Branch is one recorded parent->child branch (a rewind/fork).

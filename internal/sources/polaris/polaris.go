@@ -7,12 +7,12 @@ import (
 	"context"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/agents"
-	"github.com/Scarcrux/polaris/internal/checks"
-	"github.com/Scarcrux/polaris/internal/identity"
-	"github.com/Scarcrux/polaris/internal/longrun"
-	"github.com/Scarcrux/polaris/internal/project"
-	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/checks"
+	"github.com/Scarcrux/commandem/internal/identity"
+	"github.com/Scarcrux/commandem/internal/longrun"
+	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 // Fetch reads polaris's registry and check state, returning a project

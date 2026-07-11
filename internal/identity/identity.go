@@ -15,7 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Scarcrux/polaris/internal/support"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // palette is the curated accent set a project's color is hashed into.

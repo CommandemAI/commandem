@@ -12,8 +12,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Scarcrux/polaris/internal/store"
-	"github.com/Scarcrux/polaris/internal/support"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // maxLedgerLines bounds the accumulated ledger so injecting it every turn stays

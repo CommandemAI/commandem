@@ -8,10 +8,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/checks"
-	"github.com/Scarcrux/polaris/internal/coderag"
-	"github.com/Scarcrux/polaris/internal/memory"
-	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/commandem/internal/checks"
+	"github.com/Scarcrux/commandem/internal/coderag"
+	"github.com/Scarcrux/commandem/internal/memory"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 // cmdContext is polaris's RAG retrieval: given a question, it returns the most

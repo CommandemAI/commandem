@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/sessiongraph"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
 
 func geminiHome() (string, bool) {

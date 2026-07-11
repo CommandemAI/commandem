@@ -19,8 +19,8 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/Scarcrux/polaris/internal/registry"
-	"github.com/Scarcrux/polaris/internal/sources"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/sources"
 )
 
 type pullResult struct {

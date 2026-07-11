@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/agents"
-	"github.com/Scarcrux/polaris/internal/monitor"
-	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/monitor"
+	"github.com/Scarcrux/commandem/internal/project"
 )
 
 // defaultFocusWindow is how recently a project must have had Claude

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/commandem/internal/project"
 )
 
 // benchSnapshot builds a Snapshot of n projects with fully-populated

@@ -8,9 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/agents"
-	"github.com/Scarcrux/polaris/internal/autopilot"
-	"github.com/Scarcrux/polaris/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/autopilot"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
 // defaultNudge keeps a stalled session moving WITHOUT fabricating a decision on

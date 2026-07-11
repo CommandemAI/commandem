@@ -7,11 +7,11 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/Scarcrux/polaris/internal/agents"
-	"github.com/Scarcrux/polaris/internal/health"
-	"github.com/Scarcrux/polaris/internal/monitor"
-	"github.com/Scarcrux/polaris/internal/rules"
-	"github.com/Scarcrux/polaris/internal/stream"
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/health"
+	"github.com/Scarcrux/commandem/internal/monitor"
+	"github.com/Scarcrux/commandem/internal/rules"
+	"github.com/Scarcrux/commandem/internal/stream"
 )
 
 // contract/vocab.json is the single source of truth for the enum-like

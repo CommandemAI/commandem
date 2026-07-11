@@ -13,11 +13,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/agents"
-	"github.com/Scarcrux/polaris/internal/launchd"
-	"github.com/Scarcrux/polaris/internal/log"
-	"github.com/Scarcrux/polaris/internal/registry"
-	"github.com/Scarcrux/polaris/internal/worktree"
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/launchd"
+	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/worktree"
 )
 
 // runnerRunRetention is how long a terminal agent run stays in

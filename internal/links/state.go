@@ -6,9 +6,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/log"
-	"github.com/Scarcrux/polaris/internal/store"
-	"github.com/Scarcrux/polaris/internal/support"
+	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // CurrentSchemaVersion is the links.json schema this binary writes. A file

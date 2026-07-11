@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/polaris/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
 // TestPickResumableSkipsHugeSessions is the regression test for the phantom

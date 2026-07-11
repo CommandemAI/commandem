@@ -24,12 +24,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/agents"
-	"github.com/Scarcrux/polaris/internal/conductor"
-	"github.com/Scarcrux/polaris/internal/i18n"
-	"github.com/Scarcrux/polaris/internal/llm"
-	"github.com/Scarcrux/polaris/internal/orchestrate"
-	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/conductor"
+	"github.com/Scarcrux/commandem/internal/i18n"
+	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/Scarcrux/commandem/internal/orchestrate"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 func cmdConduct(cmd *cobra.Command, args []string) int {

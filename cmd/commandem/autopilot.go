@@ -13,11 +13,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/agents"
-	"github.com/Scarcrux/polaris/internal/autopilot"
-	"github.com/Scarcrux/polaris/internal/reseed"
-	"github.com/Scarcrux/polaris/internal/strutil"
-	"github.com/Scarcrux/polaris/internal/worktree"
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/autopilot"
+	"github.com/Scarcrux/commandem/internal/reseed"
+	"github.com/Scarcrux/commandem/internal/strutil"
+	"github.com/Scarcrux/commandem/internal/worktree"
 )
 
 // cmdAutopilot drives a claude session toward a goal with NO human in the

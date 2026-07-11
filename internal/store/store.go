@@ -27,7 +27,7 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/Scarcrux/polaris/internal/log"
+	"github.com/Scarcrux/commandem/internal/log"
 )
 
 // WithLock runs fn while holding an exclusive cross-process advisory

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/project"
-	"github.com/Scarcrux/polaris/internal/snapshot"
+	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/Scarcrux/commandem/internal/snapshot"
 )
 
 // TestAttentionDiff_NewEntriesTriggerNotification verifies that projects

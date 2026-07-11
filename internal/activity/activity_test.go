@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 // TestCommitEventsFromRealRepo builds a tiny git repo and confirms commitEvents

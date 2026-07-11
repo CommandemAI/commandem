@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/actions"
-	"github.com/Scarcrux/polaris/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/actions"
+	"github.com/Scarcrux/commandem/internal/claudebin"
 )
 
 // cmdAccount wraps the `claude auth` flow so the desktop shell can

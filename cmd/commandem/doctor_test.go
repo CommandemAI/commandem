@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 func TestReplaceWorkingDir_PreservesOtherLines(t *testing.T) {

@@ -26,11 +26,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/brief"
-	"github.com/Scarcrux/polaris/internal/log"
-	"github.com/Scarcrux/polaris/internal/registry"
-	"github.com/Scarcrux/polaris/internal/store"
-	"github.com/Scarcrux/polaris/internal/support"
+	"github.com/Scarcrux/commandem/internal/brief"
+	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // Status is a check outcome. A named type (not a bare string) so the

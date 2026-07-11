@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Scarcrux/polaris/internal/store"
+	"github.com/Scarcrux/commandem/internal/store"
 )
 
 // The Polaris Recipe Format (PRF): a versioned, portable interchange format for

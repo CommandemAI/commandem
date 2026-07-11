@@ -30,7 +30,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Scarcrux/polaris/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
 // Prompt is one user-authored message harvested from a session transcript.

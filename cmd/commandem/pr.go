@@ -18,9 +18,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/llm"
-	"github.com/Scarcrux/polaris/internal/project"
-	"github.com/Scarcrux/polaris/internal/secrets"
+	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/Scarcrux/commandem/internal/secrets"
 )
 
 // confirmYes reads a line from stdin and reports whether it's an affirmative

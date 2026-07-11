@@ -7,9 +7,9 @@ import (
 	"os"
 	"sync"
 
-	"github.com/Scarcrux/polaris/internal/log"
-	"github.com/Scarcrux/polaris/internal/store"
-	"github.com/Scarcrux/polaris/internal/support"
+	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // CheckStore persists the most recent Report per project, keyed by name.

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/polaris/internal/memory"
+	"github.com/Scarcrux/commandem/internal/memory"
 )
 
 func TestBuildMemorySeed(t *testing.T) {

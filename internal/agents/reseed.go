@@ -18,8 +18,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/reseed"
-	"github.com/Scarcrux/polaris/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/reseed"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
 // reseedHolder is the thread-safe hand-off between the compaction detector and

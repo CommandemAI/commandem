@@ -22,9 +22,9 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/Scarcrux/polaris/internal/llm"
-	"github.com/Scarcrux/polaris/internal/registry"
-	"github.com/Scarcrux/polaris/internal/sources"
+	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/sources"
 )
 
 // reviewFinding holds one project's review result.

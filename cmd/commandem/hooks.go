@@ -21,8 +21,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/memory"
-	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/commandem/internal/memory"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 func cmdPostCommit(cmd *cobra.Command, args []string) int {

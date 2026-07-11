@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/commandem/internal/agents"
 )
 
 // modeCmd builds a cobra command carrying a --mode string flag (default

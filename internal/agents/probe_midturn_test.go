@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/claudebin"
 )
 
 // TestProbeMidTurnStdin answers the empirical premise chat steering

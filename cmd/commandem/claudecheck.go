@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/claudebin"
-	"github.com/Scarcrux/polaris/internal/launchd"
+	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/launchd"
 )
 
 // claudeNPMLatestURL is the authoritative, unauthenticated source for

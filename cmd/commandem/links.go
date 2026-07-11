@@ -8,9 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/launchd"
-	"github.com/Scarcrux/polaris/internal/links"
-	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/commandem/internal/launchd"
+	"github.com/Scarcrux/commandem/internal/links"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 // cmdLinks runs each registered project's links_check_command hook and

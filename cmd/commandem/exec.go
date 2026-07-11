@@ -13,9 +13,9 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/Scarcrux/polaris/internal/registry"
-	"github.com/Scarcrux/polaris/internal/secrets"
-	"github.com/Scarcrux/polaris/internal/sources"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/Scarcrux/commandem/internal/sources"
 )
 
 // cmdExec runs a shell command in each selected project's working_dir, in

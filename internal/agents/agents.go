@@ -32,10 +32,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/claudebin"
-	"github.com/Scarcrux/polaris/internal/log"
-	"github.com/Scarcrux/polaris/internal/store"
-	"github.com/Scarcrux/polaris/internal/support"
+	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // Phase is the lifecycle of one agent task. The dry-run-first

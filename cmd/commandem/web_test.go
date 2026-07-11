@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/commandem/internal/agents"
 )
 
 func newTestWebServer(t *testing.T, opts ...func(*webConfig)) *webServer {

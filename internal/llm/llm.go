@@ -24,8 +24,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/claudebin"
-	"github.com/Scarcrux/polaris/internal/strutil"
+	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/strutil"
 )
 
 // cliQueryTimeout bounds a CLI-provider subprocess (claude/gemini/codex). The

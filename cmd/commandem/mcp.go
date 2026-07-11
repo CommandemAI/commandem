@@ -21,16 +21,16 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/actions"
-	"github.com/Scarcrux/polaris/internal/activity"
-	"github.com/Scarcrux/polaris/internal/checks"
-	"github.com/Scarcrux/polaris/internal/health"
-	"github.com/Scarcrux/polaris/internal/memory"
-	"github.com/Scarcrux/polaris/internal/monitor"
-	"github.com/Scarcrux/polaris/internal/recipe"
-	"github.com/Scarcrux/polaris/internal/registry"
-	"github.com/Scarcrux/polaris/internal/snapshot"
-	"github.com/Scarcrux/polaris/internal/store"
+	"github.com/Scarcrux/commandem/internal/actions"
+	"github.com/Scarcrux/commandem/internal/activity"
+	"github.com/Scarcrux/commandem/internal/checks"
+	"github.com/Scarcrux/commandem/internal/health"
+	"github.com/Scarcrux/commandem/internal/memory"
+	"github.com/Scarcrux/commandem/internal/monitor"
+	"github.com/Scarcrux/commandem/internal/recipe"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/snapshot"
+	"github.com/Scarcrux/commandem/internal/store"
 )
 
 // ----- JSON-RPC 2.0 wire types ----------------------------------------

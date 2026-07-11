@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/cache"
-	"github.com/Scarcrux/polaris/internal/monitor"
-	"github.com/Scarcrux/polaris/internal/project"
-	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/commandem/internal/cache"
+	"github.com/Scarcrux/commandem/internal/monitor"
+	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 // --- latencyFromHistory ---

@@ -20,7 +20,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/Scarcrux/polaris/internal/store"
+	"github.com/Scarcrux/commandem/internal/store"
 )
 
 // ManifestFields is the JSON-friendly view of the editable convention fields.

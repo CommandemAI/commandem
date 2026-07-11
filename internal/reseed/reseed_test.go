@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/polaris/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
 // fakeProvider is a controllable llm.Provider: it records the prompt it was

@@ -12,7 +12,7 @@ Commandem is a Go binary. Single-file `go install` puts it on `$PATH` (assuming 
 
 ```bash
 # One-time (released version — version string comes from the module tag)
-go install github.com/Scarcrux/polaris/cmd/polaris@latest
+go install github.com/Scarcrux/commandem/cmd/commandem@latest
 
 # Local development, version-stamped from `git describe` (preferred):
 cd polaris                   # your local clone

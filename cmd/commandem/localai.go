@@ -12,7 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/llm"
+	"github.com/Scarcrux/commandem/internal/llm"
 )
 
 // resolveLocalFirst picks an LLM provider preferring LOCAL -- the "local/Apple

@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/rules"
-	"github.com/Scarcrux/polaris/internal/snapshot"
+	"github.com/Scarcrux/commandem/internal/rules"
+	"github.com/Scarcrux/commandem/internal/snapshot"
 )
 
 // StalledSession is one stuck Claude session surfaced by `polaris stalled`: a

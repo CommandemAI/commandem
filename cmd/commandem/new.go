@@ -18,8 +18,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/scaffold"
-	"github.com/Scarcrux/polaris/internal/store"
+	"github.com/Scarcrux/commandem/internal/scaffold"
+	"github.com/Scarcrux/commandem/internal/store"
 )
 
 // templateNames is the ordered list of available templates.

@@ -130,8 +130,8 @@ func TestExtractRepoSlug(t *testing.T) {
 		want string
 	}{
 		{"git@github.com:Scarcrux/polaris.git", "Scarcrux/polaris"},
-		{"https://github.com/Scarcrux/polaris.git", "Scarcrux/polaris"},
-		{"https://github.com/Scarcrux/polaris", "Scarcrux/polaris"},
+		{"https://github.com/Scarcrux/commandem.git", "Scarcrux/commandem"},
+		{"https://github.com/Scarcrux/commandem", "Scarcrux/commandem"},
 		{"http://github.com/Org/repo.git", "Org/repo"},
 		{"", ""},
 	}

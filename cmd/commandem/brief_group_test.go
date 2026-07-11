@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/polaris/internal/brief"
-	"github.com/Scarcrux/polaris/internal/registry"
-	"github.com/Scarcrux/polaris/internal/support"
+	"github.com/Scarcrux/commandem/internal/brief"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 func TestStripLeadingComment(t *testing.T) {

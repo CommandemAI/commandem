@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
 // projectStats is the JSON shape `polaris stats --json` emits and the

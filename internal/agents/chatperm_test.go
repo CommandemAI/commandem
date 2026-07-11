@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/approvals"
+	"github.com/Scarcrux/commandem/internal/approvals"
 )
 
 // dialHook opens a fake "hook" connection and sends a tool request,

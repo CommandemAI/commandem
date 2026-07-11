@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/checks"
-	"github.com/Scarcrux/polaris/internal/recipe"
-	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/commandem/internal/checks"
+	"github.com/Scarcrux/commandem/internal/recipe"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 // cmdRecipe is polaris's reusable prompt library (a registry-noun verb, so it

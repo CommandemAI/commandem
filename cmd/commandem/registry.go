@@ -19,10 +19,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/githubauth"
-	"github.com/Scarcrux/polaris/internal/recipe"
-	"github.com/Scarcrux/polaris/internal/recipehub"
-	"github.com/Scarcrux/polaris/internal/support"
+	"github.com/Scarcrux/commandem/internal/githubauth"
+	"github.com/Scarcrux/commandem/internal/recipe"
+	"github.com/Scarcrux/commandem/internal/recipehub"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // cmdRegistry is the recipe-registry surface: `serve` runs the (self-hostable)

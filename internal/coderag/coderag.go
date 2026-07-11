@@ -23,9 +23,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Scarcrux/polaris/internal/polarisignore"
-	"github.com/Scarcrux/polaris/internal/store"
-	"github.com/Scarcrux/polaris/internal/support"
+	"github.com/Scarcrux/commandem/internal/polarisignore"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 const (

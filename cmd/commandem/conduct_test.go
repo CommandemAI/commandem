@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/polaris/internal/conductor"
-	"github.com/Scarcrux/polaris/internal/orchestrate"
-	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/commandem/internal/conductor"
+	"github.com/Scarcrux/commandem/internal/orchestrate"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 func TestParseAssignments(t *testing.T) {

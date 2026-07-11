@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/sessiongraph"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
 
 const parseCapLines = 2000 // bound per-file scanning on a long transcript

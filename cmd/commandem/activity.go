@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/activity"
-	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/commandem/internal/activity"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 // cmdActivity prints the cross-project activity feed -- git commits, finished

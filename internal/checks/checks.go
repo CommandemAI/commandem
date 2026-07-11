@@ -18,9 +18,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/match"
-	"github.com/Scarcrux/polaris/internal/registry"
-	"github.com/Scarcrux/polaris/internal/strutil"
+	"github.com/Scarcrux/commandem/internal/match"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/strutil"
 )
 
 // Result is a single check outcome. Matches beacon's per-check schema

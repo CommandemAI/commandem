@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 func TestParseGoModDepsFixture(t *testing.T) {
@@ -25,8 +25,8 @@ func TestParseGoModDepsFixture(t *testing.T) {
 
 func TestGoModulePath(t *testing.T) {
 	mod := goModulePath("../../")
-	if mod != "github.com/Scarcrux/polaris" {
-		t.Errorf("expected github.com/Scarcrux/polaris, got %q", mod)
+	if mod != "github.com/Scarcrux/commandem" {
+		t.Errorf("expected github.com/Scarcrux/commandem, got %q", mod)
 	}
 }
 

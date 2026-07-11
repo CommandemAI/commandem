@@ -6,8 +6,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/sessiongraph"
-	"github.com/Scarcrux/polaris/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
 // cmdRewind branches a claude chat session, rewound to just before its

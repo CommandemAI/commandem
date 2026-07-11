@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/commandem/internal/agents"
 )
 
 // cmdChat is the thin CLI wrapper around agents.Chat — the live,

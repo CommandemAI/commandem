@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/commandem/internal/project"
 )
 
 // TestFetchAgainstPolarisRepo verifies the gh source against the

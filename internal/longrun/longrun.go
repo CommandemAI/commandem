@@ -18,7 +18,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 // State is the long-running-job snapshot for one project. Mirrors

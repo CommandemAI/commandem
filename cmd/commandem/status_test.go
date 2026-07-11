@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/project"
-	"github.com/Scarcrux/polaris/internal/rules"
+	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/Scarcrux/commandem/internal/rules"
 )
 
 // --- projectStateSummary ---

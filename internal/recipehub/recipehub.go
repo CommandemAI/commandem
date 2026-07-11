@@ -27,8 +27,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/recipe"
-	"github.com/Scarcrux/polaris/internal/store"
+	"github.com/Scarcrux/commandem/internal/recipe"
+	"github.com/Scarcrux/commandem/internal/store"
 )
 
 // Status is a submission's moderation state.

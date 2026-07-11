@@ -13,8 +13,8 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/Scarcrux/polaris/internal/agentcli"
-	"github.com/Scarcrux/polaris/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/agentcli"
+	"github.com/Scarcrux/commandem/internal/claudebin"
 )
 
 // runCombined is the seam through which dispatch primitives spawn a

@@ -29,7 +29,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/store"
+	"github.com/Scarcrux/commandem/internal/store"
 )
 
 // statusLineInput is the subset of Claude Code's statusLine stdin payload

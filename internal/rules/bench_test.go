@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/commandem/internal/project"
 )
 
 // benchProjects builds n varied projects that exercise every rules branch

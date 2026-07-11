@@ -1,4 +1,4 @@
-module github.com/Scarcrux/polaris
+module github.com/Scarcrux/commandem
 
 go 1.25.0
 

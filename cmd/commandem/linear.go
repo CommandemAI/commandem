@@ -7,14 +7,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/Scarcrux/polaris/internal/snapshot"
+	"github.com/Scarcrux/commandem/internal/snapshot"
 	"io"
 	"net/http"
 	"os"
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/rules"
+	"github.com/Scarcrux/commandem/internal/rules"
 )
 
 const linearAPIURL = "https://api.linear.app/graphql"

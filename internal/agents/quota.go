@@ -19,7 +19,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/store"
+	"github.com/Scarcrux/commandem/internal/store"
 )
 
 // QuotaWindow is a past rolling window in which polaris observed the

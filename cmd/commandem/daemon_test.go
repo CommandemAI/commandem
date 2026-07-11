@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/snapshot"
+	"github.com/Scarcrux/commandem/internal/snapshot"
 )
 
 // TestRunNotifyWatcher_RespectsContextCancellation verifies that

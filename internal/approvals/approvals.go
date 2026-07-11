@@ -25,8 +25,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/store"
-	"github.com/Scarcrux/polaris/internal/support"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // Entry is one pending tool approval. Socket is the proxy's permission

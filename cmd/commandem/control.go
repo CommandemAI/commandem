@@ -66,9 +66,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/store"
-	"github.com/Scarcrux/polaris/internal/stream"
-	"github.com/Scarcrux/polaris/internal/support"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/stream"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // controlReadOnlyVerbs is the hardcoded allowlist. Mutating verbs

@@ -12,9 +12,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Scarcrux/polaris/internal/match"
-	"github.com/Scarcrux/polaris/internal/project"
-	polarisSrc "github.com/Scarcrux/polaris/internal/sources/polaris"
+	"github.com/Scarcrux/commandem/internal/match"
+	"github.com/Scarcrux/commandem/internal/project"
+	polarisSrc "github.com/Scarcrux/commandem/internal/sources/polaris"
 )
 
 func matchProject(pattern string, projects []project.Project) *project.Project {

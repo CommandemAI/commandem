@@ -11,7 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/screenshot"
+	"github.com/Scarcrux/commandem/internal/screenshot"
 )
 
 // cmdScreenshots lists recent screenshots from the macOS screenshot save

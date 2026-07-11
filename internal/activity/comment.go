@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/store"
-	"github.com/Scarcrux/polaris/internal/support"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // Comment is a LOCAL note attached to an activity Event by its stable id -- the

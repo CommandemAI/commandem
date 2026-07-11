@@ -50,7 +50,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	binPath = filepath.Join(dir, "polaris")
-	build := exec.Command("go", "build", "-o", binPath, "github.com/Scarcrux/polaris/cmd/commandem")
+	build := exec.Command("go", "build", "-o", binPath, "github.com/Scarcrux/commandem/cmd/commandem")
 	build.Stderr = os.Stderr
 	if err := build.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "e2e: build failed:", err)

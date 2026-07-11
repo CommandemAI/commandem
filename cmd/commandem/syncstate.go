@@ -17,7 +17,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/support"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // syncableFiles lists the files/dirs that benefit from cross-machine sync.

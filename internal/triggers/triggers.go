@@ -25,8 +25,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/Scarcrux/polaris/internal/store"
-	"github.com/Scarcrux/polaris/internal/support"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // Action is the closed set of things a trigger may do. Note what is ABSENT:

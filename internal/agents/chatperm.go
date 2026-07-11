@@ -36,7 +36,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/approvals"
+	"github.com/Scarcrux/commandem/internal/approvals"
 )
 
 // interactiveApprovalMatcher is the claude hook `matcher` (a regex

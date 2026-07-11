@@ -14,10 +14,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/agents"
-	"github.com/Scarcrux/polaris/internal/i18n"
-	"github.com/Scarcrux/polaris/internal/registry"
-	claudesrc "github.com/Scarcrux/polaris/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/i18n"
+	"github.com/Scarcrux/commandem/internal/registry"
+	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
 // approveRuns is the aggregated-approval surface for runner-produced

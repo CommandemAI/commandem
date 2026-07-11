@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/polaris/internal/recipehub"
+	"github.com/Scarcrux/commandem/internal/recipehub"
 )
 
 // seedManagedPlugin writes a marketplace-managed plugin: the script on disk +

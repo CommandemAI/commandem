@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 // cmdTag edits a single project's tags in the registry index (the

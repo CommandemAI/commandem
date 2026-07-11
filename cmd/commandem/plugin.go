@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Scarcrux/polaris/internal/support"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // pluginDir returns the directory where polaris looks for plugin

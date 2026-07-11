@@ -71,13 +71,13 @@ early but real, and the tool I use daily.
 Commandem is a single Go binary. No interpreter, no venv, no Docker.
 
 ```bash
-go install github.com/Scarcrux/polaris/cmd/polaris@latest
+go install github.com/Scarcrux/commandem/cmd/commandem@latest
 ```
 
 For local development with version stamping:
 
 ```bash
-git clone https://github.com/Scarcrux/polaris.git
+git clone https://github.com/Scarcrux/commandem.git
 cd polaris
 make install
 make hooks     # optional: git hook that rebuilds/installs after each commit

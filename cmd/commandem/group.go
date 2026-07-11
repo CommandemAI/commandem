@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 // cmdGroup is the first-class project-group surface. Groups live in

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 // Scheduler runs each project's check_command on its

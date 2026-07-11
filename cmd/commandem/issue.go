@@ -13,7 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/commandem/internal/agents"
 )
 
 // cmdIssue turns a GitHub issue (or a failing CI run) into a queued AgentRun.

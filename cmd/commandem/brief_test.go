@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/polaris/internal/brief"
+	"github.com/Scarcrux/commandem/internal/brief"
 )
 
 // briefSyncOne is what powers the AGENTS.md/GEMINI.md mirrors (and the

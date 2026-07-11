@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Scarcrux/polaris/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/claudebin"
 )
 
 func TestShellQuote(t *testing.T) {

@@ -30,7 +30,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/commandem/internal/project"
 )
 
 // nonAlnum matches every character Claude Code rewrites to '-' when it

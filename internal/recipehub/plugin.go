@@ -43,7 +43,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/Scarcrux/polaris/internal/store"
+	"github.com/Scarcrux/commandem/internal/store"
 )
 
 // PluginCapabilities is the CLOSED capability vocabulary. Honesty contract

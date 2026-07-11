@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/Scarcrux/polaris/internal/project"
-	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 func TestFilterByTag(t *testing.T) {

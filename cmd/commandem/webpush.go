@@ -31,15 +31,15 @@ import (
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 
-	"github.com/Scarcrux/polaris/internal/rules"
-	"github.com/Scarcrux/polaris/internal/snapshot"
-	"github.com/Scarcrux/polaris/internal/store"
+	"github.com/Scarcrux/commandem/internal/rules"
+	"github.com/Scarcrux/commandem/internal/snapshot"
+	"github.com/Scarcrux/commandem/internal/store"
 )
 
 const (
 	// pushSubscriberID is the VAPID `sub` claim: a stable URL identifying this
 	// application server to the push service (a mailto: or https: is required).
-	pushSubscriberID = "https://github.com/Scarcrux/polaris"
+	pushSubscriberID = "https://github.com/Scarcrux/commandem"
 	// pushCooldown suppresses re-notifying the same project within this window,
 	// so an attention<->active flapping job doesn't spam the lock screen.
 	pushCooldown = 15 * time.Minute
