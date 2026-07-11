@@ -478,19 +478,19 @@ struct PolarisApp: App {
     // duplicate app instances. Static = once per process launch.
     static var didStartServices = false
 
-    // The tray glyph: the "dispatch" command-hub brand mark -- a ring hub with
+    // The tray glyph: the "fleet dispatch" brand mark -- a solid hub disc with
     // six ARROWHEADS radiating outward (command dispatched to the fleet),
-    // matching the app icon (Tools/iconGen.swift) and the website favicon. In
-    // monochrome the app icon's accent core becomes the donut hole (even-odd
-    // fill). Drawn as a template image so macOS recolors it for the active
-    // menu bar. Replaced the Polaris-era polar bear in the rename.
+    // matching the app icon (Tools/iconGen.swift, where the hub is the full
+    // color wheel) and the website favicon. Monochrome because macOS template
+    // images are system-recolored for the active menu bar. Replaced the
+    // Polaris-era polar bear in the rename.
     static let commandGlyph: NSImage = {
         let s: CGFloat = 18
         let img = NSImage(size: NSSize(width: s, height: s), flipped: false) { _ in
             NSColor.black.set() // template -> recolored by the menu bar
             let c = NSPoint(x: s / 2, y: s / 2)
             let orbit: CGFloat = 6.0, aLen: CGFloat = 2.8, aHalfW: CGFloat = 1.35
-            let hub: CGFloat = 3.0, hole: CGFloat = 1.4
+            let hub: CGFloat = 3.0
             let tipR = orbit + aLen * 0.55, baseR = orbit - aLen * 0.45
             for i in 0..<6 {
                 let a = CGFloat(i) * .pi / 3
@@ -505,10 +505,7 @@ struct PolarisApp: App {
                 tri.close()
                 tri.fill(); tri.stroke()
             }
-            let ring = NSBezierPath(ovalIn: NSRect(x: c.x - hub, y: c.y - hub, width: 2 * hub, height: 2 * hub))
-            ring.append(NSBezierPath(ovalIn: NSRect(x: c.x - hole, y: c.y - hole, width: 2 * hole, height: 2 * hole)))
-            ring.windingRule = .evenOdd
-            ring.fill()
+            NSBezierPath(ovalIn: NSRect(x: c.x - hub, y: c.y - hub, width: 2 * hub, height: 2 * hub)).fill()
             return true
         }
         img.isTemplate = true

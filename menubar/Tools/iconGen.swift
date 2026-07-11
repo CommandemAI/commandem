@@ -127,9 +127,9 @@ func renderIcon(_ size: Int) -> NSBitmapImageRep {
 
     // The command hub: dominant hub + accent core, 6 satellites.
     var orbitF: CGFloat = 0.30, arrowLenF: CGFloat = 0.150, arrowWF: CGFloat = 0.085
-    var hubF: CGFloat = 0.130, coreF: CGFloat = 0.55
-    if size <= 32 { arrowLenF *= 1.25; arrowWF *= 1.30; hubF *= 1.14; coreF = 0.62 }
-    else if size <= 64 { arrowLenF *= 1.12; arrowWF *= 1.15; hubF *= 1.07; coreF = 0.58 }
+    var hubF: CGFloat = 0.135
+    if size <= 32 { arrowLenF *= 1.25; arrowWF *= 1.30; hubF *= 1.14 }
+    else if size <= 64 { arrowLenF *= 1.12; arrowWF *= 1.15; hubF *= 1.07 }
     else if size <= 128 { arrowLenF *= 1.05; arrowWF *= 1.06 }
 
     let c = CGPoint(x: box.midX, y: box.midY)
@@ -163,33 +163,34 @@ func renderIcon(_ size: Int) -> NSBitmapImageRep {
         ctx.move(to: tip); ctx.addLine(to: b1); ctx.addLine(to: b2); ctx.closePath()
         ctx.drawPath(using: .fillStroke)
     }
-    ctx.setFillColor(NSColor.white.cgColor)
-    ctx.fillEllipse(in: CGRect(x: c.x - hubR, y: c.y - hubR, width: 2 * hubR, height: 2 * hubR))
     ctx.endTransparencyLayer()
     ctx.restoreGState()
 
-    // The core: the MIX of the six -- a color wheel whose wedges each point at
-    // their arrow, softened by a radial highlight so they blend at the center.
-    let coreR = hubR * coreF
+    // The hub IS the mix: a full color-wheel disc (no white ring), each wedge
+    // aligned with its arrow, softened toward white at the very center.
     ctx.saveGState()
-    ctx.addEllipse(in: CGRect(x: c.x - coreR, y: c.y - coreR, width: 2 * coreR, height: 2 * coreR))
+    ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.008), blur: s * 0.018,
+                  color: NSColor.black.withAlphaComponent(0.22).cgColor)
+    ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+    ctx.addEllipse(in: CGRect(x: c.x - hubR, y: c.y - hubR, width: 2 * hubR, height: 2 * hubR))
     ctx.clip()
     for i in 0..<6 {
         let a = CGFloat(i) * (.pi / 3)
         ctx.setFillColor(rgb(FLEET[i]).cgColor)
         ctx.move(to: c)
-        ctx.addArc(center: c, radius: coreR * 1.1,
+        ctx.addArc(center: c, radius: hubR * 1.05,
                    startAngle: a - .pi / 6, endAngle: a + .pi / 6, clockwise: false)
         ctx.closePath()
         ctx.fillPath()
     }
     let blend = CGGradient(colorsSpace: cs, colors: [
-        NSColor.white.withAlphaComponent(0.55).cgColor,
-        NSColor.white.withAlphaComponent(0.10).cgColor,
+        NSColor.white.withAlphaComponent(0.60).cgColor,
+        NSColor.white.withAlphaComponent(0.12).cgColor,
         NSColor.white.withAlphaComponent(0).cgColor,
-    ] as CFArray, locations: [0, 0.55, 1])!
+    ] as CFArray, locations: [0, 0.5, 1])!
     ctx.drawRadialGradient(blend, startCenter: c, startRadius: 0,
-                           endCenter: c, endRadius: coreR, options: [])
+                           endCenter: c, endRadius: hubR, options: [])
+    ctx.endTransparencyLayer()
     ctx.restoreGState()
 
     ctx.restoreGState() // squircle clip
