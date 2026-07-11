@@ -1,13 +1,13 @@
 # The recipe gallery (public, searchable)
 
-Polaris ships a **recipe library**: named, parameterized prompt templates you
-apply to a project (`polaris recipe`). The library is a first-class feature and
+Commandem ships a **recipe library**: named, parameterized prompt templates you
+apply to a project (`commandem recipe`). The library is a first-class feature and
 the source for a **public, searchable gallery** — a browsable database of the
 shipped recipes (analysis prompts + build-a-project starter blueprints).
 
 This doc is the data contract between the CLI (the source of truth) and any
 front-end that renders the gallery. The gallery site itself is static-first and
-consumes a generated JSON index; polaris never hosts it.
+consumes a generated JSON index; commandem never hosts it.
 
 ## The recipe file format
 
@@ -26,7 +26,7 @@ Build a production-quality APP DASHBOARD for **{{project}}** (`{{cwd}}`).
 ```
 
 - **`+++ … +++` (optional) — TOML frontmatter**, the gallery facets. Reuses the
-  TOML dependency polaris already has (no YAML). All fields optional:
+  TOML dependency commandem already has (no YAML). All fields optional:
   - `tags` — free-form string array for search/filter.
   - `stack` — the primary tech (`go`, `astro`, `nextjs`, `html-css`, …);
     omitted for language-agnostic analysis recipes.
@@ -49,11 +49,11 @@ exactly one place (`recipe.Category`).
 ## The gallery index (`recipe export`)
 
 ```bash
-polaris recipe export --json      # -> the versioned index on stdout
+commandem recipe export --json      # -> the versioned index on stdout
 make recipes-index                # -> writes dist/recipes.json
 ```
 
-`recipe export` emits a **Polaris Recipe Format (PRF) bundle** — the versioned,
+`recipe export` emits a **Commandem Recipe Format (PRF) bundle** — the versioned,
 self-identifying interchange format ([full spec](recipe-format.md)) — of the
 **builtin (shipped) library only**, so a published index can't leak a user's
 private local recipes. Shape:
@@ -80,7 +80,7 @@ private local recipes. Shape:
 The same bundle is what `recipe import` reads back (round-trippable), so the
 gallery is a window onto a portable format, not a one-way dump. `schema_version`
 bumps only on a breaking change; added optional fields are additive — the same
-discipline as the `polaris stream` schema. The full `template` is included so
+discipline as the `commandem stream` schema. The full `template` is included so
 the gallery can preview it and full-text search over the prompt.
 
 ## The gallery site
@@ -94,7 +94,7 @@ dark). It provides:
 - **Facets** — toggle chips for `category` / `level` / `stack` (derived from the
   data).
 - **Detail** — click a recipe for its full template, a copy button, and a
-  ready-to-run `polaris recipe run <name> <project>` command (starters include a
+  ready-to-run `commandem recipe run <name> <project>` command (starters include a
   `"<brief>"` slot).
 
 Build it with:
@@ -116,9 +116,9 @@ A sibling page, same self-contained no-framework doctrine, with two 100%
 client-side demos (no server, no tokens):
 
 - **Recipe playground** — pick a recipe, type a brief, and watch the
-  `{{placeholders}}` render live, exactly like `polaris recipe run`. The git
+  `{{placeholders}}` render live, exactly like `commandem recipe run`. The git
   vars (`{{diff}}`/`{{status}}`/`{{files}}`) show a sample; the page is honest
-  that Polaris fills them from the real repo's git server-side (the
+  that Commandem fills them from the real repo's git server-side (the
   project-context rendering a static library can't do).
 - **Route explainer** — a faithful JS port of `internal/llm` `EstimateComplexity`
   + the `Route` policy: paste a task and see its complexity tier and which model
@@ -139,11 +139,11 @@ mirrors `internal/recipe/recipe.go` (frontmatter, then an optional
 `<!-- description -->`, then the template) — tags it `source: "community"`, and
 merges it into the index. The gallery shows a **community** badge; because
 `recipe import` is file-only (no URL fetch), a community card's command is the
-import form (`polaris recipe import <name>.md`) with a hint to save the template
+import form (`commandem recipe import <name>.md`) with a hint to save the template
 first. A community name can't shadow a builtin (the build skips it), and
 `recipe export` stays builtin-only, so a user's private recipes never leak into
 a published index. See `gallery/community/README.md` for the contributor rules;
-validate a submission locally with `polaris recipe import gallery/community/<name>.md`.
+validate a submission locally with `commandem recipe import gallery/community/<name>.md`.
 
 `make gallery` runs `recipe export`, then `scripts/build-gallery.py` merges
 community recipes and inlines the combined bundle into the pages (XSS-safe `</`
