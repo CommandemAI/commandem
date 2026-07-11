@@ -30,7 +30,7 @@ struct OverviewView: View {
                         .clipShape(RoundedRectangle(cornerRadius: Radius.md))
                         .help(bearMood(model).label)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("Polaris").font(.title).bold()
+                        Text("Commandem").font(.title).bold()
                         Text(bearMood(model).label)
                             .font(.caption).foregroundStyle(.secondary)
                     }
