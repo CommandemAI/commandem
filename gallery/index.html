@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Polaris -- mission control for coding agents across many repos</title>
+<title>Commandem -- mission control for coding agents across many repos</title>
 <meta name="description" content="One window that tells you what needs you across every repo, routes the best agent per project, and runs them unattended -- isolated, tested, and local-first. Open source, BYO subscription." />
 <!--
   The public landing page: the front door that hangs the gallery + playground
@@ -201,7 +201,7 @@
 
 <nav>
   <div class="wrap" style="display:flex;align-items:center;gap:20px;width:100%;padding:0 22px;">
-    <span class="brand"><span class="star">&#10022;</span> Polaris</span>
+    <span class="brand"><span class="star">&#10022;</span> Commandem</span>
     <span class="spacer"></span>
     <a class="link" href="#showcase">Product</a>
     <a class="link" href="./gallery.html">Recipes</a>
@@ -218,7 +218,7 @@
     <h1>Mission control for <span class="grad">every repo you're shipping</span>.</h1>
     <p class="lead">
       You don't work in one repo &mdash; you've got eight, each with failing checks, open PRs,
-      half-finished agent sessions. Polaris is the desktop command center that shows what needs
+      half-finished agent sessions. Commandem is the desktop command center that shows what needs
       you across all of them, and dispatches the work back.
     </p>
     <div class="cta">
@@ -233,9 +233,9 @@
 
     <div class="hero-shot">
       <div class="window">
-        <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="t">Polaris &mdash; Command Center</span></div>
+        <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="t">Commandem &mdash; Command Center</span></div>
         <img src="./shots/01-overview.png" width="1440" height="1520"
-             alt="The Polaris command center: a command inlet to message a project or broadcast a goal, live fleet status, and a cross-project attention list showing which repos need review or have failing checks." />
+             alt="The Commandem command center: a command inlet to message a project or broadcast a goal, live fleet status, and a cross-project attention list showing which repos need review or have failing checks." />
       </div>
     </div>
   </section>
@@ -252,7 +252,7 @@
     <div class="sec-head">
       <p class="sec-eyebrow">The interface</p>
       <h2>Not another coding agent. The window that runs them all.</h2>
-      <p class="sub">Every tool is great <em>inside</em> one project and blind <em>across</em> them. Polaris lives above all of them &mdash; one surface for status, review, planning, and dispatch.</p>
+      <p class="sub">Every tool is great <em>inside</em> one project and blind <em>across</em> them. Commandem lives above all of them &mdash; one surface for status, review, planning, and dispatch.</p>
     </div>
 
     <div class="showcase-row">
@@ -354,7 +354,7 @@
         <div class="ic">&#8646;</div>
         <div class="k">Agent-agnostic</div>
         <h3>Route the best agent per project</h3>
-        <p>claude, codex, gemini, copilot, aider &mdash; per project or per task. Polaris coordinates them; it isn't tied to any one vendor's agent.</p>
+        <p>claude, codex, gemini, copilot, aider &mdash; per project or per task. Commandem coordinates them; it isn't tied to any one vendor's agent.</p>
       </div>
       <div class="feature">
         <div class="ic">&#9881;</div>
@@ -379,15 +379,15 @@
       <p class="sub">The app owns no business logic &mdash; it's a shell over one local binary. Everything the window does is also a keyboard-first command, so it drops straight into your shell, pipes, and cron.</p>
     </div>
     <div class="term">
-<pre><span class="p">$</span> polaris status                      <span class="c"># "what needs me right now?" across every repo</span>
-<span class="p">$</span> polaris open backend <span class="o">--agent codex</span>  <span class="c"># route the best agent per project</span>
+<pre><span class="p">$</span> commandem status                      <span class="c"># "what needs me right now?" across every repo</span>
+<span class="p">$</span> commandem open backend <span class="o">--agent codex</span>  <span class="c"># route the best agent per project</span>
 
 <span class="c"># Run it unattended, safely: isolated git worktree, gated on tests,</span>
 <span class="c"># seeded with how you fixed this in your other repos.</span>
-<span class="p">$</span> polaris autopilot api <span class="o">"fix the retry race"</span> <span class="o">--worktree --verify</span> <span class="o">"go test ./..."</span>
+<span class="p">$</span> commandem autopilot api <span class="o">"fix the retry race"</span> <span class="o">--worktree --verify</span> <span class="o">"go test ./..."</span>
 
-<span class="p">$</span> polaris recall <span class="o">"flaky retry"</span>        <span class="c"># how did I solve this before? (any repo)</span>
-<span class="p">$</span> polaris status <span class="o">--json</span> | jq          <span class="c"># --json on every verb; ~80 of them</span></pre>
+<span class="p">$</span> commandem recall <span class="o">"flaky retry"</span>        <span class="c"># how did I solve this before? (any repo)</span>
+<span class="p">$</span> commandem status <span class="o">--json</span> | jq          <span class="c"># --json on every verb; ~80 of them</span></pre>
     </div>
   </section>
 
@@ -401,12 +401,12 @@
     <div class="two">
       <a class="demo-card" href="./playground.html">
         <h3>Recipe playground</h3>
-        <p>Pick a recipe, type a brief, and watch the prompt render against project context &mdash; exactly like <code>polaris recipe run</code>.</p>
+        <p>Pick a recipe, type a brief, and watch the prompt render against project context &mdash; exactly like <code>commandem recipe run</code>.</p>
         <span class="go">Open the playground &rarr;</span>
       </a>
       <a class="demo-card" href="./playground.html#route">
         <h3>Route explainer</h3>
-        <p>Paste a task, see its complexity tier and which model Polaris routes it to &mdash; a faithful port of the real, free, deterministic scorer.</p>
+        <p>Paste a task, see its complexity tier and which model Commandem routes it to &mdash; a faithful port of the real, free, deterministic scorer.</p>
         <span class="go">Open the explainer &rarr;</span>
       </a>
     </div>
@@ -422,7 +422,7 @@
     </div>
     <div class="install">
       <span class="dollar">$</span>
-      <code>polaris scan &amp;&amp; polaris status</code>
+      <code>commandem scan &amp;&amp; commandem status</code>
     </div>
   </section>
 
