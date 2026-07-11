@@ -1,0 +1,1006 @@
+package main
+
+// `polaris web` serves a mobile-responsive web dashboard for project
+// status and dispatch. Unlike `polaris control` (loopback-only,
+// read-only verb allowlist), the web surface is designed for use on
+// a phone or tablet on a local network:
+//
+//   - Binds 0.0.0.0:7375 by default (LAN-accessible). The user is
+//     expected to be on a trusted network; the bearer token provides
+//     the auth gate.
+//
+//   - Bearer-token authentication on every request except /healthz.
+//     The browser prompts for the token on first load and stores it
+//     in localStorage (survives refresh AND tab close, so a phone
+//     dashboard doesn't re-prompt every visit).
+//
+//   - Dispatch is by subprocess (same as control.go): each accepted
+//     /api/dispatch request spawns `polaris <verb> <project>` and
+//     inherits all per-verb safety guardrails.
+//
+//   - Token-bucket rate limit: 60/min per IP (same pattern as
+//     control.go).
+//
+//   - Graceful shutdown on SIGINT/SIGTERM.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"regexp"
+	"sort"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/polaris/internal/project"
+	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/rules"
+	"github.com/Scarcrux/polaris/internal/snapshot"
+)
+
+const (
+	webDefaultListen = "0.0.0.0:7375"
+	webDefaultRate   = 60 // requests per minute per remote IP
+	// webMinTokenLen is the hard floor for the bearer token on the
+	// LAN-exposed dashboard; webDispatchTokenLen is the stronger floor
+	// required to enable mutating dispatch (run/stop over plaintext LAN).
+	webMinTokenLen      = 16
+	webDispatchTokenLen = 32
+)
+
+func cmdWeb(cmd *cobra.Command, _ []string) int {
+	listen, _ := cmd.Flags().GetString("listen")
+	tokenFile, _ := cmd.Flags().GetString("token-file")
+	intervalStr, _ := cmd.Flags().GetString("interval")
+
+	interval, err := time.ParseDuration(intervalStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: invalid --interval %q: %v\n", intervalStr, err)
+		return 2
+	}
+
+	allowDispatch, _ := cmd.Flags().GetBool("allow-dispatch")
+
+	if tokenFile == "" {
+		fmt.Fprintln(os.Stderr,
+			"commandem: --token-file is required (path to a file whose contents are the bearer token).")
+		return 2
+	}
+	token, err := readControlToken(tokenFile)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
+	if verr := validateWebToken(token, allowDispatch); verr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", verr)
+		return 2
+	}
+
+	binPath, err := os.Executable()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: locate self: %v\n", err)
+		return 1
+	}
+
+	httpSrv, startErr := buildWebServer(listen, token, binPath, interval, allowDispatch)
+	if startErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", startErr)
+		return 1
+	}
+
+	ctx, cancel := signal.NotifyContext(context.Background(),
+		os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	// Start the Web Push attention watcher (tied to the shutdown ctx). Inert
+	// until a browser subscribes; recovered from the server's Handler.
+	if ws, ok := httpSrv.Handler.(*webServer); ok && ws.push != nil {
+		go ws.push.Watch(ctx)
+	}
+
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, c2 := context.WithTimeout(context.Background(), 3*time.Second)
+		defer c2()
+		_ = httpSrv.Shutdown(shutdownCtx)
+	}()
+
+	dispatchState := "status-only (dispatch disabled)"
+	if allowDispatch {
+		dispatchState = "DISPATCH ENABLED (ack/snooze/open/run/stop/kill)"
+	}
+	fmt.Fprintf(os.Stderr,
+		"commandem: web dashboard listening on %s (bearer-token auth; refresh %s; %s)\n",
+		listen, interval, dispatchState)
+	if allowDispatch && strings.HasPrefix(listen, "0.0.0.0") {
+		fmt.Fprintln(os.Stderr,
+			"commandem: warning: dispatch is exposed over plaintext HTTP on the LAN. Prefer a Tailscale-serve HTTPS front or a TLS reverse proxy; the bearer token is the only barrier.")
+	}
+	if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		fmt.Fprintf(os.Stderr, "commandem: server error: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// validateWebToken enforces the bearer-token length floor for the
+// LAN-exposed dashboard: a hard minimum always, and a stronger one when
+// mutating dispatch is enabled (a weak token + LAN dispatch is the
+// dangerous combination). Shared by the standalone `web` verb and the
+// daemon's in-process web subsystem so the floor can't drift between them.
+func validateWebToken(token string, allowDispatch bool) error {
+	n := len(strings.TrimSpace(token))
+	if n < webMinTokenLen {
+		return fmt.Errorf("bearer token is too short (%d chars; need >= %d); generate one with `openssl rand -hex 32`", n, webMinTokenLen)
+	}
+	if allowDispatch && n < webDispatchTokenLen {
+		return fmt.Errorf("--allow-dispatch requires a strong token (%d chars; need >= %d) since it exposes run/stop over the LAN; generate one with `openssl rand -hex 32`", n, webDispatchTokenLen)
+	}
+	return nil
+}
+
+// buildWebServer creates an *http.Server for the web dashboard,
+// configured with the given listen address, bearer token, binary path
+// for dispatch subprocesses, and status refresh interval. The server
+// is ready to serve but not yet started (caller calls ListenAndServe).
+// Used by both the standalone cmdWeb and the consolidated daemon.
+func buildWebServer(listen, token, binPath string, interval time.Duration, allowDispatch bool) (*http.Server, error) {
+	srv := newWebServer(webConfig{
+		Token:         token,
+		BinPath:       binPath,
+		Interval:      interval,
+		Rate:          webDefaultRate,
+		AllowDispatch: allowDispatch,
+	})
+	return &http.Server{
+		Addr:              listen,
+		Handler:           srv,
+		ReadHeaderTimeout: 5 * time.Second,
+		// web binds 0.0.0.0 (LAN/Tailscale), so misbehaving peers are
+		// plausible on a days-up server: bound idle/read/write so one
+		// can't pin a handler or hold an fd. WriteTimeout must exceed the
+		// SLOWEST synchronous handler: /api/conduct/plan's 120s decompose
+		// ceiling (it includes an LLM call), not just the 60s dispatch
+		// subprocess -- a WriteTimeout below it would kill the response
+		// mid-write on a slow plan.
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 150 * time.Second,
+		IdleTimeout:  180 * time.Second,
+	}, nil
+}
+
+type webConfig struct {
+	Token    string
+	BinPath  string
+	Interval time.Duration
+	Rate     int
+	// AllowDispatch gates the mutating /api/dispatch endpoint
+	// (ack/snooze/open/run/stop/kill, which spawn `polaris <verb>`
+	// subprocesses). Default false: the LAN-exposed dashboard is
+	// status-only unless the operator explicitly opts in, so a stray
+	// network peer with the token still cannot run/stop processes.
+	AllowDispatch bool
+}
+
+type webServer struct {
+	cfg webConfig
+	// Embedded for the promoted allow / buckets; auth + limiter live in
+	// httpauth.go, shared with the control surface.
+	*rateLimiter
+	// push backs the PWA's Web Push (attention alerts to a phone). Always
+	// present; inert until a browser subscribes. Its watcher is started by
+	// cmdWeb (tied to the shutdown ctx).
+	push *pushManager
+	// planLimiter is a TIGHTER per-IP bucket for /api/conduct/plan only:
+	// every plan call spends an LLM decompose on the Mac, so the global
+	// request limit (60/min) is too generous a quota-drain ceiling for a
+	// leaked token. 6/min matches human usage (preview, tweak, re-preview).
+	planLimiter *rateLimiter
+}
+
+func newWebServer(cfg webConfig) *webServer {
+	return &webServer{
+		cfg:         cfg,
+		rateLimiter: newRateLimiter(cfg.Rate),
+		push:        newPushManager(),
+		planLimiter: newRateLimiter(6),
+	}
+}
+
+func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	ip := webRemoteIP(r)
+	now := time.Now()
+
+	// Unauthenticated healthz (liveness probe; no rate limit).
+	if r.Method == http.MethodGet && r.URL.Path == "/healthz" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	// Public, non-sensitive PWA assets: the HTML shell, the install
+	// manifest, the service worker, and the icons. These MUST be reachable
+	// WITHOUT the bearer token -- a browser fetches the manifest and the
+	// service worker with no Authorization header (and can't attach one), so
+	// gating them breaks "Add to Home Screen" install, and the token-entry
+	// form in the shell would be unreachable on a fresh load. They carry no
+	// project data; every sensitive read/write stays behind the auth gate
+	// below. Still rate-limited so an unauthenticated peer can't flood them.
+	if r.Method == http.MethodGet && webPublicAsset(r.URL.Path) {
+		if !s.allow(ip, now) {
+			http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+			return
+		}
+		s.servePublicAsset(w, r.URL.Path)
+		return
+	}
+
+	// Auth gate (everything else: the /api/* data + dispatch surface).
+	if !bearerAuth(r, s.cfg.Token) {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="polaris-web"`)
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	// Rate limit.
+	if !s.allow(ip, now) {
+		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+		return
+	}
+
+	// Security headers for all authenticated responses.
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Frame-Options", "DENY")
+
+	// Routes (all authenticated).
+	switch {
+	case r.Method == http.MethodGet && r.URL.Path == "/api/push/key":
+		s.push.handleKey(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/push/subscribe":
+		s.push.handleSubscribe(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/push/unsubscribe":
+		s.push.handleUnsubscribe(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/push/test":
+		s.push.handleTest(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/status":
+		s.handleStatus(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/project":
+		s.handleProject(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/queue":
+		s.handleQueue(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/roadmap":
+		s.handleRoadmap(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/groups":
+		s.handleGroups(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/dispatch":
+		s.handleDispatch(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/conduct/plan":
+		s.handleConductPlan(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/conduct/execute":
+		s.handleConductExecute(w, r)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+type webProjectJSON struct {
+	Name       string `json:"name"`
+	WorkingDir string `json:"working_dir"`
+	Bucket     string `json:"bucket"`
+	Summary    string `json:"summary"`
+	Tags       string `json:"tags"`
+	Suggest    string `json:"suggest"`
+	GitBranch  string `json:"git_branch,omitempty"`
+	GitDirty   bool   `json:"git_dirty,omitempty"`
+	GitAhead   int    `json:"git_ahead,omitempty"`
+	GitBehind  int    `json:"git_behind,omitempty"`
+}
+
+type webStatusResponse struct {
+	Attention []webProjectJSON `json:"attention"`
+	Active    []webProjectJSON `json:"active"`
+	Idle      []webProjectJSON `json:"idle"`
+	TS        string           `json:"ts"`
+	// RefreshMS lets the browser honor the server's --interval instead of a
+	// hardcoded client poll (the two used to disagree).
+	RefreshMS int64 `json:"refresh_ms"`
+}
+
+func projectToWebJSON(p project.Project, bucket string) webProjectJSON {
+	wj := webProjectJSON{
+		Name:       p.Name,
+		WorkingDir: p.WorkingDir,
+		Bucket:     bucket,
+		Summary:    projectStateSummary(p),
+		Tags:       rules.Tags(p),
+		Suggest:    rules.Suggest(p),
+	}
+	if p.Git != nil {
+		wj.GitBranch = p.Git.Branch
+		wj.GitDirty = p.Git.Dirty
+		wj.GitAhead = p.Git.Ahead
+		wj.GitBehind = p.Git.Behind
+	}
+	return wj
+}
+
+func (s *webServer) handleStatus(w http.ResponseWriter, _ *http.Request) {
+	ctx := context.Background()
+	snap, err := snapshot.Fetch(ctx)
+	if err != nil {
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()),
+			http.StatusInternalServerError)
+		return
+	}
+
+	state, serr := loadState()
+	if state == nil {
+		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+	}
+
+	attention, active, quiet, _, _ := bucket(snap.Projects, state, time.Now())
+	// Persist the attention decay through the guarded path, but only when
+	// state loaded cleanly -- a web render must never overwrite a corrupt
+	// state.json with the fallback-empty one (the F1 worst case: stderr is
+	// invisible to a web user, so silent data loss would be near-certain).
+	if serr == nil {
+		_ = persistAttentionDecay(snap.Projects, time.Now())
+	}
+
+	resp := webStatusResponse{
+		Attention: make([]webProjectJSON, 0, len(attention)),
+		Active:    make([]webProjectJSON, 0, len(active)),
+		Idle:      make([]webProjectJSON, 0, len(quiet)),
+		TS:        time.Now().UTC().Format(time.RFC3339),
+		RefreshMS: s.cfg.Interval.Milliseconds(),
+	}
+	for _, p := range attention {
+		resp.Attention = append(resp.Attention, projectToWebJSON(p, "attention"))
+	}
+	for _, p := range active {
+		resp.Active = append(resp.Active, projectToWebJSON(p, "active"))
+	}
+	for _, p := range quiet {
+		resp.Idle = append(resp.Idle, projectToWebJSON(p, "idle"))
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// --- /api/project: read-only per-project detail drill-down ---
+
+type webCheckJSON struct {
+	Name string `json:"name"`
+	OK   bool   `json:"ok"`
+}
+
+type webProjectDetailJSON struct {
+	Name       string         `json:"name"`
+	WorkingDir string         `json:"working_dir"`
+	Bucket     string         `json:"bucket"`
+	Summary    string         `json:"summary"`
+	Suggest    string         `json:"suggest"`
+	GitBranch  string         `json:"git_branch,omitempty"`
+	GitDirty   bool           `json:"git_dirty"`
+	GitAhead   int            `json:"git_ahead"`
+	GitBehind  int            `json:"git_behind"`
+	Checks     []webCheckJSON `json:"checks"`
+}
+
+func (s *webServer) handleProject(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("name")
+	if name == "" {
+		http.Error(w, `{"error":"missing name"}`, http.StatusBadRequest)
+		return
+	}
+	snap, err := snapshot.Fetch(context.Background())
+	if err != nil {
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusInternalServerError)
+		return
+	}
+	state, _ := loadState()
+	if state == nil {
+		state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+	}
+	attention, active, quiet, _, _ := bucket(snap.Projects, state, time.Now())
+	bucketOf := map[string]string{}
+	for _, p := range attention {
+		bucketOf[p.Name] = "attention"
+	}
+	for _, p := range active {
+		bucketOf[p.Name] = "active"
+	}
+	for _, p := range quiet {
+		bucketOf[p.Name] = "idle"
+	}
+	for _, p := range snap.Projects {
+		if !strings.EqualFold(p.Name, name) {
+			continue
+		}
+		d := webProjectDetailJSON{
+			Name: p.Name, WorkingDir: p.WorkingDir, Bucket: bucketOf[p.Name],
+			Summary: projectStateSummary(p), Suggest: rules.Suggest(p),
+			Checks: []webCheckJSON{},
+		}
+		if p.Git != nil {
+			d.GitBranch, d.GitDirty = p.Git.Branch, p.Git.Dirty
+			d.GitAhead, d.GitBehind = p.Git.Ahead, p.Git.Behind
+		}
+		for _, c := range p.CheckResults {
+			d.Checks = append(d.Checks, webCheckJSON{Name: c.Name, OK: c.OK})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(d)
+		return
+	}
+	http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
+}
+
+// --- /api/queue: agent-run monitor + recent receipts (the iOS fleet
+// view polls this; kill dispatch rides /api/dispatch behind
+// --allow-dispatch) ---
+
+type webRunJSON struct {
+	RunID   string `json:"run_id"`
+	Project string `json:"project"`
+	Task    string `json:"task"`
+	Phase   string `json:"phase"`
+	// Additive fields (never rename/remove: the iOS client decodes these).
+	Kind      string `json:"kind,omitempty"`       // conduct | orchestrate | autopilot | "" (enqueue/ask)
+	Err       string `json:"err,omitempty"`        // terminal failure reason
+	OutTokens int64  `json:"out_tokens,omitempty"` // cumulative output tokens
+	StartedAt string `json:"started_at,omitempty"` // RFC3339; empty while queued
+	Live      string `json:"live,omitempty"`       // one-line current activity; in-flight runs only
+}
+
+type webQueueResponse struct {
+	Runs     []webRunJSON     `json:"runs"`
+	Receipts []agents.Receipt `json:"receipts"`
+}
+
+func (s *webServer) handleQueue(w http.ResponseWriter, _ *http.Request) {
+	resp := webQueueResponse{Runs: []webRunJSON{}, Receipts: []agents.Receipt{}}
+	if store, err := agents.LoadStore(); err == nil {
+		runs := store.ListRuns()
+		sort.Slice(runs, func(i, j int) bool { return runs[i].EnqueuedAt.After(runs[j].EnqueuedAt) })
+		dirByName := projectDirMap()
+		for _, run := range runs {
+			rj := webRunJSON{
+				RunID: run.RunID, Project: run.Project,
+				Task: shorten(run.Task, 80), Phase: string(run.Phase),
+				Kind: run.Kind, Err: run.Err, OutTokens: run.OutTokens,
+			}
+			if !run.StartedAt.IsZero() {
+				rj.StartedAt = run.StartedAt.Format(time.RFC3339)
+			}
+			// Live activity for in-flight runs only, resolved through the
+			// registry working-dir map (same enrichment as `polaris queue
+			// --json` -- reuses liveActivityPlain, no second implementation).
+			switch run.Phase {
+			case agents.Queued, agents.Planning, agents.Executing:
+				rj.Live = liveActivityPlain(dirByName[run.Project])
+			}
+			resp.Runs = append(resp.Runs, rj)
+		}
+	}
+	if rc, err := agents.RecentReceipts(15); err == nil && rc != nil {
+		// newest-first for display
+		for i := len(rc) - 1; i >= 0; i-- {
+			resp.Receipts = append(resp.Receipts, rc[i])
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// --- /api/roadmap: read-only cross-project roadmap rollup (P#13) ---
+
+func (s *webServer) handleRoadmap(w http.ResponseWriter, _ *http.Request) {
+	rows, done, total, active := computeRoadmapRollup()
+	if rows == nil {
+		rows = []rollupRow{}
+	}
+	cards := computeRoadmapBoard() // the kanban cards for the web board view
+	if cards == nil {
+		cards = []roadmapCard{}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"projects":     rows,
+		"active":       active,
+		"phases_done":  done,
+		"phases_total": total,
+		"cards":        cards,
+	})
+}
+
+// --- /api/groups: read-only group list (the phone's scope picker) ---
+
+func (s *webServer) handleGroups(w http.ResponseWriter, _ *http.Request) {
+	type g struct {
+		Name     string `json:"name"`
+		Emoji    string `json:"emoji,omitempty"`
+		Projects int    `json:"projects"`
+	}
+	out := []g{}
+	if groups, err := registry.LoadGroups(); err == nil {
+		for _, gr := range groups {
+			out = append(out, g{Name: gr.Name, Emoji: gr.Emoji, Projects: len(gr.Members)})
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"groups": out})
+}
+
+type webDispatchRequest struct {
+	Action  string            `json:"action"`
+	Project string            `json:"project"`
+	Flags   map[string]string `json:"flags,omitempty"`
+}
+
+type webDispatchResponse struct {
+	OK    bool   `json:"ok"`
+	Error string `json:"error,omitempty"`
+}
+
+var webAllowedActions = map[string]bool{
+	"ack":    true,
+	"snooze": true,
+	"open":   true,
+	"run":    true,
+	"stop":   true,
+	"kill":   true, // the emergency brake, reachable from the phone
+	// enqueue STAGES an agent task (durable AgentRun, phase queued) and
+	// executes NOTHING -- the runner still runs only when the user starts
+	// it, and it is plan-only unless they opted into --auto-execute. It is
+	// the deliberate first "push new work from the phone" rung: the safest
+	// possible one. Free-form EXECUTION from the phone (exec / conduct
+	// --execute) stays off this surface on purpose -- a bearer token must
+	// not be a remote shell.
+	"enqueue": true,
+}
+
+// webRunIDRe validates a kill --run target before it reaches the argv:
+// alphanumeric first char (never "-", so it can't be parsed as an option
+// by the spawned verb), then a bounded id alphabet. NewRunID output
+// ("<unix>-<hex>") always matches.
+var webRunIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+// webDispatchArgv validates a dispatch request and builds the subprocess
+// argv. Returns a non-empty error message (-> 400) when the request is
+// rejected. Pure so the argv shapes are unit-testable without spawning.
+func webDispatchArgv(req webDispatchRequest) ([]string, string) {
+	if req.Action == "" {
+		return nil, "action is required"
+	}
+	if !webAllowedActions[req.Action] {
+		return nil, fmt.Sprintf("unknown action %q", req.Action)
+	}
+	// kill carve-out: a run-targeted ("run" flag present) or fleet-wide
+	// ("all") kill needs no project. Every other action requires one.
+	_, killByRun := req.Flags["run"]
+	killTargeted := req.Action == "kill" && (killByRun || req.Flags["all"] == "true")
+	if req.Project == "" && !killTargeted {
+		return nil, "project is required"
+	}
+	// Reject a flag-like project name: argv dispatch isn't a shell (no
+	// command injection), but a project starting with "-" would be parsed
+	// as an OPTION by the spawned `polaris <verb>` rather than a project
+	// pattern (argument injection). Registry project names never start
+	// with "-" and resolveProject wouldn't match one anyway -- and the
+	// verbs don't honor a "--" terminator, so reject it here.
+	if strings.HasPrefix(req.Project, "-") {
+		return nil, "invalid project name"
+	}
+	if req.Action == "kill" {
+		if killByRun {
+			id := req.Flags["run"]
+			if !webRunIDRe.MatchString(id) {
+				return nil, "invalid run id"
+			}
+			return []string{"kill", "--run", id}, ""
+		}
+		if req.Flags["all"] == "true" {
+			return []string{"kill", "--all"}, ""
+		}
+		return []string{"kill", req.Project}, ""
+	}
+	if req.Action == "enqueue" {
+		task := strings.TrimSpace(req.Flags["task"])
+		if task == "" {
+			return nil, "enqueue needs a non-empty task (flags.task)"
+		}
+		// Same argument-injection guard as project names: a "-"-prefixed
+		// task would parse as a flag on the spawned verb, not a task.
+		if strings.HasPrefix(task, "-") {
+			return nil, "invalid task"
+		}
+		return []string{"enqueue", req.Project, task}, ""
+	}
+	argv := []string{req.Action, req.Project}
+	if req.Action == "open" {
+		if v, ok := req.Flags["code"]; ok && v == "true" {
+			argv = append(argv, "--code")
+		} else if v, ok := req.Flags["terminal"]; ok && v == "true" {
+			argv = append(argv, "--terminal")
+		}
+	}
+	return argv, ""
+}
+
+func (s *webServer) handleDispatch(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(io.LimitReader(r.Body, 64*1024))
+	if err != nil {
+		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: "bad request body"})
+		return
+	}
+	var req webDispatchRequest
+	if err := json.Unmarshal(body, &req); err != nil {
+		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: "invalid JSON"})
+		return
+	}
+	// Dispatch is opt-in: the default LAN surface is status-only. Reject
+	// every mutating action unless the operator started with
+	// --allow-dispatch.
+	if !s.cfg.AllowDispatch {
+		webJSON(w, http.StatusForbidden,
+			webDispatchResponse{Error: "dispatch is disabled; start `polaris web` with --allow-dispatch to enable it"})
+		return
+	}
+	argv, errMsg := webDispatchArgv(req)
+	if errMsg != "" {
+		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: errMsg})
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, s.cfg.BinPath, argv...)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	runErr := cmd.Run()
+	if runErr != nil {
+		errMsg := stderr.String()
+		if errMsg == "" {
+			errMsg = runErr.Error()
+		}
+		webJSON(w, http.StatusOK,
+			webDispatchResponse{Error: strings.TrimSpace(errMsg)})
+		return
+	}
+
+	webJSON(w, http.StatusOK, webDispatchResponse{OK: true})
+}
+
+func webJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func webRemoteIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// webPublicAsset reports whether a path is a non-sensitive static asset that
+// must be served WITHOUT the bearer token (the PWA shell + install assets).
+func webPublicAsset(path string) bool {
+	switch path {
+	case "/", "/manifest.json", "/sw.js",
+		"/icon-192.png", "/icon-512.png", "/apple-touch-icon.png":
+		return true
+	}
+	return false
+}
+
+// servePublicAsset writes one of the public PWA assets. Called only for paths
+// webPublicAsset accepts, so a missing case is unreachable.
+func (s *webServer) servePublicAsset(w http.ResponseWriter, path string) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	i192, i512, iApple := webIcons()
+	switch path {
+	case "/":
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write([]byte(webDashboardHTML))
+	case "/manifest.json":
+		w.Header().Set("Content-Type", "application/manifest+json")
+		w.Write([]byte(webManifestJSON))
+	case "/sw.js":
+		// no-cache so the browser picks up a service-worker update promptly
+		// (the byte-for-byte SW check that drives updates still runs, but we
+		// don't want a stale copy pinned for a day).
+		w.Header().Set("Content-Type", "application/javascript")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write([]byte(webServiceWorkerJS))
+	case "/icon-192.png":
+		writePNG(w, i192)
+	case "/icon-512.png":
+		writePNG(w, i512)
+	case "/apple-touch-icon.png":
+		writePNG(w, iApple)
+	}
+}
+
+func writePNG(w http.ResponseWriter, b []byte) {
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Write(b)
+}
+
+// webManifestJSON is the PWA web app manifest, making the dashboard
+// installable as a home screen app on iOS and Android. Icons are generated at
+// runtime (web_icons.go) and served from the paths below.
+var webManifestJSON = `{
+  "name": "Polaris",
+  "short_name": "Polaris",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1a1a2e",
+  "theme_color": "#1a1a2e",
+  "description": "Project command center",
+  "icons": [
+    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}`
+
+// webServiceWorkerJS caches the app shell + icons for an offline/instant open,
+// while NEVER caching the authenticated /api/* data (it always goes to the
+// network, headers intact). Navigations are network-first with a cached-shell
+// fallback so the app still opens with no connection.
+var webServiceWorkerJS = `const CACHE = 'polaris-v1';
+const SHELL = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
+
+self.addEventListener('install', function(e) {
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(function(c) { return c.addAll(SHELL); })
+      .then(function() { return self.skipWaiting(); })
+  );
+});
+
+self.addEventListener('activate', function(e) {
+  e.waitUntil(
+    caches.keys().then(function(keys) {
+      return Promise.all(keys.filter(function(k) { return k !== CACHE; })
+        .map(function(k) { return caches.delete(k); }));
+    }).then(function() { return self.clients.claim(); })
+  );
+});
+
+self.addEventListener('fetch', function(e) {
+  var req = e.request;
+  var url = new URL(req.url);
+  // Never cache the API/data or non-GET: always network, so auth + freshness
+  // are preserved. (Returning without respondWith = default browser fetch.)
+  if (req.method !== 'GET' || url.pathname.indexOf('/api/') === 0) {
+    return;
+  }
+  // Navigations: network-first, fall back to the cached shell when offline.
+  if (req.mode === 'navigate') {
+    e.respondWith(fetch(req).catch(function() { return caches.match('/'); }));
+    return;
+  }
+  // Static assets: cache-first, then network (populating the cache).
+  e.respondWith(
+    caches.match(req).then(function(hit) {
+      return hit || fetch(req).then(function(resp) {
+        var copy = resp.clone();
+        caches.open(CACHE).then(function(c) { c.put(req, copy); });
+        return resp;
+      });
+    })
+  );
+});
+
+// Web Push: render the notification the Go watcher sent.
+self.addEventListener('push', function(e) {
+  var data = {};
+  try { data = e.data ? e.data.json() : {}; } catch (err) {}
+  var title = data.title || 'Polaris';
+  var body = data.body || 'A project needs attention.';
+  e.waitUntil(self.registration.showNotification(title, {
+    body: body,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    tag: data.project || 'polaris',   // same project replaces, not stacks
+    data: { project: data.project || '' }
+  }));
+});
+
+// Tapping a notification focuses an open dashboard or opens one.
+self.addEventListener('notificationclick', function(e) {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(list) {
+      for (var i = 0; i < list.length; i++) {
+        if ('focus' in list[i]) return list[i].focus();
+      }
+      if (self.clients.openWindow) return self.clients.openWindow('/');
+    })
+  );
+});`
+
+// --- /api/conduct: the conductor from the phone (plan preview -> plan-bound execute) ---
+//
+// Two-step by design, mirroring the desktop app's flow and the guardrail
+// doctrine. /plan runs the DRY-RUN decompose (spends one small LLM call; it
+// sits behind the same --allow-dispatch gate as every quota-spending or
+// mutating action) and returns the tailored per-project plan. /execute
+// REQUIRES explicit assigns -- the previewed plan, byte-for-byte -- and
+// refuses a bare goal, so a phone can never trigger "decompose and run
+// whatever": the human approves the exact plan that runs (the --assign
+// plan-binding contract). Execution itself carries every conduct guardrail
+// server-side (worktree isolation, denylist floor, caps, queue-visible
+// workers, kill). This is deliberately NOT exec: no arbitrary shell crosses
+// this surface.
+
+type webConductAssign struct {
+	Project string `json:"project"`
+	Task    string `json:"task"`
+}
+
+type webConductRequest struct {
+	Goal    string             `json:"goal"`
+	Group   string             `json:"group,omitempty"`
+	Assigns []webConductAssign `json:"assigns,omitempty"`
+}
+
+// webConductPlanResponse re-emits the CLI's dry-run JSON after a strict parse,
+// so the wire shape is guaranteed regardless of subprocess stdout hygiene.
+type webConductPlanResponse struct {
+	Plan   []webConductAssign `json:"plan"`
+	DryRun bool               `json:"dry_run"`
+	Error  string             `json:"error,omitempty"`
+}
+
+// webConductScopeArgv validates the goal/group and returns the shared argv
+// prefix ["conduct", <goal>, --all|--group G]. Pure, unit-tested.
+func webConductScopeArgv(req webConductRequest) ([]string, string) {
+	goal := strings.TrimSpace(req.Goal)
+	if goal == "" {
+		return nil, "goal is required"
+	}
+	if strings.HasPrefix(goal, "-") {
+		return nil, "invalid goal"
+	}
+	argv := []string{"conduct", goal}
+	if g := strings.TrimSpace(req.Group); g != "" {
+		if strings.HasPrefix(g, "-") {
+			return nil, "invalid group"
+		}
+		argv = append(argv, "--group", g)
+	} else {
+		argv = append(argv, "--all")
+	}
+	return argv, ""
+}
+
+// webConductExecuteArgv builds the plan-bound execute argv. Assigns are
+// MANDATORY (>=1) and each one is validated like every other dispatch input:
+// argv elements, never shell, and no flag-like ("-"-prefixed) fields.
+func webConductExecuteArgv(req webConductRequest) ([]string, string) {
+	argv, errMsg := webConductScopeArgv(req)
+	if errMsg != "" {
+		return nil, errMsg
+	}
+	if len(req.Assigns) == 0 {
+		return nil, "execute requires the previewed plan (assigns); a bare goal is not accepted"
+	}
+	argv = append(argv, "--execute", "--yes", "--json")
+	for _, a := range req.Assigns {
+		p, t := strings.TrimSpace(a.Project), strings.TrimSpace(a.Task)
+		if p == "" || t == "" {
+			return nil, "every assign needs a project and a task"
+		}
+		if strings.HasPrefix(p, "-") || strings.HasPrefix(t, "-") {
+			return nil, "invalid assign"
+		}
+		argv = append(argv, "--assign", p+"="+t)
+	}
+	return argv, ""
+}
+
+func (s *webServer) decodeConduct(w http.ResponseWriter, r *http.Request) (webConductRequest, bool) {
+	var req webConductRequest
+	if !s.cfg.AllowDispatch {
+		webJSON(w, http.StatusForbidden,
+			webDispatchResponse{Error: "dispatch is disabled; start `polaris web` with --allow-dispatch to enable it"})
+		return req, false
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 256*1024))
+	if err != nil {
+		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: "bad request body"})
+		return req, false
+	}
+	if err := json.Unmarshal(body, &req); err != nil {
+		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: "invalid JSON"})
+		return req, false
+	}
+	return req, true
+}
+
+// handleConductPlan runs the dry-run decompose SYNCHRONOUSLY (its own timeout,
+// generous because it includes one LLM call) and relays the parsed plan.
+func (s *webServer) handleConductPlan(w http.ResponseWriter, r *http.Request) {
+	req, ok := s.decodeConduct(w, r)
+	if !ok {
+		return
+	}
+	if !s.planLimiter.allow(webRemoteIP(r), time.Now()) {
+		webJSON(w, http.StatusTooManyRequests,
+			webDispatchResponse{Error: "plan rate limit: each preview spends a model call; retry in a minute"})
+		return
+	}
+	argv, errMsg := webConductScopeArgv(req)
+	if errMsg != "" {
+		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: errMsg})
+		return
+	}
+	argv = append(argv, "--json")
+
+	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, s.cfg.BinPath, argv...)
+	var stdout, stderr strings.Builder
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		webJSON(w, http.StatusOK, webConductPlanResponse{Error: msg})
+		return
+	}
+	var plan webConductPlanResponse
+	if err := json.Unmarshal([]byte(stdout.String()), &plan); err != nil || len(plan.Plan) == 0 {
+		webJSON(w, http.StatusOK, webConductPlanResponse{Error: "conductor returned no parseable plan"})
+		return
+	}
+	plan.DryRun = true
+	plan.Error = ""
+	webJSON(w, http.StatusOK, plan)
+}
+
+// handleConductExecute dispatches the plan-bound fleet DETACHED from the HTTP
+// request: a fleet runs for many minutes, so tying it to r.Context() (the
+// dispatch handler's pattern for quick verbs) would kill the workers the
+// moment the response is written. The phone then watches the fleet via
+// /api/queue (the workers are queue-visible AgentRuns) and can stop any of it
+// with the kill dispatch.
+func (s *webServer) handleConductExecute(w http.ResponseWriter, r *http.Request) {
+	req, ok := s.decodeConduct(w, r)
+	if !ok {
+		return
+	}
+	argv, errMsg := webConductExecuteArgv(req)
+	if errMsg != "" {
+		webJSON(w, http.StatusBadRequest, webDispatchResponse{Error: errMsg})
+		return
+	}
+	cmd := exec.Command(s.cfg.BinPath, argv...)
+	if err := cmd.Start(); err != nil {
+		webJSON(w, http.StatusOK, webDispatchResponse{Error: err.Error()})
+		return
+	}
+	go func() { _ = cmd.Wait() }() // reap; outcome lands in receipts + queue
+	webJSON(w, http.StatusOK, webDispatchResponse{OK: true})
+}

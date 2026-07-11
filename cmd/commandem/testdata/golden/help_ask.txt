@@ -1,0 +1,13 @@
+Run a headless claude agent in --mode plan (dry-run) by default.
+
+Usage:
+  commandem ask [flags] <pattern> <task...>
+
+Flags:
+      --effort string   Claude effort (low|medium|high; empty = default).
+      --force           Dispatch even if the project's checks are failing.
+  -h, --help            help for ask
+      --mode string     Claude permission mode (plan|default|acceptEdits|dontAsk|auto|bypassPermissions). (default "plan")
+      --model string    Claude model (empty = default).
+      --seed            Prepend the prompt with live project state (failing checks, open PRs) and cross-project lessons (polaris memory). Use --no-seed to disable. (default true)
+      --worktree        Isolate the run in a throwaway git worktree on a fresh branch (review/merge/discard after; never touches your working tree).

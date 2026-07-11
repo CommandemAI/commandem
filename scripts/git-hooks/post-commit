@@ -51,9 +51,9 @@ fi
 # (~10-20s universal build), and finishing before the prompt returns
 # guarantees the next `polaris chat` the app spawns is the new binary.
 if [ "$go_changed" = 1 ]; then
-    echo "post-commit: Go change -> make install (refreshing ~/go/bin/polaris)..."
+    echo "post-commit: Go change -> make install (refreshing ~/go/bin/commandem)..."
     if make install; then
-        echo "post-commit: installed $(polaris version 2>/dev/null | head -1)"
+        echo "post-commit: installed $(commandem version 2>/dev/null | head -1)"
     else
         echo "post-commit: WARNING 'make install' failed — run it manually before testing." >&2
     fi

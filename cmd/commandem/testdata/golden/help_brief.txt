@@ -1,0 +1,10 @@
+Sync polaris-awareness + standing directives into every project's CLAUDE.md (writes files; not `brief-me`).
+
+Usage:
+  commandem brief [flags]
+
+Flags:
+      --apply          Write the changes (default: dry run, writes nothing).
+      --group string   Scope to one group's projects, and append that group's directives.
+  -h, --help           help for brief
+      --mirrors        Also write AGENTS.md + GEMINI.md mirrors (non-claude models load the same directives).

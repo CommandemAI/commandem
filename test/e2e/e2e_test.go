@@ -50,7 +50,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	binPath = filepath.Join(dir, "polaris")
-	build := exec.Command("go", "build", "-o", binPath, "github.com/Scarcrux/polaris/cmd/polaris")
+	build := exec.Command("go", "build", "-o", binPath, "github.com/Scarcrux/polaris/cmd/commandem")
 	build.Stderr = os.Stderr
 	if err := build.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "e2e: build failed:", err)
@@ -623,7 +623,7 @@ func TestConductGuards(t *testing.T) {
 	if code == 0 {
 		t.Errorf("conduct --execute with no projects exit = 0, want non-zero")
 	}
-	if !strings.Contains(stderr, "polaris:") {
+	if !strings.Contains(stderr, "commandem:") {
 		t.Errorf("conduct error missing polaris: prefix; stderr:\n%s", stderr)
 	}
 	if strings.TrimSpace(stdout) != "" {
@@ -638,7 +638,7 @@ func TestConductGuards(t *testing.T) {
 	if code != 2 {
 		t.Errorf("conduct --assign unknown project exit = %d, want 2", code)
 	}
-	if !strings.Contains(stderr, "polaris: --assign project") {
+	if !strings.Contains(stderr, "commandem: --assign project") {
 		t.Errorf("missing --assign project stderr form; stderr:\n%s", stderr)
 	}
 	if strings.TrimSpace(stdout) != "" {

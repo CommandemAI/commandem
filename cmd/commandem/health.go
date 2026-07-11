@@ -1,0 +1,282 @@
+package main
+
+// `polaris health` audits engineering hygiene across registered
+// projects. Where `polaris doctor` checks registry health (stale
+// working_dirs, toml drift), `polaris health` checks each project for
+// best practices: pre-commit hooks, test coverage, linter config,
+// trunk-based development, git hygiene, CLAUDE.md brief currency,
+// and gitignore coverage.
+//
+// Default is dry-run (read-only). `--apply` auto-fixes what's fixable
+// (currently: running `pre-commit install` when the tool is on PATH
+// and the config exists). `--json` emits machine-readable output.
+// An optional positional pattern narrows to one project.
+//
+// This file is the verb layer only: flag parsing, the per-project
+// parallel fan-out, state persistence under a cross-process lock, and
+// output formatting. The check + auto-fix + state logic lives in
+// internal/health.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/spf13/cobra"
+	"golang.org/x/sync/errgroup"
+
+	"github.com/Scarcrux/polaris/internal/health"
+	"github.com/Scarcrux/polaris/internal/registry"
+	"github.com/Scarcrux/polaris/internal/sources"
+	"github.com/Scarcrux/polaris/internal/store"
+)
+
+func cmdHealth(cmd *cobra.Command, args []string) int {
+	asJSON, _ := cmd.Flags().GetBool("json")
+	apply, _ := cmd.Flags().GetBool("apply")
+	onlyChecks, _ := cmd.Flags().GetStringSlice("check")
+	tag, _ := cmd.Flags().GetString("tag")
+	group, _ := cmd.Flags().GetString("group")
+	ackBranch, _ := cmd.Flags().GetString("ack-branch")
+
+	// --check scopes --apply to specific check names (surgical fixes from the
+	// app's per-check button). Empty = fix everything fixable.
+	onlySet := make(map[string]bool, len(onlyChecks))
+	for _, n := range onlyChecks {
+		onlySet[strings.TrimSpace(n)] = true
+	}
+
+	configs, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: load registry: %v\n", err)
+		return 1
+	}
+	configs = filterConfigsByGroup(filterConfigsByTag(configs, tag), group)
+	if len(configs) == 0 {
+		fmt.Println("commandem: no registered projects (`polaris add <path>`).")
+		return 0
+	}
+
+	// Optional pattern filter.
+	positional := args
+	if len(positional) > 1 {
+		fmt.Fprintln(os.Stderr,
+			"commandem: `polaris health` takes at most one pattern argument.")
+		return 2
+	}
+	if len(positional) == 1 {
+		pattern := strings.ToLower(positional[0])
+		var filtered []registry.ProjectConfig
+		for _, c := range configs {
+			lower := strings.ToLower(c.Name)
+			if lower == pattern || strings.Contains(lower, pattern) {
+				filtered = append(filtered, c)
+			}
+		}
+		if len(filtered) == 0 {
+			fmt.Fprintf(os.Stderr,
+				"commandem: no project matching %q.\n", positional[0])
+			return 1
+		}
+		configs = filtered
+	}
+
+	// --ack-branch: record a deliberately-kept branch so the trunk-based
+	// check stops flagging it (a sub-action, not an audit: it writes the
+	// ack and exits). The branch must actually exist -- a typo'd ack would
+	// silently suppress nothing forever.
+	if ackBranch != "" {
+		if len(configs) != 1 {
+			fmt.Fprintln(os.Stderr,
+				"commandem: --ack-branch needs a pattern matching exactly one project.")
+			return 2
+		}
+		c := configs[0]
+		if !health.BranchExists(c.WorkingDir, ackBranch) {
+			fmt.Fprintf(os.Stderr, "commandem: no branch %q in %s.\n", ackBranch, c.Name)
+			return 2
+		}
+		if err := store.WithLock(health.StatePath(), func() error {
+			hs := health.LoadState()
+			if hs.SchemaVersion > health.CurrentSchemaVersion {
+				return fmt.Errorf("health.json written by a newer polaris (v%d > v%d); refusing to rewrite (run `polaris update`)",
+					hs.SchemaVersion, health.CurrentSchemaVersion)
+			}
+			if !hs.AckBranch(c.Name, ackBranch) {
+				return nil // already acked; idempotent, nothing to write
+			}
+			return health.SaveState(hs)
+		}); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: ack branch: %v\n", err)
+			return 1
+		}
+		fmt.Printf("commandem: acked branch %q for %s; the trunk-based check now excludes it (reported as acked).\n",
+			ackBranch, c.Name)
+		return 0
+	}
+
+	// Run checks in parallel per project.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	type indexedResult struct {
+		idx int
+		hp  health.Project
+	}
+	var (
+		mu      sync.Mutex
+		results []indexedResult
+	)
+	g, _ := errgroup.WithContext(ctx)
+	g.SetLimit(sources.FanoutLimit)
+	for i, c := range configs {
+		i, c := i, c
+		g.Go(func() error {
+			hp := health.RunProjectChecks(c)
+			mu.Lock()
+			results = append(results, indexedResult{idx: i, hp: hp})
+			mu.Unlock()
+			return nil
+		})
+	}
+	_ = g.Wait()
+
+	// Sort by original registry order.
+	sort.Slice(results, func(a, b int) bool {
+		return results[a].idx < results[b].idx
+	})
+	projectResults := make([]health.Project, len(results))
+	for i, r := range results {
+		projectResults[i] = r.hp
+	}
+
+	// Apply fixes if requested.
+	fixCount := 0
+	if apply {
+		for i := range projectResults {
+			for j := range projectResults[i].Checks {
+				c := &projectResults[i].Checks[j]
+				if len(onlySet) > 0 && !onlySet[c.Name] {
+					continue // --check scoped this out
+				}
+				if c.Fixable && c.Status == health.StatusFail {
+					if health.ApplyFix(projectResults[i].WorkingDir, c) {
+						fixCount++
+					}
+				}
+			}
+		}
+	}
+
+	// Update persisted state under a cross-process lock. The menubar
+	// shells `polaris health --json` (which writes here) concurrently
+	// with any CLI run, so an unlocked load-merge-save would lose
+	// first_seen/resolved_at stamps (last-writer-wins). Load inside the
+	// lock so the merge sees fresh state.
+	now := time.Now()
+	if err := store.WithLock(health.StatePath(), func() error {
+		hs := health.LoadState()
+		if hs.SchemaVersion > health.CurrentSchemaVersion {
+			return fmt.Errorf("health.json written by a newer polaris (v%d > v%d); refusing to rewrite (run `polaris update`)",
+				hs.SchemaVersion, health.CurrentSchemaVersion)
+		}
+		for _, hp := range projectResults {
+			prev := hs.Projects[hp.ProjectName]
+			hs.Projects[hp.ProjectName] = health.UpdateFindings(prev, hp.Checks, now)
+		}
+		return health.SaveState(hs)
+	}); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: save health state: %v\n", err)
+		// Non-fatal; continue to print results.
+	}
+
+	// Count totals.
+	totalChecks := 0
+	anyFail := false
+	for _, hp := range projectResults {
+		totalChecks += hp.Total
+		if hp.Passed < hp.Total {
+			anyFail = true
+		}
+	}
+
+	// Output.
+	if asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(map[string]any{
+			"projects": projectResults,
+		}); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: encode json: %v\n", err)
+			return 1
+		}
+		if anyFail {
+			return 1
+		}
+		return 0
+	}
+
+	fmt.Printf("commandem: health audit -- %d project(s), %d checks\n\n",
+		len(projectResults), totalChecks)
+	for _, hp := range projectResults {
+		fmt.Printf("  %-28s %d/%d pass\n", hp.ProjectName, hp.Passed, hp.Total)
+		for _, c := range hp.Checks {
+			glyph := colorizeGlyph(glyphFor(string(c.Status)), string(c.Status))
+			fmt.Printf("    %s %s\n", glyph, checkLabel(c))
+		}
+		fmt.Println()
+	}
+
+	if fixCount > 0 {
+		fmt.Printf("commandem: applied %d fix(es). Re-run `polaris health` to confirm.\n", fixCount)
+	} else if apply {
+		fmt.Println("commandem: --apply: nothing fixable to apply.")
+	}
+
+	if anyFail {
+		return 1
+	}
+	return 0
+}
+
+func glyphFor(status string) string {
+	switch status {
+	case "pass":
+		return "[ok]"
+	case "fail":
+		return "[!]"
+	case "skip":
+		return "[-]"
+	default:
+		return "[?]"
+	}
+}
+
+// checkLabel formats a check result for human display.
+func checkLabel(c health.Result) string {
+	// Map internal check names to human-readable labels.
+	labels := map[string]string{
+		"polaris_manifest":  "polaris.toml",
+		"roadmap":           "roadmap",
+		"pre_commit_hooks":  "pre-commit hooks",
+		"test_files":        "test files",
+		"linter_configured": "linter configured",
+		"trunk_based":       "trunk-based",
+		"git_clean":         "git",
+		"claudemd_brief":    "CLAUDE.md brief",
+		"gitignore":         "gitignore",
+		"large_files":       "large files",
+		"backup_status":     "backup",
+		"working_dir":       "working directory",
+	}
+	label := labels[c.Name]
+	if label == "" {
+		label = c.Name
+	}
+	return fmt.Sprintf("%s: %s", label, c.Message)
+}

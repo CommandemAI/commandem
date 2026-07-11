@@ -1,0 +1,413 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/polaris/internal/agents"
+	"github.com/Scarcrux/polaris/internal/autopilot"
+	"github.com/Scarcrux/polaris/internal/reseed"
+	"github.com/Scarcrux/polaris/internal/strutil"
+	"github.com/Scarcrux/polaris/internal/worktree"
+)
+
+// cmdAutopilot drives a claude session toward a goal with NO human in the
+// loop: it auto-approves every tool use (--mode bypassPermissions, under
+// the non-overridable RiskyToolDenylist egress floor) and auto-sends a
+// continuation prompt each time the model pauses, until a stop condition
+// is met. It is the most autonomous verb, so it follows the runtime
+// doctrine hardest: explicit opt-in confirmation, always-on turn + budget
+// backstops, honors `polaris kill`, and logs every turn (no silent run).
+func cmdAutopilot(cmd *cobra.Command, args []string) int {
+	untilStr, _ := cmd.Flags().GetString("until")
+	// max-turns / max-budget-usd are registered as pflag Int/Float64 (not
+	// String), so read them with the typed getters.
+	maxTurns, _ := cmd.Flags().GetInt("max-turns")
+	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
+	model, _ := cmd.Flags().GetString("model")
+	effort, _ := cmd.Flags().GetString("effort")
+	continuePrompt, _ := cmd.Flags().GetString("continue")
+	yes, _ := cmd.Flags().GetBool("yes")
+	force, _ := cmd.Flags().GetBool("force")
+	useWorktree, _ := cmd.Flags().GetBool("worktree")
+	autoMerge, _ := cmd.Flags().GetBool("auto-merge")
+	verifyCmd, _ := cmd.Flags().GetString("verify")
+	reviewerPrompt, _ := cmd.Flags().GetString("reviewer-prompt")
+	useSeed, _ := cmd.Flags().GetBool("seed")
+	allowWeb, _ := cmd.Flags().GetBool("allow-web")
+	allowStr, _ := cmd.Flags().GetString("allow")
+	allowList := parseAllow(allowStr)
+
+	if len(args) < 2 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: polaris autopilot [flags] <pattern> <goal...>")
+		return 2
+	}
+	cfg, code := resolveConfig(args[0])
+	if cfg == nil {
+		return code
+	}
+	if err := checkHealthy(cfg.Name, force); err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1
+	}
+	// Background the whole run if asked, so it outlives this terminal / the
+	// menubar app. The parent has already validated the project + health gate;
+	// the re-exec'd child (POLARIS_DETACHED=1) runs the loop with output to a log.
+	if handled, code := maybeDetach(cmd, "autopilot"); handled {
+		return code
+	}
+	goal := strings.Join(args[1:], " ")
+
+	// A kill sentinel left over from a prior `polaris kill` would stop the
+	// run on turn 1. Surface that rather than silently doing nothing.
+	if agents.StopRequested() {
+		fmt.Fprintln(os.Stderr,
+			"commandem: a stop sentinel is set (`polaris kill`); clear it with `polaris kill --clear` before autopilot.")
+		return 1
+	}
+
+	// --allow: the per-run, LOGGED denylist escape hatch (the granular sibling
+	// of --allow-web). Classify + log to stderr BEFORE the confirmation prompt
+	// so the audit lands even on an abort, and an unknown tool fails loudly
+	// (exit 2) before anything spawns. allowLifted feeds the confirm summary +
+	// the receipt.
+	allowLifted, allowOK := auditAllow(allowWeb, allowList)
+	if !allowOK {
+		return 2
+	}
+
+	// Confirmation: autopilot is the most autonomous path, so it asks once
+	// unless --yes. No silent execution.
+	done := "AUTOPILOT_DONE"
+	if verifyCmd != "" {
+		// Done is gated: the model's claim is only accepted if the check passes.
+		done = "AUTOPILOT_DONE+verify(" + verifyCmd + ")"
+	}
+	stopList := fmt.Sprintf("%s | %d turns", done, maxTurns)
+	if untilStr != "" {
+		stopList = done + " | until:" + untilStr + fmt.Sprintf(" | %d turns", maxTurns)
+	}
+	if maxBudget > 0 {
+		stopList += fmt.Sprintf(" | $%.2f", maxBudget)
+	}
+	stopList += " | polaris kill"
+	if !yes {
+		fmt.Printf("commandem: AUTOPILOT on %s will run claude unattended, AUTO-APPROVING every tool\n", cfg.Name)
+		if allowWeb {
+			fmt.Println("  use (bypassPermissions). WEB ACCESS ENABLED (--allow-web): the agent MAY")
+			fmt.Println("  fetch the web (WebFetch/curl/wget) - which can also send data out. The")
+			fmt.Println("  rest of the floor stays denied (no push/publish/ssh/cloud).")
+		} else {
+			fmt.Println("  use (bypassPermissions) under the egress denylist floor (no push/curl/publish).")
+		}
+		if len(allowLifted) > 0 {
+			fmt.Printf("  --allow:  %s LIFTED this run (escape hatch; the hard floor stays denied).\n", strings.Join(allowLifted, ", "))
+		}
+		fmt.Printf("  Goal:     %s\n", goal)
+		fmt.Printf("  Stops on: %s\n", stopList)
+		fmt.Println("  This spends Claude quota across multiple turns with no further prompts.")
+		fmt.Print("Proceed? [y/N] ")
+		reader := bufio.NewReader(os.Stdin)
+		line, _ := reader.ReadString('\n')
+		ans := strings.ToLower(strings.TrimSpace(line))
+		if ans != "y" && ans != "yes" {
+			fmt.Println("commandem: aborted.")
+			return 0
+		}
+	}
+
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	// No silent escalation: log web access even on a --yes run (the confirmation
+	// block above is skipped then, so this is the only record otherwise).
+	if allowWeb {
+		fmt.Println("commandem: --allow-web ACTIVE: web fetch (WebFetch/curl/wget) is enabled for this run.")
+	}
+
+	// --worktree: run the agent in a throwaway git worktree on a fresh branch
+	// so it never touches the live working tree (P2 safety floor). The agent's
+	// changes land on the branch, which is left for review after the run.
+	runDir := cfg.WorkingDir
+	var wt *worktree.Worktree
+	if useWorktree {
+		w, err := worktree.Create(cfg.WorkingDir, "autopilot-"+cfg.Name, time.Now().Format("20060102-150405"))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: --worktree: %v\n", err)
+			return 1
+		}
+		wt = w
+		runDir = w.Dir
+		fmt.Printf("commandem: isolated run in %s (branch %s)\n", w.Dir, w.Branch)
+	}
+
+	memLimit := resolveMemLimit(cfg)
+	turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
+		return agents.RunTurn(ctx, runDir, task, "bypassPermissions", model, effort, resumeID, memLimit, allowWeb, allowList)
+	}
+	hooks := autopilot.Hooks{
+		Log: func(msg string) { fmt.Printf("commandem: autopilot: %s\n", msg) },
+		// agents.StopRequested polls the same sentinel `polaris kill` sets,
+		// so the emergency brake halts autopilot between turns.
+		ShouldStop: agents.StopRequested,
+	}
+	// P4: recover context a mid-run auto-compaction drops, so a long unattended
+	// run doesn't silently forget its facts/code -- the same recovery the
+	// interactive chat proxy gets, detected between turns from the transcript.
+	seeder := reseed.NewHeadlessSeeder(runDir, cfg.Name)
+	hooks.Reseed = func(sessionID string) string { return seeder.SeedForNextTurn(ctx, sessionID) }
+	if untilStr != "" {
+		hooks.GoalMet = func() bool {
+			execCmd := exec.CommandContext(ctx, "sh", "-c", untilStr)
+			execCmd.Dir = runDir
+			return execCmd.Run() == nil // exit 0 == goal satisfied
+		}
+	}
+	// --verify gates the model's AUTOPILOT_DONE: the check must pass before the
+	// run is accepted as complete; a failure is fed back and the loop keeps
+	// working (bounded by the turn/budget caps). Runs in runDir, so with
+	// --worktree it verifies the isolated branch.
+	if verifyCmd != "" {
+		hooks.Verify = func() (bool, string) {
+			c := exec.CommandContext(ctx, "sh", "-c", verifyCmd)
+			c.Dir = runDir
+			out, err := c.CombinedOutput()
+			return err == nil, string(out)
+		}
+	}
+	// --reviewer-prompt: an LLM agent reviews the model's final output and may
+	// veto acceptance. The reviewer receives the original goal + the final text
+	// and must begin its response with YES to accept, or explain what's missing.
+	// Runs with low effort to keep cost down; goal is captured for the closure.
+	capturedGoal := goal
+	if reviewerPrompt != "" {
+		hooks.Reviewer = func(lastText string) (bool, string) {
+			prompt := reviewerPrompt + "\n\nOriginal goal: " + capturedGoal +
+				"\n\nThe agent claims it is done. Its final response:\n" + lastText +
+				"\n\nReply YES if the goal is acceptably complete, or explain what is missing."
+			resp, _, _ := agents.Run(ctx, runDir, prompt, "default", model, "low", 0)
+			resp = strings.TrimSpace(resp)
+			if strings.HasPrefix(strings.ToUpper(resp), "YES") {
+				return true, ""
+			}
+			return false, resp
+		}
+	}
+
+	// Record the run as in-flight so a concurrent `polaris status` sees it.
+	agentStore, _ := agents.LoadStore()
+	if agentStore != nil {
+		_ = agentStore.Set(&agents.State{
+			Project: cfg.Name, Task: "autopilot: " + goal,
+			Model: model, Effort: effort, Phase: agents.Running, CreatedAt: time.Now().UTC(),
+		})
+	}
+
+	// --seed (P5): prepend the turn-1 prompt with live project state (failing
+	// checks, open PRs) and cross-project memory. Only the PROMPT is seeded;
+	// the recorded goal stays the original.
+	promptGoal := goal
+	if useSeed {
+		stateSeed := buildStateSeed(cfg)
+		memorySeed, n := buildMemorySeed(goal, 5)
+		var prefix strings.Builder
+		if stateSeed != "" {
+			prefix.WriteString(stateSeed)
+			fmt.Printf("commandem: seeded the run with live project state.\n")
+		}
+		if n > 0 {
+			prefix.WriteString(memorySeed)
+			fmt.Printf("commandem: seeded the run with %d cross-project lesson(s).\n", n)
+		}
+		if prefix.Len() > 0 {
+			promptGoal = prefix.String() + "\n--- GOAL ---\n" + goal
+		}
+	}
+
+	runStart := time.Now()
+	fmt.Printf("commandem: autopilot started on %s (max %d turns)...\n", cfg.Name, maxTurns)
+	out := autopilot.Run(ctx, autopilot.Config{
+		Goal:           promptGoal,
+		ContinuePrompt: continuePrompt,
+		MaxTurns:       maxTurns,
+		MaxBudgetUSD:   maxBudget,
+	}, turn, hooks)
+
+	if agentStore != nil {
+		phase := agents.Executed
+		if out.Reason == "error" {
+			phase = agents.Failed
+		}
+		_ = agentStore.Set(&agents.State{
+			Project: cfg.Name, Task: "autopilot: " + goal,
+			Model: model, Effort: effort, Phase: phase, CreatedAt: time.Now().UTC(),
+		})
+	}
+
+	fmt.Printf("commandem: autopilot stopped (%s) after %d turn(s), ~$%.2f.\n",
+		autopilotReason(out.Reason), out.Turns, out.CostUSD)
+	if out.VerifyFails > 0 {
+		fmt.Printf("commandem: the verification gate rejected a premature \"done\" %d time(s).\n", out.VerifyFails)
+	}
+	branch, diffStat := "", ""
+	if wt != nil {
+		diffStat = presentWorktree(wt, "polaris autopilot run") // "" when the run changed nothing (branch discarded)
+		if diffStat != "" {
+			branch = wt.Branch
+		}
+	}
+	// --auto-merge: on a successful worktree run, merge the branch into the
+	// project's main checkout with --ff-only (linear history only). If the
+	// merge fails (e.g. non-fast-forwardable), the branch is left for manual
+	// review and the run still reports success.
+	if autoMerge && branch != "" {
+		if merr := mergeWorktreeBranch(cfg.WorkingDir, branch); merr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: --auto-merge: %v (branch %s left for manual merge).\n", merr, branch)
+		} else {
+			fmt.Printf("commandem: auto-merged %s into HEAD; branch deleted.\n", branch)
+		}
+	}
+
+	// P4 auto-capture: record a lesson when the verify gate passed. The gate
+	// is explicit user intent + a passing test, so this is high-signal enough
+	// to capture without a separate opt-in flag. Silent on failure.
+	if out.Reason == "verified" {
+		autoCapture(cfg.Name, goal, verifyCmd, out.LastText)
+		fmt.Printf("commandem: lesson auto-captured (polaris recall to retrieve).\n")
+	}
+
+	// P6 receipt: a persistent audit record of this finished run (cost,
+	// duration, why it stopped, the branch + diffstat to review).
+	if rerr := agents.AppendReceipt(agents.Receipt{
+		Project: cfg.Name, Task: goal, Kind: "autopilot", Model: model,
+		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
+		DurationS: int(time.Since(runStart).Seconds()), VerifyFails: out.VerifyFails,
+		Branch: branch, DiffStat: diffStat, Lifted: strings.Join(allowLifted, ", "),
+	}); rerr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: warning: receipt not saved (%v); the branch is also printed above\n", rerr)
+	}
+
+	if out.Reason == "error" {
+		fmt.Fprintf(os.Stderr, "commandem: autopilot error: %v\n", out.Err)
+		return 1
+	}
+	if s := strings.TrimSpace(out.LastText); s != "" {
+		if len(s) > 600 {
+			s = strutil.Ellipsis(s, 600)
+		}
+		fmt.Printf("\n%s\n", s)
+	}
+	if out.Reason == "max-turns" || out.Reason == "budget" {
+		// Did not reach the goal: a non-zero-ish signal so a script can tell.
+		fmt.Fprintf(os.Stderr, "commandem: autopilot hit a backstop (%s) before the goal; resume with a higher cap if needed.\n", out.Reason)
+	}
+	return 0
+}
+
+// presentWorktree commits the isolated run's changes onto its branch and
+// prints how to review / merge / discard. A no-change run discards the branch;
+// the temp worktree dir is always removed (the branch is kept for review).
+// Returns the diffstat ("" when the run changed nothing) for the receipt.
+func presentWorktree(wt *worktree.Worktree, msg string) string {
+	changed, err := wt.Commit(msg)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: worktree commit failed: %v (worktree kept at %s)\n", err, wt.Dir)
+		return ""
+	}
+	if !changed {
+		fmt.Printf("commandem: agent made no changes; discarded worktree branch %s.\n", wt.Branch)
+		_ = wt.Discard()
+		return ""
+	}
+	stat, _ := wt.Stat()
+	_ = wt.Remove() // drop the temp dir, keep the branch for review
+	fmt.Printf("\npolaris: changes isolated on branch %s (%s).\n", wt.Branch, stat)
+	fmt.Printf("  review:  git -C %s show %s\n", wt.Repo, wt.Branch)
+	fmt.Printf("  merge:   git -C %s merge %s\n", wt.Repo, wt.Branch)
+	fmt.Printf("  discard: git -C %s branch -D %s\n", wt.Repo, wt.Branch)
+	return stat
+}
+
+// autopilotReason maps the loop's terse stop reason to a human phrase.
+func autopilotReason(r string) string {
+	switch r {
+	case "sentinel":
+		return "goal complete (AUTOPILOT_DONE)"
+	case "verified":
+		return "goal complete + verification passed"
+	case "until":
+		return "goal-check passed (--until)"
+	case "max-turns":
+		return "turn cap reached"
+	case "budget":
+		return "budget cap reached"
+	case "stopped":
+		return "stopped (kill switch / interrupt)"
+	case "error":
+		return "error"
+	default:
+		return r
+	}
+}
+
+// allowValidHint enumerates the tools the `--allow` escape hatch can lift
+// (used in the unknown-tool error). Mirrors the liftable remainder of
+// agents.RiskyToolDenylist (everything NOT in the hard floor).
+const allowValidHint = "git push, gh, curl, wget, WebFetch"
+
+// parseAllow splits a comma-separated --allow value into a trimmed,
+// empty-dropped list ("git push, gh" -> ["git push", "gh"]).
+func parseAllow(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if v := strings.TrimSpace(p); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// auditAllow classifies the --allow list against the denylist and LOGS the
+// escape hatch honestly to stderr -- ALWAYS (even with --yes: a lifted denylist
+// entry must always leave a record, mirroring --allow-web). It returns the
+// lifted entries (for the confirmation summary + the receipt) and ok=false on
+// ANY unknown tool so the caller exits 2 BEFORE spawning anything (a typo fails
+// loudly, never silently ignored). Refused hard-floor entries are logged but do
+// not fail the run -- they simply stay denied.
+func auditAllow(allowWeb bool, allow []string) (lifted []string, ok bool) {
+	_, lifted, refused, unknown := agents.EffectiveDenylistWith(allowWeb, allow)
+	if len(unknown) > 0 {
+		fmt.Fprintf(os.Stderr, "commandem: --allow: unknown tool(s): %s (valid: %s)\n",
+			strings.Join(unknown, ", "), allowValidHint)
+		return nil, false
+	}
+	if len(lifted) > 0 {
+		fmt.Fprintf(os.Stderr, "commandem: --allow ACTIVE this run: %s\n", strings.Join(lifted, ", "))
+	}
+	if len(refused) > 0 {
+		fmt.Fprintf(os.Stderr, "commandem: --allow REFUSED (hard floor, still denied): %s\n", strings.Join(refused, ", "))
+	}
+	return lifted, true
+}
+
+// mergeWorktreeBranch fast-forward merges a worktree branch into the project's
+// main checkout then deletes the branch. Returns an error if the merge is not
+// fast-forwardable (e.g. HEAD has advanced since the branch was cut), leaving
+// the branch for manual resolution.
+func mergeWorktreeBranch(dir, branch string) error {
+	out, err := exec.Command("git", "-C", dir, "merge", "--ff-only", branch).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("git merge --ff-only %s: %s", branch, strings.TrimSpace(string(out)))
+	}
+	_, _ = exec.Command("git", "-C", dir, "branch", "-D", branch).Output()
+	return nil
+}

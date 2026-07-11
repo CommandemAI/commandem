@@ -411,12 +411,17 @@ final class PolarisStream {
 
     private func findPolaris() -> URL? {
         let home = NSHomeDirectory()
-        let candidates = [
-            "\(home)/go/bin/polaris",
-            "/opt/homebrew/bin/polaris",
-            "/usr/local/bin/polaris",
-            "\(home)/.local/bin/polaris",
-        ]
+        // Prefer the new "commandem" binary; fall back to the legacy "polaris"
+        // name during the rename so an app built mid-migration still finds it.
+        var candidates: [String] = []
+        for name in ["commandem", "polaris"] {
+            candidates += [
+                "\(home)/go/bin/\(name)",
+                "/opt/homebrew/bin/\(name)",
+                "/usr/local/bin/\(name)",
+                "\(home)/.local/bin/\(name)",
+            ]
+        }
         for path in candidates {
             if FileManager.default.isExecutableFile(atPath: path) {
                 return URL(fileURLWithPath: path)

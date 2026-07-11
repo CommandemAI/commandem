@@ -1,0 +1,237 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/Scarcrux/polaris/internal/support"
+)
+
+// pluginDir returns the directory where polaris looks for plugin
+// executables. Uses ~/.config/polaris/plugins/ (XDG-ish even on macOS;
+// the application-support dir is for polaris's own state, plugins are
+// user-installed extensions that belong in the config tree).
+func pluginDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".config", "polaris", "plugins")
+}
+
+// findPlugin checks whether a plugin named polaris-<name> exists in
+// the plugins directory and is executable. Returns the full path or ""
+// if not found. name must already be stripped of the "polaris-" prefix.
+func findPlugin(name string) string {
+	dir := pluginDir()
+	if dir == "" {
+		return ""
+	}
+	path := filepath.Join(dir, "polaris-"+name)
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		return ""
+	}
+	if info.Mode()&0o111 == 0 {
+		return ""
+	}
+	return path
+}
+
+// pluginContractEnv is the env polaris guarantees every plugin.
+func pluginContractEnv() []string {
+	return []string{
+		"POLARIS_PLUGIN=1",
+		"POLARIS_SUPPORT_DIR=" + support.Dir(),
+		"POLARIS_REGISTRY_DIR=" + support.Path("projects"),
+		"POLARIS_BIN=" + selfPath(),
+	}
+}
+
+// envAllowlistBase is what a MARKETPLACE plugin gets beyond the contract vars
+// and its manifest-declared env: the basics a script needs to run at all.
+// Allowlist semantics on purpose -- an oddly-named credential var can't leak
+// (a name-pattern blocklist would miss it).
+var envAllowlistBase = []string{"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "TERM", "SHELL", "USER", "LOGNAME"}
+
+// minimalPluginEnv builds the allowlisted env for a marketplace plugin.
+func minimalPluginEnv(declared []string) []string {
+	var env []string
+	allowed := map[string]bool{}
+	for _, k := range envAllowlistBase {
+		allowed[k] = true
+	}
+	for _, k := range declared {
+		allowed[k] = true
+	}
+	for _, kv := range os.Environ() {
+		if i := strings.IndexByte(kv, '='); i > 0 && allowed[kv[:i]] {
+			env = append(env, kv)
+		}
+	}
+	return append(env, pluginContractEnv()...)
+}
+
+// denyNetworkProfile is the ONE seatbelt profile v1 ships: narrow and
+// reliable. The full read/write-confinement profile is deliberately staged
+// until deny-network proves itself in the field (a flaky broad sandbox that
+// trains users into overrides is worse than an honest narrow one).
+const denyNetworkProfile = `(version 1)(allow default)(deny network*)`
+
+const sandboxExecPath = "/usr/bin/sandbox-exec"
+
+// execPlugin runs a plugin executable, passing through stdio. Marketplace-
+// installed plugins (present in the lockfile) get the stricter runtime:
+//
+//   - refused inside UNATTENDED agent runs (POLARIS_AGENT_RUN marker). This is
+//     a best-effort floor in the RiskyToolDenylist honesty class -- an agent
+//     with Bash can strip env vars -- not an airtight wall; see
+//     docs/plugin-security.md.
+//   - sha256 re-verified against the lockfile before EVERY exec (microseconds;
+//     a post-install file swap refuses to run).
+//   - minimal-env ALLOWLIST (basics + contract + manifest-declared env).
+//   - network=false is ENFORCED via a deny-network sandbox profile, FAIL-
+//     CLOSED: if sandbox-exec is unavailable the plugin refuses to run rather
+//     than silently running unconfined (POLARIS_NO_SANDBOX=1 is the logged,
+//     explicit override).
+//
+// Hand-dropped plugins (not in the lockfile) keep the original permissive
+// behavior: they are the user's own executables -- the escape hatch stays.
+func execPlugin(path string, args []string) int {
+	name := strings.TrimPrefix(filepath.Base(path), "polaris-")
+	lock := loadPluginLock()
+	entry, managed := lock.Plugins[name]
+
+	// A marketplace install writes a manifest sidecar. If one exists but the
+	// lockfile has no entry, the lockfile was lost/corrupted -- do NOT silently
+	// downgrade a managed plugin to the permissive hand-dropped path (that would
+	// drop the sha-verify + env allowlist + sandbox + agent gate). Refuse.
+	if !managed {
+		if _, err := os.Stat(filepath.Join(pluginDir(), "manifests", name+".toml")); err == nil {
+			fmt.Fprintf(os.Stderr, "commandem: %q was marketplace-installed but its lockfile entry is missing (corrupt/lost lockfile); refusing to run it unhardened. Reinstall it or remove it.\n", name)
+			return 1
+		}
+	}
+
+	cmdPath := path
+	cmdArgs := args
+	var env []string
+
+	if managed {
+		if os.Getenv("POLARIS_AGENT_RUN") == "1" {
+			fmt.Fprintf(os.Stderr, "commandem: plugin %q refused inside an unattended agent run (marketplace plugins are human-invoked; see docs/plugin-security.md).\n", name)
+			return 1
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: cannot read plugin %q: %v\n", name, err)
+			return 1
+		}
+		sum := sha256.Sum256(data)
+		if hex.EncodeToString(sum[:]) != entry.SHA256 {
+			fmt.Fprintf(os.Stderr, "commandem: plugin %q on-disk bytes differ from the installed v%s (run `polaris plugins verify`); refusing to run.\n", name, entry.Version)
+			return 1
+		}
+		env = minimalPluginEnv(entry.Caps.Env)
+		if !entry.Caps.Network {
+			if _, err := os.Stat(sandboxExecPath); err == nil {
+				cmdArgs = append([]string{"-p", denyNetworkProfile, path}, args...)
+				cmdPath = sandboxExecPath
+			} else if os.Getenv("POLARIS_NO_SANDBOX") == "1" {
+				fmt.Fprintf(os.Stderr, "commandem: WARNING: sandbox-exec unavailable; running %q WITHOUT the promised network denial (POLARIS_NO_SANDBOX=1 override).\n", name)
+			} else {
+				// Fail CLOSED: the install screen promised network denial; if we
+				// can't keep the promise we refuse rather than silently degrade.
+				fmt.Fprintf(os.Stderr, "commandem: plugin %q declares network = false but sandbox-exec is unavailable to enforce it; refusing to run (set POLARIS_NO_SANDBOX=1 to override explicitly).\n", name)
+				return 1
+			}
+		}
+	} else {
+		env = append(os.Environ(), pluginContractEnv()...)
+	}
+
+	cmd := exec.Command(cmdPath, cmdArgs...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.Env = env
+	if err := cmd.Run(); err != nil {
+		if exitErr, ok := err.(*exec.ExitError); ok {
+			return exitErr.ExitCode()
+		}
+		return 1
+	}
+	return 0
+}
+
+// selfPath returns the path to the currently running polaris binary.
+// Falls back to os.Args[0] if os.Executable() fails.
+func selfPath() string {
+	if p, err := os.Executable(); err == nil {
+		return p
+	}
+	return os.Args[0]
+}
+
+// listPlugins returns the sorted names (without the polaris- prefix)
+// of all executable plugins in the plugins directory.
+func listPlugins() []string {
+	dir := pluginDir()
+	if dir == "" {
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		if !strings.HasPrefix(e.Name(), "polaris-") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		if info.Mode()&0o111 == 0 {
+			continue
+		}
+		name := strings.TrimPrefix(e.Name(), "polaris-")
+		if name != "" {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+// tryPluginDispatch checks whether args[0] matches a plugin and, if
+// so, execs it with the remaining args. Returns (true, exitCode) if a
+// plugin was found and run, (false, 0) otherwise. Called from execute()
+// after cobra returns an unknown-command error.
+func tryPluginDispatch(args []string) (bool, int) {
+	if len(args) == 0 {
+		return false, 0
+	}
+	// The first arg might be a flag (--version, --help) - only try
+	// plugin dispatch for bare words (no leading dash).
+	name := args[0]
+	if strings.HasPrefix(name, "-") {
+		return false, 0
+	}
+	path := findPlugin(name)
+	if path == "" {
+		return false, 0
+	}
+	code := execPlugin(path, args[1:])
+	return true, code
+}

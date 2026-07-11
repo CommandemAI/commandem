@@ -1,0 +1,131 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/polaris/internal/agents"
+)
+
+// cmdChat is the thin CLI wrapper around agents.Chat — the live,
+// bidirectional `claude` proxy backing the desktop window's Chat pane.
+// It owns NO chat logic (that all lives in internal/agents, behind the
+// same safety floor as `ask`/`approve`); it just resolves the project,
+// wires stdin/stdout, and translates signals into a clean shutdown.
+//
+// Protocol: reads polaris user-turn lines ({"text":"..."}) on stdin,
+// emits ChatEvent NDJSON on stdout (hello -> session -> delta/message/
+// tool/result, error on failure). Schema-versioned in the hello event,
+// the same discipline as `polaris stream`.
+func cmdChat(cmd *cobra.Command, args []string) int {
+	resume, _ := cmd.Flags().GetString("resume")
+	fork, _ := cmd.Flags().GetBool("fork")
+	model, _ := cmd.Flags().GetString("model")
+	effort, _ := cmd.Flags().GetString("effort")
+	approve, _ := cmd.Flags().GetBool("approve")
+	allowElevated, _ := cmd.Flags().GetBool("allow-elevated")
+
+	mode := resolveModeCobra(cmd, "default")
+	if !agents.ValidModes[mode] {
+		fmt.Fprintf(os.Stderr,
+			"commandem: invalid --mode %q (%s).\n",
+			mode, agents.ModesHelp())
+		return 2
+	}
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: polaris chat [--mode M] [--resume ID] <pattern>")
+		return 2
+	}
+	cfg, code := resolveConfig(args[0])
+	if cfg == nil {
+		return code
+	}
+
+	// Ctrl-C / SIGTERM (the window quitting closes our stdin, which
+	// also ends the session) cancels the context so claude is torn
+	// down and the single-flight quota lock is released promptly.
+	ctx, stop := signal.NotifyContext(context.Background(),
+		syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	// --agent routes a NON-claude agent (codex/gemini) through the
+	// resume-per-turn proxy (agents.ChatViaAgent), which emits the same
+	// ChatEvent protocol. claude (default) stays on the persistent stream
+	// proxy (agents.Chat). See the multi-agent proxy design.
+	if agentName, _ := cmd.Flags().GetString("agent"); agentName != "" && agentName != "claude" {
+		ta, ok := agents.LookupTurnAgent(agentName)
+		if !ok {
+			fmt.Fprintf(os.Stderr,
+				"commandem: chat --agent %q is not supported (try: claude, codex, gemini).\n",
+				agentName)
+			return 2
+		}
+		// gemini's headless mode needs an API key (its interactive OAuth creds
+		// don't work under -p); fail clearly instead of a raw CLI error.
+		if ta.Name() == "gemini" && !agents.GeminiKeyReady() {
+			fmt.Fprintln(os.Stderr,
+				"commandem: chat --agent gemini needs GEMINI_API_KEY (or GOOGLE_AI_STUDIO_API_KEY) in the env -- gemini's interactive OAuth login is not used in headless mode.")
+			return 2
+		}
+		// Disclose the safety posture honestly: codex/gemini run under their OWN
+		// sandbox model (NOT polaris's claude-specific denylist), but polaris maps
+		// the permission mode to a real floor. Logged to stderr every run (the app
+		// captures it) so the posture is never silent -- the autopilot --allow-web
+		// discipline, applied here.
+		posture := "the SANDBOXED floor (auto-approve edits + commit; network/egress blocked)"
+		switch mode {
+		case "plan":
+			posture = "read-only (plan mode)"
+		case "bypassPermissions":
+			posture = "FULL access, floor LIFTED (bypassPermissions -- no sandbox, egress allowed)"
+		}
+		fmt.Fprintf(os.Stderr, "commandem: chat --agent %s runs under %s.\n", agentName, posture)
+		err := agents.ChatViaAgent(ctx, ta, agents.ChatOpts{
+			Project:    cfg.Name,
+			WorkingDir: cfg.WorkingDir,
+			Mode:       mode,
+			ResumeID:   resume,
+			Model:      model,
+			MemLimitMB: resolveMemLimit(cfg),
+		}, os.Stdin, os.Stdout)
+		if err != nil && ctx.Err() == nil {
+			fmt.Fprintf(os.Stderr, "commandem: chat (%s): %v\n", agentName, err)
+			return 1
+		}
+		return 0
+	}
+
+	err := agents.Chat(ctx, agents.ChatOpts{
+		Project:    cfg.Name,
+		WorkingDir: cfg.WorkingDir,
+		Mode:       mode,
+		ResumeID:   resume,
+		Fork:       fork,
+		Model:      model,
+		Effort:     effort,
+		// Either the flag (explicit CLI use) or the env var. The
+		// desktop client uses the ENV var deliberately: an older
+		// polaris binary errors on an unknown --flag (Go's flag pkg
+		// doesn't ignore it) but silently ignores an unknown env var,
+		// so new-app/old-binary skew degrades to prior behavior
+		// instead of breaking chat entirely.
+		InteractiveApproval: approve || os.Getenv("POLARIS_CHAT_APPROVE") == "1",
+		// Same skew-safe dual source as InteractiveApproval: the desktop
+		// client sets the ENV var (an old binary ignores an unknown env var
+		// but errors on an unknown --flag), a human CLI user the flag.
+		AllowElevated: allowElevated || os.Getenv("POLARIS_CHAT_ALLOW_ELEVATED") == "1",
+		MemLimitMB:    resolveMemLimit(cfg),
+	}, os.Stdin, os.Stdout)
+	if err != nil && ctx.Err() == nil {
+		// The error was already emitted as an `error` ChatEvent on
+		// stdout for the window; stderr is for a human running it raw.
+		fmt.Fprintf(os.Stderr, "commandem: chat: %v\n", err)
+		return 1
+	}
+	return 0
+}
