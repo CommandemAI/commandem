@@ -386,7 +386,7 @@ struct PolarisApp: App {
         // chrome-less (panes ran up into the title bar) and no main menu bar
         // appeared. Window-first fixes both; the MenuBarExtra (tray icon) is
         // still installed at launch as the secondary scene.
-        Window("Polaris", id: PolarisApp.windowID) {
+        Window("Commandem", id: PolarisApp.windowID) {
             PolarisWindowView(model: model)
                 .frame(minWidth: 900, minHeight: 560)
                 .tint(themeAccent)
@@ -502,7 +502,7 @@ struct PolarisApp: App {
     }()
 
     private func handlePolarisURL(_ url: URL) {
-        guard url.scheme == "polaris", url.host == "open" else { return }
+        guard url.scheme == "commandem", url.host == "open" else { return }
         let project = url.pathComponents.dropFirst().joined(separator: "/")
         guard !project.isEmpty else { return }
         model.pendingNavigation = project

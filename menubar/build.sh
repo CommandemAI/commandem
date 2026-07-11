@@ -17,12 +17,12 @@ export GIT_CONFIG_KEY_0="${GIT_CONFIG_KEY_0:-safe.bareRepository}"
 export GIT_CONFIG_VALUE_0="${GIT_CONFIG_VALUE_0:-all}"
 
 # Usage: build.sh [debug|release] [install]
-#   install -> also copy to /Applications/Polaris.app (the durable
+#   install -> also copy to /Applications/Commandem.app (the durable
 #   location: a stable path so the Launch-at-Login registration and
 #   Dock icon survive rebuilds, unlike the wiped .build/ dir).
 CONFIG="${1:-release}"
 DO_INSTALL="${2:-}"
-APP=".build/Polaris.app"
+APP=".build/Commandem.app"
 
 echo "Building (config=${CONFIG})..."
 swift build -c "${CONFIG}"
@@ -30,7 +30,7 @@ swift build -c "${CONFIG}"
 echo "Wrapping in ${APP}..."
 rm -rf "${APP}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
-cp ".build/${CONFIG}/PolarisMenuBar" "${APP}/Contents/MacOS/Polaris"
+cp ".build/${CONFIG}/PolarisMenuBar" "${APP}/Contents/MacOS/Commandem"
 # Copy SwiftPM per-target resource bundles (e.g. CodeEditLanguages' tree-sitter
 # grammars + highlight queries) next to the executable, where Bundle.module
 # resolves them at runtime. Without this the code editor loads no grammars and
@@ -46,10 +46,10 @@ cp Resources/Info.plist "${APP}/Contents/Info.plist"
 
 RUN_APP="${APP}"
 if [ "${DO_INSTALL}" = "install" ]; then
-  DEST="/Applications/Polaris.app"
+  DEST="/Applications/Commandem.app"
   echo "Installing to ${DEST}..."
   # Quit a running instance so the bundle isn't replaced under it.
-  pkill -f "Polaris.app/Contents/MacOS/Polaris" 2>/dev/null || true
+  pkill -f "Commandem.app/Contents/MacOS/Commandem" 2>/dev/null || true
   sleep 1
   rm -rf "${DEST}"
   cp -R "${APP}" "${DEST}"
@@ -81,7 +81,7 @@ fi
 echo ""
 echo "Built ${APP}"
 if [ "${DO_INSTALL}" = "install" ]; then
-  echo "Installed /Applications/Polaris.app (durable: survives rebuilds)"
+  echo "Installed /Applications/Commandem.app (durable: survives rebuilds)"
 fi
 echo "Run:   open ${RUN_APP}"
-echo "Quit:  click the menubar star and choose 'Quit' (or pkill Polaris)"
+echo "Quit:  click the menubar star and choose 'Quit' (or pkill Commandem)"
