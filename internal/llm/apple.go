@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// appleProvider is polaris's ON-DEVICE generation provider: it shells the
+// appleProvider is commandem's ON-DEVICE generation provider: it shells the
 // polaris-generate helper, which wraps Apple's Foundation Models (macOS 26
 // Apple Intelligence). Free, local, no API key, no network. It is the
 // generation analog of the internal/memory `apple` EMBEDDINGS helper -- a

@@ -1,4 +1,4 @@
-// Package llm is polaris's multi-provider model abstraction for the AI
+// Package llm is commandem's multi-provider model abstraction for the AI
 // features (eval, eval-codebase, review). It can drive claude (via the
 // claude CLI), gemini (gemini CLI, with an HTTP-API fallback), and openai
 // (codex CLI, with an HTTP-API fallback). Providers are shelled CLIs +
@@ -91,7 +91,7 @@ var resolveForRoute func(string) (Provider, error)
 
 func init() { resolveForRoute = Resolve }
 
-// Route is polaris's model router: it picks the best AVAILABLE provider for a
+// Route is commandem's model router: it picks the best AVAILABLE provider for a
 // task by a fixed policy and returns it with a one-line reason. `--model auto`
 // resolves through here, so every eval/review/analysis verb can let polaris
 // choose; `commandem route` exposes the same decision for inspection. It never
@@ -332,7 +332,7 @@ func queryGeminiCLI(bin, prompt string) (string, error) {
 	// against gemini 0.44.1: even auth.selectedType=oauth-personal still
 	// demands the env key for -p). GEMINI_API_KEY and GOOGLE_AI_STUDIO_API_KEY
 	// are the same Google AI Studio key under two names, so if the user set
-	// only the latter (polaris's HTTP-fallback var), mirror it into
+	// only the latter (commandem's HTTP-fallback var), mirror it into
 	// GEMINI_API_KEY for the subprocess -- then ONE key makes the preferred
 	// CLI path work, not just the HTTP fallback.
 	cmd.Env = os.Environ()

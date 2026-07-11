@@ -1,4 +1,4 @@
-// Package recipe is polaris's reusable prompt library: named, parameterized
+// Package recipe is commandem's reusable prompt library: named, parameterized
 // prompt templates you apply to a project. It ships a curated starter set
 // (embedded, so a fresh install is useful immediately) and merges in your own
 // recipes from the support dir. A rendered recipe is plain text -- pipe it into

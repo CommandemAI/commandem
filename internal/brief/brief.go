@@ -1,4 +1,4 @@
-// Package brief renders and merges polaris's managed instruction
+// Package brief renders and merges commandem's managed instruction
 // block into a project's CLAUDE.md.
 //
 // Problem it solves: registered projects have no awareness of polaris
@@ -21,8 +21,14 @@ import "strings"
 // BETWEEN them is polaris-owned; everything outside is the user's and
 // is never modified.
 const (
-	StartMarker = "<!-- polaris:managed:start -->"
-	EndMarker   = "<!-- polaris:managed:end -->"
+	StartMarker = "<!-- commandem:managed:start -->"
+	EndMarker   = "<!-- commandem:managed:end -->"
+	// Legacy markers written before the Polaris->Commandem rename. Merge still
+	// FINDS them so an existing CLAUDE.md block is located and UPGRADED to the
+	// new markers on the next `brief` (the block always writes the new pair);
+	// it never leaves a repo with an orphaned legacy block.
+	legacyStartMarker = "<!-- polaris:managed:start -->"
+	legacyEndMarker   = "<!-- polaris:managed:end -->"
 )
 
 // Action is the classification of what a Merge would do (the dry-run
@@ -86,10 +92,17 @@ func RenderBlock(directives string) string {
 //     corrupt a hand-edited OR self-referential file (prose quoting
 //     the literal marker, e.g. docs about `brief`).
 func Merge(existing, block string) (result string, action Action) {
-	si := strings.Index(existing, StartMarker)
-	ei := strings.Index(existing, EndMarker)
-	sc := strings.Count(existing, StartMarker)
-	ec := strings.Count(existing, EndMarker)
+	// Prefer the current markers; fall back to the legacy pair so a pre-rename
+	// block is found and replaced with a new-marker block (block always carries
+	// the current markers, so this upgrades in place).
+	startM, endM := StartMarker, EndMarker
+	if !strings.Contains(existing, StartMarker) && strings.Contains(existing, legacyStartMarker) {
+		startM, endM = legacyStartMarker, legacyEndMarker
+	}
+	si := strings.Index(existing, startM)
+	ei := strings.Index(existing, endM)
+	sc := strings.Count(existing, startM)
+	ec := strings.Count(existing, endM)
 
 	switch {
 	case strings.TrimSpace(existing) == "":
@@ -115,7 +128,7 @@ func Merge(existing, block string) (result string, action Action) {
 		return existing, ActionSkip
 
 	default:
-		endAfter := ei + len(EndMarker)
+		endAfter := ei + len(endM)
 		newContent := existing[:si] + block + existing[endAfter:]
 		if newContent == existing {
 			return existing, ActionInSync

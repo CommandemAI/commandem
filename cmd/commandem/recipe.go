@@ -14,7 +14,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/registry"
 )
 
-// cmdRecipe is polaris's reusable prompt library (a registry-noun verb, so it
+// cmdRecipe is commandem's reusable prompt library (a registry-noun verb, so it
 // uses positional subcommands like `tag`/`group`):
 //
 //	recipe ls                      list recipes (builtin + yours)

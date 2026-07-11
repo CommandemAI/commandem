@@ -180,7 +180,7 @@ func SplitLines(b []byte) [][]byte {
 // over it.
 //
 // The append + write are NOT atomic against concurrent appenders
-// (two writers could interleave bytes within a line). polaris's
+// (two writers could interleave bytes within a line). commandem's
 // telemetry writers are single-process and the cross-process quota
 // lock serializes the meaningful contenders, so this is fine in
 // practice; if a multi-writer scenario appears, switch to O_APPEND

@@ -79,7 +79,7 @@ func commitEvents(configs []registry.ProjectConfig, perProject int) []Event {
 		i, c := i, c
 		wd := strings.TrimSpace(c.WorkingDir)
 		// Skip an empty or non-ABSOLUTE working_dir: a "." (or any relative)
-		// registry entry would make `git -C .` run in polaris's OWN cwd and
+		// registry entry would make `git -C .` run in commandem's OWN cwd and
 		// pollute the feed with unrelated commits. A registry working_dir is
 		// always meant to be absolute.
 		if wd == "" || !filepath.IsAbs(wd) {

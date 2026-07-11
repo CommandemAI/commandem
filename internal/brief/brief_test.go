@@ -193,3 +193,24 @@ func TestMergeCRLFProsePreserved(t *testing.T) {
 		t.Errorf("CRLF prose not preserved byte-for-byte:\n got: %q", got)
 	}
 }
+
+// A CLAUDE.md written with the pre-rename markers must be FOUND and upgraded to
+// the current markers (the block always carries the new pair), never orphaned.
+func TestMergeUpgradesLegacyMarkers(t *testing.T) {
+	legacy := "# My project\n\nSome prose.\n\n" +
+		legacyStartMarker + "\nold directives\n" + legacyEndMarker + "\n"
+	block := StartMarker + "\nnew directives\n" + EndMarker
+	out, action := Merge(legacy, block)
+	if action != ActionUpdate {
+		t.Fatalf("legacy block should update, got %v", action)
+	}
+	if strings.Contains(out, legacyStartMarker) {
+		t.Errorf("legacy marker should be replaced by the new one:\n%s", out)
+	}
+	if !strings.Contains(out, StartMarker) || !strings.Contains(out, "new directives") {
+		t.Errorf("new managed block missing:\n%s", out)
+	}
+	if !strings.Contains(out, "Some prose.") {
+		t.Errorf("user prose outside the block must be preserved:\n%s", out)
+	}
+}

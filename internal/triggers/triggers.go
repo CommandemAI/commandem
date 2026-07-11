@@ -1,9 +1,9 @@
-// Package triggers is polaris's declarative reaction layer: rules that fire a
+// Package triggers is commandem's declarative reaction layer: rules that fire a
 // commandem action when a project ENTERS the attention bucket. It is deliberately
 // the narrow, in-scope reading of "event automation" -- not a general workflow
 // engine. It holds the project's two doctrines hard:
 //
-//   - It reacts only to polaris's OWN attention events (rules.Bucket), the thing
+//   - It reacts only to commandem's OWN attention events (rules.Bucket), the thing
 //     commandem already computes; it invents no new event source.
 //   - Actions are a closed set of EXISTING commandem capabilities -- notify, slack,
 //     or enqueue a PLAN-ONLY agent task. There is no arbitrary-shell action and

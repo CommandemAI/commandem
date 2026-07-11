@@ -50,7 +50,7 @@ func LookupTurnAgent(name string) (TurnAgent, bool) {
 }
 
 // GeminiKeyReady reports whether the env has a key gemini's headless mode can
-// use (its own GEMINI_API_KEY, or polaris's GOOGLE_AI_STUDIO_API_KEY which the
+// use (its own GEMINI_API_KEY, or commandem's GOOGLE_AI_STUDIO_API_KEY which the
 // adapter maps through). gemini's interactive OAuth creds do NOT work headless,
 // so without a key a gemini chat can only fail -- the caller checks this to give
 // a clear message instead of a raw CLI error.
@@ -262,7 +262,7 @@ func (codexAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 // tool_result | error | result{stats}). Two integration facts differ from
 // codex:
 //   - Headless REQUIRES a key: gemini's interactive OAuth creds do NOT work
-//     under `-p`. The adapter maps polaris's GOOGLE_AI_STUDIO_API_KEY ->
+//     under `-p`. The adapter maps commandem's GOOGLE_AI_STUDIO_API_KEY ->
 //     GEMINI_API_KEY (never overriding an explicit GEMINI_API_KEY).
 //   - Resume is by "latest"/index, NOT by session UUID like codex. Within one
 //     sequential proxy session (which holds the per-project lock, so no other
@@ -307,7 +307,7 @@ func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mo
 	return cmd
 }
 
-// geminiEnv maps polaris's GOOGLE_AI_STUDIO_API_KEY to the GEMINI_API_KEY that
+// geminiEnv maps commandem's GOOGLE_AI_STUDIO_API_KEY to the GEMINI_API_KEY that
 // gemini's headless mode needs, when only the polaris-name is set.
 func geminiEnv() []string {
 	env := os.Environ()

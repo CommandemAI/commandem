@@ -1,4 +1,4 @@
-// Package conductor is polaris's multi-agent lead -- the "conductor" that turns
+// Package conductor is commandem's multi-agent lead -- the "conductor" that turns
 // one goal into a coordinated fleet. It DECOMPOSES a goal into per-project
 // sub-tasks (an LLM tailors a task to each relevant project instead of
 // broadcasting the same one), the caller DISPATCHES those as isolated worker

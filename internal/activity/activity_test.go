@@ -46,7 +46,7 @@ func TestCommitEventsFromRealRepo(t *testing.T) {
 		t.Errorf("non-repo should yield no commit events, got %d", len(got))
 	}
 	// Regression: a "." (relative) working_dir must be SKIPPED, not run via
-	// `git -C .` in polaris's own cwd -- which would pollute the feed with
+	// `git -C .` in commandem's own cwd -- which would pollute the feed with
 	// unrelated commits (the real bug that surfaced on a "." registry entry).
 	if got := commitEvents([]registry.ProjectConfig{{Name: "dot", WorkingDir: "."}}, 10); len(got) != 0 {
 		t.Errorf("relative '.' working_dir must be skipped, got %d events", len(got))

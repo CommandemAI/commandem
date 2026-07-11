@@ -15,7 +15,7 @@ import (
 // ContextTokens returns a provider's total context window in tokens (input +
 // output). apple is 4096; a local server is env-tunable
 // (POLARIS_LOCAL_LLM_CONTEXT, default 8192); the cloud providers are
-// effectively large for polaris's diff-sized prompts.
+// effectively large for commandem's diff-sized prompts.
 func ContextTokens(p Provider) int {
 	switch p.Name() {
 	case "apple":

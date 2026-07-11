@@ -20,7 +20,7 @@ import (
 // --reply` to pick one) when you want to actually answer.
 const defaultNudge = "Please continue where you left off. If you were blocked or waiting on a decision from me, say concisely what you need to proceed rather than guessing."
 
-// lastChatSession is the claude session id polaris's chat proxy last ran for a
+// lastChatSession is the claude session id commandem's chat proxy last ran for a
 // project (recorded only when a real user turn was sent), or "" if none.
 func lastChatSession(projectName string) string {
 	as, err := agents.LoadStore()

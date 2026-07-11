@@ -29,7 +29,7 @@ import (
 //     (e.g. a project fanning out N concurrent sonnet workers) raises
 //     POLARIS_MAX_AGENTS_PER_PROJECT (0 = unlimited).
 //   - Global (all projects): default unlimited. Serializing projects
-//     against each other would defeat polaris's whole purpose (a
+//     against each other would defeat commandem's whole purpose (a
 //     command center across MANY projects). The quota-conscious set
 //     POLARIS_MAX_AGENTS=N to bound total concurrent runs.
 //

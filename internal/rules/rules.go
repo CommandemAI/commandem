@@ -1,4 +1,4 @@
-// Package rules is polaris's attention policy: which bucket a project
+// Package rules is commandem's attention policy: which bucket a project
 // lands in, the one-line suggested next action, the per-source status
 // tags, and the ack-invalidation hash. Extracted from cmd/commandem so
 // the policy fed by four augmentation sources has one home (cohesion-

@@ -156,7 +156,7 @@ func topLevelBound(lines []string) int {
 		if strings.HasPrefix(t, "[") {
 			return i
 		}
-		if strings.HasPrefix(t, phaseBlockStart) {
+		if strings.HasPrefix(t, phaseBlockStartPrefix) {
 			return i
 		}
 	}

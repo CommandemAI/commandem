@@ -612,7 +612,7 @@ func cmdMigrate(args []string) int {
 
 // cmdCheck runs a project's check_command on demand. Foundation for
 // phase 11b (eventually commandem runs check schedules itself instead
-// of relying on beacon). Resolves the pattern against polaris's own
+// of relying on beacon). Resolves the pattern against commandem's own
 // registry; falls back gracefully when the registry is empty.
 func cmdCheck(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
@@ -1070,7 +1070,7 @@ func cmdHistory(cmd *cobra.Command, _ []string) int {
 
 // cmdSessions lists a project's Claude Code sessions, or with --view
 // tails the most recent transcript. Project pattern resolves against
-// polaris's own registry (same path as `commandem check`).
+// commandem's own registry (same path as `commandem check`).
 // maxGraphNodes bounds the combined --all graph so the O(n^2) similarity pass
 // stays cheap across a whole portfolio of sessions.
 const maxGraphNodes = 500
@@ -1698,7 +1698,7 @@ func logSlug(name string) string {
 	}, name)
 }
 
-// resolveConfig resolves a project pattern against polaris's registry,
+// resolveConfig resolves a project pattern against commandem's registry,
 // mirroring cmdCheck. Returns nil + an exit code on any failure.
 func resolveConfig(pattern string) (*registry.ProjectConfig, int) {
 	configs, err := registry.Load()
@@ -2273,7 +2273,7 @@ func cmdUI(cmd *cobra.Command, _ []string) int {
 
 // ----- sync (phase 12: one-way export to a sink) --------------------
 
-// cmdSync pushes polaris's current per-project status to a downstream
+// cmdSync pushes commandem's current per-project status to a downstream
 // sink. STRICTLY ONE-WAY and contractual (SPEC §6): the sink is never
 // read back into commandem state. Only target today: notion. Flags
 // follow the target (stdlib flag quirk): commandem sync notion --dry-run

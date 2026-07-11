@@ -1,4 +1,4 @@
-// Package support is the single source of truth for polaris's
+// Package support is the single source of truth for commandem's
 // on-disk locations. Before this, every store (state.json,
 // agents.json, agents.lock, check_state.json, history.jsonl, the
 // projects/ registry, notion.toml) independently hardcoded
