@@ -96,7 +96,7 @@ func gatherNames(names []string, idx []int) []string {
 // Suggest returns up to n names most similar to pattern, best first -- the
 // "did you mean?" list a caller prints when Match returns NotFound. Ranking
 // combines an edit-distance similarity with a subsequence bonus (so an
-// abbreviation like "plrs" still points at "polaris"); names below a
+// abbreviation like "plrs" still points at "commandem"); names below a
 // similarity floor are dropped so a wild miss suggests nothing rather than
 // noise. Ties break alphabetically for determinism.
 func Suggest(pattern string, names []string, n int) []string {

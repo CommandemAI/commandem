@@ -65,7 +65,7 @@ func (appleProvider) Query(prompt string, _ int) (string, error) {
 
 // appleGenerateHelperPath locates polaris-generate: an explicit
 // POLARIS_GENERATE_HELPER (if it exists), else next to the running binary
-// (~/go/bin, where build.sh installs it beside polaris). Deliberately NO PATH
+// (~/go/bin, where build.sh installs it beside commandem). Deliberately NO PATH
 // fallback -- that keeps the provider unavailable to a test binary (which has
 // no helper beside it), so routing tests stay deterministic. "" if not found.
 func appleGenerateHelperPath() string {

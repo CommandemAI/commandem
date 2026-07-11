@@ -179,7 +179,7 @@ func readCWD(path string) string {
 	return ""
 }
 
-// Fetch is the STAT-ONLY augmentation entry point for `polaris
+// Fetch is the STAT-ONLY augmentation entry point for `commandem
 // status`. Per working_dir: count *.jsonl transcripts and find the
 // newest mtime — no transcript is opened or parsed (titles/per-session
 // detail live behind `commandem sessions`). Returns a map keyed by
@@ -275,7 +275,7 @@ func scanSessionDir(dir string) (project.ClaudeStatus, bool) {
 	return cs, entry.present
 }
 
-// Session is one Claude Code transcript, summarized for `polaris
+// Session is one Claude Code transcript, summarized for `commandem
 // sessions` listing. Messages counts user+assistant turns only
 // (queue-operation / file-history-snapshot / attachment noise excluded).
 type Session struct {
@@ -697,7 +697,7 @@ const lastTurnTailBytes = 256 * 1024
 // for an abandoned zero-message spawn (caller degrades to "no activity").
 //
 // Deliberately NOT called from Fetch/scanSessionDir: the per-tick status
-// fanout stays stat-only. The snapshot merge (internal/sources/polaris) calls
+// fanout stays stat-only. The snapshot merge (internal/sources/commandem) calls
 // this only for the bounded set of recently-quiet projects that could be
 // stalled.
 func LastTurn(workingDir string) (role string, ts time.Time, model string, ok bool) {

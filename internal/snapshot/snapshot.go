@@ -149,7 +149,7 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	log.Debugf("FetchFresh: full source fan-out")
 
 	// Beacon-source retirement (steps 2-4): the commandem registry is the
-	// sole project source. Beacon the app / its history / the `polaris
+	// sole project source. Beacon the app / its history / the `commandem
 	// migrate` on-ramp are unaffected - only the `beacon status --json`
 	// project adapter is gone.
 	var projects []project.Project

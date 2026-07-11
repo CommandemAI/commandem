@@ -1,4 +1,4 @@
-// Polaris CLI entry point.
+// Commandem CLI entry point.
 //
 // Verb surface is defined in cobracmd.go (cobra wiring) + per-verb
 // files (status.go, verbs.go, chat.go, ...). See CLAUDE.md for the

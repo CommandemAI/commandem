@@ -48,7 +48,7 @@ func benchProjects(n int) []project.Project {
 }
 
 // BenchmarkRenderPipeline measures the per-project Go-side status render cost --
-// Bucket + Suggest + Tags for every project -- which runs on every `polaris
+// Bucket + Suggest + Tags for every project -- which runs on every `commandem
 // status` and every `commandem stream` tick. The external source fan-out dominates
 // wall-clock and is parallelized + cached; THIS is the part we fully control, so
 // we lock its cost (and allocations, via -benchmem) here against regression.

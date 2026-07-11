@@ -12,7 +12,7 @@ import (
 // The PWA needs real home-screen icons for "Add to Home Screen" to produce a
 // proper app tile. Rather than commit binary PNG assets (churn + iCloud
 // conflicted-copy risk, per the hygiene doctrine), we RENDER them at runtime
-// with the stdlib image/png -- a north-star mark (Polaris) on the app's dark
+// with the stdlib image/png -- a north-star mark (Commandem) on the app's dark
 // theme background. No dependency, no committed bytes. Generated once on first
 // request and cached (the web server is long-lived, so the ~one-time draw cost
 // never touches the hot-path CLI).

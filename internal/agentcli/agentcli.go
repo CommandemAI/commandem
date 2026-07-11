@@ -1,4 +1,4 @@
-// Package agentcli is the registry of interactive coding-agent CLIs polaris
+// Package agentcli is the registry of interactive coding-agent CLIs commandem
 // can dispatch a project to (P1 of the v2 "cross-project conductor" roadmap).
 //
 // Doctrine (ROADMAP "dispatch, don't reimplement"): commandem launches each

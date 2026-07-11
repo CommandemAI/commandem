@@ -758,7 +758,7 @@ func desktopServerEntry() map[string]any {
 
 // mcpServerKey is the server name under mcpServers. legacyMCPServerKey is the
 // pre-rename name, cleaned up on uninstall so a user who installed before the
-// rename isn't left with an orphaned "polaris" entry.
+// rename isn't left with an orphaned "commandem" entry.
 const mcpServerKey = "commandem"
 const legacyMCPServerKey = "polaris"
 

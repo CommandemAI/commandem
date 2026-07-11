@@ -70,7 +70,7 @@ func TestMatchProject(t *testing.T) {
 		{"unique prefix ci", "clai", "Claimer"},
 		{"unique substring ci", "emo b", "Demo Bot"},
 		{"no match", "zzz", ""},
-		{"ambiguous prefix returns nil", "pol", ""}, // Polaris + polaris-docs
+		{"ambiguous prefix returns nil", "pol", ""}, // Commandem + commandem-docs
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

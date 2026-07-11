@@ -172,7 +172,7 @@ type claudeRealWindow struct {
 	Status         string  `json:"status,omitempty"`
 }
 
-// claudeRealUsage is the ground-truth subscription usage `polaris
+// claudeRealUsage is the ground-truth subscription usage `commandem
 // statusline` harvested -- the REAL numbers Claude shows in /usage, vs the
 // activity-derived estimate elsewhere in `commandem usage`. Surfaced under
 // the usage report's `claude` key so the menubar (a thin shell that only

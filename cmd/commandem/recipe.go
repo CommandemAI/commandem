@@ -65,7 +65,7 @@ func cmdRecipe(cmd *cobra.Command, args []string) int {
 	}
 }
 
-// recipeExport emits the shipped (builtin) recipe library as a Polaris Recipe
+// recipeExport emits the shipped (builtin) recipe library as a Commandem Recipe
 // Format bundle (the versioned, self-identifying interchange format -- see
 // docs/recipe-format.md). It is the data contract the public searchable gallery
 // consumes AND the export half of the export/import round-trip. Builtin only on

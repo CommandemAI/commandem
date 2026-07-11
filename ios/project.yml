@@ -2,9 +2,9 @@
 # from this git-friendly YAML -- the same "no committed Xcode project" doctrine
 # the macOS app follows. Regenerate with `xcodegen generate` (or ./ios/build.sh).
 #
-# The app is a THIN CLIENT of the Go core's HTTP API (`polaris web`/`control`):
+# The app is a THIN CLIENT of the Go core's HTTP API (`commandem web`/`control`):
 # no business logic lives here -- it renders /api/status and dispatches via
-# /api/dispatch, exactly like the menubar shell consumes `polaris stream`.
+# /api/dispatch, exactly like the menubar shell consumes `commandem stream`.
 name: Polaris
 options:
   bundleIdPrefix: <old-bundle-prefix>

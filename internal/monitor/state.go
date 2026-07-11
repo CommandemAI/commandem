@@ -12,7 +12,7 @@ import (
 )
 
 // CurrentSchemaVersion is the monitor.json schema this binary writes. A
-// loaded file stamped higher was written by a newer polaris; MutateState
+// loaded file stamped higher was written by a newer commandem; MutateState
 // refuses to rewrite it so a downgrade can't strip its fields.
 const CurrentSchemaVersion = 1
 

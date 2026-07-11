@@ -457,14 +457,14 @@ func printByGroup(projects []project.Project, state *State) int {
 // wrapSourcesJSON produces the commandem status --json envelope.
 //
 // Schema change (beacon-source retirement): the project list now
-// rides under `sources.polaris` as the MERGED project array (the
+// rides under `sources.commandem` as the MERGED project array (the
 // system-of-record view, augmentations folded in), replacing the old
 // raw `sources.beacon` passthrough - that was the *only* place the
 // project list appeared in --json, so it had to be replaced, not
 // just dropped. `git`/`gh` map keys are retained unchanged for any
 // consumer reading them (they're also already merged into each
 // project). A consumer that parsed `sources.beacon` must move to
-// `sources.polaris`.
+// `sources.commandem`.
 func wrapSourcesJSON(
 	projects []project.Project,
 	gitData map[string]project.GitStatus,
@@ -759,7 +759,7 @@ func (d *deadlineConnWriter) Write(p []byte) (int, error) {
 // or a write fails. A dropped client ends that connection's loop
 // instead of spinning. Shared by the stdout and --listen paths. The
 // protocol/encoder lives in internal/stream; this function owns only
-// the polaris-internal polling glue (snapshot.Fetch, ack/snooze state,
+// the commandem-internal polling glue (snapshot.Fetch, ack/snooze state,
 // attention diffing).
 //
 // Filesystem watching: after the initial snapshot, a watcher monitors

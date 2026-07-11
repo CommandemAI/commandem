@@ -16,8 +16,8 @@ import (
 // elapsed; concurrent runs across projects are bounded by Concurrency
 // (default 4). One scheduler instance owns the CheckStore.
 //
-// Foreground loop only: this is the body of `commandem daemon`. Polaris
-// is not (yet) a long-lived daemon by default — launchd or `polaris
+// Foreground loop only: this is the body of `commandem daemon`. Commandem
+// is not (yet) a long-lived daemon by default — launchd or `commandem
 // daemon &` is the way to keep it alive across sessions.
 type Scheduler struct {
 	Store       *CheckStore
