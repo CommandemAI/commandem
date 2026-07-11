@@ -19,14 +19,20 @@ import (
 // it is the authoritative self-description, versioned with the code.
 // The central registry (Dir()) is a materialized index of added
 // projects, re-synced by `polaris add`.
-const ManifestName = "polaris.toml"
+const ManifestName = "commandem.toml"
+
+// LegacyManifestName is the pre-rename manifest filename. It is still READ for
+// back-compat (a project that committed polaris.toml keeps working); new
+// scaffolds write ManifestName. Remove only once every tracked project has
+// re-inited under the new name.
+const LegacyManifestName = "polaris.toml"
 
 // ManifestTemplate is what `polaris init` scaffolds. Required fields
 // are uncommented; mode-specific fields are commented with guidance so
 // a new project fills in only what applies.
-const ManifestTemplate = `# polaris project manifest - see SPEC.md for the full contract.
+const ManifestTemplate = `# commandem project manifest - see SPEC.md for the full contract.
 # Committed at the project root; this is the authoritative
-# self-description. Re-run ` + "`polaris add .`" + ` after editing.
+# self-description. Re-run ` + "`commandem add .`" + ` after editing.
 
 name = "%s"
 working_dir = "%s"
@@ -53,9 +59,19 @@ working_dir = "%s"
 # queue_file = "results/queue.txt"
 `
 
-// ManifestPath returns <repoPath>/polaris.toml.
+// ManifestPath returns the project's manifest path, preferring the canonical
+// commandem.toml and falling back to a committed legacy polaris.toml. When
+// neither exists it returns the canonical path (what `commandem init` writes).
 func ManifestPath(repoPath string) string {
-	return filepath.Join(repoPath, ManifestName)
+	canonical := filepath.Join(repoPath, ManifestName)
+	if _, err := os.Stat(canonical); err == nil {
+		return canonical
+	}
+	legacy := filepath.Join(repoPath, LegacyManifestName)
+	if _, err := os.Stat(legacy); err == nil {
+		return legacy
+	}
+	return canonical
 }
 
 // LoadManifest reads and validates a project's in-repo polaris.toml.
@@ -67,7 +83,7 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 	var tp tomlProject
 	if _, err := toml.DecodeFile(mp, &tp); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return ProjectConfig{}, fmt.Errorf("%s: no %s (run `polaris init` there)", repoPath, ManifestName)
+			return ProjectConfig{}, fmt.Errorf("%s: no %s (run `commandem init` there)", repoPath, ManifestName)
 		}
 		return ProjectConfig{}, fmt.Errorf("decode %s: %w", mp, err)
 	}
