@@ -1,0 +1,19 @@
+{
+  "name": "commandem",
+  "version": "0.0.1",
+  "description": "Commandem is a Go binary. This npm package reserves the name and points at the real installer. Install with: go install github.com/Scarcrux/commandem/cmd/commandem@latest",
+  "keywords": ["commandem", "cli", "coding-agents", "command-center", "go"],
+  "homepage": "https://github.com/Scarcrux/commandem",
+  "bugs": "https://github.com/Scarcrux/commandem/issues",
+  "license": "MIT",
+  "author": "Scarcrux",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Scarcrux/commandem.git",
+    "directory": "packaging/npm"
+  },
+  "files": ["README.md"],
+  "engines": {
+    "node": ">=18"
+  }
+}

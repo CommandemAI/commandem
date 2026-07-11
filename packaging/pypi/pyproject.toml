@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "commandem"
+version = "0.0.1"
+description = "Commandem is a Go binary. This package reserves the name and points at the real installer (go install github.com/Scarcrux/commandem/cmd/commandem@latest)."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Scarcrux" }]
+keywords = ["commandem", "cli", "coding-agents", "command-center"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Go",
+  "Topic :: Software Development :: Build Tools",
+]
+
+[project.urls]
+Homepage = "https://github.com/Scarcrux/commandem"
+Issues = "https://github.com/Scarcrux/commandem/issues"
+
+# A console entry point so `commandem` at least prints where to get the real
+# tool if someone pip-installs the placeholder. Replace with a real
+# binary-fetching shim when this package graduates from a name reservation.
+[project.scripts]
+commandem = "commandem.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/commandem"]
