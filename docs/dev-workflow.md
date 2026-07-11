@@ -1,6 +1,6 @@
-# Dev workflow: running Polaris while developing it
+# Dev workflow: running Commandem while developing it
 
-Two things happen at once in this repo: you **run** Polaris (the menubar app as
+Two things happen at once in this repo: you **run** Commandem (the menubar app as
 your command center) and you **develop** it (commits that rebuild it). This doc
 is the contract for how those coexist — what hot-swaps under a running app, what
 forces a relaunch, and what survives either.
@@ -22,7 +22,7 @@ never executes stale logic. `POLARIS_HOOK_DRYRUN=1` prints what it would build.
 
 ## Do ongoing tasks survive rebuilds and restarts?
 
-**Durable state — always.** Everything Polaris tracks is on disk with atomic
+**Durable state — always.** Everything Commandem tracks is on disk with atomic
 writes, schema versioning, and corruption quarantine: `agents.json` (the run
 ledger), the queue, receipts, memory, roadmap, ack/snooze, monitor/health/links
 state. Agent phase transitions commit to disk *before* claude spawns, and a
@@ -41,9 +41,9 @@ never lost across a rebuild or a restart.
 **To make an agent run bulletproof across an app relaunch, detach it:**
 
 ```bash
-polaris autopilot   <proj> "<goal>"        --yes --detach
-polaris orchestrate <proj> --task ... --execute --yes --detach
-polaris conduct     "<goal>" --all      --execute --yes --detach
+commandem autopilot   <proj> "<goal>"        --yes --detach
+commandem orchestrate <proj> --task ... --execute --yes --detach
+commandem conduct     "<goal>" --all      --execute --yes --detach
 ```
 
 `--detach` re-execs the run in its **own session** (setsid — no controlling
@@ -58,12 +58,12 @@ Monitor and stop detached runs the usual way — state is on disk, so these work
 across restarts:
 
 ```bash
-polaris queue --watch     # live run monitor
-polaris kill --all        # the emergency brake (a stop sentinel the run polls)
+commandem queue --watch     # live run monitor
+commandem kill --all        # the emergency brake (a stop sentinel the run polls)
 ```
 
 For an always-on queue drainer independent of the app, install the launchd
-runner: `polaris runner --install` (RunAtLoad, `KeepAlive=false`, kill-switch
+runner: `commandem runner --install` (RunAtLoad, `KeepAlive=false`, kill-switch
 safe).
 
 ## The recommended loop
@@ -72,5 +72,5 @@ safe).
 2. **Batch `menubar/` changes** and relaunch when it suits you; nothing durable
    is lost by the relaunch.
 3. **Run long agent work with `--detach`** (or the launchd runner) so it never
-   depends on the app's lifecycle. Watch it with `polaris queue --watch`.
-4. **`polaris kill` is the only brake** — nothing auto-resurrects a killed run.
+   depends on the app's lifecycle. Watch it with `commandem queue --watch`.
+4. **`commandem kill` is the only brake** — nothing auto-resurrects a killed run.

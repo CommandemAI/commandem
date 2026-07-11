@@ -1,14 +1,14 @@
-# Polaris
+# Commandem
 
 Personal command center for coordinating coding work across multiple projects. Receives status from sources (its own registry, git, gh, claude sessions, VS Code), dispatches work back to them (open project in claude, VS Code, terminal). Local-first; Notion / Linear are optional sync targets at most.
 
-Scope evolution (recorded honestly, not implicit): polaris no longer only *observes + dispatches* — `polaris brief` *writes* a delimited polaris-managed block (polaris-awareness + standing directives) into each registered project's `CLAUDE.md`. Deliberate, in-scope extension of the committed per-project contract model (`polaris.toml`/SPEC): idempotent, dry-run-first, user-invoked, your prose preserved byte-for-byte, refused on ambiguous markers. Not PM/non-coding creep — polaris owning more of the *coding* contract it already coordinates.
+Scope evolution (recorded honestly, not implicit): commandem no longer only *observes + dispatches* — `commandem brief` *writes* a delimited polaris-managed block (polaris-awareness + standing directives) into each registered project's `CLAUDE.md`. Deliberate, in-scope extension of the committed per-project contract model (`polaris.toml`/SPEC): idempotent, dry-run-first, user-invoked, your prose preserved byte-for-byte, refused on ambiguous markers. Not PM/non-coding creep — commandem owning more of the *coding* contract it already coordinates.
 
-Sibling project: [beacon](../beacon/) (menubar app + alert system for long-running jobs). Beacon stays a sensor; polaris ingests its history (not its status stream, which was retired 2026-05).
+Sibling project: [beacon](../beacon/) (menubar app + alert system for long-running jobs). Beacon stays a sensor; commandem ingests its history (not its status stream, which was retired 2026-05).
 
 ## Install
 
-Polaris is a Go binary. Single-file `go install` puts it on `$PATH` (assuming `$GOBIN`/`~/go/bin` is in your `PATH`). No interpreter, no venv.
+Commandem is a Go binary. Single-file `go install` puts it on `$PATH` (assuming `$GOBIN`/`~/go/bin` is in your `PATH`). No interpreter, no venv.
 
 ```bash
 # One-time (released version — version string comes from the module tag)
@@ -27,10 +27,10 @@ make install                 # go install with -ldflags -X main.version=...
 Version + update surface (no auto-update — notify only):
 
 ```bash
-polaris version             # resolved version + go/os/arch
-polaris version --check     # query GitHub tags; report if newer (no apply)
-polaris update              # explicit: go install ...@latest
-polaris update --restart-daemon   # also launchctl kickstart the daemon
+commandem version             # resolved version + go/os/arch
+commandem version --check     # query GitHub tags; report if newer (no apply)
+commandem update              # explicit: go install ...@latest
+commandem update --restart-daemon   # also launchctl kickstart the daemon
 ```
 
 `version --check` / the tag lookup go through the authenticated `gh`
@@ -38,50 +38,50 @@ CLI first (the repo is private; an unauthenticated GitHub API request
 404s), falling back to an unauthenticated API GET for a public repo or
 when `gh` is absent.
 
-The language choice (Go, not Python) is deliberate: polaris is a hot-path CLI with sub-10ms cold-start, single-binary distribution, and native goroutines for the parallel source fan-out coming in phase 3. Beacon stays in Python because it's a daemon (cold-start paid once via launchd) and tied to `rumps` for its menubar — the language asymmetry is intentional and the two communicate via JSON (`beacon status --json`, `beacon projects --json`), not shared code.
+The language choice (Go, not Python) is deliberate: commandem is a hot-path CLI with sub-10ms cold-start, single-binary distribution, and native goroutines for the parallel source fan-out coming in phase 3. Beacon stays in Python because it's a daemon (cold-start paid once via launchd) and tied to `rumps` for its menubar — the language asymmetry is intentional and the two communicate via JSON (`beacon status --json`, `beacon projects --json`), not shared code.
 
 ## Build & Run
 
 ```bash
 # CLI smoke check
-polaris --version
-polaris --help
+commandem --version
+commandem --help
 
 # Real subcommands
-polaris status                # attention-grouped view across all known projects
-polaris status --json         # machine-readable; nested under sources.<name>
-polaris open <pattern>        # open project in claude (default)
-polaris open <pat> --code     # open in VS Code instead
-polaris open <pat> --terminal # open a Terminal window in working_dir
-polaris ack <pattern>         # mute project from attention until state changes
-polaris ack <pat> --clear     # remove existing ack
-polaris snooze <pattern>      # defer project from attention for 24h
-polaris snooze --for 1h <pat> # defer for a duration (Go syntax)
-polaris snooze <pat> --clear  # remove existing snooze
-polaris log <pattern>         # tail most recent log for a project
-polaris log --lines 200 <pat> # show more trailing lines (default 50)
-polaris log --follow <pat>    # live tail (Ctrl-C to exit)
-polaris stream                # NDJSON stream of status + attention deltas
-polaris stream --interval 1s  # custom polling cadence (250ms floor)
+commandem status                # attention-grouped view across all known projects
+commandem status --json         # machine-readable; nested under sources.<name>
+commandem open <pattern>        # open project in claude (default)
+commandem open <pat> --code     # open in VS Code instead
+commandem open <pat> --terminal # open a Terminal window in working_dir
+commandem ack <pattern>         # mute project from attention until state changes
+commandem ack <pat> --clear     # remove existing ack
+commandem snooze <pattern>      # defer project from attention for 24h
+commandem snooze --for 1h <pat> # defer for a duration (Go syntax)
+commandem snooze <pat> --clear  # remove existing snooze
+commandem log <pattern>         # tail most recent log for a project
+commandem log --lines 200 <pat> # show more trailing lines (default 50)
+commandem log --follow <pat>    # live tail (Ctrl-C to exit)
+commandem stream                # NDJSON stream of status + attention deltas
+commandem stream --interval 1s  # custom polling cadence (250ms floor)
 
 # Agent / chat / inspection (also back the desktop window's tabs)
-polaris ask <pat> "<task>"    # headless agent, --mode plan (dry-run) default
-polaris approve <pat>         # execute the plan a prior `ask` stored
-polaris commit <pat>          # draft a Conventional Commits message from the
+commandem ask <pat> "<task>"    # headless agent, --mode plan (dry-run) default
+commandem approve <pat>         # execute the plan a prior `ask` stored
+commandem commit <pat>          # draft a Conventional Commits message from the
                               #   staged diff (on-device first: apple > local >
                               #   gemini > openai > claude). --commit applies
                               #   it (git commit, confirms unless --yes).
-polaris testgap <pat>         # find missing tests for recent changes
+commandem testgap <pat>         # find missing tests for recent changes
                               #   (uncommitted diff, else last commit) via an
                               #   on-device / local-first model. --json.
-polaris chat <pat>            # live bidirectional Claude proxy (NDJSON)
-polaris chat <pat> [--resume <id>]  # continue a prior session (History->Chat)
-polaris sessions <pat>        # list Claude sessions; --view [--session ID] tails one
-polaris config <pat>          # list/--show a project's Claude config files
-polaris stats <pat>           # your vs agent messages, tokens, git commits/files
-polaris run <pat>             # start the project's run_command (detached)
-polaris stop <pat>            # stop it (by process_pattern)
-polaris deploy <pat>          # pre-deploy readiness gate (git clean +
+commandem chat <pat>            # live bidirectional Claude proxy (NDJSON)
+commandem chat <pat> [--resume <id>]  # continue a prior session (History->Chat)
+commandem sessions <pat>        # list Claude sessions; --view [--session ID] tails one
+commandem config <pat>          # list/--show a project's Claude config files
+commandem stats <pat>           # your vs agent messages, tokens, git commits/files
+commandem run <pat>             # start the project's run_command (detached)
+commandem stop <pat>            # stop it (by process_pattern)
+commandem deploy <pat>          # pre-deploy readiness gate (git clean +
                               #   tests via check_command + engineering
                               #   health + the version being shipped from
                               #   git describe) then run deploy_command.
@@ -90,80 +90,80 @@ polaris deploy <pat>          # pre-deploy readiness gate (git clean +
                               #   (--no-monitor to skip) and writes a
                               #   receipt. Outward-facing: confirms once
                               #   unless --yes.
-polaris deploy <pat> --check  # gate only: report ready/not-ready, exit
+commandem deploy <pat> --check  # gate only: report ready/not-ready, exit
                               #   0/1, never deploy. --json for the gate.
                               #   --skip-tests, --force (ship despite a
                               #   failing gate).
-polaris deploy <pat> --history # recent deploy receipts (ts, version,
+commandem deploy <pat> --history # recent deploy receipts (ts, version,
                               #   ok/failed, duration, forced) from
                               #   deploys.jsonl. --json available.
-polaris next <pat>            # dequeue + start the next queue_file entry
-polaris remove <pat>          # un-track a project (registry entry; in-repo toml kept)
+commandem next <pat>            # dequeue + start the next queue_file entry
+commandem remove <pat>          # un-track a project (registry entry; in-repo toml kept)
 
 # Agent runtime (phase 15b full runtime). Guardrails before autonomy.
-polaris enqueue <pat> "<task>"  # queue a cross-project agent task (no run)
-polaris queue                   # list queued/in-flight/finished runs
-polaris queue --watch           # live run monitor: re-render every 2s
+commandem enqueue <pat> "<task>"  # queue a cross-project agent task (no run)
+commandem queue                   # list queued/in-flight/finished runs
+commandem queue --watch           # live run monitor: re-render every 2s
                                 #   (v2 conductor P6) until Ctrl-C
-polaris queue --receipts        # recent finished-run receipts (cost /
+commandem queue --receipts        # recent finished-run receipts (cost /
                                 #   turns / duration / reason / worktree
                                 #   branch+diffstat); autopilot writes one
                                 #   per run to receipts.jsonl (P6)
-polaris runner                  # opt-in PLAN-ONLY unattended loop draining
+commandem runner                  # opt-in PLAN-ONLY unattended loop draining
                                 #   the queue (single-flight, quota-gated)
-polaris runner --auto-execute   # also execute (opt-in; denylist-confined)
-polaris approve --all|--run ID  # execute awaiting-approval runner output
-polaris autopilot <pat> "<goal>"  # run claude toward a goal UNATTENDED:
+commandem runner --auto-execute   # also execute (opt-in; denylist-confined)
+commandem approve --all|--run ID  # execute awaiting-approval runner output
+commandem autopilot <pat> "<goal>"  # run claude toward a goal UNATTENDED:
                                 #   auto-approve tools (bypassPermissions,
                                 #   under the egress denylist floor) +
                                 #   auto-continue each pause. Stops on the
                                 #   AUTOPILOT_DONE sentinel, --until <cmd>
                                 #   (exit 0), --max-turns (25), --max-
-                                #   budget-usd (10), or `polaris kill`.
+                                #   budget-usd (10), or `commandem kill`.
                                 #   Confirms once unless --yes.
-polaris autopilot <pat> "<goal>" --worktree  # isolate the run in a
+commandem autopilot <pat> "<goal>" --worktree  # isolate the run in a
                                 #   throwaway git worktree on a fresh branch
                                 #   (internal/worktree, v2 conductor P2): the
                                 #   agent never touches your working tree;
                                 #   changes land on a branch to review/merge.
-polaris autopilot <pat> "<goal>" --verify "go test ./..."  # gate
+commandem autopilot <pat> "<goal>" --verify "go test ./..."  # gate
                                 #   AUTOPILOT_DONE (v2 conductor P3): the check
                                 #   must pass to accept completion; a failure
                                 #   is fed back and the run continues (bounded
                                 #   by the caps). Composes with --worktree
                                 #   (verifies the isolated branch).
-polaris autopilot <pat> "<goal>" --seed  # seed the turn-1 prompt with
+commandem autopilot <pat> "<goal>" --seed  # seed the turn-1 prompt with
                                 #   relevant cross-project lessons from
-                                #   polaris memory (v2 conductor P5): the
+                                #   commandem memory (v2 conductor P5): the
                                 #   agent starts knowing how you solved
                                 #   this in OTHER repos. buildMemorySeed +
                                 #   memory.Search; only the prompt is seeded.
-polaris kill [--all|<pat>|--run ID|--clear]  # hard-stop the runtime
+commandem kill [--all|<pat>|--run ID|--clear]  # hard-stop the runtime
                                 #   (also halts autopilot between turns)
-polaris brief                 # dry-run: sync polaris-awareness + standing
+commandem brief                 # dry-run: sync polaris-awareness + standing
                               #   directives into every project's CLAUDE.md
-polaris brief --apply         # write the managed block (idempotent; your
+commandem brief --apply         # write the managed block (idempotent; your
                               #   prose untouched). Source: ~/Library/
                               #   Application Support/polaris/directives.md
-polaris brief --mirrors       # also write AGENTS.md + GEMINI.md mirrors so
+commandem brief --mirrors       # also write AGENTS.md + GEMINI.md mirrors so
                               #   codex/gemini load the same directives
                               #   natively (managed block, prose preserved)
 
 # Registry hygiene + observation
-polaris doctor                # audit registry for stale working_dirs,
+commandem doctor                # audit registry for stale working_dirs,
                               #   in-repo polaris.toml drift, stale
                               #   log_glob (matches zero files), AND iCloud
                               #   conflicted-copy files ("<base> <N>.<ext>"
                               #   whose real file exists); dry-run.
-polaris doctor --apply        # write working_dir fixes + remove the
+commandem doctor --apply        # write working_dir fixes + remove the
                               #   iCloud conflicted copies (real file kept).
-polaris health [<pat>]        # audit engineering hygiene (POLARIS-
+commandem health [<pat>]        # audit engineering hygiene (POLARIS-
                               #   READINESS: polaris.toml present + a
                               #   roadmap ([[phase]] or ROADMAP.md); plus
                               #   pre-commit, tests, linting, trunk-based,
                               #   gitignore, CLAUDE.md brief currency);
                               #   dry-run.
-polaris health --apply        # auto-fix fixable checks: scaffold a
+commandem health --apply        # auto-fix fixable checks: scaffold a
                               #   missing polaris.toml, seed a starter
                               #   [[phase]] roadmap, install pre-commit
                               #   hooks, append missing .gitignore
@@ -173,33 +173,33 @@ polaris health --apply        # auto-fix fixable checks: scaffold a
                               #   check (the app's per-check Fix button).
                               #   --json for machine output.
                               #   Tracked in health.json.
-polaris monitor [<pat>]       # synthetic HTTP checks: a [[check]] array
+commandem monitor [<pat>]       # synthetic HTTP checks: a [[check]] array
                               #   per project (expect_status / expect_body /
                               #   ssl_expiry_days / multi-endpoint), legacy
                               #   health_url = one default check. --json,
                               #   --watch, --interval 60s, --history. Down
                               #   (3+ consecutive) enters attention.
                               #   State in monitor.json.
-polaris links [<pat>]         # run each project's links_check_command hook
+commandem links [<pat>]         # run each project's links_check_command hook
                               #   + report broken links. --json, --install
                               #   (launchd, --interval 24h default),
                               #   --uninstall. Broken links enter attention
                               #   (single notification stream). State in
-                              #   links.json. Polaris owns the cron; the
+                              #   links.json. Commandem owns the cron; the
                               #   repo only exposes the hook.
-polaris agents [<pat>]        # list .claude/agents/*.md per project
+commandem agents [<pat>]        # list .claude/agents/*.md per project
                               #   (observation only; --json available).
-polaris search [flags] <query>
+commandem search [flags] <query>
                               # git grep in parallel across every
                               #   registered project's working_dir.
                               #   Flags: --ext .go, --max N, -i, --json.
                               #   Non-git projects skipped (count
                               #   surfaced). Respects .gitignore.
-polaris control --token-file F [--listen 127.0.0.1:7374] [--rate 60]
+commandem control --token-file F [--listen 127.0.0.1:7374] [--rate 60]
                               # HTTP control surface: loopback-only,
                               #   bearer-token auth, read-only verb
                               #   allowlist, per-IP rate limit, audit log.
-polaris ui                    # interactive split-pane terminal TUI
+commandem ui                    # interactive split-pane terminal TUI
                               #   (SSH-friendly). Left pane: project list
                               #   grouped by attention/active/idle bucket.
                               #   Right pane: detail (git, checks, tags,
@@ -208,17 +208,17 @@ polaris ui                    # interactive split-pane terminal TUI
                               #   bubbletea + lipgloss.
 
 # Onboarding + shell integration
-polaris scan                  # discover git repos in ~/Code (or --path),
+commandem scan                  # discover git repos in ~/Code (or --path),
                               #   skip already-registered, bulk-register.
                               #   --depth (default 2), --yes (no prompt).
-polaris completion bash|zsh|fish
+commandem completion bash|zsh|fish
                               # shell completion scripts. Dynamic project-
                               #   name tab completion on 20 pattern verbs.
-polaris notify                # standalone attention-bucket watcher; sends
+commandem notify                # standalone attention-bucket watcher; sends
                               #   macOS notifications when projects enter
                               #   attention. --interval 30s, --install /
                               #   --uninstall for launchd persistence.
-polaris web --token-file F    # mobile web dashboard: status + dispatch
+commandem web --token-file F    # mobile web dashboard: status + dispatch
                               #   over HTTP. Bearer-token auth (min length
                               #   enforced), rate limiting, dark theme.
                               #   Binds 0.0.0.0:7375 (LAN/Tailscale).
@@ -228,7 +228,7 @@ polaris web --token-file F    # mobile web dashboard: status + dispatch
                               #   token). Prefer a Tailscale/TLS front.
                               #   Installable as a home-screen PWA (manifest
                               #   + service worker + runtime-generated icons,
-                              #   offline shell cache) -- so "Polaris on my
+                              #   offline shell cache) -- so "Commandem on my
                               #   phone" needs no Apple Developer account.
                               #   AUTH MODEL: the static shell + install
                               #   assets (/, manifest, sw.js, icons) are
@@ -278,7 +278,7 @@ frees. Cheap when off (one env lookup; `tick()` returns immediately).
 
 ## Project layout (current)
 
-Polaris is **Go** (one binary). `cmd/polaris/*.go` is the verb surface;
+Commandem is **Go** (one binary). `cmd/polaris/*.go` is the verb surface;
 `internal/` is the logic. The cobra command tree (cmd/polaris/cobracmd.go)
 and the verb files are the source of truth for the command set; the
 **Verb index** below mirrors it (every verb is listed there, guarded by
@@ -288,7 +288,7 @@ surface). The detailed sections above are selective; the index is complete.
 ### Verb index (complete)
 
 Terse, authoritative enumeration. Detailed behavior lives in the relevant
-section above or in `polaris <verb> -h`.
+section above or in `commandem <verb> -h`.
 
 - **Status & observation:** `status` cross-project attention view; `log`
   tail a project's log; `stream` NDJSON status feed; `ui` terminal TUI;
@@ -349,16 +349,16 @@ section above or in `polaris <verb> -h`.
   message N (the edit/rewind engine).
 - **Agent runtime:** `enqueue` queue a task; `queue` list runs; `runner`
   plan-only queue drainer; `kill` hard-stop the runtime; `nudge`
-  auto-continue a STALLED session polaris OWNS (resume-by-id + a bounded
+  auto-continue a STALLED session commandem OWNS (resume-by-id + a bounded
   continuation, one-shot unless `--watch`) -- reuses the autopilot
   guardrails (RiskyToolDenylist floor + per-turn quota flock via RunTurn,
-  the `polaris kill` stop sentinel, turn/budget caps), confirms once
+  the `commandem kill` stop sentinel, turn/budget caps), confirms once
   unless `--yes`, OFF by default. REFUSES an external (raw-claude/IDE)
-  session -- polaris holds no stdin handle across the OS boundary and
+  session -- commandem holds no stdin handle across the OS boundary and
   claude won't `--resume` a live-held session, so external is adopt-only
-  (`polaris chat`). Sends your explicit message or a neutral keep-going
+  (`commandem chat`). Sends your explicit message or a neutral keep-going
   continuation; it deliberately does NOT fabricate a decision (use
-  `polaris suggest --reply` to pick a real answer). `autopilot`
+  `commandem suggest --reply` to pick a real answer). `autopilot`
   unattended run-to-goal; `orchestrate` bounded parallel fan-out of
   independent sub-tasks (each an isolated autopilot run; deliberate, not
   a swarm) -- OR cross-project with `--goal "..." --all/--group/--tag`
@@ -377,7 +377,7 @@ section above or in `polaris <verb> -h`.
   executed plan), `--execute --json` requires `--yes` (no interactive
   confirm in JSON mode), and every dispatched worker registers a
   queue-visible AgentRun (created before spawn, done/failed on finish)
-  so `polaris queue` shows the fleet live and `kill --run <id>` stops
+  so `commandem queue` shows the fleet live and `kill --run <id>` stops
   one worker between turns; `agents` list .claude/agents; `approvals`
   cross-project approval inbox; `approve-tool` allow/deny one; `review` AI
   review of a diff -- also `--pr N` (AI-review a specific GitHub PR via `gh
@@ -470,13 +470,13 @@ section above or in `polaris <verb> -h`.
   project, seeding a `[[phase]]` roadmap from its most recent local Claude
   conversation (cost-first/on-device model; heuristic fallback; `--dry-run`,
   `--json`, `--model`) -- the web-session -> project onramp (teleport is the
-  only bridge that pulls a cloud session local; polaris picks up from the
+  only bridge that pulls a cloud session local; commandem picks up from the
   resulting repo + transcript); `tag`/`tags` manage tags;
   `group` manage project groups; `recipe` reusable prompt library
   (curated + your own templates, rendered with project context: diff,
   files, status) -- including 8 STARTER BLUEPRINTS (site-landing/blog/
   portfolio/docs/store/dashboard, app-api/cli): opinionated build-this-
-  project-type prompts that carry a TYPE-APPROPRIATE Polaris quality bar --
+  project-type prompts that carry a TYPE-APPROPRIATE Commandem quality bar --
   a shared core (trunk-based + hooks + tests from day one, gitignore,
   README) plus per-type perf/a11y: the static web types get a11y AA +
   Lighthouse + design tokens + static-first, while api/cli get stdlib-first
@@ -516,9 +516,9 @@ section above or in `polaris <verb> -h`.
   into your user dir (`--force` to overwrite, shadows a same-named builtin),
   rejecting foreign JSON rather than silently no-op'ing. PRF is deliberately
   NOT a bid to be an industry standard (MCP prompts / Dotprompt / fabric own
-  that space) -- it's polaris's own contract with documented interop adapters,
+  that space) -- it's commandem's own contract with documented interop adapters,
   and the highest-leverage convergence is exposing recipes as MCP `prompts`
-  over the `polaris mcp` server (native slash commands in any MCP client,
+  over the `commandem mcp` server (native slash commands in any MCP client,
   rendered with real project context). `recipe search`/`install`/`publish`
   talk to a RECIPE REGISTRY (`--registry` / POLARIS_RECIPE_REGISTRY):
   `publish` submits a .md (lands pending), `search` lists approved,
@@ -532,7 +532,7 @@ section above or in `polaris <verb> -h`.
   `[[phase]]` block in polaris.toml; `--add/--set/--rm/--move`, `--json`,
   and `--suggest` for LLM next-steps from the phases + engineering health,
   MEMORY-RANKED via buildMemorySeed so cross-project lessons inform it;
-  `polaris roadmap` with NO project = a cross-project rollup of every
+  `commandem roadmap` with NO project = a cross-project rollup of every
   roadmap, also summarized in the weekly digest; `--board` emits every phase
   as kanban cards (the app's Roadmap board); `--promote N` creates a GitHub
   issue from phase N and links it, `--pull` reflects a closed issue back to
@@ -579,13 +579,13 @@ section above or in `polaris <verb> -h`.
   settings + path -- the TOML-source / JSON-wire split, so humans edit TOML
   while the app + scripts read JSON (no native TOML parsing needed Swift-
   side; the menubar Settings' "Open Settings File" edits it in-app). `focus` Pomodoro
-  timer; `reminders` list polaris's OWN upcoming reminders (snoozes +
+  timer; `reminders` list commandem's OWN upcoming reminders (snoozes +
   the active focus session), soonest-first, each cancellable via
-  `--disable <id>` (`snooze:<project>` or `focus`) -- polaris's
+  `--disable <id>` (`snooze:<project>` or `focus`) -- commandem's
   time-based state made visible + cancellable, NOT a general
   reminders/calendar (that stays out of scope); backs the command
   center's Reminders panel; `env` manage per-directory trust for a cwd
-  `.env` (direnv-style): polaris auto-loads provider keys from a `.env`,
+  `.env` (direnv-style): commandem auto-loads provider keys from a `.env`,
   but a `./.env` loads ONLY after you `env --allow` this dir (trust is
   content-pinned, so an edit re-requires it) -- so cd'ing into an
   untrusted repo can't silently inject env (redirect LLM traffic, disable
@@ -638,7 +638,7 @@ polaris/
     ├── brief/          - CLAUDE.md managed-block writer + the directives
     │                     source (Load/ScaffoldDirectives) and AtomicWrite
     ├── health/         - engineering-hygiene checks + auto-fix + finding
-    │                     state (the `polaris health` verb is a thin shell)
+    │                     state (the `commandem health` verb is a thin shell)
     ├── snapshot/       - merged cross-source fetch+merge+cache pipeline
     │                     (Fetch/FetchFresh; nine cmd consumers)
     ├── cache/          - file-backed snapshot cache (5s TTL)
@@ -665,13 +665,13 @@ under `~/Library/Application Support/polaris/`). Each store calls
 `bf280bc`); the helpers cover the durability + parent-mkdir +
 audit-trail patterns. See "Migration trigger status" below.
 
-## How `polaris status` works
+## How `commandem status` works
 
 1. `cmdStatus` (cmd/polaris/status.go) calls `snapshot.Fetch`
    (`internal/snapshot`), which fans out across the registered
    `internal/sources/*` in parallel (`errgroup`), each returning
    per-project state keyed by working_dir, merged into one view. The
-   polaris registry is the project source of record; git/gh/claude/
+   commandem registry is the project source of record; git/gh/claude/
    vscode augment it (the beacon `--json` source was retired).
 2. `internal/rules`: `rules.Bucket` sorts each project into
    **attention** (failing checks / finished long-run awaiting review /
@@ -695,7 +695,7 @@ audit-trail patterns. See "Migration trigger status" below.
    fold in additively without a schema break.
 4. State (ack/snooze) is applied during bucketing via `isMuted`.
 
-## How `polaris open` (and the other dispatch verbs) work
+## How `commandem open` (and the other dispatch verbs) work
 
 `open` was the first dispatch verb; the surface is now broad
 (open/run/stop/ask/approve/chat/...). Project resolution is shared
@@ -705,25 +705,25 @@ candidates and bails. Dispatch primitives live in `internal/actions/`
 (the second-dispatch-verb migration trigger fired and was honored).
 The claude target drives Terminal.app via `osascript`.
 
-## How `polaris ack` and `polaris snooze` work
+## How `commandem ack` and `commandem snooze` work
 
 First state persistence. Both commands write to `~/Library/Application Support/polaris/state.json` via atomic write (tmp + rename), schema `{"schema_version":1,"acked":{...},"snoozed":{...}}`.
 
-1. **`polaris ack <pattern>`** captures a SHA-256 of the project's attention-relevant fields (check_results for periodic; last_completion + error + running_pid for long-running) and stores it alongside an ack timestamp. While the hash matches on next status, the project is suppressed from the attention bucket. If the project's state changes (new check failure, new completion, error), the hash differs and the ack is auto-invalidated.
-2. **`polaris snooze <pattern> [--for <duration>]`** stores an `until` timestamp (default 24h, Go syntax: `1h`, `30m`, `24h`). While `time.Now()` is before `until`, the project is suppressed.
-3. **`polaris status`** loads state at the start of bucketing, applies suppression via `isMuted`, and shows a `Muted: N acked, M snoozed` footer when anything is suppressed.
+1. **`commandem ack <pattern>`** captures a SHA-256 of the project's attention-relevant fields (check_results for periodic; last_completion + error + running_pid for long-running) and stores it alongside an ack timestamp. While the hash matches on next status, the project is suppressed from the attention bucket. If the project's state changes (new check failure, new completion, error), the hash differs and the ack is auto-invalidated.
+2. **`commandem snooze <pattern> [--for <duration>]`** stores an `until` timestamp (default 24h, Go syntax: `1h`, `30m`, `24h`). While `time.Now()` is before `until`, the project is suppressed.
+3. **`commandem status`** loads state at the start of bucketing, applies suppression via `isMuted`, and shows a `Muted: N acked, M snoozed` footer when anything is suppressed.
 
 Pattern resolution is shared between `ack`, `snooze`, and `open` via `resolveProject` (in `cmd/polaris/verbs.go`).
 
-`stateDir()` returns `~/Library/Application Support/polaris/`; cross-platform support (Linux XDG paths, Windows AppData) waits until anyone actually runs polaris off macOS.
+`stateDir()` returns `~/Library/Application Support/polaris/`; cross-platform support (Linux XDG paths, Windows AppData) waits until anyone actually runs commandem off macOS.
 
 Migration trigger: when state grows beyond ack+snooze (history, configuration, multiple registries, claude session tracking), extract into `internal/store/` with a small Store interface. **(Trigger fired and was honored: `internal/store/` shipped as two narrow primitives -- WriteAtomic + AppendLine -- not a Store interface. See "Migration trigger status" for the rationale on rejecting the interface.)**
 
-**Stdlib `flag` quirk worth knowing (historical):** flags used to need to precede positional arguments — `polaris snooze --for 1h foo` worked; `polaris snooze foo --for 1h` did not. This stdlib limitation was fixed by the cobra migration: dispatch in `abe1392`, then per-verb native cobra/pflag flags (`leafCobra`, completed `92057f2`). Both orderings now work for every verb. The note is kept as the record of why the doctrine carried this caveat for so long.
+**Stdlib `flag` quirk worth knowing (historical):** flags used to need to precede positional arguments — `commandem snooze --for 1h foo` worked; `commandem snooze foo --for 1h` did not. This stdlib limitation was fixed by the cobra migration: dispatch in `abe1392`, then per-verb native cobra/pflag flags (`leafCobra`, completed `92057f2`). Both orderings now work for every verb. The note is kept as the record of why the doctrine carried this caveat for so long.
 
-## How `polaris stream` works
+## How `commandem stream` works
 
-Long-lived NDJSON emitter on stdout. Foundation for any always-on consumer (menubar shell, watch loops, future Raycast plugin) — and useful standalone for `polaris stream | jq` debugging.
+Long-lived NDJSON emitter on stdout. Foundation for any always-on consumer (menubar shell, watch loops, future Raycast plugin) — and useful standalone for `commandem stream | jq` debugging.
 
 Protocol (one JSON object per line, `\n`-delimited):
 
@@ -733,7 +733,7 @@ Protocol (one JSON object per line, `\n`-delimited):
 4. `{"event":"attention_leave","project":"<name>","ts":"..."}` — a project just left the attention bucket (e.g., acked, snoozed, or state changed back to quiet/active).
 5. `{"event":"error","message":"...","ts":"..."}` — a source-level error occurred. Stream continues; the next tick retries.
 
-Polling interval: `--interval` flag, default 3s, floor 250ms (faster cadence overwhelms the source fan-out and gives no real responsiveness gain). State (ack/snooze) is re-read on every tick so changes from `polaris ack` in another shell take effect immediately.
+Polling interval: `--interval` flag, default 3s, floor 250ms (faster cadence overwhelms the source fan-out and gives no real responsiveness gain). State (ack/snooze) is re-read on every tick so changes from `commandem ack` in another shell take effect immediately.
 
 SIGINT / SIGTERM exit cleanly via `signal.NotifyContext`. The snapshot pipeline (`snapshot.Fetch` / `snapshot.FetchFresh` in `internal/snapshot`) is shared with `cmdStatus` so the two surfaces stay in lockstep on what counts as attention.
 
@@ -741,7 +741,7 @@ Migration trigger: when a second always-on consumer needs the stream (menubar + 
 
 ## How the macOS menubar shell works
 
-`menubar/` is a Swift package (SwiftPM, no Xcode project) that builds a thin SwiftUI app consuming the Go CLI's `polaris stream` NDJSON output. The shell deliberately owns no business logic: state, sources, and dispatch all live in the Go core. The shell only renders + reacts to user clicks (which shell back to `polaris` for action verbs).
+`menubar/` is a Swift package (SwiftPM, no Xcode project) that builds a thin SwiftUI app consuming the Go CLI's `commandem stream` NDJSON output. The shell deliberately owns no business logic: state, sources, and dispatch all live in the Go core. The shell only renders + reacts to user clicks (which shell back to `commandem` for action verbs).
 
 Layout:
 
@@ -777,7 +777,7 @@ menubar/
 
 Build: `./menubar/build.sh release` → produces `menubar/.build/Polaris.app` (run with `open menubar/.build/Polaris.app`). For daily use, `./menubar/build.sh release install` also copies it to `/Applications/Polaris.app` — the durable location, so the Launch-at-Login registration and Dock icon survive rebuilds (the `.build/` dir is wiped each build). `LoginItem` self-heals: if the bundle moves, it re-points the SMAppService registration on next launch.
 
-The shell is deliberately a separate target from the Go binary: distinct toolchains, distinct languages. The primary contact surface is the `polaris stream` subprocess (one direction) and `polaris <verb>` subprocess calls (the other direction). There are a few sanctioned non-polaris side-channels too, all dispatch/render conveniences that carry no business logic: it spawns `git` (read-only file/diff reads, plus `git add/restore/reset` for the staging pane), `/bin/zsh` (the Shell tab's quick-command runner), `osascript` (notifications), and `code --goto` (open-in-VS-Code). No claude-protocol, attention policy, or safety-policy knowledge lives Swift-side: the attention `bucket` is computed Go-side (rules.Bucket) and emitted in the stream snapshot, so the shell renders the grouping rather than re-deriving it. This means a Swift refresh, an alternative shell (Raycast plugin, web view), or a complete swap doesn't affect the Go core at all.
+The shell is deliberately a separate target from the Go binary: distinct toolchains, distinct languages. The primary contact surface is the `commandem stream` subprocess (one direction) and `commandem <verb>` subprocess calls (the other direction). There are a few sanctioned non-commandem side-channels too, all dispatch/render conveniences that carry no business logic: it spawns `git` (read-only file/diff reads, plus `git add/restore/reset` for the staging pane), `/bin/zsh` (the Shell tab's quick-command runner), `osascript` (notifications), and `code --goto` (open-in-VS-Code). No claude-protocol, attention policy, or safety-policy knowledge lives Swift-side: the attention `bucket` is computed Go-side (rules.Bucket) and emitted in the stream snapshot, so the shell renders the grouping rather than re-deriving it. This means a Swift refresh, an alternative shell (Raycast plugin, web view), or a complete swap doesn't affect the Go core at all.
 
 **Swift dependency (the menubar's first): `SwiftTerm`.** The Shell tab now
 offers a *real* interactive terminal (a PTY running `$SHELL` via SwiftTerm's
@@ -807,7 +807,7 @@ use a REAL code editor -- `PolarisSourceEditor.swift`, a themed wrapper around
 CodeEditApp's `CodeEditSourceEditor` (TextKit2 + tree-sitter) -- replacing the
 plain-NSTextView `CodeEditor` (deleted). Same "don't hand-roll it" doctrine as
 SwiftTerm: live syntax highlighting for any tree-sitter language, a line-number
-gutter, minimap, and find are not worth re-implementing. It's a themed polaris
+gutter, minimap, and find are not worth re-implementing. It's a themed commandem
 surface, not a foreign box: dark/light follows `AppTheme`'s appearance mode, the
 caret + selection follow the accent, and the font follows the chat font-size
 pref (identical to the terminal). Language is detected from the file URL, or a
@@ -816,7 +816,7 @@ Three integration facts a future maintainer needs:
 - **Platform is now macOS 14** (`Package.swift`), up from 13 -- the editor
   requires it. The single user is on macOS 26, so this is free.
 - **`vendor/CodeEditSymbols` is a local stub-override.** The upstream
-  `CodeEditSymbols` (pulled transitively for cosmetic git/language icons polaris
+  `CodeEditSymbols` (pulled transitively for cosmetic git/language icons commandem
   never shows) ships an asset catalog whose implicit resource handling does NOT
   generate `Bundle.module` under Swift 6.3's SwiftPM, breaking the build. The
   stub reimplements the same public API (`Image(symbol:)` + statics) with system
@@ -980,7 +980,7 @@ coin on a choice the surface already made:
 - **Headless agent verbs default `--mode plan`** (no human in the loop);
   interactive `chat` defaults `--mode default`.
 - Confusable names cross-reference in their `-h` (brief vs brief-me;
-  doctor vs health vs monitor; run vs runner). `polaris -h` is grouped by
+  doctor vs health vs monitor; run vs runner). `commandem -h` is grouped by
   category; `rm`->remove and `ls`->projects are aliases.
 
 ## Code style
@@ -992,13 +992,13 @@ coin on a choice the surface already made:
 
 ## Commit conventions
 
-Polaris and beacon both follow [Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/) on a trunk-based workflow. Conventions are deliberately shared across the two repos so commit history reads consistently.
+Commandem and beacon both follow [Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/) on a trunk-based workflow. Conventions are deliberately shared across the two repos so commit history reads consistently.
 
 **Format:** `<type>(<scope>): <subject>`. Subject in imperative mood, ≤ 72 chars.
 
 **Types:** `feat`, `fix`, `refactor`, `chore`, `docs`, `test`, `style`. Append `!` for breaking changes (`refactor!: rename foo to bar`) and include a `BREAKING CHANGE:` footer paragraph.
 
-**Scopes** (shared vocabulary across polaris and beacon):
+**Scopes** (shared vocabulary across commandem and beacon):
 
 | scope    | use for |
 |----------|---------|
@@ -1014,7 +1014,7 @@ Omit the scope for cross-cutting commits (`docs: add ROADMAP.md`, `chore: bump v
 
 **Body:** wrap paragraphs at ~72 chars. Explain *why*, not *what* — the diff shows what.
 
-**Footers:** `BREAKING CHANGE: <description>`, `Refs: <link>`. Do **not** add `Co-Authored-By: Claude...` trailers — polaris and beacon are single-author projects; AI-assistance is implicit in the workflow and doesn't go in the Git author field.
+**Footers:** `BREAKING CHANGE: <description>`, `Refs: <link>`. Do **not** add `Co-Authored-By: Claude...` trailers — commandem and beacon are single-author projects; AI-assistance is implicit in the workflow and doesn't go in the Git author field.
 
 **Trunk-based workflow:**
 
@@ -1040,7 +1040,7 @@ expected -- the staged bytes were already tested; only the mid-run
 writes tripped the detector. Do not reach for `--no-verify`.
 
 **Post-commit auto-install:** run `make hooks` once after cloning
-(polaris only). It installs `scripts/git-hooks/post-commit`, which
+(commandem only). It installs `scripts/git-hooks/post-commit`, which
 rebuilds + installs the artifact a commit changed so the running app
 never executes stale logic: a Go change (`cmd/`/`internal/`/`go.mod`)
 triggers `make install` (the menubar execs `~/go/bin/polaris`, which a
@@ -1053,14 +1053,14 @@ pre-commit hook, so the two never collide.
 
 ## How the agent runtime works (phase 15b)
 
-Deliberate, user-approved product-shape extension: polaris can run
+Deliberate, user-approved product-shape extension: commandem can run
 agent work unattended across projects, not only dispatch an
 interactive session. The doctrine is **guardrails before autonomy**
 and **no silent execution**:
 
-- `polaris enqueue` writes a durable `AgentRun` (queued); it never
-  spawns claude. `polaris queue` is the aggregated review surface.
-- `polaris runner` is the only thing that executes the queue, and
+- `commandem enqueue` writes a durable `AgentRun` (queued); it never
+  spawns claude. `commandem queue` is the aggregated review surface.
+- `commandem runner` is the only thing that executes the queue, and
   only when *you* start it (never daemon/status-triggered). It is
   PLAN-ONLY by default (read-only); `--auto-execute` (off by
   default) is the explicit opt-in to also execute.
@@ -1083,7 +1083,7 @@ and **no silent execution**:
   denied. It is off by default, confirmed in the prompt, and logged even on
   `--yes` (no silent escalation). "Non-overridable floor" is now precise:
   non-overridable EXCEPT this named, logged, opt-in web subset.
-- A SECOND named exception, INTERACTIVE-only: `polaris chat --approve
+- A SECOND named exception, INTERACTIVE-only: `commandem chat --approve
   --allow-elevated` (env `POLARIS_CHAT_ALLOW_ELEVATED=1`; `agents.ChatDenylist`
   / `agents.MatchElevatedTool`). In interactive chat there is a human watching
   every turn, so the floor's *liftable* remainder (the SAME set `--allow`
@@ -1094,7 +1094,7 @@ and **no silent execution**:
   ssh/scp/sftp/rsync/nc, publishers, cloud CLIs) is NEVER lifted, here or
   anywhere. Fail-safe by construction: the lift is honored ONLY when a live gate
   exists (`--approve` + default mode + gate up); otherwise the full floor
-  applies and a notice says so. Off by default -- a raw `polaris chat` is
+  applies and a notice says so. Off by default -- a raw `commandem chat` is
   unchanged (full hard wall). This is the doctrine held, not loosened: an
   UNATTENDED agent still gets a hard wall (no human to gate); an interactive
   session gets a human-gated prompt instead of a silent wall.
@@ -1102,11 +1102,11 @@ and **no silent execution**:
   runner work against interactive `chat`/`ask`. `RunnerShouldPause`
   holds the loop off while Claude quota is in overage; `--budget-runs`
   + per-run `--max-budget-usd` are independent backstops.
-- `polaris kill` is the hard brake: SIGTERMs in-flight workers and
+- `commandem kill` is the hard brake: SIGTERMs in-flight workers and
   drops a cross-process stop sentinel the runner checks every tick
   (so a wedged loop still halts); `--clear` lifts it.
 - Crash-safe: phase transitions commit *before* claude spawns (the
-  `polaris next` discipline); a crash reconciler marks runs whose
+  `commandem next` discipline); a crash reconciler marks runs whose
   worker pid is gone as failed. Phase writes also can't resurrect a
   finished run: `Store.mutate` runs its closure against the
   freshly-reloaded-under-flock state, and `PutRun` refuses
@@ -1115,14 +1115,14 @@ and **no silent execution**:
   race, a worker's late `Executing->Done` write loses to `kill`'s
   `Killed` instead of clobbering it. `kill` treats that refusal as a
   benign "already finished" race, not an error.
-- `polaris autopilot` (`internal/autopilot`) is the run-to-goal
+- `commandem autopilot` (`internal/autopilot`) is the run-to-goal
   extension: it auto-approves tools (`--mode bypassPermissions`, under
   the SAME RiskyToolDenylist floor) and auto-sends a continuation prompt
   each time the model pauses, chaining turns via `--resume` (the
   `agents.RunTurn` session-aware primitive). It is the most autonomous
   verb, so it holds the doctrine hardest: it confirms once (unless
   `--yes`), stops on ANY of the AUTOPILOT_DONE sentinel / an `--until`
-  goal-check / a turn cap / a cumulative budget cap / the `polaris kill`
+  goal-check / a turn cap / a cumulative budget cap / the `commandem kill`
   stop sentinel (polled via `agents.StopRequested` between turns), and
   logs every turn. The loop (`autopilot.Run`) is pure -- claude
   execution, the goal-check, and the stop signal are injected -- so it
@@ -1138,14 +1138,14 @@ and **no silent execution**:
   survive an app relaunch. See docs/dev-workflow.md (run-vs-develop:
   Go changes hot-swap the binary the app execs; only `menubar/` changes
   force a relaunch; durable state always survives).
-- `polaris orchestrate` (`internal/orchestrate`) is the DELIBERATE,
+- `commandem orchestrate` (`internal/orchestrate`) is the DELIBERATE,
   BOUNDED parallel fan-out: when a goal genuinely decomposes into
   independent sub-tasks, it runs them concurrently instead of serially.
   It is explicitly NOT an always-on agent swarm (that door stays closed)
   -- it is a one-shot, USER-INVOKED, capped fan-out where each sub-task
   is an ORDINARY autopilot run, so every guardrail above is inherited
   unchanged: the RiskyToolDenylist floor, per-sub-task turn/budget caps,
-  `polaris kill` (polled between launches AND inside each run), and a
+  `commandem kill` (polled between launches AND inside each run), and a
   receipt per sub-task. Three things make the parallelism safe: (1) each
   sub-task runs in its OWN throwaway git worktree (`internal/worktree`),
   so concurrent agents never touch each other's files or your live tree
@@ -1175,7 +1175,7 @@ and **no silent execution**:
   bounded fan-out (reuses `orchestrate.Run` + the worktree/autopilot
   machinery, capped at `maxFanout`), so every guardrail is inherited
   UNCHANGED: dry-run by default, confirm-once, the RiskyToolDenylist floor,
-  `polaris kill`, per-run turn/budget caps, a receipt per project, and
+  `commandem kill`, per-run turn/budget caps, a receipt per project, and
   changes that land on per-repo branches you review before merge. It is
   STILL user-invoked + one-shot -- NOT the always-on swarm (that door stays
   shut). A per-project health gate drops unhealthy projects with a note
@@ -1186,13 +1186,13 @@ and **no silent execution**:
 State lives in `agents.json` (schema v2: per-project `State`
 unchanged for back-compat + a `runs` array).
 
-`polaris runner --install` registers a login launchd agent
+`commandem runner --install` registers a login launchd agent
 (separate label/plist/log from the daemon). It is **kill-switch
 safe by construction**: RunAtLoad + `KeepAlive=false` (launchd
 won't respawn a killed runner mid-session), and the installed job
-runs `runner --from-launchd`, which HONORS a `polaris kill` stop
+runs `runner --from-launchd`, which HONORS a `commandem kill` stop
 sentinel (declines + exits) instead of clearing it — only a manual
-`polaris runner` clears it (an automatic start is not the explicit
+`commandem runner` clears it (an automatic start is not the explicit
 per-invocation intent a typed command is). `--auto-execute` at
 install prints an explicit unattended-execution warning.
 
@@ -1207,13 +1207,13 @@ real work, not a gamble. Not yet built; tracked.
 
 ## Scope boundary
 
-Polaris coordinates work across coding projects. It does **not**:
+Commandem coordinates work across coding projects. It does **not**:
 
-- Replace beacon (beacon stays the alert/notification surface for long-running jobs; polaris reads beacon's history as one status source)
-- Become a full PM tool (Notion / Linear stay in their lanes; polaris can optionally sync *out* to them but is not the system of record)
+- Replace beacon (beacon stays the alert/notification surface for long-running jobs; commandem reads beacon's history as one status source)
+- Become a full PM tool (Notion / Linear stay in their lanes; commandem can optionally sync *out* to them but is not the system of record)
 - Manage non-coding work (calendar, email, etc. — out of scope)
 
-If a feature idea pulls polaris toward general PM / task tracking, reject it.
+If a feature idea pulls commandem toward general PM / task tracking, reject it.
 
 ### Scope evolution (recorded honestly, not implicit)
 
@@ -1222,9 +1222,9 @@ the scope doctrine had gone unmaintained against it. Recording the
 in-scope extensions here so they are sanctioned, not silent (the same
 standard `brief` was held to):
 
-- **MCP server (`polaris mcp`)** is a **third programmatic contact
-  surface** alongside `polaris stream` and `polaris <verb>` subprocess
-  calls: polaris exposes read-only tools (status, search, health,
+- **MCP server (`commandem mcp`)** is a **third programmatic contact
+  surface** alongside `commandem stream` and `commandem <verb>` subprocess
+  calls: commandem exposes read-only tools (status, search, health,
   projects, open, monitor, and `polaris_recall` -- the v2 P4
   cross-project memory, so an agent in ANY repo can query how a problem
   was solved across all of them) to AI agents over stdio JSON-RPC. It
@@ -1241,23 +1241,23 @@ standard `brief` was held to):
   `resolveForPrompt` never errors -- an unregistered project name (e.g.
   a starter's not-yet-created project) renders literally with no cwd. In
   scope -- it's the platform-ambition direction (other Claude projects
-  driving polaris) and it stays read-only/dispatch, no new authority.
+  driving commandem) and it stays read-only/dispatch, no new authority.
   Hand-rolled on stdlib (no MCP SDK), consistent with the dep discipline.
-  `polaris mcp --install-desktop` wires the server into Claude Desktop's
+  `commandem mcp --install-desktop` wires the server into Claude Desktop's
   `claude_desktop_config.json` in one command (merge-preserving other
   servers + top-level keys, refuses a corrupt file, `--uninstall-desktop`
   reverses it, `--print-config` prints the block to paste) -- the same
   one-command-install ergonomics as `statusline`/`runner --install`, so
-  "drive the polaris fleet from Claude Desktop" (status/search/recall/open
+  "drive the commandem fleet from Claude Desktop" (status/search/recall/open
   + your recipes) is a single step. The install stays within the read-only
   /dispatch boundary: Desktop observes/recalls/opens, it must NEVER become
   a silent trigger for autopilot/conduct (no human in that loop) -- which
-  is why `polaris mcp` exposes `open` but not the unattended-execution
+  is why `commandem mcp` exposes `open` but not the unattended-execution
   verbs. The Chrome extension (browser-use agent) is a deliberate NON-goal:
   it can't host stdio MCP or shell the binary, and the only bridge is the
-  de-scoped `polaris web` surface.
+  de-scoped `commandem web` surface.
 - **Multi-provider LLM layer (`internal/llm` + `eval` /
-  `eval-codebase`)** — SANCTIONED. polaris can call claude (via CLI),
+  `eval-codebase`)** — SANCTIONED. commandem can call claude (via CLI),
   gemini, openai/codex, a **local** model (`local` provider: any
   OpenAI-compatible server -- ollama / LM Studio / llama.cpp / vLLM --
   via `POLARIS_LOCAL_LLM_URL` + `POLARIS_LOCAL_LLM_MODEL`, reusing the
@@ -1273,7 +1273,7 @@ standard `brief` was held to):
   grows toward a hosted LLM proxy or non-coding generation, that's the
   line to stop at. Cross-model context parity: `gatherCodebaseSummary`
   feeds CLAUDE.md / AGENTS.md / MEMORY.md into the prompt for EVERY
-  provider, and `polaris brief --mirrors` writes AGENTS.md + GEMINI.md
+  provider, and `commandem brief --mirrors` writes AGENTS.md + GEMINI.md
   mirrors of the managed directives -- so switching `--model` to
   gemini/openai isn't lossy (they get the same standing context claude
   loads natively), CLAUDE.md staying the canonical source.
@@ -1281,10 +1281,10 @@ standard `brief` was held to):
   stateless interface that normalizes every backend to
   `Query(prompt) -> (string, error)`, so a claude -> openai -> gemini ->
   local -> claude round-trip carries NO cross-provider state to corrupt;
-  each leg stands alone. `polaris eval --check` reports each provider's
+  each leg stands alone. `commandem eval --check` reports each provider's
   readiness (availability only, no spend); `--check --live` sends a tiny
   canary round-trip to every available provider and fails if any can't
-  reply (`llm.SelfCheck`). **Model routing (`--model auto` + `polaris
+  reply (`llm.SelfCheck`). **Model routing (`--model auto` + `commandem
   route`)** sits on the same stateless `Provider` set: `llm.Route` picks
   the best AVAILABLE backend by a fixed policy (quality-first claude >
   openai > gemini > local > apple, a middle `medium` band local > gemini >
@@ -1292,7 +1292,7 @@ standard `brief` was held to):
   claude with `--quality low`, filtered by `--local` / `--max-cost`),
   reading only Available() + cost -- it spends NO tokens to decide.
   `--model auto` resolves through it so every eval/review/analysis verb
-  can defer the choice; `polaris route` is the inspectable surface (shows
+  can defer the choice; `commandem route` is the inspectable surface (shows
   the decision + the availability table, `--run` to execute). It is
   routing, not a new authority: same EVAL/REVIEW providers, no SDK.
   COMPLEXITY-AWARE + LOCAL-LEAN (the token-efficiency layer): with no
@@ -1337,7 +1337,7 @@ standard `brief` was held to):
   `-s danger-full-access`, the user's chosen posture), verified end to
   end. Gemini (0.44) now has an adapter too, with an honesty caveat:
   headless `gemini -p` requires `GEMINI_API_KEY` (it won't use the
-  interactive OAuth creds; the adapter maps polaris's
+  interactive OAuth creds; the adapter maps commandem's
   GOOGLE_AI_STUDIO_API_KEY through), and resume is by "latest"/index not
   by UUID. Its event schema is DOCS-GROUNDED (official gemini-cli
   stream-json docs: init | message{role} | tool_use | tool_result |
@@ -1348,7 +1348,7 @@ standard `brief` was held to):
   not yet confirmed against live output -- re-verify a real gemini turn
   when the key's quota frees up, and fix any field-name drift. The SAFETY
   asymmetry is recorded honestly: the claude egress floor
-  (`--disallowedTools`) is not portable, so polaris maps `--mode` to each
+  (`--disallowedTools`) is not portable, so commandem maps `--mode` to each
   agent's NATIVE SANDBOX instead -- CROSS-AGENT GUARDRAIL PARITY, the
   floor on by default for all three (INTERACTIVE chat only; the unattended
   runner/autopilot stays claude-only). codex: default `-s workspace-write`
@@ -1366,12 +1366,12 @@ standard `brief` was held to):
   multi-agent-proxy project memory for the derived contracts.
 - **`auto-triage` / `brief-me` / `review`** are AI-analysis sessions over
   project state (dry-run by default, budget-capped -- the guardrail
-  doctrine holds). In scope as coding-coordination; they moved polaris
+  doctrine holds). In scope as coding-coordination; they moved commandem
   from *dispatching* AI to also *consuming* it, recorded here like
   `brief` was.
 - **Channels + self-management** (`webhook`, `slack`, `notify`, `digest`,
   `backup`, `sync-state`, `plugins`, `focus`, `time`) are coordination
-  plumbing or polaris's own state ops, not non-coding work. `digest`'s
+  plumbing or commandem's own state ops, not non-coding work. `digest`'s
   email delivery and `focus`'s timer sit closest to the "non-coding"
   line -- kept because they're observational/notification, not task
   management. `plugins` (user executables under `~/.config/polaris/
@@ -1413,14 +1413,14 @@ standard `brief` was held to):
   `NLContextualEmbedding` is anisotropic (every cosine clusters near ~0.9, so
   a similarity threshold can't separate topics); sentence embeddings separate
   related/unrelated cleanly around the existing 0.55 threshold.
-- **Code RAG (`internal/coderag` + `polaris context`)** — SANCTIONED, OPTIONAL.
+- **Code RAG (`internal/coderag` + `commandem context`)** — SANCTIONED, OPTIONAL.
   Semantic retrieval over ONE project's own code/docs: chunk the git-tracked
   files (so .gitignore is honored), rank regions by embedding cosine when
   POLARIS_EMBED_MODEL is set (vectors cached per chunk-content hash under the
   support dir, so a re-query only embeds changed regions), else by term overlap.
   Same opt-in + local-first + no-SDK doctrine as semantic memory; bounded index
   (file-size + chunk ceiling, truncation surfaced). In scope: it indexes the
-  code polaris coordinates to feed an agent the right context, NOT a hosted
+  code commandem coordinates to feed an agent the right context, NOT a hosted
   vector service. Distinct from `search` (cross-project EXACT grep); `context`
   is single-project and relevance-ranked.
 - **On-device AI in the menubar (Foundation Models, macOS 26)** — SANCTIONED,
@@ -1460,7 +1460,7 @@ standard `brief` was held to):
   A named, logged, off-by-default per-run exception to the egress floor (web
   fetch only); recorded in full under "How the agent runtime works". The
   guardrails-before-autonomy doctrine held: confirmed + logged, never silent.
-- **Richer remote dashboard (`polaris web` /api/project + /api/queue +
+- **Richer remote dashboard (`commandem web` /api/project + /api/queue +
   /api/roadmap)** — read-only drill-down (git/checks), the agent-run monitor,
   and the cross-project roadmap rollup (P#13; a lazy-loaded dashboard section
   backed by the shared `computeRoadmapRollup`) over the existing
@@ -1482,11 +1482,11 @@ standard `brief` was held to):
   dispatch/command surface going forward (fleet monitor, enqueue, conduct
   all live there). The PWA will NOT gain conduct/groups UI -- one honest
   phone surface beats two drifting ones.
-- **Declarative triggers (`internal/triggers` + `polaris triggers`)** —
+- **Declarative triggers (`internal/triggers` + `commandem triggers`)** —
   SANCTIONED, guarded; this is the one nearest the automation-platform line, so
   it is constrained hardest and recorded most carefully. It reacts ONLY to
-  polaris's own attention events (rules.Bucket) -- it invents no new event
-  source -- and its actions are a CLOSED set of existing polaris capabilities:
+  commandem's own attention events (rules.Bucket) -- it invents no new event
+  source -- and its actions are a CLOSED set of existing commandem capabilities:
   notify, slack, or enqueue a PLAN-ONLY agent task. There is deliberately NO
   arbitrary-shell action and NO auto-EXECUTE: `enqueue` only stages work for
   your review (the runner still runs only when you start it), so "guardrails
@@ -1494,14 +1494,14 @@ standard `brief` was held to):
   attention or stage work, never run code on its own. It is dry-run by default
   and armed only by a USER-STARTED `--watch` (never a self-starting daemon, the
   same discipline as `notify`/`runner`). In scope as coordination glue over
-  polaris's own events; if a future change adds a shell action, an auto-execute
-  path, or a non-polaris event source, THAT is the line to stop at.
+  commandem's own events; if a future change adds a shell action, an auto-execute
+  path, or a non-commandem event source, THAT is the line to stop at.
 - **Roadmap PM (`roadmap --board` + the app's Roadmap board/list)** —
   SANCTIONED, and the one deliberate REFINEMENT of the old "not a PM tool"
   line, recorded here in full because it moves a boundary. The old rule
   ("reject PM/task-tracking creep") conflated two different things: being the
   multi-user SYSTEM OF RECORD (still refused) vs. being a local-first
-  AUTHORING surface for the coding roadmap (now allowed). Polaris grows a
+  AUTHORING surface for the coding roadmap (now allowed). Commandem grows a
   lightweight, SINGLE-USER PM layer OVER the existing roadmap phases: a
   cross-project kanban board (drag a card to restatus, writing back through the
   comment-preserving `roadmap --set` writer) with a Board|List toggle, plus the
@@ -1522,7 +1522,7 @@ What changed is that the *coding-coordination* surface is broader than first
 planned (now including single-user, tracker-interoperable roadmap PM), and
 that is recorded rather than denied.
 
-- **Design->code pipeline (`polaris design` + Figma MCP + artifact import) +
+- **Design->code pipeline (`commandem design` + Figma MCP + artifact import) +
   the guided wizard** — SANCTIONED, with the audience question SETTLED after a
   same-day round-trip (2026-07-04, recorded honestly): a morning decision
   briefly widened the target to non-power users; the evening strategy audit
@@ -1533,15 +1533,15 @@ that is recorded rather than denied.
   guided New-project wizard are RETAINED as power-dev conveniences (a fast
   quality-bar'd project start; handing a Figma link / claude.ai artifact /
   mockup to the fleet, verified via analyze --against), never the market
-  centerpiece. The hard line is unchanged: polaris wires DESIGN CONTEXT into
+  centerpiece. The hard line is unchanged: commandem wires DESIGN CONTEXT into
   the coding pipeline (remote Figma MCP in .mcp.json, mockups versioned under
   design/); it is NEVER a design EDITOR. Growth channel = OSS/GitHub (v1.0),
   not consumer app stores.
 - **Native iOS app (`ios/`)** — SANCTIONED, a THIRD rendering shell alongside
   the CLI and the macOS menubar. It's a thin SwiftUI iPhone/iPad client of the
-  Go core's HTTP API (`polaris web`/`control`: /api/status, /api/dispatch,
+  Go core's HTTP API (`commandem web`/`control`: /api/status, /api/dispatch,
   ...), the SAME "shell owns no business logic" contract the menubar has with
-  `polaris stream` -- the only difference is it reaches the core over the
+  `commandem stream` -- the only difference is it reaches the core over the
   network (a phone can't shell the Go binary), not via subprocess. v0.1 is
   setup (URL + Keychain token) + the attention-bucketed status view +
   ack/snooze/open dispatch. Build: XcodeGen from `ios/project.yml` (the
@@ -1551,7 +1551,7 @@ that is recorded rather than denied.
   Distribution is personal/self-hosted (install to your own device or
   TestFlight), NOT the public App Store -- so it stays a coordination client,
   not a shipped consumer product.
-- **Recipe registry (`polaris registry` + `internal/recipehub`)** — SANCTIONED,
+- **Recipe registry (`commandem registry` + `internal/recipehub`)** — SANCTIONED,
   and the DELIBERATE, RECORDED crossing of the "no backend, ever" line (user
   decision, 2026-07). This is the biggest boundary move in the project, so the
   invariant it must NOT breach is stated first: it holds PUBLIC recipes people
@@ -1559,7 +1559,7 @@ that is recorded rather than denied.
   status). "Your data never leaves your machine" stays literally true; only the
   "zero backend" purity softens. The registry is a small HTTP service
   (`registry serve`, stdlib net/http, Go 1.22+ method-routed mux) that is
-  OPEN + SELF-HOSTABLE: polaris runs a canonical public instance, anyone can run
+  OPEN + SELF-HOSTABLE: commandem runs a canonical public instance, anyone can run
   their own -- crossing the backend line without becoming a locked SaaS, keeping
   the sovereignty DNA. SECURITY IS LOAD-BEARING because recipes are prompts that
   drive coding agents: every submission lands PENDING in a moderation queue and
@@ -1587,7 +1587,7 @@ that is recorded rather than denied.
   2: the canonical public HOSTING (domain/TLS/where) -- a real ops decision, not
   code. The line still held: this is a PUBLIC-ARTIFACT registry (recipes +
   plugins), NOT a store of your private work -- the moat that matters is intact.
-- **Plugin marketplace (`polaris plugins` + the registry's /v1/plugins)** --
+- **Plugin marketplace (`commandem plugins` + the registry's /v1/plugins)** --
   SANCTIONED (Sept/Oct target; design settled 2026-07 by a three-design,
   three-adversarial-judge panel -- docs/plugin-security.md is the canonical
   honest-claims table; do not make a security claim stronger than that table).
@@ -1632,9 +1632,9 @@ old claim was wrong):
 - `github.com/BurntSushi/toml` - parsing the in-repo `polaris.toml`
   project manifest (the SPEC.md project contract). Was not in the
   original trigger list; justified by the manifest feature.
-- `github.com/charmbracelet/bubbletea` + `lipgloss` - the `polaris ui`
+- `github.com/charmbracelet/bubbletea` + `lipgloss` - the `commandem ui`
   TUI. Trigger ("TUI becomes a real need") fired.
-- `github.com/SherClockHolmes/webpush-go` - the `polaris web` PWA's Web
+- `github.com/SherClockHolmes/webpush-go` - the `commandem web` PWA's Web
   Push. The encrypted Web Push wire format (RFC 8291 aes128gcm + RFC 8292
   VAPID ES256 JWT) is exactly the "don't hand-roll crypto" case the dep
   doctrine allows; pulls in `golang-jwt/jwt` + `x/crypto`. Justified by the
@@ -1673,7 +1673,7 @@ they're not silently overshot):
   `--max-turns`/`--max-tokens` read as the wrong type). Flag-less
   verbs (run/next/add/remove/migrate) stay on plain `leaf` with their
   own stdlib parsing. Exit codes flow through the `*exitErr` sentinel;
-  `polaris bogus` still exits 2.
+  `commandem bogus` still exits 2.
 - **`internal/store/`** - **SHIPPED (`c2df16a` + `bf280bc`).**
   `WriteAtomic` + `AppendLine` are the entire surface; thirteen call
   sites migrated (state.json, agents.json, lock.json,
@@ -1691,7 +1691,7 @@ they're not silently overshot):
   `internal/support` is the single resolver every store calls, so the
   STATE-PATH half of a cross-platform port has one home. The port is
   NOT one file, though (a claim earlier wording overstated): a
-  portability check found polaris cross-compiles clean for Linux
+  portability check found commandem cross-compiles clean for Linux
   (POSIX), but a real Linux port also needs the dispatch (`internal/
   actions`: `open`+`osascript`/Terminal), notification (`notify.go`:
   `osascript`), launchd (`internal/launchd`), VS Code source
@@ -1699,7 +1699,7 @@ they're not silently overshot):
   (syncstate/doctor/health) -- each independently macOS-bound. Windows
   does NOT even compile (`internal/store` uses `syscall.Flock` +
   `SysProcAttr.Setpgid` + Unix signals). All deferred by design (nobody
-  runs polaris off macOS); recorded honestly so the scope isn't a
+  runs commandem off macOS); recorded honestly so the scope isn't a
   surprise the day someone tries.
 - **`internal/stream/`** - **SHIPPED (`fc1e672`).** Encoder +
   SchemaVersion + IsLoopback + Diff live in the package. The polling
@@ -1756,8 +1756,8 @@ The unit tests cover the internal LOGIC; they do NOT prove the shipped
 binary actually parses a flag, resolves a project, formats output, and
 exits correctly. That gap is closed by **`test/e2e`** (`make e2e`, also
 part of `go test ./...` so pre-commit runs it): a blackbox harness that
-**builds the real `polaris` binary once** (TestMain) and drives actual
-`polaris <verb>` invocations, asserting on stdout/stderr/exit code.
+**builds the real `commandem` binary once** (TestMain) and drives actual
+`commandem <verb>` invocations, asserting on stdout/stderr/exit code.
 
 Doctrine for it, so it stays trustworthy:
 
@@ -1766,10 +1766,10 @@ Doctrine for it, so it stays trustworthy:
   / API keys leak in), so the support dir (registry, state), `~/.claude`
   sessions, and `triggers.toml` are isolated and provider availability /
   embed config are deterministic. A test can never see or mutate your
-  real polaris state, and `route` deterministically picks claude (the
+  real commandem state, and `route` deterministically picks claude (the
   only PATH-available provider in that env) with NO tokens spent.
 - **Real fixtures, real verbs.** Helpers build a git repo + `polaris.toml`
-  and register it via the actual `polaris add`, and seed synthetic
+  and register it via the actual `commandem add`, and seed synthetic
   `~/.claude` transcripts (encoded dir + jsonl) so `trace`/`import`/
   `sessions` have genuine data. The checks exercise the new feature
   surface (add/projects/status/recipe/route/context/trace/import/
@@ -1828,27 +1828,27 @@ useful:
 **DONE.** `internal/sources/beacon` is deleted. Step 1 (registry-
 first dispatch resolver) shipped in `e5dfba5`; steps 2-4 (drop the
 source + the `fetchSnapshot`/`resolveProject` beacon arms + guards +
-`beacon.Available()`; de-beacon the errors) followed - the polaris
+`beacon.Available()`; de-beacon the errors) followed - the commandem
 registry is the sole project source. **`--json` schema change:** the
 project list now rides under `sources.polaris` (the merged array),
 replacing the old raw `sources.beacon` passthrough, which was the
 *only* place projects appeared in `--json` - a consumer that parsed
 `sources.beacon` must move to `sources.polaris`. **Kept (NOT beacon
-as a source):** beacon the app, polaris's own history
-(`internal/checks`), and the `polaris migrate` on-ramp
+as a source):** beacon the app, commandem's own history
+(`internal/checks`), and the `commandem migrate` on-ramp
 (`registry.MigrateFromBeacon` reads beacon's TOML files directly -
 a stable filesystem path, not the retired `--json` adapter). The
 historical plan below is retained as the record of how it went.
 
 `internal/sources/beacon` (the `beacon status/projects --json`
-adapter) was superseded by polaris's own registry
+adapter) was superseded by commandem's own registry
 (`internal/registry` + `polarisSrc`). This was the deliberate
-direction, not drift: polaris is the command center / system of
+direction, not drift: commandem is the command center / system of
 record; beacon is a sensor.
 
 **Scope of the retirement (read this first):** it retires *beacon as
 a project source*, NOT beacon the app. Beacon stays the alert /
-long-running-job sensor, and polaris still ingests beacon's *history*
+long-running-job sensor, and commandem still ingests beacon's *history*
 as one status input (see "Scope boundary"). Only the registry/project
 adapter goes away.
 
@@ -1876,7 +1876,7 @@ Ordered plan (all steps executed):
    "no project source" error to drop the beacon mention.
 4. Dropped the now-stale `reference_beacon_cli_seam` risk: with the
    adapter gone, a beacon `--json` schema change can no longer
-   break polaris.
+   break commandem.
 
 Execution trigger: step 1 was done first (a pure improvement).
 Steps 3-4 fired when the registry became the de facto system of
@@ -1892,17 +1892,17 @@ git tag -a v0.X.0 -m "summary of release"
 git push origin --tags
 ```
 
-After tagging, `polaris version` on a clean checkout reports the new tag, and `polaris version --check` on older installs reports it as available.
+After tagging, `commandem version` on a clean checkout reports the new tag, and `commandem version --check` on older installs reports it as available.
 
 <!-- polaris:managed:start -->
-<!-- Managed by `polaris brief`. Do not edit between these markers;
-     edit the polaris directives file and re-run `polaris brief`. -->
+<!-- Managed by `commandem brief`. Do not edit between these markers;
+     edit the commandem directives file and re-run `commandem brief`. -->
 
-## Polaris
+## Commandem
 
-This project is tracked by **polaris**, a cross-project command
+This project is tracked by **commandem**, a cross-project command
 center. Its machine contract is `polaris.toml` at the repo root
-(mode, commands, conventions - see it / SPEC.md). Polaris
+(mode, commands, conventions - see it / SPEC.md). Commandem
 coordinates status and dispatch across projects and propagates
 the standing directives below to every tracked project.
 

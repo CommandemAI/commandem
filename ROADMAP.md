@@ -1,4 +1,4 @@
-# Polaris roadmap
+# Commandem roadmap
 
 Living document. The cobra command tree in `cmd/polaris/cobracmd.go`
 is the authoritative command list (75+ verbs); this doc tracks
@@ -6,7 +6,7 @@ direction, not inventory.
 
 ## Current state (2026-07-02)
 
-Polaris is a Go single-binary CLI (22K+ LOC, 27 packages) plus a
+Commandem is a Go single-binary CLI (22K+ LOC, 27 packages) plus a
 native macOS menubar + window app (Swift/SwiftUI, 11K LOC) and a
 native iOS app (SwiftUI, v0.1). 430+ commits, 950+ tests, all passing.
 
@@ -48,17 +48,17 @@ this cycle (noted below).
 
 1. **Smarter attention decay.** Auto-snooze projects that stay in
    attention >24h without interaction. Configurable via
-   `polaris prefs set attention_decay_hours`. Done.
+   `commandem prefs set attention_decay_hours`. Done.
 
 2. **Project groups in the menubar.** Tag-based sidebar grouping
    with collapsible sections. The Status/Tags toggle is in the
    sidebar picker. Done.
 
-3. **Digest email/push.** `polaris digest --send ntfy|email`
+3. **Digest email/push.** `commandem digest --send ntfy|email`
    delivers the weekly summary via SMTP or ntfy.sh. Done.
 
 4. **Focus integration with notifications.** Non-focused project
-   notifications suppressed when `polaris focus` is active. Done.
+   notifications suppressed when `commandem focus` is active. Done.
 
 5. **Plugin marketplace / examples.** Five example plugins shipped
    in `examples/plugins/`: polaris-deploy, polaris-lint-all,
@@ -78,7 +78,7 @@ this cycle (noted below).
 - **On-device LLM.** Apple MLX generation provider for suggest /
   commit / testgap. Free, private, no quota. Auto-falls-back to
   local -> cloud.
-- **Chat message suggestions.** `polaris suggest` proposes the next
+- **Chat message suggestions.** `commandem suggest` proposes the next
   chat message from tracked conversation history.
 - **PM phase dates.** Phase due dates + overdue flagging per project;
   roadmap tab as the default second pane.
@@ -96,12 +96,12 @@ Larger efforts that need design discussion or external triggers.
    time tracking proves insufficient.
 
 8. **Team dashboard.** Shared web view where team members push their
-   polaris state to a central server. "Who's working on what, what's
+   commandem state to a central server. "Who's working on what, what's
    blocked, who has PRs waiting." Requires a server component
    (breaks local-first). Build as a separate service consuming
-   `polaris status --json` via the webhook receiver or scheduled push.
+   `commandem status --json` via the webhook receiver or scheduled push.
 
-9. **Agent file family propagation.** `polaris brief` already writes
+9. **Agent file family propagation.** `commandem brief` already writes
    CLAUDE.md managed blocks. Extending to propagate `.claude/agents/`
    personas and MCP server configs across projects is the same shape.
    Gated on: (a) format stabilization (VS Code's agent customization
@@ -110,11 +110,11 @@ Larger efforts that need design discussion or external triggers.
 
 10. **VS Code Agents window integration.** If VS Code ships a
     documented Agents-window API or extension point, evaluate a
-    polaris observer/dispatcher integration (never reimplementation,
+    commandem observer/dispatcher integration (never reimplementation,
     never undocumented-format reverse-engineering). Until then, the
     existing `vscode` focus source is sufficient.
 
-11. **Cross-machine registry sync.** `polaris sync-state` handles
+11. **Cross-machine registry sync.** `commandem sync-state` handles
     preferences/notes/history via iCloud. The registry (projects/)
     is machine-specific (different working_dir paths). A registry
     merge that maps paths per-machine would enable true multi-machine
@@ -141,12 +141,12 @@ unblocks or improves the next):
 2. **P2: wire `--worktree` into `runner` and `ask`. DONE.** Both verbs
    now accept `--worktree`; each run is isolated in a throwaway git
    branch, same as autopilot. `AgentRun.WorktreeBranch` persists the
-   branch name so `polaris queue` can show the review target. Failure
+   branch name so `commandem queue` can show the review target. Failure
    paths call `wt.Discard()` rather than leaking branches.
 
 3. **P4: auto-capture. DONE.** `autoCapture` fires when an autopilot run
    completes with `out.Reason == "verified"` (no LLM call; template-based
-   lesson from goal + verify cmd + last model text). `polaris post-commit`
+   lesson from goal + verify cmd + last model text). `commandem post-commit`
    new verb captures a lesson from the most recent git commit (CWD-to-registry
    match; `--install` wires a `.git/hooks/post-commit` script). Source tags:
    `"autopilot"` and `"commit:<sha>"` respectively.
@@ -185,11 +185,11 @@ comparison](https://www.tembo.io/blog/coding-cli-tools-comparison),
 cross-project triage + unattended scheduling is unoccupied.** Two of the
 most complete projects (kodo, AI-Agents-Orchestrator) name "single
 repository, no cross-project attention/triage" and "no autonomous
-scheduler" as their *own* limitations. Those are polaris's two structural
+scheduler" as their *own* limitations. Those are commandem's two structural
 advantages (the registry + attention layer; the runner/autopilot/launchd).
 
 **The thesis: don't compete on agent ENGINE, compete on the APPROACH around
-it.** polaris embeds the actual `claude` CLI (and, via P1, codex/gemini), so
+it.** commandem embeds the actual `claude` CLI (and, via P1, codex/gemini), so
 it has no engine deficit -- it runs the same best-in-class agents as Warp and
 Cursor. The differentiation is the conductor layer: cross-project, unattended,
 verification-gated, memory-informed. The one-line product:
@@ -200,12 +200,12 @@ verification-gated, memory-informed. The one-line product:
 
 Each piece below is borrowable from a proven project; the *combination*,
 pointed across projects, is what none of them can assemble without first
-becoming polaris. Ordered by dependency (each builds on the prior).
+becoming commandem. Ordered by dependency (each builds on the prior).
 
 **P1. Multi-agent dispatch (`--agent`). SHIPPED.** Generalized "the agent"
 from hardcoded-claude to a routed, per-project choice: the `internal/agentcli`
 registry (claude / codex / gemini / copilot / aider, detected via LookPath
-like the `eval` providers); `polaris open <pat> --agent codex`;
+like the `eval` providers); `commandem open <pat> --agent codex`;
 `open --list-agents`; an optional `agent = "codex"` field in `polaris.toml`
 (threaded through ProjectConfig -> project.Project.AgentCLI) so dispatch routes
 per project (resolution: flag -> toml -> claude default; an unknown name fails
@@ -249,8 +249,8 @@ YES or the rejection is fed back and the loop continues (bounded by caps).
 is an append-only JSONL store (`memory.jsonl`) of lessons -- decisions /
 mistakes / patterns / fixes -- recorded per project but RETRIEVABLE ACROSS
 projects, the thing AI-Agents-Orchestrator's architecture *deliberately
-forbids* ("multi-project isolation without cross-contamination"). `polaris
-remember <pat> "<lesson>"` records; `polaris recall "<query>"` searches every
+forbids* ("multi-project isolation without cross-contamination"). `commandem
+remember <pat> "<lesson>"` records; `commandem recall "<query>"` searches every
 project (`recall` is always cross-project -- the moat -- so it takes no
 `--project`, honoring the positional-scope convention). Retrieval is
 deliberately lightweight (distinct-term overlap + a recency boost, no
@@ -271,13 +271,13 @@ model + stores the lessons), so the store isn't empty on day one. *Remaining:* s
 the runtime items below). State-aware seeding and default-on shipped in the
 "Next milestone" P5 item.
 
-**P6. Run monitor + receipts. FIRST CUT SHIPPED.** `polaris queue --watch`
+**P6. Run monitor + receipts. FIRST CUT SHIPPED.** `commandem queue --watch`
 re-renders the agent queue every 2s until Ctrl-C -- the live run monitor, so
 the overnight loop is watchable (each line enriched with elapsed + output
 tokens). `internal/agents/receipt.go` persists a per-run **receipt** to
 `receipts.jsonl` (capped): autopilot writes one on completion (reason, turns,
 cost, duration, verify-fails, and the worktree branch + diffstat to review);
-`polaris queue --receipts` lists them. Closes the loop -- P2/P3 produce
+`commandem queue --receipts` lists them. Closes the loop -- P2/P3 produce
 isolated, verified runs, and P6 makes them watchable + auditable. Borrowed
 from kodo (live table + cost), agenttrace (cost/latency/failures), MartinLoop
 ("rollback evidence" -> the branch + diffstat), Dex ("inspectable run
@@ -294,7 +294,7 @@ yet). Runner receipts shipped as the "Next milestone" P6 item.
 - **Cloud -> local fallback. DONE.** Offline mode now serves stale cache
   and degrades cleanly when gh/claude are unreachable. The `local` provider
   also acts as a cost-free fallback for AI features.
-- **Issue / failing-check -> agent task. DONE.** (borrow: sortie). `polaris
+- **Issue / failing-check -> agent task. DONE.** (borrow: sortie). `commandem
   issue <pattern> <number>` fetches title+body via `gh issue view` and
   enqueues an AgentRun; `--check <run-id>` fetches a failing GitHub Actions
   run (failed job names included) instead. Flags mirror `enqueue`:
@@ -334,7 +334,7 @@ Not work items; revisit triggers.
 - No non-coding work coordination.
 - No SaaS / hosted service (local-first by construction).
 - No reverse-engineering of undocumented formats.
-- Beacon stays a sensor; polaris does not rebuild its alerter role.
+- Beacon stays a sensor; commandem does not rebuild its alerter role.
 
 Agent-orchestration guardrails (from the v2 meta-analysis):
 
@@ -343,11 +343,11 @@ Agent-orchestration guardrails (from the v2 meta-analysis):
   tool-use loop. The interactive chat + the unattended runtime stay
   Claude-protocol-bound by design (claude stream-json + the PreToolUse hook).
 - **No agent swarms.** No agent-to-agent messaging, mailboxes, or
-  shogun/karo hierarchies (hcom / shire / multi-agent-shogun). polaris
+  shogun/karo hierarchies (hcom / shire / multi-agent-shogun). commandem
   coordinates *human* work across projects; an autonomous self-messaging
   swarm is a different, hairier product.
 - **No benchmark-chasing.** Don't compete on SWE-bench / agent-engine quality
-  -- polaris rents the best engines. The fight is the approach (cross-project,
+  -- commandem rents the best engines. The fight is the approach (cross-project,
   unattended, verified, memory-informed), not the model.
 - **No enterprise infra.** No Kubernetes / Prometheus / hosted control plane
   (AI-Agents-Orchestrator's lane). Local-first is the differentiator, not a

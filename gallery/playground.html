@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Polaris Playground -- recipe templating + model routing</title>
+<title>Commandem Playground -- recipe templating + model routing</title>
 <!--
   Self-contained (no framework, no external deps), theme-aware. Two demos, both
   100% client-side:
     1. Recipe playground -- renders a recipe's {{placeholders}} live, exactly
-       like `polaris recipe run`.
+       like `commandem recipe run`.
     2. Route explainer -- ports internal/llm EstimateComplexity + the Route
        policy so you can see which model TIER a task routes to, free + offline.
   Recipe data is inlined by scripts/build-gallery.py (the __RECIPES_JSON__
@@ -107,8 +107,8 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>Polaris Playground</h1>
-    <p>See how Polaris renders a recipe and picks a model tier &mdash; live, in your browser, no server, no tokens spent.</p>
+    <h1>Commandem Playground</h1>
+    <p>See how Commandem renders a recipe and picks a model tier &mdash; live, in your browser, no server, no tokens spent.</p>
   </header>
 
   <div class="tabs" role="tablist" aria-label="Demos">
@@ -148,7 +148,7 @@
     </div>
     <p class="meta">
       <code>{{diff}}</code>, <code>{{status}}</code> and <code>{{files}}</code> are shown as a sample here &mdash;
-      Polaris fills them from <b>your repo's live git</b> when the recipe runs (via <code>polaris recipe run</code>
+      Commandem fills them from <b>your repo's live git</b> when the recipe runs (via <code>commandem recipe run</code>
       or the MCP prompt). That project-context rendering is what a static prompt library can't do.
     </p>
   </section>
@@ -179,7 +179,7 @@
     <div class="out-head"><h3>Provider preference <span class="hint" id="band-label"></span></h3></div>
     <ol class="route" id="route-list" aria-live="polite"></ol>
     <p class="meta">
-      Polaris picks the first provider that's actually <b>available</b> in your environment (after the
+      Commandem picks the first provider that's actually <b>available</b> in your environment (after the
       <code>--local</code> / <code>--max-cost</code> filters). The scorer is deterministic and free &mdash; no model call.
     </p>
   </section>
@@ -257,7 +257,7 @@
     };
     outEl.textContent = render(r.template || "", vars);
     var brief = vars.input.replace(/"/g, '\\"');
-    cmdEl.textContent = 'polaris recipe run ' + r.name + " " + vars.project + ' "' + brief + '"';
+    cmdEl.textContent = 'commandem recipe run ' + r.name + " " + vars.project + ' "' + brief + '"';
   }
 
   function loadRecipes(list) {

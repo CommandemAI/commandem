@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  The Polaris recipe gallery: a searchable, static-first view of the recipe
+  The Commandem recipe gallery: a searchable, static-first view of the recipe
   library (PRF; see docs/recipe-format.md). Deliberately a single self-contained
   file with NO framework and NO external dependency -- it dogfoods the very
   quality bar the recipes preach (static-first, minimal deps, design tokens,
@@ -12,7 +12,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Polaris Recipes</title>
+<title>Commandem Recipes</title>
 <style>
   :root {
     --bg: #f7f8fa; --fg: #1a1d21; --muted: #5b6570; --card: #ffffff;
@@ -101,8 +101,8 @@
 <body>
 <div class="wrap">
   <header>
-    <p style="margin:0 0 8px"><a href="./index.html">&larr; Polaris</a></p>
-    <h1>Polaris Recipes</h1>
+    <p style="margin:0 0 8px"><a href="./index.html">&larr; Commandem</a></p>
+    <h1>Commandem Recipes</h1>
     <p>Opinionated, project-context-aware prompt recipes. <span class="count" id="count"></span></p>
     <p><a href="./playground.html">Try the interactive playground &rarr;</a> render a recipe live, or see which model tier a task routes to.</p>
   </header>
@@ -269,12 +269,12 @@
     if (r.source === "community") {
       // Community recipes aren't shipped in the binary; import the file first.
       // `recipe import` is file-only (no URL fetch), so save the template below.
-      cmd = "polaris recipe import " + r.name + ".md";
+      cmd = "commandem recipe import " + r.name + ".md";
       hint.textContent = "Community recipe. Save the template below as " + r.name +
-        ".md, import it, then: polaris recipe run " + r.name + " <project>" + brief + ".";
+        ".md, import it, then: commandem recipe run " + r.name + " <project>" + brief + ".";
       hint.hidden = false;
     } else {
-      cmd = "polaris recipe run " + r.name + " <project>" + brief;
+      cmd = "commandem recipe run " + r.name + " <project>" + brief;
       hint.hidden = true;
     }
     document.getElementById("dlg-cmd").textContent = cmd;

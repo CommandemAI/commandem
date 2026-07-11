@@ -1,30 +1,30 @@
-# Polaris project contract (SPEC)
+# Commandem project contract (SPEC)
 
 The authoritative format every project follows to be coordinated by
-polaris. If something here disagrees with code, the code is the bug.
+commandem. If something here disagrees with code, the code is the bug.
 
 Versioned with the spec: **contract v2** (v2 adds `run_command`; v1
 manifests remain valid — the field is optional).
 
-## 1. How a project joins polaris
+## 1. How a project joins commandem
 
 A project declares itself with a **`polaris.toml` manifest committed at
 its root**. This file is the authoritative self-description — it travels
-with the code, is versioned with it, and is what "adopting the polaris
+with the code, is versioned with it, and is what "adopting the commandem
 format" means concretely.
 
 ```
 cd ~/code/my-project
-polaris init                 # scaffolds ./polaris.toml
+commandem init                 # scaffolds ./polaris.toml
 $EDITOR polaris.toml         # uncomment a mode, fill required fields
-polaris add .                # validates + registers; re-run to re-sync
+commandem add .                # validates + registers; re-run to re-sync
 ```
 
 The central registry (`~/Library/Application Support/polaris/projects/`)
-is a **materialized index**, not the source of truth: `polaris add`
+is a **materialized index**, not the source of truth: `commandem add`
 copies the validated manifest there under a `<slug>.toml`. Editing the
-in-repo `polaris.toml` and re-running `polaris add .` re-syncs. (Beacon's
-old TOMLs bootstrap-import via `polaris migrate`.)
+in-repo `polaris.toml` and re-running `commandem add .` re-syncs. (Beacon's
+old TOMLs bootstrap-import via `commandem migrate`.)
 
 ## 2. `polaris.toml` schema
 
@@ -41,33 +41,33 @@ old TOMLs bootstrap-import via `polaris migrate`.)
 | `progress_regex` | string | no | Regex with **exactly one capture group** around the progress count. |
 | `progress_total` | int | no | Denominator for progress display. |
 | `queue_file` | string | no | Path to a queued-runs file (informational today). |
-| `run_command` | string | no (v2) | Shell command `polaris run` starts (detached, in `working_dir`). Enables process control without changing the project's mode. |
-| `health_url` | string | no | Single endpoint `polaris monitor` GETs (up = any 2xx). Shorthand for one `[[check]]`. |
+| `run_command` | string | no (v2) | Shell command `commandem run` starts (detached, in `working_dir`). Enables process control without changing the project's mode. |
+| `health_url` | string | no | Single endpoint `commandem monitor` GETs (up = any 2xx). Shorthand for one `[[check]]`. |
 | `[[check]]` | array of tables | no | Synthetic monitoring checks (see §2.1). Multiple entries = multi-endpoint. Orthogonal to the mode. |
-| `links_check_command` | string | no | Hook `polaris links` runs (in `working_dir`): exit 0 = clean, non-zero = broken links (output = the list). Polaris owns the schedule + reporting; the repo only exposes the hook. Orthogonal to the mode. |
+| `links_check_command` | string | no | Hook `commandem links` runs (in `working_dir`): exit 0 = clean, non-zero = broken links (output = the list). Commandem owns the schedule + reporting; the repo only exposes the hook. Orthogonal to the mode. |
 
 ### Mode is optional and exclusive
 
 A project declares **at most one** mode:
 
-- **Mode A — periodic** (`check_command` set): polaris's daemon runs the
+- **Mode A — periodic** (`check_command` set): commandem's daemon runs the
   command every `check_interval_minutes`.
-- **Mode B — long-running** (`process_pattern` set): polaris tracks the
+- **Mode B — long-running** (`process_pattern` set): commandem tracks the
   process via pgrep + log inspection.
-- **Observe-only** (neither set): polaris still tracks the project via its
+- **Observe-only** (neither set): commandem still tracks the project via its
   other sources (git, gh PRs, claude sessions, VS Code focus) -- it just
   runs no checks and tracks no long-run. This is the "watch git/PRs until
-  it declares itself" state, and the shape `polaris init` scaffolds, so the
+  it declares itself" state, and the shape `commandem init` scaffolds, so the
   init -> add flow works without first hand-editing a mode in.
 
-Declaring **both** modes is a validation error (`polaris add` rejects it):
+Declaring **both** modes is a validation error (`commandem add` rejects it):
 the scheduler/longrun split must stay unambiguous. Declaring neither is
 fine.
 
 ### 2.1 Synthetic checks (`[[check]]`)
 
 Orthogonal to the mode: any project can declare HTTP checks that
-`polaris monitor` runs and rolls up (a project is **down** if **any** of
+`commandem monitor` runs and rolls up (a project is **down** if **any** of
 its checks fails; the legacy `health_url`, if set, is one default check).
 
 | field | type | default | meaning |
@@ -101,7 +101,7 @@ url = "https://example.com/"
  {"name":"go_test","ok":false,"msg":"FAIL: TestFoo"}]
 ```
 
-**Fallback:** if stdout is not a JSON array, polaris synthesizes a single
+**Fallback:** if stdout is not a JSON array, commandem synthesizes a single
 result `{"name":"(stdout)","ok":<exit==0>,"msg":<trimmed output>}`. So a
 check that just exits 0/1 still works — it just won't have per-check
 granularity. `msg` is truncated to 400 chars in fallback.
@@ -121,11 +121,11 @@ granularity. `msg` is truncated to 400 chars in fallback.
 
 ## 5. Consumption surfaces (read side)
 
-Anything consuming polaris uses one of:
+Anything consuming commandem uses one of:
 
-- `polaris status --json` — `{"sources": {...}}` envelope, merged per
+- `commandem status --json` — `{"sources": {...}}` envelope, merged per
   project, augmentations nested (`git`, `gh`, `claude`).
-- `polaris stream` — long-lived NDJSON: `hello` → `snapshot` →
+- `commandem stream` — long-lived NDJSON: `hello` → `snapshot` →
   `attention_enter` / `attention_leave` / `error`. Schema-versioned in
   the `hello` event.
 
@@ -136,25 +136,25 @@ These are stable contracts; breaking them is a major version bump.
 Opt-in via `run_command`. These are **explicit verbs only** — never
 triggered by the daemon, status, or stream:
 
-- `polaris run <project>` — starts `run_command` detached in
+- `commandem run <project>` — starts `run_command` detached in
   `working_dir`, in its own process group (survives the CLI exiting).
   Output appended to `~/Library/Logs/polaris-run-<slug>.log`.
-- `polaris stop <project>` — `SIGTERM`s processes matching the
+- `commandem stop <project>` — `SIGTERM`s processes matching the
   project's `process_pattern` (the same pattern longrun uses for
   liveness). No `process_pattern` → nothing to stop.
 
 Mode is unchanged by `run_command`: a long-running project still
-declares `process_pattern`; `run_command` just gives polaris the verb
+declares `process_pattern`; `run_command` just gives commandem the verb
 to start it.
 
 ## 7. What's NOT in the contract (deliberately)
 
 - Agent orchestration (roadmap 15b) ships **dry-run-first** and is
-  outside the project contract (it needs no manifest fields): `polaris
+  outside the project contract (it needs no manifest fields): `commandem
   ask <project> "<task>"` runs a headless `claude` agent in
   `--mode plan` (read-only — proposes, changes nothing), stores the
-  plan, and `polaris approve <project>` executes it with write
-  permission. `polaris ask --mode acceptEdits|dontAsk|bypassPermissions`
+  plan, and `commandem approve <project>` executes it with write
+  permission. `commandem ask --mode acceptEdits|dontAsk|bypassPermissions`
   is the explicit opt-in "approve in advance" / full-auto path (no
   approve step). No new dependency — drives the `claude` CLI already
   on PATH; `--max-budget-usd` is passed as a hard backstop. A
@@ -163,11 +163,11 @@ to start it.
   never `git push`/`reset`/`rebase`/`filter-repo`/`remote`/`tag` —
   you review its commits and push yourself. A `planned` task surfaces
   in the attention bucket until approved.
-- The desktop window shell and `polaris chat` live proxy (roadmap 16)
+- The desktop window shell and `commandem chat` live proxy (roadmap 16)
   are likewise outside the project contract — no manifest fields.
-  `polaris chat <project>` proxies a live `claude` stream-json session
+  `commandem chat <project>` proxies a live `claude` stream-json session
   (stdin: `{"text":"..."}` user turns; stdout: `ChatEvent` NDJSON,
-  schema-versioned in `hello` like `polaris stream`). It runs behind
+  schema-versioned in `hello` like `commandem stream`). It runs behind
   the *same* floor as agent orchestration above: the non-overridable
   `--disallowedTools` denylist in every mode, the `--max-budget-usd`
   backstop, and the single-flight quota lock (a live chat cannot run
@@ -175,7 +175,7 @@ to start it.
   continues a prior session. These NDJSON I/O surfaces are stable
   contracts (the Swift window is a pure renderer); breaking them is a
   major version bump, same as `status --json` / `stream`.
-- `polaris config` and `polaris stats` (roadmap 16 follow-ons) are
+- `commandem config` and `commandem stats` (roadmap 16 follow-ons) are
   read-only inspectors, also outside the project contract (no
   manifest fields): `config` lists/prints a project's Claude
   config/instruction files (CLAUDE.md, `.claude/settings*`,
@@ -183,14 +183,14 @@ to start it.
   global `~/.claude`; `stats` aggregates Claude usage (your vs agent
   messages, tokens) + cheap git facts. `--json` shapes back the
   window's Config/Stats tabs (stable contracts, same bump rule).
-  `polaris remove` deletes only the materialized registry entry; the
+  `commandem remove` deletes only the materialized registry entry; the
   in-repo polaris.toml (the source of truth, §1) is never touched.
 - Notion / external sinks are downstream of `status --json`, never a
-  source — the local-first stance is contractual. `polaris sync notion`
+  source — the local-first stance is contractual. `commandem sync notion`
   (phase 12, shipped) is **strictly one-way**: it upserts one page per
   unmuted project and the only read it performs against Notion is a
   by-Name lookup for upsert idempotency — Notion data is never mapped
-  back into polaris state. Config: `POLARIS_NOTION_TOKEN` +
+  back into commandem state. Config: `POLARIS_NOTION_TOKEN` +
   `POLARIS_NOTION_DB` (or `notion.toml` in the support dir). The
   target database must have these properties: **Name** (title),
   **State** (select), **Action** (rich_text), **WorkingDir**

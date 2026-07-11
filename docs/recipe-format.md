@@ -1,6 +1,6 @@
-# Polaris Recipe Format (PRF) v1
+# Commandem Recipe Format (PRF) v1
 
-PRF is the portable interchange format for Polaris recipes: a versioned,
+PRF is the portable interchange format for Commandem recipes: a versioned,
 self-identifying, **round-trippable** contract so a recipe can be exported,
 shared as a file, and imported back without loss.
 
@@ -8,7 +8,7 @@ This is deliberately **not** a bid to be an industry standard — the prompt-
 template space already has [MCP prompts](https://modelcontextprotocol.io/specification/2025-06-18/server/prompts)
 (the wire/interop layer), [Dotprompt](https://github.com/google/dotprompt) (a
 file format), and [fabric](https://github.com/danielmiessler/fabric) (a
-community corpus). PRF is just Polaris's own contract, defined properly and
+community corpus). PRF is just Commandem's own contract, defined properly and
 designed with adapters (see [Interop](#interop)) so it converges with those
 rather than siloing.
 
@@ -33,7 +33,7 @@ Build a production-quality APP DASHBOARD for **{{project}}** (`{{cwd}}`).
 
 - **`+++ … +++` (optional) — TOML frontmatter**, the facets. All fields
   optional: `tags` (string array), `stack` (primary tech), `level`
-  (`beginner`|`intermediate`|`advanced`). Reuses the TOML dependency polaris
+  (`beginner`|`intermediate`|`advanced`). Reuses the TOML dependency commandem
   already has — no YAML.
 - **`<!-- … -->` (optional) — the one-line description.**
 - **Body** — markdown with `{{placeholders}}` (see [Variables](#variables)).
@@ -76,7 +76,7 @@ A versioned JSON container of many recipes — what `recipe export` writes and
   import` can't be pointed at an arbitrary file and quietly do nothing.
 - **`schema_version`** — bumps ONLY on a breaking change to the shape (a
   renamed/removed field); added optional fields are additive and an importer
-  tolerates a newer version. Same rule as the `polaris stream` schema.
+  tolerates a newer version. Same rule as the `commandem stream` schema.
 - **`recipes[]`** — the portable `Record`: intrinsic fields only. `builtin` is
   deliberately **excluded** (it's a local property — was it shipped in this
   binary?); an imported recipe always becomes a user recipe. `category` is
@@ -106,11 +106,11 @@ Rendered by `recipe run` / `Render`:
 ## CLI
 
 ```bash
-polaris recipe export --json          # -> a PRF bundle (builtin-only) on stdout
+commandem recipe export --json          # -> a PRF bundle (builtin-only) on stdout
 make recipes-index                    # -> dist/recipes.json (gallery index)
-polaris recipe import bundle.json      # install every recipe in a bundle
-polaris recipe import shared.md        # install a single recipe file
-polaris recipe import x.json --force   # overwrite existing recipes of the same name
+commandem recipe import bundle.json      # install every recipe in a bundle
+commandem recipe import shared.md        # install a single recipe file
+commandem recipe import x.json --force   # overwrite existing recipes of the same name
 ```
 
 `export` is **builtin-only** on purpose — it publishes the canonical shipped
@@ -127,10 +127,10 @@ neighbouring formats (import adapters are the natural next rung):
 |---|---|---|
 | **fabric** pattern | a dir with `system.md` (+ `user.md`) | `name` = dir name; `template` = the pattern body; `category` = `analysis` |
 | **Dotprompt** `.prompt` | YAML frontmatter + Handlebars | frontmatter `→` facets (`stack`/`level` where present); `{{var}}` Handlebars `≈` our `{{var}}`; body `→` template |
-| **MCP prompt** | `prompts/get` with `arguments` | **shipped** -- every recipe is exposed over `polaris mcp` as a prompt; `project`/`input` are the arguments, and `{{cwd}}`/git context is filled server-side |
+| **MCP prompt** | `prompts/get` with `arguments` | **shipped** -- every recipe is exposed over `commandem mcp` as a prompt; `project`/`input` are the arguments, and `{{cwd}}`/git context is filled server-side |
 
 The MCP-prompts direction is the highest-leverage interop, and it ships (phase
-33): `polaris mcp` advertises the `prompts` capability and exposes every recipe
+33): `commandem mcp` advertises the `prompts` capability and exposes every recipe
 (builtins + your own) via `prompts/list` + `prompts/get`, so each becomes a
 native slash command in any MCP client (Claude Desktop, Claude Code, ...). The
 `project` argument is resolved to a real working dir, so the recipe's

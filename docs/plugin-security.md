@@ -27,12 +27,12 @@ approved version stays installable — no rug-pull, no resubmit-DoS), and
 | Minimal-env allowlist (`PATH HOME TMPDIR LANG LC_ALL TERM SHELL USER LOGNAME` + the polaris contract vars + manifest-declared `env`) | **enforced** | An undeclared environment variable — including oddly-named credentials a blocklist would miss — never reaches a marketplace plugin. |
 | `network = false` → deny-network sandbox (`sandbox-exec`, `(deny network*)`), **fail-closed** | **enforced** | A network=false plugin cannot open sockets. If `sandbox-exec` is unavailable the plugin **refuses to run** rather than silently degrading (`POLARIS_NO_SANDBOX=1` is the explicit, warned override). |
 | Other capability fields (`read_*`, `write_*`, `exec`) | **disclosure only** | Legibility for the moderator and installer. **Not confined at runtime.** A plugin that lies about `write_home` is caught by moderation reading the source, not by a wall. |
-| Agent-runtime gate (`POLARIS_AGENT_RUN` marker; marketplace plugins refuse to dispatch inside unattended runs) | **best-effort floor** | Same class as the RiskyToolDenylist: an agent with Bash can strip the env (`env -u POLARIS_AGENT_RUN polaris <plugin>`) — and can exec anything on disk anyway, so plugins add no *new* agent authority. Hand-dropped plugins (your own files, not in the lockfile) are deliberately NOT gated: trust the user with escape hatches. |
+| Agent-runtime gate (`POLARIS_AGENT_RUN` marker; marketplace plugins refuse to dispatch inside unattended runs) | **best-effort floor** | Same class as the RiskyToolDenylist: an agent with Bash can strip the env (`env -u POLARIS_AGENT_RUN commandem <plugin>`) — and can exec anything on disk anyway, so plugins add no *new* agent authority. Hand-dropped plugins (your own files, not in the lockfile) are deliberately NOT gated: trust the user with escape hatches. |
 | First install from a **compromised registry** | **NOT protected** | If the registry itself is malicious at first contact, only the displayed source and moderation protect you — not cryptography. Read what the install screen shows you. Signing + a transparency log are the staged fix for *continuity* (see below). |
 
 ## Install-time UX contract
 
-`polaris plugins install <name>` (and the app's review sheet) always shows: the
+`commandem plugins install <name>` (and the app's review sheet) always shows: the
 manifest, the capability box with **per-row enforced-vs-declared labels**, lint
 findings, the sha256, and the **full source**. There is no blind one-click.
 An **update whose capabilities expand refuses a plain `--yes`** and requires
@@ -83,7 +83,7 @@ homepage link.
    **unprotected** and stated as such above.
 6. **Post-install tamper on disk** → per-exec sha verify refuses an
    already-swapped file (best-effort tripwire, not race-free — see the table);
-   `polaris plugins verify` audits every managed plugin against its lockfile
+   `commandem plugins verify` audits every managed plugin against its lockfile
    hash on demand. A lost/corrupt lockfile does not silently downgrade a
    managed plugin to unhardened: the dispatcher refuses a plugin that has a
    manifest sidecar but no lockfile entry.
