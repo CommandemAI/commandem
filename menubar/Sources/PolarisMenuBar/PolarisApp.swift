@@ -491,13 +491,34 @@ struct PolarisApp: App {
     // alpha bbox, dilate the alpha at a ~384px working height
     // (PIL MaxFilter(5)) to thicken strokes, force RGB to black, scale to
     // ~96px tall, base64.
-    static let bearGlyph: NSImage = {
-        let b64 = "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"
-        let img = NSImage(data: Data(base64Encoded: b64) ?? Data()) ?? NSImage()
-        let s = img.size
-        let h: CGFloat = 16  // ~ menu-bar cap height
-        img.size = NSSize(width: h * (s.width / max(s.height, 1)), height: h)
-        img.isTemplate = true  // macOS recolors for the active menu bar
+    // The tray glyph: the "command hub" brand mark (a center node directing six
+    // satellites -- one command center over many repos/agents). Drawn as a
+    // template image so macOS recolors it for the active menu bar. Replaced the
+    // Polaris-era polar bear in the Commandem rename.
+    static let commandGlyph: NSImage = {
+        let s: CGFloat = 18
+        let img = NSImage(size: NSSize(width: s, height: s), flipped: false) { _ in
+            NSColor.black.set() // template -> recolored by the menu bar
+            let c = NSPoint(x: s / 2, y: s / 2)
+            let orbit: CGFloat = 6.3, sat: CGFloat = 1.85, hub: CGFloat = 2.6
+            let spokes = NSBezierPath()
+            spokes.lineWidth = 1.4
+            spokes.lineCapStyle = .round
+            var pts: [NSPoint] = []
+            for i in 0..<6 {
+                let a = CGFloat(i) * .pi / 3
+                let p = NSPoint(x: c.x + orbit * cos(a), y: c.y + orbit * sin(a))
+                pts.append(p)
+                spokes.move(to: c); spokes.line(to: p)
+            }
+            spokes.stroke()
+            for p in pts {
+                NSBezierPath(ovalIn: NSRect(x: p.x - sat, y: p.y - sat, width: 2 * sat, height: 2 * sat)).fill()
+            }
+            NSBezierPath(ovalIn: NSRect(x: c.x - hub, y: c.y - hub, width: 2 * hub, height: 2 * hub)).fill()
+            return true
+        }
+        img.isTemplate = true
         return img
     }()
 
@@ -532,14 +553,14 @@ private struct MenuBarLabel: View {
         let mood = bearMood(model)
         switch mood {
         case .quiet, .working:
-            Image(nsImage: PolarisApp.bearGlyph)
+            Image(nsImage: PolarisApp.commandGlyph)
                 .renderingMode(.template)
         case .offline:
-            Image(nsImage: PolarisApp.bearGlyph)
+            Image(nsImage: PolarisApp.commandGlyph)
                 .renderingMode(.template)
                 .opacity(0.5)
         case .attention, .approvals, .waitingInput:
-            Image(nsImage: PolarisApp.bearGlyph)
+            Image(nsImage: PolarisApp.commandGlyph)
                 .renderingMode(.template)
                 .foregroundStyle(mood.tint)
         }
