@@ -1,7 +1,7 @@
 // Package launchd manages the user-scope LaunchAgent plist that keeps
-// `polaris daemon` running across logout. Replaces the manual steps in
+// `commandem daemon` running across logout. Replaces the manual steps in
 // the v0.4.0 release notes (write plist + launchctl load) with a
-// single `polaris launchd install`.
+// single `commandem launchd install`.
 //
 // Scope: user-only (~/Library/LaunchAgents); polaris is a personal
 // command center and there's no reason for a system-wide daemon.
@@ -24,7 +24,13 @@ import (
 // pinned to one brand. Changing it orphans any jobs already installed under
 // the old prefix -- bootout + reinstall to migrate (or set the env var to
 // keep an existing namespace).
-const defaultLabelPrefix = "com.scarcrux.polaris"
+const defaultLabelPrefix = "com.scarcrux.commandem"
+
+// legacyLabelPrefix is the pre-rename (Polaris) namespace. On install we bootout
+// any job still registered under it for the SAME job id (see migrateLegacyLabel),
+// so renaming the prefix doesn't leave a duplicate agent running under the old
+// brand. No-op under a custom POLARIS_LABEL_PREFIX.
+const legacyLabelPrefix = "com.scarcrux.polaris"
 
 // LabelPrefix returns the active reverse-DNS prefix for launchd job ids:
 // POLARIS_LABEL_PREFIX if set, else defaultLabelPrefix.
@@ -59,7 +65,7 @@ var (
 // differ only in label, the program args after the binary, and
 // KeepAlive: the daemon is a supervised long-lived loop (respawn on
 // exit); the runner is RunAtLoad-only (KeepAlive=false) so a
-// deliberate `polaris kill` is NOT silently undone by a launchd
+// deliberate `commandem kill` is NOT silently undone by a launchd
 // respawn within the session.
 type agentSpec struct {
 	Label     string
@@ -82,18 +88,18 @@ type agentSpec struct {
 
 func daemonSpec() agentSpec {
 	return agentSpec{Label: Label, Args: []string{"daemon"},
-		LogBase: "polaris-daemon.log", KeepAlive: true, ThrottleInterval: 30}
+		LogBase: "commandem-daemon.log", KeepAlive: true, ThrottleInterval: 30}
 }
 
 // runnerSpec is the installed runner job. It passes --from-launchd so
 // the runner HONORS a prior stop sentinel instead of clearing it (a
 // non-interactive start is not the explicit per-invocation intent a
-// manual `polaris runner` is). extra carries the user's chosen
+// manual `commandem runner` is). extra carries the user's chosen
 // --interval/--budget-runs/--auto-execute.
 func runnerSpec(extra []string) agentSpec {
 	return agentSpec{Label: RunnerLabel,
 		Args:    append([]string{"runner", "--from-launchd"}, extra...),
-		LogBase: "polaris-runner.log", KeepAlive: false}
+		LogBase: "commandem-runner.log", KeepAlive: false}
 }
 
 // notifySpec is the installed notification watcher job. extra carries
@@ -103,7 +109,7 @@ func runnerSpec(extra []string) agentSpec {
 func notifySpec(extra []string) agentSpec {
 	return agentSpec{Label: NotifyLabel,
 		Args:    append([]string{"notify"}, extra...),
-		LogBase: "polaris-notify.log", KeepAlive: true, ThrottleInterval: 30}
+		LogBase: "commandem-notify.log", KeepAlive: true, ThrottleInterval: 30}
 }
 
 // slackSpec is the installed Slack webhook job. extra carries the
@@ -113,11 +119,11 @@ func notifySpec(extra []string) agentSpec {
 func slackSpec(extra []string) agentSpec {
 	return agentSpec{Label: SlackLabel,
 		Args:    append([]string{"slack"}, extra...),
-		LogBase: "polaris-slack.log", KeepAlive: true, ThrottleInterval: 30}
+		LogBase: "commandem-slack.log", KeepAlive: true, ThrottleInterval: 30}
 }
 
 // claudeCheckSpec is the periodic claude-version watcher: a one-shot
-// `polaris claude-check --notify` that launchd re-runs every
+// `commandem claude-check --notify` that launchd re-runs every
 // intervalSeconds (RunAtLoad fires it once at login too). KeepAlive is
 // false because it exits each run; StartInterval drives the cadence.
 func claudeCheckSpec(intervalSeconds int) agentSpec {
@@ -126,7 +132,7 @@ func claudeCheckSpec(intervalSeconds int) agentSpec {
 	}
 	return agentSpec{Label: ClaudeCheckLabel,
 		Args:          []string{"claude-check", "--notify"},
-		LogBase:       "polaris-claude-check.log",
+		LogBase:       "commandem-claude-check.log",
 		KeepAlive:     false,
 		StartInterval: intervalSeconds}
 }
@@ -143,7 +149,7 @@ func ClaudeCheckInstall(binPath string, intervalSeconds int) error {
 // ClaudeCheckUninstall stops + removes the watcher.
 func ClaudeCheckUninstall() error { return uninstallFor(ClaudeCheckLabel) }
 
-// linksSpec is the periodic link-check routine: a one-shot `polaris links`
+// linksSpec is the periodic link-check routine: a one-shot `commandem links`
 // that launchd re-runs every intervalSeconds (RunAtLoad fires it once at
 // install too). One-shot (KeepAlive=false); StartInterval drives cadence.
 func linksSpec(intervalSeconds int, extra []string) agentSpec {
@@ -152,7 +158,7 @@ func linksSpec(intervalSeconds int, extra []string) agentSpec {
 	}
 	return agentSpec{Label: LinksLabel,
 		Args:          append([]string{"links"}, extra...),
-		LogBase:       "polaris-links.log",
+		LogBase:       "commandem-links.log",
 		KeepAlive:     false,
 		StartInterval: intervalSeconds}
 }
@@ -217,7 +223,7 @@ func RunnerPlistPath() (string, error) { return plistPathFor(RunnerLabel) }
 
 // LogPath returns where the daemon's stdout/stderr land.
 func LogPath() (string, error) {
-	return logPathFor("polaris-daemon.log")
+	return logPathFor("commandem-daemon.log")
 }
 
 const plistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
@@ -294,6 +300,7 @@ func installSpec(spec agentSpec, binPath string) error {
 	if !filepath.IsAbs(binPath) {
 		return errors.New("binPath must be absolute (use os.Executable)")
 	}
+	migrateLegacyLabel(spec.Label) // Polaris->Commandem: retire the old-prefix job first
 	plistPath, err := plistPathFor(spec.Label)
 	if err != nil {
 		return err
@@ -351,6 +358,21 @@ func uninstallFor(label string) error {
 		return fmt.Errorf("remove plist: %w", err)
 	}
 	return nil
+}
+
+// migrateLegacyLabel unloads + removes the pre-rename (com.scarcrux.polaris.*)
+// plist for the SAME job id before its commandem-prefixed replacement is
+// installed, so the Polaris->Commandem rename never leaves a duplicate agent
+// running under the old brand. No-op under a custom POLARIS_LABEL_PREFIX (the
+// new label won't carry the default prefix) or when no legacy plist exists.
+func migrateLegacyLabel(newLabel string) {
+	if !strings.HasPrefix(newLabel, defaultLabelPrefix) {
+		return
+	}
+	legacy := legacyLabelPrefix + strings.TrimPrefix(newLabel, defaultLabelPrefix)
+	if legacy != newLabel {
+		_ = uninstallFor(legacy) // idempotent: unload + rm the old plist
+	}
 }
 
 // Uninstall stops the daemon and removes its plist (public API

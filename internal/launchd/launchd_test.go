@@ -7,7 +7,7 @@ import (
 )
 
 func TestRenderPlist(t *testing.T) {
-	out, err := renderPlist("/Users/me/go/bin/polaris", "/Users/me/Library/Logs/polaris-daemon.log")
+	out, err := renderPlist("/Users/me/go/bin/polaris", "/Users/me/Library/Logs/commandem-daemon.log")
 	if err != nil {
 		t.Fatalf("renderPlist: %v", err)
 	}
@@ -32,7 +32,7 @@ func TestRenderPlist(t *testing.T) {
 		"<string>" + Label + "</string>",
 		"<string>/Users/me/go/bin/polaris</string>",
 		"<string>daemon</string>",
-		"<string>/Users/me/Library/Logs/polaris-daemon.log</string>",
+		"<string>/Users/me/Library/Logs/commandem-daemon.log</string>",
 		"<key>RunAtLoad</key>",
 		"<key>KeepAlive</key>",
 	} {
@@ -169,8 +169,8 @@ func TestDaemonSpec(t *testing.T) {
 	if !s.KeepAlive {
 		t.Error("daemon KeepAlive must be true")
 	}
-	if s.LogBase != "polaris-daemon.log" {
-		t.Errorf("LogBase = %q, want polaris-daemon.log", s.LogBase)
+	if s.LogBase != "commandem-daemon.log" {
+		t.Errorf("LogBase = %q, want commandem-daemon.log", s.LogBase)
 	}
 }
 
@@ -183,8 +183,8 @@ func TestRunnerSpec(t *testing.T) {
 		if s.KeepAlive {
 			t.Error("runner KeepAlive must be false")
 		}
-		if s.LogBase != "polaris-runner.log" {
-			t.Errorf("LogBase = %q, want polaris-runner.log", s.LogBase)
+		if s.LogBase != "commandem-runner.log" {
+			t.Errorf("LogBase = %q, want commandem-runner.log", s.LogBase)
 		}
 		// Must always include runner + --from-launchd.
 		if len(s.Args) < 2 || s.Args[0] != "runner" || s.Args[1] != "--from-launchd" {
@@ -213,7 +213,7 @@ func TestLabelsAreDistinct(t *testing.T) {
 	}
 	// Both should use the reverse-domain convention.
 	for _, l := range []string{Label, RunnerLabel} {
-		if !strings.HasPrefix(l, "com.scarcrux.polaris.") {
+		if !strings.HasPrefix(l, "com.scarcrux.commandem.") {
 			t.Errorf("label %q does not follow reverse-domain convention", l)
 		}
 	}

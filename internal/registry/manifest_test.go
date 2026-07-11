@@ -30,6 +30,40 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+func TestManifestDualRead(t *testing.T) {
+	write := func(dir, name, body string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A legacy polaris.toml alone still loads (back-compat for projects that
+	// committed the pre-rename filename).
+	t.Run("legacy polaris.toml", func(t *testing.T) {
+		dir := t.TempDir()
+		write(dir, LegacyManifestName, "name = \"Legacy\"\n")
+		cfg, err := LoadManifest(dir)
+		if err != nil || cfg.Name != "Legacy" {
+			t.Fatalf("legacy load: cfg=%+v err=%v", cfg, err)
+		}
+	})
+	// commandem.toml wins when both exist, and ManifestPath resolves to it.
+	t.Run("commandem.toml preferred", func(t *testing.T) {
+		dir := t.TempDir()
+		write(dir, LegacyManifestName, "name = \"Old\"\n")
+		write(dir, ManifestName, "name = \"New\"\n")
+		cfg, err := LoadManifest(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Name != "New" {
+			t.Errorf("name = %q, want New (commandem.toml must win)", cfg.Name)
+		}
+		if got := ManifestPath(dir); filepath.Base(got) != ManifestName {
+			t.Errorf("ManifestPath = %q, want basename %s", got, ManifestName)
+		}
+	})
+}
+
 func TestLoadManifest(t *testing.T) {
 	dir := t.TempDir()
 	manifest := filepath.Join(dir, ManifestName)
