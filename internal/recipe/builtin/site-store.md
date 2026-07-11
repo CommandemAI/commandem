@@ -52,4 +52,4 @@ The brief from the user (what is sold, catalog size, brand): {{input}}
   triaged, set secure response headers (a Content-Security-Policy and HSTS),
   keep every secret server-side (never in the client bundle), and serve only
   over HTTPS.
-- If a `polaris.toml` exists, finish by making `polaris health` pass.
+- If a `commandem.toml` exists, finish by making `commandem health` pass.

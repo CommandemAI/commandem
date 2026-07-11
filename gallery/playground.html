@@ -5,6 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 <title>Commandem Playground -- recipe templating + model routing</title>
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://commandem.app/playground" />
+<meta property="og:title" content="Commandem Playground -- try the recipe templating + model router" />
+<meta property="og:description" content="Interactive demos: render a recipe with project context, and see how Commandem routes a task to the best available model. Open source, local-first." />
+<meta property="og:image" content="https://commandem.app/og-card.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:site_name" content="Commandem" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Commandem Playground -- try the recipe templating + model router" />
+<meta name="twitter:description" content="Interactive demos: render a recipe with project context, and see how Commandem routes a task to the best available model. Open source, local-first." />
+<meta name="twitter:image" content="https://commandem.app/og-card.png" />
 <!--
   Self-contained (no framework, no external deps), theme-aware. Two demos, both
   100% client-side:
@@ -161,7 +173,7 @@
 
     <div class="row">
       <div>
-        <label for="local-tier">Your local model <span class="hint">POLARIS_LOCAL_LLM_TIER</span></label>
+        <label for="local-tier">Your local model <span class="hint">COMMANDEM_LOCAL_LLM_TIER</span></label>
         <select id="local-tier">
           <option value="none">none configured</option>
           <option value="low">low (&lt;7B)</option>

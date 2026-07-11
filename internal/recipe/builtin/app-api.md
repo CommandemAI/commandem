@@ -43,4 +43,4 @@ The brief from the user (domain, consumers, expected load): {{input}}
   web page -- no Lighthouse): a fast cold start, graceful shutdown on
   SIGTERM, bounded memory, and a latency target you can state; no N+1s or
   unbounded queries.
-- If a `polaris.toml` exists, finish by making `polaris health` pass.
+- If a `commandem.toml` exists, finish by making `commandem health` pass.
