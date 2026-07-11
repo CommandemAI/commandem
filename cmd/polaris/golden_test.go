@@ -63,12 +63,12 @@ type goldenCase struct {
 }
 
 // normalizePolarisHome replaces every occurrence of the seeded HOME
-// tmp dir path (and the Library/Application Support/polaris sub-path that
+// tmp dir path (and the Library/Application Support/commandem sub-path that
 // support.Dir() builds from it) with the placeholder "$POLARIS_HOME".
 // This makes any output that embeds the registry/state path byte-stable.
 func normalizePolarisHome(home, out string) string {
-	// support.Dir() returns filepath.Join(home, "Library", "Application Support", "polaris")
-	supportDir := filepath.Join(home, "Library", "Application Support", "polaris")
+	// support.Dir() returns filepath.Join(home, "Library", "Application Support", "commandem")
+	supportDir := filepath.Join(home, "Library", "Application Support", "commandem")
 	out = strings.ReplaceAll(out, supportDir, "$POLARIS_SUPPORT")
 	// Also replace bare HOME in case any output embeds it directly.
 	out = strings.ReplaceAll(out, home, "$POLARIS_HOME")

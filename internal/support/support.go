@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // CollapseHome rewrites an absolute path under the user's home dir to its
@@ -59,15 +60,47 @@ func ExpandHome(p string) string {
 	return home + p[1:]
 }
 
-// Dir is polaris's application-support base:
-// ~/Library/Application Support/polaris. "" if the home dir can't be
-// resolved (effectively never on macOS).
+// dirName is the application-support base directory name. The product was
+// renamed Polaris -> Commandem; see migrateLegacyDir for the one-time move of
+// the old "polaris" tree so a user's registry/state/agents/memory carry over.
+const dirName = "commandem"
+
+// legacyDirName is the pre-rename base directory name, migrated from once.
+const legacyDirName = "polaris"
+
+var migrateOnce sync.Once
+
+// Dir is Commandem's application-support base:
+// ~/Library/Application Support/commandem. "" if the home dir can't be
+// resolved (effectively never on macOS). On first call it performs the
+// one-time legacy-dir migration (see migrateLegacyDir).
 func Dir() string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(home, "Library", "Application Support", "polaris")
+	base := filepath.Join(home, "Library", "Application Support")
+	newDir := filepath.Join(base, dirName)
+	migrateOnce.Do(func() { migrateLegacyDir(base, newDir) })
+	return newDir
+}
+
+// migrateLegacyDir performs the one-time Polaris -> Commandem support-dir
+// rename: if the new "commandem" dir is absent but the legacy "polaris" dir
+// exists, move it so the user's registry/state/agents/memory carry over. It is
+// best-effort and never destructive -- if the new dir already exists it does
+// nothing, and a rename failure just leaves the legacy dir in place (the user
+// can move it by hand). Same-filesystem rename, so it's atomic in practice.
+func migrateLegacyDir(base, newDir string) {
+	if _, err := os.Stat(newDir); err == nil {
+		return // new dir already exists; never overwrite it
+	}
+	legacy := filepath.Join(base, legacyDirName)
+	fi, err := os.Stat(legacy)
+	if err != nil || !fi.IsDir() {
+		return // nothing to migrate
+	}
+	_ = os.Rename(legacy, newDir) // best effort; leaves legacy intact on failure
 }
 
 // Path joins parts under Dir(). It returns "" when Dir() is "" so a

@@ -281,7 +281,7 @@ func TestAttentionChurn_ReEntryRenotifies(t *testing.T) {
 func TestFocusSuppression_NotificationsSkipped(t *testing.T) {
 	// Set up a temp HOME with an active focus session.
 	tmpDir := t.TempDir()
-	supportDir := filepath.Join(tmpDir, "Library", "Application Support", "polaris")
+	supportDir := filepath.Join(tmpDir, "Library", "Application Support", "commandem")
 	if err := os.MkdirAll(supportDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

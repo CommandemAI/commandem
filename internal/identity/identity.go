@@ -43,7 +43,7 @@ var palette = []string{
 var imageExts = []string{".png", ".jpg", ".jpeg"}
 
 // ImageDir is the support-dir home for custom project avatars
-// (~/Library/Application Support/polaris/icons/). Images live here --
+// (~/Library/Application Support/commandem/icons/). Images live here --
 // NOT in the repo -- because an avatar is a personal cosmetic, not
 // project content.
 func ImageDir() string { return support.Path("icons") }

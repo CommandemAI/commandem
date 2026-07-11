@@ -7,7 +7,7 @@ import (
 )
 
 // setHome points support.Dir() at a temp dir so the group registry
-// (GroupsDir = ~/Library/Application Support/polaris/groups) writes
+// (GroupsDir = ~/Library/Application Support/commandem/groups) writes
 // under the test sandbox.
 func setHome(t *testing.T) string {
 	t.Helper()

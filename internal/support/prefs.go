@@ -11,7 +11,7 @@ import (
 )
 
 // Preferences holds user-configurable global defaults for polaris.
-// Stored as TOML in ~/Library/Application Support/polaris/settings.toml --
+// Stored as TOML in ~/Library/Application Support/commandem/settings.toml --
 // a hand-editable settings file (comments allowed, `polaris prefs --edit`),
 // with `polaris prefs --json` as the machine-readable wire form the app reads.
 // The json tags drive `--json`; the toml tags drive the on-disk file.

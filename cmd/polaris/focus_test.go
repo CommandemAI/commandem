@@ -66,7 +66,7 @@ func TestFocusStateJSON(t *testing.T) {
 func TestSaveFocusAndLoad(t *testing.T) {
 	// Temporarily override HOME so focus.json writes to a temp dir.
 	tmpDir := t.TempDir()
-	supportDir := filepath.Join(tmpDir, "Library", "Application Support", "polaris")
+	supportDir := filepath.Join(tmpDir, "Library", "Application Support", "commandem")
 	if err := os.MkdirAll(supportDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestActiveFocus_NoFile(t *testing.T) {
 
 func TestActiveFocus_ActiveSession(t *testing.T) {
 	tmpDir := t.TempDir()
-	supportDir := filepath.Join(tmpDir, "Library", "Application Support", "polaris")
+	supportDir := filepath.Join(tmpDir, "Library", "Application Support", "commandem")
 	if err := os.MkdirAll(supportDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestActiveFocus_ActiveSession(t *testing.T) {
 
 func TestActiveFocus_ExpiredSession(t *testing.T) {
 	tmpDir := t.TempDir()
-	supportDir := filepath.Join(tmpDir, "Library", "Application Support", "polaris")
+	supportDir := filepath.Join(tmpDir, "Library", "Application Support", "commandem")
 	if err := os.MkdirAll(supportDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

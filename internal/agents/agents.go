@@ -95,7 +95,7 @@ type State struct {
 }
 
 // Store persists one State per project at
-// ~/Library/Application Support/polaris/agents.json. Mirrors the
+// ~/Library/Application Support/commandem/agents.json. Mirrors the
 // proven CheckStore pattern: RWMutex for data, a separate saveMu so
 // concurrent saves can't race the tmp->path rename, path-injectable
 // constructor for testability.

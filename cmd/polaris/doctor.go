@@ -26,7 +26,7 @@ package main
 // Default is read-only ("dry-run is the default" -- same posture as
 // `polaris brief` and `polaris sync`). `--apply` writes the
 // registry. Nothing in the user's repos is ever modified -- the only
-// writes are to ~/Library/Application Support/polaris/projects/*.toml.
+// writes are to ~/Library/Application Support/commandem/projects/*.toml.
 
 import (
 	"encoding/json"
