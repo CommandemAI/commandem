@@ -26,7 +26,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
     private var lockFD: Int32 = -1
 
     func applicationWillFinishLaunching(_ note: Notification) {
-        if ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] != nil {
+        if ProcessInfo.processInfo.commandemEnv("SNAPSHOT") != nil {
             // Render OFF-SCREEN without ever becoming a foreground app. The
             // snapshot process is the FULL @main app, so without this it would
             // activate (NSApp.activate in LaunchWindowOpener) and flash its
@@ -64,7 +64,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ note: Notification) {
         guard let out = ProcessInfo.processInfo
-            .environment["POLARIS_SNAPSHOT"], !out.isEmpty else {
+            .commandemEnv("SNAPSHOT"), !out.isEmpty else {
             closeCommandemTerminalWindows()
             return
         }
@@ -827,7 +827,7 @@ enum Snapshot {
         // byte-cheap and unchanged. We size an NSBitmapImageRep to scale*points
         // pixels but keep its logical size at points, so cacheDisplay upsamples
         // the real SwiftUI pipeline into it.
-        let scale = ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT_SCALE"]
+        let scale = ProcessInfo.processInfo.commandemEnv("SNAPSHOT_SCALE")
             .flatMap { Int($0) } ?? 1
         let rep: NSBitmapImageRep?
         if scale > 1,
