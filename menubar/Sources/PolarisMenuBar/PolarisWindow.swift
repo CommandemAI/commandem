@@ -1079,7 +1079,7 @@ struct PolarisWindowView: View {
             } // end else (project list)
             } // end Group (project list vs file browser)
             .navigationSplitViewColumnWidth(min: 220, ideal: 260)
-            .navigationTitle("Polaris")
+            .navigationTitle("Commandem")
             .sheet(isPresented: $showingAdd) {
                 AddProjectView(model: model)
             }

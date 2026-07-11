@@ -75,7 +75,7 @@ if [ "$swift_changed" = 1 ]; then
     pending="${TMPDIR:-/tmp}/polaris-menubar-build.pending"
     : > "$pending"   # mark a build as wanted (coalesces the burst)
     if mkdir "$lockdir" 2>/dev/null; then
-        echo "post-commit: menubar change -> building Polaris.app in background (log: $log)..."
+        echo "post-commit: menubar change -> building Commandem.app in background (log: $log)..."
         nohup sh -c '
             cd "'"$root"'" || exit 0
             lockdir="'"$lockdir"'"; pending="'"$pending"'"; log="'"$log"'"
@@ -86,7 +86,7 @@ if [ "$swift_changed" = 1 ]; then
                 if ./menubar/build.sh release install >"$log" 2>&1; then rc=0; else rc=1; fi
             done
             if [ "$rc" = 0 ]; then
-                osascript -e "display notification \"Polaris.app rebuilt + installed\" with title \"polaris post-commit\"" >/dev/null 2>&1
+                osascript -e "display notification \"Commandem.app rebuilt + installed\" with title \"polaris post-commit\"" >/dev/null 2>&1
             else
                 osascript -e "display notification \"menubar build FAILED — see log\" with title \"polaris post-commit\"" >/dev/null 2>&1
             fi
