@@ -24,7 +24,7 @@ The brief from the user (the domain, key entities, primary workflows): {{input}}
 - Seed script with realistic demo data so the app demos meaningfully on
   first run.
 
-## The Polaris quality bar (non-negotiable, set this up FIRST)
+## The Commandem quality bar (non-negotiable, set this up FIRST)
 
 - Trunk-based git with Conventional Commits; small atomic commits as you go,
   never one mega-commit at the end.

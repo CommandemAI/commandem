@@ -25,7 +25,7 @@ The brief from the user (domain, consumers, expected load): {{input}}
 - Config via env vars only, validated at startup with a clear failure
   message listing what is missing.
 
-## The Polaris quality bar (non-negotiable, set this up FIRST)
+## The Commandem quality bar (non-negotiable, set this up FIRST)
 
 - Trunk-based git with Conventional Commits; small atomic commits as you go,
   never one mega-commit at the end.

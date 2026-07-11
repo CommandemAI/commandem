@@ -22,7 +22,7 @@ The brief from the user (topic, voice, cadence): {{input}}
 - Ship with 2-3 REAL example posts demonstrating the schema (not lorem ipsum
   -- write short genuine placeholders about the blog's actual topic).
 
-## The Polaris quality bar (non-negotiable, set this up FIRST)
+## The Commandem quality bar (non-negotiable, set this up FIRST)
 
 - Trunk-based git with Conventional Commits; small atomic commits as you go,
   never one mega-commit at the end.

@@ -181,7 +181,7 @@ func writeFile(t *testing.T, dir, name, content string) {
 
 // TestStarterBlueprints pins the project-type starter collection: every
 // starter loads, carries a description, renders the user's brief through
-// {{input}}, and includes the shared Polaris quality bar -- the opinionated
+// {{input}}, and includes the shared Commandem quality bar -- the opinionated
 // config every project type inherits.
 func TestStarterBlueprints(t *testing.T) {
 	starters := []string{
@@ -205,7 +205,7 @@ func TestStarterBlueprints(t *testing.T) {
 		if strings.Contains(out, "{{") {
 			t.Errorf("%s: unrendered template vars remain", name)
 		}
-		if !strings.Contains(out, "Polaris quality bar") {
+		if !strings.Contains(out, "Commandem quality bar") {
 			t.Errorf("%s: missing the shared quality bar", name)
 		}
 		// Every shipped starter now carries gallery facets, and the

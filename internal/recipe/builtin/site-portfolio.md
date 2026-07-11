@@ -21,7 +21,7 @@ The brief from the user (who they are, the work to showcase, tone): {{input}}
 - A print-friendly /resume route (CSS print styles, no PDF embed).
 - Email obfuscation for the contact link; no tracking scripts.
 
-## The Polaris quality bar (non-negotiable, set this up FIRST)
+## The Commandem quality bar (non-negotiable, set this up FIRST)
 
 - Trunk-based git with Conventional Commits; small atomic commits as you go,
   never one mega-commit at the end.

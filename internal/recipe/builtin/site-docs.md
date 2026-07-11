@@ -22,7 +22,7 @@ The brief from the user (what is being documented, the audience): {{input}}
 - Versioning story decided up front (even if v1 = 'latest only', say so).
 - An honest FAQ/limitations page: what this does NOT do.
 
-## The Polaris quality bar (non-negotiable, set this up FIRST)
+## The Commandem quality bar (non-negotiable, set this up FIRST)
 
 - Trunk-based git with Conventional Commits; small atomic commits as you go,
   never one mega-commit at the end.
