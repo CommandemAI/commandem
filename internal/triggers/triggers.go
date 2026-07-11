@@ -25,8 +25,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/example-org/private-repo/internal/store"
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // Action is the closed set of things a trigger may do. Note what is ABSENT:

@@ -43,7 +43,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/example-org/private-repo/internal/store"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // PluginCapabilities is the CLOSED capability vocabulary. Honesty contract

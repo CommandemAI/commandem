@@ -26,9 +26,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/agents"
-	"github.com/example-org/private-repo/internal/registry"
-	"github.com/example-org/private-repo/internal/webshot"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/webshot"
 )
 
 const (

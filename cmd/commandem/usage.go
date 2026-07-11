@@ -11,11 +11,11 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/example-org/private-repo/internal/agents"
-	"github.com/example-org/private-repo/internal/registry"
-	"github.com/example-org/private-repo/internal/sources"
-	"github.com/example-org/private-repo/internal/sources/claude"
-	"github.com/example-org/private-repo/internal/store"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/sources"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // usageRow is one project's Claude usage; embedding flattens

@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/checks"
-	"github.com/example-org/private-repo/internal/recipe"
-	"github.com/example-org/private-repo/internal/registry"
+	"github.com/CommandemAI/commandem/internal/checks"
+	"github.com/CommandemAI/commandem/internal/recipe"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // cmdRecipe is polaris's reusable prompt library (a registry-noun verb, so it

@@ -12,7 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/llm"
+	"github.com/CommandemAI/commandem/internal/llm"
 )
 
 // evalResult holds one model's response.

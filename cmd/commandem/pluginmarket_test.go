@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/example-org/private-repo/internal/recipehub"
+	"github.com/CommandemAI/commandem/internal/recipehub"
 )
 
 // seedManagedPlugin writes a marketplace-managed plugin: the script on disk +

@@ -16,14 +16,14 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/cache"
-	"github.com/example-org/private-repo/internal/health"
-	"github.com/example-org/private-repo/internal/llm"
-	"github.com/example-org/private-repo/internal/memory"
-	"github.com/example-org/private-repo/internal/polarisignore"
-	"github.com/example-org/private-repo/internal/registry"
-	"github.com/example-org/private-repo/internal/sources/claude"
-	"github.com/example-org/private-repo/internal/strutil"
+	"github.com/CommandemAI/commandem/internal/cache"
+	"github.com/CommandemAI/commandem/internal/health"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/memory"
+	"github.com/CommandemAI/commandem/internal/polarisignore"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/strutil"
 )
 
 func cmdRemember(cmd *cobra.Command, args []string) int {

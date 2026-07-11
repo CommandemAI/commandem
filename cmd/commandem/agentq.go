@@ -14,10 +14,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/agents"
-	"github.com/example-org/private-repo/internal/i18n"
-	"github.com/example-org/private-repo/internal/registry"
-	claudesrc "github.com/example-org/private-repo/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/i18n"
+	"github.com/CommandemAI/commandem/internal/registry"
+	claudesrc "github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // approveRuns is the aggregated-approval surface for runner-produced

@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // modeCmd builds a cobra command carrying a --mode string flag (default

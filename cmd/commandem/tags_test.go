@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/example-org/private-repo/internal/project"
-	"github.com/example-org/private-repo/internal/registry"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func TestFilterByTag(t *testing.T) {

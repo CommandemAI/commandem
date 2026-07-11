@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/example-org/private-repo/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/claudebin"
 )
 
 func TestShellQuote(t *testing.T) {

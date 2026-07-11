@@ -13,9 +13,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/health"
-	"github.com/example-org/private-repo/internal/llm"
-	"github.com/example-org/private-repo/internal/registry"
+	"github.com/CommandemAI/commandem/internal/health"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // roadmapDocInfo is the project's ROADMAP.md surfaced READ-ONLY alongside the

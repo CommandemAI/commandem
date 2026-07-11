@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // cmdManifest reads or edits a project's in-repo polaris.toml convention

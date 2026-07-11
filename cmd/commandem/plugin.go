@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // pluginDir returns the directory where polaris looks for plugin

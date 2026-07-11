@@ -7,11 +7,11 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/example-org/private-repo/internal/agents"
-	"github.com/example-org/private-repo/internal/health"
-	"github.com/example-org/private-repo/internal/monitor"
-	"github.com/example-org/private-repo/internal/rules"
-	"github.com/example-org/private-repo/internal/stream"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/health"
+	"github.com/CommandemAI/commandem/internal/monitor"
+	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/stream"
 )
 
 // contract/vocab.json is the single source of truth for the enum-like

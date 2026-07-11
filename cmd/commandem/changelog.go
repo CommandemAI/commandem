@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/strutil"
+	"github.com/CommandemAI/commandem/internal/strutil"
 )
 
 // parsedCommit is one conventional-commit entry from git log.

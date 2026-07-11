@@ -31,15 +31,15 @@ import (
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 
-	"github.com/example-org/private-repo/internal/rules"
-	"github.com/example-org/private-repo/internal/snapshot"
-	"github.com/example-org/private-repo/internal/store"
+	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 const (
 	// pushSubscriberID is the VAPID `sub` claim: a stable URL identifying this
 	// application server to the push service (a mailto: or https: is required).
-	pushSubscriberID = "https://github.com/example-org/private-repo"
+	pushSubscriberID = "https://github.com/CommandemAI/commandem"
 	// pushCooldown suppresses re-notifying the same project within this window,
 	// so an attention<->active flapping job doesn't spam the lock screen.
 	pushCooldown = 15 * time.Minute

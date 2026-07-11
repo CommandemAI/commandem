@@ -130,8 +130,8 @@ func TestExtractRepoSlug(t *testing.T) {
 		want string
 	}{
 		{"git@github.com:example-org/private-repo.git", "example-org/private-repo"},
-		{"https://github.com/example-org/private-repo.git", "example-org/private-repo"},
-		{"https://github.com/example-org/private-repo", "example-org/private-repo"},
+		{"https://github.com/CommandemAI/commandem.git", "CommandemAI/commandem"},
+		{"https://github.com/CommandemAI/commandem", "CommandemAI/commandem"},
 		{"http://github.com/Org/repo.git", "Org/repo"},
 		{"", ""},
 	}

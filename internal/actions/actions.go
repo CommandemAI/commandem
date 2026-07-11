@@ -13,8 +13,8 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/example-org/private-repo/internal/agentcli"
-	"github.com/example-org/private-repo/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/agentcli"
+	"github.com/CommandemAI/commandem/internal/claudebin"
 )
 
 // runCombined is the seam through which dispatch primitives spawn a

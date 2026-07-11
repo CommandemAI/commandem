@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/example-org/private-repo/internal/agents"
-	"github.com/example-org/private-repo/internal/monitor"
-	"github.com/example-org/private-repo/internal/project"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/monitor"
+	"github.com/CommandemAI/commandem/internal/project"
 )
 
 // defaultFocusWindow is how recently a project must have had Claude

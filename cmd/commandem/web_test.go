@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/example-org/private-repo/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 func newTestWebServer(t *testing.T, opts ...func(*webConfig)) *webServer {

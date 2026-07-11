@@ -20,7 +20,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/example-org/private-repo/internal/store"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // ManifestFields is the JSON-friendly view of the editable convention fields.

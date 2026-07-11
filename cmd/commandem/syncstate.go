@@ -17,7 +17,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // syncableFiles lists the files/dirs that benefit from cross-machine sync.

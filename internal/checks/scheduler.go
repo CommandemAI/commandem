@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/example-org/private-repo/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // Scheduler runs each project's check_command on its

@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/example-org/private-repo/internal/sources"
+	"github.com/CommandemAI/commandem/internal/sources"
 )
 
 // cmdRepos is the cross-project git-state rollup: which repos are dirty, ahead

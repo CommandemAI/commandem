@@ -19,11 +19,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/claudebin"
-	"github.com/example-org/private-repo/internal/rules"
-	"github.com/example-org/private-repo/internal/snapshot"
-	"github.com/example-org/private-repo/internal/store"
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // triageCandidate is a project eligible for auto-triage.

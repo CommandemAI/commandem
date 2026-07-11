@@ -10,10 +10,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/agents"
-	"github.com/example-org/private-repo/internal/project"
-	"github.com/example-org/private-repo/internal/snapshot"
-	"github.com/example-org/private-repo/internal/triggers"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/triggers"
 )
 
 // cmdTriggers is polaris's declarative reaction layer (internal/triggers): rules

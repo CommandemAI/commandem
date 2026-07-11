@@ -10,8 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/launchd"
-	"github.com/example-org/private-repo/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/launchd"
+	"github.com/CommandemAI/commandem/internal/snapshot"
 )
 
 // cmdSlack posts attention-bucket state changes to a Slack channel via

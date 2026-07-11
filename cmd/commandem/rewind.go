@@ -6,8 +6,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/sessiongraph"
-	"github.com/example-org/private-repo/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // cmdRewind branches a claude chat session, rewound to just before its

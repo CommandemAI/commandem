@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/agents"
+	"github.com/CommandemAI/commandem/internal/agents"
 )
 
 // cmdChat is the thin CLI wrapper around agents.Chat — the live,

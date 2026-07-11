@@ -30,10 +30,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/example-org/private-repo/internal/claudebin"
-	"github.com/example-org/private-repo/internal/log"
-	"github.com/example-org/private-repo/internal/sources/claude"
-	"github.com/example-org/private-repo/internal/store"
+	"github.com/CommandemAI/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // ChatSchemaVersion is carried in the hello event so a consumer can

@@ -42,11 +42,11 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/claudebin"
-	"github.com/example-org/private-repo/internal/icloud"
-	"github.com/example-org/private-repo/internal/registry"
-	"github.com/example-org/private-repo/internal/store"
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/claudebin"
+	"github.com/CommandemAI/commandem/internal/icloud"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // dependency-check status values. "ok" = present + usable. "warn" = an

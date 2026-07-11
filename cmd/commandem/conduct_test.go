@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/example-org/private-repo/internal/conductor"
-	"github.com/example-org/private-repo/internal/orchestrate"
-	"github.com/example-org/private-repo/internal/registry"
+	"github.com/CommandemAI/commandem/internal/conductor"
+	"github.com/CommandemAI/commandem/internal/orchestrate"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func TestParseAssignments(t *testing.T) {

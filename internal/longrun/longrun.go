@@ -18,7 +18,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/example-org/private-repo/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // State is the long-running-job snapshot for one project. Mirrors

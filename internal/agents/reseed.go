@@ -18,8 +18,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/example-org/private-repo/internal/reseed"
-	"github.com/example-org/private-repo/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/reseed"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // reseedHolder is the thread-safe hand-off between the compaction detector and

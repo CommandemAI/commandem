@@ -18,9 +18,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/example-org/private-repo/internal/match"
-	"github.com/example-org/private-repo/internal/registry"
-	"github.com/example-org/private-repo/internal/strutil"
+	"github.com/CommandemAI/commandem/internal/match"
+	"github.com/CommandemAI/commandem/internal/registry"
+	"github.com/CommandemAI/commandem/internal/strutil"
 )
 
 // Result is a single check outcome. Matches beacon's per-check schema

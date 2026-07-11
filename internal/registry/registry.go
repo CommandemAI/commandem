@@ -15,9 +15,9 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/example-org/private-repo/internal/log"
-	"github.com/example-org/private-repo/internal/project"
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // AttentionConfig holds user-configurable attention rules from the

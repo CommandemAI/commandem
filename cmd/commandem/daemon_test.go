@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/example-org/private-repo/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/snapshot"
 )
 
 // TestRunNotifyWatcher_RespectsContextCancellation verifies that

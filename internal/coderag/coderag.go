@@ -23,9 +23,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/example-org/private-repo/internal/polarisignore"
-	"github.com/example-org/private-repo/internal/store"
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/polarisignore"
+	"github.com/CommandemAI/commandem/internal/store"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 const (

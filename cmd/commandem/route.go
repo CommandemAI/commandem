@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/llm"
+	"github.com/CommandemAI/commandem/internal/llm"
 )
 
 // cmdRoute is polaris's model router surfaced as a verb: given a task, it picks

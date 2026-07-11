@@ -12,11 +12,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/launchd"
-	"github.com/example-org/private-repo/internal/log"
-	"github.com/example-org/private-repo/internal/project"
-	"github.com/example-org/private-repo/internal/rules"
-	"github.com/example-org/private-repo/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/launchd"
+	"github.com/CommandemAI/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/rules"
+	"github.com/CommandemAI/commandem/internal/snapshot"
 )
 
 // cmdNotify watches the attention bucket and sends macOS notifications

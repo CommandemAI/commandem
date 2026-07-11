@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/example-org/private-repo/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 // TestPickResumableSkipsHugeSessions is the regression test for the phantom

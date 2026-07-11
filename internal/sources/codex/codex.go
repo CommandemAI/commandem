@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/example-org/private-repo/internal/sessiongraph"
+	"github.com/CommandemAI/commandem/internal/sessiongraph"
 )
 
 const parseCapLines = 2000 // bound per-file scanning on a long transcript

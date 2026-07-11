@@ -29,7 +29,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/example-org/private-repo/internal/store"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // statusLineInput is the subset of Claude Code's statusLine stdin payload

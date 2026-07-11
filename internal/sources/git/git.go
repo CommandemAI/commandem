@@ -17,9 +17,9 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/example-org/private-repo/internal/log"
-	"github.com/example-org/private-repo/internal/project"
-	"github.com/example-org/private-repo/internal/sources"
+	"github.com/CommandemAI/commandem/internal/log"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/sources"
 )
 
 // Fetch inspects each working_dir; for those that are git repos, runs

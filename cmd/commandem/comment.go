@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/activity"
+	"github.com/CommandemAI/commandem/internal/activity"
 )
 
 // cmdComment attaches a LOCAL note to an activity-feed event (by its stable id

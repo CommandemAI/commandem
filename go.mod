@@ -1,4 +1,4 @@
-module github.com/example-org/private-repo
+module github.com/CommandemAI/commandem
 
 go 1.25.0
 

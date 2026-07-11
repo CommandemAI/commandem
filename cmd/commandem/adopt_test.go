@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/example-org/private-repo/internal/sources/claude"
+	"github.com/CommandemAI/commandem/internal/sources/claude"
 )
 
 func TestParseSeedPhases(t *testing.T) {

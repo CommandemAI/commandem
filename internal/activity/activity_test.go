@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/example-org/private-repo/internal/registry"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 // TestCommitEventsFromRealRepo builds a tiny git repo and confirms commitEvents

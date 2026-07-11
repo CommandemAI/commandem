@@ -18,8 +18,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/scaffold"
-	"github.com/example-org/private-repo/internal/store"
+	"github.com/CommandemAI/commandem/internal/scaffold"
+	"github.com/CommandemAI/commandem/internal/store"
 )
 
 // templateNames is the ordered list of available templates.

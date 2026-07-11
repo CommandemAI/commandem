@@ -24,12 +24,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/example-org/private-repo/internal/agents"
-	"github.com/example-org/private-repo/internal/conductor"
-	"github.com/example-org/private-repo/internal/i18n"
-	"github.com/example-org/private-repo/internal/llm"
-	"github.com/example-org/private-repo/internal/orchestrate"
-	"github.com/example-org/private-repo/internal/registry"
+	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/conductor"
+	"github.com/CommandemAI/commandem/internal/i18n"
+	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/orchestrate"
+	"github.com/CommandemAI/commandem/internal/registry"
 )
 
 func cmdConduct(cmd *cobra.Command, args []string) int {

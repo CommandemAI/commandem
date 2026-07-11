@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/example-org/private-repo/internal/project"
-	"github.com/example-org/private-repo/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/project"
+	"github.com/CommandemAI/commandem/internal/snapshot"
 )
 
 // TestAttentionDiff_NewEntriesTriggerNotification verifies that projects

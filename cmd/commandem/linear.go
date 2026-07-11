@@ -7,14 +7,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/example-org/private-repo/internal/snapshot"
+	"github.com/CommandemAI/commandem/internal/snapshot"
 	"io"
 	"net/http"
 	"os"
 	"strings"
 	"time"
 
-	"github.com/example-org/private-repo/internal/rules"
+	"github.com/CommandemAI/commandem/internal/rules"
 )
 
 const linearAPIURL = "https://api.linear.app/graphql"

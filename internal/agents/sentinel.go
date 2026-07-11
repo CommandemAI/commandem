@@ -4,7 +4,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/example-org/private-repo/internal/support"
+	"github.com/CommandemAI/commandem/internal/support"
 )
 
 // The runner stop sentinel is the hard, out-of-band brake on the

@@ -12,9 +12,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/example-org/private-repo/internal/match"
-	"github.com/example-org/private-repo/internal/project"
-	polarisSrc "github.com/example-org/private-repo/internal/sources/polaris"
+	"github.com/CommandemAI/commandem/internal/match"
+	"github.com/CommandemAI/commandem/internal/project"
+	polarisSrc "github.com/CommandemAI/commandem/internal/sources/polaris"
 )
 
 func matchProject(pattern string, projects []project.Project) *project.Project {
