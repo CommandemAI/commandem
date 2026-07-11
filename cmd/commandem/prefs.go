@@ -38,11 +38,11 @@ var knownPrefs = []struct {
 	},
 	{
 		Key:  "ntfy_topic",
-		Desc: "ntfy.sh topic for `commandem digest --send ntfy` (overridden by POLARIS_NTFY_TOPIC env)",
+		Desc: "ntfy.sh topic for `commandem digest --send ntfy` (overridden by COMMANDEM_NTFY_TOPIC env)",
 	},
 	{
 		Key:   "lang",
-		Desc:  "preferred UI locale (overridden by POLARIS_LANG env; default: detect from LC_ALL/LANG)",
+		Desc:  "preferred UI locale (overridden by COMMANDEM_LANG env; default: detect from LC_ALL/LANG)",
 		Valid: i18n.Locales(),
 	},
 }

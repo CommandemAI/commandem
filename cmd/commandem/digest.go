@@ -353,7 +353,7 @@ func digestSend(method, body string, since, now time.Time) error {
 
 // digestSendNtfy posts the digest to ntfy.sh.
 func digestSendNtfy(body string) error {
-	topic := os.Getenv("POLARIS_NTFY_TOPIC")
+	topic := os.Getenv("COMMANDEM_NTFY_TOPIC")
 	if topic == "" {
 		prefs, err := support.LoadPreferences()
 		if err == nil && prefs.NtfyTopic != "" {
@@ -361,7 +361,7 @@ func digestSendNtfy(body string) error {
 		}
 	}
 	if topic == "" {
-		return fmt.Errorf("ntfy topic not configured (set POLARIS_NTFY_TOPIC env or `commandem prefs ntfy_topic <topic>`)")
+		return fmt.Errorf("ntfy topic not configured (set COMMANDEM_NTFY_TOPIC env or `commandem prefs ntfy_topic <topic>`)")
 	}
 
 	if err := sendNtfy(topic, body); err != nil {
@@ -437,28 +437,28 @@ type smtpConfig struct {
 // Returns a descriptive error listing missing vars.
 func loadSMTPConfig() (smtpConfig, error) {
 	cfg := smtpConfig{
-		Host: os.Getenv("POLARIS_SMTP_HOST"),
-		Port: os.Getenv("POLARIS_SMTP_PORT"),
-		User: os.Getenv("POLARIS_SMTP_USER"),
-		Pass: os.Getenv("POLARIS_SMTP_PASS"),
-		To:   os.Getenv("POLARIS_SMTP_TO"),
+		Host: os.Getenv("COMMANDEM_SMTP_HOST"),
+		Port: os.Getenv("COMMANDEM_SMTP_PORT"),
+		User: os.Getenv("COMMANDEM_SMTP_USER"),
+		Pass: os.Getenv("COMMANDEM_SMTP_PASS"),
+		To:   os.Getenv("COMMANDEM_SMTP_TO"),
 	}
 
 	var missing []string
 	if cfg.Host == "" {
-		missing = append(missing, "POLARIS_SMTP_HOST")
+		missing = append(missing, "COMMANDEM_SMTP_HOST")
 	}
 	if cfg.Port == "" {
-		missing = append(missing, "POLARIS_SMTP_PORT")
+		missing = append(missing, "COMMANDEM_SMTP_PORT")
 	}
 	if cfg.User == "" {
-		missing = append(missing, "POLARIS_SMTP_USER")
+		missing = append(missing, "COMMANDEM_SMTP_USER")
 	}
 	if cfg.Pass == "" {
-		missing = append(missing, "POLARIS_SMTP_PASS")
+		missing = append(missing, "COMMANDEM_SMTP_PASS")
 	}
 	if cfg.To == "" {
-		missing = append(missing, "POLARIS_SMTP_TO")
+		missing = append(missing, "COMMANDEM_SMTP_TO")
 	}
 	if len(missing) > 0 {
 		return cfg, fmt.Errorf("email delivery requires env vars: %s", strings.Join(missing, ", "))

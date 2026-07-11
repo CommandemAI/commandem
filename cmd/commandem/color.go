@@ -13,7 +13,7 @@ import (
 //
 // Doctrine: color is OFF unless stdout is a real terminal, so piped output
 // (jq, files, the golden/e2e harness) stays byte-identical plain text. The
-// NO_COLOR convention (https://no-color.org) and a POLARIS_COLOR override
+// NO_COLOR convention (https://no-color.org) and a COMMANDEM_COLOR override
 // (always|never|auto) both win over auto-detection. Two consumers today
 // (status, health); if a third appears this graduates to internal/.
 
@@ -39,7 +39,7 @@ func useColor() bool {
 		return *colorOverride
 	}
 	colorOnce.Do(func() {
-		switch strings.ToLower(os.Getenv("POLARIS_COLOR")) {
+		switch strings.ToLower(os.Getenv("COMMANDEM_COLOR")) {
 		case "always", "force", "1", "yes":
 			colorEnabled = true
 			return

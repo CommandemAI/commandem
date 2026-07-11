@@ -18,7 +18,7 @@ func writeExec(t *testing.T, path, content string) {
 // why appleGenerateHelperPath has NO PATH fallback -- a test binary has no
 // helper beside it).
 func TestAppleUnavailableWithoutHelper(t *testing.T) {
-	t.Setenv("POLARIS_GENERATE_HELPER", filepath.Join(t.TempDir(), "does-not-exist"))
+	t.Setenv("COMMANDEM_GENERATE_HELPER", filepath.Join(t.TempDir(), "does-not-exist"))
 	if (appleProvider{}).Available() {
 		t.Error("apple provider should be unavailable without a working helper")
 	}
@@ -50,7 +50,7 @@ func TestAppleUnavailableWhenCheckFails(t *testing.T) {
 	helper := filepath.Join(dir, "polaris-generate")
 	// A helper that always exits non-zero (fails the --check probe).
 	writeExec(t, helper, "#!/bin/sh\nexit 1\n")
-	t.Setenv("POLARIS_GENERATE_HELPER", helper)
+	t.Setenv("COMMANDEM_GENERATE_HELPER", helper)
 	if (appleProvider{}).Available() {
 		t.Error("apple must be unavailable when the --check probe fails")
 	}

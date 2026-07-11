@@ -1,4 +1,4 @@
 {
   "projects": null,
-  "registry_dir": "$POLARIS_SUPPORT/projects"
+  "registry_dir": "$COMMANDEM_SUPPORT/projects"
 }

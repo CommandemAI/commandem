@@ -8,7 +8,7 @@ package main
 //
 //   - working_dir missing: search a small set of likely parents for a
 //     replacement directory whose name matches or carries one of the
-//     configured project-name prefixes (POLARIS_PROJECT_PREFIXES) and
+//     configured project-name prefixes (COMMANDEM_PROJECT_PREFIXES) and
 //     contains a polaris.toml. Auto-fixable iff there is exactly one
 //     unambiguous candidate.
 //
@@ -194,17 +194,17 @@ func openaiDepCheck() depCheck {
 }
 
 func localLLMDepCheck() depCheck {
-	url := os.Getenv("POLARIS_LOCAL_LLM_URL")
-	model := os.Getenv("POLARIS_LOCAL_LLM_MODEL")
+	url := os.Getenv("COMMANDEM_LOCAL_LLM_URL")
+	model := os.Getenv("COMMANDEM_LOCAL_LLM_MODEL")
 	switch {
 	case url != "" && model != "":
 		return dep("local", depOK, false, fmt.Sprintf("configured (%s, %s)", url, model), "")
 	case url != "" || model != "":
 		return dep("local", depWarn, false, "half-configured (needs BOTH url + model)",
-			"set POLARIS_LOCAL_LLM_URL and POLARIS_LOCAL_LLM_MODEL")
+			"set COMMANDEM_LOCAL_LLM_URL and COMMANDEM_LOCAL_LLM_MODEL")
 	default:
 		return dep("local", depSkip, false, "not set up (optional local model: ollama / LM Studio / vLLM)",
-			"set POLARIS_LOCAL_LLM_URL + POLARIS_LOCAL_LLM_MODEL")
+			"set COMMANDEM_LOCAL_LLM_URL + COMMANDEM_LOCAL_LLM_MODEL")
 	}
 }
 
@@ -238,7 +238,7 @@ func toolDep(name, purpose, fix string) depCheck {
 // likelyParents are the directories `commandem doctor` searches for a
 // missing project. Ordered by likelihood for the conventional commandem
 // user; expanding this list is harmless beyond a small CPU cost.
-// POLARIS_DOCTOR_PARENTS (a `:`-separated list of absolute dirs) PREPENDS
+// COMMANDEM_DOCTOR_PARENTS (a `:`-separated list of absolute dirs) PREPENDS
 // to the defaults, so the recovery search isn't hardcoded to one machine's
 // layout (Gemini-audit portability note).
 func likelyParents() []string {
@@ -249,7 +249,7 @@ func likelyParents() []string {
 		filepath.Join(home, "Library", "Mobile Documents",
 			"com~apple~CloudDocs", "Code"),
 	}
-	if env := os.Getenv("POLARIS_DOCTOR_PARENTS"); env != "" {
+	if env := os.Getenv("COMMANDEM_DOCTOR_PARENTS"); env != "" {
 		var extra []string
 		for _, p := range strings.Split(env, ":") {
 			if p = strings.TrimSpace(p); p != "" {
@@ -263,10 +263,10 @@ func likelyParents() []string {
 
 // renamePrefixes are the conventional prefixes a moved project may have
 // picked up; "" matches the bare basename. The default is just "" (no
-// personal naming baked in); set POLARIS_PROJECT_PREFIXES (comma-separated,
+// personal naming baked in); set COMMANDEM_PROJECT_PREFIXES (comma-separated,
 // e.g. "myname-,work-") to also match your own project-name convention.
 func renamePrefixesList() []string {
-	if env := os.Getenv("POLARIS_PROJECT_PREFIXES"); env != "" {
+	if env := os.Getenv("COMMANDEM_PROJECT_PREFIXES"); env != "" {
 		out := []string{""}
 		for _, p := range strings.Split(env, ",") {
 			if p = strings.TrimSpace(p); p != "" {
@@ -581,7 +581,7 @@ func findCandidate(name string) string {
 // candidateNames is the set of directory basenames that might host
 // project `name` (registry slug `slug`). The bare name + slug are
 // always candidates; the prefixed variants cover any project-name
-// prefixes configured via POLARIS_PROJECT_PREFIXES.
+// prefixes configured via COMMANDEM_PROJECT_PREFIXES.
 func candidateNames(name, slug string) []string {
 	base := []string{name, slug}
 	prefixes := renamePrefixesList()

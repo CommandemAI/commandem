@@ -7,7 +7,7 @@
 //     the project's session transcripts, rank them by relevance-to-draft +
 //     recency + how often they recur, collapse near-duplicates, return the
 //     top few. With no draft it surfaces "what you usually ask here". An
-//     optional embedding re-rank sharpens it when POLARIS_EMBED_MODEL is set
+//     optional embedding re-rank sharpens it when COMMANDEM_EMBED_MODEL is set
 //     (bounded, falls back cleanly) -- the same infra `recall`/`context` use.
 //
 //   - Generation (opt-in, may spend tokens): a model reads the recent

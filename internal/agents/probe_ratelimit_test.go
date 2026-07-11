@@ -19,7 +19,7 @@ import (
 // --verbose, the way runClaude would have to be rewritten to parse?
 //
 // Live, opt-in only: spends one short claude turn. Set
-// POLARIS_PROBE_RATELIMIT=1 to enable; otherwise this test skips.
+// COMMANDEM_PROBE_RATELIMIT=1 to enable; otherwise this test skips.
 //
 // The probe writes a full per-line transcript to a temp file (path
 // reported in test output) so the answer can be inspected directly
@@ -27,8 +27,8 @@ import (
 // field, asserts NOTHING about whether rate_limit_event is present
 // (this is a discovery probe, not a contract test) -- it just reports.
 func TestProbeRateLimitEvent(t *testing.T) {
-	if os.Getenv("POLARIS_PROBE_RATELIMIT") != "1" {
-		t.Skip("set POLARIS_PROBE_RATELIMIT=1 to run the probe " +
+	if os.Getenv("COMMANDEM_PROBE_RATELIMIT") != "1" {
+		t.Skip("set COMMANDEM_PROBE_RATELIMIT=1 to run the probe " +
 			"(spends one short claude turn)")
 	}
 

@@ -113,15 +113,15 @@ func TestResolveLocal(t *testing.T) {
 }
 
 // The local provider is the round-trip leg ("...to a local model then back to
-// claude") -- it must be in Models() and gate on POLARIS_LOCAL_LLM_URL.
+// claude") -- it must be in Models() and gate on COMMANDEM_LOCAL_LLM_URL.
 func TestLocalProviderAvailability(t *testing.T) {
-	t.Setenv("POLARIS_LOCAL_LLM_URL", "")
+	t.Setenv("COMMANDEM_LOCAL_LLM_URL", "")
 	if (localProvider{}).Available() {
-		t.Error("local should be unavailable with no POLARIS_LOCAL_LLM_URL")
+		t.Error("local should be unavailable with no COMMANDEM_LOCAL_LLM_URL")
 	}
-	t.Setenv("POLARIS_LOCAL_LLM_URL", "http://localhost:11434/v1")
+	t.Setenv("COMMANDEM_LOCAL_LLM_URL", "http://localhost:11434/v1")
 	if !(localProvider{}).Available() {
-		t.Error("local should be available once POLARIS_LOCAL_LLM_URL is set")
+		t.Error("local should be available once COMMANDEM_LOCAL_LLM_URL is set")
 	}
 }
 
@@ -144,7 +144,7 @@ func TestModelsAllResolve(t *testing.T) {
 // never live, and honoring config (local off without a URL). It must not make
 // any network/CLI call -- only Available() checks.
 func TestSelfCheckAvailabilityOnly(t *testing.T) {
-	t.Setenv("POLARIS_LOCAL_LLM_URL", "")
+	t.Setenv("COMMANDEM_LOCAL_LLM_URL", "")
 	st := SelfCheck(false)
 	if len(st) != len(Models()) {
 		t.Fatalf("SelfCheck returned %d statuses, want %d", len(st), len(Models()))
@@ -154,7 +154,7 @@ func TestSelfCheckAvailabilityOnly(t *testing.T) {
 			t.Errorf("%s: live must be false in availability-only mode", s.Name)
 		}
 		if s.Name == "local" && s.Available {
-			t.Error("local must be unavailable with no POLARIS_LOCAL_LLM_URL")
+			t.Error("local must be unavailable with no COMMANDEM_LOCAL_LLM_URL")
 		}
 	}
 }

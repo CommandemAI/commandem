@@ -120,7 +120,7 @@ func contains(ss []string, want string) bool {
 func TestClaudeEnvStripsNestedSessionMarkers(t *testing.T) {
 	t.Setenv("CLAUDECODE", "1")
 	t.Setenv("CLAUDE_CODE_SSE_PORT", "12345")
-	t.Setenv("POLARIS_KEEPME", "yes")
+	t.Setenv("COMMANDEM_KEEPME", "yes")
 
 	env := claudeEnv()
 	for _, kv := range env {
@@ -133,7 +133,7 @@ func TestClaudeEnvStripsNestedSessionMarkers(t *testing.T) {
 	}
 	var kept bool
 	for _, kv := range env {
-		if kv == "POLARIS_KEEPME=yes" {
+		if kv == "COMMANDEM_KEEPME=yes" {
 			kept = true
 		}
 	}

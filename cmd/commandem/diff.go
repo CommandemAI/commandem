@@ -141,7 +141,7 @@ func collectDiff(ctx context.Context, name, workingDir string, statOnly bool) di
 	r.Dirty = r.Unstaged != "" || r.Staged != ""
 	// Mask likely secrets in the diff content (an added .env line, a pasted
 	// key) before it's printed or JSON-emitted. Dirty is computed above from
-	// the raw text so redaction never changes clean/dirty. POLARIS_NO_REDACT=1
+	// the raw text so redaction never changes clean/dirty. COMMANDEM_NO_REDACT=1
 	// opts out.
 	r.Unstaged = secrets.Apply(r.Unstaged)
 	r.Staged = secrets.Apply(r.Staged)

@@ -32,15 +32,15 @@ func TestDepOKMatchesStatus(t *testing.T) {
 // must NOT surface as a warning.
 func TestLocalLLMDepCheckStates(t *testing.T) {
 	t.Run("configured", func(t *testing.T) {
-		t.Setenv("POLARIS_LOCAL_LLM_URL", "http://localhost:11434")
-		t.Setenv("POLARIS_LOCAL_LLM_MODEL", "qwen2.5:7b")
+		t.Setenv("COMMANDEM_LOCAL_LLM_URL", "http://localhost:11434")
+		t.Setenv("COMMANDEM_LOCAL_LLM_MODEL", "qwen2.5:7b")
 		if got := localLLMDepCheck(); got.Status != depOK {
 			t.Errorf("both set: status = %q, want ok", got.Status)
 		}
 	})
 	t.Run("half-configured warns", func(t *testing.T) {
-		t.Setenv("POLARIS_LOCAL_LLM_URL", "http://localhost:11434")
-		t.Setenv("POLARIS_LOCAL_LLM_MODEL", "")
+		t.Setenv("COMMANDEM_LOCAL_LLM_URL", "http://localhost:11434")
+		t.Setenv("COMMANDEM_LOCAL_LLM_MODEL", "")
 		got := localLLMDepCheck()
 		if got.Status != depWarn {
 			t.Errorf("url only: status = %q, want warn", got.Status)
@@ -50,8 +50,8 @@ func TestLocalLLMDepCheckStates(t *testing.T) {
 		}
 	})
 	t.Run("unset skips", func(t *testing.T) {
-		t.Setenv("POLARIS_LOCAL_LLM_URL", "")
-		t.Setenv("POLARIS_LOCAL_LLM_MODEL", "")
+		t.Setenv("COMMANDEM_LOCAL_LLM_URL", "")
+		t.Setenv("COMMANDEM_LOCAL_LLM_MODEL", "")
 		if got := localLLMDepCheck(); got.Status != depSkip {
 			t.Errorf("neither set: status = %q, want skip", got.Status)
 		}

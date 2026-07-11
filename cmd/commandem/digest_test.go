@@ -94,11 +94,11 @@ func TestNtfyURL(t *testing.T) {
 // --- email config validation ---
 
 func TestLoadSMTPConfig_AllSet(t *testing.T) {
-	t.Setenv("POLARIS_SMTP_HOST", "smtp.example.com")
-	t.Setenv("POLARIS_SMTP_PORT", "587")
-	t.Setenv("POLARIS_SMTP_USER", "user@example.com")
-	t.Setenv("POLARIS_SMTP_PASS", "secret")
-	t.Setenv("POLARIS_SMTP_TO", "dest@example.com")
+	t.Setenv("COMMANDEM_SMTP_HOST", "smtp.example.com")
+	t.Setenv("COMMANDEM_SMTP_PORT", "587")
+	t.Setenv("COMMANDEM_SMTP_USER", "user@example.com")
+	t.Setenv("COMMANDEM_SMTP_PASS", "secret")
+	t.Setenv("COMMANDEM_SMTP_TO", "dest@example.com")
 
 	cfg, err := loadSMTPConfig()
 	if err != nil {
@@ -123,11 +123,11 @@ func TestLoadSMTPConfig_AllSet(t *testing.T) {
 
 func TestLoadSMTPConfig_MissingVars(t *testing.T) {
 	// Clear all SMTP env vars.
-	t.Setenv("POLARIS_SMTP_HOST", "")
-	t.Setenv("POLARIS_SMTP_PORT", "587")
-	t.Setenv("POLARIS_SMTP_USER", "")
-	t.Setenv("POLARIS_SMTP_PASS", "secret")
-	t.Setenv("POLARIS_SMTP_TO", "")
+	t.Setenv("COMMANDEM_SMTP_HOST", "")
+	t.Setenv("COMMANDEM_SMTP_PORT", "587")
+	t.Setenv("COMMANDEM_SMTP_USER", "")
+	t.Setenv("COMMANDEM_SMTP_PASS", "secret")
+	t.Setenv("COMMANDEM_SMTP_TO", "")
 
 	_, err := loadSMTPConfig()
 	if err == nil {
@@ -135,27 +135,27 @@ func TestLoadSMTPConfig_MissingVars(t *testing.T) {
 	}
 	// The error should list the missing vars.
 	errMsg := err.Error()
-	if !strings.Contains(errMsg, "POLARIS_SMTP_HOST") {
-		t.Errorf("error should mention POLARIS_SMTP_HOST, got: %s", errMsg)
+	if !strings.Contains(errMsg, "COMMANDEM_SMTP_HOST") {
+		t.Errorf("error should mention COMMANDEM_SMTP_HOST, got: %s", errMsg)
 	}
-	if !strings.Contains(errMsg, "POLARIS_SMTP_USER") {
-		t.Errorf("error should mention POLARIS_SMTP_USER, got: %s", errMsg)
+	if !strings.Contains(errMsg, "COMMANDEM_SMTP_USER") {
+		t.Errorf("error should mention COMMANDEM_SMTP_USER, got: %s", errMsg)
 	}
-	if !strings.Contains(errMsg, "POLARIS_SMTP_TO") {
-		t.Errorf("error should mention POLARIS_SMTP_TO, got: %s", errMsg)
+	if !strings.Contains(errMsg, "COMMANDEM_SMTP_TO") {
+		t.Errorf("error should mention COMMANDEM_SMTP_TO, got: %s", errMsg)
 	}
 	// Present vars should NOT be listed.
-	if strings.Contains(errMsg, "POLARIS_SMTP_PORT") {
-		t.Errorf("error should NOT mention POLARIS_SMTP_PORT (it was set), got: %s", errMsg)
+	if strings.Contains(errMsg, "COMMANDEM_SMTP_PORT") {
+		t.Errorf("error should NOT mention COMMANDEM_SMTP_PORT (it was set), got: %s", errMsg)
 	}
 }
 
 func TestLoadSMTPConfig_AllMissing(t *testing.T) {
-	t.Setenv("POLARIS_SMTP_HOST", "")
-	t.Setenv("POLARIS_SMTP_PORT", "")
-	t.Setenv("POLARIS_SMTP_USER", "")
-	t.Setenv("POLARIS_SMTP_PASS", "")
-	t.Setenv("POLARIS_SMTP_TO", "")
+	t.Setenv("COMMANDEM_SMTP_HOST", "")
+	t.Setenv("COMMANDEM_SMTP_PORT", "")
+	t.Setenv("COMMANDEM_SMTP_USER", "")
+	t.Setenv("COMMANDEM_SMTP_PASS", "")
+	t.Setenv("COMMANDEM_SMTP_TO", "")
 
 	_, err := loadSMTPConfig()
 	if err == nil {
@@ -163,7 +163,7 @@ func TestLoadSMTPConfig_AllMissing(t *testing.T) {
 	}
 	errMsg := err.Error()
 	// All five should be listed.
-	for _, name := range []string{"POLARIS_SMTP_HOST", "POLARIS_SMTP_PORT", "POLARIS_SMTP_USER", "POLARIS_SMTP_PASS", "POLARIS_SMTP_TO"} {
+	for _, name := range []string{"COMMANDEM_SMTP_HOST", "COMMANDEM_SMTP_PORT", "COMMANDEM_SMTP_USER", "COMMANDEM_SMTP_PASS", "COMMANDEM_SMTP_TO"} {
 		if !strings.Contains(errMsg, name) {
 			t.Errorf("error should mention %s, got: %s", name, errMsg)
 		}

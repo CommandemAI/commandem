@@ -74,7 +74,7 @@ func newRootCmd() *cobra.Command {
 			"  --dry-run    preview a dispatch verb (run/pull/sync) that else acts\n" +
 			"  --watch      re-poll a loop (kubectl sense); --follow tails a file\n" +
 			"  --yes        skip the confirmation prompt\n\n" +
-			"Color follows the terminal (NO_COLOR / POLARIS_COLOR=always|never).\n" +
+			"Color follows the terminal (NO_COLOR / COMMANDEM_COLOR=always|never).\n" +
 			"See `commandem <verb> -h` for per-verb help.",
 		Version: resolveVersion(),
 		// Each subcommand below uses DisableFlagParsing and delegates
@@ -100,7 +100,7 @@ func newRootCmd() *cobra.Command {
 		func(fs *pflag.FlagSet) {
 			fs.Bool("json", false, "Emit machine-readable JSON (list/search/show).")
 			fs.Bool("path", false, "Print the plugins directory path and exit.")
-			fs.String("registry", "", "Registry base URL (or POLARIS_RECIPE_REGISTRY).")
+			fs.String("registry", "", "Registry base URL (or COMMANDEM_RECIPE_REGISTRY).")
 			fs.String("submitter", "", "With publish: your name/handle for provenance.")
 			fs.Bool("yes", false, "With install: skip the confirmation prompt (refused when capabilities expand).")
 			fs.Bool("accept-capabilities", false, "With install/update: explicitly accept a capability EXPANSION.")
@@ -555,7 +555,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Int("limit", 10, "Max results.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-				fs.Bool("reindex", false, "Backfill semantic embeddings for entries that lack them (needs POLARIS_EMBED_MODEL), then exit.")
+				fs.Bool("reindex", false, "Backfill semantic embeddings for entries that lack them (needs COMMANDEM_EMBED_MODEL), then exit.")
 				fs.Bool("graph", false, "Render the cross-project memory GRAPH (lessons as nodes, similar/shared-tag edges) instead of searching.")
 				fs.Bool("dot", false, "With --graph: emit graphviz DOT (pipe to 'dot -Tpng' to render); default is a text adjacency view, or use --json.")
 			}, cmdRecall),
@@ -817,7 +817,7 @@ func subcommands() []*cobra.Command {
 				fs.String("text", "", "With add: the template text inline.")
 				fs.String("file", "", "With add: read the template from a file.")
 				fs.Bool("force", false, "With import: overwrite an existing recipe of the same name.")
-				fs.String("registry", "", "With search/install/publish: the registry base URL (or POLARIS_RECIPE_REGISTRY).")
+				fs.String("registry", "", "With search/install/publish: the registry base URL (or COMMANDEM_RECIPE_REGISTRY).")
 				fs.String("as", "", "With publish: the recipe name (default: the filename).")
 				fs.String("submitter", "", "With publish: your name/handle for provenance (used only when --anonymous or no GitHub app is set; otherwise the registry derives a verified GitHub login).")
 				fs.Bool("anonymous", false, "With publish: skip GitHub sign-in; submit with --submitter (unverified).")
@@ -831,7 +831,7 @@ func subcommands() []*cobra.Command {
 				fs.String("token-file", "", "Admin bearer-token file (serve: enables moderation; queue/approve/reject/rekey: required).")
 				fs.Int("rate", 30, "With serve: max submissions per minute per IP.")
 				fs.Bool("trust-proxy", false, "With serve: read the client IP from the edge proxy's header (ONLY behind a trusted TLS proxy; else spoofable).")
-				fs.String("registry", "", "With queue/approve/reject/rekey: the registry base URL (or POLARIS_RECIPE_REGISTRY).")
+				fs.String("registry", "", "With queue/approve/reject/rekey: the registry base URL (or COMMANDEM_RECIPE_REGISTRY).")
 				fs.String("note", "", "With reject: a reason recorded on the submission.")
 				fs.Bool("plugin", false, "With approve/reject: moderate a PLUGIN version (shows capabilities + source, confirms).")
 				fs.String("version", "", "With --plugin: the pending version to moderate (needed when several pend).")
@@ -1112,13 +1112,13 @@ func hidden(use string, fn func([]string) int) *cobra.Command {
 // dispatch tree so the contract (zero-exit on success, *exitErr
 // for a verb's own non-zero exit, exit 2 for cobra-level errors
 // like unknown command) is colocated and unit-testable.
-// initLocale resolves the UI locale once at startup. Precedence: POLARIS_LANG
+// initLocale resolves the UI locale once at startup. Precedence: COMMANDEM_LANG
 // env (per-invocation override) > the `lang` preference (persistent default) >
 // LC_ALL/LC_MESSAGES/LANG (system) > English. Test drivers (execVerb) bypass
 // execute(), so they stay on the default "en" locale -- golden/JSON output is
 // deterministic regardless of the dev's ambient LANG.
 func initLocale() {
-	loc := os.Getenv("POLARIS_LANG")
+	loc := os.Getenv("COMMANDEM_LANG")
 	if loc == "" {
 		if p, err := support.LoadPreferences(); err == nil {
 			loc = p.Lang
@@ -1129,13 +1129,13 @@ func initLocale() {
 
 func execute(args []string) int {
 	log.Init()
-	// Accept the new COMMANDEM_* env names (mirrored onto their legacy POLARIS_*
+	// Accept the new COMMANDEM_* env names (mirrored onto their legacy COMMANDEM_*
 	// names) -- once before LoadDotenv so shell-set control vars like
 	// COMMANDEM_NO_DOTENV take effect, once after so vars a .env provides do too.
 	support.AliasCommandemEnv()
 	// Fill missing provider keys (e.g. GOOGLE_AI_STUDIO_API_KEY for gemini) from
 	// commandem's .env files before any verb runs. Real env always wins; opt out
-	// with COMMANDEM_NO_DOTENV=1 (or the legacy POLARIS_NO_DOTENV=1).
+	// with COMMANDEM_NO_DOTENV=1 (or the legacy COMMANDEM_NO_DOTENV=1).
 	support.LoadDotenv()
 	support.AliasCommandemEnv()
 	initLocale()

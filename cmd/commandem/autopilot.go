@@ -61,7 +61,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 	// Background the whole run if asked, so it outlives this terminal / the
 	// menubar app. The parent has already validated the project + health gate;
-	// the re-exec'd child (POLARIS_DETACHED=1) runs the loop with output to a log.
+	// the re-exec'd child (COMMANDEM_DETACHED=1) runs the loop with output to a log.
 	if handled, code := maybeDetach(cmd, "autopilot"); handled {
 		return code
 	}

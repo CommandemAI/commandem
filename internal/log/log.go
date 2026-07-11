@@ -3,7 +3,7 @@
 // as direct fmt.Fprintf(os.Stderr, ...) calls. This package is for
 // developer/operator diagnostics only.
 //
-// Usage: call Init() once from main (reads POLARIS_LOG_LEVEL env),
+// Usage: call Init() once from main (reads COMMANDEM_LOG_LEVEL env),
 // then Debugf/Infof/Warnf/Errorf anywhere. Thread-safe (atomic
 // level). No file rotation, no structured JSON -- just leveled
 // stderr, the simplest thing that helps.
@@ -35,12 +35,12 @@ func init() {
 	level.Store(int32(Info))
 }
 
-// Init reads POLARIS_LOG_LEVEL from the environment and sets the
+// Init reads COMMANDEM_LOG_LEVEL from the environment and sets the
 // package-level threshold. Valid values: "debug", "info" (default),
 // "warn", "error". Unrecognized values fall back to Info. Called
 // once from main().
 func Init() {
-	if v := os.Getenv("POLARIS_LOG_LEVEL"); v != "" {
+	if v := os.Getenv("COMMANDEM_LOG_LEVEL"); v != "" {
 		level.Store(int32(parseLevel(v)))
 	}
 }

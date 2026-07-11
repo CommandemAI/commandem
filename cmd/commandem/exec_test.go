@@ -48,8 +48,8 @@ func TestRunInDirMissingDirErrors(t *testing.T) {
 func TestRunInDirRedactionAppliesInCaller(t *testing.T) {
 	// runInDir returns raw; the caller redacts. Confirm the raw path so the
 	// caller's secrets.Apply has something to mask.
-	os.Setenv("POLARIS_NO_REDACT", "1")
-	defer os.Unsetenv("POLARIS_NO_REDACT")
+	os.Setenv("COMMANDEM_NO_REDACT", "1")
+	defer os.Unsetenv("COMMANDEM_NO_REDACT")
 	so, _, _, _ := runInDir(context.Background(), t.TempDir(), "echo token")
 	if strings.TrimSpace(so) != "token" {
 		t.Errorf("raw stdout = %q", so)
