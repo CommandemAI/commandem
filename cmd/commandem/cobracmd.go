@@ -1129,10 +1129,15 @@ func initLocale() {
 
 func execute(args []string) int {
 	log.Init()
+	// Accept the new COMMANDEM_* env names (mirrored onto their legacy POLARIS_*
+	// names) -- once before LoadDotenv so shell-set control vars like
+	// COMMANDEM_NO_DOTENV take effect, once after so vars a .env provides do too.
+	support.AliasCommandemEnv()
 	// Fill missing provider keys (e.g. GOOGLE_AI_STUDIO_API_KEY for gemini) from
-	// polaris's .env files before any verb runs. Real env always wins; opt out
-	// with POLARIS_NO_DOTENV=1.
+	// commandem's .env files before any verb runs. Real env always wins; opt out
+	// with COMMANDEM_NO_DOTENV=1 (or the legacy POLARIS_NO_DOTENV=1).
 	support.LoadDotenv()
+	support.AliasCommandemEnv()
 	initLocale()
 	root := newRootCmd()
 	root.SetArgs(args)

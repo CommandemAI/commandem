@@ -37,6 +37,31 @@ func LoadDotenv() {
 	loadDotenvFile(Path(".env")) // support-dir home -- always trusted
 }
 
+// AliasCommandemEnv mirrors every COMMANDEM_* environment variable onto its
+// legacy POLARIS_* name when the POLARIS_ one is UNSET, so the brand rename
+// accepts the new COMMANDEM_* names without touching the ~60 os.Getenv call
+// sites (they still read POLARIS_*). The real POLARIS_* always wins if both are
+// set, so nobody's existing setup changes. Idempotent -- safe to call before
+// AND after LoadDotenv (once for shell-set control vars like
+// COMMANDEM_NO_DOTENV, once for vars a .env file provides).
+func AliasCommandemEnv() {
+	const newPrefix, oldPrefix = "COMMANDEM_", "POLARIS_"
+	for _, kv := range os.Environ() {
+		i := strings.IndexByte(kv, '=')
+		if i < 0 {
+			continue
+		}
+		k := kv[:i]
+		if !strings.HasPrefix(k, newPrefix) {
+			continue
+		}
+		legacy := oldPrefix + k[len(newPrefix):]
+		if _, ok := os.LookupEnv(legacy); !ok {
+			os.Setenv(legacy, kv[i+1:])
+		}
+	}
+}
+
 // loadDotenvFile fills missing env vars from one TRUSTED .env file. A missing
 // file is normal (not an error).
 func loadDotenvFile(path string) {

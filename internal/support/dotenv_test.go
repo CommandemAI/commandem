@@ -120,3 +120,20 @@ func chdir(t *testing.T, dir string) {
 	}
 	t.Cleanup(func() { _ = os.Chdir(old) })
 }
+
+func TestAliasCommandemEnv(t *testing.T) {
+	// COMMANDEM_* mirrors onto POLARIS_* when the legacy name is unset.
+	t.Setenv("COMMANDEM_LOG_LEVEL", "debug")
+	os.Unsetenv("POLARIS_LOG_LEVEL")
+	AliasCommandemEnv()
+	if got := os.Getenv("POLARIS_LOG_LEVEL"); got != "debug" {
+		t.Errorf("COMMANDEM_ not mirrored to POLARIS_: got %q", got)
+	}
+	// A set POLARIS_* always wins (never overridden).
+	t.Setenv("COMMANDEM_NTFY_TOPIC", "new")
+	t.Setenv("POLARIS_NTFY_TOPIC", "legacy")
+	AliasCommandemEnv()
+	if got := os.Getenv("POLARIS_NTFY_TOPIC"); got != "legacy" {
+		t.Errorf("legacy POLARIS_ must win, got %q", got)
+	}
+}
