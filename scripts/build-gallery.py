@@ -116,5 +116,11 @@ if shots_src.is_dir():
         n += 1
     print("copied %d screenshot(s) to dist/shots/" % n)
 
+# Copy the favicon (the command-hub brand mark) into dist/.
+fav = root / "gallery" / "favicon.svg"
+if fav.exists():
+    shutil.copy2(fav, root / "dist" / "favicon.svg")
+    print("copied favicon.svg to dist/")
+
 community = sum(1 for r in recipes if r.get("source") == "community")
 print("recipes: %d builtin + %d community" % (len(recipes) - community, community))
