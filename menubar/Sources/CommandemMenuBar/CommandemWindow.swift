@@ -1,0 +1,2083 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+// HH:mm:ss formatter for the connection-status line. Hoisted to
+// file-level to avoid allocating a new DateFormatter every sidebar
+// body evaluation (~every 3s stream tick).
+private let connectionTimeFmt: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "HH:mm:ss"
+    return f
+}()
+
+// CommandemWindowView is the full window shell (roadmap 16b) - the
+// richer sibling of the menubar, not a replacement. GitHub-Desktop
+// layout: a project sidebar (live from the same CommandemModel the
+// stream feeds) and a per-project detail with three tabs: Chat (live
+// `commandem chat`), History (read-only `commandem sessions`), Actions
+// (the existing dispatch verbs). Still a pure renderer - every bit of
+// logic is a `commandem` subprocess away in the Go core.
+// HiddenProjects is the window-local "hidden from the list" set,
+// persisted in UserDefaults (a view preference, not project state -
+// non-destructive, unlike `commandem remove`). Shared by the sidebar
+// filter and the Actions "Manage" toggle via @AppStorage reactivity.
+// isSnapshotting reports whether the app is running under
+// POLARIS_SNAPSHOT (Snapshot.swift's render-then-exit harness).
+// Used to gate side-effecting onAppear/onDisappear/onChange
+// modifiers in views the snapshot tool exercises, so a snapshot
+// render doesn't fight the harness (NSApp activation policy
+// flips, dock badge mutations, ChatRegistry process spawns).
+var isSnapshotting: Bool {
+    ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"]
+        .map { !$0.isEmpty } ?? false
+}
+
+enum HiddenProjects {
+    static func parse(_ raw: String) -> Set<String> {
+        Set(raw.split(separator: "\n").map(String.init))
+    }
+    static func serialize(_ s: Set<String>) -> String {
+        s.sorted().joined(separator: "\n")
+    }
+}
+
+// groupProjectsByTag groups an array of projects by their tags field.
+// Projects with no tags (nil or empty) land in "Untagged". A project
+// with multiple tags appears in each. Sections are alphabetical with
+// "Untagged" forced last; projects within each section sorted by name.
+func groupProjectsByTag(_ projects: [CommandemProject]) -> [(tag: String, projects: [CommandemProject])] {
+    var byTag: [String: [CommandemProject]] = [:]
+    for p in projects {
+        let tags = p.tags ?? []
+        if tags.isEmpty {
+            byTag["Untagged", default: []].append(p)
+        } else {
+            for t in tags {
+                byTag[t, default: []].append(p)
+            }
+        }
+    }
+    return byTag.sorted { a, b in
+        if a.key == "Untagged" { return false }
+        if b.key == "Untagged" { return true }
+        return a.key.localizedCaseInsensitiveCompare(b.key) == .orderedAscending
+    }.map { (tag: $0.key, projects: $0.value.sorted {
+        $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+    }) }
+}
+
+// groupProjectsByGroup sections projects by their first-class group
+// (single-parent, so each project appears once). Ungrouped projects land
+// in "Ungrouped", forced last; sections and members sort by name.
+func groupProjectsByGroup(
+    _ projects: [CommandemProject],
+    groupFor: (CommandemProject) -> String? = { $0.group }
+) -> [(group: String, projects: [CommandemProject])] {
+    var byGroup: [String: [CommandemProject]] = [:]
+    for p in projects {
+        let raw = groupFor(p)
+        let g = (raw?.isEmpty == false) ? raw! : "Ungrouped"
+        byGroup[g, default: []].append(p)
+    }
+    return byGroup.sorted { a, b in
+        if a.key == "Ungrouped" { return false }
+        if b.key == "Ungrouped" { return true }
+        return a.key.localizedCaseInsensitiveCompare(b.key) == .orderedAscending
+    }.map { (group: $0.key, projects: $0.value.sorted {
+        $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+    }) }
+}
+
+struct CommandemWindowView: View {
+    @ObservedObject var model: CommandemModel
+    // App-lifetime singleton so a live chat survives project switches
+    // AND so app-termination (AppDelegate) can stop every chat. Not
+    // observed (it isn't @Published; views observe their CommandemChat).
+    private let chatRegistry = ChatRegistry.shared
+    // @SceneStorage persists the selected project per window scene and restores
+    // it on relaunch, so reopening the app lands you back on the project you
+    // were viewing (the tab is restored separately via ProjectViewState's
+    // commandem.lastTab). Replaces a plain @State, which reset to nil every launch.
+    @SceneStorage("commandem.selectedProject") private var selection: String?
+    @State private var dropTargeted = false
+    // Secondary pane: when non-nil, the detail area splits horizontally
+    // and renders the secondary project alongside the primary. The
+    // chat registry feeds both panes the same way, so a live chat in
+    // the secondary survives split-toggle (closing the pane and re-
+    // opening it preserves transcript+session). This is the "two
+    // VS Code windows visible at once" replacement -- not unlimited
+    // panes (which would compete for vertical space), just one extra.
+    // The second pane's content: a project (its detail view) or a standalone
+    // image preview (PaneContent). Phase 2 generalized this from a bare project
+    // name so panes can host review artifacts, not just project tabs.
+    @State private var secondaryContent: PaneContent?
+    // Persisted encoding of secondaryContent so the exact 2nd-pane composition
+    // survives a relaunch (restored once projects load; see restoreSecondaryContent).
+    @AppStorage("commandem.lastSecondary") private var lastSecondaryRaw = ""
+    // Guards the one-time session restore so it doesn't fight the user afterward.
+    @State private var didRestoreSession = false
+    // When the second pane is otherwise free, it defaults to the selected
+    // project's roadmap (the "featured prominently if it's not being used"
+    // companion). Dismissable via the roadmap pane's × or the title-bar map
+    // toggle; an explicit secondaryContent always wins. PERSISTED, so a dismissed
+    // companion (single-pane layout) is restored on relaunch too.
+    @AppStorage("commandem.roadmapCompanionHidden") private var roadmapCompanionHidden = false
+    // Cache of "does the selected project have a polaris.toml" so the
+    // roadmapCompanionProject body-property is syscall-free on every re-render.
+    // Refreshed only when the selection changes (refreshCompanionToml), not per
+    // render -- a FileManager.fileExists in a hot view body was an anti-pattern.
+    @State private var companionTomlName: String?
+    @State private var companionTomlExists = false
+    // Sidebar collapse, driven by a button in our own top bar (the automatic
+    // NavigationSplitView toggle is hidden -- it rendered as its own stray row).
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    // Default the window to two panes: on launch (per session) the second pane
+    // opens on the current project's Diff -- the review split -- unless the user
+    // turned it off or already has a second pane. Toggle lives in the View menu.
+    @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
+    // What the auto-opened second pane shows by default: "roadmap" (the selected
+    // project's roadmap alongside its detail -- plan-driven), "diff" (the review
+    // split), or "none". Defaults to roadmap.
+    @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = "roadmap"
+    @State private var didDefaultPanes = false
+    @State private var showingAdd = false
+    @State private var showGuidedNew = false
+    @State private var showHidden = false
+    @State private var removeTarget: String?
+    // "New group…" from a row: the project to add to the group being
+    // named, and the in-progress name. nil project = alert dismissed.
+    @State private var newGroupProject: String?
+    @State private var newGroupName = ""
+    @State private var search = ""
+    // Home: the command center shown as an elevated SUPER-PANE over the detail
+    // (the dual panes), with the sidebar still visible. Toggled by the title-bar
+    // home button; overlays detailPanes so the panes dim beneath it.
+    @State private var homeActive = false
+    // One-shot: default the launch view to home exactly once, so an onAppear
+    // re-fire (scene re-eval / occlusion) can't reopen home after you closed it.
+    @State private var didDefaultHome = false
+    @State private var showPalette = false
+    @State private var showUsage = false
+    @Environment(\.openSettings) private var openSettings
+    @State private var showAgents = false
+    @State private var showBrief = false
+    @State private var showRunner = false
+    @State private var showCommandCenter = false
+    @State private var showDiscover = false
+    @State private var showBranchReview = false
+    @State private var showRunMonitor = false
+    @State private var showGitRollup = false
+    @State private var showActivity = false
+    @State private var showHealth = false
+    @State private var showMonitor = false
+    @State private var showApprovals = false
+    @State private var showReviews = false
+    @State private var showRoadmapBoard = false
+    @State private var showReceipts = false
+    @State private var showCreateGroup = false
+    // Bulk "Select" mode: rows become checkable, a bulk action bar acts
+    // on the set. Kept separate from the single navigation selection so
+    // the detail pane / chat machinery is untouched.
+    @State private var selectMode = false
+    @State private var bulkSelected: Set<String> = []
+    @State private var showBulkTask = false
+    @State private var bulkTaskText = ""
+    @State private var createGroupPreselect: Set<String> = []
+    @State private var showManageGroups = false
+    @State private var showInsights = false
+    @State private var showAllGraph = false
+    // Tag editor: the project whose tags are being edited (nil = closed)
+    // and the in-progress comma-separated text.
+    @State private var tagEditProject: String?
+    @State private var tagEditText = ""
+    @State private var filter: SidebarFilter = .all
+    @AppStorage("commandem.hiddenProjects") private var hiddenRaw = ""
+    @AppStorage("commandem.lastProject") private var lastProject = ""
+    @AppStorage("commandem.pinnedProjects") private var pinnedRaw = ""
+    @AppStorage("commandem.sortMode") private var sortRaw = "name"
+    @AppStorage("commandem.sidebarGroup") private var sidebarGroup = "status"
+    // File-browser mode: when on, the sidebar shows the selected project's file
+    // tree (SidebarFileBrowser) instead of the project list. Toggled by the
+    // toolbar's folder button; clicking a file opens it in a preview pane.
+    @AppStorage("commandem.sidebarFiles") private var sidebarFiles = false
+    // Persisted divider fraction for the two detail panes (first pane's share):
+    // defaults to an even 50/50 split and remembers a resize.
+    @AppStorage("commandem.paneSplit") private var paneSplit = 0.5
+    // Pane-split orientation preference: false = side by side (default, vertical
+    // divider), true = stacked top/bottom (horizontal divider). Toggle lives in
+    // the title bar's "more" menu.
+    @AppStorage("commandem.paneSplitVertical") private var paneSplitVertical = false
+    // Single-group focus: when non-empty, the sidebar shows only this
+    // group's projects (across every sidebar mode). "" = all groups.
+    @AppStorage("commandem.focusGroup") private var focusGroup = ""
+    // Customizable keyboard shortcuts (acting on the selected project).
+    // Stored as serialized strings; the editor sheet writes the same keys
+    // so these @AppStorage vars react and the hidden shortcut buttons
+    // re-bind live. Keys mirror KeyBindingsPrefs.storeKey(...).
+    @AppStorage("commandem.kb.openSelected") private var kbOpenRaw = "cmd+o"
+    @AppStorage("commandem.kb.ackSelected") private var kbAckRaw = "cmd+d"
+    @AppStorage("commandem.kb.snoozeSelected") private var kbSnoozeRaw = "cmd+e"
+    @State private var showShortcuts = false
+
+    enum SidebarFilter: String, CaseIterable {
+        case all = "All", attention = "Attention", active = "Active"
+    }
+
+    private var hidden: Set<String> { HiddenProjects.parse(hiddenRaw) }
+    private var pinned: Set<String> { HiddenProjects.parse(pinnedRaw) }
+
+    private func setPinned(_ name: String, _ on: Bool) {
+        var s = pinned
+        if on { s.insert(name) } else { s.remove(name) }
+        pinnedRaw = HiddenProjects.serialize(s)
+    }
+
+    // applyDefaultPanesIfNeeded opens the second pane once per session when the
+    // two-pane default is on. The content follows the defaultSecondPane pref:
+    //   - "roadmap": leave secondaryContent nil so the roadmap companion fills
+    //     the free pane (project detail + its roadmap). Falls back to the Diff
+    //     review split only when the project has no roadmap (no polaris.toml).
+    //   - "diff": the review split (project detail + its Diff).
+    //   - "none": don't auto-open.
+    // Guarded so it fires once and never fights the user after they close a pane.
+    private func applyDefaultPanesIfNeeded() {
+        guard dualPaneDefault, !didDefaultPanes,
+              secondaryContent == nil, let sel = selection else { return }
+        didDefaultPanes = true
+        switch defaultSecondPane {
+        case "none":
+            return
+        case "diff":
+            openDiffReviewSplit(sel)
+        default: // "roadmap"
+            // roadmapCompanionProject is non-nil iff sel has a polaris.toml; when
+            // it does, leaving secondaryContent nil lets detailPanes show the
+            // roadmap companion. Otherwise fall back to the review split.
+            if roadmapCompanionProject == nil {
+                openDiffReviewSplit(sel)
+            }
+        }
+    }
+
+    private func openDiffReviewSplit(_ sel: String) {
+        chatRegistry.viewState(for: sel, secondary: true).tab = .diff
+        secondaryContent = .project(sel)
+    }
+
+    // restoreOrDefaultPanes runs the once-per-launch pane setup. It restores the
+    // persisted 2nd-pane session FIRST (so the auto-default can't stomp it), but
+    // only once model.projects is loaded -- we must validate the restored pane's
+    // project still exists. Callers fire it from onAppear, when projects load,
+    // and on selection change; the didRestoreSession guard makes it idempotent.
+    private func restoreOrDefaultPanes() {
+        if !didRestoreSession {
+            // Wait for projects so a restored pane can be validated; retried by
+            // the projects-count onChange below.
+            guard !model.projects.isEmpty else { return }
+            didRestoreSession = true
+            restoreSecondaryContent()
+        }
+        applyDefaultPanesIfNeeded() // no-ops if restore established a layout
+    }
+
+    // restoreSecondaryContent brings back the exact 2nd pane from the last
+    // session (a project detail or a file), dropping it if that project is gone.
+    // When there's nothing to restore, it still honors an explicitly dismissed
+    // roadmap companion (single-pane) by blocking the auto-default.
+    private func restoreSecondaryContent() {
+        guard let pane = PaneContent(encoded: lastSecondaryRaw) else {
+            if roadmapCompanionHidden { didDefaultPanes = true }
+            return
+        }
+        switch pane {
+        case .project(let n):
+            guard model.projects.contains(where: { $0.name == n }) else {
+                if roadmapCompanionHidden { didDefaultPanes = true }
+                return
+            }
+        case .file(let n, let rel):
+            // Drop the restore if the project is gone OR the file was
+            // deleted/renamed between launches (a broken FilePaneView otherwise).
+            guard let p = model.projects.first(where: { $0.name == n }),
+                  FileManager.default.fileExists(atPath: "\(p.workingDir)/\(rel)") else {
+                if roadmapCompanionHidden { didDefaultPanes = true }
+                return
+            }
+        case .image:
+            break // never persisted; unreachable
+        }
+        secondaryContent = pane
+        didDefaultPanes = true
+    }
+
+    // openImageInPane shows an image-file picker and previews the result in the
+    // second pane (the Phase 2 image content).
+    private func openImageInPane() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.image]
+        if panel.runModal() == .OK, let url = panel.url {
+            secondaryContent = .image(url)
+        }
+    }
+
+    // arrange sorts by the chosen mode; "recent" uses claude's
+    // last_activity (ISO strings sort chronologically as text, no
+    // date parsing needed). dropPinned removes pinned projects so
+    // they only appear in the top Pinned section, not duplicated.
+    // handleProjectDrop reads the dropped folder URL(s) and registers each as a
+    // project. Uses the data-representation form (the reliable way to decode a
+    // file URL from a drag) and hops to the main actor to run the add.
+    private func handleProjectDrop(_ providers: [NSItemProvider]) {
+        for provider in providers {
+            provider.loadDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { data, _ in
+                guard let data,
+                      let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
+                Task { @MainActor in model.addProjectAtPath(url.path) }
+            }
+        }
+    }
+
+    private func arrange(_ ps: [CommandemProject],
+                         dropPinned: Bool) -> [CommandemProject] {
+        var out = dropPinned ? ps.filter { !pinned.contains($0.name) } : ps
+        if sortRaw == "recent" {
+            out.sort {
+                ($0.claude?.lastActivity ?? "") > ($1.claude?.lastActivity ?? "")
+            }
+        } else {
+            out.sort {
+                $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            }
+        }
+        return out
+    }
+
+    private var tagGroupedProjects: [(tag: String, projects: [CommandemProject])] {
+        groupProjectsByTag(visible(model.projects))
+    }
+
+    private var groupGroupedProjects: [(group: String, projects: [CommandemProject])] {
+        groupProjectsByGroup(visible(model.projects), groupFor: { model.effectiveGroup($0) })
+    }
+
+    private func visible(_ ps: [CommandemProject]) -> [CommandemProject] {
+        var out = showHidden ? ps : ps.filter { !hidden.contains($0.name) }
+        // Self-heal a stale focus: if the focused group no longer exists
+        // (e.g. it was deleted), ignore it rather than blanking the list.
+        if !focusGroup.isEmpty && availableGroups.contains(focusGroup) {
+            out = out.filter { model.effectiveGroup($0) == focusGroup }
+        }
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        if !q.isEmpty {
+            out = out.filter { $0.name.lowercased().contains(q) }
+        }
+        return out
+    }
+
+    // availableGroups is the sorted set of group names present across the
+    // current projects, driving the focus-switcher menu.
+    private var availableGroups: [String] {
+        var seen = Set<String>()
+        for p in model.projects {
+            if let g = model.effectiveGroup(p), !g.isEmpty { seen.insert(g) }
+        }
+        return seen.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    private func setHidden(_ name: String, _ hide: Bool) {
+        var s = hidden
+        if hide { s.insert(name) } else { s.remove(name) }
+        hiddenRaw = HiddenProjects.serialize(s)
+    }
+
+    private var connectionStatus: String {
+        if !model.streamConnected { return "reconnecting…" }
+        if let t = model.lastUpdated {
+            return "connected · updated \(connectionTimeFmt.string(from: t))"
+        }
+        return "connected"
+    }
+
+    // statusColor mirrors the attention/active/quiet bucketing so the
+    // sidebar is scannable at a glance - orange = needs you, yellow =
+    // chat waiting for your input, blue = working, dim = quiet.
+    private func statusColor(_ p: CommandemProject) -> Color {
+        // O(1) set lookups (precomputed in CommandemModel.didSet) instead of
+        // re-filtering all projects + .contains(where:) per row. Routed through
+        // StatusPalette so the color-blind-safe toggle reaches the sidebar dots;
+        // waiting-for-input keeps its distinct yellow in normal mode and falls
+        // back to warn (distinguishable) under CVD-safe.
+        // Stoplight scheme uses true traffic-light semantics: attention = RED
+        // (stop / needs you), waiting = YELLOW, working = GREEN (go). Standard/
+        // CVD keep the original orange/blue mapping.
+        let stoplight = StatusPalette.style == .stoplight
+        if model.attentionNames.contains(p.name) {
+            return stoplight ? StatusPalette.bad : StatusPalette.warn
+        }
+        if p.claude?.waitingInput == true {
+            return stoplight ? StatusPalette.warn : (StatusPalette.cbSafe ? StatusPalette.warn : .yellow)
+        }
+        if model.activeNames.contains(p.name) {
+            return stoplight ? StatusPalette.good : StatusPalette.info
+        }
+        return .secondary
+    }
+
+    // statusText is the a11y/label counterpart of statusColor -- derived from
+    // the SAME buckets, never re-read from the color (which is now a palette
+    // value that may not == .orange under color-blind-safe).
+    private func statusText(_ p: CommandemProject) -> String {
+        if model.attentionNames.contains(p.name) { return "needs attention" }
+        if p.claude?.waitingInput == true { return "waiting for input" }
+        if model.activeNames.contains(p.name) { return "active" }
+        return "idle"
+    }
+
+    private func kbBinding(_ raw: String, _ action: KBAction) -> KeyBinding {
+        KeyBinding.parse(raw) ?? action.defaultBinding
+    }
+
+    // moveSelection moves the sidebar selection to the prev/next visible
+    // project (alphabetical), wrapping. Seeds from first/last when none.
+    private func moveSelection(_ delta: Int) {
+        let names = visible(model.projects)
+            .map { $0.name }
+            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        guard !names.isEmpty else { return }
+        if let cur = selection, let i = names.firstIndex(of: cur) {
+            selection = names[(i + delta + names.count) % names.count]
+        } else {
+            selection = delta >= 0 ? names.first : names.last
+        }
+    }
+
+    // actOnSelection runs the closure with the currently-selected
+    // project (the sidebar selection), if any.
+    private func actOnSelection(_ act: (CommandemProject) -> Void) {
+        guard let name = selection,
+              let p = model.projects.first(where: { $0.name == name }) else { return }
+        act(p)
+    }
+
+    // shortcutButtons are zero-size buttons whose only job is to register
+    // the customizable keyboard shortcuts; pressing one acts on the
+    // selected project. opacity(0)+zero frame keeps them invisible while
+    // still live (the shortcut fires when the window is key).
+    @ViewBuilder private var shortcutButtons: some View {
+        let openB = kbBinding(kbOpenRaw, .openSelected)
+        let ackB = kbBinding(kbAckRaw, .ackSelected)
+        let snoozeB = kbBinding(kbSnoozeRaw, .snoozeSelected)
+        Group {
+            Button("") {
+                actOnSelection { p in
+                    CommandemDispatch.open(commandemPath: model.commandemPath, project: p.name)
+                    model.flash("Opening \(p.name)")
+                }
+            }
+            .keyboardShortcut(openB.keyEquivalent, modifiers: openB.modifiers)
+            Button("") {
+                actOnSelection { p in
+                    CommandemDispatch.ack(commandemPath: model.commandemPath, project: p.name)
+                    model.flash("Dismissed \(p.name)")
+                }
+            }
+            .keyboardShortcut(ackB.keyEquivalent, modifiers: ackB.modifiers)
+            Button("") {
+                actOnSelection { p in
+                    CommandemDispatch.snooze(commandemPath: model.commandemPath, project: p.name, duration: "24h")
+                    model.flash("Snoozed \(p.name) 24h")
+                }
+            }
+            .keyboardShortcut(snoozeB.keyEquivalent, modifiers: snoozeB.modifiers)
+            // ⌘P quick-switcher: opens the command palette (also ⌘K), the
+            // conventional quick-open shortcut for jump-to-project.
+            Button("") { showPalette = true }
+                .keyboardShortcut("p", modifiers: .command)
+            // ⌃⌘1/2/3: switch the sidebar filter. Moved off plain ⌘1-3 so it no
+            // longer collides with the detail-tab ⌘1-9 accelerators (which win
+            // the digit chord -- one chord, one meaning).
+            Button("") { filter = .all }.keyboardShortcut("1", modifiers: [.command, .control])
+            Button("") { filter = .attention }.keyboardShortcut("2", modifiers: [.command, .control])
+            Button("") { filter = .active }.keyboardShortcut("3", modifiers: [.command, .control])
+            // ⌘[ / ⌘]: move the sidebar selection to the prev/next project.
+            Button("") { moveSelection(-1) }.keyboardShortcut("[", modifiers: .command)
+            Button("") { moveSelection(1) }.keyboardShortcut("]", modifiers: .command)
+            // ⌘⇧[ / ⌘⇧]: prev/next detail tab (reaches all 13 tabs, incl. the
+            // ones past ⌘9, and gives keyboard tab navigation like Cursor).
+            Button("") { cycleTab(-1) }.keyboardShortcut("[", modifiers: [.command, .shift])
+            Button("") { cycleTab(1) }.keyboardShortcut("]", modifiers: [.command, .shift])
+            // ⌘B: toggle the sidebar. ⌘\: toggle the second pane. Both were
+            // title-bar-button-only before (a Cursor user reaches for these).
+            Button("") {
+                withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
+                    columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
+                }
+            }
+            .keyboardShortcut("b", modifiers: .command)
+            Button("") { toggleSecondPane() }
+                .keyboardShortcut("\\", modifiers: .command)
+            // ⌘/ : the keyboard-shortcut cheatsheet (discoverability).
+            Button("") { showShortcuts = true }
+                .keyboardShortcut("/", modifiers: .command)
+        }
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
+    }
+
+    // cycleTab moves the selected project's detail tab by delta, wrapping, so
+    // ⌘⇧[ / ⌘⇧] page through every tab (not just the first nine ⌘-digit ones).
+    private func cycleTab(_ delta: Int) {
+        guard let sel = selection else { return }
+        let all = ProjectDetailView.Tab.allCases
+        let vs = chatRegistry.viewState(for: sel)
+        guard let idx = all.firstIndex(of: vs.tab) else { return }
+        vs.tab = all[(idx + delta + all.count) % all.count]
+    }
+
+    // paletteCommands are the app-level "do anything" entries for the command
+    // palette -- every dialog/view + a couple of layout toggles. Kept here (not
+    // in the palette) because they toggle this view's @State. Each dismisses
+    // the palette then runs on the next tick (see runItem), so opening another
+    // sheet doesn't collide with the palette's own sheet.
+    private var paletteCommands: [PaletteCommand] {
+        [
+            PaletteCommand(title: "Overview") { selection = nil },
+            PaletteCommand(title: "Peer review inbox") { showReviews = true },
+            PaletteCommand(title: "Roadmap board") { showRoadmapBoard = true },
+            PaletteCommand(title: "Agent runs") { showAgents = true },
+            PaletteCommand(title: "Runner control") { showRunner = true },
+            PaletteCommand(title: "Home (command center)") { homeActive = true },
+            PaletteCommand(title: "Broadcast (run/queue/goal across projects)") { showCommandCenter = true },
+            PaletteCommand(title: "Review & merge agent branches") { showBranchReview = true },
+            PaletteCommand(title: "Agent runs (live monitor)") { showRunMonitor = true },
+            PaletteCommand(title: "Git across projects") { showGitRollup = true },
+            PaletteCommand(title: "Standing directives (brief)") { showBrief = true },
+            PaletteCommand(title: "Engineering health") { showHealth = true },
+            PaletteCommand(title: "HTTP monitor") { showMonitor = true },
+            PaletteCommand(title: "Claude usage") { showUsage = true },
+            PaletteCommand(title: "Settings (default model, appearance)") { openSettings() },
+            PaletteCommand(title: "Activity chart") { showInsights = true },
+            PaletteCommand(title: "Activity log") { showActivity = true },
+            PaletteCommand(title: "Tool approvals") { showApprovals = true },
+            PaletteCommand(title: "Run receipts") { showReceipts = true },
+            PaletteCommand(title: "Add project…") { showingAdd = true },
+            PaletteCommand(title: "New project (guided)") { showGuidedNew = true },
+            PaletteCommand(title: "Keyboard shortcuts") { showShortcuts = true },
+            PaletteCommand(title: "Toggle sidebar") {
+                withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
+                    columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
+                }
+            },
+            PaletteCommand(title: "Toggle second pane") { toggleSecondPane() },
+        ]
+    }
+
+    // toggleSecondPane mirrors the title-bar split button: close the second
+    // pane if open, else open the current project in it (Chat | Diff).
+    private func toggleSecondPane() {
+        if secondaryContent != nil {
+            secondaryContent = nil
+        } else if let sel = selection {
+            chatRegistry.viewState(for: sel, secondary: true).tab = .diff
+            secondaryContent = .project(sel)
+        }
+    }
+
+    // windowTopBar is the full-width bar across the top of the window (the
+    // standard split title bar is hidden). The leading inset clears the traffic
+    // lights; empty areas drag the window (WindowDragArea); the rest holds the
+    // actions lifted from the old NavigationSplitView .toolbar.
+    // The detail side: the resizable two-pane split. Each pane is an INDEPENDENT
+    // (project, view) -- the secondary gets its own view state (secondary: true),
+    // so it can show a DIFFERENT tab than the primary even for the SAME project
+    // (chat in one, Diff/Trace in the other). The chat proxy stays registry-keyed
+    // by project (one shared session, mirrored). Extracted from body to keep the
+    // body small enough for the type-checker.
+    @ViewBuilder private var detailPanes: some View {
+        if let content = secondaryContent {
+            // Two panes, even 50/50 default that remembers a resize. Side by side
+            // by default; stacked top/bottom when the user prefers it.
+            DraggableSplit(axis: paneSplitVertical ? .vertical : .horizontal,
+                           fraction: $paneSplit) {
+                primaryPane
+            } second: {
+                secondaryPane(content)
+            }
+        } else if let name = roadmapCompanionProject {
+            // Free pane -> the selected project's roadmap, featured alongside the
+            // detail. Closing it (× or the map toggle) hides it for the session.
+            DraggableSplit(axis: paneSplitVertical ? .vertical : .horizontal,
+                           fraction: $paneSplit) {
+                primaryPane
+            } second: {
+                RoadmapView(project: name, model: model,
+                            onClose: { roadmapCompanionHidden = true })
+                    .id(name)
+            }
+        } else {
+            primaryPane
+        }
+    }
+
+    // The project whose roadmap should fill the free second pane, or nil when the
+    // companion shouldn't show (no selection, dismissed, or no polaris.toml).
+    private var roadmapCompanionProject: String? {
+        guard !roadmapCompanionHidden, let name = selection,
+              let p = model.projects.first(where: { $0.name == name }),
+              !p.workingDir.isEmpty,
+              hasCommandemToml(name, p.workingDir)
+        else { return nil }
+        return name
+    }
+
+    // Cache-hit path for the steady state (same selection re-rendering on data
+    // ticks): no syscall. A miss (the frame right after a selection change,
+    // before refreshCompanionToml runs) falls back to a single live stat so the
+    // companion never flickers; the refresh then populates the cache.
+    private func hasCommandemToml(_ name: String, _ workingDir: String) -> Bool {
+        if companionTomlName == name { return companionTomlExists }
+        return FileManager.default.fileExists(atPath: "\(workingDir)/polaris.toml")
+    }
+
+    // Populate the polaris.toml cache for the selected project. Called from the
+    // selection onChange (and the post-load restore), never from a view body.
+    private func refreshCompanionToml(_ sel: String?) {
+        companionTomlName = sel
+        guard let sel, let p = model.projects.first(where: { $0.name == sel }),
+              !p.workingDir.isEmpty else {
+            companionTomlExists = false
+            return
+        }
+        companionTomlExists = FileManager.default.fileExists(
+            atPath: "\(p.workingDir)/polaris.toml")
+    }
+
+    @ViewBuilder private var primaryPane: some View {
+        if let name = selection,
+           let p = model.projects.first(where: { $0.name == name }) {
+            ProjectDetailView(project: p, model: model,
+                              chat: chatRegistry.chat(for: p.name),
+                              state: chatRegistry.viewState(for: p.name))
+        } else {
+            // No project selected: a blank landing with a picker, NOT the full
+            // command center inline. The command center lives in the elevated
+            // home super-pane (the "separate command screen"), so it is never
+            // collapsed into a single pane.
+            noProjectPlaceholder
+        }
+    }
+
+    // The blank primary-pane state when no project is open: point to the sidebar
+    // and the command center rather than rendering the overview inline.
+    private var noProjectPlaceholder: some View {
+        VStack(spacing: Space.md) {
+            Image(systemName: "square.on.square.dashed")
+                .font(.system(size: 42, weight: .light))
+                .foregroundStyle(.tertiary)
+            Text("No project open").font(.title3.weight(.semibold))
+            Text("Choose a project from the sidebar, or open the command center to browse all of them.")
+                .font(.callout).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 340)
+            Button {
+                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = true }
+            } label: {
+                Label("Open Command Center", systemImage: "square.stack.3d.up")
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding()
+    }
+
+    // The command-center content, parameterized on what a project tap does (the
+    // inline no-selection landing just selects; the home super-pane also closes
+    // the overlay first). Shared so the two render identically.
+    @ViewBuilder private func overviewView(onSelect: @escaping (String) -> Void) -> some View {
+        OverviewView(model: model,
+                     chatRegistry: chatRegistry,
+                     connection: connectionStatus,
+                     onSelect: onSelect,
+                     onAdd: { showingAdd = true },
+                     onPalette: { showPalette = true },
+                     onUsage: { showUsage = true },
+                     onHealth: { showHealth = true },
+                     onMonitor: { showMonitor = true })
+    }
+
+    // homeSuperPane is the command center as an elevated SUPER-PANE over the
+    // dual panes: it takes the full detail area (the rest of the space beside the
+    // sidebar) but on a TRANSLUCENT material, so the dual panes show faintly
+    // behind the frosted glass -- it reads as a pane ON TOP of them, not
+    // swapped-in detail. A titled header + a slide-down entrance sell the "over"
+    // feel; the sidebar stays visible (this overlays detailPanes only). Esc / the
+    // × / the home button dismiss.
+    @ViewBuilder private var homeSuperPane: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: "square.stack.3d.up.fill").foregroundStyle(Color.accentColor)
+                Text("Command Center").font(.headline)
+                Spacer()
+                Button {
+                    withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = false }
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).font(.title3)
+                }
+                .buttonStyle(.borderless)
+                .keyboardShortcut(.cancelAction)
+                .help("Close the command center (Esc)")
+            }
+            .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+            Divider()
+            overviewView(onSelect: { name in
+                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = false }
+                selection = name
+            })
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.regularMaterial)
+        .overlay(alignment: .leading) {
+            // A hairline + soft shadow at the sidebar seam, so the pane reads as
+            // lifted above the panes rather than flush detail content.
+            Rectangle().fill(.black.opacity(0.12)).frame(width: 0.5)
+        }
+        .shadow(color: .black.opacity(0.18), radius: 16, x: -2)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    @ViewBuilder private func secondaryPane(_ content: PaneContent) -> some View {
+        switch content {
+        case .project(let sName):
+            if let sp = model.projects.first(where: { $0.name == sName }) {
+                // No separate header strip: the project picker (icon only) +
+                // close ride in the detail's title row via `trailing`.
+                ProjectDetailView(project: sp, model: model,
+                                  chat: chatRegistry.chat(for: sp.name),
+                                  state: chatRegistry.viewState(for: sp.name, secondary: true),
+                                  trailing: secondaryPaneAccessory(sName))
+            }
+        case .image(let url):
+            ImagePaneView(url: url, commandemPath: model.commandemPath) {
+                secondaryContent = nil
+            }
+        case .file(let proj, let path):
+            if let fp = model.projects.first(where: { $0.name == proj }) {
+                FilePaneView(project: proj, workingDir: fp.workingDir,
+                             relativePath: path, commandemPath: model.commandemPath) {
+                    secondaryContent = nil
+                }
+                .id("\(proj)/\(path)")
+            }
+        }
+    }
+
+    // The second pane's title-row accessory: an icon-only project picker +
+    // close, passed as ProjectDetailView's `trailing`. Extracted so the detail
+    // closure stays small enough for the type-checker.
+    private func secondaryPaneAccessory(_ sName: String) -> AnyView {
+        // Just the project picker now -- no × button. Left-click retargets the
+        // pane (with a "Hide this pane" item); right-click hides it directly.
+        AnyView(
+            Menu {
+                ForEach(model.projects, id: \.name) { proj in
+                    Button(proj.name) { secondaryContent = .project(proj.name) }
+                }
+                Divider()
+                Button("Hide this pane") { secondaryContent = nil }
+            } label: {
+                Image(systemName: "rectangle.righthalf.inset.filled")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Second pane: \(sName). Right-click to hide it.")
+            .contextMenu {
+                Button("Hide this pane") { secondaryContent = nil }
+            }
+        )
+    }
+
+    // sidebarMenu sits at the top of the SIDEBAR column (its own controls): the
+    // filter + file-browser toggle + a menu of add/select/group/sort. Project
+    // search lives in the command palette (no filter field here). The leading
+    // inset clears the traffic lights; no bottom divider (per request).
+    @ViewBuilder private var sidebarMenu: some View {
+        HStack(spacing: Space.sm) {
+            // The traffic lights live in the title bar above now, not beside
+            // this row, so only a small left margin is needed.
+            Spacer().frame(width: 6)
+            Picker("", selection: $filter) {
+                Text("All").tag(SidebarFilter.all)
+                Text("Attn (\(visible(model.attentionProjects).count))").tag(SidebarFilter.attention)
+                Text("Active (\(visible(model.activeProjects).count))").tag(SidebarFilter.active)
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            Button { sidebarFiles.toggle() } label: {
+                Image(systemName: sidebarFiles ? "folder.fill" : "folder")
+            }
+            .help(sidebarFiles ? "Back to the project list"
+                               : "Browse the project's files in the sidebar")
+            .disabled(selection == nil && !sidebarFiles)
+            Menu {
+                Button { showingAdd = true } label: { Label("Add project…", systemImage: "plus") }
+                Button { showGuidedNew = true } label: { Label("New project (guided)…", systemImage: "wand.and.stars") }
+                Button {
+                    selectMode.toggle()
+                    if !selectMode { bulkSelected.removeAll() }
+                } label: {
+                    Label(selectMode ? "Done selecting" : "Select projects…", systemImage: "checkmark.circle")
+                }
+                Divider()
+                Toggle("Open in two panes by default", isOn: $dualPaneDefault)
+                Picker("Second pane", selection: $defaultSecondPane) {
+                    Text("Roadmap").tag("roadmap")
+                    Text("Diff (review)").tag("diff")
+                    Text("None").tag("none")
+                }
+                .disabled(!dualPaneDefault)
+                Button { showAllGraph = true } label: {
+                    Label("All-projects session graph…", systemImage: "point.3.connected.trianglepath.dotted")
+                }
+                Divider()
+                Picker("Group by", selection: $sidebarGroup) {
+                    Text("Status").tag("status")
+                    Text("Tags").tag("tags")
+                    Text("Groups").tag("groups")
+                }
+                Picker("Sort", selection: $sortRaw) {
+                    Text("Name").tag("name")
+                    Text("Recently active").tag("recent")
+                }
+                if !availableGroups.isEmpty {
+                    Picker("Focus group", selection: $focusGroup) {
+                        Text("All groups").tag("")
+                        ForEach(availableGroups, id: \.self) { g in Text(g).tag(g) }
+                    }
+                }
+                if !hidden.isEmpty {
+                    Toggle(isOn: $showHidden) {
+                        Label("Show hidden (\(hidden.count))", systemImage: showHidden ? "eye" : "eye.slash")
+                    }
+                }
+                Divider()
+                Button { createGroupPreselect = []; showCreateGroup = true } label: {
+                    Label("New group…", systemImage: "folder.badge.plus")
+                }
+                Button { showManageGroups = true } label: {
+                    Label("Manage groups…", systemImage: "folder.badge.gearshape")
+                }
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            .help("Add, select, group, sort, and manage the sidebar")
+        }
+        .buttonStyle(.borderless).font(.body)
+        .padding(.horizontal, Space.sm).frame(height: 38).frame(maxWidth: .infinity)
+        .background(WindowDragArea().background(.bar))
+    }
+
+    // titlebarLeadingButtons / titlebarTrailingButtons are the former panesMenu
+    // controls, lifted into the title bar (hosted by TitlebarBarAccessory). The
+    // panes menu row is gone; these sit in the real title bar around the palette.
+    // Order: split, image, then the sidebar toggle LAST (right at the sidebar's
+    // right edge, where the group is aligned).
+    @ViewBuilder private var titlebarLeadingButtons: some View {
+        HStack(spacing: 14) {
+            Button {
+                if secondaryContent != nil {
+                    secondaryContent = nil
+                } else if let sel = selection {
+                    chatRegistry.viewState(for: sel, secondary: true).tab = .diff
+                    secondaryContent = .project(sel)
+                }
+            } label: {
+                Image(systemName: secondaryContent != nil
+                      ? "rectangle"
+                      : (paneSplitVertical ? "rectangle.split.1x2" : "rectangle.split.2x1"))
+            }
+            .help(secondaryContent != nil
+                  ? "Close the second pane"
+                  : "Split: open the current project in a second pane (Chat | Diff)")
+            .disabled(selection == nil && secondaryContent == nil)
+            Button { openImageInPane() } label: { Image(systemName: "photo") }
+                .help("Open an image in the second pane (preview / analyze)")
+            // Roadmap companion toggle: the free second pane defaults to the
+            // project's roadmap; this hides/re-shows it. Tinted when it's live.
+            Button { roadmapCompanionHidden.toggle() } label: {
+                Image(systemName: "map")
+            }
+            .foregroundStyle(roadmapCompanionProject != nil ? Color.accentColor : .secondary)
+            .help(roadmapCompanionHidden
+                  ? "Show the roadmap in the free second pane"
+                  : "Hide the roadmap companion pane")
+            .disabled(selection == nil)
+            Button {
+                withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
+                    columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
+                }
+            } label: {
+                Image(systemName: "sidebar.left")
+            }
+            .help("Show or hide the sidebar")
+        }
+        .buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder private var titlebarTrailingButtons: some View {
+        HStack(spacing: 14) {
+            Button { showApprovals = true } label: {
+                Image(systemName: "hand.raised")
+                    .overlay(alignment: .topTrailing) {
+                        if model.pendingApprovals.count > 0 {
+                            Text("\(model.pendingApprovals.count)")
+                                .font(.system(.caption2, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 3).padding(.vertical, 1)
+                                .background(Color.red, in: Capsule())
+                                .offset(x: 8, y: -7)
+                        }
+                    }
+            }
+            .help("Pending tool approvals across all chats")
+            Button { showReviews = true } label: {
+                Image(systemName: "checkmark.seal")
+            }
+            .help("Peer review: PRs awaiting you (review, AI-review, act)")
+            Button { showUsage = true } label: {
+                Image(systemName: "chart.bar")
+            }
+            .help("Claude usage (incl. the weekly breakdown)")
+            SettingsLink {
+                Image(systemName: "gearshape")
+            }
+            .help("Settings: default model, appearance, launch at login (Cmd-comma)")
+            Menu {
+                Button { showReviews = true } label: { Label("Peer review", systemImage: "checkmark.seal") }
+                Button { showRoadmapBoard = true } label: { Label("Roadmap board", systemImage: "square.grid.3x1.below.line.grid.1x2") }
+                Divider()
+                Button { selection = nil } label: { Label("Overview", systemImage: "house") }
+                Button { showInsights = true } label: { Label("Activity chart", systemImage: "chart.bar.xaxis") }
+                Button { showUsage = true } label: { Label("Usage", systemImage: "chart.bar") }
+                Button { showActivity = true } label: { Label("Activity log", systemImage: "clock.arrow.circlepath") }
+                Divider()
+                Button { showAgents = true } label: { Label("Agents", systemImage: "brain") }
+                Button { showRunner = true } label: { Label("Runner", systemImage: "play.circle") }
+                Button { homeActive = true } label: { Label("Home (command center)", systemImage: "house") }
+                Button { showCommandCenter = true } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
+                Button { showDiscover = true } label: { Label("Discover recipes", systemImage: "square.grid.2x2") }
+                Button { showBranchReview = true } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
+                Button { showRunMonitor = true } label: { Label("Agent runs", systemImage: "gauge.with.dots.needle.67percent") }
+                Button { showReceipts = true } label: { Label("Run receipts", systemImage: "receipt") }
+                Button { showGitRollup = true } label: { Label("Git rollup", systemImage: "point.3.connected.trianglepath.dotted") }
+                Button { showBrief = true } label: { Label("Directives", systemImage: "doc.text.magnifyingglass") }
+                Divider()
+                Button { showHealth = true } label: { Label("Health", systemImage: "stethoscope") }
+                Button { showMonitor = true } label: { Label("Monitor", systemImage: "antenna.radiowaves.left.and.right") }
+                Divider()
+                Toggle(isOn: $paneSplitVertical) {
+                    Label("Stack split panes vertically", systemImage: "rectangle.split.1x2")
+                }
+                Divider()
+                Button { showShortcuts = true } label: { Label("Keyboard shortcuts…", systemImage: "keyboard") }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            .help("Overview, Usage, Activity, Agents, Runner, Directives, Health, Monitor, Pane layout, Shortcuts")
+        }
+        .buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
+    }
+
+    var body: some View {
+        let _ = RenderWatch.tick("CommandemWindow")
+        return NavigationSplitView(columnVisibility: $columnVisibility) {
+            Group {
+            if sidebarFiles, let fsel = selection,
+               let fp = model.projects.first(where: { $0.name == fsel }) {
+                // File-browser mode: the sidebar shows the selected project's
+                // file tree; a click opens the file in the second pane.
+                SidebarFileBrowser(
+                    project: fp.name, workingDir: fp.workingDir,
+                    onOpenFile: { rel in secondaryContent = .file(fp.name, rel) },
+                    onBack: { sidebarFiles = false })
+            } else {
+            List(selection: $selection) {
+                if sidebarGroup == "tags" {
+                    ForEach(tagGroupedProjects, id: \.tag) { group in
+                        Section(group.tag) {
+                            ForEach(group.projects) { p in
+                                projectRow(p)
+                            }
+                        }
+                    }
+                } else if sidebarGroup == "groups" {
+                    ForEach(groupGroupedProjects, id: \.group) { grp in
+                        Section(grp.group) {
+                            ForEach(grp.projects) { p in
+                                projectRow(p)
+                            }
+                        }
+                    }
+                } else {
+                    let pins = arrange(
+                        visible(model.projects).filter { pinned.contains($0.name) },
+                        dropPinned: false)
+                    if !pins.isEmpty {
+                        section("Pinned", pins)
+                    }
+                    if filter == .all || filter == .attention {
+                        section("Needs attention",
+                                arrange(visible(model.attentionProjects), dropPinned: true))
+                    }
+                    if filter == .all || filter == .active {
+                        section("Active",
+                                arrange(visible(model.activeProjects), dropPinned: true))
+                    }
+                    if filter == .all {
+                        section("Idle",
+                                arrange(visible(model.quietProjects), dropPinned: true))
+                    }
+                }
+            }
+            // Drag a folder onto the sidebar to add it as a project (init if
+            // needed + add). An accent ring confirms the drop target.
+            .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+                handleProjectDrop(providers)
+                return true
+            }
+            .overlay {
+                if dropTargeted {
+                    RoundedRectangle(cornerRadius: Radius.md)
+                        .strokeBorder(Color.accentColor, lineWidth: 3)
+                        .padding(Space.xs)
+                        .allowsHitTesting(false)
+                }
+            }
+            // The sidebar's own menu (controls + filter field) at the top of its
+            // column.
+            .safeAreaInset(edge: .top, spacing: 0) { sidebarMenu }
+            .safeAreaInset(edge: .bottom) {
+                if selectMode { bulkBar }
+            }
+            .safeAreaInset(edge: .bottom) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(model.streamConnected ? Color.green : Color.orange)
+                        .frame(width: 7, height: 7)
+                        .accessibilityLabel(model.streamConnected ? "Connected" : "Reconnecting")
+                    Text(connectionStatus)
+                        .font(.caption2).foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(.bar)
+            }
+            } // end else (project list)
+            } // end Group (project list vs file browser)
+            .navigationSplitViewColumnWidth(min: 220, ideal: 260)
+            .navigationTitle("Commandem")
+            .sheet(isPresented: $showingAdd) {
+                AddProjectView(model: model)
+            }
+            .sheet(isPresented: $showGuidedNew) {
+                GuidedNewView(model: model)
+            }
+            .sheet(isPresented: $showPalette) {
+                CommandPaletteView(model: model, selection: $selection,
+                                   appCommands: paletteCommands)
+            }
+            .sheet(isPresented: $showUsage) {
+                UsageView(model: model)
+            }
+            .sheet(isPresented: $showAllGraph) {
+                AllSessionsGraphView(commandemPath: model.commandemPath) { proj in
+                    selection = proj
+                    showAllGraph = false
+                }
+            }
+            .sheet(isPresented: $showAgents) {
+                AgentsView(model: model)
+            }
+            .sheet(isPresented: $showBrief) {
+                BriefEditorView(model: model)
+            }
+            .sheet(isPresented: $showRunner) {
+                RunnerPanelView(model: model)
+            }
+            .sheet(isPresented: $showCommandCenter) {
+                CommandCenterView(model: model)
+            }
+            .sheet(isPresented: $showDiscover) {
+                DiscoverView(commandemPath: model.commandemPath, model: model)
+            }
+            .sheet(isPresented: $showBranchReview) {
+                BranchReviewView(model: model)
+            }
+            .sheet(isPresented: $showRunMonitor) {
+                RunMonitorView(model: model)
+            }
+            .sheet(isPresented: $showGitRollup) {
+                GitRollupView(model: model)
+            }
+            .sheet(isPresented: $showActivity) {
+                GlobalActivityView(model: model)
+            }
+            .sheet(isPresented: $showHealth) {
+                HealthView(model: model)
+            }
+            .sheet(isPresented: $showMonitor) {
+                MonitorView(model: model)
+            }
+            .sheet(isPresented: $showApprovals) {
+                ApprovalsInboxView(model: model)
+            }
+            .sheet(isPresented: $showReviews) {
+                ReviewsDialog(model: model)
+            }
+            .sheet(isPresented: $showRoadmapBoard) {
+                RoadmapBoardView(model: model)
+            }
+            .sheet(isPresented: $showReceipts) {
+                ReceiptsView(model: model)
+            }
+            .sheet(isPresented: $showShortcuts) {
+                KeyBindingsView()
+            }
+            .sheet(isPresented: $showCreateGroup) {
+                CreateGroupView(model: model, preselected: createGroupPreselect)
+            }
+            .sheet(isPresented: $showManageGroups) {
+                ManageGroupsView(model: model)
+            }
+            .sheet(isPresented: $showInsights) {
+                InsightsView(model: model)
+            }
+            .alert("Tags for \(tagEditProject ?? "")", isPresented: Binding(
+                get: { tagEditProject != nil }, set: { if !$0 { tagEditProject = nil } })) {
+                TextField("comma, separated, tags", text: $tagEditText)
+                Button("Cancel", role: .cancel) { tagEditProject = nil }
+                Button("Save") {
+                    if let proj = tagEditProject {
+                        let tags = tagEditText.split(separator: ",")
+                            .map { $0.trimmingCharacters(in: .whitespaces) }
+                            .filter { !$0.isEmpty }
+                        CommandemDispatch.tagSet(commandemPath: model.commandemPath, project: proj, tags: tags)
+                        model.flash(tags.isEmpty ? "Cleared tags on \(proj)" : "Tagged \(proj)")
+                    }
+                    tagEditProject = nil
+                }
+            } message: {
+                Text("Replaces the project's tags in the registry index. For tags that survive a re-add, also set them in polaris.toml.")
+            }
+            .sheet(isPresented: $showBulkTask) {
+                VStack(alignment: .leading, spacing: Space.md) {
+                    Text("Queue a task on \(bulkSelected.count) project\(bulkSelected.count == 1 ? "" : "s")")
+                        .font(.headline)
+                    TextField("Task (e.g. bump deps and run tests)", text: $bulkTaskText, axis: .vertical)
+                        .lineLimit(3...6)
+                    Text("Queues the same task on each selected project (state-only; the runner drains it).")
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Spacer()
+                        Button("Cancel") { showBulkTask = false }
+                        Button("Queue") { bulkQueue(); showBulkTask = false }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(bulkTaskText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+                .padding()
+                .frame(width: 440)
+            }
+            .background(shortcutButtons)
+            .alert("Remove \(removeTarget ?? "") from commandem?",
+                   isPresented: Binding(get: { removeTarget != nil },
+                                        set: { if !$0 { removeTarget = nil } })) {
+                Button("Cancel", role: .cancel) { removeTarget = nil }
+                Button("Remove", role: .destructive) {
+                    if let t = removeTarget {
+                        model.runCaptured(["remove", t], path: model.commandemPath,
+                                          success: "Removed \(t)",
+                                          failure: "Remove failed")
+                    }
+                    removeTarget = nil
+                }
+            } message: {
+                Text("Deletes its registry entry. The in-repo polaris.toml is kept, so you can re-add it later. Won't stop any running job.")
+            }
+            .alert("New group", isPresented: Binding(
+                get: { newGroupProject != nil },
+                set: { if !$0 { newGroupProject = nil } })) {
+                TextField("Group name", text: $newGroupName)
+                Button("Cancel", role: .cancel) { newGroupProject = nil }
+                Button("Create") {
+                    let name = newGroupName.trimmingCharacters(in: .whitespaces)
+                    if let proj = newGroupProject, !name.isEmpty {
+                        model.setGroupOverride(proj, to: name) // instant
+                        CommandemDispatch.groupCreateAndAdd(
+                            commandemPath: model.commandemPath, group: name, project: proj)
+                        model.flash("Created \(name), added \(proj)")
+                    }
+                    newGroupProject = nil
+                }
+            } message: {
+                Text("Create a group and add \(newGroupProject ?? "this project") to it.")
+            }
+        } detail: {
+            // Panes only -- the menu that used to sit above them now lives in
+            // the title bar (TitlebarBarAccessory). The command center overlays
+            // HERE (the detail column) so it floats over the dual panes while the
+            // sidebar stays visible.
+            detailPanes
+                .overlay {
+                    if homeActive { homeSuperPane }
+                }
+        }
+        .onAppear {
+            // Full Dock app: ensure the Dock icon + menu bar are present
+            // (idempotent; also restores them if a "Minimize to Tray" had
+            // dropped to .accessory). Inert under the snapshot harness.
+            //
+            // Do NOT NSApp.activate() here: .onAppear re-fires on scene
+            // re-evaluation / occlusion changes (a MenuBarExtra + Window app
+            // hits this), and a blanket activate(ignoringOtherApps:) on each
+            // re-fire was stealing focus to Commandem while the user worked in
+            // another app. The legitimate activations are explicit on the open
+            // paths -- launch (LaunchWindowOpener) and the tray's "Open Commandem
+            // Window" (restoreFromTray) -- so this isn't lost.
+            if !isSnapshotting {
+                NSApp.setActivationPolicy(.regular)
+            }
+            if !didDefaultHome {
+                didDefaultHome = true
+                // Land on the command center HOME by default (the separate,
+                // elevated command screen) rather than auto-selecting a project
+                // and jamming the command center into a single inline pane. The
+                // panels stay blank with a "select a project" placeholder until
+                // you choose one. A scene-restored selection (a session you had
+                // open) keeps its panels instead of opening home. One-shot so an
+                // onAppear re-fire (occlusion/scene re-eval) can't reopen home.
+                if selection == nil {
+                    homeActive = true
+                }
+            }
+            // @SceneStorage selection may already be set on relaunch (no
+            // onChange fires), so restore/default the panes here too.
+            restoreOrDefaultPanes()
+            // Seed the dock badge from current attention count;
+            // onChange below catches subsequent deltas. Inert
+            // under the snapshot harness (no Dock presence to label,
+            // and touching NSApp.dockTile mid-snapshot aborts).
+            if !isSnapshotting {
+                NSApp.dockTile.badgeLabel =
+                    model.attentionProjects.count > 0
+                    ? "\(model.attentionProjects.count)" : nil
+            }
+        }
+        .onChange(of: selection) { sel in
+            if let sel { lastProject = sel }
+            // Refresh the polaris.toml cache once per selection change so the
+            // roadmap-companion body-property stays syscall-free per render.
+            refreshCompanionToml(sel)
+            // Projects often load AFTER onAppear, so selection is set here for
+            // the first time -- restore/default the second pane once it is.
+            restoreOrDefaultPanes()
+        }
+        // Persist the exact 2nd-pane composition so it restores next launch.
+        // A transient image encodes to "" but is NOT an explicit close -- keep
+        // the last persistable pane so it still restores; only clear on nil.
+        .onChange(of: secondaryContent) { content in
+            if let content {
+                let enc = content.encoded
+                if !enc.isEmpty { lastSecondaryRaw = enc }
+            } else {
+                lastSecondaryRaw = ""
+            }
+        }
+        // Projects usually arrive after onAppear; retry the one-time restore the
+        // moment they do (guarded by didRestoreSession, so it runs once).
+        .onChange(of: model.projects.count) { _ in
+            // A relaunch-restored selection had no workingDir when onAppear ran;
+            // seed the toml cache now that projects (and their dirs) are loaded.
+            if companionTomlName != selection { refreshCompanionToml(selection) }
+            restoreOrDefaultPanes()
+        }
+        .onChange(of: model.pendingNavigation) { nav in
+            guard let nav, !nav.isEmpty else { return }
+            model.pendingNavigation = nil
+            if model.projects.contains(where: { $0.name == nav }) {
+                selection = nav
+            } else if let match = model.projects.first(where: {
+                $0.name.localizedCaseInsensitiveContains(nav)
+            }) {
+                selection = match.name
+            }
+        }
+        .onChange(of: model.pendingMonitor) { want in
+            // The menu-bar "Monitor & Links" item opened the window; present
+            // the Monitor pane and clear the one-shot signal.
+            guard want else { return }
+            model.pendingMonitor = false
+            showMonitor = true
+        }
+        .onChange(of: model.pendingWindowCommand) { cmd in
+            // A top-of-screen app-menu command (CommandemCommands) opened the
+            // window; run the named action and clear the one-shot signal.
+            guard let cmd else { return }
+            model.pendingWindowCommand = nil
+            switch cmd {
+            case "palette": showPalette = true
+            case "add": showingAdd = true
+            case "allGraph": showAllGraph = true
+            case "usage": showUsage = true
+            case "health": showHealth = true
+            case "activity": showActivity = true
+            case "approvals": showApprovals = true
+            case "reviewMerge": showBranchReview = true
+            case "missionControl": homeActive = true
+            default: break
+            }
+        }
+        .onChange(of: model.attentionProjects.count) { n in
+            // Dock badge mirrors the menubar's attention count, so
+            // the user can see at-a-glance "I have N projects
+            // needing me" from anywhere on screen. Only meaningful
+            // while the window is open (dock icon is present);
+            // onDisappear clears it.
+            if !isSnapshotting {
+                NSApp.dockTile.badgeLabel = n > 0 ? "\(n)" : nil
+            }
+        }
+        .onDisappear {
+            // Full Dock app now: closing the window keeps the Dock icon + menu
+            // bar (the app stays running). Only the explicit "Minimize to Tray"
+            // drops to accessory -- and it HIDES the window rather than closing
+            // it, so this onDisappear never fires for that path (chats survive).
+            if !isSnapshotting {
+                NSApp.dockTile.badgeLabel = nil
+            }
+            // Window closed: stop every live chat + terminal so no orphan
+            // `commandem chat` / claude / shell processes outlive the window.
+            // Sessions persist across PROJECT switches (the registries), but
+            // not across an explicit window close -- an invisible background
+            // shell the user can't see would be a surprise.
+            chatRegistry.stopAll()
+            TerminalRegistry.shared.stopAll()
+        }
+        .overlay(alignment: .bottom) {
+            if let b = model.undoBanner {
+                HStack(spacing: Space.md) {
+                    Text(b.message).font(.callout)
+                    Button("Undo") { model.performUndo() }
+                        .buttonStyle(.borderless)
+                        .fontWeight(.semibold)
+                }
+                .padding(.horizontal, 14).padding(.vertical, Space.sm)
+                .background(.regularMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(.secondary.opacity(0.25)))
+                .padding(.bottom, 36)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if let t = model.toast {
+                Text(t)
+                    .font(.callout)
+                    .padding(.horizontal, 14).padding(.vertical, Space.sm)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(.secondary.opacity(0.25)))
+                    .padding(.bottom, 36)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(Motion.animation(.easeInOut(duration: 0.2)), value: model.toast)
+        .animation(Motion.animation(.easeInOut(duration: 0.2)), value: model.undoBanner?.id)
+        // The whole top bar lives in the real macOS title bar: left buttons
+        // (right-aligned to the sidebar's edge), centered command palette, right
+        // buttons (far right) -- all hosted in one click-through titlebar
+        // accessory (frame-laid-out so they paint; it reads the sidebar's right
+        // edge straight from the NSSplitView).
+        .background(TitlebarBarAccessory(
+            leading: { titlebarLeadingButtons },
+            center: {
+                HStack(spacing: 10) {
+                    // Home: toggle the command-center SUPER-PANE over the dual
+                    // panes (sidebar stays). Right beside the search pill; tinted
+                    // when it's up. Cmd-Shift-H.
+                    Button {
+                        withAnimation(Motion.animation(.easeInOut(duration: 0.18))) { homeActive.toggle() }
+                    } label: {
+                        Image(systemName: homeActive ? "house.fill" : "house")
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(homeActive ? Color.accentColor : .secondary)
+                    .keyboardShortcut("h", modifiers: [.command, .shift])
+                    .help("Home: the command center over your panes (broadcast goals/commands, message any project, watch the fleet live). Cmd-Shift-H")
+                    TitlebarPalettePill(action: { showPalette = true })
+                }
+            },
+            trailing: { titlebarTrailingButtons }))
+        // Drop NavigationSplitView's automatic sidebar toggle -- ours is in the
+        // title bar's leading group, and a stray auto toggle would shift the
+        // accessory's leading origin and throw off the palette centering.
+        .modifier(HideSidebarToggle())
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ projects: [CommandemProject]) -> some View {
+        if !projects.isEmpty {
+            Section(title) {
+                ForEach(projects) { p in
+                    projectRow(p)
+                }
+            }
+        }
+    }
+
+    // projectRow builds a sidebar row. In normal mode it's a selectable
+    // navigation row with hover quick-actions + right-click menu. In bulk
+    // Select mode it's a checkbox toggle into bulkSelected (taps select,
+    // they don't navigate). One helper so every sidebar mode behaves
+    // identically.
+    @ViewBuilder
+    private func projectRow(_ p: CommandemProject) -> some View {
+        if selectMode {
+            let on = bulkSelected.contains(p.name)
+            Button {
+                if on { bulkSelected.remove(p.name) } else { bulkSelected.insert(p.name) }
+            } label: {
+                HStack(spacing: Space.sm) {
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(on ? Color.accentColor : .secondary)
+                    ProjectRow(name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
+                               statusText: statusText(p),
+                               group: model.effectiveGroup(p),
+                               terminalLive: TerminalRegistry.shared.isLive(p.name),
+                               avatar: ProjectAvatar(p))
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            ProjectRow(
+                name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
+                statusText: statusText(p),
+                group: model.effectiveGroup(p),
+                terminalLive: TerminalRegistry.shared.isLive(p.name),
+                avatar: ProjectAvatar(p),
+                onOpen: {
+                    CommandemDispatch.open(commandemPath: model.commandemPath, project: p.name)
+                    model.flash("Opening \(p.name)")
+                },
+                onAck: {
+                    CommandemDispatch.ack(commandemPath: model.commandemPath, project: p.name)
+                    model.flash("Dismissed \(p.name)")
+                },
+                onSnooze: {
+                    CommandemDispatch.snooze(commandemPath: model.commandemPath, project: p.name, duration: "24h")
+                    model.flash("Snoozed \(p.name) 24h")
+                })
+                .tag(p.name)
+                .contextMenu { rowMenu(p) }
+        }
+    }
+
+    private enum BulkOpen { case claude, code, terminal }
+
+    private func bulkDismiss() {
+        let names = Array(bulkSelected)
+        for n in names { CommandemDispatch.ack(commandemPath: model.commandemPath, project: n) }
+        model.showUndo("Dismissed \(names.count)") {
+            for n in names { CommandemDispatch.ackClear(commandemPath: model.commandemPath, project: n) }
+            model.flash("Undid dismiss")
+        }
+    }
+
+    private func bulkSnooze() {
+        let names = Array(bulkSelected)
+        for n in names {
+            CommandemDispatch.snooze(commandemPath: model.commandemPath, project: n, duration: "24h")
+        }
+        model.showUndo("Snoozed \(names.count) 24h") {
+            for n in names { CommandemDispatch.snoozeClear(commandemPath: model.commandemPath, project: n) }
+            model.flash("Undid snooze")
+        }
+    }
+
+    private func bulkOpen(_ target: BulkOpen) {
+        for n in bulkSelected {
+            switch target {
+            case .claude: CommandemDispatch.open(commandemPath: model.commandemPath, project: n)
+            case .code: CommandemDispatch.openCode(commandemPath: model.commandemPath, project: n)
+            case .terminal: CommandemDispatch.openTerminal(commandemPath: model.commandemPath, project: n)
+            }
+        }
+        model.flash("Opening \(bulkSelected.count)")
+    }
+
+    private func bulkAddToGroup(_ g: String) {
+        let names = Array(bulkSelected)
+        // Capture each project's prior group so the move is undoable.
+        let prior: [(String, String?)] = names.map { name in
+            (name, model.projects.first { $0.name == name }.flatMap { model.effectiveGroup($0) })
+        }
+        for n in names { model.setGroupOverride(n, to: g) } // instant
+        CommandemDispatch.groupAddMany(commandemPath: model.commandemPath, group: g, projects: names)
+        model.showUndo("Added \(names.count) to \(g)") {
+            for (name, old) in prior {
+                model.setGroupOverride(name, to: old)
+                if let old = old, !old.isEmpty {
+                    CommandemDispatch.groupAdd(commandemPath: model.commandemPath, group: old, project: name)
+                } else {
+                    CommandemDispatch.groupRemove(commandemPath: model.commandemPath, group: g, project: name)
+                }
+            }
+            model.flash("Undid group change")
+        }
+    }
+
+    private func bulkQueue() {
+        let task = bulkTaskText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !task.isEmpty else { return }
+        for n in bulkSelected {
+            CommandemDispatch.enqueue(commandemPath: model.commandemPath, project: n, task: task)
+        }
+        model.flash("Queued task on \(bulkSelected.count)")
+        bulkTaskText = ""
+    }
+
+    // bulkBar is the action strip shown under the sidebar in Select mode.
+    @ViewBuilder private var bulkBar: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Text("\(bulkSelected.count) selected")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("All") { bulkSelected = Set(visible(model.projects).map { $0.name }) }
+                    .font(.caption)
+                Button("Clear") { bulkSelected.removeAll() }
+                    .font(.caption).disabled(bulkSelected.isEmpty)
+            }
+            HStack(spacing: 6) {
+                Button { bulkDismiss() } label: { Label("Dismiss", systemImage: "checkmark.circle") }
+                Button { bulkSnooze() } label: { Label("Snooze", systemImage: "moon.zzz") }
+                Menu {
+                    Button("In claude") { bulkOpen(.claude) }
+                    Button("In VS Code") { bulkOpen(.code) }
+                    Button("In Terminal") { bulkOpen(.terminal) }
+                } label: { Label("Open", systemImage: "arrow.up.forward.app") }
+                Menu {
+                    if availableGroups.isEmpty { Text("No groups yet") }
+                    ForEach(availableGroups, id: \.self) { g in
+                        Button(g) { bulkAddToGroup(g) }
+                    }
+                    Divider()
+                    Button("New group…") {
+                        createGroupPreselect = bulkSelected
+                        showCreateGroup = true
+                    }
+                } label: { Label("Group", systemImage: "folder") }
+                Button { showBulkTask = true } label: { Label("Queue task", systemImage: "plus.circle") }
+            }
+            .disabled(bulkSelected.isEmpty)
+            .labelStyle(.titleAndIcon)
+            .controlSize(.small)
+        }
+        .padding(Space.sm)
+        .background(.bar)
+    }
+
+    // rowDetail keeps the sidebar scannable: the colored dot already
+    // says attention/active/quiet, so restating "checks passing" on
+    // every quiet row is noise. Quiet rows show only a git note if
+    // there is one; attention/active rows show the full summary
+    // (which is genuinely informative there).
+    private func rowDetail(_ p: CommandemProject) -> String {
+        let isAttention = model.attentionProjects.contains { $0.name == p.name }
+        // For an attention project, show the actionable reason (rules.Suggest,
+        // carried in the stream) so the row says WHAT needs attention -- e.g.
+        // "review the agent plan, then approve" -- not just its raw git/check
+        // state. This is the fix for "needs attention (2)" with no visible why.
+        if isAttention, let s = p.suggest, !s.isEmpty {
+            return s
+        }
+        return sidebarDetail(
+            p,
+            attention: isAttention,
+            active: model.activeProjects.contains { $0.name == p.name })
+    }
+
+    // rowMenu is the per-project right-click menu - the same verbs the
+    // detail tabs expose, one click away. Pure dispatch + local view
+    // state, no logic in Swift.
+    @ViewBuilder
+    private func rowMenu(_ p: CommandemProject) -> some View {
+        Button("Open in claude") {
+            CommandemDispatch.open(commandemPath: model.commandemPath, project: p.name)
+        }
+        Button("Open in VS Code") {
+            CommandemDispatch.openCode(commandemPath: model.commandemPath, project: p.name)
+        }
+        Button("Open Terminal") {
+            CommandemDispatch.openTerminal(commandemPath: model.commandemPath, project: p.name)
+        }
+        Divider()
+        Button("Dismiss") {
+            CommandemDispatch.ack(commandemPath: model.commandemPath, project: p.name)
+            model.flash("Dismissed \(p.name)")
+        }
+        Button("Snooze 24h") {
+            CommandemDispatch.snooze(commandemPath: model.commandemPath,
+                                   project: p.name, duration: "24h")
+            model.flash("Snoozed \(p.name) 24h")
+        }
+        Divider()
+        Menu("Group") {
+            if availableGroups.isEmpty {
+                Text("No groups yet")
+            }
+            ForEach(availableGroups, id: \.self) { g in
+                Button {
+                    if model.effectiveGroup(p) == g {
+                        model.flash("\(p.name) already in \(g)")
+                    } else {
+                        model.setGroupOverride(p.name, to: g) // instant regroup
+                        CommandemDispatch.groupAdd(commandemPath: model.commandemPath, group: g, project: p.name)
+                        model.flash("Added \(p.name) to \(g)")
+                    }
+                } label: {
+                    // A checkmark marks the project's current group
+                    // (single-parent, so at most one).
+                    if model.effectiveGroup(p) == g {
+                        Label(g, systemImage: "checkmark")
+                    } else {
+                        Text(g)
+                    }
+                }
+            }
+            Divider()
+            Button("New group…") {
+                newGroupName = ""
+                newGroupProject = p.name
+            }
+            Button("Manage groups…") { showManageGroups = true }
+            if let g = model.effectiveGroup(p), !g.isEmpty {
+                Button("Remove from \(g)", role: .destructive) {
+                    model.setGroupOverride(p.name, to: nil) // instant -> Ungrouped
+                    CommandemDispatch.groupRemove(commandemPath: model.commandemPath, group: g, project: p.name)
+                    model.flash("Removed \(p.name) from \(g)")
+                }
+            }
+        }
+        Button("Tags…") {
+            tagEditText = (p.tags ?? []).joined(separator: ", ")
+            tagEditProject = p.name
+        }
+        Divider()
+        let isPinned = pinned.contains(p.name)
+        Button(isPinned ? "Unpin" : "Pin to top") {
+            setPinned(p.name, !isPinned)
+            model.flash(isPinned ? "Unpinned \(p.name)" : "Pinned \(p.name)")
+        }
+        let isHidden = hidden.contains(p.name)
+        Button(isHidden ? "Unhide from list" : "Hide from list") {
+            setHidden(p.name, !isHidden)
+            model.flash(isHidden ? "Unhid \(p.name)" : "Hid \(p.name)")
+        }
+        Divider()
+        // Opening the SAME project (the primary) in the second pane is allowed
+        // and useful -- it's the design/code-review split (Chat | Diff).
+        if secondaryContent == .project(p.name) {
+            Button("Close second pane") {
+                secondaryContent = nil
+            }
+        } else {
+            Button("Open in second pane") {
+                secondaryContent = .project(p.name)
+            }
+        }
+        Button("Remove from commandem…", role: .destructive) {
+            removeTarget = p.name
+        }
+    }
+}
+
+// ProjectRow is one sidebar row - extracted so it has a single
+// definition and the snapshot harness can render the sidebar
+// accurately (the live NavigationSplitView sidebar renders white in
+// off-screen capture). Pure: caller supplies the computed dot color
+// and detail string.
+struct ProjectRow: View {
+    let name: String
+    let detail: String
+    let dotColor: Color
+    // Semantic status text for the a11y label. Defaulted so existing call
+    // sites (and the snapshot harness) stay valid; the real sidebar passes the
+    // bucket-derived text so it's correct under color-blind-safe.
+    var statusText: String? = nil
+    // Group membership shown as a small chip next to the name (all
+    // sidebar modes), so adding a project to a group gives instant,
+    // visible feedback even in the Status view. nil/"" = ungrouped.
+    var group: String? = nil
+    // True when a persistent terminal session is live for this project
+    // (TerminalRegistry). Shows a small terminal glyph so a background shell
+    // running in another project is visible at a glance -- the payoff of
+    // terminal persistence. Default false keeps existing call sites + tests
+    // valid.
+    var terminalLive: Bool = false
+    // Project avatar (custom image / emoji / monogram, resolved Go-side).
+    // nil-default keeps existing call sites + tests valid; when set it
+    // renders between the status dot and the name.
+    var avatar: ProjectAvatar? = nil
+    // Optional hover quick-actions. nil-default so call sites that don't
+    // wire them (and tests) stay valid; when set, the icons reveal on
+    // row hover so the common verbs are one click away (no right-click).
+    var onOpen: (() -> Void)? = nil
+    var onAck: (() -> Void)? = nil
+    var onSnooze: (() -> Void)? = nil
+    @State private var hovering = false
+
+    private var statusLabel: String {
+        // Prefer the semantic text the caller passed; fall back to the legacy
+        // color check only for call sites that don't supply it.
+        if let statusText { return statusText }
+        if dotColor == .orange { return "needs attention" }
+        if dotColor == .yellow { return "waiting for input" }
+        if dotColor == .blue { return "active" }
+        return "idle"
+    }
+
+    private var hasActions: Bool { onOpen != nil || onAck != nil || onSnooze != nil }
+
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            Circle().fill(dotColor).frame(width: 7, height: 7)
+                .accessibilityHidden(true)
+            if let avatar { avatar }
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: Space.xs) {
+                    Text(name)
+                    if terminalLive {
+                        Image(systemName: "terminal.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .help("Live terminal session")
+                            .accessibilityLabel("live terminal")
+                    }
+                    if let group, !group.isEmpty {
+                        Text(group)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 5).padding(.vertical, 0.5)
+                            .background(Color.secondary.opacity(0.15))
+                            .clipShape(Capsule())
+                            .lineLimit(1)
+                    }
+                }
+                if !detail.isEmpty {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer()
+            if hovering && hasActions {
+                HStack(spacing: 1) {
+                    if let onOpen { actionButton("terminal", "Open in claude", onOpen) }
+                    if let onAck { actionButton("checkmark.circle", "Dismiss from attention", onAck) }
+                    if let onSnooze { actionButton("moon.zzz", "Snooze 24h", onSnooze) }
+                }
+                .transition(.opacity)
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { h in withAnimation(Motion.animation(.easeInOut(duration: 0.1))) { hovering = h } }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(name), \(statusLabel)")
+        .accessibilityHint(detail.isEmpty ? "" : detail)
+    }
+
+    private func actionButton(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.subheadline)
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(.secondary)
+        .help(help)
+    }
+}
+
+// Persists which projects have dismissed the observe-only nag, so it doesn't
+// re-appear on every visit. A project that later gains a polaris.toml stops
+// being observe-only on its own (hasManifest), so this only suppresses the
+// acknowledged nag.
+enum ObserveBannerDismissals {
+    private static let key = "commandem.observeBannerDismissed"
+    static func isDismissed(_ project: String) -> Bool {
+        Set(UserDefaults.standard.stringArray(forKey: key) ?? []).contains(project)
+    }
+    static func dismiss(_ project: String) {
+        var s = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        s.insert(project)
+        UserDefaults.standard.set(Array(s), forKey: key)
+    }
+}
+
+struct ProjectDetailView: View {
+    let project: CommandemProject
+    @ObservedObject var model: CommandemModel
+
+    enum Tab: String, CaseIterable {
+        case chat = "Chat", files = "Files", search = "Search",
+             log = "Log", activity = "Activity", history = "History",
+             graph = "Graph",
+             diff = "Diff", shell = "Shell",
+             config = "Config", stats = "Stats",
+             actions = "Actions",
+             roadmap = "Roadmap"
+    }
+    // Bumped after Set up so the callout re-checks for the manifest.
+    @State private var manifestRefresh = 0
+    // Loaded per-project (this view has no .id(project.name), so state persists
+    // across switches -- reloaded in .task(id: project.name)).
+    @State private var observeDismissed = false
+
+    // Chat is PASSED DOWN to ChatPaneView but NOT @ObservedObject
+    // here. Observing it at this level meant every streaming token
+    // (even throttled to 120Hz) triggered a full ProjectDetailView
+    // body re-eval — cascading through NavigationSplitView layout
+    // for ALL tabs, not just chat. With 5 concurrent sessions that's
+    // ~600 body evals/sec at the detail level, burning 100% CPU at
+    // idle. Now only ChatPaneView and ChatTabDot observe the chat.
+    let chat: CommandemChat
+    // Per-project view state (tab/mode/model/effort/pick) ALSO owned
+    // by ChatRegistry. Lifting it out of @State is what lets us drop
+    // `.id(p.name)` on the call site — see ProjectViewState's header
+    // for the freeze story under rapid project switching.
+    @ObservedObject var state: ProjectViewState
+    // Optional right-aligned accessory rendered in the title row (the second
+    // pane passes its project-picker icon + close button here, so they share
+    // the title's row instead of a separate header strip above the detail).
+    // Declared last so it stays the trailing initializer argument.
+    var trailing: AnyView? = nil
+
+    private var hasManifest: Bool {
+        _ = manifestRefresh
+        return !project.workingDir.isEmpty &&
+            FileManager.default.fileExists(
+                atPath: "\(project.workingDir)/polaris.toml")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                VStack(alignment: .leading) {
+                    Text(project.name).font(.title2).bold()
+                    Text(project.workingDir).font(.caption)
+                        .foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                Spacer()
+                // All-passing checks are non-actionable status, so they ride
+                // in the header's empty right side rather than burning a row
+                // above the tabs. Failing checks get their own row below.
+                if let checks = project.checkResults, !checks.isEmpty,
+                   checks.allSatisfy({ $0.ok }) {
+                    // Icon-only: the count + names live in the hover tooltip, not
+                    // a text label.
+                    Image(systemName: "checkmark.seal.fill")
+                        .foregroundStyle(StatusPalette.good)
+                        .font(.caption)
+                        .contentShape(Rectangle())
+                        .help("\(checks.count) passing: " + checks.map(\.name).joined(separator: ", "))
+                        .accessibilityLabel("\(checks.count) checks passing: "
+                            + checks.map(\.name).joined(separator: ", "))
+                }
+                if let trailing { trailing }
+            }
+            .padding()
+
+            // Agent plan awaiting approval: surface the action at the TOP of the
+            // detail so clicking the "needs attention" project shows it
+            // immediately, instead of being buried in the Actions tab. "Review"
+            // opens the Actions tab (full agent section + task); "Approve" runs
+            // `commandem approve` directly.
+            if AgentPhase.matches(project.agent?.phase, AgentPhase.needsApproval) {
+                HStack(spacing: 10) {
+                    Image(systemName: "checklist").foregroundStyle(.orange).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Agent plan awaiting approval").font(.callout).bold()
+                        if let t = project.agent?.task, !t.isEmpty {
+                            Text(t).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                    }
+                    Spacer()
+                    Button("Review in Actions") { state.tab = .actions }
+                        .buttonStyle(.bordered)
+                    Button("Approve & Execute") {
+                        let args = (project.agent?.runID?.isEmpty == false)
+                            ? ["approve", "--run", project.agent!.runID!]
+                            : ["approve", project.name]
+                        model.runCaptured(args, path: model.commandemPath,
+                                          success: "Approved \(project.name)", failure: "Approve failed")
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .padding(10)
+                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.md))
+                .padding(.horizontal).padding(.bottom, Space.sm)
+            }
+
+            if !hasManifest && !observeDismissed {
+                HStack(spacing: 10) {
+                    Image(systemName: "eye")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Observe-only: no polaris.toml")
+                            .font(.callout).bold()
+                        Text("Commandem is watching git, PRs, claude, and VS Code. Add a polaris.toml to also run checks, long-runs, or agents.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Add polaris.toml…") {
+                        CommandemDispatch.setup(commandemPath: model.commandemPath,
+                                              workingDir: project.workingDir)
+                        model.flash("Scaffolded polaris.toml for \(project.name)")
+                        manifestRefresh += 1
+                        state.tab = .actions
+                    }
+                    .buttonStyle(.bordered)
+                    Button {
+                        observeDismissed = true
+                        ObserveBannerDismissals.dismiss(project.name)
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .help("Dismiss (won't show again for this project)")
+                    .accessibilityLabel("Dismiss observe-only notice")
+                }
+                .padding(10)
+                .background(Color.secondary.opacity(0.08),
+                            in: RoundedRectangle(cornerRadius: Radius.md))
+                .padding(.horizontal).padding(.bottom, Space.sm)
+            }
+
+            // Only FAILING checks take a row (they're what you act on); the
+            // all-passing case is summarized in the header above.
+            if let checks = project.checkResults {
+                let failing = checks.filter { !$0.ok }
+                if !failing.isEmpty {
+                    HStack(spacing: 10) {
+                        ForEach(failing, id: \.name) { c in
+                            HStack(spacing: Space.xs) {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.caption).foregroundStyle(StatusPalette.bad)
+                                    .accessibilityHidden(true)
+                                // Name the failure as a verb ("go_test failed"),
+                                // not just the check name -- the red X alone is
+                                // easy to miss at a glance.
+                                Text("\(c.name) failed").font(.caption)
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityLabel("\(c.name): failing")
+                        }
+                        if failing.count < checks.count {
+                            Text("· \(checks.count - failing.count) passing")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal).padding(.bottom, Space.xs)
+                }
+            }
+
+            ProjectTabBar(chat: chat, tab: $state.tab)
+                .padding(.horizontal)
+
+            Divider().padding(.top, Space.sm)
+
+            // Inner panes EXCEPT chat carry .id(project.name) so their
+            // own per-project @State (CommandemLog reader, Activity feed,
+            // Config editor, etc.) still resets on a project switch as
+            // it used to under .id on this view. ChatPaneView deliberately
+            // does NOT carry .id — it persists across project switches,
+            // re-binding to the registry's chat/state for the new project
+            // instead of being torn down. That's the freeze fix.
+            switch state.tab {
+            case .chat:
+                ChatPaneView(project: project.name, model: model,
+                             chat: chat, mode: $state.chatMode,
+                             chatModel: $state.chatModel,
+                             chatEffort: $state.chatEffort,
+                             chatAgent: $state.chatAgent,
+                             pick: $state.chatPick)
+            case .files:
+                FilesPaneView(project: project.name,
+                              workingDir: project.workingDir, model: model)
+                    .id(project.name)
+            case .search:
+                SearchPaneView(project: project.name,
+                              workingDir: project.workingDir, model: model)
+                    .id(project.name)
+            case .log:
+                LogPaneView(project: project.name, model: model)
+                    .id(project.name)
+            case .activity:
+                ActivityPaneView(project: project.name, model: model)
+                    .id(project.name)
+            case .config:
+                ConfigPaneView(project: project.name,
+                               workingDir: project.workingDir, model: model)
+                    .id(project.name)
+            case .stats:
+                StatsPaneView(project: project.name, model: model)
+                    .id(project.name)
+            case .history:
+                HistoryPaneView(project: project.name, model: model) { sessionID in
+                    state.chatPick = .resume(sessionID)
+                    state.tab = .chat
+                }
+                .id(project.name)
+            case .graph:
+                SessionGraphView(project: project.name, commandemPath: model.commandemPath) { sessionID in
+                    state.chatPick = .resume(sessionID)
+                    state.tab = .chat
+                }
+                .id(project.name)
+            case .diff:
+                DiffPaneView(project: project.name,
+                             workingDir: project.workingDir, model: model)
+                    .id(project.name)
+            case .shell:
+                ShellTab(project: project.name,
+                         workingDir: project.workingDir, model: model)
+                    .id(project.name)
+            case .actions:
+                ActionsPaneView(project: project.name,
+                                workingDir: project.workingDir,
+                                agent: project.agent, model: model)
+                    .id(project.name)
+            case .roadmap:
+                RoadmapView(project: project.name, model: model)
+                    .id(project.name)
+            }
+        }
+        .task(id: project.name) {
+            observeDismissed = ObserveBannerDismissals.isDismissed(project.name)
+        }
+        // No chat.stop() here. The chat is owned by ChatRegistry. As
+        // of the freeze fix this view also persists across project
+        // switches (no more `.id(p.name)`), so even SwiftUI-level
+        // teardowns don't happen on switch — chat.stop() only fires on
+        // the explicit Stop button or window close (ChatRegistry.stopAll).
+    }
+}
+
+// ChatModePrefs persists the chat permission mode: a per-project
+// choice that survives relaunch, falling back to a user-set global
+// default. View preference, not project state - UserDefaults, like
+// the hidden-projects set.

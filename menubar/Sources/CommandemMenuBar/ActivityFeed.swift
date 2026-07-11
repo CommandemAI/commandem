@@ -1,0 +1,354 @@
+import SwiftUI
+
+// The home news-feed: a cross-project activity stream (commits, agent runs,
+// check transitions, deploys) with LOCAL comments, like a project-history
+// timeline. Fetches `commandem activity --json`; a comment shells `commandem
+// comment`. Rows are Equatable child structs (the render-perf doctrine,
+// ChatMessageRow pattern) so a reload or a keystroke in one composer
+// re-renders only what changed, not the whole feed.
+//
+// Visual identity: every row leads with the PROJECT'S avatar (emoji / color /
+// monogram, resolved Go-side) badged with a colored KIND pip, over a leading
+// status stripe -- so the feed scans as a colorful timeline, not a wall of
+// gray text. Events are grouped under day separators (Today / Yesterday / date).
+struct ActivityFeedView: View {
+    @ObservedObject var model: CommandemModel
+    @State private var events: [CommandemActivity.Event] = []
+    @State private var loading = true
+    // Exactly one event's inline composer is open at a time (feed-level state),
+    // so we never mount N live text fields.
+    @State private var commentingOn: String?
+    @State private var kindFilter: String?               // nil = all kinds
+    @State private var detailEvent: CommandemActivity.Event? // tapped item -> detail sheet
+
+    private static let kindOrder = ["commit", "run", "check", "deploy"]
+
+    var body: some View {
+        let shown = kindFilter == nil ? events : events.filter { $0.kind == kindFilter }
+        return VStack(alignment: .leading, spacing: Space.sm) {
+            HStack {
+                SectionHeader("Feed")
+                Spacer()
+                Button { Task { await reload() } } label: {
+                    Image(systemName: "arrow.clockwise").font(.caption)
+                }
+                .buttonStyle(.borderless)
+                .help("Refresh the feed")
+            }
+
+            if !events.isEmpty { filterChips }
+
+            if loading && events.isEmpty {
+                ProgressView().controlSize(.small)
+            } else if events.isEmpty {
+                Text("No recent activity across your projects yet.")
+                    .foregroundStyle(.secondary).font(.callout)
+            } else if shown.isEmpty {
+                Text("No \(kindFilter ?? "") events in the feed.")
+                    .foregroundStyle(.secondary).font(.callout)
+            } else {
+                ForEach(Array(shown.enumerated()), id: \.element.id) { idx, e in
+                    if idx == 0 || Self.dayKey(e.ts) != Self.dayKey(shown[idx - 1].ts) {
+                        DaySeparator(label: Self.dayLabel(e.ts))
+                            .padding(.top, idx == 0 ? 0 : Space.sm)
+                    }
+                    ActivityEventRow(
+                        event: e,
+                        avatar: avatarFields(for: e.project),
+                        isComposing: commentingOn == e.id,
+                        onOpenDetail: { detailEvent = e },
+                        onStartComment: { commentingOn = e.id },
+                        onCancelComment: { if commentingOn == e.id { commentingOn = nil } },
+                        onSubmitComment: { text in Task { await submit(eventID: e.id, text: text) } })
+                }
+            }
+        }
+        .task { await reload() }
+        .sheet(item: $detailEvent) { ev in
+            ActivityDetailView(event: ev,
+                               workingDir: workingDir(for: ev.project),
+                               onClose: { detailEvent = nil })
+        }
+    }
+
+    // Filter chips for the kinds actually present, "All" first.
+    private var filterChips: some View {
+        let present = ActivityFeedView.kindOrder.filter { k in events.contains { $0.kind == k } }
+        return HStack(spacing: 6) {
+            chip("All", nil)
+            ForEach(present, id: \.self) { chip($0.capitalized, $0) }
+        }
+    }
+
+    private func chip(_ label: String, _ kind: String?) -> some View {
+        let on = kindFilter == kind
+        let tint = kind.map(ActivityKind.color(for:)) ?? Color.accentColor
+        return Button { kindFilter = kind } label: {
+            HStack(spacing: 4) {
+                if let kind { Image(systemName: ActivityKind.glyph(for: kind)).font(.system(size: 8)) }
+                Text(label).font(.caption2)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(on ? tint : Color.secondary.opacity(0.15), in: Capsule())
+            .foregroundStyle(on ? Color.white : .secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? [.isSelected] : [])
+    }
+
+    private func workingDir(for project: String) -> String? {
+        model.projects.first(where: { $0.name == project })?.workingDir
+    }
+
+    // Resolve a project's avatar identity for the feed row. Nil-safe: an event
+    // for an untracked/older project degrades to a monogram of its name.
+    private func avatarFields(for project: String) -> AvatarFields {
+        if let p = model.projects.first(where: { $0.name == project }) {
+            return AvatarFields(emoji: p.iconEmoji, colorHex: p.iconColor,
+                                monogram: p.monogram ?? String(project.prefix(1)).uppercased())
+        }
+        return AvatarFields(emoji: nil, colorHex: nil,
+                            monogram: String(project.prefix(1)).uppercased())
+    }
+
+    private func reload() async {
+        if events.isEmpty { loading = true }
+        let fresh = await CommandemActivity.recent(commandemPath: model.commandemPath, limit: 30) ?? []
+        loading = false
+        if fresh != events { events = fresh } // assign only on change (poll doctrine)
+    }
+
+    private func submit(eventID: String, text: String) async {
+        let ok = await CommandemActivity.comment(commandemPath: model.commandemPath,
+                                               eventID: eventID, text: text)
+        commentingOn = nil
+        if ok { await reload() }
+    }
+
+    // Day-bucket helpers: group the newest-first stream under Today / Yesterday
+    // / a short date. dayKey is a stable yyyy-ddd bucket; dayLabel is the shown
+    // header. Both parse the ISO ts, falling back to its date prefix.
+    static func dayKey(_ iso: String) -> String {
+        guard let d = parseISO(iso) else { return String(iso.prefix(10)) }
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+        return "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
+    }
+
+    static func dayLabel(_ iso: String) -> String {
+        guard let d = parseISO(iso) else { return String(iso.prefix(10)) }
+        let cal = Calendar.current
+        if cal.isDateInToday(d) { return "Today" }
+        if cal.isDateInYesterday(d) { return "Yesterday" }
+        let f = DateFormatter()
+        f.setLocalizedDateFormatFromTemplate(cal.isDate(d, equalTo: Date(), toGranularity: .year) ? "MMMd" : "MMMdyyyy")
+        return f.string(from: d)
+    }
+
+    static func parseISO(_ iso: String) -> Date? {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: iso) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: iso)
+    }
+}
+
+// Shared kind vocabulary: one place maps an event kind to its glyph + color, so
+// the pip, the pill, and the filter chip never drift.
+enum ActivityKind {
+    static func glyph(for kind: String) -> String {
+        switch kind {
+        case "commit": return "arrow.triangle.branch"
+        case "run": return "cpu"
+        case "deploy": return "shippingbox.fill"
+        default: return "checkmark.seal.fill" // check
+        }
+    }
+    static func color(for kind: String) -> Color {
+        switch kind {
+        case "commit": return Color(hex: "6E56CF")  // violet -- the git thread
+        case "run": return Color(hex: "3B6EF5")      // brand blue -- agent work
+        case "deploy": return Color(hex: "F5820B")   // amber -- shipping
+        default: return StatusPalette.good           // check (overridden by ok)
+        }
+    }
+    static func label(for kind: String) -> String {
+        kind.isEmpty ? "" : kind.prefix(1).uppercased() + kind.dropFirst()
+    }
+}
+
+// A subtle date break between day-buckets in the feed.
+struct DaySeparator: View {
+    let label: String
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            Text(label.uppercased())
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .tracking(0.5)
+            Rectangle().fill(Color.secondary.opacity(0.15)).frame(height: 1)
+        }
+        .padding(.bottom, 2)
+    }
+}
+
+// The avatar identity fields a feed row needs, value-typed so the row stays
+// Equatable (project identity is stable, so it participates in ==).
+struct AvatarFields: Equatable {
+    let emoji: String?
+    let colorHex: String?
+    let monogram: String
+}
+
+// One feed item + its comments + an inline composer. Equatable on the event
+// value + avatar + isComposing; the action closures are excluded (they defeat
+// SwiftUI's diffing and read live state at tap time).
+struct ActivityEventRow: View, Equatable {
+    let event: CommandemActivity.Event
+    let avatar: AvatarFields
+    let isComposing: Bool
+    let onOpenDetail: () -> Void
+    let onStartComment: () -> Void
+    let onCancelComment: () -> Void
+    let onSubmitComment: (String) -> Void
+
+    static var bodyEvalProbe: ((CommandemActivity.Event) -> Void)?
+
+    static func == (l: ActivityEventRow, r: ActivityEventRow) -> Bool {
+        l.event == r.event && l.avatar == r.avatar && l.isComposing == r.isComposing
+    }
+
+    @State private var draft = ""
+
+    // The kind's accent, with a pass/fail override when the event carries a
+    // boolean outcome (a run/check/deploy). commits have no ok and keep violet.
+    private var kindColor: Color {
+        if let ok = event.ok { return ok ? StatusPalette.good : StatusPalette.bad }
+        return ActivityKind.color(for: event.kind)
+    }
+
+    var body: some View {
+        let _ = RenderWatch.tick("ActivityEventRow")
+        let _ = Self.bodyEvalProbe?(event)
+        let comments = event.comments ?? []
+        let accent = kindColor
+        return HStack(alignment: .top, spacing: 0) {
+            // Leading status stripe: a thin colored bar keyed to kind/outcome.
+            RoundedRectangle(cornerRadius: 2)
+                .fill(accent)
+                .frame(width: 3)
+                .padding(.vertical, 2)
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .center, spacing: Space.sm) {
+                    // Project avatar badged with the colored kind pip.
+                    ProjectAvatar(emoji: avatar.emoji, colorHex: avatar.colorHex,
+                                  monogram: avatar.monogram, size: 26)
+                        .overlay(alignment: .bottomTrailing) {
+                            Image(systemName: ActivityKind.glyph(for: event.kind))
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 14, height: 14)
+                                .background(accent, in: Circle())
+                                .overlay(Circle().stroke(Color(NSColor.windowBackgroundColor), lineWidth: 1.5))
+                                .offset(x: 3, y: 3)
+                        }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(event.project).font(.callout.weight(.semibold))
+                                .lineLimit(1)
+                            KindPill(kind: event.kind, color: accent, ok: event.ok)
+                            Spacer(minLength: 4)
+                            Text(ActivityEventRow.relAge(event.ts)).font(.caption2)
+                                .foregroundStyle(.secondary).monospacedDigit()
+                            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+                        }
+                        Text(event.title).font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(2).truncationMode(.tail)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                // Tap the item to see its detail (a commit's changed files + diff).
+                .contentShape(Rectangle())
+                .onTapGesture { onOpenDetail() }
+
+                ForEach(comments) { c in
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "text.bubble.fill").font(.caption2).foregroundStyle(accent.opacity(0.7))
+                        Text(c.text).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.leading, 34)
+                }
+
+                if isComposing {
+                    HStack(spacing: 6) {
+                        TextField("Comment…", text: $draft)
+                            .textFieldStyle(.roundedBorder).font(.caption)
+                            .onSubmit { fire() }
+                        Button("Post") { fire() }
+                            .controlSize(.small)
+                            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Button("Cancel") { draft = ""; onCancelComment() }
+                            .controlSize(.small)
+                    }
+                    .padding(.leading, 34)
+                } else {
+                    Button { onStartComment() } label: {
+                        Label(comments.isEmpty ? "Comment" : "Comment (\(comments.count))",
+                              systemImage: "bubble.left").font(.caption2)
+                    }
+                    .buttonStyle(.borderless)
+                    .padding(.leading, 34)
+                }
+            }
+            .padding(.leading, Space.sm)
+        }
+        .padding(Space.sm)
+        .background(
+            RoundedRectangle(cornerRadius: Radius.md)
+                .fill(accent.opacity(0.07))
+                .overlay(RoundedRectangle(cornerRadius: Radius.md).stroke(accent.opacity(0.14), lineWidth: 1))
+        )
+    }
+
+    private func fire() {
+        let t = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        onSubmitComment(t)
+        draft = ""
+    }
+
+    // relAge renders an ISO8601 timestamp as "2m" / "3h" / "5d"; falls back to
+    // the raw date prefix if it can't parse.
+    static func relAge(_ iso: String) -> String {
+        guard let d = ActivityFeedView.parseISO(iso) else { return String(iso.prefix(10)) }
+        let s = Date().timeIntervalSince(d)
+        if s < 60 { return "now" }
+        if s < 3600 { return "\(Int(s / 60))m" }
+        if s < 86400 { return "\(Int(s / 3600))h" }
+        return "\(Int(s / 86400))d"
+    }
+}
+
+// A small colored capsule naming the event kind (Commit / Run / Check / Deploy),
+// or the pass/fail outcome when the event carries one.
+struct KindPill: View {
+    let kind: String
+    let color: Color
+    let ok: Bool?
+
+    var body: some View {
+        let text: String = {
+            if let ok { return ok ? "\(ActivityKind.label(for: kind)) OK" : "\(ActivityKind.label(for: kind)) FAIL" }
+            return ActivityKind.label(for: kind)
+        }()
+        return Text(text.uppercased())
+            .font(.system(size: 8.5, weight: .bold))
+            .tracking(0.4)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .foregroundStyle(color)
+            .background(color.opacity(0.15), in: Capsule())
+    }
+}

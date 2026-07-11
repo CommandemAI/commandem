@@ -58,7 +58,7 @@ func (appleProvider) Query(prompt string, _ int) (string, error) {
 		if msg == "" {
 			msg = err.Error()
 		}
-		return "", fmt.Errorf("llm: polaris-generate: %s", msg)
+		return "", fmt.Errorf("llm: commandem-generate: %s", msg)
 	}
 	return strings.TrimSpace(string(out)), nil
 }
@@ -74,10 +74,14 @@ func appleGenerateHelperPath() string {
 			return p
 		}
 	}
+	// Prefer the renamed helper; fall back to the legacy name so a not-yet-
+	// rebuilt install (still ~/go/bin/polaris-generate) keeps working.
 	if exe, err := os.Executable(); err == nil {
-		cand := filepath.Join(filepath.Dir(exe), "polaris-generate")
-		if st, err := os.Stat(cand); err == nil && !st.IsDir() {
-			return cand
+		for _, name := range []string{"commandem-generate", "polaris-generate"} {
+			cand := filepath.Join(filepath.Dir(exe), name)
+			if st, err := os.Stat(cand); err == nil && !st.IsDir() {
+				return cand
+			}
 		}
 	}
 	return ""

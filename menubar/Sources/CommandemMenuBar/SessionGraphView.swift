@@ -1,0 +1,219 @@
+import SwiftUI
+
+// SessionGraphView visualizes a project's conversation graph -- the thing the
+// CLI's `sessions --graph` produces, finally made navigable. It renders the
+// branch lineage (fork/rewind) as an indented tree and the topical similarity
+// edges as "related" sub-lines, and a click on any session resumes it in chat.
+// This is what makes the Fork/Rewind work (and the dual-pane review split)
+// visible instead of buried in a flat session picker.
+//
+// Pure renderer, like everything else in this shell: it shells
+// `commandem sessions --graph <project> --json` and draws the result. The graph
+// (lineage inference + semantic similarity) is computed Go-side.
+
+struct SessionGraphNode: Decodable, Identifiable {
+    let id: String
+    let title: String?
+    let root: Bool
+    let source: String?  // "claude" | "codex" | "gemini"
+    let project: String? // owning repo (set in the combined --all graph)
+}
+
+struct SessionGraphEdge: Decodable {
+    let parent: String
+    let child: String
+    let kind: String?
+    let weight: Double?
+}
+
+struct SessionGraphData: Decodable {
+    let nodes: [SessionGraphNode]
+    let edges: [SessionGraphEdge]
+}
+
+struct SessionGraphView: View {
+    let project: String
+    var commandemPath: String?
+    var onOpenSession: (String) -> Void
+
+    @State private var data: SessionGraphData?
+    @State private var loading = true
+    @State private var loadError: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label("Conversation graph", systemImage: "point.3.connected.trianglepath.dotted")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button { Task { await load(force: true) } } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.borderless).help("Reload the graph")
+                    .accessibilityLabel("Reload graph")
+            }
+            .padding(.horizontal, Space.sm).padding(.vertical, Space.xs).background(.bar)
+            Divider()
+            content
+        }
+        .task(id: project) { await load() }
+    }
+
+    @ViewBuilder private var content: some View {
+        if loading {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let loadError {
+            VStack(spacing: 6) {
+                Image(systemName: "exclamationmark.triangle").font(.title).foregroundStyle(.secondary)
+                Text(loadError).font(.caption).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let data, !data.nodes.isEmpty {
+            graph(data)
+        } else {
+            VStack(spacing: 6) {
+                Image(systemName: "bubble.left.and.bubble.right").font(.largeTitle).foregroundStyle(.tertiary)
+                Text("No sessions to graph yet").font(.callout).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func graph(_ data: SessionGraphData) -> some View {
+        // Index helpers.
+        let title = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, displayTitle($0)) })
+        let branch = data.edges.filter { $0.kind == "branch" }
+        let similar = data.edges.filter { $0.kind == "similar" }
+        // child -> parent (branch lineage)
+        let parentOf = Dictionary(branch.map { ($0.child, $0.parent) }, uniquingKeysWith: { a, _ in a })
+        // node -> [(otherID, weight)] strongest first (similarity)
+        var relatedOf: [String: [(String, Double)]] = [:]
+        for e in similar {
+            let w = e.weight ?? 0
+            relatedOf[e.parent, default: []].append((e.child, w))
+            relatedOf[e.child, default: []].append((e.parent, w))
+        }
+        for k in relatedOf.keys { relatedOf[k]?.sort { $0.1 > $1.1 } }
+
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: Space.sm) {
+                ForEach(data.nodes) { node in
+                    Button {
+                        // Only claude sessions resume in commandem's chat (the
+                        // proxy is claude); codex/gemini nodes are view-only --
+                        // they show the cross-agent topical relationship.
+                        if (node.source ?? "claude") == "claude" { onOpenSession(node.id) }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Image(systemName: node.root ? "circle.fill" : "arrow.triangle.branch")
+                                    .font(.caption2)
+                                    .foregroundStyle(node.root ? Color.secondary : Color.accentColor)
+                                Text(title[node.id] ?? node.id.prefix(8).description)
+                                    .font(.callout).lineLimit(1).foregroundStyle(.primary)
+                                Spacer(minLength: 0)
+                                sourceBadge(node.source)
+                                Text(node.id.prefix(6))
+                                    .font(.caption2.monospaced()).foregroundStyle(.tertiary)
+                            }
+                            if let p = parentOf[node.id], let pt = title[p] {
+                                Text("↳ forked from \(pt)")
+                                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            if let rels = relatedOf[node.id], let top = rels.first, let rt = title[top.0] {
+                                Text("~ related: \(rt) (\(String(format: "%.2f", top.1)))")
+                                    .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                            }
+                        }
+                        .padding(Space.sm)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.md))
+                    }
+                    .buttonStyle(.plain)
+                    .help((node.source ?? "claude") == "claude"
+                          ? "Open this session in chat"
+                          : "\(node.source ?? "") session (view-only; commandem chat is claude)")
+                }
+            }
+            .padding(Space.sm)
+        }
+    }
+
+    // sourceBadge tags each node with the agent that produced it, so a
+    // cross-agent graph (claude + codex + gemini) is legible at a glance.
+    @ViewBuilder private func sourceBadge(_ source: String?) -> some View {
+        if let s = source, !s.isEmpty, s != "claude" {
+            Text(s)
+                .font(.caption2).foregroundStyle(.secondary)
+                .padding(.horizontal, Space.xs).padding(.vertical, 1)
+                .background(badgeColor(s).opacity(0.18), in: Capsule())
+        }
+    }
+
+    private func badgeColor(_ s: String) -> Color {
+        switch s {
+        case "codex": return .green
+        case "gemini": return .blue
+        default: return .secondary
+        }
+    }
+
+    private func displayTitle(_ n: SessionGraphNode) -> String {
+        let t = (n.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? "(untitled)" : t
+    }
+
+    private func load(force: Bool = false) async {
+        loadError = nil
+        // Serve the cached graph INSTANTLY (no spinner) on a repeat open; a
+        // recent-enough entry skips the re-fetch entirely, otherwise we
+        // stale-while-revalidate. `force` (the reload button) always refetches.
+        if let hit = SessionGraphCache.cached(project) {
+            data = hit.data
+            loading = false
+            if hit.fresh && !force { return }
+        } else {
+            loading = true
+        }
+        let res = await CommandemExec.capture(commandemPath: commandemPath,
+                                            ["sessions", "--graph", project, "--json"])
+        loading = false
+        guard res.ok, let json = res.output.data(using: .utf8) else {
+            if data == nil { // keep showing the cached graph if we have one
+                loadError = res.combined.isEmpty ? "Couldn't load the session graph." :
+                    res.combined.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            return
+        }
+        do {
+            let fresh = try JSONDecoder().decode(SessionGraphData.self, from: json)
+            data = fresh
+            SessionGraphCache.set(project, fresh)
+        } catch {
+            if data == nil {
+                loadError = "Couldn't parse the graph: \(error.localizedDescription)"
+            }
+        }
+    }
+}
+
+// SessionGraphCache is a process-wide, stale-while-revalidate cache of the
+// decoded `sessions --graph` result, keyed by project (or "" for the
+// cross-project graph). A repeat open renders instantly from cache; a
+// fresh-window hit skips the subprocess entirely. Bounded by the project count
+// (one entry each), so no eviction needed.
+enum SessionGraphCache {
+    private struct Entry { let data: SessionGraphData; let at: Date }
+    private static var store: [String: Entry] = [:]
+    private static let lock = NSLock()
+    private static let freshWindow: TimeInterval = 20
+
+    static func cached(_ key: String) -> (data: SessionGraphData, fresh: Bool)? {
+        lock.lock(); defer { lock.unlock() }
+        guard let e = store[key] else { return nil }
+        return (e.data, Date().timeIntervalSince(e.at) < freshWindow)
+    }
+
+    static func set(_ key: String, _ data: SessionGraphData) {
+        lock.lock(); defer { lock.unlock() }
+        store[key] = Entry(data: data, at: Date())
+    }
+}

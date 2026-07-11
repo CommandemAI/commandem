@@ -30,7 +30,7 @@ swift build -c "${CONFIG}"
 echo "Wrapping in ${APP}..."
 rm -rf "${APP}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
-cp ".build/${CONFIG}/PolarisMenuBar" "${APP}/Contents/MacOS/Commandem"
+cp ".build/${CONFIG}/CommandemMenuBar" "${APP}/Contents/MacOS/Commandem"
 # Copy SwiftPM per-target resource bundles (e.g. CodeEditLanguages' tree-sitter
 # grammars + highlight queries) next to the executable, where Bundle.module
 # resolves them at runtime. Without this the code editor loads no grammars and
@@ -55,11 +55,11 @@ if [ "${DO_INSTALL}" = "install" ]; then
   cp -R "${APP}" "${DEST}"
   RUN_APP="${DEST}"
 
-  # Install the on-device embedding helper next to the polaris binary so the Go
+  # Install the on-device embedding helper next to the commandem binary so the Go
   # core's `apple` embedding provider finds it (it looks beside its own
-  # executable and on PATH). ~/go/bin is where `make install` puts polaris.
-  HELPER_SRC=".build/${CONFIG}/PolarisEmbed"
-  HELPER_DEST="${HOME}/go/bin/polaris-embed"
+  # executable and on PATH). ~/go/bin is where `make install` puts commandem.
+  HELPER_SRC=".build/${CONFIG}/CommandemEmbed"
+  HELPER_DEST="${HOME}/go/bin/commandem-embed"
   if [ -f "${HELPER_SRC}" ]; then
     mkdir -p "${HOME}/go/bin"
     cp "${HELPER_SRC}" "${HELPER_DEST}"
@@ -67,10 +67,10 @@ if [ "${DO_INSTALL}" = "install" ]; then
   fi
 
   # Install the on-device GENERATION helper the same way, so the Go core's
-  # `apple` LLM provider finds it beside the polaris binary (the generation
-  # analog of polaris-embed; powers `suggest --generate` + cost-first routing).
-  GEN_SRC=".build/${CONFIG}/PolarisGenerate"
-  GEN_DEST="${HOME}/go/bin/polaris-generate"
+  # `apple` LLM provider finds it beside the commandem binary (the generation
+  # analog of commandem-embed; powers `suggest --generate` + cost-first routing).
+  GEN_SRC=".build/${CONFIG}/CommandemGenerate"
+  GEN_DEST="${HOME}/go/bin/commandem-generate"
   if [ -f "${GEN_SRC}" ]; then
     mkdir -p "${HOME}/go/bin"
     cp "${GEN_SRC}" "${GEN_DEST}"
