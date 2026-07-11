@@ -531,28 +531,32 @@ private struct MenuBarLabel: View {
     @ObservedObject var model: PolarisModel
     var body: some View {
         Label { Text(badgeText(model)) } icon: { menubarIcon }
+            // Drive the live Dock icon from the same mood. This view already
+            // refreshes on every model change (and never re-asserts the window),
+            // so it is the right place to keep the Dock face in sync.
+            .onChange(of: bearMood(model)) { _, mood in MascotDock.apply(mood) }
+            .onAppear { MascotDock.apply(bearMood(model)) }
     }
 
     @ViewBuilder private var menubarIcon: some View {
-        // Adaptive, alerts-only. The glyph follows the menu bar (a plain
-        // monochrome template) for the ambient quiet/working states; it takes an
-        // intentional color ONLY for the states that want your eyes (attention,
-        // approvals, chat waiting), and dims while offline. A forced color on the
-        // ambient path resolves against the APP's scheme, not the menu bar's, so
-        // only the un-tinted template adapts correctly.
+        // The mascot's FACE as a monochrome template, its expression following
+        // the app state (resting quiet, smiling while agents run, wide-eyed on
+        // attention, asleep offline). Adaptive, alerts-only: the template
+        // follows the menu bar for the ambient states and takes an intentional
+        // color ONLY for the states that want your eyes (attention, approvals,
+        // chat waiting). A forced color on the ambient path resolves against the
+        // APP's scheme, not the menu bar's, so only the un-tinted template
+        // adapts correctly. Setting the tray also drives the live Dock icon.
         let mood = bearMood(model)
+        let face = Image(nsImage: MascotFace.image(MascotExpr.from(mood), form: .tray, px: 18))
+            .renderingMode(.template)
         switch mood {
         case .quiet, .working:
-            Image(nsImage: PolarisApp.commandGlyph)
-                .renderingMode(.template)
+            face
         case .offline:
-            Image(nsImage: PolarisApp.commandGlyph)
-                .renderingMode(.template)
-                .opacity(0.5)
+            face.opacity(0.5)
         case .attention, .approvals, .waitingInput:
-            Image(nsImage: PolarisApp.commandGlyph)
-                .renderingMode(.template)
-                .foregroundStyle(mood.tint)
+            face.foregroundStyle(mood.tint)
         }
     }
 
