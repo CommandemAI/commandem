@@ -29,7 +29,7 @@ private let connectionTimeFmt: DateFormatter = {
 // render doesn't fight the harness (NSApp activation policy
 // flips, dock badge mutations, ChatRegistry process spawns).
 var isSnapshotting: Bool {
-    ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"]
+    ProcessInfo.processInfo.commandemEnv("SNAPSHOT")
         .map { !$0.isEmpty } ?? false
 }
 

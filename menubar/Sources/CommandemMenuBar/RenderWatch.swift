@@ -23,14 +23,14 @@ import Foundation
 /// while the UI is wedged. The optional `onStorm` callback (hopped to main)
 /// drives the in-app flash, which naturally shows once the main thread frees.
 enum RenderWatch {
-    static let enabled = ProcessInfo.processInfo.environment["POLARIS_TRACE_RENDERS"] == "1"
+    static let enabled = ProcessInfo.processInfo.commandemEnv("TRACE_RENDERS") == "1"
 
     /// Renders/sec above which a view is a "storm". Default 120: a healthy
     /// view re-renders single digits/sec even under active chat streaming
     /// (the 2ms coalescing floor caps that well below this), while the freeze
     /// ran thousands/sec. Override with POLARIS_RENDER_STORM_THRESHOLD.
     private static let threshold: Int = {
-        if let s = ProcessInfo.processInfo.environment["POLARIS_RENDER_STORM_THRESHOLD"],
+        if let s = ProcessInfo.processInfo.commandemEnv("RENDER_STORM_THRESHOLD"),
            let n = Int(s), n > 0 { return n }
         return 120
     }()

@@ -29,7 +29,7 @@ enum InstanceGuard {
 
     private static var lockFD: Int32 = -1
     static func quitIfDuplicate() {
-        guard ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] == nil else { return }
+        guard ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil else { return }
         // Bulletproof singleton via an exclusive advisory file lock. Every prior
         // approach was fragile at init(): NSWorkspace.runningApplications didn't
         // list the primary; `pgrep -f` matched shells mentioning the path; even
@@ -90,7 +90,7 @@ private struct LaunchWindowOpener: View {
             .onAppear {
                 // Never open/activate the window under the snapshot harness --
                 // that process renders off-screen and must not steal focus.
-                guard ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] == nil else { return }
+                guard ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil else { return }
                 // Register the global summon hotkey (⌃⌥⌘P) once. Also guarded
                 // against the snapshot harness inside register().
                 GlobalHotKey.shared.register()
@@ -443,7 +443,7 @@ struct CommandemApp: App {
                     // idempotent regardless of scene churn.
                     // No services (stream, login-item reconcile, focus logger)
                     // under the snapshot harness -- it just renders and exits.
-                    guard ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] == nil else { return }
+                    guard ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil else { return }
                     guard !CommandemApp.didStartServices else { return }
                     CommandemApp.didStartServices = true
                     let s = CommandemStream(model: model)

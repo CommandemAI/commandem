@@ -102,7 +102,7 @@ snapshots:
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all swift build -c debug
 	mkdir -p $(SNAPDIR)
 	rm -f $(SNAPDIR)/*.png
-	@POLARIS_SNAPSHOT=$(abspath $(SNAPDIR)) menubar/.build/debug/PolarisMenuBar >/dev/null 2>&1 & \
+	@COMMANDEM_SNAPSHOT=$(abspath $(SNAPDIR)) menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1 & \
 	pid=$$!; for i in $$(seq 1 60); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; kill $$pid 2>/dev/null || true
 	@echo "commandem: rendered $$(ls -1 $(SNAPDIR)/*.png 2>/dev/null | wc -l | tr -d ' ') view(s) to $(SNAPDIR)"
 vet:
