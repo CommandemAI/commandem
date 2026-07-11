@@ -99,4 +99,15 @@ extension ModelsTests {
         let empty = try JSONDecoder().decode(GroupsResponse.self, from: Data("{}".utf8))
         XCTAssertNil(empty.groups)
     }
+
+    func testPairingPayloadParse() {
+        let ok = PairingPayload("commandem://pair?u=http://mac.ts.net:7375&c=123456789")
+        XCTAssertNotNil(ok)
+        XCTAssertEqual(ok?.url, "http://mac.ts.net:7375")
+        XCTAssertEqual(ok?.code, "123456789")
+        // rejects the wrong scheme, missing params, and garbage
+        XCTAssertNil(PairingPayload("https://pair?u=x&c=y"))
+        XCTAssertNil(PairingPayload("commandem://pair?u=x"))
+        XCTAssertNil(PairingPayload("not a url at all"))
+    }
 }

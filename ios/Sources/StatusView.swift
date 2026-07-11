@@ -8,6 +8,7 @@ struct StatusView: View {
     @State private var data: StatusResponse?
     @State private var error: String?
     @State private var loading = true
+    @StateObject private var reach = ReachabilityModel()
 
     var body: some View {
         NavigationStack {
@@ -27,10 +28,16 @@ struct StatusView: View {
                                            description: Text(error))
                 }
             }
+            .safeAreaInset(edge: .top) {
+                ReachabilityBanner(state: reach.state, lastReachable: reach.lastReachable,
+                                   onRetry: { Task { await reach.refresh(api) } })
+            }
             .navigationTitle("Commandem")
             .navigationDestination(for: Project.self) { p in
                 ProjectDetailView(project: p)
             }
+            .task { reach.start(api) }
+            .onDisappear { reach.stop() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {

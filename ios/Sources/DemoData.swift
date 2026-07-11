@@ -66,3 +66,31 @@ enum DemoData {
         ]
     }
 }
+
+// --- mobile-parity chat fixtures (demo mode) ---
+extension DemoData {
+    static var sessions: [ChatSession] {
+        [
+            ChatSession(id: "a1b2c3d4", title: "fix the flaky ETL test", lastActivity: Date().addingTimeInterval(-1800), messages: 24),
+            ChatSession(id: "e5f6a7b8", title: "add dark mode to the settings pane", lastActivity: Date().addingTimeInterval(-7200), messages: 12),
+            ChatSession(id: "c9d0e1f2", title: "investigate the p99 latency spike", lastActivity: Date().addingTimeInterval(-86400), messages: 41),
+        ]
+    }
+
+    static var transcript: [ChatMessage] {
+        [
+            ChatMessage(role: "user", text: "The ETL test fails intermittently in CI. Can you find the race?", ts: Date().addingTimeInterval(-1900)),
+            ChatMessage(role: "assistant", text: "Found it — `loadBatch` shares a buffer across goroutines without a lock. The flake is a data race on the slice header. I'll add a per-worker buffer.", ts: Date().addingTimeInterval(-1880)),
+            ChatMessage(role: "user", text: "ship it, but add a regression test", ts: Date().addingTimeInterval(-1850)),
+        ]
+    }
+
+    static func chatTurn(message: String) -> [ChatEvent] {
+        [
+            ChatEvent(event: "delta", text: "Looking at ", sessionId: nil, message: nil),
+            ChatEvent(event: "delta", text: "the code now… ", sessionId: nil, message: nil),
+            ChatEvent(event: "assistant", text: "Done — I've applied the change on a review branch. (demo)", sessionId: nil, message: nil),
+            ChatEvent(event: "result", text: nil, sessionId: "demo-session-\(abs(message.hashValue) % 10000)", message: nil),
+        ]
+    }
+}

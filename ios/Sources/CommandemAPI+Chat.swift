@@ -1,0 +1,157 @@
+import Foundation
+
+// Reachability + chat client methods, kept apart from the core CommandemAPI so
+// the mobile-parity surface reads as one unit.
+
+// Reachability is the app's honesty contract: it must never silently look dead
+// or lie about WHY. A timeout means the Mac is asleep/unreachable; a 401 means
+// the token is bad (re-pair); reachable carries the server's capabilities.
+enum Reachability: Equatable {
+    case unknown
+    case checking
+    case reachable(allowDispatch: Bool, version: String?)
+    case unreachable          // timeout / connection refused -> Mac asleep or off the tailnet
+    case badToken             // 200 path but 401 -> token revoked/wrong
+    case error(String)
+
+    var isReachable: Bool { if case .reachable = self { return true }; return false }
+    var allowsDispatch: Bool { if case let .reachable(a, _) = self { return a }; return false }
+}
+
+extension CommandemAPI {
+    // health probes /api/health and classifies the result into a Reachability.
+    // Short timeout so an asleep Mac fails fast into a truthful state.
+    func checkReachability() async -> Reachability {
+        if demo { return .reachable(allowDispatch: true, version: "demo") }
+        guard let url = URL(string: base + "/api/health") else { return .error("bad URL") }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 6
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { return .unreachable }
+            if http.statusCode == 401 { return .badToken }
+            guard http.statusCode == 200 else { return .error("HTTP \(http.statusCode)") }
+            let h = try JSONDecoder().decode(HealthResponse.self, from: data)
+            return .reachable(allowDispatch: h.allowDispatch ?? false, version: h.version)
+        } catch let e as URLError where e.code == .timedOut || e.code == .cannotConnectToHost || e.code == .networkConnectionLost {
+            return .unreachable
+        } catch {
+            return .error(error.localizedDescription)
+        }
+    }
+
+    func sessions(project: String) async throws -> [ChatSession] {
+        if demo { return DemoData.sessions }
+        let r: SessionsResponse = try await getChat("/api/sessions?project=\(urlEscape(project))")
+        return r.sessions ?? []
+    }
+
+    func sessionMessages(project: String, id: String) async throws -> [ChatMessage] {
+        if demo { return DemoData.transcript }
+        let r: SessionMessagesResponse = try await getChat("/api/session?project=\(urlEscape(project))&id=\(urlEscape(id))")
+        return r.messages ?? []
+    }
+
+    // chatStream resumes `resume` (empty = fresh) with one message and yields
+    // ChatEvents as the Mac produces them (NDJSON, one JSON object per line).
+    // The idempotencyKey dedupes a retry so a flaky link can't double-spend a
+    // turn. Returns an AsyncThrowingStream the view consumes.
+    func chatStream(project: String, resume: String, message: String, mode: String = "",
+                    idempotencyKey: String) -> AsyncThrowingStream<ChatEvent, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                if demo {
+                    for ev in DemoData.chatTurn(message: message) {
+                        try? await Task.sleep(for: .milliseconds(220))
+                        continuation.yield(ev)
+                    }
+                    continuation.finish()
+                    return
+                }
+                guard let url = URL(string: base + "/api/chat") else {
+                    continuation.finish(throwing: APIError.badURL); return
+                }
+                var req = URLRequest(url: url)
+                req.httpMethod = "POST"
+                req.timeoutInterval = 300
+                req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                let body: [String: Any] = [
+                    "project": project, "resume": resume, "message": message,
+                    "mode": mode, "idempotency_key": idempotencyKey,
+                ]
+                req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+                do {
+                    let (bytes, resp) = try await URLSession.shared.bytes(for: req)
+                    if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
+                        continuation.finish(throwing: APIError.status(http.statusCode)); return
+                    }
+                    let dec = JSONDecoder()
+                    for try await line in bytes.lines {
+                        let trimmed = line.trimmingCharacters(in: .whitespaces)
+                        guard !trimmed.isEmpty, let d = trimmed.data(using: .utf8) else { continue }
+                        if let ev = try? dec.decode(ChatEvent.self, from: d) {
+                            continuation.yield(ev)
+                        }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+        }
+    }
+
+    // pair exchanges a one-time pairing code (from a scanned QR or manual entry)
+    // for a per-device token, then adopts that URL+token as the connection.
+    func pair(url baseURL: String, code: String, name: String) async throws {
+        var b = baseURL.trimmingCharacters(in: .whitespaces)
+        if b.hasSuffix("/") { b.removeLast() }
+        guard let u = URL(string: b + "/api/pair") else { throw APIError.badURL }
+        var req = URLRequest(url: u)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 15
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["code": code, "name": name])
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse else { throw APIError.message("No response from the server.") }
+        guard http.statusCode == 200 else {
+            if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let e = obj["error"] as? String { throw APIError.message(e) }
+            throw APIError.status(http.statusCode)
+        }
+        let pr = try JSONDecoder().decode(PairResponse.self, from: data)
+        // Adopt the connection (publishes to Keychain + UserDefaults via didSet).
+        self.baseURL = b
+        self.token = pr.token
+        self.configured = true
+    }
+
+    // base is the normalized base URL (trailing slash stripped), exposed for the
+    // chat/pair paths in this extension.
+    var base: String {
+        var b = baseURL.trimmingCharacters(in: .whitespaces)
+        if b.hasSuffix("/") { b.removeLast() }
+        return b
+    }
+
+    private func urlEscape(_ s: String) -> String {
+        s.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? s
+    }
+
+    // getChat is a JSON GET that decodes the mobile-parity read endpoints; a
+    // dedicated JSONDecoder with ISO8601 dates (the transcript timestamps).
+    private func getChat<T: Decodable>(_ path: String) async throws -> T {
+        guard let url = URL(string: base + path) else { throw APIError.badURL }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 15
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse else { throw APIError.message("No response from the server.") }
+        guard http.statusCode == 200 else { throw APIError.status(http.statusCode) }
+        let dec = JSONDecoder()
+        dec.dateDecodingStrategy = .iso8601
+        return try dec.decode(T.self, from: data)
+    }
+}
