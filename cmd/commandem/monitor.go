@@ -1,9 +1,9 @@
 package main
 
-// `polaris monitor` performs HTTP health checks against the health_url
+// `commandem monitor` performs HTTP health checks against the health_url
 // declared in each project's registry entry. One-shot by default;
 // --watch for continuous monitoring. Results persist to monitor.json
-// and feed into `polaris status` via project.MonitorInfo.
+// and feed into `commandem status` via project.MonitorInfo.
 
 import (
 	"context"
@@ -53,7 +53,7 @@ func cmdMonitor(cmd *cobra.Command, args []string) int {
 	positional := args
 	if len(positional) > 1 {
 		fmt.Fprintln(os.Stderr,
-			"commandem: `polaris monitor` takes at most one pattern argument.")
+			"commandem: `commandem monitor` takes at most one pattern argument.")
 		return 2
 	}
 	if len(positional) == 1 {
@@ -85,12 +85,12 @@ func cmdMonitor(cmd *cobra.Command, args []string) int {
 	if len(monitored) == 0 {
 		// --json must keep stdout clean (object, not human text): emit an
 		// empty results object so a consumer parses {"results":[]} instead
-		// of two `polaris:` lines.
+		// of two `commandem:` lines.
 		if jsonOut {
 			return printResultsJSON(nil)
 		}
 		fmt.Println("commandem: no projects with a health check configured.")
-		fmt.Println("commandem: add `health_url = \"https://...\"` or a `[[check]]` block to a project's polaris.toml, then `polaris add <path>`.")
+		fmt.Println("commandem: add `health_url = \"https://...\"` or a `[[check]]` block to a project's polaris.toml, then `commandem add <path>`.")
 		return 0
 	}
 

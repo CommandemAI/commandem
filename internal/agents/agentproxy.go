@@ -18,7 +18,7 @@ import (
 // fresh headless invocation that resumes the prior session id and streams its
 // own events. codex and gemini work this way. An adapter maps the agent's
 // native stream to the shared ChatEvent protocol, so the same UI (the desktop
-// Chat pane / `polaris chat`) consumes every agent identically.
+// Chat pane / `commandem chat`) consumes every agent identically.
 //
 // The agent CLIs' on-disk / stream formats are EXTERNAL contracts (like claude's
 // stream-json); re-verify an adapter on an agent-CLI upgrade.
@@ -27,7 +27,7 @@ type TurnAgent interface {
 	Name() string
 	// Command builds one headless turn. resumeID is "" for a session's first
 	// turn, else the prior session id to resume; prompt is the user's message;
-	// mode is the polaris permission mode ("plan" => run the agent READ-ONLY via
+	// mode is the commandem permission mode ("plan" => run the agent READ-ONLY via
 	// its own sandbox, anything else => the full-access default). The command
 	// must stream JSONL events to stdout and run in workingDir.
 	Command(ctx context.Context, workingDir, resumeID, prompt, model, mode string) *exec.Cmd
@@ -59,7 +59,7 @@ func GeminiKeyReady() bool {
 }
 
 // ChatViaAgent is the live chat proxy for a resume-per-turn agent. It mirrors
-// Chat's contract exactly -- reads polaris user-turn lines ({"text":"..."}) from
+// Chat's contract exactly -- reads commandem user-turn lines ({"text":"..."}) from
 // in, emits ChatEvent NDJSON on out (hello -> per-turn message/tool/result, or
 // error) -- so the same client drives claude and these agents interchangeably.
 // Each turn takes the per-project single-flight quota lock (like autopilot),
@@ -168,7 +168,7 @@ type codexAgent struct{}
 
 func (codexAgent) Name() string { return "codex" }
 
-// codexSandbox maps a polaris permission mode to codex's seatbelt sandbox --
+// codexSandbox maps a commandem permission mode to codex's seatbelt sandbox --
 // the cross-agent guardrail floor. `plan` => read-only. The DEFAULT (and
 // acceptEdits) => workspace-write: a real OS sandbox that confines writes to the
 // workspace and BLOCKS NETWORK (verified: `codex sandbox curl` fails to resolve)

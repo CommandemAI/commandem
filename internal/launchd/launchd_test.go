@@ -7,7 +7,7 @@ import (
 )
 
 func TestRenderPlist(t *testing.T) {
-	out, err := renderPlist("/Users/me/go/bin/polaris", "/Users/me/Library/Logs/commandem-daemon.log")
+	out, err := renderPlist("/Users/me/go/bin/commandem", "/Users/me/Library/Logs/commandem-daemon.log")
 	if err != nil {
 		t.Fatalf("renderPlist: %v", err)
 	}
@@ -30,7 +30,7 @@ func TestRenderPlist(t *testing.T) {
 
 	for _, want := range []string{
 		"<string>" + Label + "</string>",
-		"<string>/Users/me/go/bin/polaris</string>",
+		"<string>/Users/me/go/bin/commandem</string>",
 		"<string>daemon</string>",
 		"<string>/Users/me/Library/Logs/commandem-daemon.log</string>",
 		"<key>RunAtLoad</key>",
@@ -44,12 +44,12 @@ func TestRenderPlist(t *testing.T) {
 
 func TestRenderPlist_PathsAreDistinctFields(t *testing.T) {
 	// Regression guard: bin path and log path must not be swapped.
-	out, err := renderPlist("/bin/polaris", "/var/log/p.log")
+	out, err := renderPlist("/bin/commandem", "/var/log/p.log")
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := string(out)
-	binIdx := strings.Index(s, "<string>/bin/polaris</string>")
+	binIdx := strings.Index(s, "<string>/bin/commandem</string>")
 	logIdx := strings.Index(s, "<string>/var/log/p.log</string>")
 	if binIdx < 0 || logIdx < 0 {
 		t.Fatal("expected both paths present")
@@ -241,7 +241,7 @@ func TestRenderPlistAgent_EmptyArgs(t *testing.T) {
 
 func TestRenderPlistAgent_MultipleExtraArgs(t *testing.T) {
 	spec := runnerSpec([]string{"--auto-execute", "--interval", "10m"})
-	out, err := renderPlistAgent(spec, "/bin/polaris", "/log/r.log")
+	out, err := renderPlistAgent(spec, "/bin/commandem", "/log/r.log")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestRenderPlistAgent_MultipleExtraArgs(t *testing.T) {
 func TestRenderPlistAgent_EnvironmentVariables(t *testing.T) {
 	// The plist template includes PATH in EnvironmentVariables so the
 	// daemon can find git, gh, etc. Verify it's present.
-	out, err := renderPlist("/bin/polaris", "/log/d.log")
+	out, err := renderPlist("/bin/commandem", "/log/d.log")
 	if err != nil {
 		t.Fatal(err)
 	}

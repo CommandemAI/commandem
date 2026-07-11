@@ -1,8 +1,8 @@
 // Package recipehub is the recipe REGISTRY: a small, self-hostable service that
 // holds PUBLIC, community-submitted recipes (prompt templates) -- never a user's
 // private project data. It is the deliberate, recorded crossing of the
-// "no backend" line (see CLAUDE.md's scope evolution): polaris runs a canonical
-// public instance, and anyone can `polaris registry serve` their own. The core
+// "no backend" line (see CLAUDE.md's scope evolution): commandem runs a canonical
+// public instance, and anyone can `commandem registry serve` their own. The core
 // invariant of local-first is UNTOUCHED -- the registry stores recipes people
 // choose to publish, not repos/sessions/status.
 //

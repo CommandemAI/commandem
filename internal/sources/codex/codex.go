@@ -1,7 +1,7 @@
 // Package codex reads OpenAI codex coding sessions for the cross-agent session
 // graph. codex stores each session as ~/.codex/sessions/<YYYY>/<MM>/<DD>/
 // rollout-<ts>-<uuid>.jsonl, where a `session_meta` line carries the cwd (so a
-// session can be scoped to a polaris project) and `event_msg/user_message` +
+// session can be scoped to a commandem project) and `event_msg/user_message` +
 // `event_msg/agent_message` lines carry the turns. We extract the neutral
 // SessionData the graph engine consumes -- no codex-specific structure leaks
 // past this package. This is an EXTERNAL contract (codex's on-disk format);
@@ -44,7 +44,7 @@ type Discovered struct {
 }
 
 // DiscoverProjects enumerates every working_dir codex has sessions for, so
-// `polaris import` can register projects you've used codex (OpenAI) in -- not
+// `commandem import` can register projects you've used codex (OpenAI) in -- not
 // just claude. Reads only the session_meta line of each rollout for the cwd.
 func DiscoverProjects() []Discovered {
 	root, ok := sessionsRoot()

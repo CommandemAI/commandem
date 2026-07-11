@@ -34,7 +34,7 @@ func cmdSlack(cmd *cobra.Command, _ []string) int {
 	url := resolveSlackWebhookURL(webhookURL)
 	if url == "" && !uninstall {
 		fmt.Fprintln(os.Stderr,
-			"commandem: --webhook-url is required (or set via `polaris prefs set slack_webhook_url <URL>`).")
+			"commandem: --webhook-url is required (or set via `commandem prefs set slack_webhook_url <URL>`).")
 		return 2
 	}
 
@@ -64,7 +64,7 @@ func cmdSlack(cmd *cobra.Command, _ []string) int {
 		plist, _ := launchd.SlackPlistPath()
 		fmt.Printf("commandem: slack launchd agent installed (%s).\n", plist)
 		fmt.Println("commandem: it starts at login and restarts if it exits.")
-		fmt.Println("commandem: undo with `polaris slack --uninstall`.")
+		fmt.Println("commandem: undo with `commandem slack --uninstall`.")
 		return 0
 	}
 

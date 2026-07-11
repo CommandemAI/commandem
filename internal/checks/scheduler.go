@@ -16,7 +16,7 @@ import (
 // elapsed; concurrent runs across projects are bounded by Concurrency
 // (default 4). One scheduler instance owns the CheckStore.
 //
-// Foreground loop only: this is the body of `polaris daemon`. Polaris
+// Foreground loop only: this is the body of `commandem daemon`. Polaris
 // is not (yet) a long-lived daemon by default — launchd or `polaris
 // daemon &` is the way to keep it alive across sessions.
 type Scheduler struct {
@@ -38,7 +38,7 @@ func (s *Scheduler) Run(ctx context.Context, lister func() ([]registry.ProjectCo
 	}
 	if s.LogFn == nil {
 		s.LogFn = func(format string, args ...any) {
-			fmt.Fprintf(os.Stderr, "polaris: "+format+"\n", args...)
+			fmt.Fprintf(os.Stderr, "commandem: "+format+"\n", args...)
 		}
 	}
 

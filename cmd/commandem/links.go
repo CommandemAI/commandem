@@ -17,7 +17,7 @@ import (
 // reports broken links. The cron + registry + reporting live here; the
 // repo only exposes the hook. New breakage flows into the attention bucket
 // (via snapshot's links merge) and thus the single notification stream --
-// `polaris links` itself does NOT notify, so there is one path.
+// `commandem links` itself does NOT notify, so there is one path.
 func cmdLinks(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	install, _ := cmd.Flags().GetBool("install")
@@ -48,7 +48,7 @@ func cmdLinks(cmd *cobra.Command, args []string) int {
 		}
 		plist, _ := launchd.LinksPlistPath()
 		fmt.Printf("commandem: link-check routine installed (%s), every %s.\n", plist, interval)
-		fmt.Println("commandem: undo with `polaris links --uninstall`.")
+		fmt.Println("commandem: undo with `commandem links --uninstall`.")
 		return 0
 	}
 
@@ -68,7 +68,7 @@ func cmdLinks(cmd *cobra.Command, args []string) int {
 
 	rest := args
 	if len(rest) > 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris links` takes at most one pattern argument.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem links` takes at most one pattern argument.")
 		return 2
 	}
 	if len(rest) == 1 {
@@ -88,12 +88,12 @@ func cmdLinks(cmd *cobra.Command, args []string) int {
 
 	if len(projects) == 0 {
 		// --json must keep stdout clean (object, not human text): emit the
-		// same empty shape so a consumer parses it instead of `polaris:` lines.
+		// same empty shape so a consumer parses it instead of `commandem:` lines.
 		if jsonOut {
 			return emitJSON(map[string]any{"results": []links.Result{}, "newly_broken": []string{}})
 		}
 		fmt.Println("commandem: no projects with links_check_command configured.")
-		fmt.Println("commandem: add `links_check_command = \"npm run links:check\"` to a project's polaris.toml, then `polaris add <path>`.")
+		fmt.Println("commandem: add `links_check_command = \"npm run links:check\"` to a project's polaris.toml, then `commandem add <path>`.")
 		return 0
 	}
 

@@ -1,11 +1,11 @@
-// Package strutil holds the rune-safe string helpers polaris uses wherever
+// Package strutil holds the rune-safe string helpers commandem uses wherever
 // user/agent text (commit messages, transcripts, check output, lessons,
 // non-English project names) is truncated or title-cased for display or
 // storage. A naive s[:n] / s[:1] splits a multi-byte rune and emits invalid
 // UTF-8 -- which then corrupts a prompt, a JSON field, or a stored memory
 // entry. These operate on runes so the result is always valid UTF-8.
 //
-// Leaf package (stdlib only), so cmd/polaris AND every internal package can
+// Leaf package (stdlib only), so cmd/commandem AND every internal package can
 // share one implementation (the audit's L3 finding was one instance of this
 // class; this is the systemic fix).
 package strutil

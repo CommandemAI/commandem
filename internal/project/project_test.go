@@ -11,7 +11,7 @@ func intp(i int) *int    { return &i }
 
 // TestProjectJSONRoundTrip verifies that a fully-populated Project
 // survives marshal -> unmarshal with all fields intact. This pins the
-// JSON wire shape that polaris stream, the menubar, and --json output
+// JSON wire shape that commandem stream, the menubar, and --json output
 // all depend on.
 func TestProjectJSONRoundTrip(t *testing.T) {
 	now := time.Date(2026, 5, 22, 10, 0, 0, 0, time.UTC)
@@ -316,7 +316,7 @@ func TestAgentStatusZeroRunID(t *testing.T) {
 }
 
 // TestProjectUnmarshalUnknownFields verifies that unknown JSON fields
-// do not cause an unmarshal error (forward-compat: a newer polaris may
+// do not cause an unmarshal error (forward-compat: a newer commandem may
 // emit fields an older consumer doesn't know about).
 func TestProjectUnmarshalUnknownFields(t *testing.T) {
 	raw := `{"name":"x","working_dir":"/tmp","extra_field":"surprise","nested":{"a":1}}`

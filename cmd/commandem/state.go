@@ -105,7 +105,7 @@ var errStateNoChange = errors.New("state: no change")
 // mutateState performs a read-modify-write of the state file under a
 // cross-process lock: load -> fn(state) -> saveState, all while holding
 // the lock, so two processes mutating state.json concurrently (two
-// shells running `polaris ack`/`snooze`) can't lose each other's write.
+// shells running `commandem ack`/`snooze`) can't lose each other's write.
 // fn returns errStateNoChange to skip the save (a no-op). The state
 // passed to fn is freshly loaded under the lock.
 func mutateState(fn func(*State) error) error {
@@ -115,7 +115,7 @@ func mutateState(fn func(*State) error) error {
 			return err
 		}
 		if s.SchemaVersion > stateSchemaVersion {
-			return fmt.Errorf("state.json written by a newer polaris (v%d > v%d); refusing to rewrite (run `polaris update`)",
+			return fmt.Errorf("state.json written by a newer commandem (v%d > v%d); refusing to rewrite (run `commandem update`)",
 				s.SchemaVersion, stateSchemaVersion)
 		}
 		if err := fn(s); err != nil {

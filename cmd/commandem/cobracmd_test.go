@@ -49,7 +49,7 @@ func TestLeafCobra_FlagBeforePositional(t *testing.T) {
 
 // TestLeafCobra_FlagAfterPositional is the contract the whole migration
 // exists to enforce: the stdlib `flag` quirk that broke
-// `polaris snooze foo --for 1h` must be gone. cobra+pflag accept flags
+// `commandem snooze foo --for 1h` must be gone. cobra+pflag accept flags
 // anywhere on the command line.
 func TestLeafCobra_FlagAfterPositional(t *testing.T) {
 	register := func(fs *pflag.FlagSet) {
@@ -96,7 +96,7 @@ func TestLeafCobra_DefaultWhenUnset(t *testing.T) {
 }
 
 func TestLeafCobra_MultiPositional(t *testing.T) {
-	// `polaris ask <project> <task...>` passes a multi-token task as
+	// `commandem ask <project> <task...>` passes a multi-token task as
 	// distinct positionals; their order must be preserved.
 	register := func(fs *pflag.FlagSet) {
 		fs.String("mode", "plan", "")
@@ -108,7 +108,7 @@ func TestLeafCobra_MultiPositional(t *testing.T) {
 }
 
 func TestLeafCobra_FlagInTheMiddle(t *testing.T) {
-	// Interspersed: `polaris ask foo --mode plan bar`. pflag's default
+	// Interspersed: `commandem ask foo --mode plan bar`. pflag's default
 	// interspersed parsing makes this work.
 	register := func(fs *pflag.FlagSet) {
 		fs.String("mode", "plan", "")
@@ -124,7 +124,7 @@ func TestLeafCobra_FlagInTheMiddle(t *testing.T) {
 
 func TestLeafCobra_ExitCodePropagates(t *testing.T) {
 	// A non-zero return from the handler must surface as the binary's
-	// exit code (via *exitErr). This is what keeps `polaris check`
+	// exit code (via *exitErr). This is what keeps `commandem check`
 	// exiting 1 on a failing check.
 	cmd := leafCobra("verb", "", func(*pflag.FlagSet) {}, func(*cobra.Command, []string) int { return 7 })
 	cmd.SetArgs([]string{"foo"})

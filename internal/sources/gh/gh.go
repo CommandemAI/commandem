@@ -5,7 +5,7 @@
 // bad repo doesn't kill the fan-out.
 //
 // Short-TTL disk cache (phase 7, justified by measurement, not
-// premature): empirically `gh` is ~85% of `polaris status` latency
+// premature): empirically `gh` is ~85% of `commandem status` latency
 // (~1.0s with gh vs ~0.15s without, 10 repos) because each repo spawns
 // `gh` + a network GitHub API call. PR/review state does not change
 // second-to-second, so Fetch serves a cached result while it is
@@ -237,7 +237,7 @@ func inspect(ctx context.Context, dir, me string) (project.GHStatus, bool) {
 	out, err := cmd.Output()
 	if err != nil {
 		// Most common reasons: not a github repo, no remote, auth scope
-		// missing. Silently skip — polaris doesn't want to spam stderr
+		// missing. Silently skip — commandem doesn't want to spam stderr
 		// for every non-github project in the working set.
 		return project.GHStatus{}, false
 	}

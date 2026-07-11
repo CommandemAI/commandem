@@ -184,7 +184,7 @@ func cmdDigest(cmd *cobra.Command, args []string) int {
 	send, _ := cmd.Flags().GetString("send")
 
 	if len(args) > 0 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris digest` takes no positional arguments.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem digest` takes no positional arguments.")
 		return 2
 	}
 
@@ -216,7 +216,7 @@ func cmdDigest(cmd *cobra.Command, args []string) int {
 	for _, c := range configs {
 		commits, latestMsg, filesChanged, ins, del := gitDigest(c.WorkingDir, since)
 
-		// Time estimate reuses the same clustering as `polaris time`.
+		// Time estimate reuses the same clustering as `commandem time`.
 		stamps := gitCommitTimestamps(c.WorkingDir, since)
 		sessions := clusterSessions(stamps)
 		hours := totalDuration(sessions).Hours()
@@ -361,7 +361,7 @@ func digestSendNtfy(body string) error {
 		}
 	}
 	if topic == "" {
-		return fmt.Errorf("ntfy topic not configured (set POLARIS_NTFY_TOPIC env or `polaris prefs ntfy_topic <topic>`)")
+		return fmt.Errorf("ntfy topic not configured (set POLARIS_NTFY_TOPIC env or `commandem prefs ntfy_topic <topic>`)")
 	}
 
 	if err := sendNtfy(topic, body); err != nil {

@@ -51,7 +51,7 @@ func cmdEnv(cmd *cobra.Command, args []string) int {
 			return emitJSON(map[string]any{"trusted_dirs": dirs, "count": len(dirs)})
 		}
 		if len(dirs) == 0 {
-			fmt.Println("No trusted .env directories. `cd` to a repo with a .env and run `polaris env --allow`.")
+			fmt.Println("No trusted .env directories. `cd` to a repo with a .env and run `commandem env --allow`.")
 			return 0
 		}
 		fmt.Printf("Trusted .env directories (%d):\n", len(dirs))
@@ -76,14 +76,14 @@ func cmdEnv(cmd *cobra.Command, args []string) int {
 	case st.Trusted:
 		state = "trusted (loaded)"
 	case st.Drifted:
-		state = "changed since trusted -- re-run `polaris env --allow`"
+		state = "changed since trusted -- re-run `commandem env --allow`"
 	}
 	fmt.Printf("./.env in %s: %s\n", support.CollapseHome(st.Dir), state)
 	if len(st.Keys) > 0 {
 		fmt.Printf("  keys: %s\n", strings.Join(st.Keys, ", "))
 	}
 	if !st.Trusted {
-		fmt.Println("  trust it: `polaris env --allow`")
+		fmt.Println("  trust it: `commandem env --allow`")
 	}
 	return 0
 }

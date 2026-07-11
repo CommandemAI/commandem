@@ -11,8 +11,8 @@ import (
 
 // StatsCache mirrors ~/.claude/stats-cache.json -- the data backing
 // claude's in-app /usage view: per-day activity, per-model token usage,
-// hour-of-day patterns, and lifetime totals. polaris reads it (read-only)
-// so `polaris usage --analysis` can surface the same weekly breakdown.
+// hour-of-day patterns, and lifetime totals. commandem reads it (read-only)
+// so `commandem usage --analysis` can surface the same weekly breakdown.
 // Unused fields are ignored; a missing file is not an error (claude never
 // ran, or a different machine), a corrupt one is.
 type StatsCache struct {

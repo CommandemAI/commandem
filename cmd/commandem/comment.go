@@ -11,12 +11,12 @@ import (
 )
 
 // cmdComment attaches a LOCAL note to an activity-feed event (by its stable id
-// from `polaris activity --json`) -- the "comment on a feed item". Local only;
+// from `commandem activity --json`) -- the "comment on a feed item". Local only;
 // this is NOT a GitHub PR comment (see `pr --comment` / `review --post
 // comment` for those). Backs the menubar home feed's comment composer.
 //
-//	polaris comment <event-id> <text...>   add a comment
-//	polaris comment --list [-n N]          recent comments across the feed
+//	commandem comment <event-id> <text...>   add a comment
+//	commandem comment --list [-n N]          recent comments across the feed
 func cmdComment(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 
@@ -41,7 +41,7 @@ func cmdComment(cmd *cobra.Command, args []string) int {
 	}
 
 	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: polaris comment <event-id> <text...>  (event ids come from `polaris activity --json`)")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem comment <event-id> <text...>  (event ids come from `commandem activity --json`)")
 		return 2
 	}
 	eventID := args[0]

@@ -31,7 +31,7 @@ type wireVocab struct {
 
 func loadVocab(t *testing.T) wireVocab {
 	t.Helper()
-	// Tests run with CWD = package dir (cmd/polaris); the fixture is at
+	// Tests run with CWD = package dir (cmd/commandem); the fixture is at
 	// the repo root.
 	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
 	if err != nil {

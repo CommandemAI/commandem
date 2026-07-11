@@ -5,7 +5,7 @@
 // stdlib http fallbacks -- no provider SDKs -- consistent with the project's
 // dependency discipline.
 //
-// This was extracted from package main (cmd/polaris/llm.go): a self-
+// This was extracted from package main (cmd/commandem/llm.go): a self-
 // contained provider abstraction consumed by several verb files, it is
 // domain logic that belongs in internal/, matching internal/agents and
 // internal/autopilot. The verb files keep flags + printing.
@@ -94,7 +94,7 @@ func init() { resolveForRoute = Resolve }
 // Route is polaris's model router: it picks the best AVAILABLE provider for a
 // task by a fixed policy and returns it with a one-line reason. `--model auto`
 // resolves through here, so every eval/review/analysis verb can let polaris
-// choose; `polaris route` exposes the same decision for inspection. It never
+// choose; `commandem route` exposes the same decision for inspection. It never
 // spends tokens -- it reads only each provider's Available() and cost.
 //
 // Policy (first available wins, after the Local + MaxCost filters):
@@ -157,7 +157,7 @@ func Route(pref RoutePref) (Provider, string, error) {
 			return p, fmt.Sprintf("%s: %s ($%.2f/1M)", why, name, p.CostPerMillionTokens()), nil
 		}
 	}
-	return nil, "", fmt.Errorf("no provider available within constraints (run `polaris eval --check`)")
+	return nil, "", fmt.Errorf("no provider available within constraints (run `commandem eval --check`)")
 }
 
 // Models lists the provider ids Resolve understands, in a stable order. Used
@@ -177,7 +177,7 @@ type geminiProvider struct{}
 
 func (geminiProvider) Name() string { return "gemini" }
 
-// Available requires a usable API KEY, not merely the CLI on PATH. polaris only
+// Available requires a usable API KEY, not merely the CLI on PATH. commandem only
 // queries gemini HEADLESSLY (queryGemini shells `gemini -p` or the HTTP API),
 // and both need a key -- GEMINI_API_KEY for the CLI, GOOGLE_AI_STUDIO_API_KEY
 // for the HTTP fallback. A keyless CLI reports "available" but fails every query,

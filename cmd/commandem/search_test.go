@@ -9,7 +9,7 @@ import (
 )
 
 // TestIsGitRepoLocalSearch covers both git layouts: .git directory
-// AND .git file (used by worktrees + the polaris iCloud-hygiene
+// AND .git file (used by worktrees + the commandem iCloud-hygiene
 // pattern). Anything else (regular file, missing) reports false so
 // the search verb skips it cleanly.
 func TestIsGitRepoLocalSearch(t *testing.T) {

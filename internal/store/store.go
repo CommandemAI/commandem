@@ -1,5 +1,5 @@
 // Package store collects the small, repeated state-persistence
-// primitives polaris uses across its files (state.json, agents.json,
+// primitives commandem uses across its files (state.json, agents.json,
 // check_state.json, ratelimit.jsonl, history.jsonl, the gh cache,
 // per-project registry tomls). Until now each call site reimplemented
 // the same two patterns -- atomic write via tmp+rename, append-line
@@ -34,7 +34,7 @@ import (
 // lock on path+".lck" (created if absent). Use it to wrap a
 // read-modify-write of `path` -- load, mutate, WriteAtomic -- so two
 // processes doing the same RMW can't interleave into last-writer-wins
-// (e.g. concurrent `polaris ack` and `polaris snooze` on state.json,
+// (e.g. concurrent `commandem ack` and `commandem snooze` on state.json,
 // each losing the other's change). The atomic write alone prevents a
 // torn file but not a lost update; this closes that gap.
 //

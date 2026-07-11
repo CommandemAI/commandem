@@ -1,5 +1,5 @@
 // Package screenshot resolves the macOS screenshot save location and
-// recognizes screenshot files, so polaris can detect a freshly-taken
+// recognizes screenshot files, so commandem can detect a freshly-taken
 // screenshot and offer to analyze it. macOS-only (it shells `defaults`);
 // on other platforms Location falls back to ~/Desktop and the matcher
 // still works by name.

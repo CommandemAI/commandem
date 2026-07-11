@@ -13,7 +13,7 @@ import (
 // cmdRedact is a stdin->stdout filter that masks likely credentials
 // (internal/secrets). It's the shared masking primitive any surface can pipe
 // through -- notably the app's Diff tab, which reads `git diff` directly rather
-// than a polaris verb, so it can't inherit the log/diff/search masking. It
+// than a commandem verb, so it can't inherit the log/diff/search masking. It
 // honors the same POLARIS_NO_REDACT gate as the rest of the surface so the
 // opt-out is uniform; `--count` reports how many were masked to stderr.
 func cmdRedact(cmd *cobra.Command, _ []string) int {

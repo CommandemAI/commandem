@@ -114,7 +114,7 @@ func Path(parts ...string) string {
 	return filepath.Join(append([]string{base}, parts...)...)
 }
 
-// LogDir is where `polaris run` writes detached run-command logs:
+// LogDir is where `commandem run` writes detached run-command logs:
 // ~/Library/Logs (the standard user log location, separate from the
 // application-support tree). "" if the home dir can't be resolved -
 // callers must treat that as "no log location" rather than writing to

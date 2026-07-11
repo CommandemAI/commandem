@@ -1,10 +1,10 @@
 // Package health audits engineering hygiene across registered projects.
-// Where `polaris doctor` checks registry health (stale working_dirs,
+// Where `commandem doctor` checks registry health (stale working_dirs,
 // toml drift), health checks each project for best practices: pre-commit
 // hooks, test coverage, linter config, trunk-based development, git
 // hygiene, CLAUDE.md brief currency, gitignore coverage, large files, and
 // backup status. It owns the check + auto-fix + state-persistence logic;
-// the `polaris health` verb in cmd/polaris owns flag parsing, the
+// the `commandem health` verb in cmd/commandem owns flag parsing, the
 // per-project parallel fan-out, and output formatting.
 //
 // Fixes (ApplyFix) are opt-in (the verb's `--apply`). Findings are
@@ -380,7 +380,7 @@ func checkLinterConfigured(workingDir string) Result {
 		lang := detectProjectLang(workingDir)
 		if lang == "python" || lang == "js" {
 			r.Fixable = true
-			r.FixHint = "run `polaris health --apply`"
+			r.FixHint = "run `commandem health --apply`"
 		}
 	} else {
 		r.Status = StatusPass
@@ -557,12 +557,12 @@ func checkCLAUDEMDBrief(workingDir string) Result {
 	case brief.ActionSkip:
 		r.Status = StatusFail
 		r.Message = "managed block has malformed markers"
-		r.FixHint = "fix the markers manually, then run `polaris brief --apply`"
+		r.FixHint = "fix the markers manually, then run `commandem brief --apply`"
 	default:
 		r.Status = StatusFail
 		r.Message = fmt.Sprintf("brief out of date (would %s)", action)
 		r.Fixable = true
-		r.FixHint = "run `polaris health --apply`"
+		r.FixHint = "run `commandem health --apply`"
 	}
 	return r
 }
@@ -604,7 +604,7 @@ func checkGitignore(workingDir string) Result {
 		r.Status = StatusFail
 		r.Message = fmt.Sprintf("missing pattern(s): %s", strings.Join(missing, ", "))
 		r.Fixable = true
-		r.FixHint = "run `polaris health --apply`"
+		r.FixHint = "run `commandem health --apply`"
 	} else {
 		r.Status = StatusPass
 		r.Message = "adequate coverage"
@@ -735,7 +735,7 @@ func checkLargeFiles(workingDir string) Result {
 		r.Message += ". These can't reach GitHub; if your disk dies, they're lost."
 		if _, err := exec.LookPath("git-lfs"); err == nil {
 			r.Fixable = true
-			r.FixHint = "run `polaris health --apply` to set up .gitattributes + LFS"
+			r.FixHint = "run `commandem health --apply` to set up .gitattributes + LFS"
 		}
 		return r
 	}
@@ -747,7 +747,7 @@ func checkLargeFiles(workingDir string) Result {
 			strings.Join(unlfsExts, ", "))
 		if _, err := exec.LookPath("git-lfs"); err == nil {
 			r.Fixable = true
-			r.FixHint = "run `polaris health --apply` to set up .gitattributes + LFS"
+			r.FixHint = "run `commandem health --apply` to set up .gitattributes + LFS"
 		}
 		return r
 	}
@@ -991,9 +991,9 @@ func checkPolarisManifest(workingDir string) Result {
 		return r
 	}
 	r.Status = StatusFail
-	r.Message = "no polaris.toml (the committed polaris contract)"
+	r.Message = "no polaris.toml (the committed commandem contract)"
 	r.Fixable = true
-	r.FixHint = "scaffold it: `polaris init` (or health --apply)"
+	r.FixHint = "scaffold it: `commandem init` (or health --apply)"
 	return r
 }
 
@@ -1027,7 +1027,7 @@ func checkRoadmap(workingDir string) Result {
 		r.Status = StatusFail
 		r.Message = "no roadmap (no [[phase]] entries and no ROADMAP.md)"
 		r.Fixable = true
-		r.FixHint = "seed one: `polaris roadmap <p> --add ...` (or health --apply)"
+		r.FixHint = "seed one: `commandem roadmap <p> --add ...` (or health --apply)"
 	}
 	return r
 }
@@ -1073,7 +1073,7 @@ func ApplyFix(workingDir string, c *Result) bool {
 
 // scaffoldManifest writes a starter polaris.toml at workingDir if one does not
 // already exist, using the directory basename as the project name (the user
-// edits + re-runs `polaris add .`). Returns nil if it already exists.
+// edits + re-runs `commandem add .`). Returns nil if it already exists.
 func scaffoldManifest(workingDir string) error {
 	path := registry.ManifestPath(workingDir)
 	if _, err := os.Stat(path); err == nil {
@@ -1087,11 +1087,11 @@ func scaffoldManifest(workingDir string) error {
 // applyFixPolarisManifest scaffolds the committed polaris.toml contract.
 func applyFixPolarisManifest(workingDir string, c *Result) bool {
 	if err := scaffoldManifest(workingDir); err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: scaffold polaris.toml for %s: %v\n", workingDir, err)
+		fmt.Fprintf(os.Stderr, "commandem: scaffold polaris.toml for %s: %v\n", workingDir, err)
 		return false
 	}
 	c.Status = StatusPass
-	c.Message = "polaris.toml scaffolded (edit it, then `polaris add .`)"
+	c.Message = "polaris.toml scaffolded (edit it, then `commandem add .`)"
 	fmt.Printf("    (applied) scaffolded polaris.toml in %s\n", workingDir)
 	return true
 }
@@ -1101,20 +1101,20 @@ func applyFixPolarisManifest(workingDir string, c *Result) bool {
 // place), so it works even when run standalone.
 func applyFixRoadmap(workingDir string, c *Result) bool {
 	if err := scaffoldManifest(workingDir); err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: seed roadmap for %s: %v\n", workingDir, err)
+		fmt.Fprintf(os.Stderr, "commandem: seed roadmap for %s: %v\n", workingDir, err)
 		return false
 	}
 	starter := []registry.Phase{{
 		Title:  "Define the roadmap",
 		Status: "now",
-		Note:   "Replace with real phases: `polaris roadmap <project> --add ...`",
+		Note:   "Replace with real phases: `commandem roadmap <project> --add ...`",
 	}}
 	if err := registry.WritePhases(workingDir, starter); err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: seed roadmap for %s: %v\n", workingDir, err)
+		fmt.Fprintf(os.Stderr, "commandem: seed roadmap for %s: %v\n", workingDir, err)
 		return false
 	}
 	c.Status = StatusPass
-	c.Message = "seeded a starter [[phase]] (edit via `polaris roadmap`)"
+	c.Message = "seeded a starter [[phase]] (edit via `commandem roadmap`)"
 	fmt.Printf("    (applied) seeded a starter roadmap phase in %s\n", workingDir)
 	return true
 }
@@ -1123,7 +1123,7 @@ func applyFixPreCommit(workingDir string, c *Result) bool {
 	precommitBin, err := exec.LookPath("pre-commit")
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
-			"polaris: cannot fix pre-commit hooks for %s: "+
+			"commandem: cannot fix pre-commit hooks for %s: "+
 				"`pre-commit` not on PATH\n", workingDir)
 		return false
 	}
@@ -1134,7 +1134,7 @@ func applyFixPreCommit(workingDir string, c *Result) bool {
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
-			"polaris: `pre-commit install` in %s failed: %v\n%s\n",
+			"commandem: `pre-commit install` in %s failed: %v\n%s\n",
 			workingDir, err, out)
 		return false
 	}
@@ -1170,7 +1170,7 @@ func applyFixGitignore(workingDir string, c *Result) bool {
 	existing, err := os.ReadFile(gitignorePath)
 	if err != nil && !os.IsNotExist(err) {
 		fmt.Fprintf(os.Stderr,
-			"polaris: cannot read .gitignore in %s: %v\n", workingDir, err)
+			"commandem: cannot read .gitignore in %s: %v\n", workingDir, err)
 		return false
 	}
 
@@ -1210,7 +1210,7 @@ func applyFixGitignore(workingDir string, c *Result) bool {
 
 	if err := store.WriteAtomic(gitignorePath, []byte(b.String()), 0o644); err != nil {
 		fmt.Fprintf(os.Stderr,
-			"polaris: write .gitignore in %s: %v\n", workingDir, err)
+			"commandem: write .gitignore in %s: %v\n", workingDir, err)
 		return false
 	}
 
@@ -1225,7 +1225,7 @@ func applyFixLargeFiles(workingDir string, c *Result) bool {
 	lfsBin, err := exec.LookPath("git-lfs")
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
-			"polaris: cannot fix large files for %s: `git-lfs` not on PATH\n", workingDir)
+			"commandem: cannot fix large files for %s: `git-lfs` not on PATH\n", workingDir)
 		return false
 	}
 
@@ -1276,7 +1276,7 @@ func applyFixLargeFiles(workingDir string, c *Result) bool {
 	installCmd.Dir = workingDir
 	if installOut, err := installCmd.CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr,
-			"polaris: `git lfs install` in %s failed: %v\n%s\n",
+			"commandem: `git lfs install` in %s failed: %v\n%s\n",
 			workingDir, err, installOut)
 		return false
 	}
@@ -1288,7 +1288,7 @@ func applyFixLargeFiles(workingDir string, c *Result) bool {
 		trackCmd.Dir = workingDir
 		if trackOut, err := trackCmd.CombinedOutput(); err != nil {
 			fmt.Fprintf(os.Stderr,
-				"polaris: `git lfs track %s` in %s failed: %v\n%s\n",
+				"commandem: `git lfs track %s` in %s failed: %v\n%s\n",
 				ext, workingDir, err, trackOut)
 			continue
 		}
@@ -1305,7 +1305,7 @@ func applyFixBrief(workingDir string, c *Result) bool {
 	directives, _, loadErr := brief.LoadOrScaffoldDirectives()
 	if loadErr != nil {
 		fmt.Fprintf(os.Stderr,
-			"polaris: cannot load directives for brief fix: %v\n", loadErr)
+			"commandem: cannot load directives for brief fix: %v\n", loadErr)
 		return false
 	}
 
@@ -1315,7 +1315,7 @@ func applyFixBrief(workingDir string, c *Result) bool {
 		existing = string(b)
 	} else if !os.IsNotExist(err) {
 		fmt.Fprintf(os.Stderr,
-			"polaris: cannot read CLAUDE.md in %s: %v\n", workingDir, err)
+			"commandem: cannot read CLAUDE.md in %s: %v\n", workingDir, err)
 		return false
 	}
 
@@ -1328,7 +1328,7 @@ func applyFixBrief(workingDir string, c *Result) bool {
 
 	if err := brief.AtomicWrite(claudemd, []byte(next)); err != nil {
 		fmt.Fprintf(os.Stderr,
-			"polaris: write CLAUDE.md in %s: %v\n", workingDir, err)
+			"commandem: write CLAUDE.md in %s: %v\n", workingDir, err)
 		return false
 	}
 
@@ -1350,7 +1350,7 @@ func applyFixLinter(workingDir string, c *Result) bool {
 		content := "[lint]\nselect = [\"E\", \"F\", \"W\"]\n"
 		if err := os.WriteFile(target, []byte(content), 0o644); err != nil {
 			fmt.Fprintf(os.Stderr,
-				"polaris: write ruff.toml in %s: %v\n", workingDir, err)
+				"commandem: write ruff.toml in %s: %v\n", workingDir, err)
 			return false
 		}
 		c.Status = StatusPass
@@ -1366,7 +1366,7 @@ func applyFixLinter(workingDir string, c *Result) bool {
 		content := "{\"extends\": [\"eslint:recommended\"]}\n"
 		if err := os.WriteFile(target, []byte(content), 0o644); err != nil {
 			fmt.Fprintf(os.Stderr,
-				"polaris: write .eslintrc.json in %s: %v\n", workingDir, err)
+				"commandem: write .eslintrc.json in %s: %v\n", workingDir, err)
 			return false
 		}
 		c.Status = StatusPass

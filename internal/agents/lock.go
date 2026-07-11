@@ -55,7 +55,7 @@ func perProjectCap() (limit int, unlimited bool) {
 
 // globalCap returns an optional ceiling on TOTAL concurrent agents
 // across all projects, from POLARIS_MAX_AGENTS. Unset/invalid -> no
-// global cap. Opt-in by design: polaris coordinates many projects, so
+// global cap. Opt-in by design: commandem coordinates many projects, so
 // it must not serialize them against one another out of the box.
 func globalCap() (limit int, has bool) {
 	if v := os.Getenv("POLARIS_MAX_AGENTS"); v != "" {
@@ -131,10 +131,10 @@ func AcquireAt(path, key, label, task string) (func(), error) {
 	// "." and collide with EVERY other such project -- wedging the per-project
 	// lock and surfacing a phantom "an agent is already running for <X>" for an
 	// unrelated project. Refuse it with a clear, actionable error instead of
-	// acquiring under a bogus key. (`polaris doctor` flags the bad entry.)
+	// acquiring under a bogus key. (`commandem doctor` flags the bad entry.)
 	if !filepath.IsAbs(key) {
 		return nil, fmt.Errorf(
-			"agent lock: project %q has an invalid working dir %q (must be absolute; run `polaris doctor`)",
+			"agent lock: project %q has an invalid working dir %q (must be absolute; run `commandem doctor`)",
 			label, key)
 	}
 
@@ -300,7 +300,7 @@ func holderStillValid(h holder, now time.Time, alive func(int) bool, lstart func
 // on any failure. The opaque string is BSD ps's fixed-format start
 // time ("Mon May 19 15:32:25 2026") - locale-stable on the same
 // machine, sufficient for opaque equality compare. We don't parse it.
-// Exported so cmd/polaris can populate AgentRun.ProcStarted at the
+// Exported so cmd/commandem can populate AgentRun.ProcStarted at the
 // sites that set PID (runner.go, agentq.go).
 func ProcLstart(pid int) string {
 	if pid <= 0 {

@@ -1,9 +1,9 @@
 package main
 
-// `polaris scan` discovers git repositories under a directory tree and
+// `commandem scan` discovers git repositories under a directory tree and
 // registers them in bulk. It is the onboarding flow for new users:
-// instead of running `polaris init` + `polaris add` for each project,
-// `polaris scan ~/Code` finds every repo and registers them in one pass.
+// instead of running `commandem init` + `commandem add` for each project,
+// `commandem scan ~/Code` finds every repo and registers them in one pass.
 //
 // Discovery walks the tree up to --depth levels (default 2), looking
 // for entries that contain a `.git` directory or a gitdir pointer file.
@@ -14,7 +14,7 @@ package main
 // For each discovered repo, scan writes a polaris.toml manifest (if one
 // does not already exist) and a minimal registry entry (name +
 // working_dir). The user can later fill in mode-specific fields
-// (check_command / process_pattern) and re-run `polaris add` to re-sync.
+// (check_command / process_pattern) and re-run `commandem add` to re-sync.
 
 import (
 	"bufio"
@@ -46,7 +46,7 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 
 	if len(args) > 0 {
 		fmt.Fprintln(os.Stderr,
-			"commandem: `polaris scan` takes no positional arguments (use --path).")
+			"commandem: `commandem scan` takes no positional arguments (use --path).")
 		return 2
 	}
 
@@ -92,7 +92,7 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 	repos := discoverRepos(root, maxDepth)
 	if len(repos) == 0 {
 		fmt.Fprintln(os.Stderr, "commandem: no git repositories found.")
-		fmt.Fprintln(os.Stderr, "commandem: try: polaris scan --path <dir> --depth 3")
+		fmt.Fprintln(os.Stderr, "commandem: try: commandem scan --path <dir> --depth 3")
 		return 0
 	}
 
@@ -161,7 +161,7 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 		checkCmd := detected[repoDir]
 
 		// Write polaris.toml manifest if it does not already exist. The manifest
-		// is the source of truth (survives a later `polaris add`), so the detected
+		// is the source of truth (survives a later `commandem add`), so the detected
 		// check_command goes here ACTIVE, not just in the registry entry.
 		manifestPath := registry.ManifestPath(repoDir)
 		if _, err := os.Stat(manifestPath); err != nil {
@@ -180,7 +180,7 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 		}
 
 		// Registry entry: name + working_dir + the detected check_command, so the
-		// project appears in `polaris status` (as periodic when detected)
+		// project appears in `commandem status` (as periodic when detected)
 		// immediately. Bypasses registry.Register's mode requirement.
 		if err := registerMinimal(name, repoDir, checkCmd); err != nil {
 			fmt.Fprintf(os.Stderr,
@@ -196,12 +196,12 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 	fmt.Printf("commandem: registered %d project(s) (%d with a detected check_command), skipped %d (already tracked).\n",
 		registered, withCheck, skipped)
 	if registered > 0 {
-		fmt.Println("commandem: ready -- `polaris status` shows git/PR/claude state now,")
-		fmt.Println("  and `polaris open <project>` / `polaris chat <project>` work.")
+		fmt.Println("commandem: ready -- `commandem status` shows git/PR/claude state now,")
+		fmt.Println("  and `commandem open <project>` / `commandem chat <project>` work.")
 		fmt.Println("  Detected check_commands are a best guess -- edit polaris.toml to refine,")
-		fmt.Println("  then `polaris add <path>` to re-sync.")
+		fmt.Println("  then `commandem add <path>` to re-sync.")
 	}
-	fmt.Println("commandem: already use claude in other repos? `polaris import` registers those too.")
+	fmt.Println("commandem: already use claude in other repos? `commandem import` registers those too.")
 	return 0
 }
 
@@ -313,7 +313,7 @@ func isGitRepoStrict(dir string) bool {
 // central registry. It does not require a mode (check_command /
 // process_pattern), so scan-onboarded projects appear in status
 // immediately. The user later fills in mode fields and runs
-// `polaris add` to re-sync the full schema through Register().
+// `commandem add` to re-sync the full schema through Register().
 func registerMinimal(name, workingDir, checkCommand string) error {
 	dir := registry.Dir()
 	if dir == "" {

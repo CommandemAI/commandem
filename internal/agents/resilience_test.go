@@ -73,7 +73,7 @@ func TestStoreCorruptWritePathQuarantines(t *testing.T) {
 
 // The READ path (LoadStoreAt) QUARANTINES a corrupt agents.json and
 // self-heals with an empty store rather than returning an error, so a
-// `polaris kill`/queue/runner doesn't fail outright on a damaged store.
+// `commandem kill`/queue/runner doesn't fail outright on a damaged store.
 // The corrupt bytes survive as agents.json.corrupt for recovery.
 func TestStoreCorruptReadQuarantines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agents.json")

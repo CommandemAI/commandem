@@ -33,7 +33,7 @@ import (
 //     conversation and synthesizes fresh next-prompts, routed cost-first so it
 //     prefers a free local model. The interactive analog of `autopilot --seed`.
 //
-// Backs the chat pane's suggestion chips; useful standalone (`polaris suggest
+// Backs the chat pane's suggestion chips; useful standalone (`commandem suggest
 // <p> | ...`) too.
 func cmdSuggest(cmd *cobra.Command, args []string) int {
 	n, _ := cmd.Flags().GetInt("limit")
@@ -44,7 +44,7 @@ func cmdSuggest(cmd *cobra.Command, args []string) int {
 	accept, _ := cmd.Flags().GetString("accept")
 
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris suggest <project> [query]` needs a project.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem suggest <project> [query]` needs a project.")
 		return 2
 	}
 	pattern := args[0]

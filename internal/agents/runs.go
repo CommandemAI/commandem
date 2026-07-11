@@ -80,7 +80,7 @@ func reconcileStale(s *Store, alive func(int) bool, lstart func(int) string, now
 // executing -> done, with failed/killed as terminal off-ramps. Mode
 // is the claude --mode the run was enqueued with (default "plan" =
 // dry-run-first). Unattended records provenance: true when a runner
-// dequeued it, false for a human `polaris ask`. PID is the polaris
+// dequeued it, false for a human `commandem ask`. PID is the polaris
 // worker process executing it (the kill switch / crash reconciler
 // target); 0 while queued.
 type AgentRun struct {
@@ -134,7 +134,7 @@ func NewRunID() string {
 //
 // The write is REFUSED (ErrTerminalRun) if the freshly-reloaded on-disk
 // run is already in a terminal phase (done/failed/killed) and r would move
-// it elsewhere. That is the kill/runner race: `polaris kill` marks a run
+// it elsewhere. That is the kill/runner race: `commandem kill` marks a run
 // Killed while its worker is mid-flight, then the worker's late
 // Executing->Done PutRun would otherwise resurrect it. Because mutate
 // reloads under the file flock before fn runs, the guard sees kill's write

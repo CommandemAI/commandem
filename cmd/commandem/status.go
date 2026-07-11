@@ -51,7 +51,7 @@ func attentionSet(projects []project.Project, state *State, now time.Time) map[s
 
 // warnInvalidConfigs prints a footer listing registry .toml files that
 // failed to decode/validate. Without it a broken project silently vanishes
-// from status (it only surfaced under `polaris doctor`); now it's visible
+// from status (it only surfaced under `commandem doctor`); now it's visible
 // wherever the user actually looks. Best-effort: any error loading the
 // registry dir is swallowed (status already rendered what it could).
 func warnInvalidConfigs() {
@@ -60,7 +60,7 @@ func warnInvalidConfigs() {
 		return
 	}
 	fmt.Println()
-	fmt.Printf("Invalid (%d hidden -- fix the polaris.toml, then `polaris doctor`):\n", len(invalid))
+	fmt.Printf("Invalid (%d hidden -- fix the polaris.toml, then `commandem doctor`):\n", len(invalid))
 	for _, iv := range invalid {
 		fmt.Printf("  %s\n     %s\n", iv.Path, iv.Err)
 	}
@@ -186,8 +186,8 @@ func cmdStatus(cmd *cobra.Command, _ []string) int {
 			}
 			return 0
 		}
-		fmt.Println("No projects yet. Run `polaris scan` to discover repos in ~/Code,")
-		fmt.Println("or `polaris import` if you've already used claude in your projects.")
+		fmt.Println("No projects yet. Run `commandem scan` to discover repos in ~/Code,")
+		fmt.Println("or `commandem import` if you've already used claude in your projects.")
 		return 0
 	}
 
@@ -378,7 +378,7 @@ func noisyLine(flaps map[string]int, present []string, threshold int) string {
 	for _, n := range noisy {
 		parts = append(parts, fmt.Sprintf("%s (%d alerts/24h)", n.name, n.count))
 	}
-	return fmt.Sprintf("Noisy: %s -- flapping in/out of attention; `polaris snooze %s` to quiet.",
+	return fmt.Sprintf("Noisy: %s -- flapping in/out of attention; `commandem snooze %s` to quiet.",
 		strings.Join(parts, ", "), noisy[0].name)
 }
 
@@ -393,7 +393,7 @@ func groupTag(p project.Project) string {
 }
 
 // printByGroup renders status sectioned by project group instead of by
-// attention bucket (`polaris status --by-group`). Groups appear in
+// attention bucket (`commandem status --by-group`). Groups appear in
 // registry order (sorted by name) with their emoji; ungrouped projects
 // trail in an "Ungrouped" section. Attention rows still get their
 // one-line suggestion so the grouped view stays actionable.
@@ -454,7 +454,7 @@ func printByGroup(projects []project.Project, state *State) int {
 	return 0
 }
 
-// wrapSourcesJSON produces the polaris status --json envelope.
+// wrapSourcesJSON produces the commandem status --json envelope.
 //
 // Schema change (beacon-source retirement): the project list now
 // rides under `sources.polaris` as the MERGED project array (the
@@ -493,7 +493,7 @@ func wrapSourcesJSON(
 // recency hint is the strongest signal ("did I leave a session
 // mid-task here?"), so it leads.
 // agentTag surfaces a phase-15b agent task. A "planned" task is the
-// loud one - it's waiting on the user's `polaris approve` - so it
+// loud one - it's waiting on the user's `commandem approve` - so it
 // leads; executed/failed are quieter post-states.
 // compactSince renders a duration as a short human string: 45s, 12m,
 // 3h, 2d. Coarse on purpose - status is a glance, not a stopwatch.
@@ -562,7 +562,7 @@ func applyAttentionDecay(state *State, projects []project.Project, now time.Time
 // persistAttentionDecay applies the decay to the on-disk state through
 // mutateState -- so the lock, schema-version ceiling, and
 // corrupt-blocks-write protections all apply, and the re-load under the
-// lock means a concurrent `polaris ack` is never clobbered. Callers MUST
+// lock means a concurrent `commandem ack` is never clobbered. Callers MUST
 // only invoke this when their state loaded cleanly; otherwise a corrupt
 // or fallback-empty state would be written over the real file (the F1
 // data-loss path that a direct saveState here used to cause).
@@ -673,7 +673,7 @@ func cmdStream(cmd *cobra.Command, _ []string) int {
 	// Parent-PID watchdog. The menubar / desktop window spawn this
 	// subprocess and expect to terminate it on exit; in practice the
 	// GUI gets killed abruptly (crash, kill -9, OS sleep) often
-	// enough that orphan `polaris stream` instances accumulate. Poll
+	// enough that orphan `commandem stream` instances accumulate. Poll
 	// every 2 s for the original parent's exit (getppid() != ppid0
 	// means we were reparented to launchd or init); when that
 	// happens, cancel and exit. Cheap: one syscall per tick.
@@ -707,7 +707,7 @@ func cmdStream(cmd *cobra.Command, _ []string) int {
 		fmt.Fprintf(os.Stderr,
 			"commandem: warning: --listen %s is not loopback - this exposes the "+
 				"stream to the network. The intended model is a loopback bind + "+
-				"your own SSH tunnel, not polaris listening publicly.\n", listen)
+				"your own SSH tunnel, not commandem listening publicly.\n", listen)
 	}
 	ln, err := net.Listen("tcp", listen)
 	if err != nil {
@@ -876,7 +876,7 @@ var fetchedAtRE = regexp.MustCompile(`"fetched_at":"[^"]*"`)
 // projectWithBucket is the wire shape of a project in the stream
 // `snapshot` event: the merged project fields plus the attention
 // `bucket` (rules.Bucket) computed Go-side. The menubar renders the
-// same attention/active/idle grouping as `polaris status` by reading
+// same attention/active/idle grouping as `commandem status` by reading
 // this field instead of re-implementing rules.Bucket in Swift. The
 // field is additive -- consumers that ignore unknown keys (the stream
 // contract) are unaffected, so no stream SchemaVersion bump is needed.

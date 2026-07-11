@@ -177,7 +177,7 @@ func TestWebDispatchMissingProject(t *testing.T) {
 
 // A flag-like project name must be rejected before it reaches the argv
 // (argument injection: it would otherwise be parsed as an option by the
-// spawned `polaris <verb>`).
+// spawned `commandem <verb>`).
 func TestWebDispatchRejectsFlagLikeProject(t *testing.T) {
 	s := newTestWebServer(t)
 	for _, proj := range []string{"--code", "-rf", "--clear"} {

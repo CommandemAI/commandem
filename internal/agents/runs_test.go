@@ -26,7 +26,7 @@ func TestPutRunRefusesTerminalResurrection(t *testing.T) {
 		t.Fatalf("seed Executing: %v", err)
 	}
 
-	// Process B: `polaris kill` marks it Killed (sees Executing, terminal
+	// Process B: `commandem kill` marks it Killed (sees Executing, terminal
 	// is a legal forward move).
 	b, _ := LoadStoreAt(path)
 	killed := b.GetRun(id)

@@ -6,7 +6,7 @@
 // directive (e.g. an iCloud-hygiene rule) to every project. polaris
 // already owns a committed per-project contract (polaris.toml /
 // SPEC); this extends that to the project's *agent instructions*:
-// a single delimited block in CLAUDE.md that polaris owns and
+// a single delimited block in CLAUDE.md that commandem owns and
 // regenerates, leaving everything the user wrote untouched.
 //
 // All logic here is pure (content in -> content + action out) so the
@@ -58,12 +58,12 @@ func RenderBlock(directives string) string {
 		}
 	}
 	if d == "" {
-		d = "_(none yet - edit the directives file and re-run `polaris brief`.)_"
+		d = "_(none yet - edit the directives file and re-run `commandem brief`.)_"
 	}
 	var b strings.Builder
 	b.WriteString(StartMarker)
-	b.WriteString("\n<!-- Managed by `polaris brief`. Do not edit between these markers;\n")
-	b.WriteString("     edit the polaris directives file and re-run `polaris brief`. -->\n\n")
+	b.WriteString("\n<!-- Managed by `commandem brief`. Do not edit between these markers;\n")
+	b.WriteString("     edit the commandem directives file and re-run `commandem brief`. -->\n\n")
 	b.WriteString("## Polaris\n\n")
 	b.WriteString("This project is tracked by **polaris**, a cross-project command\n")
 	b.WriteString("center. Its machine contract is `polaris.toml` at the repo root\n")

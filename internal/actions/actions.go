@@ -1,5 +1,5 @@
 // Package actions holds polaris's dispatch primitives - the "how to
-// open a project" mechanics, extracted from cmd/polaris/main.go once
+// open a project" mechanics, extracted from cmd/commandem/main.go once
 // the verb surface grew past open/log (run, stop, ask, approve all
 // shipped). main.go owns arg parsing + orchestration; this package
 // owns the subprocess mechanics. Each Open* returns a process exit
@@ -60,39 +60,39 @@ end tell`, t, c, t)
 
 // OpenClaude spawns a Terminal tab running `claude` in workingDir,
 // or activates an existing tab if one is already open for this
-// project (matched by custom title "polaris: <name>"). osascript
+// project (matched by custom title "commandem: <name>"). osascript
 // is the reliable cross-shell way to start an interactive command
 // in a new Terminal; it requires the one-time Terminal automation
 // permission.
 func OpenClaude(workingDir, name string) int {
 	if polarisAppRunning() {
-		if err := exec.Command("open", "polaris://open/"+name).Run(); err == nil {
-			fmt.Printf("polaris: opened %s in Polaris.app.\n", name)
+		if err := exec.Command("open", "commandem://open/"+name).Run(); err == nil {
+			fmt.Printf("commandem: opened %s in Commandem.app.\n", name)
 			return 0
 		}
 	}
 	if claudebin.Path() == "" {
-		fmt.Fprintln(os.Stderr, "polaris: "+claudebin.NotFoundMsg+". Install Claude Code first.")
+		fmt.Fprintln(os.Stderr, "commandem: "+claudebin.NotFoundMsg+". Install Claude Code first.")
 		return 1
 	}
-	tag := "polaris: " + name
+	tag := "commandem: " + name
 	shellCmd := fmt.Sprintf("cd %s && exec claude", shellQuote(workingDir))
 	script := terminalScript(tag, shellCmd)
 	out, err := runCombined("osascript", "-e", script)
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
-			"polaris: failed to open claude in %s.\nstderr: %s\n",
+			"commandem: failed to open claude in %s.\nstderr: %s\n",
 			name, strings.TrimSpace(string(out)))
 		return 1
 	}
-	fmt.Printf("polaris: opened claude in %s (%s).\n", name, workingDir)
+	fmt.Printf("commandem: opened claude in %s (%s).\n", name, workingDir)
 	return 0
 }
 
 // OpenAgent dispatches workingDir to the given coding-agent CLI (P1 of the
-// conductor roadmap). For claude it delegates to OpenClaude so the Polaris.app
+// conductor roadmap). For claude it delegates to OpenClaude so the Commandem.app
 // in-app routing is preserved; for every other agent it launches the native
-// CLI in a real Terminal TTY (reusing/activating an existing "polaris: <name>"
+// CLI in a real Terminal TTY (reusing/activating an existing "commandem: <name>"
 // tab). The binary must be on PATH -- checked first, with the install hint on
 // a miss, so a configured-but-uninstalled agent fails loudly instead of
 // silently falling back to the wrong agent.
@@ -102,11 +102,11 @@ func OpenAgent(workingDir, name string, agent agentcli.Agent) int {
 	}
 	if agent.Path() == "" {
 		fmt.Fprintf(os.Stderr,
-			"polaris: %s CLI (`%s`) not on PATH. Install: %s\n",
+			"commandem: %s CLI (`%s`) not on PATH. Install: %s\n",
 			agent.Label, agent.Bin, agent.Install)
 		return 1
 	}
-	tag := "polaris: " + name
+	tag := "commandem: " + name
 	// The agent command comes from the trusted built-in registry (not user
 	// input); only workingDir is shell-quoted.
 	shellCmd := fmt.Sprintf("cd %s && exec %s", shellQuote(workingDir), agent.LaunchCommand())
@@ -114,32 +114,32 @@ func OpenAgent(workingDir, name string, agent agentcli.Agent) int {
 	out, err := runCombined("osascript", "-e", script)
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
-			"polaris: failed to open %s in %s.\nstderr: %s\n",
+			"commandem: failed to open %s in %s.\nstderr: %s\n",
 			agent.Label, name, strings.TrimSpace(string(out)))
 		return 1
 	}
-	fmt.Printf("polaris: opened %s in %s (%s).\n", agent.Label, name, workingDir)
+	fmt.Printf("commandem: opened %s in %s (%s).\n", agent.Label, name, workingDir)
 	return 0
 }
 
 // ClaudeAuthLogin opens a Terminal running `claude auth login` so the
 // interactive sign-in (browser / prompts) can complete in a real TTY.
-// Reuses an existing "polaris: auth" tab if one is already open.
+// Reuses an existing "commandem: auth" tab if one is already open.
 func ClaudeAuthLogin() int {
 	if claudebin.Path() == "" {
-		fmt.Fprintln(os.Stderr, "polaris: "+claudebin.NotFoundMsg+". Install Claude Code first.")
+		fmt.Fprintln(os.Stderr, "commandem: "+claudebin.NotFoundMsg+". Install Claude Code first.")
 		return 1
 	}
-	tag := "polaris: auth"
+	tag := "commandem: auth"
 	script := terminalScript(tag, "exec claude auth login")
 	out, err := runCombined("osascript", "-e", script)
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
-			"polaris: failed to open `claude auth login`.\nstderr: %s\n",
+			"commandem: failed to open `claude auth login`.\nstderr: %s\n",
 			strings.TrimSpace(string(out)))
 		return 1
 	}
-	fmt.Println("polaris: opened `claude auth login` in Terminal - complete sign-in there.")
+	fmt.Println("commandem: opened `claude auth login` in Terminal - complete sign-in there.")
 	return 0
 }
 
@@ -147,17 +147,17 @@ func ClaudeAuthLogin() int {
 func OpenCode(workingDir, name string) int {
 	if _, err := exec.LookPath("code"); err != nil {
 		fmt.Fprintln(os.Stderr,
-			"polaris: `code` CLI not on PATH. In VS Code, run the command "+
+			"commandem: `code` CLI not on PATH. In VS Code, run the command "+
 				`'Shell Command: Install "code" command in PATH'.`)
 		return 1
 	}
 	cmd := exec.Command("code", workingDir)
 	if err := cmd.Start(); err != nil {
-		fmt.Fprintf(os.Stderr, "polaris: failed to open VS Code: %v\n", err)
+		fmt.Fprintf(os.Stderr, "commandem: failed to open VS Code: %v\n", err)
 		return 1
 	}
 	_ = cmd.Process.Release() // detach; we don't wait for VS Code
-	fmt.Printf("polaris: opened VS Code in %s (%s).\n", name, workingDir)
+	fmt.Printf("commandem: opened VS Code in %s (%s).\n", name, workingDir)
 	return 0
 }
 
@@ -166,17 +166,17 @@ func OpenTerminal(workingDir, name string) int {
 	out, err := runCombined("open", "-a", "Terminal", workingDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr,
-			"polaris: failed to open Terminal in %s.\nstderr: %s\n",
+			"commandem: failed to open Terminal in %s.\nstderr: %s\n",
 			name, strings.TrimSpace(string(out)))
 		return 1
 	}
-	fmt.Printf("polaris: opened Terminal in %s (%s).\n", name, workingDir)
+	fmt.Printf("commandem: opened Terminal in %s (%s).\n", name, workingDir)
 	return 0
 }
 
-// polarisAppRunning returns true if Polaris.app is currently running.
+// polarisAppRunning returns true if Commandem.app is currently running.
 func polarisAppRunning() bool {
-	out, err := exec.Command("pgrep", "-f", "Polaris.app/Contents/MacOS/Polaris").Output()
+	out, err := exec.Command("pgrep", "-f", "Commandem.app/Contents/MacOS/Commandem").Output()
 	return err == nil && len(out) > 0
 }
 

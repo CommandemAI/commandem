@@ -200,7 +200,7 @@ func AddMember(groupName, project string) (movedFrom string, err error) {
 		return "", err
 	}
 	if !ok {
-		return "", fmt.Errorf("no group %q (create it with `polaris group create %s`)", groupName, groupName)
+		return "", fmt.Errorf("no group %q (create it with `commandem group create %s`)", groupName, groupName)
 	}
 	// Remove from any other group first (single-parent).
 	if cur, in, err := GroupOf(project); err != nil {

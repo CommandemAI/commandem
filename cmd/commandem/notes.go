@@ -1,9 +1,9 @@
 package main
 
-// `polaris notes` is a per-project scratchpad stored in the support
+// `commandem notes` is a per-project scratchpad stored in the support
 // directory. Notes are timestamped markdown lines appended to a
 // per-project file; show mode cats the file, clear mode deletes it,
-// and bare `polaris notes` lists all projects with notes.
+// and bare `commandem notes` lists all projects with notes.
 
 import (
 	"errors"

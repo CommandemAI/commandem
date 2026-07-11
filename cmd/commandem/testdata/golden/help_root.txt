@@ -4,7 +4,7 @@ the attention bucket surfaces what actually needs you, and
 dispatch verbs (open/run/ask/approve/chat/...) act on it.
 
 New here? Run `commandem scan` to register the repos in ~/Code
-(or `polaris import` if you already use claude), then `polaris status`.
+(or `commandem import` if you already use claude), then `commandem status`.
 
 Flag conventions (consistent across the surface):
   <pattern>    project by exact name, unique prefix, or substring
@@ -16,7 +16,7 @@ Flag conventions (consistent across the surface):
   --yes        skip the confirmation prompt
 
 Color follows the terminal (NO_COLOR / POLARIS_COLOR=always|never).
-See `polaris <verb> -h` for per-verb help.
+See `commandem <verb> -h` for per-verb help.
 
 Usage:
   commandem [command]
@@ -41,7 +41,7 @@ Status & observation:
   screenshots            List recent screenshots, or --watch for new ones to analyze.
   search                 git grep across every registered project, in parallel.
   sessions               List claude sessions for a project; --view tails one.
-  stalled                List stuck Claude sessions (idle mid-task, or a chat left waiting on you); owned ones can `polaris nudge`, external ones adopt via `polaris chat`.
+  stalled                List stuck Claude sessions (idle mid-task, or a chat left waiting on you); owned ones can `commandem nudge`, external ones adopt via `commandem chat`.
   stash                  Show git stashes across all (or one) registered project(s).
   stats                  Per-project stats: messages, tokens, git commits/files.
   status                 Cross-project status (sources: registry + git + gh + claude). --since shows what changed.
@@ -71,7 +71,7 @@ Agent runtime:
   agents                 List .claude/agents/*.md across registered projects (observation only).
   analyze                Analyze an image or a running dev-server URL (screenshotted via headless Chrome) with claude. --against <design> = verify an implementation against its mockup.
   approvals              List pending tool approvals across all live chats (cross-project inbox).
-  approve-tool           Allow or deny a pending tool approval (from `polaris approvals`).
+  approve-tool           Allow or deny a pending tool approval (from `commandem approvals`).
   auto-triage            Run a diagnostic AI session on attention-bucket projects (dry-run by default).
   autopilot              Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
   brief-me               Generate an AI daily briefing from your project state (reads state; not `brief`, which writes CLAUDE.md).
@@ -84,7 +84,7 @@ Agent runtime:
   eval-codebase          Send a codebase summary to an LLM for independent quality assessment (dry-run by default).
   issue                  Enqueue a task from a GitHub issue (or failing CI run). Fetches title+body via gh, queues an AgentRun.
   kill                   Hard kill the agent runtime + drop a cross-process stop sentinel.
-  nudge                  Auto-continue a STALLED session polaris OWNS (bounded + killable). Refuses an external session (adopt via `polaris chat`). See `polaris stalled`.
+  nudge                  Auto-continue a STALLED session commandem OWNS (bounded + killable). Refuses an external session (adopt via `commandem chat`). See `commandem stalled`.
   orchestrate            Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.
   post-commit            Capture a lesson from the latest git commit (runs as a .git/hooks/post-commit script).
   pr                     Act on a GitHub PR (diff/view/approve/request-changes/comment/merge) via gh.
@@ -107,7 +107,7 @@ Registry & hygiene:
   doctor                 Audit the registry for stale working_dirs; --apply writes the fixes. --deps preflights external tools.
   group                  Manage first-class project groups (named collections of projects).
   health                 Audit engineering hygiene across registered projects.
-  import                 Bootstrap polaris from your claude history: register every project you've used claude in.
+  import                 Bootstrap commandem from your claude history: register every project you've used claude in.
   init                   Scaffold a polaris.toml manifest in the current dir.
   manifest               Show or edit a project's polaris.toml convention fields (comment-preserving).
   migrate                Import beacon's project registry into polaris's.
@@ -130,21 +130,21 @@ Channels & servers:
   plugins                List installed plugins, or browse/install/publish community plugins via a registry.
   slack                  Post attention-bucket changes to Slack via Incoming Webhook.
   sync                   One-way push of current status to a sink (notion, linear). --dry-run.
-  sync-state             Sync polaris state across machines via iCloud Drive.
+  sync-state             Sync commandem state across machines via iCloud Drive.
   triggers               Declarative reactions to attention events (notify/slack/enqueue; dry-run unless --watch).
   web                    Serve a mobile-responsive web dashboard for project status and dispatch.
   webhook                Receive GitHub webhook POSTs and invalidate project cache on events.
 
 Self-management:
   account                Show the active claude account / login state.
-  backup                 Export all polaris state to a portable tar.gz archive (or restore from one).
+  backup                 Export all commandem state to a portable tar.gz archive (or restore from one).
   claude-check           Check the claude CLI version vs latest; --install an hourly notifier.
   daemon                 Foreground check-runner loop (launchd-managed in production).
   env                    Manage per-directory trust for a cwd .env (direnv-style): a ./.env loads only after you --allow this dir.
   focus                  Start a focus session on a project (default 25m Pomodoro).
   man                    Generate a groff man page (POLARIS.1) for the command surface.
-  prefs                  Get or set global polaris preferences (e.g. default_mode).
-  reminders              List upcoming polaris reminders (snoozes, focus); --disable <id> cancels one.
+  prefs                  Get or set global commandem preferences (e.g. default_mode).
+  reminders              List upcoming commandem reminders (snoozes, focus); --disable <id> cancels one.
   statusline             Claude Code statusLine provider: caches REAL subscription usage (rate_limits) + prints a status line. Set in ~/.claude/settings.json.
   update                 Explicit self-update via go install @latest (never automatic).
   version                Print the build-stamped version; --check notifies if newer.

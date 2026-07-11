@@ -15,10 +15,10 @@ import (
 )
 
 // ManifestName is the in-repo project manifest filename. A project
-// "adopts the polaris format" by committing this file at its root;
+// "adopts the commandem format" by committing this file at its root;
 // it is the authoritative self-description, versioned with the code.
 // The central registry (Dir()) is a materialized index of added
-// projects, re-synced by `polaris add`.
+// projects, re-synced by `commandem add`.
 const ManifestName = "commandem.toml"
 
 // LegacyManifestName is the pre-rename manifest filename. It is still READ for
@@ -27,7 +27,7 @@ const ManifestName = "commandem.toml"
 // re-inited under the new name.
 const LegacyManifestName = "polaris.toml"
 
-// ManifestTemplate is what `polaris init` scaffolds. Required fields
+// ManifestTemplate is what `commandem init` scaffolds. Required fields
 // are uncommented; mode-specific fields are commented with guidance so
 // a new project fills in only what applies.
 const ManifestTemplate = `# commandem project manifest - see SPEC.md for the full contract.
@@ -136,8 +136,8 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 }
 
 const (
-	phaseBlockStart = "# >>> polaris roadmap (managed: edit phases in the Polaris app or `polaris roadmap`) >>>"
-	phaseBlockEnd   = "# <<< polaris roadmap <<<"
+	phaseBlockStart = "# >>> commandem roadmap (managed: edit phases in the Polaris app or `commandem roadmap`) >>>"
+	phaseBlockEnd   = "# <<< commandem roadmap <<<"
 )
 
 // WritePhases replaces the managed roadmap block at the end of
@@ -198,7 +198,7 @@ func stripManagedBlock(s string) string {
 // project declares AT MOST one mode. check_command (periodic) and
 // process_pattern (long-running) are mutually exclusive -- declaring BOTH
 // is ambiguous and rejected. Declaring NEITHER is allowed: an observe-only
-// project that polaris still tracks via git/gh/claude/vscode (the "watch
+// project that commandem still tracks via git/gh/claude/vscode (the "watch
 // git/PRs until it declares itself" state the UI promises), it just runs no
 // checks and tracks no long-run. The check runner and longrun tracker skip
 // a mode-less project by construction.
@@ -217,7 +217,7 @@ func Validate(c ProjectConfig) error {
 
 // Register materializes a validated ProjectConfig into the central
 // registry directory as <slug>.toml, returning the written path.
-// Idempotent: re-running overwrites the same slug, so `polaris add`
+// Idempotent: re-running overwrites the same slug, so `commandem add`
 // re-syncs an edited in-repo manifest.
 func Register(c ProjectConfig) (string, error) {
 	if err := Validate(c); err != nil {
@@ -272,7 +272,7 @@ func Register(c ProjectConfig) (string, error) {
 // file the config ACTUALLY loaded from, not a slug recomputed from the
 // name. A registry filename can drift from Slug(name) — a hand-edited
 // name field, or a file kept from before a rename — and slug-only
-// resolution silently missed those (the bug that left `polaris remove
+// resolution silently missed those (the bug that left `commandem remove
 // "Sample Portfolio 2026"` unable to find sample-portfolio.toml).
 func RemoveByPath(path string) (string, error) {
 	dir := Dir()
@@ -302,7 +302,7 @@ func RemoveByPath(path string) (string, error) {
 // Slug(name).toml), and a name-match fallback handles a filename that
 // has drifted from the slug. It deliberately does NOT touch the
 // project's in-repo polaris.toml — that is the source of truth (SPEC
-// §1); this only un-tracks the project centrally, and `polaris add
+// §1); this only un-tracks the project centrally, and `commandem add
 // <path>` re-adds it. Errors if no entry matches by slug or by name.
 func Remove(name string) (string, error) {
 	dir := Dir()
@@ -340,7 +340,7 @@ func Remove(name string) (string, error) {
 
 // UpdateTags rewrites a registered project's tags in its <slug>.toml,
 // preserving every other field. The registry entry is the editable
-// index polaris filters by; for tags that survive a `polaris add`
+// index commandem filters by; for tags that survive a `commandem add`
 // re-sync, also set them in the project's in-repo polaris.toml. Tags are
 // de-duplicated (case-insensitive, first wins). Errors if the project is
 // not registered.

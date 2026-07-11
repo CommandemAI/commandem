@@ -8,7 +8,7 @@ package agents
 // until the hook returns a decision (empirically verified: claude
 // waits the hook's full runtime and honors a deny under
 // --permission-mode default in headless -p mode). The hook is a tiny
-// `polaris __chat-permission-hook` process; it rendezvouses with this
+// `commandem __chat-permission-hook` process; it rendezvouses with this
 // running proxy over a proxy-owned unix socket. The proxy emits a
 // `confirm` ChatEvent to the window, waits for the user's Allow/Deny
 // routed back in on the proxy's own stdin, and replies to the hook.
@@ -114,8 +114,8 @@ func newPermGate(emit func(ChatEvent), project string) (*permGate, error) {
 }
 
 // settingsJSON is the inline --settings value: a PreToolUse hook that
-// invokes `polaris __chat-permission-hook --sock <sock>`. exe is the
-// resolved polaris binary path. When allowElevated is set, WebFetch is added
+// invokes `commandem __chat-permission-hook --sock <sock>`. exe is the
+// resolved commandem binary path. When allowElevated is set, WebFetch is added
 // to the matcher so the elevated web-fetch tool is caught by the gate (the
 // Bash-based elevated tools already match via "Bash"); without it, WebFetch
 // stays hard-walled by --disallowedTools and never reaches here.
@@ -169,7 +169,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		return
 	}
 
-	// Out-of-band decision delivery: `polaris approve-tool` (which may be
+	// Out-of-band decision delivery: `commandem approve-tool` (which may be
 	// a DIFFERENT process than the one that started the chat — the
 	// cross-project inbox) dials this socket with a decision message.
 	// Discriminated from a hook payload by type:"decision" (hook payloads
@@ -191,7 +191,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	var p hookPayload
 	if json.Unmarshal(line, &p) != nil || p.ToolName == "" {
 		writeDecision(conn, permDecision{Decision: "deny",
-			Reason: "polaris: unreadable permission request"})
+			Reason: "commandem: unreadable permission request"})
 		return
 	}
 	id := p.ToolUseID
@@ -204,7 +204,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	if g.closed {
 		g.mu.Unlock()
 		writeDecision(conn, permDecision{Decision: "deny",
-			Reason: "polaris: chat is shutting down"})
+			Reason: "commandem: chat is shutting down"})
 		return
 	}
 	g.pending[id] = ch
@@ -224,7 +224,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// and so an approval is logged as a deliberate escalation.
 	elevNote, isElevated := MatchElevatedTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	// Publish to the cross-project approvals registry so the inbox (and
-	// `polaris approvals`) can see and answer this prompt, not only the
+	// `commandem approvals`) can see and answer this prompt, not only the
 	// chat pane that spawned it. Best-effort: a registry write failure
 	// must not block the in-pane approval path.
 	_ = approvals.Write(approvals.Entry{
@@ -255,7 +255,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		writeDecision(conn, d)
 	case <-ctx.Done():
 		writeDecision(conn, permDecision{Decision: "deny",
-			Reason: "polaris: chat ended before you decided"})
+			Reason: "commandem: chat ended before you decided"})
 	case <-time.After(permTimeout):
 		g.emit(ChatEvent{
 			Event: "message", Role: "system",
@@ -263,7 +263,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			Text: fmt.Sprintf("permission prompt for %s timed out - denied", p.ToolName),
 		})
 		writeDecision(conn, permDecision{Decision: "deny",
-			Reason: "polaris: approval timed out"})
+			Reason: "commandem: approval timed out"})
 	}
 }
 
@@ -300,7 +300,7 @@ func (g *permGate) close() {
 
 	for id, ch := range pend {
 		select {
-		case ch <- permDecision{Decision: "deny", Reason: "polaris: chat ended"}:
+		case ch <- permDecision{Decision: "deny", Reason: "commandem: chat ended"}:
 		default:
 		}
 		approvals.Remove(id) // drop any still-pending entries from the inbox

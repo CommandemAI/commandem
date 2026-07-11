@@ -254,7 +254,7 @@ func TestBucket_BrokenLinks(t *testing.T) {
 		t.Errorf("errored link-check should not be attention, got %q", got)
 	}
 	// Suggested action points at the verb.
-	want := "broken links found - `polaris links site`"
+	want := "broken links found - `commandem links site`"
 	if s := Suggest(project.Project{Name: "site", Links: &project.LinksInfo{OK: false, BrokenCount: 1}}); s != want {
 		t.Errorf("suggest = %q, want %q", s, want)
 	}
@@ -445,7 +445,7 @@ func TestMonitorSuggest(t *testing.T) {
 	if !strings.Contains(got, "service is down") {
 		t.Errorf("Suggest(down 3x) = %q, want 'service is down ...'", got)
 	}
-	if !strings.Contains(got, "polaris monitor --history api-server") {
+	if !strings.Contains(got, "commandem monitor --history api-server") {
 		t.Errorf("Suggest(down 3x) = %q, should mention history command", got)
 	}
 
@@ -862,7 +862,7 @@ func TestSuggestSharpened(t *testing.T) {
 		},
 	}
 	got := Suggest(failing)
-	for _, want := range []string{"build", "lint", "polaris check api"} {
+	for _, want := range []string{"build", "lint", "commandem check api"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("failing-checks Suggest = %q, missing %q", got, want)
 		}
@@ -873,7 +873,7 @@ func TestSuggestSharpened(t *testing.T) {
 
 	finished := project.Project{Name: "job", LastCompletion: "run.log"}
 	g2 := Suggest(finished)
-	for _, want := range []string{"polaris log job", "polaris next job"} {
+	for _, want := range []string{"commandem log job", "commandem next job"} {
 		if !strings.Contains(g2, want) {
 			t.Errorf("finished-run Suggest = %q, missing %q", g2, want)
 		}

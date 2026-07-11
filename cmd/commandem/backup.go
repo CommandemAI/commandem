@@ -1,6 +1,6 @@
 package main
 
-// `polaris backup` exports all state to a portable tar.gz archive.
+// `commandem backup` exports all state to a portable tar.gz archive.
 // Restore extracts the archive back to the support directory after a
 // confirmation prompt on stderr. Uses Go stdlib archive/tar +
 // compress/gzip (no external deps).

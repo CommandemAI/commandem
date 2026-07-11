@@ -2,7 +2,7 @@
 // roadmap): an append-only store of lessons -- decisions, mistakes, patterns,
 // fixes -- recorded per project but RETRIEVABLE ACROSS projects. It is the
 // moat a single-repo agent structurally can't have: an agent in repo A can't
-// know how you solved the same problem in sibling repo B; polaris can, because
+// know how you solved the same problem in sibling repo B; commandem can, because
 // it indexes them all in one store. Retrieval is deliberately lightweight
 // (term overlap + a recency boost, no embeddings/graph) -- "start simple, grow
 // only if retrieval quality demands it" per the roadmap.

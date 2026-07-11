@@ -143,7 +143,7 @@ func Locale() string {
 }
 
 // Locales lists every locale the catalog has at least one translation for
-// (always includes English), sorted with English first. For `polaris prefs`
+// (always includes English), sorted with English first. For `commandem prefs`
 // to advertise what's available.
 func Locales() []string {
 	seen := map[string]bool{DefaultLocale: true}

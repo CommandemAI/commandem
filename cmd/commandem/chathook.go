@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// cmdChatPermissionHook is the hidden `polaris __chat-permission-hook`
+// cmdChatPermissionHook is the hidden `commandem __chat-permission-hook`
 // subcommand: the PreToolUse hook the chat proxy registers with claude
 // (via --settings) for interactive per-tool approval. It is NOT a
 // user-facing verb — claude spawns it, once per gated tool call.

@@ -119,7 +119,7 @@ func (g Graph) Text() string {
 
 // DOT renders the graph in graphviz DOT, clustered by project, so it can be SEEN:
 //
-//	polaris recall --graph --format dot | dot -Tpng > memory.png
+//	commandem recall --graph --format dot | dot -Tpng > memory.png
 //
 // Semantic edges are solid, topic edges dashed.
 func (g Graph) DOT() string {

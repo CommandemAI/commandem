@@ -2,7 +2,7 @@ package llm
 
 import "testing"
 
-// These lock the LOCAL-first routing contract that `polaris commit` / `testgap`
+// These lock the LOCAL-first routing contract that `commandem commit` / `testgap`
 // rely on. They only assert the deterministically-controllable paths (local
 // availability is a pure env check), not the cloud fallbacks (claude's
 // availability is a PATH lookup, machine-dependent).

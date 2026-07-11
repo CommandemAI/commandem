@@ -11,7 +11,7 @@ import (
 )
 
 // TestFetchAgainstPolarisRepo verifies the gh source against the
-// polaris repo itself. Skips if gh isn't authenticated.
+// commandem repo itself. Skips if gh isn't authenticated.
 func TestFetchAgainstPolarisRepo(t *testing.T) {
 	if _, err := exec.LookPath("gh"); err != nil {
 		t.Skip("gh not available")
@@ -39,7 +39,7 @@ func TestFetchAgainstPolarisRepo(t *testing.T) {
 		t.Error("non-repo path must not appear in gh results")
 	}
 
-	// Whether the polaris repo itself appears depends on live `gh pr
+	// Whether the commandem repo itself appears depends on live `gh pr
 	// list` succeeding (network, rate limits, zero-PR edge cases) —
 	// that's not a deterministic property, so it's informational, not
 	// a hard failure. Hard-asserting it made this test flaky and

@@ -17,9 +17,9 @@ func TestRenderVSCodeTasks(t *testing.T) {
 			t.Errorf("rendered tasks.json missing %q", label)
 		}
 	}
-	// The project name is baked into the polaris invocations (not
+	// The project name is baked into the commandem invocations (not
 	// ${workspaceFolderBasename}), so the tasks resolve reliably.
-	if !strings.Contains(out, "polaris ask my-proj ") {
+	if !strings.Contains(out, "commandem ask my-proj ") {
 		t.Error("project name not baked into the ask command")
 	}
 	if !strings.Contains(out, `"version": "2.0.0"`) || !strings.Contains(out, `"inputs"`) {

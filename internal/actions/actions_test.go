@@ -37,12 +37,12 @@ func TestEscapeForAppleScript(t *testing.T) {
 }
 
 func TestTerminalScript(t *testing.T) {
-	s := terminalScript("polaris: app", "cd '/x' && exec claude")
+	s := terminalScript("commandem: app", "cd '/x' && exec claude")
 	for _, want := range []string{
 		`tell application "Terminal"`,
-		`custom title of t is "polaris: app"`, // tag placed (match)
-		`do script "cd '/x' && exec claude"`,  // doCmd placed
-		`set custom title of selected tab of front window to "polaris: app"`,
+		`custom title of t is "commandem: app"`, // tag placed (match)
+		`do script "cd '/x' && exec claude"`,    // doCmd placed
+		`set custom title of selected tab of front window to "commandem: app"`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("terminalScript missing %q in:\n%s", want, s)

@@ -21,18 +21,18 @@ const linearAPIURL = "https://api.linear.app/graphql"
 
 // cmdLinearSync pushes project attention state to Linear issues.
 // Creates issues for projects in attention; marks them done when they
-// leave. Deduplicates by title prefix. Called via `polaris sync linear`.
+// leave. Deduplicates by title prefix. Called via `commandem sync linear`.
 func cmdLinearSync(args []string) int {
 	flagSet := flag.NewFlagSet("sync linear", flag.ContinueOnError)
 	flagSet.Usage = func() {
 		fmt.Fprintln(flagSet.Output(),
-			"Usage: polaris sync linear --api-key-file <path> [--dry-run]")
+			"Usage: commandem sync linear --api-key-file <path> [--dry-run]")
 		fmt.Fprintln(flagSet.Output(),
 			"  One-way push of attention state to Linear issues.")
 		fmt.Fprintln(flagSet.Output(),
 			"  Creates issues for projects in attention; marks done when resolved.")
 		fmt.Fprintln(flagSet.Output(),
-			"  Team ID from POLARIS_LINEAR_TEAM_ID env or `polaris prefs set linear_team_id`.")
+			"  Team ID from POLARIS_LINEAR_TEAM_ID env or `commandem prefs set linear_team_id`.")
 		flagSet.PrintDefaults()
 	}
 	apiKeyFile := flagSet.String("api-key-file", "",
@@ -55,7 +55,7 @@ func cmdLinearSync(args []string) int {
 	if teamID == "" && !*dryRun {
 		fmt.Fprintln(os.Stderr,
 			"commandem: Linear team ID required. Set POLARIS_LINEAR_TEAM_ID or"+
-				" `polaris prefs set linear_team_id <id>`.")
+				" `commandem prefs set linear_team_id <id>`.")
 		return 1
 	}
 
@@ -182,7 +182,7 @@ func linearIssueDescription(projectName, reason, suggestion string) string {
 	if suggestion != "" && suggestion != "no action suggested" {
 		sb.WriteString(fmt.Sprintf("Suggested action: %s\n", suggestion))
 	}
-	sb.WriteString(fmt.Sprintf("\nSynced by polaris at %s", time.Now().UTC().Format(time.RFC3339)))
+	sb.WriteString(fmt.Sprintf("\nSynced by commandem at %s", time.Now().UTC().Format(time.RFC3339)))
 	return sb.String()
 }
 

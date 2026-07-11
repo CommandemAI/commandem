@@ -1,6 +1,6 @@
 package main
 
-// `polaris pull` runs `git pull` across all (or one matched) registered
+// `commandem pull` runs `git pull` across all (or one matched) registered
 // projects in parallel. Non-git projects and projects with no remote
 // tracking branch are skipped. --dry-run fetches and shows incoming
 // commits without merging.
@@ -68,7 +68,7 @@ func cmdPull(cmd *cobra.Command, args []string) int {
 	}
 	projects = filterConfigsByGroup(filterConfigsByTag(projects, tag), group)
 	if len(projects) == 0 {
-		fmt.Println("No projects in the polaris registry.")
+		fmt.Println("No projects in the commandem registry.")
 		return 0
 	}
 

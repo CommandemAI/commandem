@@ -56,54 +56,54 @@ var messages = map[string]map[string]string{
 	},
 	// --- agent queue: the staged/queued confirmations (enqueue) ---
 	"agent.enqueued": {
-		"en": "polaris: queued %s for %s (mode %s, run %s).",
-		"es": "polaris: %s en cola para %s (modo %s, run %s).",
-		"de": "polaris: %s für %s eingereiht (Modus %s, Run %s).",
+		"en": "commandem: queued %s for %s (mode %s, run %s).",
+		"es": "commandem: %s en cola para %s (modo %s, run %s).",
+		"de": "commandem: %s für %s eingereiht (Modus %s, Run %s).",
 	},
 	"agent.enqueued_hint": {
-		"en": "polaris: inspect with `polaris queue`; nothing runs until `polaris runner`.",
-		"es": "polaris: revisa con `polaris queue`; nada se ejecuta hasta `polaris runner`.",
-		"de": "polaris: mit `polaris queue` prüfen; nichts läuft, bis `polaris runner` startet.",
+		"en": "commandem: inspect with `commandem queue`; nothing runs until `commandem runner`.",
+		"es": "commandem: revisa con `commandem queue`; nada se ejecuta hasta `commandem runner`.",
+		"de": "commandem: mit `commandem queue` prüfen; nichts läuft, bis `commandem runner` startet.",
 	},
 	"agent.enqueued_for": {
-		"en": "polaris: queued for %s (mode %s, run %s).",
-		"es": "polaris: en cola para %s (modo %s, run %s).",
-		"de": "polaris: für %s eingereiht (Modus %s, Run %s).",
+		"en": "commandem: queued for %s (mode %s, run %s).",
+		"es": "commandem: en cola para %s (modo %s, run %s).",
+		"de": "commandem: für %s eingereiht (Modus %s, Run %s).",
 	},
 	"agent.enqueued_summary": {
-		"en": "polaris: queued %d task(s). `polaris queue` to review; nothing runs until `polaris runner`.",
-		"es": "polaris: %d tarea(s) en cola. Revisa con `polaris queue`; nada se ejecuta hasta `polaris runner`.",
-		"de": "polaris: %d Aufgabe(n) eingereiht. Mit `polaris queue` prüfen; nichts läuft, bis `polaris runner` startet.",
+		"en": "commandem: queued %d task(s). `commandem queue` to review; nothing runs until `commandem runner`.",
+		"es": "commandem: %d tarea(s) en cola. Revisa con `commandem queue`; nada se ejecuta hasta `commandem runner`.",
+		"de": "commandem: %d Aufgabe(n) eingereiht. Mit `commandem queue` prüfen; nichts läuft, bis `commandem runner` startet.",
 	},
 	// --- design intake: the staging confirmation ---
 	"design.staged": {
-		"en": "polaris: staged the design task for %s (mode %s, run %s).",
-		"es": "polaris: tarea de diseño preparada para %s (modo %s, run %s).",
-		"de": "polaris: Design-Aufgabe für %s vorgemerkt (Modus %s, Run %s).",
+		"en": "commandem: staged the design task for %s (mode %s, run %s).",
+		"es": "commandem: tarea de diseño preparada para %s (modo %s, run %s).",
+		"de": "commandem: Design-Aufgabe für %s vorgemerkt (Modus %s, Run %s).",
 	},
 	"design.staged_hint": {
-		"en": "polaris: inspect with `polaris queue`; nothing runs until `polaris runner` (or approve it from the app).",
-		"es": "polaris: revisa con `polaris queue`; nada se ejecuta hasta `polaris runner` (o apruébala desde la app).",
-		"de": "polaris: mit `polaris queue` prüfen; nichts läuft, bis `polaris runner` startet (oder in der App genehmigen).",
+		"en": "commandem: inspect with `commandem queue`; nothing runs until `commandem runner` (or approve it from the app).",
+		"es": "commandem: revisa con `commandem queue`; nada se ejecuta hasta `commandem runner` (o apruébala desde la app).",
+		"de": "commandem: mit `commandem queue` prüfen; nichts läuft, bis `commandem runner` startet (oder in der App genehmigen).",
 	},
 	// --- conduct: the plan header + dispatch/confirm lines. The confirm text
 	// is three physical lines, kept as three keys so the English stays
 	// byte-identical to the literals it replaced (translators: the three
 	// templates form ONE sentence).
 	"conduct.plan_header": {
-		"en": "polaris: conduct -- %d assignment(s) from %d candidate project(s), up to %d concurrent, each isolated in its own worktree:",
-		"es": "polaris: conduct -- %d asignación(es) de %d proyecto(s) candidato(s), hasta %d en paralelo, cada una aislada en su propio worktree:",
-		"de": "polaris: conduct -- %d Zuweisung(en) aus %d Kandidaten-Projekt(en), bis zu %d parallel, jede isoliert im eigenen Worktree:",
+		"en": "commandem: conduct -- %d assignment(s) from %d candidate project(s), up to %d concurrent, each isolated in its own worktree:",
+		"es": "commandem: conduct -- %d asignación(es) de %d proyecto(s) candidato(s), hasta %d en paralelo, cada una aislada en su propio worktree:",
+		"de": "commandem: conduct -- %d Zuweisung(en) aus %d Kandidaten-Projekt(en), bis zu %d parallel, jede isoliert im eigenen Worktree:",
 	},
 	"conduct.dispatching": {
-		"en": "polaris: conducting %d project(s) (fan-out %d)...",
-		"es": "polaris: dirigiendo %d proyecto(s) (fan-out %d)...",
-		"de": "polaris: dirigiere %d Projekt(e) (Fan-out %d)...",
+		"en": "commandem: conducting %d project(s) (fan-out %d)...",
+		"es": "commandem: dirigiendo %d proyecto(s) (fan-out %d)...",
+		"de": "commandem: dirigiere %d Projekt(e) (Fan-out %d)...",
 	},
 	"conduct.confirm_1": {
-		"en": "polaris: this runs %d UNATTENDED claude agents (up to %d at once), one per project, auto-approving",
-		"es": "polaris: esto ejecuta %d agentes claude DESATENDIDOS (hasta %d a la vez), uno por proyecto, aprobando automáticamente",
-		"de": "polaris: dies startet %d UNBEAUFSICHTIGTE claude-Agenten (bis zu %d gleichzeitig), einen pro Projekt, mit automatischer Freigabe",
+		"en": "commandem: this runs %d UNATTENDED claude agents (up to %d at once), one per project, auto-approving",
+		"es": "commandem: esto ejecuta %d agentes claude DESATENDIDOS (hasta %d a la vez), uno por proyecto, aprobando automáticamente",
+		"de": "commandem: dies startet %d UNBEAUFSICHTIGTE claude-Agenten (bis zu %d gleichzeitig), einen pro Projekt, mit automatischer Freigabe",
 	},
 	"conduct.confirm_2": {
 		"en": "  every tool (bypassPermissions) under the egress denylist floor. Each runs in an isolated",
@@ -124,8 +124,8 @@ var messages = map[string]map[string]string{
 	},
 	// --- kill: the targeted fleet-worker outcome line ---
 	"kill.fleet_worker": {
-		"en": "polaris: %s is a fleet worker; marked killed, stops at its next turn boundary.",
-		"es": "polaris: %s es un worker de la flota; marcado como terminado, se detiene en su próximo límite de turno.",
-		"de": "polaris: %s ist ein Flotten-Worker; als beendet markiert, stoppt an der nächsten Turn-Grenze.",
+		"en": "commandem: %s is a fleet worker; marked killed, stops at its next turn boundary.",
+		"es": "commandem: %s es un worker de la flota; marcado como terminado, se detiene en su próximo límite de turno.",
+		"de": "commandem: %s ist ein Flotten-Worker; als beendet markiert, stoppt an der nächsten Turn-Grenze.",
 	},
 }
