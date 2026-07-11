@@ -732,11 +732,24 @@ enum Snapshot {
             .init(id: "deploy:claimer:z", kind: "deploy", project: "claimer",
                   ts: "2026-07-08T12:00:00Z", title: "deployed v0.3.1", detail: nil, ok: true, comments: nil),
         ]
-        ScrollView {
+        // Fixture avatars: a color + monogram per project so the snapshot shows
+        // the feed's colorful identity rail.
+        let avatars: [String: AvatarFields] = [
+            "Polaris": .init(emoji: nil, colorHex: "3B6EF5", monogram: "P"),
+            "leakcheck": .init(emoji: nil, colorHex: "6E56CF", monogram: "LC"),
+            "beacon": .init(emoji: "🔦", colorHex: nil, monogram: "B"),
+            "claimer": .init(emoji: nil, colorHex: "21BA45", monogram: "CL"),
+        ]
+        return ScrollView {
             VStack(alignment: .leading, spacing: 6) {
                 SectionHeader("Feed")
-                ForEach(events) { e in
+                ForEach(Array(events.enumerated()), id: \.element.id) { idx, e in
+                    if idx == 0 || ActivityFeedView.dayKey(e.ts) != ActivityFeedView.dayKey(events[idx - 1].ts) {
+                        DaySeparator(label: ActivityFeedView.dayLabel(e.ts))
+                            .padding(.top, idx == 0 ? 0 : 8)
+                    }
                     ActivityEventRow(event: e,
+                                     avatar: avatars[e.project] ?? .init(emoji: nil, colorHex: nil, monogram: String(e.project.prefix(1)).uppercased()),
                                      isComposing: e.kind == "check",
                                      onOpenDetail: {}, onStartComment: {},
                                      onCancelComment: {}, onSubmitComment: { _ in })
