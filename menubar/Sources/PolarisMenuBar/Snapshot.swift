@@ -311,16 +311,17 @@ enum Snapshot {
             .padding()
         }
 
-        trace("17-polar-bear")
-        shot("17-polar-bear", into: dir, size: CGSize(width: 560, height: 220)) {
+        trace("17-mascot")
+        shot("17-mascot", into: dir, size: CGSize(width: 680, height: 220)) {
             HStack(spacing: Space.lg) {
-                ForEach(["quiet", "attn", "wait", "appr"], id: \.self) { k in
+                ForEach(["quiet", "work", "attn", "appr", "off"], id: \.self) { k in
                     let mood: BearMood = k == "quiet" ? .quiet
+                        : k == "work" ? .working
                         : k == "attn" ? .attention(3)
-                        : k == "wait" ? .waitingInput : .approvals(2)
+                        : k == "appr" ? .approvals(2) : .offline
                     VStack {
-                        PolarBearView(mood: mood, size: 110)
-                            .background(Color.white)
+                        Image(nsImage: MascotFace.image(MascotExpr.from(mood), form: .icon, px: 110))
+                            .resizable().frame(width: 110, height: 110)
                             .clipShape(RoundedRectangle(cornerRadius: Radius.lg))
                         Text(k).font(.caption2)
                     }

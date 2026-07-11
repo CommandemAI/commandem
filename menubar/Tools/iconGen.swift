@@ -1,26 +1,18 @@
 // iconGen — generates Commandem's app icon (.icns) from code. Run:
 //   swift menubar/Tools/iconGen.swift
 //
-// Concept: the "clean tactical" command-hub treatment -- the judge-panel
-// flagship mark on a glassy command-room plate (radar rings + grid + bearing
-// ticks, fading out below 128px), the owner's pick from the wild set:
-//   - Apple macOS icon geometry: 1024 canvas, 824 squircle centered (100px
-//     margin), corner radius 0.225 of the squircle side, baked drop shadow
-//     (y+10, blur 24, 30%) — the Big Sur+ convention.
-//   - VERTICAL lighting (light top -> dark foot), the system-icon recipe,
-//     with a darker foot so the tile keeps edge definition on mid-tone plates.
-//   - A DOMINANT hub (~2.2x the satellites) — the "one center commanding
-//     many" hierarchy that keeps the mark a command hub, not an asterisk,
-//     down to 32px.
-//   - An accent-blue core inside the white hub (the command ring), sized to
-//     survive small renders.
-//   - Small-size optical compensation: spokes/nodes thicken as the canvas
-//     shrinks, so the 32/16px cells stay legible.
-// Fully ownable: NOT the ⌘ command-key glyph (the SF Symbols license bars
-// symbols from app icons/logos).
+// The icon is the MASCOT: a friendly command robot on the -em family night
+// plate (indigo-violet sky + faint star chart), wearing its RESTING face
+// (half-lidded teal eyes, mint antenna) -- the "all quiet" default. The live
+// app swaps the Dock icon to other expressions at runtime (MascotFace.swift /
+// MascotDock); this static .icns is what the Dock shows when the app isn't
+// running, so it ships the resting default.
 //
-// The menu bar uses its own drawn template glyph in SwiftUI (commandGlyph) —
-// this only produces the Dock/app .icns. A 512px preview is written next to it.
+// Geometry authored on a 1024 canvas (Apple 824-in-1024 squircle + baked
+// shadow), and kept in lockstep with MascotFace.swift (the in-app renderer)
+// and gallery/favicon.svg (the neutral tab mark). Palette per docs/icon-brief.md:
+// warm gold thread on the antenna, TEAL face glow (a gold face in a dark
+// window read as a jack-o'-lantern), lavender-pink blush. Fully ownable.
 import AppKit
 
 func rgb(_ hex: UInt32, _ a: CGFloat = 1) -> NSColor {
@@ -29,13 +21,13 @@ func rgb(_ hex: UInt32, _ a: CGFloat = 1) -> NSColor {
             blue: CGFloat(hex & 0xff) / 255, alpha: a)
 }
 
-// The fleet palette: one color per arrow (your many projects/agents), all
-// tuned to read on the azure plate -- no pure blue, it would vanish.
-let FLEET: [UInt32] = [0xff3b30, 0xff9f0a, 0xffd60a, 0x32d74b, 0x0ce0e0, 0xe83df0]
-
 let root = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent()
 let resDir = root.appendingPathComponent("Resources")
+
+let GOLD2 = rgb(0xFFC554), MINT = rgb(0x47D6A0)
+let FACE = rgb(0x5FE6C8), FACEHI = rgb(0xC8FFF0)
+let PLATEHUE = rgb(0x2B1E7E), BLUSH = rgb(0xE58BB4)
 
 func renderIcon(_ size: Int) -> NSBitmapImageRep {
     let s = CGFloat(size)
@@ -48,6 +40,11 @@ func renderIcon(_ size: Int) -> NSBitmapImageRep {
     NSGraphicsContext.current = g
     let ctx = g.cgContext
     let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+    let k = s / 1024.0
+    func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * k, y: y * k) }
+    func Rr(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect {
+        CGRect(x: x * k, y: y * k, width: w * k, height: h * k)
+    }
 
     // Apple geometry: 824-in-1024 squircle, baked drop shadow.
     let inset = s * (100.0 / 1024.0)
@@ -55,13 +52,12 @@ func renderIcon(_ size: Int) -> NSBitmapImageRep {
     let box = CGRect(x: inset, y: inset, width: side, height: side)
     let squircle = CGPath(roundedRect: box, cornerWidth: side * 0.225,
                           cornerHeight: side * 0.225, transform: nil)
-
     ctx.saveGState()
     ctx.setShadow(offset: CGSize(width: 0, height: -s * (10.0 / 1024.0)),
                   blur: s * (24.0 / 1024.0),
                   color: NSColor.black.withAlphaComponent(0.30).cgColor)
     ctx.addPath(squircle)
-    ctx.setFillColor(rgb(0x3b6ef5).cgColor)
+    ctx.setFillColor(rgb(0x241866).cgColor)
     ctx.fillPath()
     ctx.restoreGState()
 
@@ -69,129 +65,84 @@ func renderIcon(_ size: Int) -> NSBitmapImageRep {
     ctx.addPath(squircle)
     ctx.clip()
 
-    // Vertical Apple lighting on the brand blue, darker foot.
+    // Night plate: 4-stop vertical gradient (dark top -> lighter foot).
     let grad = CGGradient(colorsSpace: cs, colors: [
-        rgb(0x77a0fa).cgColor, rgb(0x3b6ef5).cgColor, rgb(0x2446c8).cgColor,
-    ] as CFArray, locations: [0, 0.58, 1])!
-    ctx.drawLinearGradient(grad, start: CGPoint(x: box.midX, y: box.maxY),
-                           end: CGPoint(x: box.midX, y: box.minY), options: [])
-    // The command-room texture: faint radar rings + fine grid + bearing ticks.
-    // Fades out below 128px so the small Dock cells stay clean.
-    let cT = CGPoint(x: box.midX, y: box.midY)
+        rgb(0x150C38).cgColor, rgb(0x241866).cgColor, rgb(0x33249B).cgColor, rgb(0x4A3B9C).cgColor,
+    ] as CFArray, locations: [0, 0.38, 0.72, 1])!
+    ctx.drawLinearGradient(grad, start: P(512, 924), end: P(512, 100), options: [])
+
+    // Star-chart texture (fades out below 128px).
     if size > 128 {
-        let texA: CGFloat = 0.13
+        var seed: UInt64 = 7
+        func rnd() -> CGFloat { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return CGFloat((seed >> 33) & 0xFFFF) / 65535.0 }
+        var stars: [CGPoint] = []
+        ctx.setFillColor(NSColor.white.withAlphaComponent(0.11).cgColor)
+        for _ in 0..<46 {
+            let x = 120 + rnd() * 784, y = 120 + rnd() * 784, r = 2.5 + rnd() * 3
+            stars.append(P(x, y))
+            ctx.fillEllipse(in: Rr(x - r, y - r, 2 * r, 2 * r))
+        }
+        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.075).cgColor)
+        ctx.setLineWidth(3.5 * k)
+        for grp in [[0,5,11,17],[23,29,31],[8,14,20,26],[35,40,44]] {
+            for (i, idx) in grp.enumerated() {
+                if i == 0 { ctx.move(to: stars[idx]) } else { ctx.addLine(to: stars[idx]) }
+            }
+            ctx.strokePath()
+        }
+    }
+    // Bottom vignette.
+    let vig = CGGradient(colorsSpace: cs, colors: [
+        rgb(0x0A0620, 0.4).cgColor, rgb(0x0A0620, 0).cgColor,
+    ] as CFArray, locations: [0, 1])!
+    ctx.drawLinearGradient(vig, start: P(512, 100), end: P(512, 470), options: [.drawsBeforeStartLocation])
+
+    // Antenna (mint, resting state).
+    ctx.setStrokeColor(NSColor.white.cgColor)
+    ctx.setLineWidth(16 * k); ctx.setLineCap(.round)
+    ctx.move(to: P(512, 712)); ctx.addLine(to: P(512, 786)); ctx.strokePath()
+    ctx.saveGState()
+    ctx.setShadow(offset: .zero, blur: 22 * k, color: MINT.withAlphaComponent(0.9).cgColor)
+    ctx.setFillColor(MINT.cgColor)
+    ctx.fillEllipse(in: Rr(489, 774, 46, 46))
+    ctx.restoreGState()
+
+    // Shell.
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -12 * k), blur: 22 * k, color: rgb(0x080422, 0.6).cgColor)
+    let shell = CGPath(roundedRect: Rr(282, 292, 460, 420), cornerWidth: 205 * k, cornerHeight: 205 * k, transform: nil)
+    ctx.saveGState(); ctx.addPath(shell); ctx.clip()
+    let sg = CGGradient(colorsSpace: cs, colors: [rgb(0xC9C1EC).cgColor, NSColor.white.cgColor] as CFArray, locations: [0, 1])!
+    ctx.drawLinearGradient(sg, start: P(512, 292), end: P(512, 712), options: [])
+    ctx.restoreGState()
+    ctx.restoreGState()
+
+    // Faceplate window.
+    ctx.setFillColor(PLATEHUE.cgColor)
+    ctx.addPath(CGPath(roundedRect: Rr(338, 352, 348, 260), cornerWidth: 128 * k, cornerHeight: 128 * k, transform: nil))
+    ctx.fillPath()
+
+    // Resting face: half-lidded teal eyes (flat-topped ovals).
+    for ex in [404.0, 546.0] as [CGFloat] {
         ctx.saveGState()
-        ctx.setStrokeColor(NSColor.white.withAlphaComponent(texA).cgColor)
-        ctx.setLineWidth(max(1, s * 0.0022))
-        for f in [0.16, 0.30, 0.44, 0.58] as [CGFloat] {
-            ctx.strokeEllipse(in: CGRect(x: cT.x - side * f, y: cT.y - side * f,
-                                         width: 2 * side * f, height: 2 * side * f))
-        }
-        ctx.setStrokeColor(NSColor.white.withAlphaComponent(texA * 0.7).cgColor)
-        for i in stride(from: box.minX, through: box.maxX, by: side / 8) {
-            ctx.move(to: CGPoint(x: i, y: box.minY)); ctx.addLine(to: CGPoint(x: i, y: box.maxY))
-            ctx.move(to: CGPoint(x: box.minX, y: i - box.minX + box.minY))
-            ctx.addLine(to: CGPoint(x: box.maxX, y: i - box.minX + box.minY))
-        }
-        ctx.strokePath()
-        ctx.setStrokeColor(NSColor.white.withAlphaComponent(texA * 1.4).cgColor)
-        ctx.setLineWidth(max(1, s * 0.003))
-        let rT = side * 0.58
-        for i in 0..<24 {
-            let a = CGFloat(i) * .pi / 12
-            ctx.move(to: CGPoint(x: cT.x + rT * cos(a), y: cT.y + rT * sin(a)))
-            ctx.addLine(to: CGPoint(x: cT.x + (rT - side * 0.018) * cos(a),
-                                    y: cT.y + (rT - side * 0.018) * sin(a)))
-        }
-        ctx.strokePath()
+        ctx.clip(to: Rr(ex, 448, 74, 56))
+        ctx.setShadow(offset: .zero, blur: 24 * k, color: FACE.withAlphaComponent(0.9).cgColor)
+        ctx.setFillColor(FACE.cgColor)
+        ctx.fillEllipse(in: Rr(ex, 448, 74, 82))
         ctx.restoreGState()
     }
-
-    // Glass sheen: a broad elliptical highlight across the top third.
-    ctx.saveGState()
-    ctx.addPath(squircle); ctx.clip()
-    let sheen = CGGradient(colorsSpace: cs, colors: [
-        NSColor.white.withAlphaComponent(0.22).cgColor,
-        NSColor.white.withAlphaComponent(0.04).cgColor,
-        NSColor.white.withAlphaComponent(0).cgColor,
-    ] as CFArray, locations: [0, 0.7, 1])!
-    ctx.saveGState()
-    ctx.translateBy(x: box.midX, y: box.maxY + side * 0.10)
-    ctx.scaleBy(x: 1.35, y: 0.55)
-    ctx.addEllipse(in: CGRect(x: -side * 0.5, y: -side * 0.5, width: side, height: side))
-    ctx.clip()
-    ctx.drawLinearGradient(sheen, start: CGPoint(x: 0, y: side * 0.5),
-                           end: CGPoint(x: 0, y: -side * 0.35), options: [])
-    ctx.restoreGState()
-    ctx.restoreGState()
-
-    // The command hub: dominant hub + accent core, 6 satellites.
-    var orbitF: CGFloat = 0.30, arrowLenF: CGFloat = 0.150, arrowWF: CGFloat = 0.085
-    var hubF: CGFloat = 0.135
-    if size <= 32 { arrowLenF *= 1.25; arrowWF *= 1.30; hubF *= 1.14 }
-    else if size <= 64 { arrowLenF *= 1.12; arrowWF *= 1.15; hubF *= 1.07 }
-    else if size <= 128 { arrowLenF *= 1.05; arrowWF *= 1.06 }
-
-    let c = CGPoint(x: box.midX, y: box.midY)
-    let orbit = side * orbitF
-    let arrowLen = side * arrowLenF, arrowHalfW = side * arrowWF / 2
-    let hubR = side * hubF
-
-    // Six outward ARROWHEADS around the hub: command dispatched outward.
-    // No rods, no bulbs -- pure direction. Rounded joins keep them friendly.
-    ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.008), blur: s * 0.018,
-                  color: NSColor.black.withAlphaComponent(0.22).cgColor)
-    // Transparency layer: fill+stroke composite first, THEN one clean outer
-    // shadow (a naked fillStroke casts the stroke's shadow inside the fill).
-    ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-    ctx.setLineJoin(.round)
-    ctx.setLineWidth(max(1, side * 0.02))
-    let tipR = orbit + arrowLen * 0.55      // arrow tip radius
-    let baseR = orbit - arrowLen * 0.45     // arrow base radius
-    for i in 0..<6 {
-        let a = CGFloat(i) * (.pi / 3)
-        let col = rgb(FLEET[i]).cgColor
-        ctx.setFillColor(col); ctx.setStrokeColor(col)
-        let dirX = cos(a), dirY = sin(a)
-        let perpX = -dirY, perpY = dirX
-        let tip = CGPoint(x: c.x + tipR * dirX, y: c.y + tipR * dirY)
-        let b1 = CGPoint(x: c.x + baseR * dirX + arrowHalfW * perpX,
-                         y: c.y + baseR * dirY + arrowHalfW * perpY)
-        let b2 = CGPoint(x: c.x + baseR * dirX - arrowHalfW * perpX,
-                         y: c.y + baseR * dirY - arrowHalfW * perpY)
-        ctx.move(to: tip); ctx.addLine(to: b1); ctx.addLine(to: b2); ctx.closePath()
-        ctx.drawPath(using: .fillStroke)
+    // Soft blush (drops out at small sizes where it would just muddy).
+    if size > 64 {
+        ctx.setFillColor(BLUSH.withAlphaComponent(0.6).cgColor)
+        ctx.fillEllipse(in: Rr(358, 398, 44, 26))
+        ctx.fillEllipse(in: Rr(622, 398, 44, 26))
     }
-    ctx.endTransparencyLayer()
-    ctx.restoreGState()
 
-    // The hub IS the mix: a full color-wheel disc (no white ring), each wedge
-    // aligned with its arrow, softened toward white at the very center.
-    ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.008), blur: s * 0.018,
-                  color: NSColor.black.withAlphaComponent(0.22).cgColor)
-    ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-    ctx.addEllipse(in: CGRect(x: c.x - hubR, y: c.y - hubR, width: 2 * hubR, height: 2 * hubR))
-    ctx.clip()
-    for i in 0..<6 {
-        let a = CGFloat(i) * (.pi / 3)
-        ctx.setFillColor(rgb(FLEET[i]).cgColor)
-        ctx.move(to: c)
-        ctx.addArc(center: c, radius: hubR * 1.05,
-                   startAngle: a - .pi / 6, endAngle: a + .pi / 6, clockwise: false)
-        ctx.closePath()
-        ctx.fillPath()
-    }
-    let blend = CGGradient(colorsSpace: cs, colors: [
-        NSColor.white.withAlphaComponent(0.60).cgColor,
-        NSColor.white.withAlphaComponent(0.12).cgColor,
-        NSColor.white.withAlphaComponent(0).cgColor,
-    ] as CFArray, locations: [0, 0.5, 1])!
-    ctx.drawRadialGradient(blend, startCenter: c, startRadius: 0,
-                           endCenter: c, endRadius: hubR, options: [])
-    ctx.endTransparencyLayer()
-    ctx.restoreGState()
+    // Glass sheen across the top.
+    let gloss = CGGradient(colorsSpace: cs, colors: [
+        NSColor.white.withAlphaComponent(0).cgColor, NSColor.white.withAlphaComponent(0.10).cgColor,
+    ] as CFArray, locations: [0, 1])!
+    ctx.drawLinearGradient(gloss, start: P(512, 560), end: P(512, 924), options: [.drawsAfterEndLocation])
 
     ctx.restoreGState() // squircle clip
     NSGraphicsContext.restoreGraphicsState()
@@ -215,7 +166,6 @@ for (px, name) in specs {
     let data = renderIcon(px).representation(using: .png, properties: [:])!
     try! data.write(to: URL(fileURLWithPath: "\(iconset)/\(name)"))
 }
-// A standalone preview for eyeballing the design.
 let preview = renderIcon(512).representation(using: .png, properties: [:])!
 try! preview.write(to: resDir.appendingPathComponent("AppIcon-preview.png"))
 

@@ -23,10 +23,12 @@ struct OverviewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 10) {
-                    // The polar bear is the brand face; its sunglasses
-                    // reflect live state (! attention, ? waiting, etc.).
-                    PolarBearView(mood: bearMood(model), size: 44)
-                        .background(Color.white)
+                    // The mascot is the brand face; its expression reflects live
+                    // state (resting quiet, smiling while agents run, wide-eyed
+                    // on attention, asleep offline) -- the same face the Dock and
+                    // menu bar wear.
+                    Image(nsImage: MascotFace.image(MascotExpr.from(bearMood(model)), form: .icon, px: 44))
+                        .resizable().frame(width: 44, height: 44)
                         .clipShape(RoundedRectangle(cornerRadius: Radius.md))
                         .help(bearMood(model).label)
                     VStack(alignment: .leading, spacing: 0) {

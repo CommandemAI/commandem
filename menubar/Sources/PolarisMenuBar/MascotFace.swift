@@ -1,0 +1,266 @@
+// MascotFace: the Commandem robot, rendered from code at any size, in three
+// forms from one geometry:
+//   .icon      full color on the night plate (Dock / app icon)
+//   .tray      monochrome template face, no plate (menu bar; macOS recolors)
+//   .plateOnly the plate + shell without the antenna (unused hook)
+//
+// The face expresses the app's live state via BearMood (see PolarBear.swift):
+// half-lidded resting by default, a smile while commanding agents, wide-eyed
+// on attention, sad on a failed run, asleep when idle overnight, proud when a
+// run verifies. The Dock icon is swapped at runtime through
+// MascotDock.apply(_:) (NSApp.applicationIconImage); the menu bar uses the
+// .tray form. All faces are cached per (mood, size, form).
+//
+// Palette is the -em family system: indigo-violet night plate, warm gold
+// thread on the antenna, TEAL face glow (deliberately not gold -- a gold face
+// in a dark window read as a jack-o'-lantern), lavender-pink blush, red = a
+// warning light. See docs/icon-brief.md.
+import AppKit
+
+enum MascotForm { case icon, tray }
+
+// The expression the mascot wears. Derived from BearMood so the whole app
+// shares one state->face mapping.
+enum MascotExpr: Equatable {
+    case resting    // default / all quiet   (half-lidded, mint antenna)
+    case commanding // agents running        (smile, gold antenna)
+    case alert      // needs attention       (wide eyes + o, red antenna)
+    case worried    // a run failed          (sad, red antenna)
+    case sleepy     // idle overnight        (closed lids, dim antenna)
+    case proud      // verified green        (^ ^ + grin, mint antenna)
+
+    static func from(_ mood: BearMood) -> MascotExpr {
+        switch mood {
+        case .quiet: return .resting
+        case .working: return .commanding
+        case .attention, .approvals, .waitingInput: return .alert
+        case .offline: return .sleepy
+        }
+    }
+}
+
+enum MascotPalette {
+    static func hex(_ v: UInt32, _ a: CGFloat = 1) -> NSColor {
+        NSColor(srgbRed: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255,
+                blue: CGFloat(v & 0xFF) / 255, alpha: a)
+    }
+    static let gold1 = hex(0xFFE9A8), gold2 = hex(0xFFC554)
+    static let mint = hex(0x47D6A0), red = hex(0xFF4B47)
+    static let face = hex(0x5FE6C8), faceHi = hex(0xC8FFF0)
+    static let plateHue = hex(0x2B1E7E), blush = hex(0xE58BB4)
+    static let plate = [0x150C38, 0x241866, 0x33249B, 0x4A3B9C].map { hex(UInt32($0)) }
+    static let shellLo = hex(0xC9C1EC)
+}
+
+// MascotDock swaps the live Dock icon to match the app's mood, the way Itsycal
+// draws the date or Mail shows an unread badge. Public AppKit API
+// (NSApp.applicationIconImage), so App Store review is fine. When the app isn't
+// running the Dock falls back to the bundled AppIcon.icns (the resting face),
+// which is why that face ships as the static icon.
+enum MascotDock {
+    private static var current: MascotExpr?
+    /// Update the Dock icon to reflect `mood`, no-op if unchanged.
+    static func apply(_ mood: BearMood) {
+        let expr = MascotExpr.from(mood)
+        guard expr != current else { return }
+        current = expr
+        NSApp.applicationIconImage = MascotFace.image(expr, form: .icon, px: 512)
+    }
+}
+
+enum MascotFace {
+    private static var cache: [String: NSImage] = [:]
+
+    /// A rendered mascot at `px` logical points (rendered at 2x for retina),
+    /// cached. `form` picks color-on-plate vs monochrome tray template.
+    static func image(_ expr: MascotExpr, form: MascotForm, px: CGFloat) -> NSImage {
+        let key = "\(expr)-\(form)-\(px)"
+        if let c = cache[key] { return c }
+        let img = NSImage(size: NSSize(width: px, height: px), flipped: false) { rect in
+            let side = rect.width
+            let ctx = NSGraphicsContext.current!.cgContext
+            draw(expr, form: form, side: side, ctx: ctx)
+            return true
+        }
+        if form == .tray { img.isTemplate = true }
+        cache[key] = img
+        return img
+    }
+
+    // Geometry authored on a 1024 canvas (matching Tools/iconGen.swift), scaled
+    // to `side`. Coordinates are y-up (AppKit default here).
+    private static func draw(_ expr: MascotExpr, form: MascotForm, side: CGFloat, ctx: CGContext) {
+        let s = side / 1024.0
+        func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
+        func R(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect {
+            CGRect(x: x * s, y: y * s, width: w * s, height: h * s)
+        }
+        let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
+        let P0 = MascotPalette.self
+
+        let mono = form == .tray
+        // In tray/template form everything is opaque black; macOS recolors it.
+        let ink = NSColor.black
+        func faceColor() -> NSColor { mono ? ink : P0.face }
+        func shellColor() -> NSColor { mono ? ink : NSColor.white }
+
+        // ---- plate (icon form only) ----
+        if !mono {
+            let plateRect = R(100, 100, 824, 824)
+            let plate = CGPath(roundedRect: plateRect, cornerWidth: 185 * s, cornerHeight: 185 * s, transform: nil)
+            ctx.saveGState()
+            ctx.addPath(plate); ctx.clip()
+            let grad = CGGradient(colorsSpace: srgb,
+                colors: P0.plate.map { $0.cgColor } as CFArray, locations: [0, 0.38, 0.72, 1])!
+            ctx.drawLinearGradient(grad, start: P(512, 924), end: P(512, 100), options: [])
+            // star-chart texture
+            var seed: UInt64 = 7
+            func rnd() -> CGFloat { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return CGFloat((seed >> 33) & 0xFFFF) / 65535.0 }
+            ctx.setFillColor(NSColor.white.withAlphaComponent(0.10).cgColor)
+            for _ in 0..<40 {
+                let x = 120 + rnd() * 784, y = 120 + rnd() * 784, r = 2.5 + rnd() * 3
+                ctx.fillEllipse(in: R(x - r, y - r, 2 * r, 2 * r))
+            }
+            // bottom vignette
+            let vig = CGGradient(colorsSpace: srgb,
+                colors: [P0.hex(0x0A0620, 0.4).cgColor, P0.hex(0x0A0620, 0).cgColor] as CFArray, locations: [0, 1])!
+            ctx.drawLinearGradient(vig, start: P(512, 100), end: P(512, 470),
+                                   options: [.drawsBeforeStartLocation])
+            ctx.restoreGState()
+        }
+
+        // ---- antenna (behind shell) ----
+        let antColor: NSColor = {
+            switch expr {
+            case .resting, .proud: return P0.mint
+            case .commanding: return P0.gold2
+            case .alert, .worried: return P0.red
+            case .sleepy: return P0.hex(0x6F63B8)
+            }
+        }()
+        if !mono {
+            ctx.setStrokeColor(NSColor.white.cgColor)
+            ctx.setLineWidth(16 * s); ctx.setLineCap(.round)
+            ctx.move(to: P(512, 712)); ctx.addLine(to: P(512, 786)); ctx.strokePath()
+            ctx.saveGState()
+            if expr != .sleepy { ctx.setShadow(offset: .zero, blur: 22 * s, color: antColor.withAlphaComponent(0.9).cgColor) }
+            ctx.setFillColor(antColor.cgColor)
+            ctx.fillEllipse(in: R(489, 774, 46, 46))
+            ctx.restoreGState()
+        }
+
+        // ---- shell ----
+        let shellRect = R(282, 292, 460, 420)
+        let shell = CGPath(roundedRect: shellRect, cornerWidth: 205 * s, cornerHeight: 205 * s, transform: nil)
+        if mono {
+            ctx.addPath(shell); ctx.setFillColor(ink.cgColor); ctx.fillPath()
+        } else {
+            ctx.saveGState(); ctx.addPath(shell); ctx.clip()
+            let sg = CGGradient(colorsSpace: srgb, colors: [P0.shellLo.cgColor, NSColor.white.cgColor] as CFArray, locations: [0, 1])!
+            ctx.drawLinearGradient(sg, start: P(512, 292), end: P(512, 712), options: [])
+            ctx.restoreGState()
+            // faceplate window
+            ctx.setFillColor(P0.plateHue.cgColor)
+            ctx.addPath(CGPath(roundedRect: R(338, 352, 348, 260), cornerWidth: 128 * s, cornerHeight: 128 * s, transform: nil))
+            ctx.fillPath()
+        }
+        // In tray form, punch the faceplate + features OUT of the shell so the
+        // recolored template reads as a face (a solid disc would be a blob).
+        if mono {
+            ctx.saveGState()
+            ctx.setBlendMode(.clear)
+            ctx.addPath(CGPath(roundedRect: R(346, 360, 332, 244), cornerWidth: 120 * s, cornerHeight: 120 * s, transform: nil))
+            ctx.fillPath()
+            ctx.restoreGState()
+        }
+
+        // ---- face features ----
+        func glowFill(_ rect: CGRect, blur: CGFloat) {
+            ctx.saveGState()
+            if !mono { ctx.setShadow(offset: .zero, blur: blur * s, color: P0.face.withAlphaComponent(0.9).cgColor) }
+            ctx.setFillColor(faceColor().cgColor)
+            ctx.fillEllipse(in: rect)
+            ctx.restoreGState()
+        }
+        func glowStroke(_ path: CGPath, width: CGFloat, blur: CGFloat) {
+            ctx.saveGState()
+            if !mono { ctx.setShadow(offset: .zero, blur: blur * s, color: P0.face.withAlphaComponent(0.9).cgColor) }
+            ctx.setStrokeColor(faceColor().cgColor)
+            ctx.setLineWidth(width * s); ctx.setLineCap(.round); ctx.setLineJoin(.round)
+            ctx.addPath(path); ctx.strokePath()
+            ctx.restoreGState()
+        }
+        // In tray form the faceplate is already punched to a hole; features
+        // then draw as SOLID black dots inside it (they become visible glyph,
+        // recolored by the menu bar), so no extra blend mode is needed.
+        func featureBlend() {}
+        func glint(_ x: CGFloat, _ y: CGFloat, _ d: CGFloat = 22) {
+            if mono { return }
+            ctx.setFillColor(P0.faceHi.withAlphaComponent(0.95).cgColor)
+            ctx.fillEllipse(in: R(x, y, d, d))
+        }
+        func blush(strong: Bool = false) {
+            if mono { return }
+            ctx.setFillColor(P0.blush.withAlphaComponent(strong ? 0.85 : 0.6).cgColor)
+            ctx.fillEllipse(in: R(358, 398, 44, 26))
+            ctx.fillEllipse(in: R(622, 398, 44, 26))
+        }
+        func arc(_ cx: CGFloat, _ cy: CGFloat, _ r: CGFloat, _ a0: CGFloat, _ a1: CGFloat) -> CGPath {
+            let p = CGMutablePath()
+            p.addArc(center: P(cx, cy), radius: r * s, startAngle: a0 * .pi / 180, endAngle: a1 * .pi / 180, clockwise: false)
+            return p
+        }
+
+        ctx.saveGState()
+        featureBlend()
+        switch expr {
+        case .resting:
+            // half-lidded: flat-topped eyes (clip the ovals)
+            for ex in [404.0, 546.0] as [CGFloat] {
+                ctx.saveGState()
+                ctx.clip(to: R(ex, 448, 74, 56))
+                glowFill(R(ex, 448, 74, 82), blur: 24)
+                ctx.restoreGState()
+            }
+        case .commanding:
+            glowFill(R(404, 448, 74, 82), blur: 26); glowFill(R(546, 448, 74, 82), blur: 26)
+            glint(424, 496); glint(566, 496)
+            glowStroke(arc(512, 448, 34, 200, 340), width: 22, blur: 18)
+            blush()
+        case .alert:
+            glowFill(R(396, 440, 88, 98), blur: 30); glowFill(R(540, 440, 88, 98), blur: 30)
+            glint(418, 494, 26); glint(562, 494, 26)
+            glowStroke(CGPath(ellipseIn: R(494, 408, 36, 36), transform: nil), width: 16, blur: 12)
+            blush(strong: true)
+        case .worried:
+            glowFill(R(410, 440, 64, 66), blur: 22); glowFill(R(550, 440, 64, 66), blur: 22)
+            let b1 = CGMutablePath(); b1.move(to: P(408, 528)); b1.addLine(to: P(472, 546))
+            glowStroke(b1, width: 16, blur: 10)
+            let b2 = CGMutablePath(); b2.move(to: P(616, 528)); b2.addLine(to: P(552, 546))
+            glowStroke(b2, width: 16, blur: 10)
+            glowStroke(arc(512, 396, 30, 30, 150), width: 16, blur: 10)
+        case .sleepy:
+            glowStroke(arc(441, 500, 40, 200, 340), width: 24, blur: 12)
+            glowStroke(arc(583, 500, 40, 200, 340), width: 24, blur: 12)
+        case .proud:
+            glowStroke(arc(438, 496, 42, 20, 160), width: 26, blur: 22)
+            glowStroke(arc(586, 496, 42, 20, 160), width: 26, blur: 22)
+            glowStroke(arc(512, 434, 36, 200, 340), width: 20, blur: 14)
+            blush()
+        }
+        ctx.restoreGState()
+
+        // ---- gloss + rims (icon only) ----
+        if !mono {
+            let plateRect = R(100, 100, 824, 824)
+            ctx.saveGState()
+            ctx.addPath(CGPath(roundedRect: plateRect, cornerWidth: 185 * s, cornerHeight: 185 * s, transform: nil))
+            ctx.clip()
+            let gloss = CGGradient(colorsSpace: srgb,
+                colors: [NSColor.white.withAlphaComponent(0).cgColor, NSColor.white.withAlphaComponent(0.10).cgColor] as CFArray,
+                locations: [0, 1])!
+            ctx.drawLinearGradient(gloss, start: P(512, 560), end: P(512, 924), options: [.drawsAfterEndLocation])
+            ctx.restoreGState()
+        }
+    }
+}
