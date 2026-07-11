@@ -1,4 +1,4 @@
-package polaris
+package registrysrc
 
 import (
 	"context"

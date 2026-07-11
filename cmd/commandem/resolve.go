@@ -14,7 +14,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/match"
 	"github.com/Scarcrux/commandem/internal/project"
-	polarisSrc "github.com/Scarcrux/commandem/internal/sources/polaris"
+	registrySrc "github.com/Scarcrux/commandem/internal/sources/registrysrc"
 )
 
 func matchProject(pattern string, projects []project.Project) *project.Project {
@@ -60,13 +60,13 @@ func matchProject(pattern string, projects []project.Project) *project.Project {
 // a clear error. matchProject prints its own no-match / ambiguity
 // messages, so this stays thin.
 func resolveProject(pattern string) (*project.Project, int) {
-	if !polarisSrc.Available() {
+	if !registrySrc.Available() {
 		fmt.Fprintln(os.Stderr,
 			"commandem: no project source available - populate polaris's "+
 				"registry (`commandem scan` or `commandem import`).")
 		return nil, 1
 	}
-	projects, err := polarisSrc.Fetch(context.Background())
+	projects, err := registrySrc.Fetch(context.Background())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return nil, 1

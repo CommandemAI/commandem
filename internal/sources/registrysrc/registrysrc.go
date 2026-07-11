@@ -1,7 +1,7 @@
 // Package commandem is the native status source — reads commandem's own
 // registry + check_state.json. The sole project source since the
 // beacon source adapter was retired (2026-05).
-package polaris
+package registrysrc
 
 import (
 	"context"

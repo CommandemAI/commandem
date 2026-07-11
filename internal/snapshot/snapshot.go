@@ -30,7 +30,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/sources/gh"
 	"github.com/Scarcrux/commandem/internal/sources/git"
-	polarisSrc "github.com/Scarcrux/commandem/internal/sources/polaris"
+	registrySrc "github.com/Scarcrux/commandem/internal/sources/registrysrc"
 	"github.com/Scarcrux/commandem/internal/sources/vscode"
 )
 
@@ -154,8 +154,8 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	// project adapter is gone.
 	var projects []project.Project
 	var configs []registry.ProjectConfig
-	if polarisSrc.Available() {
-		ps, cfgs, err := polarisSrc.FetchWithConfigs(ctx)
+	if registrySrc.Available() {
+		ps, cfgs, err := registrySrc.FetchWithConfigs(ctx)
 		if err != nil {
 			return nil, err
 		}
