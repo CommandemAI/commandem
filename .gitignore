@@ -42,3 +42,8 @@ menubar/.snapshots/
 
 # SwiftPM build dir for the iOS logic-test harness (ios/Package.swift)
 ios/.build/
+
+# packaging placeholder build artifacts
+packaging/pypi/dist/
+packaging/pypi/src/*.egg-info/
+packaging/npm/*.tgz
