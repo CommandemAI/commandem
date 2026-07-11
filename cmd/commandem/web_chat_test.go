@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -164,5 +165,86 @@ func TestPairingThreeStrikesVoids(t *testing.T) {
 	w := webReq(t, s, "POST", "/api/pair", "", `{"code":"`+code+`"}`)
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("code after 3 failures = %d, want 403", w.Code)
+	}
+}
+
+func TestValidGitRef(t *testing.T) {
+	ok := []string{"commandem/run-abc123", "feature/x", "main", "a_b-c.d"}
+	bad := []string{"", "-rf", "--output=/etc/passwd", "a..b", "with space", "a~b", "a:b", "a\\b", "a?b"}
+	for _, r := range ok {
+		if !validGitRef(r) {
+			t.Errorf("valid ref rejected: %q", r)
+		}
+	}
+	for _, r := range bad {
+		if validGitRef(r) {
+			t.Errorf("dangerous ref accepted: %q", r)
+		}
+	}
+}
+
+func TestGitBranchDiff(t *testing.T) {
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		if _, err := runGit(dir, args...); err != nil {
+			// git init needs the dir to exist; some subcommands via -C
+			c := execCommand("git", append([]string{"-C", dir}, args...)...)
+			if out, e := c.CombinedOutput(); e != nil {
+				t.Fatalf("git %v: %v\n%s", args, e, out)
+			}
+		}
+	}
+	run("init", "-q")
+	run("config", "user.email", "t@t")
+	run("config", "user.name", "t")
+	run("checkout", "-q", "-b", "main")
+	writeFile(t, dir+"/f.txt", "base\n")
+	run("add", "f.txt")
+	run("commit", "-q", "-m", "base")
+	// branch off, change it
+	run("checkout", "-q", "-b", "commandem/run-x")
+	writeFile(t, dir+"/f.txt", "base\nAGENT ADDED THIS\n")
+	run("add", "f.txt")
+	run("commit", "-q", "-m", "agent change")
+	// back to main (the branch persists, like a finished worktree run)
+	run("checkout", "-q", "main")
+
+	diff, stat, truncated, err := gitBranchDiff(dir, "commandem/run-x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if truncated {
+		t.Error("small diff should not truncate")
+	}
+	if !strings.Contains(diff, "AGENT ADDED THIS") || !strings.Contains(diff, "+AGENT ADDED THIS") {
+		t.Errorf("diff missing the agent change:\n%s", diff)
+	}
+	if !strings.Contains(stat, "insertion") {
+		t.Errorf("stat = %q", stat)
+	}
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func execCommand(name string, args ...string) *exec.Cmd { return exec.Command(name, args...) }
+
+func TestChatIdempotency(t *testing.T) {
+	s := newTestWebServer(t)
+	// A non-existent project 404s BEFORE the idem check, so use the guard
+	// directly to prove the dedupe contract deterministically (no claude spawn).
+	if !s.idem.claim("turn-1") {
+		t.Fatal("first claim should succeed")
+	}
+	if s.idem.claim("turn-1") {
+		t.Fatal("duplicate key must be rejected within TTL")
+	}
+	if !s.idem.claim("turn-2") {
+		t.Fatal("a different key is independent")
 	}
 }
