@@ -12,7 +12,7 @@ struct DiscoverView: View {
     let polarisPath: String?
     @ObservedObject var model: PolarisModel
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("polaris.recipeRegistry") private var registry = ""
+    @AppStorage("commandem.recipeRegistry") private var registry = ""
 
     enum Kind: String, CaseIterable { case recipes = "Recipes", plugins = "Plugins" }
     @State private var kind: Kind = .recipes

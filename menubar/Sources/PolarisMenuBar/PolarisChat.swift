@@ -374,7 +374,7 @@ final class PolarisChat: ObservableObject {
         // hard-walled. Passed via env for the same skew-safety as APPROVE (an
         // old binary ignores an unknown env var). The Go proxy still keeps the
         // hard floor and only honors this alongside a live approval gate.
-        if isClaude && UserDefaults.standard.bool(forKey: "polaris.chatAllowElevated") {
+        if isClaude && UserDefaults.standard.bool(forKey: "commandem.chatAllowElevated") {
             env["POLARIS_CHAT_ALLOW_ELEVATED"] = "1"
         }
         p.environment = env

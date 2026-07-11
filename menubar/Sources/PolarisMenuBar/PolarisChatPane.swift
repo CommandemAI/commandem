@@ -33,8 +33,8 @@ struct ChatPaneView: View {
     // message is flagged"): when on, a turn the safety system declines
     // auto-retries on the fallback model; when off, the flag banner offers
     // a one-click retry. The fallback defaults to opus (most capable).
-    @AppStorage("polaris.switchModelOnFlag") var switchOnFlag = false
-    @AppStorage("polaris.flagFallbackModel") var flagFallbackModel = "opus"
+    @AppStorage("commandem.switchModelOnFlag") var switchOnFlag = false
+    @AppStorage("commandem.flagFallbackModel") var flagFallbackModel = "opus"
 
     @State var draft = ""
     @State var draftSaveTask: Task<Void, Never>?
@@ -43,7 +43,7 @@ struct ChatPaneView: View {
     // than the current model/effort. State is pane-local (no shared cross-row
     // state); draft edits debounce into ONE estimate. Toggleable via the
     // AppStorage key -- no Settings row yet (a later pass can add one).
-    @AppStorage("polaris.chatModelNudge") var modelNudgeEnabled = true
+    @AppStorage("commandem.chatModelNudge") var modelNudgeEnabled = true
     @State var modelNudge: ChatModelNudge.Suggestion?
     @State var nudgeTask: Task<Void, Never>?
     // The trimmed draft a dismiss applies to: while the live draft matches, the

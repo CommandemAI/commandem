@@ -151,8 +151,8 @@ enum StatusPaletteStyle: String, CaseIterable, Identifiable {
 }
 
 enum StatusPalette {
-    static let styleKey = "polaris.statusPaletteStyle"
-    static let cbSafeKey = "polaris.colorBlindSafe" // legacy bool, migrated below
+    static let styleKey = "commandem.statusPaletteStyle"
+    static let cbSafeKey = "commandem.colorBlindSafe" // legacy bool, migrated below
 
     // style is the source of truth. The new key wins; absent it, an older
     // install's colorBlindSafe=true maps to .colorBlind so nobody's setting is
@@ -244,9 +244,9 @@ enum Radius {
 }
 
 enum ThemePrefs {
-    static let modeKey = "polaris.appearanceMode"
-    static let accentKey = "polaris.accent"
-    static let presetKey = "polaris.themePreset"
+    static let modeKey = "commandem.appearanceMode"
+    static let accentKey = "commandem.accent"
+    static let presetKey = "commandem.themePreset"
 
     static func apply(_ preset: ThemePreset) {
         let d = UserDefaults.standard

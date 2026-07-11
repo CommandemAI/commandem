@@ -330,6 +330,10 @@ struct PolarisApp: App {
         // itself was the snapshot harness activating, fixed separately.)
         InstanceGuard.quitIfDuplicate()
 
+        // Carry saved prefs across the Polaris->Commandem key rename BEFORE any
+        // @AppStorage("commandem.*") reads, so settings survive the rebrand.
+        PrefsMigration.run()
+
         // Ignore SIGPIPE process-wide. The chat proxy is a subprocess we
         // write user turns to over a pipe (PolarisChat.send/decide); if it
         // has already exited -- session ended, quota exhausted, error --
