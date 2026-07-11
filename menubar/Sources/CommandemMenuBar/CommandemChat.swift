@@ -296,7 +296,7 @@ final class CommandemChat: ObservableObject {
         //   POLARIS_CHAT_TIMING=1 /Applications/Commandem.app/Contents/MacOS/Commandem
         // Cheap when disabled (a single env lookup + nil-check per
         // event).
-        let timing = ProcessInfo.processInfo.environment["POLARIS_CHAT_TIMING"] == "1"
+        let timing = ProcessInfo.processInfo.commandemEnv("CHAT_TIMING") == "1"
         let chatStart = Date()
         let logTiming: (String) -> Void = { phase in
             let ms = Int(Date().timeIntervalSince(chatStart) * 1000)

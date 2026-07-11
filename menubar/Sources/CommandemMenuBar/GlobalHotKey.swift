@@ -23,7 +23,7 @@ final class GlobalHotKey {
     // chord during an off-screen UI-audit render).
     func register() {
         guard GlobalHotKeyPrefs.enabled, hotKeyRef == nil else { return }
-        guard ProcessInfo.processInfo.environment["POLARIS_SNAPSHOT"] == nil else { return }
+        guard ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil else { return }
 
         if handlerRef == nil {
             var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
