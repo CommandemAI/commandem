@@ -1937,7 +1937,7 @@ struct ProjectDetailView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Observe-only: no polaris.toml")
                             .font(.callout).bold()
-                        Text("Polaris is watching git, PRs, claude, and VS Code. Add a polaris.toml to also run checks, long-runs, or agents.")
+                        Text("Commandem is watching git, PRs, claude, and VS Code. Add a polaris.toml to also run checks, long-runs, or agents.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()

@@ -296,7 +296,7 @@ final class PolarisStream {
             if let hello = try? JSONDecoder().decode(HelloPayload.self, from: data),
                hello.schemaVersion > streamSchemaVersionBuiltAgainst {
                 model.lastError = "stream is schema v\(hello.schemaVersion); this app was built "
-                    + "against v\(streamSchemaVersionBuiltAgainst) -- update Polaris.app if data looks off."
+                    + "against v\(streamSchemaVersionBuiltAgainst) -- update Commandem.app if data looks off."
             }
         case "snapshot":
             do {

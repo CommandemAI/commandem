@@ -385,7 +385,7 @@ struct SettingsFileEditor: View {
         Task {
             let r = await PolarisExec.capture(polarisPath: polarisPath, ["prefs", "--json"])
             if r.ok {
-                status = "Saved. Polaris uses these on its next run."
+                status = "Saved. Commandem uses these on its next run."
                 statusIsError = false
             } else {
                 let first = r.combined.split(separator: "\n").first.map(String.init) ?? "syntax error"

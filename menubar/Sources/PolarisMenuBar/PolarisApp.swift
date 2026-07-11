@@ -10,7 +10,7 @@ import SwiftUI
 // SwiftUI View environment action -- not reachable from the App struct or the
 // MenuBarExtra label inline -- and it lives in the label (evaluated at launch,
 // like the stream-start .task) so it fires without any user interaction. The
-// app stays a menubar app; this just makes "open Polaris" actually show the
+// app stays a menubar app; this just makes "open Commandem" actually show the
 // window instead of only the menubar icon.
 // InstanceGuard enforces a single running Polaris via an exclusive advisory file
 // lock, and logs any duplicate it catches to
@@ -599,7 +599,7 @@ struct MenuContent: View {
         let mood = bearMood(model)
         Label {
             Text(mood.isQuiet
-                ? (model.streamConnected ? "Polaris is running" : "Polaris is reconnecting…")
+                ? (model.streamConnected ? "Commandem is running" : "Commandem is reconnecting…")
                 : mood.label)
         } icon: {
             Circle()
@@ -621,7 +621,7 @@ struct MenuContent: View {
             PolarisAppControl.restoreFromTray()
             openWindow(id: PolarisApp.windowID)
         } label: {
-            Label("Open Polaris Window", systemImage: "macwindow")
+            Label("Open Commandem Window", systemImage: "macwindow")
         }
         .keyboardShortcut("o")
 
@@ -727,7 +727,7 @@ struct MenuContent: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            Toggle("Global hotkey to summon Polaris (\(GlobalHotKey.label))", isOn: Binding(
+            Toggle("Global hotkey to summon Commandem (\(GlobalHotKey.label))", isOn: Binding(
                 get: { GlobalHotKeyPrefs.enabled },
                 set: { GlobalHotKeyPrefs.enabled = $0 }))
             Divider()
@@ -818,7 +818,7 @@ struct MenuContent: View {
         Button {
             NSApplication.shared.terminate(nil)
         } label: {
-            Label("Quit Polaris", systemImage: "power")
+            Label("Quit Commandem", systemImage: "power")
         }
         .keyboardShortcut("q")
     }

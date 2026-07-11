@@ -111,7 +111,7 @@ enum RenderWatch {
         let escaped = body
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
-        let script = "display notification \"\(escaped)\" with title \"Polaris: render storm\""
+        let script = "display notification \"\(escaped)\" with title \"Commandem: render storm\""
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         p.arguments = ["-e", script]
