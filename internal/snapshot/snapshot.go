@@ -30,7 +30,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/sources/claude"
 	"github.com/CommandemAI/commandem/internal/sources/gh"
 	"github.com/CommandemAI/commandem/internal/sources/git"
-	polarisSrc "github.com/CommandemAI/commandem/internal/sources/polaris"
+	registrySrc "github.com/CommandemAI/commandem/internal/sources/registrysrc"
 	"github.com/CommandemAI/commandem/internal/sources/vscode"
 )
 
@@ -154,8 +154,8 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	// project adapter is gone.
 	var projects []project.Project
 	var configs []registry.ProjectConfig
-	if polarisSrc.Available() {
-		ps, cfgs, err := polarisSrc.FetchWithConfigs(ctx)
+	if registrySrc.Available() {
+		ps, cfgs, err := registrySrc.FetchWithConfigs(ctx)
 		if err != nil {
 			return nil, err
 		}
