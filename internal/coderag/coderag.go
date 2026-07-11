@@ -1,4 +1,4 @@
-// Package coderag is polaris's semantic retrieval over a project's own code and
+// Package coderag is commandem's semantic retrieval over a project's own code and
 // docs: ask a question, get the most relevant file regions back. It is the RAG
 // layer the power-user community builds by hand -- chunk, embed, retrieve --
 // kept local-first and in-scope (it indexes the project commandem already

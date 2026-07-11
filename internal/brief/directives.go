@@ -19,7 +19,7 @@ import (
 
 // DirectivesPath is the single user-owned source of standing directives
 // propagated into every registered project's CLAUDE.md. Lives beside
-// polaris's other state (internal/support).
+// commandem's other state (internal/support).
 func DirectivesPath() string { return support.Path("directives.md") }
 
 // DirectivesSeed seeds DirectivesPath() on first use with the

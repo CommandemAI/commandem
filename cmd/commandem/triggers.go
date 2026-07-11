@@ -16,7 +16,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/triggers"
 )
 
-// cmdTriggers is polaris's declarative reaction layer (internal/triggers): rules
+// cmdTriggers is commandem's declarative reaction layer (internal/triggers): rules
 // that fire a commandem action when a project ENTERS attention. It is dry-run by
 // default (lists rules + what WOULD fire right now); `--watch` is the
 // user-started loop that actually dispatches actions on attention-entry

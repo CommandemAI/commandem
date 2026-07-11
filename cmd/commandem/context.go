@@ -14,7 +14,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
-// cmdContext is polaris's RAG retrieval: given a question, it returns the most
+// cmdContext is commandem's RAG retrieval: given a question, it returns the most
 // RELEVANT regions of a project's own code and docs (file:line + excerpt),
 // ranked by embedding cosine when POLARIS_EMBED_MODEL is set, else term
 // overlap. Output is plain text by design -- pipe it into the agent as grounding

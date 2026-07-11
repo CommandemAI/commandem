@@ -1,4 +1,4 @@
-// Package tui is polaris's interactive terminal UI -- split-pane,
+// Package tui is commandem's interactive terminal UI -- split-pane,
 // keyboard-only, SSH-friendly. Project data and dispatch are injected
 // as funcs so this package has no import cycle with cmd/commandem.
 package tui

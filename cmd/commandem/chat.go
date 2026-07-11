@@ -73,7 +73,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 		// Disclose the safety posture honestly: codex/gemini run under their OWN
-		// sandbox model (NOT polaris's claude-specific denylist), but commandem maps
+		// sandbox model (NOT commandem's claude-specific denylist), but commandem maps
 		// the permission mode to a real floor. Logged to stderr every run (the app
 		// captures it) so the posture is never silent -- the autopilot --allow-web
 		// discipline, applied here.

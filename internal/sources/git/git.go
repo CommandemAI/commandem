@@ -1,5 +1,5 @@
 // Package git contributes per-project git state (branch, dirty,
-// ahead/behind) to polaris's project view. Operates as an
+// ahead/behind) to commandem's project view. Operates as an
 // augmentation source: caller provides the working_dir list (sourced
 // from beacon today); git source returns a map keyed by working_dir.
 package git
@@ -187,7 +187,7 @@ func cachedLastCommitTime(ctx context.Context, dir string) time.Time {
 
 // reflogPath resolves <dir>/.git/logs/HEAD, handling the case where
 // `.git` is a pointer FILE ("gitdir: <path>") rather than a directory --
-// polaris's own iCloud `.nosync` redirect uses exactly that form, so
+// commandem's own iCloud `.nosync` redirect uses exactly that form, so
 // without this the memo wouldn't apply to such repos. Returns "" if the
 // path can't be resolved (caller then spawns unconditionally).
 func reflogPath(dir string) string {

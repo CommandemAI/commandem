@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-// LoadDotenv fills MISSING environment variables from polaris's .env files, so
+// LoadDotenv fills MISSING environment variables from commandem's .env files, so
 // provider keys (GOOGLE_AI_STUDIO_API_KEY / GEMINI_API_KEY / OPENAI_API_KEY,
 // ...) work without a manual `export`. It NEVER overrides a variable already
 // present in the real environment -- the real env always wins -- and it is a
@@ -25,7 +25,7 @@ import (
 //     changed .env re-requires trust. An untrusted (or drifted) .env is ignored
 //     with a one-line notice -- so cd'ing into someone else's repo can't
 //     silently pull in its env (redirect LLM traffic, disable a guard, ...).
-//  2. <support dir>/.env -- polaris's own TRUSTED config home, always loaded,
+//  2. <support dir>/.env -- commandem's own TRUSTED config home, always loaded,
 //     read by the installed binary + the menubar regardless of cwd.
 //
 // No external dependency (stdlib-first): a tiny KEY=VALUE parser, not godotenv.

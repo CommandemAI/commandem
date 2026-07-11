@@ -4,7 +4,7 @@ package main
 // MCP is a JSON-RPC 2.0 protocol that lets AI agents (Claude Code,
 // VS Code Copilot, etc.) call tools exposed by a server. The server
 // reads requests from stdin and writes responses to stdout, exposing
-// polaris's capabilities as callable tools.
+// commandem's capabilities as callable tools.
 //
 // No external MCP SDK: the protocol is a thin JSON-RPC layer (~100
 // lines), implemented directly against encoding/json.
@@ -68,7 +68,7 @@ type mcpCapabilities struct {
 
 // mcpDefaultProtocolVersion is what we answer when the client requests a
 // version we don't recognize. mcpSupportedProtocols are the MCP revisions
-// polaris's read-only tool surface is compatible with -- we echo the
+// commandem's read-only tool surface is compatible with -- we echo the
 // client's requested version when it's one of these.
 const mcpDefaultProtocolVersion = "2024-11-05"
 
@@ -125,7 +125,7 @@ type mcpToolCallParams struct {
 
 // ----- MCP prompts primitive -------------------------------------------
 //
-// The `prompts` primitive exposes polaris's recipe library to any MCP client
+// The `prompts` primitive exposes commandem's recipe library to any MCP client
 // as user-selectable prompts (typically surfaced as slash commands). This is
 // the on-thesis interop win: every recipe becomes usable in Claude Desktop /
 // Claude Code / etc., and -- unlike a generic prompt template -- it is rendered

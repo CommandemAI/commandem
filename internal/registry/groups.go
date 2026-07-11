@@ -38,7 +38,7 @@ type tomlGroup struct {
 	Members     []string `toml:"members"`
 }
 
-// GroupsDir returns polaris's group registry directory:
+// GroupsDir returns commandem's group registry directory:
 // $HOME/Library/Application Support/commandem/groups/. "" if the home dir
 // can't be resolved.
 func GroupsDir() string { return support.Path("groups") }

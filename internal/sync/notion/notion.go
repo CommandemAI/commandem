@@ -1,5 +1,5 @@
 // Package notion implements ROADMAP phase 12: a STRICTLY ONE-WAY
-// push of polaris's current per-project status into a Notion
+// push of commandem's current per-project status into a Notion
 // database. This is contractual (SPEC §6, ROADMAP anti-goals):
 // Notion is a downstream sink, never a source. Nothing here ever
 // reads project state back from Notion; commandem remains the system

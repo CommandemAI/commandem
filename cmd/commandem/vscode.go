@@ -11,7 +11,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/brief"
 )
 
-// cmdVSCode scaffolds .vscode/tasks.json so polaris's claude capabilities
+// cmdVSCode scaffolds .vscode/tasks.json so commandem's claude capabilities
 // are available inside VS Code's Command Palette (Run Task) and bindable to
 // keys -- the "claude options within VS Code" surface, delivered as a
 // project file rather than a separate extension (the Go core stays the
@@ -60,7 +60,7 @@ func cmdVSCode(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	// brief.AtomicWrite is polaris's atomic writer into user-tracked dirs
+	// brief.AtomicWrite is commandem's atomic writer into user-tracked dirs
 	// (.polaris-tmp + rename), the same one `brief` uses to write CLAUDE.md.
 	if err := brief.AtomicWrite(path, []byte(content)); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: write %s: %v\n", path, err)

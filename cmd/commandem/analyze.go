@@ -15,7 +15,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/webshot"
 )
 
-// analyzeDefaultPrompt keeps `analyze` inside polaris's coding-coordination
+// analyzeDefaultPrompt keeps `analyze` inside commandem's coding-coordination
 // lane: it asks claude for the coding-relevant content of an image rather
 // than open-ended description (which would drift toward a general image
 // assistant). Overridden when the user supplies their own prompt.

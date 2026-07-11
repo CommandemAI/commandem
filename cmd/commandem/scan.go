@@ -9,7 +9,7 @@ package main
 // for entries that contain a `.git` directory or a gitdir pointer file.
 // Nested repos (a repo inside another repo) are skipped by not recursing
 // into a directory once it is identified as a repo. Repos already
-// tracked in polaris's registry are also skipped (matched by working_dir).
+// tracked in commandem's registry are also skipped (matched by working_dir).
 //
 // For each discovered repo, scan writes a polaris.toml manifest (if one
 // does not already exist) and a minimal registry entry (name +

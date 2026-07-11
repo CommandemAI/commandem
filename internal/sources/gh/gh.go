@@ -1,5 +1,5 @@
 // Package gh contributes per-project GitHub state (open PRs, MyOpenPRs,
-// AwaitingMyReview) to polaris's project view. It augments the registry
+// AwaitingMyReview) to commandem's project view. It augments the registry
 // working_dir list; each directory is inspected in its own goroutine,
 // and non-github repos or auth failures are silently skipped so one
 // bad repo doesn't kill the fan-out.

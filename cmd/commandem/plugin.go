@@ -15,7 +15,7 @@ import (
 
 // pluginDir returns the directory where commandem looks for plugin
 // executables. Uses ~/.config/polaris/plugins/ (XDG-ish even on macOS;
-// the application-support dir is for polaris's own state, plugins are
+// the application-support dir is for commandem's own state, plugins are
 // user-installed extensions that belong in the config tree).
 func pluginDir() string {
 	home, err := os.UserHomeDir()

@@ -136,14 +136,20 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 }
 
 const (
-	phaseBlockStart = "# >>> commandem roadmap (managed: edit phases in the Polaris app or `commandem roadmap`) >>>"
+	phaseBlockStart = "# >>> commandem roadmap (managed: edit phases in the Commandem app or `commandem roadmap`) >>>"
 	phaseBlockEnd   = "# <<< commandem roadmap <<<"
+	// phaseBlockStartPrefix is the STABLE part of the start marker. Detection
+	// (strip/locate) keys on the prefix, not the full line, so the descriptive
+	// parenthetical can change (e.g. "Polaris app" -> "Commandem app") without
+	// orphaning a block already written to a repo's manifest -- it's still found
+	// and rewritten with the current full marker.
+	phaseBlockStartPrefix = "# >>> commandem roadmap"
 )
 
 // WritePhases replaces the managed roadmap block at the end of
 // <repoPath>/polaris.toml with the given phases, preserving everything else
 // byte-for-byte (the brief->CLAUDE.md managed-block pattern). The block holds
-// the [[phase]] array, which LoadManifest reads back. Phases are polaris-
+// the [[phase]] array, which LoadManifest reads back. Phases are commandem-
 // managed: don't hand-write [[phase]] outside this block or they'll be read
 // twice. The manifest must already exist.
 func WritePhases(repoPath string, phases []Phase) error {
@@ -174,7 +180,7 @@ func WritePhases(repoPath string, phases []Phase) error {
 // stripManagedBlock removes a previously-written phases block (and the blank
 // line before it) from the manifest text. No-op if absent.
 func stripManagedBlock(s string) string {
-	start := strings.Index(s, phaseBlockStart)
+	start := strings.Index(s, phaseBlockStartPrefix)
 	if start < 0 {
 		return s
 	}

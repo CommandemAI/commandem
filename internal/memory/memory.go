@@ -1,4 +1,4 @@
-// Package memory is polaris's cross-project memory (P4 of the conductor
+// Package memory is commandem's cross-project memory (P4 of the conductor
 // roadmap): an append-only store of lessons -- decisions, mistakes, patterns,
 // fixes -- recorded per project but RETRIEVABLE ACROSS projects. It is the
 // moat a single-repo agent structurally can't have: an agent in repo A can't

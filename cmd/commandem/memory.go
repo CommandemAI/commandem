@@ -180,7 +180,7 @@ func cmdRecall(cmd *cobra.Command, args []string) int {
 }
 
 // buildMemorySeed gathers cross-project context to prepend to an agent's goal
-// (P5 session seeding): the most relevant lessons from polaris's cross-project
+// (P5 session seeding): the most relevant lessons from commandem's cross-project
 // memory for `goal`. Returns "" when nothing relevant is found, so a no-signal
 // seed leaves the prompt unchanged. The second return is the count (for a
 // user-facing note). This is the moat made automatic -- a bare agent in a repo

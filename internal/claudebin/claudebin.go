@@ -1,7 +1,7 @@
 // Package claudebin resolves the `claude` executable to an absolute
 // path.
 //
-// Why this exists (not bare exec.LookPath("claude")): polaris's
+// Why this exists (not bare exec.LookPath("claude")): commandem's
 // chat/agent/account dispatch is frequently spawned by the macOS
 // menubar app, which - like any Finder/launchd-launched GUI -
 // inherits a minimal PATH (/usr/bin:/bin:/usr/sbin:/sbin). The

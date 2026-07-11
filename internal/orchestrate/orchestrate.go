@@ -1,4 +1,4 @@
-// Package orchestrate is polaris's DELIBERATE, BOUNDED parallel fan-out: when a
+// Package orchestrate is commandem's DELIBERATE, BOUNDED parallel fan-out: when a
 // goal genuinely decomposes into independent sub-tasks, you invoke it to run
 // them concurrently instead of grinding through them serially. It is explicitly
 // NOT an always-on agent swarm -- it is a one-shot, user-invoked, capped fan-out

@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Reminder is one upcoming polaris-scheduled event -- polaris's OWN time-based
+// Reminder is one upcoming polaris-scheduled event -- commandem's OWN time-based
 // state made visible + cancellable, not a general reminders/calendar (that
 // stays out of scope). Today: snoozes (a project un-mutes at Until) and an
 // active focus/Pomodoro session. Auto-nudge timers slot in here when built.

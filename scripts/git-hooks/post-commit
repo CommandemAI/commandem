@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# polaris post-commit: rebuild + install the artifact a commit changed,
+# commandem post-commit: rebuild + install the artifact a commit changed,
 # so the running app never executes stale logic.
 #
-# Why this exists: the menubar app execs ~/go/bin/polaris for every
+# Why this exists: the menubar app execs ~/go/bin/commandem for every
 # verb (chat/stream/dispatch), and a bare `git commit` updates source +
 # history only — it does NOT touch that binary. So a "fixed + committed"
 # Go change silently keeps running the OLD logic in the app until
@@ -12,7 +12,7 @@
 # It is intentionally hand-installed + local: the pre-commit framework
 # manages only the pre-commit hook, so the two never conflict.
 #
-# Set POLARIS_HOOK_DRYRUN=1 to print what it WOULD build and exit.
+# Set COMMANDEM_HOOK_DRYRUN=1 to print what it WOULD build and exit.
 
 set -uo pipefail
 
@@ -28,7 +28,7 @@ if [ -d "$git_dir/rebase-merge" ] || [ -d "$git_dir/rebase-apply" ] || [ -f "$gi
     exit 0
 fi
 
-# In a `case`, * spans '/' too, so cmd/* matches cmd/polaris/foo.go and
+# In a `case`, * spans '/' too, so cmd/* matches cmd/commandem/foo.go and
 # menubar/*.swift matches menubar/Sources/.../Foo.swift.
 go_changed=0
 swift_changed=0
@@ -40,7 +40,7 @@ while IFS= read -r f; do
     esac
 done <<< "$(git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null)"
 
-if [ "${POLARIS_HOOK_DRYRUN:-}" = "1" ]; then
+if [ "${COMMANDEM_HOOK_DRYRUN:-}" = "1" ]; then
     echo "post-commit DRYRUN: go_changed=$go_changed swift_changed=$swift_changed"
     [ "$go_changed" = 1 ] && echo "  would run: make install"
     [ "$swift_changed" = 1 ] && echo "  would run: ./menubar/build.sh release install (background)"
@@ -49,7 +49,7 @@ fi
 
 # Go change -> install synchronously. It's the common case, it's fast
 # (~10-20s universal build), and finishing before the prompt returns
-# guarantees the next `polaris chat` the app spawns is the new binary.
+# guarantees the next `commandem chat` the app spawns is the new binary.
 if [ "$go_changed" = 1 ]; then
     echo "post-commit: Go change -> make install (refreshing ~/go/bin/commandem)..."
     if make install; then
@@ -70,9 +70,9 @@ fi
 # catch-up build (the latest code) instead of a pile-up. Net: a burst of
 # N commits -> a small number of SEQUENTIAL builds, never a CPU storm.
 if [ "$swift_changed" = 1 ]; then
-    log="${TMPDIR:-/tmp}/polaris-menubar-build.log"
-    lockdir="${TMPDIR:-/tmp}/polaris-menubar-build.lock"
-    pending="${TMPDIR:-/tmp}/polaris-menubar-build.pending"
+    log="${TMPDIR:-/tmp}/commandem-menubar-build.log"
+    lockdir="${TMPDIR:-/tmp}/commandem-menubar-build.lock"
+    pending="${TMPDIR:-/tmp}/commandem-menubar-build.pending"
     : > "$pending"   # mark a build as wanted (coalesces the burst)
     if mkdir "$lockdir" 2>/dev/null; then
         echo "post-commit: menubar change -> building Commandem.app in background (log: $log)..."
@@ -86,9 +86,9 @@ if [ "$swift_changed" = 1 ]; then
                 if ./menubar/build.sh release install >"$log" 2>&1; then rc=0; else rc=1; fi
             done
             if [ "$rc" = 0 ]; then
-                osascript -e "display notification \"Commandem.app rebuilt + installed\" with title \"polaris post-commit\"" >/dev/null 2>&1
+                osascript -e "display notification \"Commandem.app rebuilt + installed\" with title \"commandem post-commit\"" >/dev/null 2>&1
             else
-                osascript -e "display notification \"menubar build FAILED — see log\" with title \"polaris post-commit\"" >/dev/null 2>&1
+                osascript -e "display notification \"menubar build FAILED — see log\" with title \"commandem post-commit\"" >/dev/null 2>&1
             fi
         ' >/dev/null 2>&1 &
     else

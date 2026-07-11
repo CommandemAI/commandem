@@ -1,4 +1,4 @@
-// Package i18n is polaris's stdlib-only message catalog for localizing the
+// Package i18n is commandem's stdlib-only message catalog for localizing the
 // high-traffic user-facing strings. The verb surface stays English-first (flag
 // names, keys, JSON fields never localize -- those are a machine contract); this
 // only translates what a human READS: footers, section headers, confirmations,

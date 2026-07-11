@@ -10,7 +10,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/llm"
 )
 
-// cmdRoute is polaris's model router surfaced as a verb: given a task, it picks
+// cmdRoute is commandem's model router surfaced as a verb: given a task, it picks
 // the best AVAILABLE provider by policy (quality-first, or cheapest with
 // --quality low; --local forces no cloud egress; --max-cost caps spend) and
 // explains the choice. It is the inspectable side of `--model auto`, which every

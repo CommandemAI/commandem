@@ -1,4 +1,4 @@
-// Package commandem is the native status source — reads polaris's own
+// Package commandem is the native status source — reads commandem's own
 // registry + check_state.json. The sole project source since the
 // beacon source adapter was retired (2026-05).
 package polaris
@@ -15,7 +15,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
-// Fetch reads polaris's registry and check state, returning a project
+// Fetch reads commandem's registry and check state, returning a project
 // list with periodic state from the scheduler's last results and
 // long-running state from filesystem/process inspection (phase 11d).
 // Fetch enumerates projects from the registry. Use FetchWithConfigs when
