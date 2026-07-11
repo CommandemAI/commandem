@@ -107,19 +107,25 @@ final class PaneRowBoundaryTests: XCTestCase {
                                   detail: "abc", ok: nil, comments: comments)
         }
         let e = ev()
-        // Same value + compose state, different closures -> equal (closures excluded).
+        let av = AvatarFields(emoji: nil, colorHex: "3B6EF5", monogram: "D")
+        // Same value + avatar + compose state, different closures -> equal (closures excluded).
         XCTAssertEqual(
-            ActivityEventRow(event: e, isComposing: false, onOpenDetail: {}, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }),
-            ActivityEventRow(event: e, isComposing: false, onOpenDetail: {}, onStartComment: { _ = 1 }, onCancelComment: { _ = 2 }, onSubmitComment: { _ = $0 }))
+            ActivityEventRow(event: e, avatar: av, isComposing: false, onOpenDetail: {}, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }),
+            ActivityEventRow(event: e, avatar: av, isComposing: false, onOpenDetail: {}, onStartComment: { _ = 1 }, onCancelComment: { _ = 2 }, onSubmitComment: { _ = $0 }))
         // Opening the composer re-renders THIS row.
         XCTAssertNotEqual(
-            ActivityEventRow(event: e, isComposing: false, onOpenDetail: {}, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }),
-            ActivityEventRow(event: e, isComposing: true, onOpenDetail: {}, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }))
+            ActivityEventRow(event: e, avatar: av, isComposing: false, onOpenDetail: {}, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }),
+            ActivityEventRow(event: e, avatar: av, isComposing: true, onOpenDetail: {}, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }))
         // A new comment on the event re-renders it.
         let commented = ev(comments: [PolarisActivity.Comment(id: "c1", text: "hi", project: "demo", ts: "2026-07-08T10:01:00Z")])
         XCTAssertNotEqual(
-            ActivityEventRow(event: e, isComposing: false, onOpenDetail: {}, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }),
-            ActivityEventRow(event: commented, isComposing: false, onOpenDetail: {}, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }))
+            ActivityEventRow(event: e, avatar: av, isComposing: false, onOpenDetail: {}, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }),
+            ActivityEventRow(event: commented, avatar: av, isComposing: false, onOpenDetail: {}, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }))
+        // A changed project identity (avatar) also re-renders the row.
+        let av2 = AvatarFields(emoji: "🚀", colorHex: nil, monogram: "D")
+        XCTAssertNotEqual(
+            ActivityEventRow(event: e, avatar: av, isComposing: false, onOpenDetail: {}, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }),
+            ActivityEventRow(event: e, avatar: av2, isComposing: false, onOpenDetail: {}, onStartComment: {}, onCancelComment: {}, onSubmitComment: { _ in }))
     }
 }
 
