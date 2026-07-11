@@ -25,7 +25,11 @@ import (
 const (
 	// BundleFormat is the self-identifying discriminator so an importer can
 	// reject unrelated JSON instead of silently mis-parsing it.
-	BundleFormat = "polaris.recipe.bundle"
+	BundleFormat = "commandem.recipe.bundle"
+	// LegacyBundleFormat is the pre-rename tag. ParseBundle still accepts it so
+	// a bundle exported before the Polaris->Commandem rename imports cleanly
+	// (round-trip back-compat); only new bundles carry BundleFormat.
+	LegacyBundleFormat = "polaris.recipe.bundle"
 	// BundleSchemaVersion bumps ONLY on a breaking change to the Bundle/Record
 	// shape (a renamed or removed field); added optional fields are additive
 	// and an importer tolerates a newer version. Same discipline as the
@@ -103,7 +107,7 @@ func ParseBundle(data []byte) (Bundle, error) {
 	if err := json.Unmarshal(data, &b); err != nil {
 		return Bundle{}, fmt.Errorf("not a valid recipe bundle: %w", err)
 	}
-	if b.Format != BundleFormat {
+	if b.Format != BundleFormat && b.Format != LegacyBundleFormat {
 		got := b.Format
 		if got == "" {
 			got = "<none>"
