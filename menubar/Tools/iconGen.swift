@@ -31,7 +31,7 @@ func rgb(_ hex: UInt32, _ a: CGFloat = 1) -> NSColor {
 
 // The fleet palette: one color per arrow (your many projects/agents), all
 // tuned to read on the azure plate -- no pure blue, it would vanish.
-let FLEET: [UInt32] = [0xff6259, 0xf2a93b, 0xf7d154, 0x4fd06a, 0x49dbd4, 0xd96fe8]
+let FLEET: [UInt32] = [0xff3b30, 0xff9f0a, 0xffd60a, 0x32d74b, 0x0ce0e0, 0xe83df0]
 
 let root = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent()
