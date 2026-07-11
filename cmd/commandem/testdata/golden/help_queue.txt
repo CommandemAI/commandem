@@ -1,0 +1,11 @@
+List queued/in-flight/finished runner runs.
+
+Usage:
+  commandem queue [flags]
+
+Flags:
+  -h, --help       help for queue
+      --json       Emit machine-readable JSON.
+      --prune      Drop terminal runs (done/failed/killed) - in-flight kept - then list.
+      --receipts   List recent finished-run receipts (cost/duration/reason/branch) instead of the queue.
+      --watch      Live monitor: re-render the queue every 2s until Ctrl-C (P6 run monitor).
