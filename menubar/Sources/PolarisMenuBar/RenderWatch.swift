@@ -63,7 +63,7 @@ enum RenderWatch {
         self.onStorm = onStorm
         lock.unlock()
         log("on (storm threshold \(threshold)/s)")
-        schedule(on: DispatchQueue(label: "polaris.renderwatch", qos: .utility))
+        schedule(on: DispatchQueue(label: "commandem.renderwatch", qos: .utility))
     }
 
     private static func schedule(on q: DispatchQueue) {

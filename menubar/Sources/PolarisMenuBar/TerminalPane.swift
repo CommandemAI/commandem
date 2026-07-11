@@ -267,7 +267,7 @@ struct ShellTab: View {
     let project: String
     let workingDir: String
     @ObservedObject var model: PolarisModel
-    @AppStorage("polaris.shellMode") private var mode = "terminal"
+    @AppStorage("commandem.shellMode") private var mode = "terminal"
 
     var body: some View {
         VStack(spacing: 0) {

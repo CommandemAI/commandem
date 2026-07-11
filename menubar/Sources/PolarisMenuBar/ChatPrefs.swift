@@ -22,7 +22,7 @@ enum ChatModePrefs {
     // stored "dontAsk" gracefully falls back to "default"). The CLI's
     // `--mode` still accepts every valid claude mode for power users.
     static let all = ["plan", "default", "acceptEdits", "auto", "bypassPermissions"]
-    static let defaultKey = "polaris.defaultChatMode"
+    static let defaultKey = "commandem.defaultChatMode"
     private static func key(_ p: String) -> String { "polaris.chatMode.\(p)" }
 
     // Short display label for the compact composer trigger (the value stays the
@@ -110,10 +110,10 @@ enum ChatAppearancePrefs {
     static let fontSizes = ["80", "90", "100", "110", "120", "130", "140", "150"]
     static let basePointSize: CGFloat = 14 // 100% == ~.body
 
-    static let colorKey = "polaris.chatBubbleColor"
-    static let designKey = "polaris.chatFontDesign"
-    static let sizeKey = "polaris.chatFontSize"
-    static let speedKey = "polaris.chatAnimationSpeed"
+    static let colorKey = "commandem.chatBubbleColor"
+    static let designKey = "commandem.chatFontDesign"
+    static let sizeKey = "commandem.chatFontSize"
+    static let speedKey = "commandem.chatAnimationSpeed"
 
     static let animationSpeeds = ["Instant", "Fast", "Normal", "Slow"]
 
@@ -266,7 +266,7 @@ enum ChatModelPrefs {
     // shown via label(). Re-verify the alias on a claude upgrade; if a
     // `fable` alias lands, this can switch to it.
     static let all = ["default", "claude-fable-5", "opus", "sonnet", "haiku"]
-    static let defaultKey = "polaris.defaultChatModel"
+    static let defaultKey = "commandem.defaultChatModel"
     private static func key(_ p: String) -> String { "polaris.chatModel.\(p)" }
     // Friendly dropdown label for a stored --model value; the value
     // itself (the tag) is what's passed to claude.
@@ -308,7 +308,7 @@ enum ChatAgentPrefs {
 
 enum ChatEffortPrefs {
     static let all = ["default", "low", "medium", "high", "xhigh", "max"]
-    static let defaultKey = "polaris.defaultChatEffort"
+    static let defaultKey = "commandem.defaultChatEffort"
     private static func key(_ p: String) -> String { "polaris.chatEffort.\(p)" }
     static var defaultEffort: String {
         let e = UserDefaults.standard.string(forKey: defaultKey) ?? "default"
@@ -377,7 +377,7 @@ func formatRateReset(_ date: Date) -> String {
 // ChatTabPrefs persists which detail TAB a (project, pane) was last on, keyed by
 // the registry's viewState key -- so the primary and secondary panes of the same
 // project remember their tabs independently AND each survives a relaunch. This
-// replaces a single global "polaris.lastTab" that made every project reopen on
+// replaces a single global "commandem.lastTab" that made every project reopen on
 // whatever tab was last used anywhere (and let the auto-Diff pane clobber it).
 enum ChatTabPrefs {
     private static func storeKey(_ k: String) -> String { "polaris.tab.\(k)" }
@@ -421,7 +421,7 @@ final class ProjectViewState: ObservableObject {
         // Per-(project, pane) tab memory; fall back to the legacy global "last
         // tab" for a first visit (one-time migration), then .chat.
         let saved = ChatTabPrefs.tab(forKey: pk)
-            ?? UserDefaults.standard.string(forKey: "polaris.lastTab")
+            ?? UserDefaults.standard.string(forKey: "commandem.lastTab")
         self.tab = ProjectDetailView.Tab(rawValue: saved ?? "") ?? .chat
         self.chatMode = ChatModePrefs.mode(for: project)
         self.chatModel = ChatModelPrefs.model(for: project)

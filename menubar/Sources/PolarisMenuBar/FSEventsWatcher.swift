@@ -17,7 +17,7 @@ import Foundation
 final class FSEventsWatcher {
     private let paths: [String]
     private let debounce: TimeInterval
-    private let queue = DispatchQueue(label: "polaris.fsevents", qos: .utility)
+    private let queue = DispatchQueue(label: "commandem.fsevents", qos: .utility)
     private let onChange: () -> Void  // dispatched to main inside
 
     private var stream: FSEventStreamRef?

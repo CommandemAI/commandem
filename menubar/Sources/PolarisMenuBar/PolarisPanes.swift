@@ -837,8 +837,8 @@ struct ActionsPaneView: View {
     @State private var tomlSaveError = ""
     @State private var geminiRunning = false
     @State private var geminiOutput = ""
-    @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
-    @AppStorage("polaris.pinnedProjects") private var pinnedRaw = ""
+    @AppStorage("commandem.hiddenProjects") private var hiddenRaw = ""
+    @AppStorage("commandem.pinnedProjects") private var pinnedRaw = ""
 
     private var isHidden: Bool {
         HiddenProjects.parse(hiddenRaw).contains(project)

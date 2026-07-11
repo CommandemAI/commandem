@@ -99,7 +99,7 @@ struct PolarisWindowView: View {
     // it on relaunch, so reopening the app lands you back on the project you
     // were viewing (the tab is restored separately via ProjectViewState's
     // polaris.lastTab). Replaces a plain @State, which reset to nil every launch.
-    @SceneStorage("polaris.selectedProject") private var selection: String?
+    @SceneStorage("commandem.selectedProject") private var selection: String?
     @State private var dropTargeted = false
     // Secondary pane: when non-nil, the detail area splits horizontally
     // and renders the secondary project alongside the primary. The
@@ -114,7 +114,7 @@ struct PolarisWindowView: View {
     @State private var secondaryContent: PaneContent?
     // Persisted encoding of secondaryContent so the exact 2nd-pane composition
     // survives a relaunch (restored once projects load; see restoreSecondaryContent).
-    @AppStorage("polaris.lastSecondary") private var lastSecondaryRaw = ""
+    @AppStorage("commandem.lastSecondary") private var lastSecondaryRaw = ""
     // Guards the one-time session restore so it doesn't fight the user afterward.
     @State private var didRestoreSession = false
     // When the second pane is otherwise free, it defaults to the selected
@@ -122,7 +122,7 @@ struct PolarisWindowView: View {
     // companion). Dismissable via the roadmap pane's × or the title-bar map
     // toggle; an explicit secondaryContent always wins. PERSISTED, so a dismissed
     // companion (single-pane layout) is restored on relaunch too.
-    @AppStorage("polaris.roadmapCompanionHidden") private var roadmapCompanionHidden = false
+    @AppStorage("commandem.roadmapCompanionHidden") private var roadmapCompanionHidden = false
     // Cache of "does the selected project have a polaris.toml" so the
     // roadmapCompanionProject body-property is syscall-free on every re-render.
     // Refreshed only when the selection changes (refreshCompanionToml), not per
@@ -135,11 +135,11 @@ struct PolarisWindowView: View {
     // Default the window to two panes: on launch (per session) the second pane
     // opens on the current project's Diff -- the review split -- unless the user
     // turned it off or already has a second pane. Toggle lives in the View menu.
-    @AppStorage("polaris.dualPaneDefault") private var dualPaneDefault = true
+    @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
     // What the auto-opened second pane shows by default: "roadmap" (the selected
     // project's roadmap alongside its detail -- plan-driven), "diff" (the review
     // split), or "none". Defaults to roadmap.
-    @AppStorage("polaris.defaultSecondPane") private var defaultSecondPane = "roadmap"
+    @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = "roadmap"
     @State private var didDefaultPanes = false
     @State private var showingAdd = false
     @State private var showGuidedNew = false
@@ -192,25 +192,25 @@ struct PolarisWindowView: View {
     @State private var tagEditProject: String?
     @State private var tagEditText = ""
     @State private var filter: SidebarFilter = .all
-    @AppStorage("polaris.hiddenProjects") private var hiddenRaw = ""
-    @AppStorage("polaris.lastProject") private var lastProject = ""
-    @AppStorage("polaris.pinnedProjects") private var pinnedRaw = ""
-    @AppStorage("polaris.sortMode") private var sortRaw = "name"
-    @AppStorage("polaris.sidebarGroup") private var sidebarGroup = "status"
+    @AppStorage("commandem.hiddenProjects") private var hiddenRaw = ""
+    @AppStorage("commandem.lastProject") private var lastProject = ""
+    @AppStorage("commandem.pinnedProjects") private var pinnedRaw = ""
+    @AppStorage("commandem.sortMode") private var sortRaw = "name"
+    @AppStorage("commandem.sidebarGroup") private var sidebarGroup = "status"
     // File-browser mode: when on, the sidebar shows the selected project's file
     // tree (SidebarFileBrowser) instead of the project list. Toggled by the
     // toolbar's folder button; clicking a file opens it in a preview pane.
-    @AppStorage("polaris.sidebarFiles") private var sidebarFiles = false
+    @AppStorage("commandem.sidebarFiles") private var sidebarFiles = false
     // Persisted divider fraction for the two detail panes (first pane's share):
     // defaults to an even 50/50 split and remembers a resize.
-    @AppStorage("polaris.paneSplit") private var paneSplit = 0.5
+    @AppStorage("commandem.paneSplit") private var paneSplit = 0.5
     // Pane-split orientation preference: false = side by side (default, vertical
     // divider), true = stacked top/bottom (horizontal divider). Toggle lives in
     // the title bar's "more" menu.
-    @AppStorage("polaris.paneSplitVertical") private var paneSplitVertical = false
+    @AppStorage("commandem.paneSplitVertical") private var paneSplitVertical = false
     // Single-group focus: when non-empty, the sidebar shows only this
     // group's projects (across every sidebar mode). "" = all groups.
-    @AppStorage("polaris.focusGroup") private var focusGroup = ""
+    @AppStorage("commandem.focusGroup") private var focusGroup = ""
     // Customizable keyboard shortcuts (acting on the selected project).
     // Stored as serialized strings; the editor sheet writes the same keys
     // so these @AppStorage vars react and the hidden shortcut buttons
@@ -1814,7 +1814,7 @@ struct ProjectRow: View {
 // being observe-only on its own (hasManifest), so this only suppresses the
 // acknowledged nag.
 enum ObserveBannerDismissals {
-    private static let key = "polaris.observeBannerDismissed"
+    private static let key = "commandem.observeBannerDismissed"
     static func isDismissed(_ project: String) -> Bool {
         Set(UserDefaults.standard.stringArray(forKey: key) ?? []).contains(project)
     }
