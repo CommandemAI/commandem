@@ -6,7 +6,7 @@ import Foundation
 // Shortcuts app can query Polaris state and navigate to a project.
 // The intents read the snapshot-cache.json that the Go CLI writes
 // after every `polaris status` / stream tick, so they work even if
-// the Polaris window is not open (the app is always running as a
+// the Commandem window is not open (the app is always running as a
 // menubar item). No PolarisModel dependency -- pure file I/O.
 
 // MARK: - Cache reading
@@ -144,7 +144,7 @@ func buildStatusSummary(_ projects: [CachedProject]) -> String {
 // MARK: - Intents
 
 struct AttentionCountIntent: AppIntent {
-    static var title: LocalizedStringResource = "Polaris Attention Count"
+    static var title: LocalizedStringResource = "Commandem Attention Count"
     static var description = IntentDescription(
         "Get the number of projects needing attention")
 
@@ -156,7 +156,7 @@ struct AttentionCountIntent: AppIntent {
 }
 
 struct StatusSummaryIntent: AppIntent {
-    static var title: LocalizedStringResource = "Polaris Status"
+    static var title: LocalizedStringResource = "Commandem Status"
     static var description = IntentDescription(
         "Get a summary of all project statuses")
 
@@ -168,9 +168,9 @@ struct StatusSummaryIntent: AppIntent {
 }
 
 struct OpenProjectIntent: AppIntent {
-    static var title: LocalizedStringResource = "Open Project in Polaris"
+    static var title: LocalizedStringResource = "Open Project in Commandem"
     static var description = IntentDescription(
-        "Open a project in the Polaris window")
+        "Open a project in the Commandem window")
 
     @Parameter(title: "Project name")
     var projectName: String
