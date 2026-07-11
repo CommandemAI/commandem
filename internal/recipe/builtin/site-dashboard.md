@@ -51,4 +51,4 @@ The brief from the user (the domain, key entities, primary workflows): {{input}}
   rendering server-side to cut client JS, but keep it typed and interactive.
   Still: no dependency unless it earns its keep; every dependency is a
   liability.
-- If a `polaris.toml` exists, finish by making `polaris health` pass.
+- If a `commandem.toml` exists, finish by making `commandem health` pass.

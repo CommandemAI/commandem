@@ -42,4 +42,4 @@ The brief from the user (what it does, primary workflows): {{input}}
 - Performance is the budget here (this is a CLI, not a web page -- no
   Lighthouse): sub-10ms cold start, stream large output instead of buffering
   it, and bounded memory on big inputs.
-- If a `polaris.toml` exists, finish by making `polaris health` pass.
+- If a `commandem.toml` exists, finish by making `commandem health` pass.

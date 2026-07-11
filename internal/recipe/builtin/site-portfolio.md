@@ -43,4 +43,4 @@ The brief from the user (who they are, the work to showcase, tone): {{input}}
   render-blocking third-party scripts.
 - Prefer the platform: static-first, minimal JavaScript, no framework or
   dependency unless it earns its keep. Every dependency is a liability.
-- If a `polaris.toml` exists, finish by making `polaris health` pass.
+- If a `commandem.toml` exists, finish by making `commandem health` pass.

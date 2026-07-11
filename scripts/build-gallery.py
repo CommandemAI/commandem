@@ -107,6 +107,12 @@ for name in ["index.html", "gallery.html", "playground.html"]:
 import shutil
 
 shots_src = root / "gallery" / "shots"
+# Social share card (Open Graph / Twitter). Copied so <meta og:image> resolves.
+_og = root / "gallery" / "og-card.png"
+if _og.is_file():
+    shutil.copy2(_og, root / "dist" / "og-card.png")
+    print("copied og-card.png")
+
 if shots_src.is_dir():
     shots_dst = root / "dist" / "shots"
     shots_dst.mkdir(exist_ok=True)
