@@ -1,7 +1,7 @@
 import Foundation
 
 // The wire models the iOS app decodes from the Go core's HTTP API
-// (`polaris web` / `polaris control`). These mirror webProjectJSON /
+// (`commandem web` / `commandem control`). These mirror webProjectJSON /
 // webStatusResponse exactly -- the app owns no business logic, it renders what
 // the core computes (bucket, summary, suggest are all Go-side).
 

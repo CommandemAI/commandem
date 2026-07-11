@@ -1,0 +1,449 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		28B7267B6B3DA5B33CDDE582 /* DemoData.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5FE5D81B77FD9EA9C930C04 /* DemoData.swift */; };
+		2C3E5E8B402638DBA4AA2208 /* ProjectDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F0E4239F223BB4EC3A91F9C /* ProjectDetailView.swift */; };
+		42B16A258525C899F35D7FC1 /* PolarisApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC0B5FB522ABB5A8269D1A46 /* PolarisApp.swift */; };
+		4AD5BFB41FDD8587155BF92D /* DemoDataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D441878046175267D0D634B1 /* DemoDataTests.swift */; };
+		5DC14876E10AD18B41170AC4 /* StatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09D1806EDE56F2B54ACD0087 /* StatusView.swift */; };
+		875E2665BD62D974D3BC1CEB /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ECA97EDCDECDB2672ABFFB5 /* Models.swift */; };
+		89D7865E86EEF21A1D90763E /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C3CFF44638A454C307952F6 /* Keychain.swift */; };
+		B847584502437EF983BF78EE /* PolarisAPITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8C0397CE8D6C9F3F1E4BA57 /* PolarisAPITests.swift */; };
+		B9D20F3DFC82D315F25D2AC1 /* ModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 737E04CC9773E8C876A2BCE0 /* ModelsTests.swift */; };
+		BDBAE06BC4192D12E5C2E53C /* FleetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98D4964AFA3FBE3991F001B4 /* FleetView.swift */; };
+		CD9D21F6568D24F545EFC8AF /* SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2139E9203CBA1039FDAE9741 /* SetupView.swift */; };
+		FBEA293B758C5DDF45D484F4 /* PolarisAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6630A82711ABA125F9A973D0 /* PolarisAPI.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A2E342078DF3393D2F88C6E6 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 60EEC36DCC7C0CFC740BAF48 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 74C1F5F4BA851757D712929C;
+			remoteInfo = Polaris;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		09D1806EDE56F2B54ACD0087 /* StatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusView.swift; sourceTree = "<group>"; };
+		1C3CFF44638A454C307952F6 /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
+		2139E9203CBA1039FDAE9741 /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
+		311BE8AE1E382244A067AD04 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		4AB5A40C2275474259A5E20C /* Polaris.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Polaris.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		6630A82711ABA125F9A973D0 /* PolarisAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolarisAPI.swift; sourceTree = "<group>"; };
+		6ECA97EDCDECDB2672ABFFB5 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		737E04CC9773E8C876A2BCE0 /* ModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelsTests.swift; sourceTree = "<group>"; };
+		98D4964AFA3FBE3991F001B4 /* FleetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetView.swift; sourceTree = "<group>"; };
+		9D18B416FC9F919D9BC7CDC1 /* PolarisTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PolarisTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		9F0E4239F223BB4EC3A91F9C /* ProjectDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectDetailView.swift; sourceTree = "<group>"; };
+		D441878046175267D0D634B1 /* DemoDataTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoDataTests.swift; sourceTree = "<group>"; };
+		E5FE5D81B77FD9EA9C930C04 /* DemoData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoData.swift; sourceTree = "<group>"; };
+		EC0B5FB522ABB5A8269D1A46 /* PolarisApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolarisApp.swift; sourceTree = "<group>"; };
+		F8C0397CE8D6C9F3F1E4BA57 /* PolarisAPITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolarisAPITests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		1563CA655B8021FB0A495F5D /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				D441878046175267D0D634B1 /* DemoDataTests.swift */,
+				737E04CC9773E8C876A2BCE0 /* ModelsTests.swift */,
+				F8C0397CE8D6C9F3F1E4BA57 /* PolarisAPITests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		1BF998FEE7508EFF19CFE5B6 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				E5FE5D81B77FD9EA9C930C04 /* DemoData.swift */,
+				98D4964AFA3FBE3991F001B4 /* FleetView.swift */,
+				311BE8AE1E382244A067AD04 /* Info.plist */,
+				1C3CFF44638A454C307952F6 /* Keychain.swift */,
+				6ECA97EDCDECDB2672ABFFB5 /* Models.swift */,
+				6630A82711ABA125F9A973D0 /* PolarisAPI.swift */,
+				EC0B5FB522ABB5A8269D1A46 /* PolarisApp.swift */,
+				9F0E4239F223BB4EC3A91F9C /* ProjectDetailView.swift */,
+				2139E9203CBA1039FDAE9741 /* SetupView.swift */,
+				09D1806EDE56F2B54ACD0087 /* StatusView.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		53E1A439E643880B7EEB2E3D = {
+			isa = PBXGroup;
+			children = (
+				1BF998FEE7508EFF19CFE5B6 /* Sources */,
+				1563CA655B8021FB0A495F5D /* Tests */,
+				7527F486176EFB1EB51ECE09 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		7527F486176EFB1EB51ECE09 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4AB5A40C2275474259A5E20C /* Polaris.app */,
+				9D18B416FC9F919D9BC7CDC1 /* PolarisTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		74C1F5F4BA851757D712929C /* Polaris */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1F9BF932EEA6C25F526C7D38 /* Build configuration list for PBXNativeTarget "Polaris" */;
+			buildPhases = (
+				AF5F0C8DAB0A4775797BBC95 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Polaris;
+			packageProductDependencies = (
+			);
+			productName = Polaris;
+			productReference = 4AB5A40C2275474259A5E20C /* Polaris.app */;
+			productType = "com.apple.product-type.application";
+		};
+		B53AC1A739AEC2CA882F7186 /* PolarisTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B60B2209807AAA0736BB5918 /* Build configuration list for PBXNativeTarget "PolarisTests" */;
+			buildPhases = (
+				38CB7993511D983FC6D804C0 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				750F3137CE4AC1853E08E0FB /* PBXTargetDependency */,
+			);
+			name = PolarisTests;
+			packageProductDependencies = (
+			);
+			productName = PolarisTests;
+			productReference = 9D18B416FC9F919D9BC7CDC1 /* PolarisTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		60EEC36DCC7C0CFC740BAF48 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					74C1F5F4BA851757D712929C = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					B53AC1A739AEC2CA882F7186 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 267089ABA03FD3527E224F71 /* Build configuration list for PBXProject "Polaris" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 53E1A439E643880B7EEB2E3D;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 7527F486176EFB1EB51ECE09 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				74C1F5F4BA851757D712929C /* Polaris */,
+				B53AC1A739AEC2CA882F7186 /* PolarisTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		38CB7993511D983FC6D804C0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4AD5BFB41FDD8587155BF92D /* DemoDataTests.swift in Sources */,
+				B9D20F3DFC82D315F25D2AC1 /* ModelsTests.swift in Sources */,
+				B847584502437EF983BF78EE /* PolarisAPITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AF5F0C8DAB0A4775797BBC95 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				28B7267B6B3DA5B33CDDE582 /* DemoData.swift in Sources */,
+				BDBAE06BC4192D12E5C2E53C /* FleetView.swift in Sources */,
+				89D7865E86EEF21A1D90763E /* Keychain.swift in Sources */,
+				875E2665BD62D974D3BC1CEB /* Models.swift in Sources */,
+				FBEA293B758C5DDF45D484F4 /* PolarisAPI.swift in Sources */,
+				42B16A258525C899F35D7FC1 /* PolarisApp.swift in Sources */,
+				2C3E5E8B402638DBA4AA2208 /* ProjectDetailView.swift in Sources */,
+				CD9D21F6568D24F545EFC8AF /* SetupView.swift in Sources */,
+				5DC14876E10AD18B41170AC4 /* StatusView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		750F3137CE4AC1853E08E0FB /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 74C1F5F4BA851757D712929C /* Polaris */;
+			targetProxy = A2E342078DF3393D2F88C6E6 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		24524F8D1D0D2DB2E78DB767 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = <old-bundle-prefix>.PolarisTests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Polaris.app/Polaris";
+			};
+			name = Release;
+		};
+		5D795C3594ACFE84E834C654 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = <old-bundle-prefix>.PolarisTests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Polaris.app/Polaris";
+			};
+			name = Debug;
+		};
+		69A8CBE902E6630D857E1219 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		C444FD779DCB1C4FCEE85272 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		D12AC9ADB7D1F7E4FBE998A0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = <old-bundle-prefix>.polaris;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		FD83B30B51E2665CD7F7B8C1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = <old-bundle-prefix>.polaris;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1F9BF932EEA6C25F526C7D38 /* Build configuration list for PBXNativeTarget "Polaris" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FD83B30B51E2665CD7F7B8C1 /* Debug */,
+				D12AC9ADB7D1F7E4FBE998A0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		267089ABA03FD3527E224F71 /* Build configuration list for PBXProject "Polaris" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C444FD779DCB1C4FCEE85272 /* Debug */,
+				69A8CBE902E6630D857E1219 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		B60B2209807AAA0736BB5918 /* Build configuration list for PBXNativeTarget "PolarisTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5D795C3594ACFE84E834C654 /* Debug */,
+				24524F8D1D0D2DB2E78DB767 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 60EEC36DCC7C0CFC740BAF48 /* Project object */;
+}

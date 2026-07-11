@@ -1,12 +1,12 @@
 import SwiftUI
 
-// FleetView is the agent-fleet monitor: the phone view of `polaris queue` over
+// FleetView is the agent-fleet monitor: the phone view of `commandem queue` over
 // GET /api/queue -- in-flight runs (with their live activity line) polled every
 // 3s while visible, recent receipts, and the two brakes (per-run Kill, Stop
 // all) via /api/dispatch. Phases, kinds, live lines, and receipts are all
 // computed Go-side; the app renders and dispatches, same as the status screen.
 struct FleetView: View {
-    @EnvironmentObject var api: PolarisAPI
+    @EnvironmentObject var api: CommandemAPI
     @State private var data: QueueResponse?
     @State private var error: String?
     @State private var loading = true
@@ -29,7 +29,7 @@ struct FleetView: View {
             } else if data != nil {
                 runList
             } else if let error {
-                ContentUnavailableView("Couldn't reach Polaris", systemImage: "wifi.exclamationmark",
+                ContentUnavailableView("Couldn't reach Commandem", systemImage: "wifi.exclamationmark",
                                        description: Text(error))
             }
         }
@@ -219,7 +219,7 @@ private func tokenLabel(_ n: Int64) -> String {
 // deliberate safety rung: the runner still runs only when the user starts it,
 // so a phone (or a stolen token) can stage work but never silently run it.
 struct ComposeTaskView: View {
-    @EnvironmentObject var api: PolarisAPI
+    @EnvironmentObject var api: CommandemAPI
     @Environment(\.dismiss) private var dismiss
     let onQueued: (String) -> Void
 
@@ -304,7 +304,7 @@ struct ComposeTaskView: View {
 // previewed assigns; it refuses a bare goal). Workers then appear live in the
 // fleet list; per-run Kill and Stop all apply to them like any other run.
 struct ConductView: View {
-    @EnvironmentObject var api: PolarisAPI
+    @EnvironmentObject var api: CommandemAPI
     @Environment(\.dismiss) private var dismiss
     let onDispatched: (Int) -> Void
 

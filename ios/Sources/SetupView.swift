@@ -1,10 +1,10 @@
 import SwiftUI
 
-// SetupView is first-run config: the server address (the `polaris web` URL, over
+// SetupView is first-run config: the server address (the `commandem web` URL, over
 // LAN/Tailscale) + the bearer token. Connect tests /api/status before saving,
 // so a bad URL/token is caught here rather than looking like an empty dashboard.
 struct SetupView: View {
-    @EnvironmentObject var api: PolarisAPI
+    @EnvironmentObject var api: CommandemAPI
     @State private var url = ""
     @State private var token = ""
     @State private var testing = false
@@ -24,7 +24,7 @@ struct SetupView: View {
                 } header: {
                     Text("Server")
                 } footer: {
-                    Text("Point this at `polaris web` on your Mac (LAN or Tailscale). Start it with a token file; paste that token here.")
+                    Text("Point this at `commandem web` on your Mac (LAN or Tailscale). Start it with a token file; paste that token here.")
                 }
                 if let error {
                     Text(error).foregroundStyle(.red).font(.callout)
@@ -47,7 +47,7 @@ struct SetupView: View {
                     Text("Explore the app with sample data. No server, nothing leaves the phone. Exit any time from the menu.")
                 }
             }
-            .navigationTitle("Polaris")
+            .navigationTitle("Commandem")
         }
         .onAppear { url = api.baseURL }
     }

@@ -6,7 +6,7 @@ import SwiftUI
 // with --allow-dispatch); the result is surfaced inline.
 struct ProjectDetailView: View {
     let project: Project
-    @EnvironmentObject var api: PolarisAPI
+    @EnvironmentObject var api: CommandemAPI
     @State private var working = false
     @State private var message: String?
 

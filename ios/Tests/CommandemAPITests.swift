@@ -1,5 +1,5 @@
 import XCTest
-@testable import Polaris
+@testable import Commandem
 
 // StubURLProtocol intercepts every request URLSession.shared would send
 // (registerClass reaches the shared session's default configuration), records
@@ -50,7 +50,7 @@ final class StubURLProtocol: URLProtocol {
 }
 
 @MainActor
-final class PolarisAPITests: XCTestCase {
+final class CommandemAPITests: XCTestCase {
 
     override func setUp() {
         super.setUp()
@@ -63,8 +63,8 @@ final class PolarisAPITests: XCTestCase {
         super.tearDown()
     }
 
-    private func freshAPI() -> PolarisAPI {
-        let api = PolarisAPI()
+    private func freshAPI() -> CommandemAPI {
+        let api = CommandemAPI()
         api.baseURL = "http://stub.test:7375"
         api.token = "test-token-test-token-test-token-xx"
         api.demo = false
@@ -90,14 +90,14 @@ final class PolarisAPITests: XCTestCase {
     func testConductExecuteBodyCarriesAssignsVerbatim() async throws {
         let api = freshAPI()
         try await api.conductExecute(goal: "improve tests", assigns: [
-            ConductAssign(project: "polaris", task: "add rules tests"),
+            ConductAssign(project: "commandem", task: "add rules tests"),
             ConductAssign(project: "beacon", task: "fix flaky alert test"),
         ])
         let obj = try JSONSerialization.jsonObject(with: StubURLProtocol.captured[0].body) as! [String: Any]
         XCTAssertEqual(obj["goal"] as? String, "improve tests")
         let assigns = obj["assigns"] as! [[String: String]]
         XCTAssertEqual(assigns.count, 2)
-        XCTAssertEqual(assigns[0], ["project": "polaris", "task": "add rules tests"])
+        XCTAssertEqual(assigns[0], ["project": "commandem", "task": "add rules tests"])
     }
 
     // 403 is a CONFIG state (dispatch disabled), mapped to the friendly line --
@@ -106,7 +106,7 @@ final class PolarisAPITests: XCTestCase {
         StubURLProtocol.reset(status: 403, body: #"{"error":"dispatch is disabled"}"#)
         let api = freshAPI()
         do {
-            try await api.dispatch(action: "ack", project: "polaris")
+            try await api.dispatch(action: "ack", project: "commandem")
             XCTFail("expected an error")
         } catch {
             XCTAssertTrue(error.localizedDescription.contains("--allow-dispatch"),
