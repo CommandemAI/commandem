@@ -47,3 +47,6 @@ ios/.build/
 packaging/pypi/dist/
 packaging/pypi/src/*.egg-info/
 packaging/npm/*.tgz
+
+# built binary (go build -o commandem) -- never track it
+/commandem
