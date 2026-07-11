@@ -3,7 +3,9 @@
 **Commandem** is a local-first command center for coordinating coding agents
 across many projects. It ships as a single Go binary, not a Node package.
 
-This npm entry reserves the `commandem` name and points you at the real thing.
+This npm entry (`@scarcrux/commandem`) reserves the name and points you at the
+real thing. (Unscoped `commandem` is blocked by npm's anti-typosquat filter as
+too close to `commander`, which also keeps squatters off it.)
 
 ## Install
 
