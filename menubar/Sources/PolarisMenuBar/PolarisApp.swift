@@ -478,29 +478,20 @@ struct PolarisApp: App {
     // duplicate app instances. Static = once per process launch.
     static var didStartServices = false
 
-    // Menu-bar glyph: the polar-bear-in-sunglasses mark, matching the
-    // app icon and dropdown. The ink strokes ARE the glyph (the source
-    // logo is already an alpha mask: opaque ink on transparent ground),
-    // cropped to content and embedded as a base64 PNG, decoded once into
-    // a template image macOS auto-tints for light/dark menu bars. The ink
-    // is THICKENED (dilated) before embedding so the strokes read as
-    // cleanly as other tray icons at ~16px -- the raw logo's thin lines
-    // went soft when scaled down. Kept in-code (not a bundled file) so the
-    // SwiftPM build stays a single artifact, the same rationale the old
-    // SF Symbol had. Regenerate from Resources/polar-bear.png: crop to the
-    // alpha bbox, dilate the alpha at a ~384px working height
-    // (PIL MaxFilter(5)) to thicken strokes, force RGB to black, scale to
-    // ~96px tall, base64.
-    // The tray glyph: the "command hub" brand mark (a center node directing six
-    // satellites -- one command center over many repos/agents). Drawn as a
-    // template image so macOS recolors it for the active menu bar. Replaced the
-    // Polaris-era polar bear in the Commandem rename.
+    // The tray glyph: the "flagship" command-hub brand mark -- a DOMINANT hub
+    // directing six satellites (one command center over many repos/agents),
+    // matching the app icon (Tools/iconGen.swift) and the website favicon. In
+    // monochrome the app icon's accent core becomes a RING: the hub is drawn
+    // as a donut (even-odd fill), which keeps the command hierarchy legible
+    // at menu-bar size. Drawn as a template image so macOS recolors it for
+    // the active menu bar. Replaced the Polaris-era polar bear in the rename.
     static let commandGlyph: NSImage = {
         let s: CGFloat = 18
         let img = NSImage(size: NSSize(width: s, height: s), flipped: false) { _ in
             NSColor.black.set() // template -> recolored by the menu bar
             let c = NSPoint(x: s / 2, y: s / 2)
-            let orbit: CGFloat = 6.3, sat: CGFloat = 1.85, hub: CGFloat = 2.6
+            let orbit: CGFloat = 6.2, sat: CGFloat = 1.7
+            let hub: CGFloat = 3.0, hole: CGFloat = 1.4
             let spokes = NSBezierPath()
             spokes.lineWidth = 1.4
             spokes.lineCapStyle = .round
@@ -509,13 +500,19 @@ struct PolarisApp: App {
                 let a = CGFloat(i) * .pi / 3
                 let p = NSPoint(x: c.x + orbit * cos(a), y: c.y + orbit * sin(a))
                 pts.append(p)
-                spokes.move(to: c); spokes.line(to: p)
+                // Start each spoke at the ring's edge, not the center, so the
+                // donut hole stays clear (a center-start would ink it over).
+                let from = NSPoint(x: c.x + (hub - 0.3) * cos(a), y: c.y + (hub - 0.3) * sin(a))
+                spokes.move(to: from); spokes.line(to: p)
             }
             spokes.stroke()
             for p in pts {
                 NSBezierPath(ovalIn: NSRect(x: p.x - sat, y: p.y - sat, width: 2 * sat, height: 2 * sat)).fill()
             }
-            NSBezierPath(ovalIn: NSRect(x: c.x - hub, y: c.y - hub, width: 2 * hub, height: 2 * hub)).fill()
+            let ring = NSBezierPath(ovalIn: NSRect(x: c.x - hub, y: c.y - hub, width: 2 * hub, height: 2 * hub))
+            ring.append(NSBezierPath(ovalIn: NSRect(x: c.x - hole, y: c.y - hole, width: 2 * hole, height: 2 * hole)))
+            ring.windingRule = .evenOdd
+            ring.fill()
             return true
         }
         img.isTemplate = true
