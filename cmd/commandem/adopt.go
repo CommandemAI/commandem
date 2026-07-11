@@ -15,14 +15,14 @@ import (
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
-// cmdAdopt registers an EXISTING repository as a tracked polaris project and
+// cmdAdopt registers an EXISTING repository as a tracked commandem project and
 // seeds a starter [[phase]] roadmap from its most recent local Claude
 // conversation. It is the "web session -> project" onramp.
 //
 // A claude.ai/code (Claude Code on the web) session reaches your machine ONLY
 // via `claude --teleport`, which checks out the cloud branch and loads the
 // conversation into a local transcript -- there is no API to enumerate or fetch
-// cloud sessions, so polaris can't reach the cloud itself. adopt picks up from
+// cloud sessions, so commandem can't reach the cloud itself. adopt picks up from
 // what teleport left local: the checked-out repo + the `~/.claude` transcript.
 // It also works on any local repo that has a Claude session, teleported or not.
 //
@@ -274,11 +274,11 @@ func isRegistered(abs string) bool {
 func writeAdoptManifest(dir, name string) error {
 	content := fmt.Sprintf(`name = %q
 
-# polaris.toml -- this project's machine contract. Set a mode so polaris knows
+# polaris.toml -- this project's machine contract. Set a mode so commandem knows
 # how to check or run it, e.g.:
 #   check_command = "go test ./..."   # periodic health check
 #   run_command   = "..."              # long-running process
-# See SPEC.md or `+"`polaris manifest -h`"+`.
+# See SPEC.md or `+"`commandem manifest -h`"+`.
 `, name)
 	return os.WriteFile(filepath.Join(dir, "polaris.toml"), []byte(content), 0o644)
 }
@@ -316,7 +316,7 @@ func printAdoptPlan(abs, name, branch, sessionID, seedVia string, phases []regis
 	if dry {
 		fmt.Println("\n(re-run without --dry-run to apply)")
 	} else {
-		fmt.Printf("\nNext: polaris roadmap %q   |   polaris status\n", name)
+		fmt.Printf("\nNext: commandem roadmap %q   |   commandem status\n", name)
 	}
 }
 

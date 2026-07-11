@@ -22,7 +22,7 @@ const claudeNPMLatestURL = "https://registry.npmjs.org/@anthropic-ai/claude-code
 
 // cmdClaudeCheck compares the installed claude CLI against the latest
 // published version and (optionally) notifies / installs a periodic
-// launchd timer. polaris pins which claude it runs (claudebin), and the
+// launchd timer. commandem pins which claude it runs (claudebin), and the
 // PreToolUse hook + stream-json contract are version-sensitive, so
 // knowing when claude moves is genuinely useful.
 func cmdClaudeCheck(cmd *cobra.Command, _ []string) int {

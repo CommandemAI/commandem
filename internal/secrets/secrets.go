@@ -1,4 +1,4 @@
-// Package secrets redacts likely credentials from text polaris DISPLAYS or
+// Package secrets redacts likely credentials from text commandem DISPLAYS or
 // SERVES -- log tails, diffs, search hits, the web/control surfaces -- so a
 // leaked API key doesn't end up on screen, in a screenshot, or over the LAN
 // dashboard. It is deliberately conservative (specific, well-known token

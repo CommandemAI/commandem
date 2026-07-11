@@ -9,7 +9,7 @@ import (
 )
 
 // cmdTag edits a single project's tags in the registry index (the
-// editable filter labels). `polaris tags` (plural) lists tags in use;
+// editable filter labels). `commandem tags` (plural) lists tags in use;
 // this (singular) mutates one project's set. Subcommands mirror group's.
 func cmdTag(args []string) int {
 	if len(args) == 0 {
@@ -35,14 +35,14 @@ func cmdTag(args []string) int {
 }
 
 func tagUsage(w *os.File) {
-	fmt.Fprint(w, `usage: polaris tag <subcommand>
+	fmt.Fprint(w, `usage: commandem tag <subcommand>
 
-  polaris tag add <project> <tag...>   add tags (union with existing)
-  polaris tag rm  <project> <tag...>   remove tags
-  polaris tag set <project> [tag...]   replace the project's tag set (none = clear)
+  commandem tag add <project> <tag...>   add tags (union with existing)
+  commandem tag rm  <project> <tag...>   remove tags
+  commandem tag set <project> [tag...]   replace the project's tag set (none = clear)
 
 The registry index is edited in place. For tags that survive a
-`+"`polaris add`"+` re-sync, also set them in the project's polaris.toml.
+`+"`commandem add`"+` re-sync, also set them in the project's polaris.toml.
 `)
 }
 
@@ -50,7 +50,7 @@ The registry index is edited in place. For tags that survive a
 // mode, and rewrites it. set with no tags clears them.
 func tagAddRemoveSet(args []string, mode string) int {
 	if len(args) < 1 || (mode != "set" && len(args) < 2) {
-		fmt.Fprintf(os.Stderr, "commandem: usage: polaris tag %s <project> <tag...>\n", mode)
+		fmt.Fprintf(os.Stderr, "commandem: usage: commandem tag %s <project> <tag...>\n", mode)
 		return 2
 	}
 	proj, code := resolveProject(args[0])

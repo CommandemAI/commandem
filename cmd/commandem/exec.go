@@ -45,7 +45,7 @@ func cmdExec(cmd *cobra.Command, args []string) int {
 		cmdArgs = args
 	} else {
 		if len(args) < 2 {
-			fmt.Fprintln(os.Stderr, "commandem: usage: polaris exec [--all|--group G|--tag T] \"<command>\"  (or `polaris exec <pattern> \"<command>\"`)")
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem exec [--all|--group G|--tag T] \"<command>\"  (or `commandem exec <pattern> \"<command>\"`)")
 			return 2
 		}
 		pattern = args[0]
@@ -53,7 +53,7 @@ func cmdExec(cmd *cobra.Command, args []string) int {
 	}
 	command := strings.TrimSpace(strings.Join(cmdArgs, " "))
 	if command == "" {
-		fmt.Fprintln(os.Stderr, "commandem: exec needs a command, e.g. `polaris exec --all \"git status -s\"`.")
+		fmt.Fprintln(os.Stderr, "commandem: exec needs a command, e.g. `commandem exec --all \"git status -s\"`.")
 		return 2
 	}
 

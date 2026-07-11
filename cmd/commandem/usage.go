@@ -46,7 +46,7 @@ type usageReport struct {
 	Total    claude.Stats  `json:"total"`
 	Window   *windowReport `json:"window,omitempty"`
 	Projects []usageRow    `json:"projects"`
-	// Ground-truth subscription usage harvested by `polaris statusline`
+	// Ground-truth subscription usage harvested by `commandem statusline`
 	// (the REAL Claude /usage numbers). Nil unless the statusline is
 	// installed and has fired; consumers prefer it over the estimate above.
 	Real *claudeRealUsage `json:"claude,omitempty"`
@@ -313,7 +313,7 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	}
 
 	// Ground-truth subscription usage (the REAL Claude /usage numbers),
-	// harvested by `polaris statusline` if installed. Preferred over the
+	// harvested by `commandem statusline` if installed. Preferred over the
 	// estimate above.
 	rep.Real = loadClaudeRealUsage()
 
@@ -403,7 +403,7 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	if analysis {
 		printActivityAnalysis(rep.Activity)
 	} else if rep.Activity != nil {
-		fmt.Println("\n  (run `polaris usage --analysis` for the weekly claude activity breakdown)")
+		fmt.Println("\n  (run `commandem usage --analysis` for the weekly claude activity breakdown)")
 	}
 	return 0
 }

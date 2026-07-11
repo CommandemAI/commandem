@@ -109,13 +109,13 @@ func cmdVersion(cmd *cobra.Command, _ []string) int {
 		return 0
 	}
 
-	fmt.Printf("polaris %s\n", cur)
+	fmt.Printf("commandem %s\n", cur)
 	fmt.Printf("  %s %s/%s\n", runtime.Version(), runtime.GOOS, runtime.GOARCH)
 	if !check {
 		return 0
 	}
 	if updateAvailable {
-		fmt.Printf("update available: %s -> %s  (run `polaris update`)\n", baseSemver(cur), info["latest"])
+		fmt.Printf("update available: %s -> %s  (run `commandem update`)\n", baseSemver(cur), info["latest"])
 		return 0
 	}
 	fmt.Println("up to date.")
@@ -130,7 +130,7 @@ func printJSON(v any) {
 
 // cmdUpdate self-updates via `go install ...@latest` - explicit, never
 // automatic. It tracks released tags; for a divergent local checkout,
-// iterate with `go install ./cmd/polaris` from the repo instead (this
+// iterate with `go install ./cmd/commandem` from the repo instead (this
 // installs the released module version, by design). Prints the
 // daemon-restart command; --restart-daemon runs it.
 func cmdUpdate(cmd *cobra.Command, _ []string) int {
@@ -140,7 +140,7 @@ func cmdUpdate(cmd *cobra.Command, _ []string) int {
 		return 1
 	}
 	before := resolveVersion()
-	const mod = "github.com/Scarcrux/commandem/cmd/polaris@latest"
+	const mod = "github.com/Scarcrux/commandem/cmd/commandem@latest"
 	fmt.Printf("commandem: go install %s ...\n", mod)
 	goCmd := exec.Command("go", "install", mod)
 	goCmd.Stdout, goCmd.Stderr = os.Stderr, os.Stderr
@@ -210,7 +210,7 @@ func parseSemver(s string) []int {
 	return out
 }
 
-// latestTag returns the highest semver tag for the polaris repo.
+// latestTag returns the highest semver tag for the commandem repo.
 //
 // It tries the authenticated `gh` CLI first: the repo is PRIVATE, so
 // an unauthenticated GitHub API request 404s. gh is already a polaris

@@ -1,6 +1,6 @@
 package main
 
-// `polaris brief-me` generates an AI daily briefing from your project
+// `commandem brief-me` generates an AI daily briefing from your project
 // state. DRY-RUN by default (never calls Claude without --execute).
 // Credit-gated: without --execute it shows the prompt that would be
 // sent, an estimated token count, and exits. With --execute it spawns
@@ -49,7 +49,7 @@ func cmdBriefMe(cmd *cobra.Command, args []string) int {
 	model, _ := cmd.Flags().GetString("model")
 
 	if len(args) > 0 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris brief-me` takes no positional arguments.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem brief-me` takes no positional arguments.")
 		return 2
 	}
 

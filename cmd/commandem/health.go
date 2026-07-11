@@ -1,8 +1,8 @@
 package main
 
-// `polaris health` audits engineering hygiene across registered
-// projects. Where `polaris doctor` checks registry health (stale
-// working_dirs, toml drift), `polaris health` checks each project for
+// `commandem health` audits engineering hygiene across registered
+// projects. Where `commandem doctor` checks registry health (stale
+// working_dirs, toml drift), `commandem health` checks each project for
 // best practices: pre-commit hooks, test coverage, linter config,
 // trunk-based development, git hygiene, CLAUDE.md brief currency,
 // and gitignore coverage.
@@ -58,7 +58,7 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 	}
 	configs = filterConfigsByGroup(filterConfigsByTag(configs, tag), group)
 	if len(configs) == 0 {
-		fmt.Println("commandem: no registered projects (`polaris add <path>`).")
+		fmt.Println("commandem: no registered projects (`commandem add <path>`).")
 		return 0
 	}
 
@@ -66,7 +66,7 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 	positional := args
 	if len(positional) > 1 {
 		fmt.Fprintln(os.Stderr,
-			"commandem: `polaris health` takes at most one pattern argument.")
+			"commandem: `commandem health` takes at most one pattern argument.")
 		return 2
 	}
 	if len(positional) == 1 {
@@ -104,7 +104,7 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 		if err := store.WithLock(health.StatePath(), func() error {
 			hs := health.LoadState()
 			if hs.SchemaVersion > health.CurrentSchemaVersion {
-				return fmt.Errorf("health.json written by a newer polaris (v%d > v%d); refusing to rewrite (run `polaris update`)",
+				return fmt.Errorf("health.json written by a newer commandem (v%d > v%d); refusing to rewrite (run `commandem update`)",
 					hs.SchemaVersion, health.CurrentSchemaVersion)
 			}
 			if !hs.AckBranch(c.Name, ackBranch) {
@@ -174,7 +174,7 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 	}
 
 	// Update persisted state under a cross-process lock. The menubar
-	// shells `polaris health --json` (which writes here) concurrently
+	// shells `commandem health --json` (which writes here) concurrently
 	// with any CLI run, so an unlocked load-merge-save would lose
 	// first_seen/resolved_at stamps (last-writer-wins). Load inside the
 	// lock so the merge sees fresh state.
@@ -182,7 +182,7 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 	if err := store.WithLock(health.StatePath(), func() error {
 		hs := health.LoadState()
 		if hs.SchemaVersion > health.CurrentSchemaVersion {
-			return fmt.Errorf("health.json written by a newer polaris (v%d > v%d); refusing to rewrite (run `polaris update`)",
+			return fmt.Errorf("health.json written by a newer commandem (v%d > v%d); refusing to rewrite (run `commandem update`)",
 				hs.SchemaVersion, health.CurrentSchemaVersion)
 		}
 		for _, hp := range projectResults {
@@ -233,7 +233,7 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 	}
 
 	if fixCount > 0 {
-		fmt.Printf("commandem: applied %d fix(es). Re-run `polaris health` to confirm.\n", fixCount)
+		fmt.Printf("commandem: applied %d fix(es). Re-run `commandem health` to confirm.\n", fixCount)
 	} else if apply {
 		fmt.Println("commandem: --apply: nothing fixable to apply.")
 	}

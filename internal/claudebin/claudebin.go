@@ -27,8 +27,8 @@ import (
 
 // nestedSessionVars are the env markers Claude Code sets to detect a
 // genuinely nested interactive session (which would share runtime
-// resources). polaris may itself be launched from inside one -- the
-// menubar app opened from a dev terminal, `polaris chat`/`ask` run from
+// resources). commandem may itself be launched from inside one -- the
+// menubar app opened from a dev terminal, `commandem chat`/`ask` run from
 // within Claude Code -- but a headless `claude -p` is a separate process
 // tree, not a nested session, so the guard is a false positive here.
 // Stripping CLAUDECODE is exactly the escape hatch claude's own error
@@ -37,7 +37,7 @@ var nestedSessionVars = []string{"CLAUDECODE", "CLAUDE_CODE_SSE_PORT"}
 
 // gitRepoVars point a git command at a SPECIFIC repo, overriding its working
 // directory. A headless agent runs in a specific dir (notably a `--worktree`
-// throwaway checkout); if polaris was launched with these set (a git hook, a
+// throwaway checkout); if commandem was launched with these set (a git hook, a
 // git wrapper, an editor task env), the agent's `git add && git commit` would
 // land on the INHERITED repo's branch instead of where it is working --
 // defeating worktree isolation, the barrier the RiskyToolDenylist relies on to
@@ -127,7 +127,7 @@ func InstalledVersion() string {
 }
 
 // PathDirs are the directories that must be on a child `claude`'s
-// PATH for it to run when polaris is spawned with a minimal GUI PATH.
+// PATH for it to run when commandem is spawned with a minimal GUI PATH.
 // Resolving the claude BINARY isn't enough: `claude` is a Node
 // script (`#!/usr/bin/env node`), so its own PATH must also find
 // `node` (and any tool it shells). Includes the resolved claude's

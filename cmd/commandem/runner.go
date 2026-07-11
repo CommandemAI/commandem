@@ -32,7 +32,7 @@ const runnerRunRetention = 7 * 24 * time.Hour
 //   - PLAN-ONLY. It runs `agents.Plan` (read-only; RiskyToolDenylist
 //     applies as on every agent run) and stops at awaiting-approval.
 //     It NEVER executes. Moving plan->execute stays an explicit human
-//     `polaris approve` (inc8). Auto-execute is a separate later
+//     `commandem approve` (inc8). Auto-execute is a separate later
 //     increment behind its own off-by-default flag.
 //   - OPT-IN. Only this verb starts it; daemon/status/stream never do.
 //   - SINGLE-FLIGHT. One queued run per tick, serial; the shared
@@ -43,9 +43,9 @@ const runnerRunRetention = 7 * 24 * time.Hour
 //     quota is in overage.
 //   - STOPPABLE. It clears the stop sentinel on startup (starting is
 //     explicit intent), then checks it every tick AND before each
-//     dequeue, so `polaris kill` halts it even mid-loop.
+//     dequeue, so `commandem kill` halts it even mid-loop.
 //   - CRASH-SAFE. The queued->planning transition is committed
-//     atomically BEFORE claude is spawned (the `polaris next`
+//     atomically BEFORE claude is spawned (the `commandem next`
 //     discipline): a crash abandons one run in a non-terminal phase
 //     for the reconciler, never double-runs.
 func cmdRunner(cmd *cobra.Command, _ []string) int {
@@ -109,12 +109,12 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 		plist, _ := launchd.RunnerPlistPath()
 		fmt.Printf("commandem: runner launchd agent installed (%s).\n", plist)
 		fmt.Println("commandem: it starts at login (RunAtLoad, KeepAlive=false:")
-		fmt.Println("commandem: a `polaris kill` stays in effect until the next login).")
+		fmt.Println("commandem: a `commandem kill` stays in effect until the next login).")
 		if autoExec {
 			fmt.Println("commandem: WARNING - installed with --auto-execute: it will")
 			fmt.Println("commandem: execute unattended at login (denylist-confined).")
 		}
-		fmt.Println("commandem: undo with `polaris runner --uninstall`.")
+		fmt.Println("commandem: undo with `commandem runner --uninstall`.")
 		return 0
 	}
 
@@ -125,7 +125,7 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 	if !proceed {
 		fmt.Fprintln(os.Stderr,
 			"polaris-runner: stop sentinel present - launchd start declined. "+
-				"`polaris kill --clear` to re-enable.")
+				"`commandem kill --clear` to re-enable.")
 		return 0
 	}
 	if clearSentinel {
@@ -145,7 +145,7 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 	if autoExec {
 		mode = "AUTO-EXECUTE (denylist-confined to local reversible diffs)"
 	}
-	logf("started (%s); interval=%s budget-runs=%d. `polaris kill` stops.",
+	logf("started (%s); interval=%s budget-runs=%d. `commandem kill` stops.",
 		mode, interval, budgetRuns)
 
 	done := 0
@@ -167,13 +167,13 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 // runnerStartDecision is the kill-switch safety property at startup, as a
 // pure function so both branches are pinnable in a test (the inline
 // version was untested -- a refactor could silently let a launchd start
-// clear a deliberate `polaris kill`).
+// clear a deliberate `commandem kill`).
 //
-//   - manual `polaris runner` (the user typed it): an explicit intent to
+//   - manual `commandem runner` (the user typed it): an explicit intent to
 //     run, so proceed AND clear a stale stop sentinel.
 //   - launchd (--from-launchd, an AUTOMATIC start): proceed only if no
 //     stop is pending, and NEVER clear -- an automatic start must not
-//     silently undo a deliberate `polaris kill`.
+//     silently undo a deliberate `commandem kill`.
 func runnerStartDecision(fromLaunchd, stopRequested bool) (proceed, clearSentinel bool) {
 	if fromLaunchd {
 		return !stopRequested, false
@@ -192,7 +192,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 		}
 	}()
 	if agents.StopRequested() {
-		logf("stop sentinel present - halting. `polaris kill --clear` to allow restart.")
+		logf("stop sentinel present - halting. `commandem kill --clear` to allow restart.")
 		return true
 	}
 	if ctx.Err() != nil {
@@ -305,7 +305,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 
 	if !autoExec {
 		if wt != nil {
-			if ds := presentWorktree(wt, "polaris runner: "+shorten(run.Task, 50)); ds != "" {
+			if ds := presentWorktree(wt, "commandem runner: "+shorten(run.Task, 50)); ds != "" {
 				run.WorktreeBranch = wt.Branch
 			}
 		}
@@ -313,7 +313,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 			logf("run %s: persist plan failed: %v", run.RunID, err)
 			return false
 		}
-		logf("run %s: plan ready -> awaiting-approval (`polaris approve --run %s`)",
+		logf("run %s: plan ready -> awaiting-approval (`commandem approve --run %s`)",
 			run.RunID, run.RunID)
 		return runnerAccount(logf, done, budget)
 	}
@@ -390,7 +390,7 @@ func runnerStep(ctx context.Context, logf func(string, ...any), done *int, budge
 	// presentWorktree returns the diffstat; the branch name is on wt.Branch.
 	var runDiffStat string
 	if wt != nil {
-		runDiffStat = presentWorktree(wt, "polaris runner: "+shorten(run.Task, 50))
+		runDiffStat = presentWorktree(wt, "commandem runner: "+shorten(run.Task, 50))
 		if runDiffStat != "" {
 			run.WorktreeBranch = wt.Branch
 		}

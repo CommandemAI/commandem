@@ -61,7 +61,7 @@ func cmdNotify(cmd *cobra.Command, _ []string) int {
 		plist, _ := launchd.NotifyPlistPath()
 		fmt.Printf("commandem: notify launchd agent installed (%s).\n", plist)
 		fmt.Println("commandem: it starts at login and restarts if it exits.")
-		fmt.Println("commandem: undo with `polaris notify --uninstall`.")
+		fmt.Println("commandem: undo with `commandem notify --uninstall`.")
 		return 0
 	}
 
@@ -182,7 +182,7 @@ func projectMap(projects []project.Project) map[string]project.Project {
 }
 
 // notifyReason derives a short reason string for the notification body.
-// Reuses projectStateSummary (the same text shown in `polaris status`).
+// Reuses projectStateSummary (the same text shown in `commandem status`).
 func notifyReason(projects map[string]project.Project, name string) string {
 	p, ok := projects[name]
 	if !ok {

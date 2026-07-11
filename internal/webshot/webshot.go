@@ -2,7 +2,7 @@
 // primitive of the visual-verify loop (roadmap phase 28): screenshot a running
 // dev server, then judge the render against its design with `analyze --against`.
 // It shells the browser already on the machine (no Puppeteer/Playwright dep),
-// consistent with the polaris tool-shelling doctrine.
+// consistent with the commandem tool-shelling doctrine.
 package webshot
 
 import (

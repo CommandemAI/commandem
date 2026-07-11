@@ -91,13 +91,13 @@ func SaveState(s State) error {
 }
 
 // MutateState runs load -> update -> save under a cross-process lock so the
-// scheduled routine and an ad-hoc `polaris links` can't clobber each other.
+// scheduled routine and an ad-hoc `commandem links` can't clobber each other.
 // Refuses to rewrite a newer-schema file.
 func MutateState(update func(*State)) error {
 	return store.WithLock(statePath(), func() error {
 		s := LoadState()
 		if s.SchemaVersion > CurrentSchemaVersion {
-			return fmt.Errorf("links.json written by a newer polaris (v%d > v%d); refusing to rewrite (run `polaris update`)",
+			return fmt.Errorf("links.json written by a newer commandem (v%d > v%d); refusing to rewrite (run `commandem update`)",
 				s.SchemaVersion, CurrentSchemaVersion)
 		}
 		update(&s)

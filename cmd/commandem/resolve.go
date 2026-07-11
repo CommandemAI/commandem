@@ -45,7 +45,7 @@ func matchProject(pattern string, projects []project.Project) *project.Project {
 			if sugg := match.Suggest(pattern, names, 5); len(sugg) > 0 {
 				fmt.Fprintf(os.Stderr, "commandem: did you mean: %s?\n", strings.Join(sugg, ", "))
 			}
-			fmt.Fprintf(os.Stderr, "commandem: run `polaris projects` to list all %d.\n", len(names))
+			fmt.Fprintf(os.Stderr, "commandem: run `commandem projects` to list all %d.\n", len(names))
 			fmt.Fprintln(os.Stderr, "commandem: patterns match by: exact name, unique prefix, or unique substring (case-insensitive).")
 		}
 		return nil
@@ -53,7 +53,7 @@ func matchProject(pattern string, projects []project.Project) *project.Project {
 	return &projects[idx]
 }
 
-// resolveProject resolves a project pattern against the polaris registry
+// resolveProject resolves a project pattern against the commandem registry
 // (the same source `snapshot.Fetch` uses). Dispatch (open/ack/snooze/log)
 // shares status's source-of-record; the beacon project source is retired
 // (steps 2-4) so there is no fallback -- an empty/unavailable registry is
@@ -63,7 +63,7 @@ func resolveProject(pattern string) (*project.Project, int) {
 	if !polarisSrc.Available() {
 		fmt.Fprintln(os.Stderr,
 			"commandem: no project source available - populate polaris's "+
-				"registry (`polaris scan` or `polaris import`).")
+				"registry (`commandem scan` or `commandem import`).")
 		return nil, 1
 	}
 	projects, err := polarisSrc.Fetch(context.Background())

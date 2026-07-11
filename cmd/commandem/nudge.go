@@ -16,7 +16,7 @@ import (
 // defaultNudge keeps a stalled session moving WITHOUT fabricating a decision on
 // your behalf: it asks the agent to continue, and to surface a blocker rather
 // than guessing. A substantive answer to an agent's question is deliberately
-// NOT auto-generated -- pass an explicit message (or use `polaris suggest
+// NOT auto-generated -- pass an explicit message (or use `commandem suggest
 // --reply` to pick one) when you want to actually answer.
 const defaultNudge = "Please continue where you left off. If you were blocked or waiting on a decision from me, say concisely what you need to proceed rather than guessing."
 
@@ -33,17 +33,17 @@ func lastChatSession(projectName string) string {
 	return ""
 }
 
-// cmdNudge auto-continues a STALLED session that polaris OWNS: it resumes the
+// cmdNudge auto-continues a STALLED session that commandem OWNS: it resumes the
 // session id and sends a bounded continuation, reusing the autopilot
 // guardrails (the RiskyToolDenylist floor + per-turn quota flock via RunTurn,
-// the `polaris kill` stop sentinel, turn/budget caps). It REFUSES an external
-// session -- polaris holds no stdin handle across the OS boundary and claude
+// the `commandem kill` stop sentinel, turn/budget caps). It REFUSES an external
+// session -- commandem holds no stdin handle across the OS boundary and claude
 // won't --resume a live-held session, so external sessions are adopt-only
-// (`polaris chat`). This is the one new autonomy: OFF by default (nothing nudges
+// (`commandem chat`). This is the one new autonomy: OFF by default (nothing nudges
 // unless you run it), confirm-once unless --yes, one-shot unless --watch.
 func cmdNudge(cmd *cobra.Command, args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: polaris nudge <pattern> [\"message\"]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem nudge <pattern> [\"message\"]")
 		return 2
 	}
 	yes, _ := cmd.Flags().GetBool("yes")
@@ -58,13 +58,13 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 		return code
 	}
 
-	// Ownership gate: polaris can nudge only a session it can resume by id (its
+	// Ownership gate: commandem can nudge only a session it can resume by id (its
 	// last chat here IS the newest transcript). External / absent -> adopt-only.
 	owned := claude.OwnedSessionID(cfg.WorkingDir, lastChatSession(cfg.Name))
 	if owned == "" {
 		fmt.Fprintf(os.Stderr,
 			"commandem: no polaris-owned session to nudge in %s -- it's external (raw claude / an IDE) or absent.\n"+
-				"Adopt or interact with it via `polaris chat %s`.\n", cfg.Name, cfg.Name)
+				"Adopt or interact with it via `commandem chat %s`.\n", cfg.Name, cfg.Name)
 		return 1
 	}
 
@@ -86,7 +86,7 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 		fmt.Printf("Nudge %s (resume session %s)?\n  message: %s\n",
 			cfg.Name, shortID(owned), truncate(continuation, 100))
 		if watch {
-			fmt.Printf("  mode: --watch, up to %d turns, budget $%.0f (`polaris kill` stops it)\n",
+			fmt.Printf("  mode: --watch, up to %d turns, budget $%.0f (`commandem kill` stops it)\n",
 				turns, maxBudget)
 		}
 		fmt.Print("Continue? [y/N] ")
@@ -104,7 +104,7 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 	sent := 0
 	for i := 0; i < turns; i++ {
 		if agents.StopRequested() {
-			fmt.Println("commandem: stopped (`polaris kill`).")
+			fmt.Println("commandem: stopped (`commandem kill`).")
 			break
 		}
 		if maxBudget > 0 && totalCost >= maxBudget {
@@ -120,7 +120,7 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 			if strings.Contains(err.Error(), "No conversation found") {
 				fmt.Fprintf(os.Stderr,
 					"commandem: session %s is live-held (an active chat?), so it can't be resumed to nudge.\n"+
-						"Interact with it directly via `polaris chat %s`.\n", shortID(owned), cfg.Name)
+						"Interact with it directly via `commandem chat %s`.\n", shortID(owned), cfg.Name)
 				if sent == 0 {
 					return 1
 				}

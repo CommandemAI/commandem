@@ -1,6 +1,6 @@
 package main
 
-// `polaris search "<query>"` greps every registered project in
+// `commandem search "<query>"` greps every registered project in
 // parallel. Uses `git grep` per project, which is fast and respects
 // .gitignore + .git/info/exclude (untracked files are intentionally
 // not searched -- the same posture VS Code's "Find in workspace"
@@ -55,7 +55,7 @@ func cmdSearch(cmd *cobra.Command, args []string) int {
 
 	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr,
-			"commandem: usage: polaris search [flags] <query>")
+			"commandem: usage: commandem search [flags] <query>")
 		return 2
 	}
 	query := strings.Join(args, " ")

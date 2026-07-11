@@ -1,7 +1,7 @@
 // Package longrun ports beacon's long-running-job tracking: process
 // detection via process_pattern + pgrep, log_glob latest-file resolution,
 // completion_marker / progress_regex parsing. This is phase 11d of the
-// absorption: polaris computes the same RunningPID / LastCompletion /
+// absorption: commandem computes the same RunningPID / LastCompletion /
 // progress fields beacon used to surface via its status output, but
 // directly from filesystem + process state instead of asking beacon.
 package longrun

@@ -44,7 +44,7 @@ func OpenHistory() (*History, error) {
 
 // OpenHistoryAt returns a History handle at an explicit path. Doesn't
 // open a long-lived file descriptor — each Append opens/writes/closes
-// so external tools can tail the file without polaris holding it
+// so external tools can tail the file without commandem holding it
 // locked. Path injection exists for testability.
 func OpenHistoryAt(p string) (*History, error) {
 	if p == "" {
@@ -71,7 +71,7 @@ func (h *History) Append(e HistoryEntry) error {
 }
 
 // Tail returns the last n entries from history.jsonl, oldest-first.
-// Used by `polaris history`. Reads the whole file because the file is
+// Used by `commandem history`. Reads the whole file because the file is
 // small enough (entries are state transitions, not every tick); switch
 // to reverse-seek when growth justifies it.
 func (h *History) Tail(n int) ([]HistoryEntry, error) {

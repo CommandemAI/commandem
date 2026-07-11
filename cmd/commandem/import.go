@@ -23,16 +23,16 @@ type importCandidate struct {
 	Agents       []string `json:"agents"`
 }
 
-// cmdImport bootstraps polaris from your EXISTING agent history: every project
+// cmdImport bootstraps commandem from your EXISTING agent history: every project
 // you've used a coding agent in -- claude (~/.claude/projects), codex
 // (~/.codex/sessions), or gemini (~/.gemini) -- is discovered by its real
 // working_dir and registered, no manual `add` per project. The lowest-friction
-// on-ramp: install polaris, run `polaris import --apply`, and every project +
+// on-ramp: install polaris, run `commandem import --apply`, and every project +
 // its (now cross-agent) conversation graph is there.
 //
 // Dry-run-first (registry-writing): plain `import` lists what it would add;
 // --apply registers them (observe-only entries -- no in-repo polaris.toml is
-// written into your repos; `polaris init <p>` later if you want the full
+// written into your repos; `commandem init <p>` later if you want the full
 // contract).
 func cmdImport(cmd *cobra.Command, _ []string) int {
 	apply, _ := cmd.Flags().GetBool("apply")
@@ -95,14 +95,14 @@ func cmdImport(cmd *cobra.Command, _ []string) int {
 		return 0
 	}
 
-	fmt.Printf("commandem: found %d project(s) from your agent history not yet in polaris:\n", len(candidates))
+	fmt.Printf("commandem: found %d project(s) from your agent history not yet in commandem:\n", len(candidates))
 	for _, c := range candidates {
 		fmt.Printf("  %-32s  %d session(s)  [%s]  %s\n",
 			filepath.Base(c.WorkingDir), c.SessionCount, strings.Join(c.Agents, "/"), c.WorkingDir)
 	}
 
 	if !apply {
-		fmt.Println("\npolaris: dry run. Re-run with `polaris import --apply` to register them.")
+		fmt.Println("\ncommandem: dry run. Re-run with `commandem import --apply` to register them.")
 		return 0
 	}
 
@@ -117,9 +117,9 @@ func cmdImport(cmd *cobra.Command, _ []string) int {
 		}
 		added++
 	}
-	fmt.Printf("\npolaris: imported %d project(s). `polaris status` now includes them;\n", added)
-	fmt.Println("commandem: `polaris sessions --graph <project>` shows each one's (cross-agent) conversation graph,")
-	fmt.Println("commandem: and `polaris remember <project> --import --execute` mines its lessons into memory.")
+	fmt.Printf("\ncommandem: imported %d project(s). `commandem status` now includes them;\n", added)
+	fmt.Println("commandem: `commandem sessions --graph <project>` shows each one's (cross-agent) conversation graph,")
+	fmt.Println("commandem: and `commandem remember <project> --import --execute` mines its lessons into memory.")
 	return 0
 }
 

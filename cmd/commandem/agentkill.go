@@ -17,14 +17,14 @@ import (
 // BEFORE the runner exists, by design: nothing unattended may run
 // until there is a tested way to stop it.
 //
-//	polaris kill                emergency stop: write the runner stop
+//	commandem kill                emergency stop: write the runner stop
 //	                            sentinel + SIGTERM every in-flight
 //	                            worker, mark those runs killed.
-//	polaris kill --all          same as no-arg (explicit form).
-//	polaris kill <pattern>      targeted: kill that project's
+//	commandem kill --all          same as no-arg (explicit form).
+//	commandem kill <pattern>      targeted: kill that project's
 //	                            in-flight run (no global sentinel).
-//	polaris kill --run <id>     targeted: kill exactly that run.
-//	polaris kill --clear        remove the stop sentinel so a runner
+//	commandem kill --run <id>     targeted: kill exactly that run.
+//	commandem kill --clear        remove the stop sentinel so a runner
 //	                            may start again (kills nothing).
 //
 // The stop sentinel is the load-bearing brake: a looping runner that
@@ -41,7 +41,7 @@ func cmdKill(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: clear stop sentinel: %v\n", err)
 			return 1
 		}
-		fmt.Println("commandem: runner stop sentinel cleared - `polaris runner` may start again.")
+		fmt.Println("commandem: runner stop sentinel cleared - `commandem runner` may start again.")
 		return 0
 	}
 
@@ -114,7 +114,7 @@ func cmdKill(cmd *cobra.Command, args []string) int {
 			fmt.Println(i18n.T("kill.fleet_worker", r.RunID))
 		}
 		r.Phase = agents.Killed
-		r.Err = "killed via polaris kill"
+		r.Err = "killed via commandem kill"
 		r.EndedAt = now
 		if err := store.PutRun(r); err != nil {
 			if errors.Is(err, agents.ErrTerminalRun) {
@@ -133,7 +133,7 @@ func cmdKill(cmd *cobra.Command, args []string) int {
 	// brake engages before any reaping). Here we just report the result.
 	if !targeted {
 		fmt.Printf("commandem: stop sentinel set; killed %d in-flight run(s). "+
-			"`polaris kill --clear` to allow the runner again.\n", killed)
+			"`commandem kill --clear` to allow the runner again.\n", killed)
 		return 0
 	}
 	fmt.Printf("commandem: killed %d run(s).\n", killed)

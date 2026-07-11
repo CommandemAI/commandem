@@ -3,7 +3,7 @@ package brief
 // Directives source + the atomic CLAUDE.md writer. Unlike brief.go (pure
 // content-in/content-out marker surgery), these touch the filesystem:
 // the directives.md source under the support dir and the project-tracked
-// CLAUDE.md. They live here, not in cmd/polaris, so both the `brief`
+// CLAUDE.md. They live here, not in cmd/commandem, so both the `brief`
 // verb and the `health` CLAUDE.md-currency check share one implementation
 // instead of duplicating the scaffold + atomic-write logic.
 
@@ -26,10 +26,10 @@ func DirectivesPath() string { return support.Path("directives.md") }
 // iCloud-hygiene directive (the original motivating ask) so `brief` is
 // immediately useful and the format is self-evident.
 const DirectivesSeed = `<!-- This leading comment is guidance for editing THIS file and is
-NOT propagated: ` + "`polaris brief`" + ` strips a single leading HTML
+NOT propagated: ` + "`commandem brief`" + ` strips a single leading HTML
 comment. Everything BELOW it is rendered VERBATIM into the "Standing
 directives" block of every registered project's CLAUDE.md. Edit, then
-re-run ` + "`polaris brief`" + ` (dry-run) / ` + "`polaris brief --apply`" + `. Keep
+re-run ` + "`commandem brief`" + ` (dry-run) / ` + "`commandem brief --apply`" + `. Keep
 directives precise and safe - agents in every project read them. -->
 
 ## iCloud hygiene
@@ -51,9 +51,9 @@ func LoadOrScaffoldDirectives() (string, bool, error) {
 	p := DirectivesPath()
 	if p == "" {
 		if _, herr := os.UserHomeDir(); herr != nil {
-			return "", false, fmt.Errorf("could not resolve the polaris support dir: %w", herr)
+			return "", false, fmt.Errorf("could not resolve the commandem support dir: %w", herr)
 		}
-		return "", false, errors.New("could not resolve the polaris support dir")
+		return "", false, errors.New("could not resolve the commandem support dir")
 	}
 	if b, err := os.ReadFile(p); err == nil {
 		return string(b), false, nil

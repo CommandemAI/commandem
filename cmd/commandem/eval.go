@@ -1,6 +1,6 @@
 package main
 
-// `polaris eval` sends the same prompt to multiple models and compares
+// `commandem eval` sends the same prompt to multiple models and compares
 // outputs side by side. DRY-RUN by default (never sends without
 // --execute). Useful for comparing model quality on a specific task.
 

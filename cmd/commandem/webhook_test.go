@@ -41,7 +41,7 @@ func TestWebhookValidSignature(t *testing.T) {
 		t.Errorf("expected ok:true in response, got %s", resp)
 	}
 	if !strings.Contains(resp, `"project":"polaris"`) {
-		t.Errorf("expected project:polaris in response, got %s", resp)
+		t.Errorf("expected project:commandem in response, got %s", resp)
 	}
 }
 

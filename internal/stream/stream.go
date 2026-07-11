@@ -1,10 +1,10 @@
-// Package stream is the NDJSON-over-stdout/TCP protocol polaris emits
+// Package stream is the NDJSON-over-stdout/TCP protocol commandem emits
 // to long-lived consumers (the menubar, watch loops, jq pipelines).
 //
 // It owns the wire format: schema version, the envelope (event + ts),
 // and the small typed event set (hello/snapshot/attention_enter/
 // attention_leave/error). The polling loop that decides WHEN to emit
-// stays in cmd/polaris because it depends on polaris-internal pieces
+// stays in cmd/commandem because it depends on polaris-internal pieces
 // (fetchSnapshot, the rules package, ack/snooze state) -- this package
 // only owns HOW the wire looks.
 //

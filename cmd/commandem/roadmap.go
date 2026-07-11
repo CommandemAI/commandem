@@ -56,7 +56,7 @@ func findRoadmapDoc(workingDir, explicit string) *roadmapDocInfo {
 
 // roadmapDocOverride returns the roadmap_doc configured for the project at
 // workingDir (from its registry entry), or "". This lets a project WITHOUT an
-// in-repo polaris.toml (added via `polaris add`, e.g. HearthSim) still point the
+// in-repo polaris.toml (added via `commandem add`, e.g. HearthSim) still point the
 // app roadmap at a markdown doc whose name isn't a convention (ENGINE_ROADMAP.md).
 func roadmapDocOverride(workingDir string) string {
 	configs, err := registry.Load()
@@ -101,7 +101,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 				return emitJSON(map[string]any{"project": p.Name, "phases": []registry.Phase{}, "doc": doc})
 			}
 		}
-		fmt.Fprintf(os.Stderr, "commandem: %v (a roadmap needs a polaris.toml -- run `polaris init` in the project)\n", err)
+		fmt.Fprintf(os.Stderr, "commandem: %v (a roadmap needs a polaris.toml -- run `commandem init` in the project)\n", err)
 		return 1
 	}
 	phases := cfg.Phases
@@ -221,7 +221,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	}
 
 	if len(phases) == 0 {
-		fmt.Printf("%s: no roadmap yet. Add a phase:\n  polaris roadmap %q --add \"Phase title\" --status now\n", cfg.Name, cfg.Name)
+		fmt.Printf("%s: no roadmap yet. Add a phase:\n  commandem roadmap %q --add \"Phase title\" --status now\n", cfg.Name, cfg.Name)
 		return 0
 	}
 	fmt.Printf("Roadmap for %s:\n", cfg.Name)
@@ -359,7 +359,7 @@ func suggestRoadmap(cfg registry.ProjectConfig, phases []registry.Phase, model s
 	}
 	fmt.Println(strings.TrimSpace(out))
 	if seededFrom > 0 {
-		fmt.Fprintf(os.Stderr, "\n(informed by %d relevant cross-project lesson(s) from polaris memory)\n", seededFrom)
+		fmt.Fprintf(os.Stderr, "\n(informed by %d relevant cross-project lesson(s) from commandem memory)\n", seededFrom)
 	}
 	return 0
 }
@@ -394,7 +394,7 @@ type rollupRow struct {
 // roadmapRollup renders a cross-project view of every registered project's
 // roadmap -- the command-center answer to "what's in flight everywhere": each
 // project's current "now" phase + done/total progress, projects with active work
-// first. `polaris roadmap` with no project pattern.
+// first. `commandem roadmap` with no project pattern.
 // computeRoadmapRollup gathers every registered project's roadmap state, sorted
 // active-first then least-complete then name. Shared by the CLI rollup and the
 // web /api/roadmap endpoint so they never diverge.
@@ -445,7 +445,7 @@ func roadmapRollup(jsonOut bool) int {
 	}
 
 	if len(rows) == 0 {
-		fmt.Println("No project roadmaps yet. Add phases with `polaris roadmap <project> --add \"...\"`.")
+		fmt.Println("No project roadmaps yet. Add phases with `commandem roadmap <project> --add \"...\"`.")
 		return 0
 	}
 	fmt.Printf("Roadmaps across %d project(s):\n", len(rows))
@@ -525,7 +525,7 @@ func roadmapBoardOutput(jsonOut bool) int {
 		return emitJSON(map[string]any{"cards": cards})
 	}
 	if len(cards) == 0 {
-		fmt.Println("No project roadmaps yet. Add phases with `polaris roadmap <project> --add \"...\"`.")
+		fmt.Println("No project roadmaps yet. Add phases with `commandem roadmap <project> --add \"...\"`.")
 		return 0
 	}
 	for _, st := range registry.PhaseStatuses {

@@ -1,13 +1,13 @@
 // Package coderag is polaris's semantic retrieval over a project's own code and
 // docs: ask a question, get the most relevant file regions back. It is the RAG
 // layer the power-user community builds by hand -- chunk, embed, retrieve --
-// kept local-first and in-scope (it indexes the project polaris already
+// kept local-first and in-scope (it indexes the project commandem already
 // coordinates, no external service). When an embedding model is configured
 // (POLARIS_EMBED_MODEL, the same opt-in as semantic memory) retrieval is cosine
 // over embeddings; unconfigured, it falls back to term-overlap ranking, which
 // still beats a binary grep match for "what's relevant to this question".
 //
-// Distinct from `polaris search` (cross-project exact git grep): coderag is
+// Distinct from `commandem search` (cross-project exact git grep): coderag is
 // single-project and RELEVANCE-ranked, for feeding an agent the right context.
 package coderag
 

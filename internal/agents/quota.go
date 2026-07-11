@@ -6,7 +6,7 @@ package agents
 // The one honest anchor we have is claude's own `isUsingOverage`: it
 // flips true when the window's INCLUDED allowance is spent. At that
 // instant, polaris-observed consumption in that window is a *lower
-// bound* on the real ceiling (polaris is blind to claude.ai / other
+// bound* on the real ceiling (commandem is blind to claude.ai / other
 // CLI use, which draws the same quota). So a "% used" computed
 // against samples of that bound is an UPPER bound on true usage —
 // deliberately conservative (it errs toward "you may be closer to the
@@ -22,7 +22,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/store"
 )
 
-// QuotaWindow is a past rolling window in which polaris observed the
+// QuotaWindow is a past rolling window in which commandem observed the
 // included allowance get exhausted (isUsingOverage flipped true).
 type QuotaWindow struct {
 	ResetsAt time.Time

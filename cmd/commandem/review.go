@@ -1,6 +1,6 @@
 package main
 
-// `polaris review` runs AI code review on uncommitted changes across
+// `commandem review` runs AI code review on uncommitted changes across
 // registered projects. DRY-RUN by default (never calls Claude without
 // --execute). Credit-gated: without --execute it shows the diff size,
 // estimated cost, and exits. With --execute it spawns `claude -p` per
@@ -313,7 +313,7 @@ func reviewPrintJSON(results []reviewFinding) int {
 
 func reviewPrintHuman(results []reviewFinding) {
 	for _, r := range results {
-		fmt.Printf("polaris review: %s\n\n", r.Project)
+		fmt.Printf("commandem review: %s\n\n", r.Project)
 		for _, f := range r.Findings {
 			fmt.Printf("  %s\n", f)
 		}

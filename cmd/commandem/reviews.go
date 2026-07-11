@@ -1,6 +1,6 @@
 package main
 
-// `polaris reviews` shows GitHub PRs awaiting your review across all
+// `commandem reviews` shows GitHub PRs awaiting your review across all
 // registered projects (or one matched project). For each project with
 // a working_dir that is a git repo with a GitHub remote, runs
 // `gh pr list --search "review-requested:@me"` and
@@ -82,7 +82,7 @@ func cmdReviews(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	if len(projects) == 0 {
-		fmt.Println("No projects in the polaris registry.")
+		fmt.Println("No projects in the commandem registry.")
 		return 0
 	}
 

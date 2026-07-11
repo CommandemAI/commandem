@@ -1,13 +1,13 @@
 package main
 
-// `polaris agents` lists the `.claude/agents/*.md` files registered
+// `commandem agents` lists the `.claude/agents/*.md` files registered
 // across polaris-tracked projects. Observation-only by design: the
 // ROADMAP's agent-customization pillar is adoption-gated (no
 // `.claude/agents` in any tracked repo today), so v1 SCAFFOLDS the
 // surface without propagating. Once a project starts authoring
 // agents -- the shared-core sample in examples/agents/reviewer.md
 // is the documented starting point -- this verb already enumerates
-// them; a later `polaris brief`-style propagation can land then,
+// them; a later `commandem brief`-style propagation can land then,
 // not before.
 //
 // Format we accept is the documented shared-core: YAML frontmatter
@@ -53,8 +53,8 @@ func cmdAgents(cmd *cobra.Command, args []string) int {
 	}
 
 	// Filter to one project if a pattern was supplied. matchProject
-	// is the shared resolver in main.go; reuse so `polaris agents`
-	// and `polaris open` agree on the same fuzzy lookup rules.
+	// is the shared resolver in main.go; reuse so `commandem agents`
+	// and `commandem open` agree on the same fuzzy lookup rules.
 	if len(args) > 0 {
 		ps := registry.ToProjects(projects)
 		hit := matchProject(args[0], ps)
@@ -183,7 +183,7 @@ func parseAgentFrontmatter(path string, data []byte) agentFile {
 
 func writeAgentsTable(rows []agentsProject) int {
 	if len(rows) == 0 {
-		fmt.Println("(no projects in the polaris registry)")
+		fmt.Println("(no projects in the commandem registry)")
 		return 0
 	}
 	total := 0
@@ -212,7 +212,7 @@ func writeAgentsTable(rows []agentsProject) int {
 	}
 	fmt.Printf("%d agent file(s) across %d project(s).\n", total, len(rows))
 	fmt.Println("To author a new one, see examples/agents/reviewer.md " +
-		"in the polaris repo for the documented shared-core shape.")
+		"in the commandem repo for the documented shared-core shape.")
 	return 0
 }
 

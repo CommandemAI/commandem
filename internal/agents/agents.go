@@ -1,13 +1,13 @@
 // Package agents implements ROADMAP phase 15b on the dry-run-first
-// path: polaris can run a headless Claude agent against a project in
+// path: commandem can run a headless Claude agent against a project in
 // PLAN mode (read-only — Claude proposes, changes nothing), persist
 // the proposed plan as durable state, and only execute it after an
-// explicit, separate `polaris approve`.
+// explicit, separate `commandem approve`.
 //
 // No new dependency: this drives the `claude` CLI already on PATH
-// (the same binary `polaris open` uses), via `claude -p
+// (the same binary `commandem open` uses), via `claude -p
 // --permission-mode plan|acceptEdits`. Session persistence is left
-// ON so `polaris sessions` shows the agent's transcript like any
+// ON so `commandem sessions` shows the agent's transcript like any
 // other Claude session.
 //
 // Spend safety here is quota/contention-aware, not dollar-based (the
@@ -45,7 +45,7 @@ type Phase string
 
 const (
 	Running  Phase = "running"  // a claude subprocess is in flight right now
-	Planned  Phase = "planned"  // plan produced, awaiting `polaris approve`
+	Planned  Phase = "planned"  // plan produced, awaiting `commandem approve`
 	Executed Phase = "executed" // approved + run with write permission
 	Failed   Phase = "failed"   // plan or execute errored
 
@@ -55,15 +55,15 @@ const (
 	// menubar surface gains these in their own increments.
 	Queued           Phase = "queued"            // enqueued, runner hasn't picked it up
 	Planning         Phase = "planning"          // runner is producing the plan
-	AwaitingApproval Phase = "awaiting-approval" // plan done, needs `polaris approve`
+	AwaitingApproval Phase = "awaiting-approval" // plan done, needs `commandem approve`
 	Executing        Phase = "executing"         // approved + running with write perm
 	Done             Phase = "done"              // executed to completion
-	Killed           Phase = "killed"            // SIGTERM'd via `polaris kill`
+	Killed           Phase = "killed"            // SIGTERM'd via `commandem kill`
 )
 
 // State is the durable record for a project's current agent task.
 // One in-flight task per project keeps the model and the status
-// surface simple; a new `polaris ask` overwrites the previous record.
+// surface simple; a new `commandem ask` overwrites the previous record.
 type State struct {
 	Project   string    `json:"project"`
 	Task      string    `json:"task"`
@@ -241,7 +241,7 @@ func (s *Store) SetLastChatSession(project, id string) error {
 // it) as a cross-process-atomic read-modify-write of agents.json: it
 // takes the file flock, RELOADS the on-disk state into the store, runs
 // fn against that fresh state, then persists — all under the lock. This
-// is what stops two polaris processes (e.g. `runner` transitioning a run
+// is what stops two commandem processes (e.g. `runner` transitioning a run
 // while `kill`/`enqueue` writes another) from clobbering each other's
 // whole-file save. With no path (in-memory test store) it degrades to a
 // plain locked mutate+save. fn must not call another mutating method
@@ -323,12 +323,12 @@ func (s *Store) reloadFromDisk() error {
 		s.mu.Unlock()
 		return nil
 	}
-	// Refuse to rewrite a file a newer polaris wrote: this reload feeds a
+	// Refuse to rewrite a file a newer commandem wrote: this reload feeds a
 	// mutate+save, which would otherwise strip fields this binary doesn't
 	// know (downgrade data loss). Reads elsewhere tolerate a future
 	// version; only the write-back path guards.
 	if f.SchemaVersion > storeSchemaVersion {
-		return fmt.Errorf("agents.json written by a newer polaris (v%d > v%d); refusing to rewrite (run `polaris update`)",
+		return fmt.Errorf("agents.json written by a newer commandem (v%d > v%d); refusing to rewrite (run `commandem update`)",
 			f.SchemaVersion, storeSchemaVersion)
 	}
 	s.mu.Lock()
@@ -385,9 +385,9 @@ func (s *Store) save() error {
 // the plan included in the 20x subscription lands.
 const MaxBudgetUSD = "5"
 
-// ModeNames are the claude --permission-mode values polaris exposes via
-// `polaris ask/chat/enqueue --mode`, in rough escalating-autonomy order.
-// polaris forwards the value verbatim to `claude --permission-mode`, so
+// ModeNames are the claude --permission-mode values commandem exposes via
+// `commandem ask/chat/enqueue --mode`, in rough escalating-autonomy order.
+// commandem forwards the value verbatim to `claude --permission-mode`, so
 // this set tracks claude's own choices (re-check `claude --help` on a
 // claude upgrade and add any new ones here -- this is the single source
 // the validation set + the --mode help/error text both derive from):
@@ -417,9 +417,9 @@ var ValidModes = func() map[string]bool {
 func ModesHelp() string { return strings.Join(ModeNames, "|") }
 
 // Run drives the agent in an explicit permission mode. Plan/Execute
-// are the named convenience paths; Run backs `polaris ask --mode`,
+// are the named convenience paths; Run backs `commandem ask --mode`,
 // where a non-plan mode means "approve in advance" (no separate
-// `polaris approve` step). memLimitMB > 0 activates the RSS watchdog
+// `commandem approve` step). memLimitMB > 0 activates the RSS watchdog
 // (see WatchMemory); 0 means no limit.
 func Run(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int) (string, float64, error) {
 	return runClaude(ctx, workingDir, task, mode, model, effort, memLimitMB)
@@ -458,7 +458,7 @@ func executeMode(mode string) string {
 
 // runClaude drives the `claude` CLI headlessly. Session persistence is
 // intentionally left on (no --no-session-persistence) so the agent's
-// work shows up in `polaris sessions`.
+// work shows up in `commandem sessions`.
 // RiskyToolDenylist is applied via --disallowedTools to EVERY spawned
 // agent, in every mode (including bypassPermissions). The principle:
 // an unattended agent may do anything locally reversible — edit, add,
@@ -862,7 +862,7 @@ func parseAgentRun(r io.Reader, projectName string,
 		// the rest so claude can finish writing and exit -- otherwise it
 		// blocks on a full pipe and cmd.Wait() wedges forever (the
 		// unattended runner has no ctx-cancel rescue, so this would hold
-		// the single-flight lock until `polaris kill`).
+		// the single-flight lock until `commandem kill`).
 		_, _ = io.Copy(io.Discard, r)
 	}
 	return resultText, sessionID, errMsg, costUSD, scanErr
@@ -972,7 +972,7 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 	// Per-turn deadline: a wedged claude (a hung MCP server holding the stdout
 	// pipe, an agent-spawned command blocking on stdin) would otherwise stall an
 	// unattended runner/autopilot run FOREVER while holding the single-flight
-	// lock above -- freezing the whole queue with only `polaris kill` to recover.
+	// lock above -- freezing the whole queue with only `commandem kill` to recover.
 	// context.WithTimeout takes the min of any deadline the caller already set,
 	// so a shorter caller deadline still wins. reapProcessGroup + WaitDelay then
 	// reap the process group when this fires.
@@ -983,7 +983,7 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 	// POLARIS_AGENT_RUN marks every AUTONOMOUS claude turn -- the whole RunTurn
 	// family (ask/autopilot/runner/orchestrate) AND the interactive-chat SIDECAR
 	// (an auto-run alternative-answer helper, also RunTurn). Children inherit
-	// it, so a `polaris <plugin>` invoked from any such turn's Bash is refused
+	// it, so a `commandem <plugin>` invoked from any such turn's Bash is refused
 	// by the plugin dispatcher (marketplace plugins are human-invoked). The
 	// interactive chat MAIN turn spawns separately (chat.go) and is NOT marked
 	// -- a human gates every tool call there. Best-effort floor (an agent with

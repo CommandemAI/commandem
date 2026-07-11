@@ -45,7 +45,7 @@ type CheckResult struct {
 }
 
 // ResultJSON is the wire shape of a check result -- the SINGLE source of truth
-// for both `polaris monitor --json` and the polaris_monitor MCP tool. They used
+// for both `commandem monitor --json` and the polaris_monitor MCP tool. They used
 // to keep byte-identical private copies, so a field add/rename could silently
 // diverge the two wire contracts with no test catching it. (Audit L2.)
 type ResultJSON struct {

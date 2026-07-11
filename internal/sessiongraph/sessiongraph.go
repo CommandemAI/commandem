@@ -1,7 +1,7 @@
 // Package sessiongraph records and reconstructs the BRANCH LINEAGE of claude
-// chat sessions. When polaris rewinds/forks a session (edit-and-rewind, fork,
+// chat sessions. When commandem rewinds/forks a session (edit-and-rewind, fork,
 // regenerate), a NEW session is branched from a parent at a message point;
-// claude itself keeps no cross-session link, so polaris persists the
+// claude itself keeps no cross-session link, so commandem persists the
 // parent->child edge here. That turns a project's conversations into a graph (a
 // "Loom"): sessions as nodes, branch points as edges -- the foundation for
 // graph-based chat sessions (a tree panel / canvas reads this).

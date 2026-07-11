@@ -75,7 +75,7 @@ func TestWritePhasesReplaceNotDuplicate(t *testing.T) {
 }
 
 // TestWritePhasesEmptyIsByteClean: add phases then clear them, and the manifest
-// returns to its original bytes (the invariant behind `polaris roadmap --rm`).
+// returns to its original bytes (the invariant behind `commandem roadmap --rm`).
 func TestWritePhasesEmptyIsByteClean(t *testing.T) {
 	dir := t.TempDir()
 	writePhasesFixture(t, dir)

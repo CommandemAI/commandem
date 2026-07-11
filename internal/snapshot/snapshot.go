@@ -5,7 +5,7 @@
 // behind every verb that needs "the current state of all projects"
 // (status, stream, web, mcp, notify, slack, linear, auto-triage,
 // brief-me). The ack/snooze suppression, attention bucketing, and output
-// formatting stay in cmd/polaris -- this package owns fetch + merge +
+// formatting stay in cmd/commandem -- this package owns fetch + merge +
 // cache only, not policy or rendering.
 package snapshot
 
@@ -56,7 +56,7 @@ type Snapshot struct {
 }
 
 // Fetch is the shared pipeline behind cmdStatus and cmdStream. The
-// polaris registry is the sole project source (the beacon source
+// commandem registry is the sole project source (the beacon source
 // adapter was retired 2026-05). Augmentation sources (git, gh) fan out
 // via errgroup against the project list. Source-level errors below the
 // primary are swallowed inside each source's Fetch - they never abort
@@ -65,7 +65,7 @@ func Fetch(ctx context.Context) (*Snapshot, error) {
 	// Cache-first: return a recently-fetched snapshot if available,
 	// avoiding the full source fan-out on rapid successive calls (web
 	// dashboard refresh, back-to-back CLI commands, MCP). The always-on
-	// `polaris stream` path bypasses this via FetchFresh so its
+	// `commandem stream` path bypasses this via FetchFresh so its
 	// --interval cadence isn't silently capped at the 5s cache TTL.
 	if cached := cache.Read(5 * time.Second); cached != nil {
 		// The cache stores only merged Projects; reconstruct the git/gh
@@ -148,7 +148,7 @@ func fanoutTimeout() time.Duration {
 func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	log.Debugf("FetchFresh: full source fan-out")
 
-	// Beacon-source retirement (steps 2-4): the polaris registry is the
+	// Beacon-source retirement (steps 2-4): the commandem registry is the
 	// sole project source. Beacon the app / its history / the `polaris
 	// migrate` on-ramp are unaffected - only the `beacon status --json`
 	// project adapter is gone.
@@ -163,8 +163,8 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 		configs = cfgs // reused for mergeMonitorState below (no second registry parse)
 	} else {
 		return nil, errors.New(
-			"no project source available - run `polaris scan` to register repos in ~/Code " +
-				"(or `polaris import` if you've used claude in them)")
+			"no project source available - run `commandem scan` to register repos in ~/Code " +
+				"(or `commandem import` if you've used claude in them)")
 	}
 
 	log.Debugf("FetchFresh: %d projects from registry", len(projects))
@@ -237,7 +237,7 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	// Merge monitor state from the persisted monitor.json. The
 	// health_url comes from the registry config, the current status from
 	// the monitor state file. This is a cheap read (no HTTP); actual
-	// checks happen via `polaris monitor`. Reuse the configs
+	// checks happen via `commandem monitor`. Reuse the configs
 	// FetchWithConfigs already parsed -- no second registry.Load() per
 	// snapshot.
 	if configs != nil {
@@ -327,7 +327,7 @@ func mergeStallInputs(projects []project.Project) {
 		if p.Claude == nil || p.Claude.LastActivity.IsZero() {
 			continue
 		}
-		// Owned wait: a polaris chat finished Claude's turn and is waiting for
+		// Owned wait: a commandem chat finished Claude's turn and is waiting for
 		// you. Re-affirm WaitingInput on the final (post-merge) pointer and
 		// record the exact wait-start instant -- agent-store UpdatedAt, not file
 		// mtime, so an unrelated transcript write can't reset the wait clock.
@@ -347,7 +347,7 @@ func mergeStallInputs(projects []project.Project) {
 		if !ok {
 			continue
 		}
-		// Ownership of the CURRENT (newest) session: polaris can nudge it only if
+		// Ownership of the CURRENT (newest) session: commandem can nudge it only if
 		// the last chat it ran IS this session (the shared ownership rule the
 		// `nudge` verb also uses). Reuse the path just scanned -- no second scan.
 		p.Claude.OwnedSession = claude.OwnedSessionIDForPath(path, lastChat)

@@ -18,7 +18,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/store"
 )
 
-// cmdDesign is the design->code intake: hand polaris a DESIGN (a Figma link, a
+// cmdDesign is the design->code intake: hand commandem a DESIGN (a Figma link, a
 // claude.ai published artifact, or a local mockup file) and it stages an
 // implement-this-design agent task with the design context wired up -- the
 // first rung of the design->code pipeline (guided mode is the shell that will
@@ -50,7 +50,7 @@ func cmdDesign(cmd *cobra.Command, args []string) int {
 	}
 
 	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: polaris design <pattern> <figma-url | claude-artifact-url | mockup.html | mockup.png> [--goal \"...\"]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem design <pattern> <figma-url | claude-artifact-url | mockup.html | mockup.png> [--goal \"...\"]")
 		return 2
 	}
 	cfg, code := resolveConfig(args[0])

@@ -1,11 +1,11 @@
 // Package triggers is polaris's declarative reaction layer: rules that fire a
-// polaris action when a project ENTERS the attention bucket. It is deliberately
+// commandem action when a project ENTERS the attention bucket. It is deliberately
 // the narrow, in-scope reading of "event automation" -- not a general workflow
 // engine. It holds the project's two doctrines hard:
 //
 //   - It reacts only to polaris's OWN attention events (rules.Bucket), the thing
-//     polaris already computes; it invents no new event source.
-//   - Actions are a closed set of EXISTING polaris capabilities -- notify, slack,
+//     commandem already computes; it invents no new event source.
+//   - Actions are a closed set of EXISTING commandem capabilities -- notify, slack,
 //     or enqueue a PLAN-ONLY agent task. There is no arbitrary-shell action and
 //     no auto-EXECUTE: `enqueue` only queues work for your review (the runner
 //     still runs only when you start it), so "guardrails before autonomy" and
@@ -13,7 +13,7 @@
 //     stage work; it can never run code on its own.
 //
 // Rules live in triggers.toml under the support dir and are evaluated by a
-// USER-STARTED watcher (`polaris triggers --watch`), never a daemon that starts
+// USER-STARTED watcher (`commandem triggers --watch`), never a daemon that starts
 // itself -- the same discipline as `notify` and `runner`.
 package triggers
 
@@ -67,7 +67,7 @@ func Path() string { return support.Path("triggers.toml") }
 func Load() (Config, error) {
 	p := Path()
 	if p == "" {
-		return Config{}, fmt.Errorf("could not resolve the polaris support dir")
+		return Config{}, fmt.Errorf("could not resolve the commandem support dir")
 	}
 	if _, err := os.Stat(p); os.IsNotExist(err) {
 		return Config{}, nil
@@ -123,12 +123,12 @@ func matchesProject(pattern, project string) bool {
 	return strings.Contains(strings.ToLower(project), strings.ToLower(pattern))
 }
 
-// exampleTOML is the scaffold written by `polaris triggers --init`.
-const exampleTOML = `# polaris triggers -- declarative reactions to attention events.
+// exampleTOML is the scaffold written by `commandem triggers --init`.
+const exampleTOML = `# commandem triggers -- declarative reactions to attention events.
 #
 # Each [[rule]] fires when a project ENTERS the attention bucket and matches.
 # Actions are limited to: notify | slack | enqueue (plan-only; never executes).
-# Evaluate with: polaris triggers (dry-run) / polaris triggers --watch.
+# Evaluate with: commandem triggers (dry-run) / commandem triggers --watch.
 
 # Notify on macOS whenever ANY project needs attention.
 [[rule]]
@@ -157,7 +157,7 @@ do      = "notify"
 func ScaffoldExample(force bool) (string, error) {
 	p := Path()
 	if p == "" {
-		return "", fmt.Errorf("could not resolve the polaris support dir")
+		return "", fmt.Errorf("could not resolve the commandem support dir")
 	}
 	if _, err := os.Stat(p); err == nil && !force {
 		return p, fmt.Errorf("%s already exists (use --force to overwrite)", filepath.Base(p))

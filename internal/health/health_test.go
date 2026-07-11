@@ -1028,7 +1028,7 @@ func TestCheckCLAUDEMDBrief_NoCLAUDEMD(t *testing.T) {
 
 func TestCheckCLAUDEMDBrief_HasCLAUDEMDNoMarkers(t *testing.T) {
 	dir := t.TempDir()
-	// A CLAUDE.md that has no polaris managed block.
+	// A CLAUDE.md that has no commandem managed block.
 	content := "# My Project\n\nSome instructions here.\n"
 	if err := os.WriteFile(filepath.Join(dir, "CLAUDE.md"), []byte(content), 0o644); err != nil {
 		t.Fatal(err)

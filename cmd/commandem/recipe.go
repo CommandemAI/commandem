@@ -28,7 +28,7 @@ import (
 //	                               recipe (.md); --force to overwrite
 //
 // `run` output is plain text by design: pipe it into the agent
-// (`polaris ask <p> "$(polaris recipe run review-diff <p>)"`), into chat, or
+// (`commandem ask <p> "$(commandem recipe run review-diff <p>)"`), into chat, or
 // the clipboard. Templates use {{project}} {{cwd}} {{input}} and the
 // lazily-computed git vars {{diff}} {{staged}} {{status}} {{files}}, plus any
 // `--var key=value`.
@@ -272,7 +272,7 @@ func recipeAdd(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	fmt.Printf("commandem: saved recipe %q. `polaris recipe run %s <project>` to use it.\n", name, name)
+	fmt.Printf("commandem: saved recipe %q. `commandem recipe run %s <project>` to use it.\n", name, name)
 	return 0
 }
 

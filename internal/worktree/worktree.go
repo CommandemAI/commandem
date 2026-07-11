@@ -55,7 +55,7 @@ func Create(repoDir, label, uniq string) (*Worktree, error) {
 
 // Commit stages everything the agent changed and commits it on the branch, so
 // the branch is a self-contained, reviewable unit. Returns false (no error) if
-// the agent changed nothing. Uses an explicit polaris identity so it works even
+// the agent changed nothing. Uses an explicit commandem identity so it works even
 // in a repo with no configured user.
 func (w *Worktree) Commit(message string) (changed bool, err error) {
 	if _, err := git(w.Dir, "add", "-A"); err != nil {
@@ -105,7 +105,7 @@ func isGitRepo(dir string) bool {
 
 // git runs `git -C dir <args...>` and returns stdout (stderr folded into errs).
 // It runs with the inherited GIT_* repo-pointing vars stripped (see
-// cleanGitEnv): otherwise, when polaris runs inside a git hook (e.g.
+// cleanGitEnv): otherwise, when commandem runs inside a git hook (e.g.
 // pre-commit sets GIT_DIR / GIT_INDEX_FILE), those env vars override `-C dir`
 // and the command targets the wrong repo ("index file open failed").
 func git(dir string, args ...string) (string, error) {

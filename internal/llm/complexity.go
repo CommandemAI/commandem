@@ -189,7 +189,7 @@ func inferLocalTier(model string) string {
 	return ""
 }
 
-// EffectiveLocalTier is the capability tier polaris trusts the local server at:
+// EffectiveLocalTier is the capability tier commandem trusts the local server at:
 // an explicit POLARIS_LOCAL_LLM_TIER (low|medium|high) wins, else it is inferred
 // from POLARIS_LOCAL_LLM_MODEL's name, else "medium" (assume mid-capable; the
 // env overrides). This is the auto-detected "lean on local" dial -- a big local

@@ -120,7 +120,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 
 // cmdEnqueue records a cross-project agent task as a queued AgentRun.
 // It NEVER spawns claude - it is pure durable state, the safe
-// foundation of the 15b runtime. `polaris runner` (a later, opt-in
+// foundation of the 15b runtime. `commandem runner` (a later, opt-in
 // verb) is what actually executes queued runs; until then this is a
 // durable cross-project agent todo and nothing autonomous happens.
 func cmdEnqueue(cmd *cobra.Command, args []string) int {
@@ -143,14 +143,14 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	// until you start the runner.
 	if tag != "" || group != "" {
 		if len(args) < 1 {
-			fmt.Fprintln(os.Stderr, "commandem: usage: polaris enqueue --group <g> <task...>")
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem enqueue --group <g> <task...>")
 			return 2
 		}
 		return enqueueMany(tag, group, strings.Join(args, " "), mode, model, effort, force)
 	}
 
 	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: polaris enqueue [--mode M] <pattern> <task...> (or --tag/--group <task...>)")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem enqueue [--mode M] <pattern> <task...> (or --tag/--group <task...>)")
 		return 2
 	}
 	cfg, code := resolveConfig(args[0])
@@ -321,7 +321,7 @@ func queueOnce(jsonOut, prune bool) int {
 		return 0
 	}
 	if len(runs) == 0 {
-		fmt.Println("commandem: no agent runs queued. `polaris enqueue <project> <task>` to add one.")
+		fmt.Println("commandem: no agent runs queued. `commandem enqueue <project> <task>` to add one.")
 		return 0
 	}
 	// Group by phase, ordered queued -> in-flight -> terminal.
@@ -535,7 +535,7 @@ func watchQueue() int {
 	defer cancel()
 	for {
 		fmt.Print("\033[H\033[2J") // clear screen + home cursor
-		fmt.Printf("polaris queue · %s (Ctrl-C to exit)\n", time.Now().Format("15:04:05"))
+		fmt.Printf("commandem queue · %s (Ctrl-C to exit)\n", time.Now().Format("15:04:05"))
 		queueOnce(false, false)
 		select {
 		case <-ctx.Done():

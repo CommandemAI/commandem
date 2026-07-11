@@ -67,7 +67,7 @@ func cmdBrief(cmd *cobra.Command, _ []string) int {
 	if scaffolded {
 		fmt.Printf("commandem: created %s (seeded with the iCloud directive).\n",
 			brief.DirectivesPath())
-		fmt.Println("commandem: edit it, then re-run `polaris brief` to preview.")
+		fmt.Println("commandem: edit it, then re-run `commandem brief` to preview.")
 	}
 
 	configs, err := registry.Load()
@@ -76,7 +76,7 @@ func cmdBrief(cmd *cobra.Command, _ []string) int {
 		return 1
 	}
 	if len(configs) == 0 {
-		fmt.Println("commandem: no registered projects (`polaris add <path>`).")
+		fmt.Println("commandem: no registered projects (`commandem add <path>`).")
 		return 0
 	}
 
@@ -160,7 +160,7 @@ func cmdBrief(cmd *cobra.Command, _ []string) int {
 	}
 	if !apply {
 		fmt.Printf("commandem: dry run - %d project(s) would change. "+
-			"Re-run `polaris brief --apply` to write.\n", changed)
+			"Re-run `commandem brief --apply` to write.\n", changed)
 	} else {
 		fmt.Printf("commandem: applied to %d project(s).\n", changed)
 	}
@@ -196,7 +196,7 @@ func stripLeadingComment(s string) string {
 // loadGroupDirectives reads a group's directives content (leading
 // guidance comment stripped), or "" if the file is missing/empty. Never
 // creates anything - the per-project propagation loop must have no side
-// effects on a plain `polaris brief`.
+// effects on a plain `commandem brief`.
 func loadGroupDirectives(groupName string) string {
 	p := groupDirectivesPath(groupName)
 	if p == "" {
@@ -216,7 +216,7 @@ func loadGroupDirectives(groupName string) string {
 func loadOrScaffoldGroupDirectives(groupName string) (string, bool, error) {
 	p := groupDirectivesPath(groupName)
 	if p == "" {
-		return "", false, errors.New("could not resolve the polaris groups dir")
+		return "", false, errors.New("could not resolve the commandem groups dir")
 	}
 	if b, err := os.ReadFile(p); err == nil {
 		return stripLeadingComment(string(b)), false, nil
@@ -226,7 +226,7 @@ func loadOrScaffoldGroupDirectives(groupName string) (string, bool, error) {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return "", false, fmt.Errorf("create groups dir: %w", err)
 	}
-	seed := "<!-- Standing directives for the \"" + groupName + "\" group. `polaris brief`\n" +
+	seed := "<!-- Standing directives for the \"" + groupName + "\" group. `commandem brief`\n" +
 		"appends everything BELOW this comment into the CLAUDE.md of every\n" +
 		"project in this group, after the global directives. This comment is\n" +
 		"NOT propagated. Keep directives precise - agents in the group read them. -->\n"

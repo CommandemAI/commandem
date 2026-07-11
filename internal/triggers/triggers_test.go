@@ -22,7 +22,7 @@ func TestMatch(t *testing.T) {
 		t.Error("the * rule should always match")
 	}
 	if !names["polaris-checks"] {
-		t.Error("polaris + 'check' reason should match (case-insensitive substring)")
+		t.Error("commandem + 'check' reason should match (case-insensitive substring)")
 	}
 	if names["errors"] {
 		t.Error("the error rule should NOT match a non-error reason")

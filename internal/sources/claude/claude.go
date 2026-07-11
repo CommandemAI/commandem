@@ -1,17 +1,17 @@
 // Package claude surfaces Claude Code session state per project by
 // reading ~/.claude/projects/<encoded-working-dir>/. It is the
 // Claude-aware source the platform-ambition memory always anticipated:
-// polaris tracks Claude work (sessions, transcripts), not just generic
+// commandem tracks Claude work (sessions, transcripts), not just generic
 // git/gh state.
 //
 // Two access tiers, deliberately split for performance:
 //
 //   - Fetch is stat-only (count files + newest mtime + best-effort
-//     title). It runs inside the `polaris status` fan-out and must
+//     title). It runs inside the `commandem status` fan-out and must
 //     stay sub-second across ~20 projects, so it never parses a full
 //     transcript.
 //   - Sessions / Transcript parse JSONL and are only invoked by the
-//     explicit `polaris sessions` verb, where the cost is acceptable.
+//     explicit `commandem sessions` verb, where the cost is acceptable.
 package claude
 
 import (
@@ -45,13 +45,13 @@ var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
 
 // EncodePath maps a working_dir to its ~/.claude/projects subdir name.
 //
-// EXTERNAL CONTRACT, not a polaris choice: claude itself names the session
-// directories with this lossy scheme, so polaris must reproduce it BYTE-FOR-
+// EXTERNAL CONTRACT, not a commandem choice: claude itself names the session
+// directories with this lossy scheme, so commandem must reproduce it BYTE-FOR-
 // BYTE to find them. It is therefore intentionally NOT "fixed" to avoid the
 // theoretical collision (e.g. `/foo_bar` and `/foo.bar` both -> `-foo-bar`):
 // a hash or smarter escaping would no longer match the directories claude
 // creates, breaking session lookup entirely. Any collision here is claude's,
-// and polaris inherits it by necessity. Re-verify on a claude upgrade.
+// and commandem inherits it by necessity. Re-verify on a claude upgrade.
 func EncodePath(workingDir string) string {
 	return nonAlnum.ReplaceAllString(workingDir, "-")
 }
@@ -91,7 +91,7 @@ type Discovered struct {
 // of ~/.claude/projects/), reading each one's real working_dir from a session's
 // `cwd` and counting sessions. Dirs with no parseable session, or whose
 // working_dir no longer exists on disk, are skipped. This is the basis of
-// `polaris import` -- bootstrap polaris from your existing claude history
+// `commandem import` -- bootstrap commandem from your existing claude history
 // instead of registering projects by hand. Sorted most-sessions first.
 func DiscoverProjects() ([]Discovered, error) {
 	root, err := projectsRoot()
@@ -182,7 +182,7 @@ func readCWD(path string) string {
 // Fetch is the STAT-ONLY augmentation entry point for `polaris
 // status`. Per working_dir: count *.jsonl transcripts and find the
 // newest mtime — no transcript is opened or parsed (titles/per-session
-// detail live behind `polaris sessions`). Returns a map keyed by
+// detail live behind `commandem sessions`). Returns a map keyed by
 // working_dir; projects with no Claude history are absent.
 func Fetch(_ context.Context, workingDirs []string) map[string]project.ClaudeStatus {
 	out := make(map[string]project.ClaudeStatus, len(workingDirs))
@@ -520,7 +520,7 @@ func shortenSnippet(s string) string {
 	return string(r[:cap-1]) + "..."
 }
 
-// Turn is one rendered conversation turn for `polaris sessions --view`.
+// Turn is one rendered conversation turn for `commandem sessions --view`.
 type Turn struct {
 	Role string    `json:"role"`
 	Text string    `json:"text"`
@@ -651,9 +651,9 @@ func NewestSessionFile(workingDir string) (path string, mod time.Time, ok bool) 
 	return path, mod, ok
 }
 
-// OwnedSessionID reports the session id polaris can resume to nudge a project:
+// OwnedSessionID reports the session id commandem can resume to nudge a project:
 // lastChat (a chat proxy's last session id) IFF it is the project's CURRENT
-// newest transcript on disk, else "". A match means polaris owns the live
+// newest transcript on disk, else "". A match means commandem owns the live
 // conversation; a mismatch means lastChat points at an older session and a
 // nudge would resume the wrong one. The single ownership rule shared by the
 // snapshot stamp and the `nudge` verb, so they can't drift.

@@ -382,7 +382,7 @@ func TestOKForReadOnlyVerbWithFakeBinary(t *testing.T) {
 		t.Errorf("verb = %q, want version", resp.Verb)
 	}
 	// /usr/bin/true exits 0 with empty output; the response shape is
-	// what we're pinning here, not the actual polaris behavior.
+	// what we're pinning here, not the actual commandem behavior.
 	if resp.ExitCode != 0 {
 		t.Errorf("exit_code = %d, want 0", resp.ExitCode)
 	}

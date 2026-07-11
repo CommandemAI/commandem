@@ -6,7 +6,7 @@ Usage:
 Flags:
       --auto-execute         Also EXECUTE awaiting-approval runs (opt-in).
       --budget-runs string   Stop after this many successful runs (0 = unlimited). (default "0")
-      --from-launchd         Honor a polaris kill stop sentinel by exiting (used by launchd).
+      --from-launchd         Honor a commandem kill stop sentinel by exiting (used by launchd).
   -h, --help                 help for runner
       --install              Install + load the launchd agent so the runner survives logout.
       --interval string      Tick interval between queue scans. (default "15s")

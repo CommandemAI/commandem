@@ -26,7 +26,7 @@ import (
 )
 
 // maxFanout is the hard ceiling on concurrent sub-agents -- the line between a
-// deliberate, bounded fan-out and an always-on swarm (which polaris does not
+// deliberate, bounded fan-out and an always-on swarm (which commandem does not
 // do). Even with --fanout above this, the orchestrator caps here.
 const maxFanout = 6
 
@@ -35,7 +35,7 @@ const maxFanout = 6
 // serially. Each sub-task is an ordinary autopilot run in its OWN throwaway git
 // worktree, so parallel agents never touch each other's files or your live tree,
 // and every autopilot guardrail holds (RiskyToolDenylist floor, per-run
-// turn/budget caps, `polaris kill`, receipts). It is one-shot and user-invoked
+// turn/budget caps, `commandem kill`, receipts). It is one-shot and user-invoked
 // -- NOT a daemon, NOT a persistent swarm. Dry-run by default; --execute runs it
 // after a single confirmation.
 func cmdOrchestrate(cmd *cobra.Command, args []string) int {
@@ -80,7 +80,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	}
 
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: polaris orchestrate [flags] <pattern> --task \"...\" --task \"...\"  (or `--goal \"...\" --all/--group/--tag` to broadcast across projects)")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem orchestrate [flags] <pattern> --task \"...\" --task \"...\"  (or `--goal \"...\" --all/--group/--tag` to broadcast across projects)")
 		return 2
 	}
 	// JSON confirm rule (the same contract the across path + conduct enforce):
@@ -109,7 +109,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		}
 	}
 	if len(subtasks) < 2 {
-		fmt.Fprintln(os.Stderr, "commandem: orchestrate needs at least 2 `--task` entries (for one task, use `polaris autopilot`).")
+		fmt.Fprintln(os.Stderr, "commandem: orchestrate needs at least 2 `--task` entries (for one task, use `commandem autopilot`).")
 		return 2
 	}
 	if fanout <= 0 {
@@ -140,7 +140,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		if verifyCmd != "" {
 			caps += fmt.Sprintf(", verify(%s)", verifyCmd)
 		}
-		fmt.Printf("  caps: %s; stops on AUTOPILOT_DONE or `polaris kill`.\n", caps)
+		fmt.Printf("  caps: %s; stops on AUTOPILOT_DONE or `commandem kill`.\n", caps)
 	}
 
 	if !execute {
@@ -157,13 +157,13 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 				"project": cfg.Name, "subtasks": subs, "dry_run": true,
 			})
 		}
-		fmt.Println("\npolaris: dry run. Re-run with --execute to fan out (worktree-isolated, denylist floor).")
+		fmt.Println("\ncommandem: dry run. Re-run with --execute to fan out (worktree-isolated, denylist floor).")
 		return 0
 	}
 
 	if agents.StopRequested() {
 		fmt.Fprintln(os.Stderr,
-			"commandem: a stop sentinel is set (`polaris kill`); clear it with `polaris kill --clear` first.")
+			"commandem: a stop sentinel is set (`commandem kill`); clear it with `commandem kill --clear` first.")
 		return 1
 	}
 
@@ -176,7 +176,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	}
 
 	if !yes {
-		fmt.Printf("\npolaris: this runs %d UNATTENDED claude agents (up to %d at once), auto-approving every\n", len(subtasks), fanout)
+		fmt.Printf("\ncommandem: this runs %d UNATTENDED claude agents (up to %d at once), auto-approving every\n", len(subtasks), fanout)
 		fmt.Println("  tool (bypassPermissions) under the egress denylist floor. Each runs in an isolated")
 		fmt.Println("  worktree branch you review afterward. It spends Claude quota across many turns.")
 		if allowWeb {
@@ -207,7 +207,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	// Queue visibility, same contract as the cross-project core: every
 	// sub-task worker is a durable AgentRun (created before its agent
 	// spawns), and a store-load failure FAILS CLOSED rather than running
-	// unattended workers that `polaris queue` can't see and `kill --run`
+	// unattended workers that `commandem queue` can't see and `kill --run`
 	// can't target.
 	runStore, serr := agents.LoadStore()
 	if serr != nil {
@@ -270,7 +270,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	}
 
 	if !jsonOut {
-		fmt.Printf("\npolaris: orchestrating %d sub-tasks (fan-out %d)...\n", len(subtasks), fanout)
+		fmt.Printf("\ncommandem: orchestrating %d sub-tasks (fan-out %d)...\n", len(subtasks), fanout)
 	}
 	var logMu sync.Mutex // serialize concurrent progress lines from the workers
 	results := orchestrate.Run(ctx, orchestrate.Config{Fanout: fanout}, subtasks, runOne, orchestrate.Hooks{
@@ -307,7 +307,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		})
 	}
 
-	fmt.Printf("\npolaris: orchestration complete -- %d sub-tasks, ~$%.2f total.\n", len(results), totalCost)
+	fmt.Printf("\ncommandem: orchestration complete -- %d sub-tasks, ~$%.2f total.\n", len(results), totalCost)
 	for _, r := range results {
 		status := orchestrateStatus(r)
 		fmt.Printf("  %d. %-50s %s\n", r.ID, truncTask(r.Task, 50), status)
@@ -318,7 +318,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			fmt.Printf("       note: %s\n", r.Note)
 		}
 	}
-	fmt.Printf("\npolaris: review the branches, then merge the ones you want (git -C %s merge <branch>).\n", cfg.WorkingDir)
+	fmt.Printf("\ncommandem: review the branches, then merge the ones you want (git -C %s merge <branch>).\n", cfg.WorkingDir)
 	return 0
 }
 
@@ -329,7 +329,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 // a note pointing at it, so the agent's work is never silently stranded (the
 // autopilot sibling presentWorktree does the same).
 func commitWorktreeQuiet(w *worktree.Worktree) (string, string, string) {
-	changed, err := w.Commit("polaris orchestrate sub-task")
+	changed, err := w.Commit("commandem orchestrate sub-task")
 	if err != nil {
 		return "", "", fmt.Sprintf("commit failed, changes kept in worktree %s: %v", w.Dir, err)
 	}
@@ -382,7 +382,7 @@ type orchestrateAcrossOpts struct {
 // (--all/--group/--tag), each an isolated autopilot run in its OWN git worktree
 // in its OWN repo. This is the "agents across projects" capability WITH every
 // guardrail kept: bounded fan-out (maxFanout ceiling), dry-run by default,
-// confirm-once, the RiskyToolDenylist floor, `polaris kill`, per-run turn/budget
+// confirm-once, the RiskyToolDenylist floor, `commandem kill`, per-run turn/budget
 // caps, receipts, and changes that land on branches you review before merge. It
 // is user-invoked and one-shot -- deliberately NOT an always-on swarm.
 func orchestrateAcross(o orchestrateAcrossOpts) int {
@@ -447,7 +447,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		if o.verifyCmd != "" {
 			caps += fmt.Sprintf(", verify(%s)", o.verifyCmd)
 		}
-		fmt.Printf("  caps: %s; stops on AUTOPILOT_DONE or `polaris kill`.\n", caps)
+		fmt.Printf("  caps: %s; stops on AUTOPILOT_DONE or `commandem kill`.\n", caps)
 	}
 
 	if !o.execute {
@@ -460,11 +460,11 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 				"goal": goal, "projects": names, "fanout": fanout, "dry_run": true,
 			})
 		}
-		fmt.Println("\npolaris: dry run. Re-run with --execute to fan out (worktree-isolated, denylist floor).")
+		fmt.Println("\ncommandem: dry run. Re-run with --execute to fan out (worktree-isolated, denylist floor).")
 		return 0
 	}
 	if agents.StopRequested() {
-		fmt.Fprintln(os.Stderr, "commandem: a stop sentinel is set (`polaris kill`); clear it with `polaris kill --clear` first.")
+		fmt.Fprintln(os.Stderr, "commandem: a stop sentinel is set (`commandem kill`); clear it with `commandem kill --clear` first.")
 		return 1
 	}
 
@@ -476,7 +476,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	}
 
 	if !o.yes {
-		fmt.Printf("\npolaris: this runs %d UNATTENDED claude agents (up to %d at once), one per project, auto-approving\n", len(targets), fanout)
+		fmt.Printf("\ncommandem: this runs %d UNATTENDED claude agents (up to %d at once), one per project, auto-approving\n", len(targets), fanout)
 		fmt.Println("  every tool (bypassPermissions) under the egress denylist floor. Each runs in an isolated")
 		fmt.Println("  worktree branch in its own repo, which you review afterward. It spends Claude quota.")
 		if o.allowWeb {
@@ -504,7 +504,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	}
 
 	if !o.jsonOut {
-		fmt.Printf("\npolaris: orchestrating %d project(s) (fan-out %d)...\n", len(targets), fanout)
+		fmt.Printf("\ncommandem: orchestrating %d project(s) (fan-out %d)...\n", len(targets), fanout)
 	}
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
 		fanout: fanout, maxTurns: o.maxTurns, maxBudget: o.maxBudget,
@@ -535,7 +535,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		})
 	}
 
-	fmt.Printf("\npolaris: cross-project orchestration complete -- %d project(s), ~$%.2f total.\n", len(results), totalCost)
+	fmt.Printf("\ncommandem: cross-project orchestration complete -- %d project(s), ~$%.2f total.\n", len(results), totalCost)
 	for _, r := range results {
 		p := targets[r.ID-1]
 		fmt.Printf("  %-24s %s\n", p.Name, orchestrateStatus(r))
@@ -546,7 +546,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 			fmt.Printf("       note: %s\n", r.Note)
 		}
 	}
-	fmt.Println("\npolaris: review each project's branch, then merge the ones you want (git -C <dir> merge <branch>).")
+	fmt.Println("\ncommandem: review each project's branch, then merge the ones you want (git -C <dir> merge <branch>).")
 	return 0
 }
 
@@ -574,7 +574,7 @@ type acrossRunOpts struct {
 // runAcrossProjects is the SHARED cross-project dispatch core: each assignment
 // runs as an ordinary autopilot run in an isolated git worktree in ITS OWN
 // repo (bypassPermissions under the RiskyToolDenylist floor, per-run
-// turn/budget caps, `polaris kill` polled between launches and turns), and a
+// turn/budget caps, `commandem kill` polled between launches and turns), and a
 // receipt is appended per assignment. Results come back in assignment order
 // (results[i] is assignments[i]; SubResult.ID is i+1). Both `orchestrate
 // --goal` and `conduct` dispatch through here, so the guardrails cannot
@@ -586,7 +586,7 @@ type acrossRunOpts struct {
 // committed BEFORE its agent spawns (registerFleetRun; the crash-safe
 // discipline, so a crash can never leave an invisible worker -- the stale-pid
 // reconciler fails it), moved to done/failed on completion (finishFleetRun;
-// a `polaris kill --run <id>` Killed verdict wins the race via
+// a `commandem kill --run <id>` Killed verdict wins the race via
 // ErrTerminalRun), and polled between turns so a per-run kill stops exactly
 // that worker at the next turn boundary (runHalted in ShouldStop).
 func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o acrossRunOpts) ([]orchestrate.SubResult, error) {
@@ -632,9 +632,9 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
 				return agents.RunTurn(ctx, w.Dir, task, "bypassPermissions", o.model, o.effort, resumeID, memLimit, o.allowWeb, o.allow)
 			}
-			// Between turns: stop on the global sentinel (`polaris kill`) OR
+			// Between turns: stop on the global sentinel (`commandem kill`) OR
 			// when THIS worker's own run was moved terminal by another process
-			// (`polaris kill --run <id>` marks it Killed) -- the surgical
+			// (`commandem kill --run <id>` marks it Killed) -- the surgical
 			// per-run brake.
 			hooks := autopilot.Hooks{ShouldStop: func() bool {
 				if agents.StopRequested() {
@@ -703,8 +703,8 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 
 // registerFleetRun commits the queue-visible AgentRun record for ONE
 // cross-project fleet worker BEFORE its agent spawns -- the crash-safe
-// discipline (phase commits before claude runs), so `polaris queue` shows the
-// worker live, `polaris kill --run <id>` can target it, and a crashed conduct/
+// discipline (phase commits before claude runs), so `commandem queue` shows the
+// worker live, `commandem kill --run <id>` can target it, and a crashed conduct/
 // orchestrate process leaves a pid the stale-run reconciler fails rather than
 // an invisible worker. Phase starts at Executing (the worker IS executing;
 // there is no queued/plan stage in a fleet dispatch). The nil-store guard is
@@ -740,7 +740,7 @@ func registerFleetRun(store *agents.Store, project, task string, o acrossRunOpts
 // done on any completed outcome (sentinel/verified/until/max-turns/budget --
 // the receipt carries the exact reason), failed on error or an interrupted
 // run. A refused write (ErrTerminalRun) is the documented benign kill race:
-// `polaris kill` already marked the run Killed and that verdict stands -- the
+// `commandem kill` already marked the run Killed and that verdict stands -- the
 // worker's late write loses, never resurrects. Nil store/record is a no-op.
 func finishFleetRun(store *agents.Store, r *agents.AgentRun, res orchestrate.SubResult) {
 	if store == nil || r == nil {
@@ -764,7 +764,7 @@ func finishFleetRun(store *agents.Store, r *agents.AgentRun, res orchestrate.Sub
 }
 
 // runHalted reports whether a fleet worker's own run was moved to a terminal
-// phase by ANOTHER process -- `polaris kill --run <id>` marks it Killed (the
+// phase by ANOTHER process -- `commandem kill --run <id>` marks it Killed (the
 // surgical per-run brake), the stale-run reconciler can mark it Failed.
 // Polled between turns via the worker's ShouldStop hook. It must read the
 // ON-DISK store fresh each call (the in-process store won't see another

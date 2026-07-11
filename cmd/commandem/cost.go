@@ -33,7 +33,7 @@ type costReport struct {
 	Total    costRow   `json:"total"`
 }
 
-// Sonnet pricing (the most common model for polaris chat/ask). These
+// Sonnet pricing (the most common model for commandem chat/ask). These
 // are rough estimates for directional "which project costs the most"
 // ranking, not invoicing. Updated when Anthropic publishes new rates.
 const (
@@ -71,7 +71,7 @@ func cmdCost(cmd *cobra.Command, args []string) int {
 		return cmdCostSingle(args[0], configs, since, period, jsonOut)
 	}
 	if len(args) > 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris cost` accepts zero or one project pattern.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem cost` accepts zero or one project pattern.")
 		return 2
 	}
 

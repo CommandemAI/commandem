@@ -1,9 +1,9 @@
 package main
 
-// `polaris statusline` is a Claude Code statusLine provider. The user sets
+// `commandem statusline` is a Claude Code statusLine provider. The user sets
 // it in ~/.claude/settings.json:
 //
-//	"statusLine": { "type": "command", "command": "polaris statusline" }
+//	"statusLine": { "type": "command", "command": "commandem statusline" }
 //
 // Claude Code then invokes it on every status-line render, passing the
 // session context as JSON on stdin. That payload is the ONLY place the
@@ -11,7 +11,7 @@ package main
 // object with five_hour / seven_day used_percentage (present for
 // subscribers after the first API response). The CLI has no `usage`
 // subcommand and headless `/usage` returns only a generic line, so this
-// documented extension point is how polaris gets ground-truth usage rather
+// documented extension point is how commandem gets ground-truth usage rather
 // than its activity-derived estimate.
 //
 // The command does two things: (1) prints a compact status line to stdout
@@ -33,7 +33,7 @@ import (
 )
 
 // statusLineInput is the subset of Claude Code's statusLine stdin payload
-// polaris reads. Decoded leniently (all optional); unknown fields ignored.
+// commandem reads. Decoded leniently (all optional); unknown fields ignored.
 type statusLineInput struct {
 	Model struct {
 		ID          string `json:"id"`
@@ -60,7 +60,7 @@ type claudeUsageCache struct {
 }
 
 // claudeUsageCachePath is where the real-usage cache lives, next to the
-// other polaris state. The Swift Usage view + composer ring read it.
+// other commandem state. The Swift Usage view + composer ring read it.
 func claudeUsageCachePath() string {
 	return filepath.Join(stateDir(), "claude_usage.json")
 }
@@ -68,15 +68,15 @@ func claudeUsageCachePath() string {
 func cmdStatusline(args []string) int {
 	fs := flag.NewFlagSet("statusline", flag.ContinueOnError)
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: polaris statusline")
+		fmt.Fprintln(fs.Output(), "Usage: commandem statusline")
 		fmt.Fprintln(fs.Output(),
 			"  A Claude Code statusLine provider: reads the session JSON on stdin,")
 		fmt.Fprintln(fs.Output(),
 			"  prints a compact status line, and caches the real subscription usage")
 		fmt.Fprintln(fs.Output(),
-			"  (rate_limits) so polaris can show ground-truth numbers. Set it with:")
+			"  (rate_limits) so commandem can show ground-truth numbers. Set it with:")
 		fmt.Fprintln(fs.Output(),
-			"    \"statusLine\": {\"type\":\"command\",\"command\":\"polaris statusline\"}")
+			"    \"statusLine\": {\"type\":\"command\",\"command\":\"commandem statusline\"}")
 		fmt.Fprintln(fs.Output(), "  in ~/.claude/settings.json.")
 	}
 	if err := fs.Parse(args); err != nil {
@@ -174,9 +174,9 @@ type claudeRealWindow struct {
 
 // claudeRealUsage is the ground-truth subscription usage `polaris
 // statusline` harvested -- the REAL numbers Claude shows in /usage, vs the
-// activity-derived estimate elsewhere in `polaris usage`. Surfaced under
+// activity-derived estimate elsewhere in `commandem usage`. Surfaced under
 // the usage report's `claude` key so the menubar (a thin shell that only
-// reads `polaris usage --json`) can prefer it without reading state files.
+// reads `commandem usage --json`) can prefer it without reading state files.
 type claudeRealUsage struct {
 	CapturedAt     string            `json:"captured_at"`
 	Model          string            `json:"model,omitempty"`
@@ -186,7 +186,7 @@ type claudeRealUsage struct {
 	SevenDaySonnet *claudeRealWindow `json:"seven_day_sonnet,omitempty"`
 }
 
-// loadClaudeRealUsage reads the rate_limits cached by `polaris statusline`.
+// loadClaudeRealUsage reads the rate_limits cached by `commandem statusline`.
 // Returns nil if absent/unreadable/empty -- the statusline isn't installed,
 // hasn't fired since the last Claude Code render, or you're not a
 // subscriber. Callers fall back to the activity estimate.

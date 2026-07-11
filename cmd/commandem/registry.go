@@ -268,7 +268,7 @@ func registryQueue(cmd *cobra.Command) int {
 		}
 		fmt.Println()
 	}
-	fmt.Println("Approve: polaris registry approve <slug> [--plugin --version X.Y.Z]   Reject: registry reject <slug> --note ...")
+	fmt.Println("Approve: commandem registry approve <slug> [--plugin --version X.Y.Z]   Reject: registry reject <slug> --note ...")
 	return 0
 }
 
@@ -492,7 +492,7 @@ func recipeSearch(cmd *cobra.Command, args []string) int {
 	for _, e := range res.Recipes {
 		fmt.Printf("  %-24s %4d↓  %s\n", e.Slug, e.Downloads, e.Recipe.Description)
 	}
-	fmt.Printf("\nInstall one: polaris recipe install <slug>\n")
+	fmt.Printf("\nInstall one: commandem recipe install <slug>\n")
 	return 0
 }
 
@@ -541,6 +541,6 @@ func recipeInstall(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	fmt.Printf("commandem: installed %q. Run it: polaris recipe run %s <project>\n", res.Slug, res.Slug)
+	fmt.Printf("commandem: installed %q. Run it: commandem recipe run %s <project>\n", res.Slug, res.Slug)
 	return 0
 }

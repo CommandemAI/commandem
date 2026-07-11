@@ -8,11 +8,11 @@ import (
 )
 
 // The runner stop sentinel is the hard, out-of-band brake on the
-// unattended runtime. `polaris kill` writes it; the runner loop
+// unattended runtime. `commandem kill` writes it; the runner loop
 // (inc7) checks StopRequested() every tick AND before dequeuing, so a
 // looping runner halts even if it is mid-task and unreachable by
-// signal. A fresh `polaris runner` clears it on startup (starting is
-// an explicit intent to run); `polaris kill --clear` clears it
+// signal. A fresh `commandem runner` clears it on startup (starting is
+// an explicit intent to run); `commandem kill --clear` clears it
 // without starting. Deliberately a filesystem flag, not in-memory:
 // it must work cross-process (the killer and the runner are different
 // processes) and survive a wedged runner.

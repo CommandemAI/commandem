@@ -107,7 +107,7 @@ func cmdPostCommit(cmd *cobra.Command, args []string) int {
 	return 0
 }
 
-// runInstallPostCommitHook writes the polaris invocation into the git
+// runInstallPostCommitHook writes the commandem invocation into the git
 // post-commit hook of the target project (or the current repo if no
 // project pattern is given). It appends rather than overwrites so it
 // composes with existing hooks.
@@ -150,16 +150,16 @@ func runInstallPostCommitHook(args []string) int {
 	}
 
 	existing, _ := os.ReadFile(hookPath)
-	if strings.Contains(string(existing), "polaris post-commit") {
+	if strings.Contains(string(existing), "commandem post-commit") {
 		fmt.Printf("commandem: post-commit hook already present at %s.\n", hookPath)
 		return 0
 	}
 
 	var script string
 	if len(existing) == 0 {
-		script = "#!/bin/sh\npolaris post-commit 2>/dev/null || true\n"
+		script = "#!/bin/sh\ncommandem post-commit 2>/dev/null || true\n"
 	} else {
-		script = "\npolaris post-commit 2>/dev/null || true\n"
+		script = "\ncommandem post-commit 2>/dev/null || true\n"
 	}
 
 	f, err := os.OpenFile(hookPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o755)

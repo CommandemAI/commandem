@@ -3,7 +3,7 @@
 // (with its key argument, whether it errored, and how long it took). It is the
 // "what did the agent actually do" inspector -- the data the power-user agent
 // community gets from a hosted tracing UI, recovered natively from the on-disk
-// jsonl polaris already reads.
+// jsonl commandem already reads.
 //
 // The transcript is claude's own format, an EXTERNAL contract: an assistant
 // message carries tool_use content blocks (id/name/input); the matching

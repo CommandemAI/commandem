@@ -1,8 +1,8 @@
 package registry
 
 // Comment-preserving edits to a project's in-repo polaris.toml, so a
-// structured "project conventions" editor (the Polaris app form, and the
-// `polaris manifest` verb) can change the common fields WITHOUT reformatting
+// structured "project conventions" editor (the Commandem app form, and the
+// `commandem manifest` verb) can change the common fields WITHOUT reformatting
 // the file or dropping the user's comments and unmodeled keys. Same doctrine
 // as WritePhases: a targeted line rewrite, not a marshal-and-overwrite.
 //
@@ -24,7 +24,7 @@ import (
 )
 
 // ManifestFields is the JSON-friendly view of the editable convention fields.
-// It round-trips through `polaris manifest <pattern> --json` (read) and
+// It round-trips through `commandem manifest <pattern> --json` (read) and
 // `--write` (apply a patch from stdin), and backs the app's structured editor.
 type ManifestFields struct {
 	Name                 string   `json:"name"`        // read-only (rename is separate)

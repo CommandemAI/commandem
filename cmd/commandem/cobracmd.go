@@ -40,7 +40,7 @@ import (
 // in main keep it internal).
 type exitErr struct{ code int }
 
-func (e *exitErr) Error() string { return fmt.Sprintf("polaris exit %d", e.code) }
+func (e *exitErr) Error() string { return fmt.Sprintf("commandem exit %d", e.code) }
 
 // wrap adapts an existing cmdXxx(args []string) int into a cobra
 // RunE. A zero return is success; non-zero becomes an *exitErr.
@@ -53,7 +53,7 @@ func wrap(fn func([]string) int) func(*cobra.Command, []string) error {
 	}
 }
 
-// newRootCmd builds the full polaris command tree. Constructed in a
+// newRootCmd builds the full commandem command tree. Constructed in a
 // function (not a package-level var) so tests can build a fresh tree
 // per case if they want; the binary uses Execute() once from main.
 func newRootCmd() *cobra.Command {
@@ -65,7 +65,7 @@ func newRootCmd() *cobra.Command {
 			"the attention bucket surfaces what actually needs you, and\n" +
 			"dispatch verbs (open/run/ask/approve/chat/...) act on it.\n\n" +
 			"New here? Run `commandem scan` to register the repos in ~/Code\n" +
-			"(or `polaris import` if you already use claude), then `polaris status`.\n\n" +
+			"(or `commandem import` if you already use claude), then `commandem status`.\n\n" +
 			"Flag conventions (consistent across the surface):\n" +
 			"  <pattern>    project by exact name, unique prefix, or substring\n" +
 			"  --json       machine-readable output (object with a named key)\n" +
@@ -75,7 +75,7 @@ func newRootCmd() *cobra.Command {
 			"  --watch      re-poll a loop (kubectl sense); --follow tails a file\n" +
 			"  --yes        skip the confirmation prompt\n\n" +
 			"Color follows the terminal (NO_COLOR / POLARIS_COLOR=always|never).\n" +
-			"See `polaris <verb> -h` for per-verb help.",
+			"See `commandem <verb> -h` for per-verb help.",
 		Version: resolveVersion(),
 		// Each subcommand below uses DisableFlagParsing and delegates
 		// to its existing cmdXxx function, which owns its own flag
@@ -85,10 +85,10 @@ func newRootCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.SetVersionTemplate("polaris {{.Version}}\n")
+	root.SetVersionTemplate("commandem {{.Version}}\n")
 
 	// Verbs are added in the same order printRootHelp listed them so
-	// `polaris --help`'s auto-generated section reads consistently.
+	// `commandem --help`'s auto-generated section reads consistently.
 	for _, c := range subcommands() {
 		root.AddCommand(c)
 	}
@@ -108,7 +108,7 @@ func newRootCmd() *cobra.Command {
 			fs.String("expect-sha", "", "With install: pin the reviewed sha256 (refuse a different build).")
 		}, cmdPluginsCobra))
 
-	// Group the ~80-verb surface so `polaris -h` reads as the conceptual
+	// Group the ~80-verb surface so `commandem -h` reads as the conceptual
 	// taxonomy (Status / Dispatch / Agent runtime / Registry / Channels /
 	// Self-management) instead of one alphabetized wall. Purely additive:
 	// a verb absent from verbGroupID falls into cobra's "Additional
@@ -138,7 +138,7 @@ func newRootCmd() *cobra.Command {
 // off the *cobra.Command. Flag-less verbs use plain leaf
 // (DisableFlagParsing=true) because the quirk doesn't apply.
 //
-// verbGroups defines the `polaris -h` sections (cobra renders them in
+// verbGroups defines the `commandem -h` sections (cobra renders them in
 // this order). IDs are referenced by verbGroupID.
 func verbGroups() []*cobra.Group {
 	return []*cobra.Group{
@@ -267,7 +267,7 @@ func subcommands() []*cobra.Command {
 			}, cmdVersion),
 		leafCobra("update", "Explicit self-update via go install @latest (never automatic).",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("restart-daemon", false, "Also `launchctl kickstart -k` the polaris daemon.")
+				fs.Bool("restart-daemon", false, "Also `launchctl kickstart -k` the commandem daemon.")
 			}, cmdUpdate),
 		leafCobra("man [outfile]", "Generate a groff man page (POLARIS.1) for the command surface.",
 			func(fs *pflag.FlagSet) {}, cmdMan),
@@ -301,7 +301,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Register all discovered repos without prompting.")
 				fs.Bool("dry-run", false, "Preview what would be registered (with detected check_commands); register nothing.")
 			}, cmdScan),
-		leafCobra("import", "Bootstrap polaris from your claude history: register every project you've used claude in.",
+		leafCobra("import", "Bootstrap commandem from your claude history: register every project you've used claude in.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("apply", false, "Register the discovered projects (default: dry-run list).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -347,7 +347,7 @@ func subcommands() []*cobra.Command {
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("force", false, "Dispatch even if the project's checks are failing.")
 				fs.Bool("worktree", false, "Isolate the run in a throwaway git worktree on a fresh branch (review/merge/discard after; never touches your working tree).")
-				fs.Bool("seed", true, "Prepend the prompt with live project state (failing checks, open PRs) and cross-project lessons (polaris memory). Use --no-seed to disable.")
+				fs.Bool("seed", true, "Prepend the prompt with live project state (failing checks, open PRs) and cross-project lessons (commandem memory). Use --no-seed to disable.")
 			}, cmdAsk)),
 		withProjectCompletion(leafCobra("approve", "Execute the plan a prior `ask` stored, or runner-awaiting runs.",
 			func(fs *pflag.FlagSet) {
@@ -359,7 +359,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdApprovals),
-		leafCobra("approve-tool <id>", "Allow or deny a pending tool approval (from `polaris approvals`).",
+		leafCobra("approve-tool <id>", "Allow or deny a pending tool approval (from `commandem approvals`).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("allow", false, "Allow the tool call.")
 				fs.Bool("deny", false, "Deny the tool call.")
@@ -405,15 +405,15 @@ func subcommands() []*cobra.Command {
 				fs.Bool("force", false, "Run even if the project's checks are failing.")
 				fs.Bool("worktree", false, "Isolate the run in a throwaway git worktree on a fresh branch (review/merge after; never touches your working tree).")
 				fs.String("verify", "", "Gate AUTOPILOT_DONE: this check must pass to accept completion (e.g. \"go test ./...\"); a failure is fed back and the run continues.")
-				fs.Bool("seed", true, "Prepend the turn-1 prompt with live project state (failing checks, open PRs) and cross-project lessons (polaris memory). Use --no-seed to disable.")
+				fs.Bool("seed", true, "Prepend the turn-1 prompt with live project state (failing checks, open PRs) and cross-project lessons (commandem memory). Use --no-seed to disable.")
 				fs.Bool("allow-web", false, "Let the agent read the web this run (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.")
 				fs.String("allow", "", "Lift SPECIFIC denylist entries this run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.")
 				fs.Bool("auto-merge", false, "After a successful --worktree run, fast-forward merge the branch into the main checkout and delete it. Skipped (with a warning) if not fast-forwardable.")
 				fs.String("reviewer-prompt", "", "Run a second LLM pass after the model claims done: the reviewer must reply YES or explain what is missing. Useful when a shell --verify is not practical.")
-				fs.Bool("detach", false, "Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with `polaris queue --watch`, stop with `polaris kill`.")
+				fs.Bool("detach", false, "Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with `commandem queue --watch`, stop with `commandem kill`.")
 			}, cmdAutopilot)),
 		withProjectCompletion(leafCobra("nudge [flags] <pattern> [\"message\"]",
-			"Auto-continue a STALLED session polaris OWNS (bounded + killable). Refuses an external session (adopt via `polaris chat`). See `polaris stalled`.",
+			"Auto-continue a STALLED session commandem OWNS (bounded + killable). Refuses an external session (adopt via `commandem chat`). See `commandem stalled`.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("yes", false, "Skip the confirmation prompt (it resumes + auto-approves under the denylist floor).")
 				fs.Bool("watch", false, "Keep nudging until the agent signals done or a cap is hit (else one turn).")
@@ -441,7 +441,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Skip the confirmation prompt (it is autonomous + auto-approving).")
 				fs.Bool("force", false, "Run even if the project's checks are failing.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-				fs.Bool("detach", false, "With --execute: run the fan-out in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Requires --yes; monitor with `polaris queue --watch`, stop with `polaris kill`.")
+				fs.Bool("detach", false, "With --execute: run the fan-out in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Requires --yes; monitor with `commandem queue --watch`, stop with `commandem kill`.")
 			}, cmdOrchestrate)),
 		withLong(leafCobra("conduct [flags] <goal...>", "Multi-agent conductor: LLM-decompose ONE goal into tailored per-project tasks, dispatch each as an isolated autopilot run, integrate a review (not `orchestrate`'s verbatim broadcast).",
 			func(fs *pflag.FlagSet) {
@@ -458,16 +458,16 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Skip the confirmation prompt (it is autonomous + auto-approving). REQUIRED with --execute --json.")
 				fs.Bool("force", false, "Include projects whose checks are failing (default: skipped with a note).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-				fs.Bool("detach", false, "With --execute: dispatch the fleet in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Requires --yes; monitor with `polaris queue --watch`, stop with `polaris kill`.")
+				fs.Bool("detach", false, "With --execute: dispatch the fleet in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Requires --yes; monitor with `commandem queue --watch`, stop with `commandem kill`.")
 			}, cmdConduct),
-			"polaris conduct is the multi-agent conductor: it DECOMPOSES one goal into\n"+
+			"commandem conduct is the multi-agent conductor: it DECOMPOSES one goal into\n"+
 				"per-project sub-tasks (a routed LLM tailors a task to each relevant candidate\n"+
 				"project), DISPATCHES each as an isolated autopilot run in its own git worktree\n"+
 				"in its own repo (the same machinery + guardrails as `orchestrate --goal`:\n"+
-				"denylist floor, per-run turn/budget caps, `polaris kill`, receipts, branches\n"+
+				"denylist floor, per-run turn/budget caps, `commandem kill`, receipts, branches\n"+
 				"you review before merge), then INTEGRATES the outcomes into a short synthesis.\n"+
-				"Every dispatched worker is a queue-visible AgentRun (`polaris queue` shows it\n"+
-				"live; `polaris kill --run <id>` stops exactly that worker between turns).\n\n"+
+				"Every dispatched worker is a queue-visible AgentRun (`commandem queue` shows it\n"+
+				"live; `commandem kill --run <id>` stops exactly that worker between turns).\n\n"+
 				"--assign \"<project>=<task>\" (repeatable) skips the decomposition and dispatches\n"+
 				"EXACTLY the given plan -- the desktop app and scripts use it to execute a\n"+
 				"previously PREVIEWED plan verbatim (each project must be in the resolved,\n"+
@@ -502,7 +502,7 @@ func subcommands() []*cobra.Command {
 				fs.String("verify", "", "Global verify gate: run this check after every auto-executed task; non-zero marks the run failed (e.g. \"go test ./...\"). Per-task --verify set at enqueue time takes precedence.")
 				fs.Bool("install", false, "Install + load the launchd agent so the runner survives logout.")
 				fs.Bool("uninstall", false, "Unload + remove the launchd agent, then exit.")
-				fs.Bool("from-launchd", false, "Honor a polaris kill stop sentinel by exiting (used by launchd).")
+				fs.Bool("from-launchd", false, "Honor a commandem kill stop sentinel by exiting (used by launchd).")
 			}, cmdRunner),
 		withProjectCompletion(leafCobra("sessions [flags] <pattern>", "List claude sessions for a project; --view tails one.",
 			func(fs *pflag.FlagSet) {
@@ -538,7 +538,7 @@ func subcommands() []*cobra.Command {
 			}, cmdChat)),
 		withProjectCompletion(leafCobra("rewind [flags] <pattern>", "Branch a chat session rewound to before message N (edit/rewind engine).",
 			func(fs *pflag.FlagSet) {
-				fs.String("session", "", "The claude session id to rewind (see `polaris sessions`).")
+				fs.String("session", "", "The claude session id to rewind (see `commandem sessions`).")
 				fs.Int("before", 0, "Rewind to before this user-message index (1-based).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdRewind)),
@@ -568,7 +568,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("show", "", "Print the named file's contents instead of listing.")
 			}, cmdConfig)),
-		leafCobra("prefs [<key> [<value>]]", "Get or set global polaris preferences (e.g. default_mode).",
+		leafCobra("prefs [<key> [<value>]]", "Get or set global commandem preferences (e.g. default_mode).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("clear", false, "Reset the named preference to its built-in default.")
 				fs.Bool("edit", false, "Open settings.toml in $EDITOR (seeds a documented template if absent).")
@@ -597,7 +597,7 @@ func subcommands() []*cobra.Command {
 				fs.String("url", "", "The dev-server URL to screenshot (default: the project's health_url, else http://localhost:3000).")
 				fs.String("serve", "", "Command that starts the dev server (default: the project's run_command).")
 				fs.Int("width", 1280, "Capture viewport width in px.")
-				fs.Bool("enqueue", false, "Stage the DIVERGES gaps as a plan-only fix task (review with `polaris queue`).")
+				fs.Bool("enqueue", false, "Stage the DIVERGES gaps as a plan-only fix task (review with `commandem queue`).")
 				fs.String("model", "", "Claude model for the verify (default: claude's own).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("json", false, "Emit machine-readable JSON (verdict + gaps + staged run).")
@@ -700,7 +700,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdRepos),
 		withProjectCompletion(leafCobra("stalled [flags] [<pattern>]",
-			"List stuck Claude sessions (idle mid-task, or a chat left waiting on you); owned ones can `polaris nudge`, external ones adopt via `polaris chat`.",
+			"List stuck Claude sessions (idle mid-task, or a chat left waiting on you); owned ones can `commandem nudge`, external ones adopt via `commandem chat`.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdStalled)),
@@ -851,8 +851,8 @@ func subcommands() []*cobra.Command {
 			}, cmdWebhook),
 		leafCobra("mcp", "Run an MCP (Model Context Protocol) server over stdio for AI agent integration (--install-desktop wires Claude Desktop).",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("install-desktop", false, "Add polaris to Claude Desktop's MCP config and exit.")
-				fs.Bool("uninstall-desktop", false, "Remove polaris from Claude Desktop's MCP config and exit.")
+				fs.Bool("install-desktop", false, "Add commandem to Claude Desktop's MCP config and exit.")
+				fs.Bool("uninstall-desktop", false, "Remove commandem from Claude Desktop's MCP config and exit.")
 				fs.Bool("print-config", false, "Print the Claude Desktop MCP config block (for manual paste) and exit.")
 			}, cmdMCP),
 		withProjectCompletion(leafCobra("stash [flags] [<pattern>]",
@@ -900,14 +900,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("count", false, "Report the number of redactions to stderr.")
 			}, cmdRedact),
 		leafCobra("backup [flags]",
-			"Export all polaris state to a portable tar.gz archive (or restore from one).",
+			"Export all commandem state to a portable tar.gz archive (or restore from one).",
 			func(fs *pflag.FlagSet) {
 				fs.String("output", "", "Custom output path for the backup archive.")
 				fs.String("restore", "", "Restore from this archive (with confirmation).")
 				fs.Bool("yes", false, "Skip the restore confirmation prompt (for scripts).")
 			}, cmdBackup),
 		leafCobra("sync-state [flags]",
-			"Sync polaris state across machines via iCloud Drive.",
+			"Sync commandem state across machines via iCloud Drive.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("setup", false, "Move state to iCloud, create symlinks.")
 				fs.Bool("status", false, "Show sync status (linked or not).")
@@ -920,7 +920,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("stop", false, "Stop the current focus session early.")
 				fs.Bool("status", false, "Show current focus state.")
 			}, cmdFocus)),
-		leafCobra("reminders", "List upcoming polaris reminders (snoozes, focus); --disable <id> cancels one.",
+		leafCobra("reminders", "List upcoming commandem reminders (snoozes, focus); --disable <id> cancels one.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("disable", "", "Cancel the reminder with this id (e.g. snooze:<project>, focus).")
@@ -1047,7 +1047,7 @@ func withProjectCompletion(c *cobra.Command) *cobra.Command {
 	return c
 }
 
-// withLong attaches a Long help body (shown by `polaris <verb> -h` above the
+// withLong attaches a Long help body (shown by `commandem <verb> -h` above the
 // usage) to a leaf, for verbs whose one-line Short can't carry the needed
 // cross-references. Mutates and returns the same pointer for inline chaining,
 // like withProjectCompletion.
@@ -1070,7 +1070,7 @@ func leaf(use, short string, fn func([]string) int) *cobra.Command {
 // leafCobra is the native-flag verb shape: the verb's flags are declared
 // ONCE (the register func, on the cobra/pflag set) and the handler reads
 // them straight off the *cobra.Command. cobra parses flags in any position
-// on the command line (so `polaris snooze foo --for 1h` works -- the stdlib
+// on the command line (so `commandem snooze foo --for 1h` works -- the stdlib
 // `flag` flag-before-positional quirk the original wrapper carried is gone),
 // and there is no second stdlib FlagSet to keep in sync nor any argv
 // reconstruction. Every flag-carrying verb uses this; flag-less verbs use
@@ -1098,7 +1098,7 @@ func leafCobra(use, short string,
 	return cmd
 }
 
-// hidden constructs a leaf that does not appear in `polaris -h`.
+// hidden constructs a leaf that does not appear in `commandem -h`.
 // claude spawns __chat-permission-hook as the chat PreToolUse hook;
 // it is not a user-facing verb.
 func hidden(use string, fn func([]string) int) *cobra.Command {

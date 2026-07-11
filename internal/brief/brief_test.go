@@ -171,7 +171,7 @@ func TestMergeAdversarialMarkerInProse(t *testing.T) {
 
 	// (b) Prose mentions the start marker only (no end): malformed pair
 	// -> also refuse, never half-write.
-	proseOnly := "See " + StartMarker + " in the polaris docs.\n"
+	proseOnly := "See " + StartMarker + " in the commandem docs.\n"
 	got2, action2 := Merge(proseOnly, block)
 	if action2 != ActionSkip || got2 != proseOnly {
 		t.Errorf("lone prose marker: action = %q (want Skip), changed = %v", action2, got2 != proseOnly)

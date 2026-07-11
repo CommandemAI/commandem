@@ -14,14 +14,14 @@ import (
 
 // cmdAccount wraps the `claude auth` flow so the desktop shell can
 // manage the Claude (CLI) identity that chat/ask/approve run as.
-// polaris only DISPATCHES the official commands — it never reads,
+// commandem only DISPATCHES the official commands — it never reads,
 // stores, or moves the token (claude owns its own auth; doctrine:
 // the Go core stays credential-free).
 //
-//	polaris account            # claude auth status
-//	polaris account status     # claude auth status
-//	polaris account logout     # claude auth logout
-//	polaris account login      # opens Terminal: claude auth login
+//	commandem account            # claude auth status
+//	commandem account status     # claude auth status
+//	commandem account logout     # claude auth logout
+//	commandem account login      # opens Terminal: claude auth login
 func cmdAccount(cmd *cobra.Command, args []string) int {
 	asJSON, _ := cmd.Flags().GetBool("json")
 	sub := "status"
@@ -38,7 +38,7 @@ func cmdAccount(cmd *cobra.Command, args []string) int {
 		return actions.ClaudeAuthLogin()
 	default:
 		fmt.Fprintln(os.Stderr,
-			"commandem: usage: polaris account [--json] [status|login|logout]")
+			"commandem: usage: commandem account [--json] [status|login|logout]")
 		return 2
 	}
 }
@@ -74,7 +74,7 @@ func claudeAuth(verb string, jsonOut bool) int {
 		return 1
 	}
 	if verb == "logout" {
-		fmt.Println("commandem: logged out. `polaris account login` to sign in" +
+		fmt.Println("commandem: logged out. `commandem account login` to sign in" +
 			" (a different account switches who chat/ask/approve run as).")
 	}
 	return 0

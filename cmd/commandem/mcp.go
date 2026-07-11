@@ -1,6 +1,6 @@
 package main
 
-// `polaris mcp` runs a Model Context Protocol (MCP) server over stdio.
+// `commandem mcp` runs a Model Context Protocol (MCP) server over stdio.
 // MCP is a JSON-RPC 2.0 protocol that lets AI agents (Claude Code,
 // VS Code Copilot, etc.) call tools exposed by a server. The server
 // reads requests from stdin and writes responses to stdout, exposing
@@ -79,7 +79,7 @@ var mcpSupportedProtocols = map[string]bool{
 }
 
 // negotiateMCPProtocol echoes the client's requested protocolVersion when
-// it's one polaris supports, else returns the default. Hardcoding a
+// it's one commandem supports, else returns the default. Hardcoding a
 // single version ignored the client's request entirely -- a spec-
 // tolerable but needless gap.
 func negotiateMCPProtocol(rawParams json.RawMessage) string {
@@ -179,7 +179,7 @@ func mcpPromptDefinitions() []mcpPromptDef {
 			Arguments: []mcpPromptArg{
 				{
 					Name:        "project",
-					Description: "The polaris project to render against -- fills {{cwd}} and live git context ({{diff}}/{{status}}/{{files}}). For a starter building a NEW project, any name works.",
+					Description: "The commandem project to render against -- fills {{cwd}} and live git context ({{diff}}/{{status}}/{{files}}). For a starter building a NEW project, any name works.",
 					Required:    false,
 				},
 				{
@@ -254,7 +254,7 @@ func mcpToolDefinitions() []mcpToolDef {
 	return []mcpToolDef{
 		{
 			Name:        "polaris_status",
-			Description: "Returns attention-grouped project status across all tracked projects. Equivalent to `polaris status --json`.",
+			Description: "Returns attention-grouped project status across all tracked projects. Equivalent to `commandem status --json`.",
 			InputSchema: map[string]any{
 				"type":       "object",
 				"properties": map[string]any{},
@@ -262,7 +262,7 @@ func mcpToolDefinitions() []mcpToolDef {
 		},
 		{
 			Name:        "polaris_search",
-			Description: "Cross-project code search via git grep across every registered project. Equivalent to `polaris search --json`.",
+			Description: "Cross-project code search via git grep across every registered project. Equivalent to `commandem search --json`.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -280,7 +280,7 @@ func mcpToolDefinitions() []mcpToolDef {
 		},
 		{
 			Name:        "polaris_health",
-			Description: "Engineering hygiene audit across registered projects. Checks pre-commit hooks, tests, linters, trunk-based dev, git cleanliness, CLAUDE.md brief, gitignore coverage. Equivalent to `polaris health --json`.",
+			Description: "Engineering hygiene audit across registered projects. Checks pre-commit hooks, tests, linters, trunk-based dev, git cleanliness, CLAUDE.md brief, gitignore coverage. Equivalent to `commandem health --json`.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -320,7 +320,7 @@ func mcpToolDefinitions() []mcpToolDef {
 		},
 		{
 			Name:        "polaris_monitor",
-			Description: "HTTP health check results for projects with health_url configured. Equivalent to `polaris monitor --json`.",
+			Description: "HTTP health check results for projects with health_url configured. Equivalent to `commandem monitor --json`.",
 			InputSchema: map[string]any{
 				"type":       "object",
 				"properties": map[string]any{},
@@ -328,7 +328,7 @@ func mcpToolDefinitions() []mcpToolDef {
 		},
 		{
 			Name:        "polaris_recall",
-			Description: "Search polaris's CROSS-PROJECT memory of lessons (decisions/mistakes/patterns/fixes) recorded across every project. Use it to find how a similar problem was solved before -- including in OTHER repos this agent isn't working in. Equivalent to `polaris recall --json`.",
+			Description: "Search polaris's CROSS-PROJECT memory of lessons (decisions/mistakes/patterns/fixes) recorded across every project. Use it to find how a similar problem was solved before -- including in OTHER repos this agent isn't working in. Equivalent to `commandem recall --json`.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -346,7 +346,7 @@ func mcpToolDefinitions() []mcpToolDef {
 		},
 		{
 			Name:        "polaris_activity",
-			Description: "Cross-project activity feed, newest-first: git commits, finished agent runs, check transitions, and deploys across every registered project. Answers \"what's happened lately\". Equivalent to `polaris activity --json`.",
+			Description: "Cross-project activity feed, newest-first: git commits, finished agent runs, check transitions, and deploys across every registered project. Answers \"what's happened lately\". Equivalent to `commandem activity --json`.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -363,7 +363,7 @@ func mcpToolDefinitions() []mcpToolDef {
 		},
 		{
 			Name:        "polaris_roadmap",
-			Description: "Cross-project roadmap rollup: each project's current \"now\" phase and done/total progress, active work first. Answers \"what's in flight everywhere\". Equivalent to `polaris roadmap --json`.",
+			Description: "Cross-project roadmap rollup: each project's current \"now\" phase and done/total progress, active work first. Answers \"what's in flight everywhere\". Equivalent to `commandem roadmap --json`.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -734,7 +734,7 @@ func claudeDesktopConfigPath() string {
 	return filepath.Join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json")
 }
 
-// mcpSelfPath is the absolute path to the running polaris binary -- what Claude
+// mcpSelfPath is the absolute path to the running commandem binary -- what Claude
 // Desktop should exec. Falls back to "polaris" (resolved on Desktop's PATH) if
 // the executable path can't be determined.
 func mcpSelfPath() string {
@@ -809,12 +809,12 @@ func mcpInstallDesktop(remove bool) int {
 	}
 
 	if remove {
-		fmt.Printf("commandem: removed the polaris MCP server from %s\n", path)
+		fmt.Printf("commandem: removed the commandem MCP server from %s\n", path)
 		fmt.Println("commandem: restart Claude Desktop for it to take effect.")
 		return 0
 	}
-	fmt.Printf("commandem: wired the polaris MCP server into %s\n", path)
-	fmt.Println("commandem: restart Claude Desktop -- polaris tools (status/search/recall/open) and your recipes then appear.")
+	fmt.Printf("commandem: wired the commandem MCP server into %s\n", path)
+	fmt.Println("commandem: restart Claude Desktop -- commandem tools (status/search/recall/open) and your recipes then appear.")
 	return 0
 }
 

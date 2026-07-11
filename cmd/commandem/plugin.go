@@ -13,7 +13,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
-// pluginDir returns the directory where polaris looks for plugin
+// pluginDir returns the directory where commandem looks for plugin
 // executables. Uses ~/.config/polaris/plugins/ (XDG-ish even on macOS;
 // the application-support dir is for polaris's own state, plugins are
 // user-installed extensions that belong in the config tree).
@@ -44,7 +44,7 @@ func findPlugin(name string) string {
 	return path
 }
 
-// pluginContractEnv is the env polaris guarantees every plugin.
+// pluginContractEnv is the env commandem guarantees every plugin.
 func pluginContractEnv() []string {
 	return []string{
 		"POLARIS_PLUGIN=1",
@@ -135,7 +135,7 @@ func execPlugin(path string, args []string) int {
 		}
 		sum := sha256.Sum256(data)
 		if hex.EncodeToString(sum[:]) != entry.SHA256 {
-			fmt.Fprintf(os.Stderr, "commandem: plugin %q on-disk bytes differ from the installed v%s (run `polaris plugins verify`); refusing to run.\n", name, entry.Version)
+			fmt.Fprintf(os.Stderr, "commandem: plugin %q on-disk bytes differ from the installed v%s (run `commandem plugins verify`); refusing to run.\n", name, entry.Version)
 			return 1
 		}
 		env = minimalPluginEnv(entry.Caps.Env)
@@ -170,7 +170,7 @@ func execPlugin(path string, args []string) int {
 	return 0
 }
 
-// selfPath returns the path to the currently running polaris binary.
+// selfPath returns the path to the currently running commandem binary.
 // Falls back to os.Args[0] if os.Executable() fails.
 func selfPath() string {
 	if p, err := os.Executable(); err == nil {

@@ -17,7 +17,7 @@ import (
 
 // knownPrefs lists every preference key, its description, and valid
 // values (empty slice = freeform). The slice is the single source of
-// truth for `polaris prefs` listing and validation.
+// truth for `commandem prefs` listing and validation.
 var knownPrefs = []struct {
 	Key   string
 	Desc  string
@@ -38,7 +38,7 @@ var knownPrefs = []struct {
 	},
 	{
 		Key:  "ntfy_topic",
-		Desc: "ntfy.sh topic for `polaris digest --send ntfy` (overridden by POLARIS_NTFY_TOPIC env)",
+		Desc: "ntfy.sh topic for `commandem digest --send ntfy` (overridden by POLARIS_NTFY_TOPIC env)",
 	},
 	{
 		Key:   "lang",
@@ -49,10 +49,10 @@ var knownPrefs = []struct {
 
 // cmdPrefs is the global preference get/set surface.
 //
-//	polaris prefs                         # list all
-//	polaris prefs default_mode            # show one
-//	polaris prefs default_mode plan       # set one
-//	polaris prefs default_mode --clear    # reset to built-in default
+//	commandem prefs                         # list all
+//	commandem prefs default_mode            # show one
+//	commandem prefs default_mode plan       # set one
+//	commandem prefs default_mode --clear    # reset to built-in default
 func cmdPrefs(cmd *cobra.Command, args []string) int {
 	clear, _ := cmd.Flags().GetBool("clear")
 	edit, _ := cmd.Flags().GetBool("edit")
@@ -114,7 +114,7 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 	// Set: validate and write.
 	value := rest[1]
 	if len(rest) > 2 {
-		fmt.Fprintln(os.Stderr, "commandem: too many arguments (expected: polaris prefs <key> <value>).")
+		fmt.Fprintln(os.Stderr, "commandem: too many arguments (expected: commandem prefs <key> <value>).")
 		return 2
 	}
 	if err := prefsSet(&prefs, key, value); err != nil {
@@ -126,7 +126,7 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 }
 
 func prefsListAll(prefs support.Preferences) int {
-	fmt.Printf("polaris preferences (%s):\n\n", support.SettingsPath())
+	fmt.Printf("commandem preferences (%s):\n\n", support.SettingsPath())
 	for _, kp := range knownPrefs {
 		val := prefsGetValue(prefs, kp.Key)
 		display := val
@@ -234,7 +234,7 @@ func isKnownPref(key string) bool {
 }
 
 // prefsJSON emits the effective settings as a JSON object (the wire form the
-// menubar reads via `polaris prefs --json`). Includes the file path so the app
+// menubar reads via `commandem prefs --json`). Includes the file path so the app
 // can open it in its editor.
 func prefsJSON(prefs support.Preferences) int {
 	return emitJSON(struct {
@@ -277,7 +277,7 @@ func prefsEdit() int {
 		return 1
 	}
 	if _, err := support.LoadPreferences(); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: warning: %v (the file was saved, but polaris can't parse it yet)\n", err)
+		fmt.Fprintf(os.Stderr, "commandem: warning: %v (the file was saved, but commandem can't parse it yet)\n", err)
 		return 1
 	}
 	fmt.Printf("commandem: saved %s\n", path)
@@ -289,9 +289,9 @@ func prefsEdit() int {
 // drift from the real key set.
 func settingsTemplate() string {
 	var b strings.Builder
-	b.WriteString("# polaris settings (TOML). Every key is optional; a missing or commented\n")
+	b.WriteString("# commandem settings (TOML). Every key is optional; a missing or commented\n")
 	b.WriteString("# key means the built-in default applies. Uncomment and edit to override.\n")
-	b.WriteString("# List keys: `polaris prefs`   Set one: `polaris prefs <key> <value>`\n\n")
+	b.WriteString("# List keys: `commandem prefs`   Set one: `commandem prefs <key> <value>`\n\n")
 	for _, kp := range knownPrefs {
 		b.WriteString("# " + kp.Desc + "\n")
 		if len(kp.Valid) > 0 {

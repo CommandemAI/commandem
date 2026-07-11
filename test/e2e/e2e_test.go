@@ -192,7 +192,7 @@ func TestHelpAndUnknownVerb(t *testing.T) {
 
 func TestVersionAndEmptyRegistry(t *testing.T) {
 	c := newCLI(t)
-	if out, _, code := c.run("version"); code != 0 || !strings.Contains(strings.ToLower(out), "polaris") {
+	if out, _, code := c.run("version"); code != 0 || !strings.Contains(strings.ToLower(out), "commandem") {
 		t.Errorf("version exit %d out=%q", code, out)
 	}
 	// projects on a fresh HOME: no registry, must not crash.
@@ -736,7 +736,7 @@ func TestPrefsSettingsFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read seeded settings.toml: %v", err)
 	}
-	if !strings.Contains(string(seeded), "# polaris settings") ||
+	if !strings.Contains(string(seeded), "# commandem settings") ||
 		!strings.Contains(string(seeded), "default_mode") {
 		t.Errorf("seeded template missing docs:\n%s", seeded)
 	}

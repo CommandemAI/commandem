@@ -15,16 +15,16 @@ import (
 // fields. It is the CLI half of the structured convention editor (the app
 // form shells to it) and a scriptable surface in its own right:
 //
-//	polaris manifest <pattern>            human-readable field dump
-//	polaris manifest <pattern> --json     the fields as JSON (form load)
-//	polaris manifest <pattern> --write     apply a JSON patch from stdin
+//	commandem manifest <pattern>            human-readable field dump
+//	commandem manifest <pattern> --json     the fields as JSON (form load)
+//	commandem manifest <pattern> --write     apply a JSON patch from stdin
 //
 // The write is comment-preserving (registry.WriteManifestFields): only
 // changed keys are touched, cleared fields revert to any commented template
 // guidance, and a patch that would declare two modes is refused.
 func cmdManifest(cmd *cobra.Command, args []string) int {
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris manifest` requires a project pattern.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem manifest` requires a project pattern.")
 		return 2
 	}
 	p, code := resolveProject(args[0])
@@ -60,7 +60,7 @@ func cmdManifest(cmd *cobra.Command, args []string) int {
 
 	f, err := registry.ReadManifestFields(repo)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v (a manifest needs a polaris.toml -- run `polaris init` in the project)\n", err)
+		fmt.Fprintf(os.Stderr, "commandem: %v (a manifest needs a polaris.toml -- run `commandem init` in the project)\n", err)
 		return 1
 	}
 	if jsonOut {
@@ -101,6 +101,6 @@ func cmdManifest(cmd *cobra.Command, args []string) int {
 	if f.MemLimitMB > 0 {
 		row("mem_limit_mb", fmt.Sprintf("%d", f.MemLimitMB))
 	}
-	fmt.Println("\nEdit with the Polaris app form, `polaris manifest <name> --write` (JSON on stdin), or the raw polaris.toml.")
+	fmt.Println("\nEdit with the Commandem app form, `commandem manifest <name> --write` (JSON on stdin), or the raw polaris.toml.")
 	return 0
 }

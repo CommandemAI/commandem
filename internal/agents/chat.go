@@ -1,6 +1,6 @@
 package agents
 
-// Chat is the live, bidirectional `claude` proxy backing `polaris chat`
+// Chat is the live, bidirectional `claude` proxy backing `commandem chat`
 // and the desktop window's Chat pane. It is the streaming sibling of
 // Run/Plan/Execute: the SAME safety floor (RiskyToolDenylist,
 // MaxBudgetUSD, the single-flight quota lock), but instead of
@@ -37,7 +37,7 @@ import (
 )
 
 // ChatSchemaVersion is carried in the hello event so a consumer can
-// detect a protocol change (same discipline as `polaris stream`).
+// detect a protocol change (same discipline as `commandem stream`).
 // v2 adds the `confirm` event + the inbound decision line for
 // interactive per-tool approval. v3 adds the `ratelimit` event
 // (claude's rate_limit_event surfaced as headroom telemetry). v4
@@ -66,7 +66,7 @@ const ChatSchemaVersion = 7
 // Capping here keeps the stream, the persisted transcript replay, and
 // the renderer all bounded. Generous enough that "expand" in the UI
 // is still useful; the truly-full output is available via
-// `polaris sessions --view`.
+// `commandem sessions --view`.
 const toolResultCap = 8000
 
 // ResumeLatest is the sentinel ResumeID meaning "resume this
@@ -270,7 +270,7 @@ type ChatOpts struct {
 	// prompts (the chat client proves it can render them). Only honored
 	// in "default" mode: the other modes have explicit non-interactive
 	// semantics the user deliberately chose. Off -> exact prior
-	// behavior, so a raw `polaris chat` / old client never regresses.
+	// behavior, so a raw `commandem chat` / old client never regresses.
 	InteractiveApproval bool
 	// AllowElevated opts this session into ELEVATED approval: the liftable
 	// RiskyToolDenylist entries (git push / gh / curl / wget / WebFetch) are
@@ -543,7 +543,7 @@ func chatImageDir() string {
 // returns their absolute paths. Empirically (claude 2.1.50) the CLI's
 // --input-format stream-json stdin does NOT ingest inline base64
 // `image` content blocks - the model receives text only and asks for
-// a file path. So polaris hands claude what it documents it can read:
+// a file path. So commandem hands claude what it documents it can read:
 // a local image file (its Read tool views images by path). Re-verify
 // on a claude upgrade (same discipline as the hook contract). A bad
 // single decode is skipped, not fatal to the turn.
@@ -709,7 +709,7 @@ func flattenToolResult(raw json.RawMessage) string {
 }
 
 // mapClaudeEvent translates one claude stream-json line into zero or
-// more polaris ChatEvents. Pure, resilient, table-tested: an
+// more commandem ChatEvents. Pure, resilient, table-tested: an
 // unrecognized or unparseable line yields nil (skip, never crash) —
 // the same forgiving stance as the menubar stream parser.
 // knownClaudeTypes are the stream-json top-level `type` values
@@ -913,7 +913,7 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 				case "tool_result":
 					txt, truncated := capText(flattenToolResult(c.Content))
 					if truncated {
-						txt += "\n... (truncated; full output via polaris sessions --view)"
+						txt += "\n... (truncated; full output via commandem sessions --view)"
 					}
 					out = append(out, ChatEvent{
 						Event: "tool_result", Ts: ts,
@@ -1006,7 +1006,7 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 }
 
 // Chat runs the proxy until ctx is cancelled or claude exits. It reads
-// polaris user-turn lines ({"text":"..."}) from `in`, forwards each as
+// commandem user-turn lines ({"text":"..."}) from `in`, forwards each as
 // a claude stream-json user message, and writes ChatEvent JSON lines to
 // `out`. It holds the single-flight quota lock for the whole session —
 // a live chat draws the user's Claude quota exactly like any agent, so
@@ -1052,7 +1052,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	//     owns, so it is not the user's actively-held interactive session.
 	//  2. Otherwise the NEWEST session on disk (claude.Sessions is sorted
 	//     newest-first). This is the fix for projects you use claude in
-	//     DIRECTLY (Claude Code / a terminal): polaris never ran a chat
+	//     DIRECTLY (Claude Code / a terminal): commandem never ran a chat
 	//     there, so step 1 finds nothing and @latest used to resolve to a
 	//     fresh session every time -- never your actual last conversation.
 	//
@@ -1136,7 +1136,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		if exe, err := os.Executable(); err != nil {
 			emit(ChatEvent{Event: "message", Role: "system",
 				Ts:   time.Now().UTC().Format(time.RFC3339),
-				Text: "interactive approval unavailable (cannot resolve polaris path); using static permissions"})
+				Text: "interactive approval unavailable (cannot resolve commandem path); using static permissions"})
 		} else if g, err := newPermGate(emit, opts.Project); err != nil {
 			emit(ChatEvent{Event: "message", Role: "system",
 				Ts:   time.Now().UTC().Format(time.RFC3339),
@@ -1279,7 +1279,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// On resume, replay the prior transcript so the window shows the
 	// conversation it's continuing. claude --resume restores context
 	// internally but emits nothing for past turns; we read them from
-	// the session's own JSONL (the same parser `polaris sessions`
+	// the session's own JSONL (the same parser `commandem sessions`
 	// uses) and emit them as historical messages before live events.
 	histCount := 0
 	if opts.ResumeID != "" {
@@ -1443,7 +1443,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	return nil
 }
 
-// classifyInput reads polaris control/user lines from in and routes each:
+// classifyInput reads commandem control/user lines from in and routes each:
 // decision lines (Allow/Deny answers) to the gate; interrupts to claude's
 // stdin; sidecar requests to the sidecar manager; and user turns onto the
 // turns channel. Closing turns on EOF lets the sender drain then close

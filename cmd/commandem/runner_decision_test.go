@@ -5,7 +5,7 @@ import "testing"
 // B3: the kill-switch startup safety property, pinned. The most important
 // case is (launchd + stop pending) -> decline and DON'T clear, so an
 // automatic launchd start can never silently undo a deliberate
-// `polaris kill`.
+// `commandem kill`.
 func TestRunnerStartDecision(t *testing.T) {
 	cases := []struct {
 		name              string

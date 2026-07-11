@@ -5,7 +5,7 @@ import "testing"
 // TestGeminiAvailableRequiresKey guards the fix that auto-routing must not pick a
 // gemini provider that has no usable key just because the CLI is on PATH (a
 // keyless CLI reports available but fails every headless query). Suggested, aptly,
-// by `polaris testgap` on this very change.
+// by `commandem testgap` on this very change.
 func TestGeminiAvailableRequiresKey(t *testing.T) {
 	g := geminiProvider{}
 

@@ -25,7 +25,7 @@ func TestOrchestrateAcrossValidation(t *testing.T) {
 // TestFleetRunRecords proves the queue-visibility contract of the shared
 // cross-project dispatch core against the REAL agents store semantics:
 // the record is durable (on disk, phase executing) BEFORE any worker runs,
-// success lands done, error lands failed, and a `polaris kill --run` Killed
+// success lands done, error lands failed, and a `commandem kill --run` Killed
 // verdict is never overwritten by the worker's late write (ErrTerminalRun
 // swallowed as the documented benign race).
 func TestFleetRunRecords(t *testing.T) {
@@ -82,7 +82,7 @@ func TestFleetRunRecords(t *testing.T) {
 	killer, _ := agents.LoadStoreAt(path)
 	k := killer.GetRun(rec3.RunID)
 	k.Phase = agents.Killed
-	k.Err = "killed via polaris kill"
+	k.Err = "killed via commandem kill"
 	if err := killer.PutRun(k); err != nil {
 		t.Fatalf("kill write: %v", err)
 	}

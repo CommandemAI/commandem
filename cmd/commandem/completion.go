@@ -3,7 +3,7 @@ package main
 // Shell completion support. Cobra generates the completion scripts
 // for bash, zsh, fish, and powershell; this file wires the command
 // and provides dynamic project-name completion for pattern-accepting
-// verbs so `polaris open <TAB>` completes to registered project names.
+// verbs so `commandem open <TAB>` completes to registered project names.
 
 import (
 	"github.com/spf13/cobra"
@@ -13,7 +13,7 @@ import (
 )
 
 // enumFlagValues maps a flag name to its fixed candidate set, so
-// `polaris ask foo --mode <TAB>` offers plan/acceptEdits/... instead of
+// `commandem ask foo --mode <TAB>` offers plan/acceptEdits/... instead of
 // falling back to filename completion. Suggestions, not validation: --model's
 // union covers every verb that takes it (providers differ per verb, but a
 // superset is the right completion behavior). ModeNames is the live source of
@@ -53,18 +53,18 @@ func registerFlagValueCompletions(root *cobra.Command) {
 	walk(root)
 }
 
-// completionCmd returns the hidden `polaris completion` parent with
+// completionCmd returns the hidden `commandem completion` parent with
 // per-shell subcommands. Hidden because it's plumbing, not a verb
-// users browse in `polaris --help`.
+// users browse in `commandem --help`.
 func completionCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:    "completion [bash|zsh|fish]",
 		Short:  "Generate shell completion scripts.",
 		Hidden: true,
 		Long: "Generate shell completion scripts for polaris.\n\n" +
-			"  bash:  source <(polaris completion bash)\n" +
-			"  zsh:   polaris completion zsh > \"${fpath[1]}/_polaris\"\n" +
-			"  fish:  polaris completion fish > ~/.config/fish/completions/polaris.fish",
+			"  bash:  source <(commandem completion bash)\n" +
+			"  zsh:   commandem completion zsh > \"${fpath[1]}/_polaris\"\n" +
+			"  fish:  commandem completion fish > ~/.config/fish/completions/polaris.fish",
 	}
 
 	cmd.AddCommand(

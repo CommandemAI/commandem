@@ -23,11 +23,11 @@ func cmdRewind(cmd *cobra.Command, args []string) int {
 	before, _ := cmd.Flags().GetInt("before")
 
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: polaris rewind --session <id> --before <N> <pattern>")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem rewind --session <id> --before <N> <pattern>")
 		return 2
 	}
 	if session == "" {
-		fmt.Fprintln(os.Stderr, "commandem: --session <id> is required (see `polaris sessions <pattern>`).")
+		fmt.Fprintln(os.Stderr, "commandem: --session <id> is required (see `commandem sessions <pattern>`).")
 		return 2
 	}
 	if before < 1 {
@@ -55,7 +55,7 @@ func cmdRewind(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Printf("commandem: rewound %s to before message %d -> new session %s\n",
 		session, before, newID)
-	fmt.Printf("commandem: resume it with `polaris chat %s --resume %s` (the original is kept).\n",
+	fmt.Printf("commandem: resume it with `commandem chat %s --resume %s` (the original is kept).\n",
 		cfg.Name, newID)
 	return 0
 }

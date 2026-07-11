@@ -22,7 +22,7 @@ package recipehub
 //     override flag -- fatigue can't rubber-stamp silently.
 //
 // SHA-256 of the exact script bytes is frozen per version at submission; the
-// client re-verifies at install and before every exec (see cmd/polaris'
+// client re-verifies at install and before every exec (see cmd/commandem'
 // plugin runtime). Checksums defend transit/tamper, NOT a compromised
 // registry -- signing is the staged follow-up; do not overstate.
 

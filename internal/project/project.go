@@ -25,7 +25,7 @@ type Project struct {
 	ProgressTotal  *int          `json:"progress_total"`
 	LastCompletion string        `json:"last_completion"`
 	// LogGlob mirrors the manifest's log_glob (relative to working_dir).
-	// `polaris log` falls back to this when LastCompletion is empty so
+	// `commandem log` falls back to this when LastCompletion is empty so
 	// long-running projects can still tail their freshest log even
 	// before the first completed run trips completion_marker.
 	LogGlob string `json:"log_glob,omitempty"`
@@ -46,7 +46,7 @@ type Project struct {
 	IconColor string `json:"icon_color,omitempty"`
 	Monogram  string `json:"monogram,omitempty"`
 
-	// AgentCLI is the preferred coding-agent CLI for `polaris open` (P1):
+	// AgentCLI is the preferred coding-agent CLI for `commandem open` (P1):
 	// the polaris.toml `agent` field (claude/codex/gemini/...). "" = the
 	// default (claude). Lets the conductor route a different best-in-class
 	// agent per project. (Distinct from Agent below, which is run-state.)
@@ -153,12 +153,12 @@ type GitStatus struct {
 // source: a cheap STAT-ONLY summary (SessionCount = number of
 // transcript files; LastActivity = newest transcript's mtime). It
 // deliberately does NOT parse transcripts — titles / per-session
-// listing / transcript viewing live behind `polaris sessions`, so
-// `polaris status`'s fan-out stays sub-second.
+// listing / transcript viewing live behind `commandem sessions`, so
+// `commandem status`'s fan-out stays sub-second.
 type ClaudeStatus struct {
 	SessionCount int       `json:"session_count"`
 	LastActivity time.Time `json:"last_activity"`
-	// WaitingInput is true when a live `polaris chat` session has
+	// WaitingInput is true when a live `commandem chat` session has
 	// finished Claude's turn and is waiting for the user to type.
 	// Populated from agents.State.WaitingInput during snapshot merge.
 	WaitingInput bool `json:"waiting_input,omitempty"`
@@ -185,7 +185,7 @@ type ClaudeStatus struct {
 	// transcript's tail (e.g. "claude-opus-4-8"). Tiers the idle threshold: a
 	// fast model that goes silent is suspicious sooner than a deep one.
 	LastModel string `json:"last_model,omitempty"`
-	// OwnedSession is the claude session id polaris can resume to nudge this
+	// OwnedSession is the claude session id commandem can resume to nudge this
 	// project's CURRENT (newest) session -- set only when the chat proxy's last
 	// session id equals the newest transcript on disk. Empty for an external
 	// (raw-claude/IDE) session, which is adopt/open only (the honest capability
@@ -197,14 +197,14 @@ type ClaudeStatus struct {
 // AgentStatus is the per-project view of a phase-15b headless Claude
 // agent task. Phase is a plain string ("planned"|"executed"|"failed")
 // so this leaf type needn't import internal/agents. A "planned" task
-// is awaiting `polaris approve` — actionable, so it elevates the
+// is awaiting `commandem approve` — actionable, so it elevates the
 // project to the attention bucket.
 type AgentStatus struct {
 	Task      string    `json:"task"`
 	Phase     string    `json:"phase"`
 	UpdatedAt time.Time `json:"updated_at"`
 	// RunID is set when this status comes from a runtime AgentRun
-	// (phase 15b), enabling `polaris approve --run <id>` from the
+	// (phase 15b), enabling `commandem approve --run <id>` from the
 	// menubar. Empty for the legacy synchronous `ask` State path.
 	RunID string `json:"run_id,omitempty"`
 }

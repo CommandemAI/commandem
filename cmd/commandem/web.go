@@ -1,7 +1,7 @@
 package main
 
-// `polaris web` serves a mobile-responsive web dashboard for project
-// status and dispatch. Unlike `polaris control` (loopback-only,
+// `commandem web` serves a mobile-responsive web dashboard for project
+// status and dispatch. Unlike `commandem control` (loopback-only,
 // read-only verb allowlist), the web surface is designed for use on
 // a phone or tablet on a local network:
 //
@@ -15,7 +15,7 @@ package main
 //     dashboard doesn't re-prompt every visit).
 //
 //   - Dispatch is by subprocess (same as control.go): each accepted
-//     /api/dispatch request spawns `polaris <verb> <project>` and
+//     /api/dispatch request spawns `commandem <verb> <project>` and
 //     inherits all per-verb safety guardrails.
 //
 //   - Token-bucket rate limit: 60/min per IP (same pattern as
@@ -186,7 +186,7 @@ type webConfig struct {
 	Interval time.Duration
 	Rate     int
 	// AllowDispatch gates the mutating /api/dispatch endpoint
-	// (ack/snooze/open/run/stop/kill, which spawn `polaris <verb>`
+	// (ack/snooze/open/run/stop/kill, which spawn `commandem <verb>`
 	// subprocesses). Default false: the LAN-exposed dashboard is
 	// status-only unless the operator explicitly opts in, so a stray
 	// network peer with the token still cannot run/stop processes.
@@ -485,7 +485,7 @@ func (s *webServer) handleQueue(w http.ResponseWriter, _ *http.Request) {
 				rj.StartedAt = run.StartedAt.Format(time.RFC3339)
 			}
 			// Live activity for in-flight runs only, resolved through the
-			// registry working-dir map (same enrichment as `polaris queue
+			// registry working-dir map (same enrichment as `commandem queue
 			// --json` -- reuses liveActivityPlain, no second implementation).
 			switch run.Phase {
 			case agents.Queued, agents.Planning, agents.Executing:
@@ -596,7 +596,7 @@ func webDispatchArgv(req webDispatchRequest) ([]string, string) {
 	}
 	// Reject a flag-like project name: argv dispatch isn't a shell (no
 	// command injection), but a project starting with "-" would be parsed
-	// as an OPTION by the spawned `polaris <verb>` rather than a project
+	// as an OPTION by the spawned `commandem <verb>` rather than a project
 	// pattern (argument injection). Registry project names never start
 	// with "-" and resolveProject wouldn't match one anyway -- and the
 	// verbs don't honor a "--" terminator, so reject it here.
@@ -655,7 +655,7 @@ func (s *webServer) handleDispatch(w http.ResponseWriter, r *http.Request) {
 	// --allow-dispatch.
 	if !s.cfg.AllowDispatch {
 		webJSON(w, http.StatusForbidden,
-			webDispatchResponse{Error: "dispatch is disabled; start `polaris web` with --allow-dispatch to enable it"})
+			webDispatchResponse{Error: "dispatch is disabled; start `commandem web` with --allow-dispatch to enable it"})
 		return
 	}
 	argv, errMsg := webDispatchArgv(req)
@@ -922,7 +922,7 @@ func (s *webServer) decodeConduct(w http.ResponseWriter, r *http.Request) (webCo
 	var req webConductRequest
 	if !s.cfg.AllowDispatch {
 		webJSON(w, http.StatusForbidden,
-			webDispatchResponse{Error: "dispatch is disabled; start `polaris web` with --allow-dispatch to enable it"})
+			webDispatchResponse{Error: "dispatch is disabled; start `commandem web` with --allow-dispatch to enable it"})
 		return req, false
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, 256*1024))

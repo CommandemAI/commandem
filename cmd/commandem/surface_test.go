@@ -31,7 +31,7 @@ func plumbingVerb(name string) bool {
 }
 
 // TestEveryVerbHasShort: every user-facing verb (and sub-verb) carries a
-// one-line Short, so `polaris -h` and `polaris <verb> -h` never render a
+// one-line Short, so `commandem -h` and `commandem <verb> -h` never render a
 // blank description. The migration touched every registration; this keeps
 // a future addition from shipping undescribed.
 func TestEveryVerbHasShort(t *testing.T) {
@@ -125,7 +125,7 @@ func TestEveryVerbHelpRenders(t *testing.T) {
 }
 
 // TestTopLevelVerbsAreGrouped: every flag-carrying / user-facing top-level
-// verb belongs to a `polaris -h` group (verbGroupID), so the grouped help
+// verb belongs to a `commandem -h` group (verbGroupID), so the grouped help
 // never leaves a verb stranded under "Additional Commands". Aliases and
 // plumbing are exempt.
 func TestTopLevelVerbsAreGrouped(t *testing.T) {

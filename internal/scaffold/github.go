@@ -1,6 +1,6 @@
 // Package scaffold fetches a GitHub repo (or a subdirectory) as a project
 // TEMPLATE -- degit-style: it downloads the tarball snapshot (NO git history)
-// and extracts it, so `polaris new <name> --template owner/repo` starts a fresh
+// and extracts it, so `commandem new <name> --template owner/repo` starts a fresh
 // project from an open-source starter. Public repos need no auth; a token
 // authorizes private ones. Stdlib only (net/http + archive/tar + compress/gzip).
 package scaffold
@@ -191,7 +191,7 @@ func within(base, target string) bool {
 // Starter is a curated GitHub template alias -- a friendly name for a verified
 // open-source starter (official framework example subdirs). `--template
 // <owner/repo>` accepts ANY repo; these are just conveniences surfaced in
-// `polaris new --list`.
+// `commandem new --list`.
 type Starter struct{ Alias, Spec, Desc string }
 
 // Starters are verified to exist (official framework examples).

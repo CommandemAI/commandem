@@ -17,7 +17,7 @@ import (
 // cmdScreenshots lists recent screenshots from the macOS screenshot save
 // location, or (--watch) detects new ones as they're taken. Detection is
 // OPT-IN by default: a new screenshot triggers a notification + the ready
-// `polaris analyze` command, and nothing hits claude unless you run it (or
+// `commandem analyze` command, and nothing hits claude unless you run it (or
 // pass --analyze to auto-analyze each new shot). The save dir is resolved
 // from `com.apple.screencapture location` (default ~/Desktop).
 func cmdScreenshots(cmd *cobra.Command, _ []string) int {
@@ -48,7 +48,7 @@ func cmdScreenshots(cmd *cobra.Command, _ []string) int {
 				time.Unix(s.ModTime, 0).Format("Mon 01-02 3:04 PM"),
 				filepath.Base(s.Path))
 		}
-		fmt.Println("\n  Analyze one with: polaris analyze \"<path>\"")
+		fmt.Println("\n  Analyze one with: commandem analyze \"<path>\"")
 		return 0
 	}
 
@@ -74,7 +74,7 @@ func cmdScreenshots(cmd *cobra.Command, _ []string) int {
 	for {
 		select {
 		case <-ctx.Done():
-			fmt.Println("\npolaris: stopped watching.")
+			fmt.Println("\ncommandem: stopped watching.")
 			return 0
 		case <-ticker.C:
 			for _, s := range newestFirstAfter(screenshot.Recent(dir, 5), lastSeen) {
@@ -106,9 +106,9 @@ func newestFirstAfter(shots []screenshot.Shot, after int64) []screenshot.Shot {
 func onNewScreenshot(ctx context.Context, path string, auto bool, model string) {
 	base := filepath.Base(path)
 	_ = sendNotification("screenshot", "new: "+base)
-	fmt.Printf("\npolaris: new screenshot %s\n", base)
+	fmt.Printf("\ncommandem: new screenshot %s\n", base)
 	if !auto {
-		fmt.Printf("  analyze: polaris analyze %q\n", path)
+		fmt.Printf("  analyze: commandem analyze %q\n", path)
 		return
 	}
 	fmt.Println("  analyzing...")

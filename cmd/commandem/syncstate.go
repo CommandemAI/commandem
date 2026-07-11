@@ -1,6 +1,6 @@
 package main
 
-// `polaris sync-state` syncs polaris state across machines via iCloud Drive.
+// `commandem sync-state` syncs commandem state across machines via iCloud Drive.
 // State files that benefit from cross-machine presence (ack/snooze,
 // preferences, notes, history, agent state) get symlinked into an iCloud
 // directory; machine-specific files (projects/, snapshot-cache, locks,
@@ -31,7 +31,7 @@ var syncableFiles = []string{
 	"agents.json",
 }
 
-// iCloudSyncDir returns the iCloud directory used for polaris state sync.
+// iCloudSyncDir returns the iCloud directory used for commandem state sync.
 func iCloudSyncDir() string {
 	home, err := os.UserHomeDir()
 	if err != nil {

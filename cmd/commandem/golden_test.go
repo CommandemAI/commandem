@@ -1,6 +1,6 @@
 package main
 
-// TestGoldenOutputs is a golden-file harness for polaris CLI output that is
+// TestGoldenOutputs is a golden-file harness for commandem CLI output that is
 // provably byte-stable across commits and machines.
 //
 // DETERMINISM DISCIPLINE
@@ -39,11 +39,11 @@ package main
 // ===========
 // Re-generate all golden files:
 //
-//	POLARIS_UPDATE_GOLDEN=1 go test ./cmd/polaris/ -run TestGoldenOutputs
+//	POLARIS_UPDATE_GOLDEN=1 go test ./cmd/commandem/ -run TestGoldenOutputs
 //
 // Verify (default):
 //
-//	go test ./cmd/polaris/ -run TestGoldenOutputs
+//	go test ./cmd/commandem/ -run TestGoldenOutputs
 
 import (
 	"bytes"
@@ -127,11 +127,11 @@ var goldenCases = []goldenCase{
 //
 // Verify (default):
 //
-//	go test ./cmd/polaris/ -run TestGoldenOutputs
+//	go test ./cmd/commandem/ -run TestGoldenOutputs
 //
 // Update / regenerate:
 //
-//	POLARIS_UPDATE_GOLDEN=1 go test ./cmd/polaris/ -run TestGoldenOutputs
+//	POLARIS_UPDATE_GOLDEN=1 go test ./cmd/commandem/ -run TestGoldenOutputs
 func TestGoldenOutputs(t *testing.T) {
 	update := os.Getenv("POLARIS_UPDATE_GOLDEN") == "1"
 	goldenDir := filepath.Join("testdata", "golden")

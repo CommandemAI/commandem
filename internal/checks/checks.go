@@ -160,7 +160,7 @@ func Run(ctx context.Context, cfg registry.ProjectConfig) (*Report, error) {
 // nil + a human-readable error on no-match / ambiguity.
 func MatchConfig(pattern string, configs []registry.ProjectConfig) (*registry.ProjectConfig, error) {
 	if len(configs) == 0 {
-		return nil, errors.New("no projects in polaris registry")
+		return nil, errors.New("no projects in commandem registry")
 	}
 	names := make([]string, len(configs))
 	for i, c := range configs {

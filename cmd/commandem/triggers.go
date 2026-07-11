@@ -17,7 +17,7 @@ import (
 )
 
 // cmdTriggers is polaris's declarative reaction layer (internal/triggers): rules
-// that fire a polaris action when a project ENTERS attention. It is dry-run by
+// that fire a commandem action when a project ENTERS attention. It is dry-run by
 // default (lists rules + what WOULD fire right now); `--watch` is the
 // user-started loop that actually dispatches actions on attention-entry
 // transitions. Actions are a closed set -- notify, slack, or enqueue a PLAN-ONLY
@@ -38,7 +38,7 @@ func cmdTriggers(cmd *cobra.Command, _ []string) int {
 			return 1
 		}
 		fmt.Printf("commandem: wrote example triggers to %s\n", p)
-		fmt.Println("commandem: edit it, then `polaris triggers` to preview or `--watch` to arm.")
+		fmt.Println("commandem: edit it, then `commandem triggers` to preview or `--watch` to arm.")
 		return 0
 	}
 
@@ -48,7 +48,7 @@ func cmdTriggers(cmd *cobra.Command, _ []string) int {
 		return 1
 	}
 	if len(cfg.Rules) == 0 {
-		fmt.Println("commandem: no triggers configured. Run `polaris triggers --init` to scaffold one.")
+		fmt.Println("commandem: no triggers configured. Run `commandem triggers --init` to scaffold one.")
 		return 0
 	}
 
@@ -94,7 +94,7 @@ func cmdTriggers(cmd *cobra.Command, _ []string) int {
 	fmt.Printf("commandem: %d trigger rule(s) loaded.\n", len(cfg.Rules))
 	if len(firings) == 0 {
 		fmt.Println("commandem: nothing in attention matches a rule right now.")
-		fmt.Println("commandem: `polaris triggers --watch` to fire on future attention events.")
+		fmt.Println("commandem: `commandem triggers --watch` to fire on future attention events.")
 		return 0
 	}
 	fmt.Println("commandem: would fire now:")
@@ -150,7 +150,7 @@ func runTriggerWatcher(cfg triggers.Config, interval time.Duration) int {
 }
 
 // currentAttention is the attention set with ack/snooze applied (re-read each
-// tick so a `polaris ack` elsewhere takes effect immediately).
+// tick so a `commandem ack` elsewhere takes effect immediately).
 func currentAttention(projects []project.Project) map[string]struct{} {
 	state, _ := loadState()
 	if state == nil {
@@ -171,7 +171,7 @@ func fireTrigger(f triggers.Firing) {
 	case triggers.ActionSlack:
 		url := resolveSlackWebhookURL("")
 		if url == "" {
-			fmt.Fprintf(os.Stderr, "commandem: [%s] slack skipped: no webhook configured (polaris prefs set slack_webhook_url ...)\n", f.Rule.Name)
+			fmt.Fprintf(os.Stderr, "commandem: [%s] slack skipped: no webhook configured (commandem prefs set slack_webhook_url ...)\n", f.Rule.Name)
 			return
 		}
 		if err := slackPost(url, fmt.Sprintf("*%s* needs attention: %s", f.Project, f.Reason)); err != nil {

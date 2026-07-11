@@ -73,11 +73,11 @@ func TestPlural(t *testing.T) {
 func TestAgentVerbKeys(t *testing.T) {
 	SetLocale("en")
 	enCases := map[string]string{
-		T("agent.enqueued", "fix the bug", "alpha", "plan", "r1"): "polaris: queued fix the bug for alpha (mode plan, run r1).",
-		T("agent.enqueued_hint"):                                  "polaris: inspect with `polaris queue`; nothing runs until `polaris runner`.",
-		T("design.staged", "alpha", "plan", "r1"):                 "polaris: staged the design task for alpha (mode plan, run r1).",
-		T("conduct.dispatching", 3, 2):                            "polaris: conducting 3 project(s) (fan-out 2)...",
-		T("kill.fleet_worker", "r1"):                              "polaris: r1 is a fleet worker; marked killed, stops at its next turn boundary.",
+		T("agent.enqueued", "fix the bug", "alpha", "plan", "r1"): "commandem: queued fix the bug for alpha (mode plan, run r1).",
+		T("agent.enqueued_hint"):                                  "commandem: inspect with `commandem queue`; nothing runs until `commandem runner`.",
+		T("design.staged", "alpha", "plan", "r1"):                 "commandem: staged the design task for alpha (mode plan, run r1).",
+		T("conduct.dispatching", 3, 2):                            "commandem: conducting 3 project(s) (fan-out 2)...",
+		T("kill.fleet_worker", "r1"):                              "commandem: r1 is a fleet worker; marked killed, stops at its next turn boundary.",
 		T("confirm.proceed"):                                      "Proceed? [y/N] ",
 	}
 	for got, want := range enCases {
@@ -92,7 +92,7 @@ func TestAgentVerbKeys(t *testing.T) {
 	if got := T("confirm.proceed"); got != "¿Continuar? [y/N] " {
 		t.Errorf("es confirm.proceed: %q", got)
 	}
-	if got := T("conduct.dispatching", 3, 2); got == "polaris: conducting 3 project(s) (fan-out 2)..." {
+	if got := T("conduct.dispatching", 3, 2); got == "commandem: conducting 3 project(s) (fan-out 2)..." {
 		t.Error("es conduct.dispatching did not translate")
 	}
 	SetLocale("de")

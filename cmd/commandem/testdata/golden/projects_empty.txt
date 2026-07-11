@@ -1,2 +1,2 @@
-No projects in polaris registry ($POLARIS_SUPPORT/projects).
-Run `polaris scan` to discover repos in ~/Code, or `polaris import` if you've used claude in them.
+No projects in commandem registry ($POLARIS_SUPPORT/projects).
+Run `commandem scan` to discover repos in ~/Code, or `commandem import` if you've used claude in them.

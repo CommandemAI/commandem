@@ -45,16 +45,16 @@ func cmdGroup(args []string) int {
 }
 
 func groupUsage(w *os.File) {
-	fmt.Fprint(w, `usage: polaris group <subcommand>
+	fmt.Fprint(w, `usage: commandem group <subcommand>
 
-  polaris group [ls]                      list groups + member counts
-  polaris group create <name> [--emoji X] [--desc "..."]
-  polaris group add <group> <project...>  add projects (single-parent: moves them)
-  polaris group rm  <group> <project...>  remove projects from a group
-  polaris group delete <name>             delete a group (projects become ungrouped)
-  polaris group rename <old> <new>        rename a group (members preserved)
-  polaris group edit <name> [--emoji X] [--desc "..."]
-  polaris group show <name>               show a group's members + metadata
+  commandem group [ls]                      list groups + member counts
+  commandem group create <name> [--emoji X] [--desc "..."]
+  commandem group add <group> <project...>  add projects (single-parent: moves them)
+  commandem group rm  <group> <project...>  remove projects from a group
+  commandem group delete <name>             delete a group (projects become ungrouped)
+  commandem group rename <old> <new>        rename a group (members preserved)
+  commandem group edit <name> [--emoji X] [--desc "..."]
+  commandem group show <name>               show a group's members + metadata
 `)
 }
 
@@ -89,7 +89,7 @@ func groupList(args []string) int {
 		}
 	}
 	if len(groups) == 0 {
-		fmt.Println("No groups defined. Create one with `polaris group create <name>`.")
+		fmt.Println("No groups defined. Create one with `commandem group create <name>`.")
 		return 0
 	}
 	fmt.Printf("Groups (%d):\n\n", len(groups))
@@ -114,7 +114,7 @@ func groupList(args []string) int {
 // (so flags may follow it naturally); --emoji / --desc are optional.
 func groupCreate(args []string) int {
 	if len(args) < 1 || strings.HasPrefix(args[0], "-") {
-		fmt.Fprintln(os.Stderr, `polaris: usage: polaris group create <name> [--emoji X] [--desc "..."]`)
+		fmt.Fprintln(os.Stderr, `commandem: usage: commandem group create <name> [--emoji X] [--desc "..."]`)
 		return 2
 	}
 	name := args[0]
@@ -138,7 +138,7 @@ func groupCreate(args []string) int {
 		return 1
 	}
 	fmt.Printf("Created group %q (%s).\n", name, path)
-	fmt.Printf("Add projects with: polaris group add %s <project...>\n", name)
+	fmt.Printf("Add projects with: commandem group add %s <project...>\n", name)
 	return 0
 }
 
@@ -151,7 +151,7 @@ func groupAddRemove(args []string, add bool) int {
 		verb = "add"
 	}
 	if len(args) < 2 {
-		fmt.Fprintf(os.Stderr, "commandem: usage: polaris group %s <group> <project...>\n", verb)
+		fmt.Fprintf(os.Stderr, "commandem: usage: commandem group %s <group> <project...>\n", verb)
 		return 2
 	}
 	groupName, ok, code := resolveGroupName(args[0])
@@ -191,7 +191,7 @@ func groupAddRemove(args []string, add bool) int {
 
 func groupRename(args []string) int {
 	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: polaris group rename <old> <new>")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem group rename <old> <new>")
 		return 2
 	}
 	old, ok, code := resolveGroupName(args[0])
@@ -209,7 +209,7 @@ func groupRename(args []string) int {
 
 func groupEdit(args []string) int {
 	if len(args) < 1 || strings.HasPrefix(args[0], "-") {
-		fmt.Fprintln(os.Stderr, `polaris: usage: polaris group edit <name> [--emoji X] [--desc "..."]`)
+		fmt.Fprintln(os.Stderr, `commandem: usage: commandem group edit <name> [--emoji X] [--desc "..."]`)
 		return 2
 	}
 	name, ok, code := resolveGroupName(args[0])
@@ -243,7 +243,7 @@ func groupEdit(args []string) int {
 
 func groupDelete(args []string) int {
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: polaris group delete <name>")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem group delete <name>")
 		return 2
 	}
 	name, ok, code := resolveGroupName(args[0])
@@ -261,7 +261,7 @@ func groupDelete(args []string) int {
 
 func groupShow(args []string) int {
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: polaris group show <name>")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem group show <name>")
 		return 2
 	}
 	name, ok, code := resolveGroupName(args[0])

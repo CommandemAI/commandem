@@ -27,11 +27,11 @@ const analyzeDefaultPrompt = "Analyze this screenshot/image for its coding-relev
 // cmdAnalyze sends an image to claude for analysis (its Read tool ingests
 // the image) and prints the result. Read-only in practice: the prompt
 // instructs no file changes and the RiskyToolDenylist floor still applies.
-// Pairs with `polaris screenshots --watch`, which can hand a fresh
+// Pairs with `commandem screenshots --watch`, which can hand a fresh
 // screenshot straight to this.
 func cmdAnalyze(cmd *cobra.Command, args []string) int {
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: polaris analyze [flags] <image> [prompt...]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem analyze [flags] <image> [prompt...]")
 		return 2
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -80,7 +80,7 @@ func cmdAnalyze(cmd *cobra.Command, args []string) int {
 		// Design-verify mode: <image> is the IMPLEMENTATION (a screenshot or
 		// a `make snapshots` render), --against is the DESIGN it was built
 		// from -- the verify leg of the design->code pipeline (intake:
-		// `polaris design`; implement: the agent runtime; verify: this).
+		// `commandem design`; implement: the agent runtime; verify: this).
 		mock, aerr := filepath.Abs(against)
 		if aerr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", aerr)

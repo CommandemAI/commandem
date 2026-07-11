@@ -1,6 +1,6 @@
 package main
 
-// `polaris stash` shows git stashes across all registered projects.
+// `commandem stash` shows git stashes across all registered projects.
 // Parallel fan-out (errgroup limit 8) runs `git stash list` per repo;
 // projects with no stashes are omitted from output.
 

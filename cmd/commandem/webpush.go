@@ -1,6 +1,6 @@
 package main
 
-// Web Push for the `polaris web` PWA: attention-bucket alerts delivered to a
+// Web Push for the `commandem web` PWA: attention-bucket alerts delivered to a
 // phone's lock screen with NO Apple Developer account (iOS 16.4+ supports Web
 // Push for home-screen-installed web apps). This is the follow-on the PWA
 // install path was built for.
@@ -10,7 +10,7 @@ package main
 //     public key is handed to the browser so it can subscribe.
 //   - Subscriptions (the browser's PushSubscription: endpoint + p256dh + auth)
 //     are POSTed to /api/push/subscribe and stored.
-//   - A background watcher (started by `polaris web`) polls the attention
+//   - A background watcher (started by `commandem web`) polls the attention
 //     bucket and, when a project ENTERS attention, sends an encrypted push to
 //     every subscription (deduped per episode; dead subscriptions pruned).
 //

@@ -12,9 +12,9 @@ import (
 	"github.com/Scarcrux/commandem/internal/snapshot"
 )
 
-// StalledSession is one stuck Claude session surfaced by `polaris stalled`: a
+// StalledSession is one stuck Claude session surfaced by `commandem stalled`: a
 // session that went quiet and may need a push. `owned` is the honest capability
-// boundary -- polaris can nudge (auto-continue) a session it spawned, but an
+// boundary -- commandem can nudge (auto-continue) a session it spawned, but an
 // external raw-claude/IDE session is adopt/open only (it holds no stdin handle
 // across the OS boundary).
 type StalledSession struct {
@@ -104,6 +104,6 @@ func cmdStalled(cmd *cobra.Command, args []string) int {
 		}
 		fmt.Printf("  %-20s %-8s idle %-6s %s\n", s.Project, owner, s.Idle, s.Suggestion)
 	}
-	fmt.Println("\nNudge an owned one: `polaris nudge <project>`. Adopt an external one: `polaris chat <project>`.")
+	fmt.Println("\nNudge an owned one: `commandem nudge <project>`. Adopt an external one: `commandem chat <project>`.")
 	return 0
 }

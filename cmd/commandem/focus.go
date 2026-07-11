@@ -1,6 +1,6 @@
 package main
 
-// `polaris focus` starts a focus session on a project. During focus,
+// `commandem focus` starts a focus session on a project. During focus,
 // other projects are treated as lower-priority by the notification
 // watcher and the attention bucket renders the focused project
 // prominently. The timer runs in the foreground with a countdown

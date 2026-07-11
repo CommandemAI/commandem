@@ -1,9 +1,9 @@
 package main
 
-// `polaris webhook` receives GitHub webhook POSTs and invalidates the
+// `commandem webhook` receives GitHub webhook POSTs and invalidates the
 // snapshot cache for the matching project so the next status poll sees
 // fresh data. This closes the feedback loop between a push/PR/check
-// event on GitHub and the polaris status surface.
+// event on GitHub and the commandem status surface.
 //
 // Security:
 //   - HMAC-SHA256 signature verification (X-Hub-Signature-256) against

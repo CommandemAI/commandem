@@ -12,7 +12,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
-// projectStats is the JSON shape `polaris stats --json` emits and the
+// projectStats is the JSON shape `commandem stats --json` emits and the
 // window's Stats tab decodes.
 type projectStats struct {
 	Project string `json:"project"`
@@ -33,7 +33,7 @@ type projectStats struct {
 func cmdStats(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: `polaris stats` requires a single project pattern.")
+		fmt.Fprintln(os.Stderr, "commandem: `commandem stats` requires a single project pattern.")
 		return 2
 	}
 	cfg, code := resolveConfig(args[0])

@@ -15,7 +15,7 @@ import (
 // CheckStore persists the most recent Report per project, keyed by name.
 // File location: ~/Library/Application Support/commandem/check_state.json.
 // Writes are atomic (tmp + rename). Concurrent access is mu-protected
-// so the scheduler can update while polaris status reads.
+// so the scheduler can update while commandem status reads.
 type CheckStore struct {
 	path   string
 	mu     sync.RWMutex // protects data
@@ -113,7 +113,7 @@ func (s *CheckStore) Save() error {
 	defer s.saveMu.Unlock()
 
 	if s.loadedSchema > checkStoreSchemaVersion {
-		return fmt.Errorf("check_state.json written by a newer polaris (v%d > v%d); refusing to rewrite (run `polaris update`)",
+		return fmt.Errorf("check_state.json written by a newer commandem (v%d > v%d); refusing to rewrite (run `commandem update`)",
 			s.loadedSchema, checkStoreSchemaVersion)
 	}
 

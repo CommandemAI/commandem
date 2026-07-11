@@ -380,7 +380,7 @@ func TestBundleRoundTrip(t *testing.T) {
 }
 
 // TestParseBundleRejectsForeign guards the self-identifying contract: import
-// refuses JSON that isn't a polaris recipe bundle rather than silently no-op'ing.
+// refuses JSON that isn't a commandem recipe bundle rather than silently no-op'ing.
 func TestParseBundleRejectsForeign(t *testing.T) {
 	for _, in := range []string{
 		`{"format":"something-else","recipes":[]}`,

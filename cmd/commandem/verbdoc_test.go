@@ -33,9 +33,9 @@ func TestEveryVerbDocumented(t *testing.T) {
 		if undocOK[name] || strings.HasPrefix(name, "__") {
 			continue
 		}
-		// Match `polaris <verb>` or `<verb>` as a backticked/quoted token so
+		// Match `commandem <verb>` or `<verb>` as a backticked/quoted token so
 		// a substring of another word doesn't count as documented.
-		if strings.Contains(text, "polaris "+name) ||
+		if strings.Contains(text, "commandem "+name) ||
 			strings.Contains(text, "`"+name+"`") ||
 			strings.Contains(text, "\n"+name+" ") {
 			continue

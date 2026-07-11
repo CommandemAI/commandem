@@ -1,1 +1,1 @@
-commandem: no agent runs queued. `polaris enqueue <project> <task>` to add one.
+commandem: no agent runs queued. `commandem enqueue <project> <task>` to add one.

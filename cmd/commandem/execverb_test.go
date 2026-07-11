@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// execVerb runs the polaris root command with the given args (verb + flags
+// execVerb runs the commandem root command with the given args (verb + flags
 // + positionals, in any order) and returns the exit code plus everything
 // the verb printed to stdout/stderr.
 //

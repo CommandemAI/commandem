@@ -20,7 +20,7 @@ import (
 // no-op under POLARIS_NO_DOTENV=1.
 //
 // Two files, precedence real env > cwd .env > support-dir .env:
-//  1. ./.env -- loaded ONLY if you have TRUSTED this directory (`polaris env
+//  1. ./.env -- loaded ONLY if you have TRUSTED this directory (`commandem env
 //     --allow`), direnv-style. Trust is pinned to the file's content, so a
 //     changed .env re-requires trust. An untrusted (or drifted) .env is ignored
 //     with a one-line notice -- so cd'ing into someone else's repo can't
@@ -64,7 +64,7 @@ func loadCwdDotenv() {
 	// (which run this on every command).
 	if fi, err := os.Stderr.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
 		fmt.Fprintln(os.Stderr,
-			"polaris: ./.env present but this directory is not trusted -- ignoring it. `polaris env --allow` to load it.")
+			"commandem: ./.env present but this directory is not trusted -- ignoring it. `commandem env --allow` to load it.")
 	}
 }
 
@@ -89,7 +89,7 @@ func applyDotenv(r io.Reader) {
 type envTrustStore struct {
 	// Trusted maps an absolute directory to the sha256 (hex) of the .env content
 	// that was trusted there. Pinning to content means editing .env re-requires
-	// `polaris env --allow`, so a trusted dir's .env can't be swapped silently.
+	// `commandem env --allow`, so a trusted dir's .env can't be swapped silently.
 	Trusted map[string]string `json:"trusted"`
 }
 
@@ -135,7 +135,7 @@ func cwdEnvTrusted(data []byte) bool {
 	return ok && want == dotenvHash(data)
 }
 
-// EnvStatus is the current directory's .env trust state, for `polaris env`.
+// EnvStatus is the current directory's .env trust state, for `commandem env`.
 type EnvStatus struct {
 	Dir     string   `json:"dir"`
 	Present bool     `json:"present"`

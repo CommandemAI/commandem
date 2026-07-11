@@ -125,7 +125,7 @@ func TestDiffForTool(t *testing.T) {
 
 // TestPermGateRegistryAndSocketDecision exercises the cross-project
 // inbox path: emitting a confirm publishes an approvals.Entry, and a
-// decision delivered over the SOCKET (as `polaris approve-tool` does,
+// decision delivered over the SOCKET (as `commandem approve-tool` does,
 // possibly from another process) resolves the pending hook — then the
 // registry entry is cleaned up.
 func TestPermGateRegistryAndSocketDecision(t *testing.T) {
@@ -349,7 +349,7 @@ func TestPreviewToolInput(t *testing.T) {
 
 func TestShellQuote(t *testing.T) {
 	cases := map[string]string{
-		"/usr/bin/polaris":   `'/usr/bin/polaris'`,
+		"/usr/bin/commandem": `'/usr/bin/commandem'`,
 		"/has space/polaris": `'/has space/polaris'`,
 		"/wei'rd/p":          `'/wei'\''rd/p'`,
 	}
