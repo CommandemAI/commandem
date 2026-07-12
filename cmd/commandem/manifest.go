@@ -60,7 +60,7 @@ func cmdManifest(cmd *cobra.Command, args []string) int {
 
 	f, err := registry.ReadManifestFields(repo)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v (a manifest needs a polaris.toml -- run `commandem init` in the project)\n", err)
+		fmt.Fprintf(os.Stderr, "commandem: %v (a manifest needs a commandem.toml -- run `commandem init` in the project)\n", err)
 		return 1
 	}
 	if jsonOut {

@@ -112,8 +112,8 @@ struct RoadmapView: View {
     private var noManifestView: some View {
         VStack(spacing: Space.sm) {
             Image(systemName: "map").font(.largeTitle).foregroundStyle(.secondary)
-            Text("No polaris.toml yet").font(.headline)
-            Text("A roadmap lives in the project's polaris.toml. Run `commandem init` in the project to start one.")
+            Text("No commandem.toml yet").font(.headline)
+            Text("A roadmap lives in the project's commandem.toml. Run `commandem init` in the project to start one.")
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).padding(Space.xl)
@@ -411,9 +411,12 @@ struct RoadmapView: View {
         }
         let r = await run(["roadmap", project, "--json"])
         if !r.ok {
-            // The verb errors when there's no polaris.toml -- treat that as the
-            // friendly empty state, not a hard error.
-            if r.combined.localizedCaseInsensitiveContains("polaris.toml")
+            // The verb errors when there's no manifest -- treat that as the
+            // friendly empty state, not a hard error. Match both the canonical
+            // commandem.toml and the legacy polaris.toml so this survives the
+            // rename regardless of which name the CLI error mentions.
+            if r.combined.localizedCaseInsensitiveContains("commandem.toml")
+                || r.combined.localizedCaseInsensitiveContains("polaris.toml")
                 || r.combined.localizedCaseInsensitiveContains("manifest") {
                 noManifest = true
             } else {

@@ -73,8 +73,8 @@ struct OverviewView: View {
                             .font(.callout).foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                         HStack(spacing: 10) {
-                            Button { runSetup(["scan", "--yes"], "Scanning ~/Code…") } label: {
-                                Label("Scan ~/Code", systemImage: "folder.badge.gearshape")
+                            Button { runSetup(["scan", "--yes"], "Scanning for projects…") } label: {
+                                Label("Scan for projects", systemImage: "folder.badge.gearshape")
                             }
                             .buttonStyle(.borderedProminent)
                             Button { runSetup(["import", "--apply"], "Importing from claude history…") } label: {

@@ -93,7 +93,7 @@ func cmdLinks(cmd *cobra.Command, args []string) int {
 			return emitJSON(map[string]any{"results": []links.Result{}, "newly_broken": []string{}})
 		}
 		fmt.Println("commandem: no projects with links_check_command configured.")
-		fmt.Println("commandem: add `links_check_command = \"npm run links:check\"` to a project's polaris.toml, then `commandem add <path>`.")
+		fmt.Println("commandem: add `links_check_command = \"npm run links:check\"` to a project's commandem.toml, then `commandem add <path>`.")
 		return 0
 	}
 

@@ -364,7 +364,7 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 		fmt.Printf("   current:    %s\n", i.Current)
 		fmt.Printf("   suggested:  %s\n", i.Suggested)
 		if i.Kind == "drift" {
-			fmt.Printf("   reason:     in-repo polaris.toml carries the new working_dir\n")
+			fmt.Printf("   reason:     in-repo commandem.toml carries the new working_dir\n")
 		}
 		if !apply {
 			continue
@@ -384,23 +384,23 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 		for _, i := range unfixable {
 			switch i.Kind {
 			case "stale-manifest":
-				fmt.Printf("!  %-26s  in-repo polaris.toml is stale\n", i.Name)
+				fmt.Printf("!  %-26s  in-repo commandem.toml is stale\n", i.Name)
 				fmt.Printf("   registry says:     %s   (correct, exists)\n", i.Current)
 				fmt.Printf("   in-repo manifest:  %s   (does not exist)\n", i.InRepoWD)
-				fmt.Printf("   fix:               edit %s/polaris.toml and update working_dir to match the registry.\n", i.Current)
+				fmt.Printf("   fix:               edit %s/commandem.toml and update working_dir to match the registry.\n", i.Current)
 			case "stale-glob":
 				fmt.Printf("!  %-26s  log_glob matches zero files\n", i.Name)
 				fmt.Printf("   log_glob:    %q\n", i.InRepoWD)
 				fmt.Printf("   working_dir: %s\n", i.Current)
 				fmt.Printf("   effect:      `commandem log %q` and the Log tab can't auto-locate a log.\n", i.Name)
-				fmt.Printf("   fix:         edit %s/polaris.toml to a glob that matches your actual log filenames, then `commandem add %s`.\n", i.Current, i.Current)
+				fmt.Printf("   fix:         edit %s/commandem.toml (or the legacy polaris.toml) to a glob that matches your actual log filenames, then `commandem add %s`.\n", i.Current, i.Current)
 			case "relative":
 				fmt.Printf("!  %-26s  working_dir is not an absolute path\n", i.Name)
 				fmt.Printf("   working_dir: %q  (relative -- git/log/status would run in the wrong place)\n", i.Current)
 				fmt.Printf("   fix:         set an absolute path, e.g. edit %s, or re-register with `commandem add /absolute/path`.\n", i.ConfigPath)
 			case "no-manifest":
 				fmt.Printf("?  %-26s  current: %s\n", i.Name, i.Current)
-				fmt.Printf("   (path exists but has no polaris.toml; `commandem init` to scaffold one)\n")
+				fmt.Printf("   (path exists but has no commandem.toml; `commandem init` to scaffold one)\n")
 			default:
 				fmt.Printf("?  %-26s  current: %s  (no unambiguous candidate found)\n",
 					i.Name, i.Current)
@@ -600,8 +600,8 @@ func candidateNames(name, slug string) []string {
 }
 
 func hasPolarisManifest(dir string) bool {
-	st, err := os.Stat(filepath.Join(dir, registry.ManifestName))
-	return err == nil && !st.IsDir()
+	// Either the canonical commandem.toml OR a legacy polaris.toml counts.
+	return registry.HasManifest(dir)
 }
 
 // readInRepoWorkingDir returns the in-repo polaris.toml's working_dir
@@ -609,7 +609,7 @@ func hasPolarisManifest(dir string) bool {
 // drift detector; never errors out (a missing manifest is a normal
 // state, not a problem).
 func readInRepoWorkingDir(dir string) string {
-	data, err := os.ReadFile(filepath.Join(dir, registry.ManifestName))
+	data, err := os.ReadFile(registry.ManifestPath(dir))
 	if err != nil {
 		return ""
 	}

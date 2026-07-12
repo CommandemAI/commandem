@@ -276,10 +276,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdProjects),
 		leaf("migrate", "Import beacon's project registry into polaris's.", cmdMigrate),
-		leafCobra("init", "Scaffold a polaris.toml manifest in the current dir.",
+		leafCobra("init", "Scaffold a commandem.toml manifest in the current dir.",
 			func(fs *pflag.FlagSet) {
 				fs.String("name", "", "Project name (default: basename of the target dir).")
-				fs.Bool("force", false, "Overwrite an existing polaris.toml.")
+				fs.Bool("force", false, "Overwrite an existing commandem.toml.")
 			}, cmdInit),
 		leafCobra("new", "Bootstrap a new project: a built-in language scaffold, a curated GitHub starter, or any GitHub template repo.",
 			func(fs *pflag.FlagSet) {
