@@ -48,7 +48,11 @@ already well-built (the site is self-contained + mostly a11y-correct; the Mac
 app has a real `AppTheme`/`StatusPalette`/`Motion`/`Space` system most panes
 honor). These are the specific gaps, not a rebuild. Effort: (S)mall/(M)edium/(L)arge.
 
-**NOW -- correctness & brand leaks**
+**NOW -- correctness & brand leaks -- SHIPPED (2026-07-12)**
+_All four done: the polaris.toml->commandem.toml rename completed across visible
+strings + create + detection paths (Go + Swift); the repo's own manifest renamed
+(name "Commandem", commandem_check.sh) + registry re-registered; ~/Code softened
+on the website CTA + the app Scan button; website copy nits fixed._
 
 - **`polaris.toml` leak in the app** -- the detail banner, Monitor, Roadmap, and
   Add-Project panes still say "polaris.toml", and AddProjectDialog *scaffolds*
@@ -63,7 +67,7 @@ honor). These are the specific gaps, not a rebuild. Effort: (S)mall/(M)edium/(L)
 - **Website copy** -- em-dash in `<title>`/OG meta (literal `--` renders in the
   tab); reconcile the 4-vs-5 agent list; un-hardcode "Fifteen recipes". (S)
 
-**NOW -- website accessibility & mobile**
+**NOW -- website accessibility & mobile -- SHIPPED (WebP conversion deferred)**
 
 - **Light-mode accent fails WCAG AA** (#3b6ef5 ~= 4.1:1) -> darken to ~#2b57d4. (S)
 - **Install pill clips under 360px** -- add max-width + inner scroll. (S)
@@ -100,7 +104,7 @@ honor). These are the specific gaps, not a rebuild. Effort: (S)mall/(M)edium/(L)
 - iOS: add the robot mascot to the phone nav header. (M)
 - Delete the dead *licensed* polar-bear asset + fix stale MascotFace comments. (S)
 
-**NEXT -- renamed/moved-project resolution (UX gap this pass exposed)**
+**NEXT -- renamed/moved-project resolution -- SHIPPED (the in-app "Locate..." repoint)**
 
 - **Today:** `commandem doctor` flags a stale `working_dir` and tries to
   auto-suggest the new location by basename/prefix match
