@@ -245,6 +245,9 @@ func (s *webServer) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"version":        resolveVersion(),
 		"allow_dispatch": s.cfg.AllowDispatch,
 		"now":            time.Now().UTC().Format(time.RFC3339),
+		// Claude auth health so the phone can show "agent runs unavailable" (no
+		// token) or "renew your token soon" (aging) instead of silent failures.
+		"claude_auth": claudeAuthStatus(time.Now()),
 	})
 }
 

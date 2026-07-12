@@ -646,6 +646,57 @@ func TestConductGuards(t *testing.T) {
 	}
 }
 
+// TestNodeBootstrap exercises the Outpost node's bootstrap path end to end
+// WITHOUT the network: it clones from a LOCAL git repo used as the "remote", so
+// the harness stays hermetic. It proves node clones -> scaffolds a manifest ->
+// registers, and that the guard rails (no repos, missing token) fire.
+func TestNodeBootstrap(t *testing.T) {
+	c := newCLI(t)
+
+	// A bare-ish local repo to act as the clone source (git can clone a normal
+	// repo by path). Deliberately NOT registered -- it's the "remote".
+	remote := filepath.Join(c.home, "remote-src")
+	if err := os.MkdirAll(remote, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, filepath.Join(remote, "main.go"), "package main\nfunc main() {}\n")
+	for _, a := range [][]string{
+		{"init", "-q"}, {"config", "user.email", "t@e.com"}, {"config", "user.name", "t"},
+		{"add", "-A"}, {"commit", "-q", "-m", "init"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", remote}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", a, err, out)
+		}
+	}
+
+	ws := filepath.Join(c.home, "workspace")
+	// name=<local path> form; --bootstrap-only exits after clone (no serve, no token).
+	out, stderr, code := c.run("node", "--bootstrap-only", "--workspace", ws, "--repos", "hosted="+remote)
+	if code != 0 {
+		t.Fatalf("node --bootstrap-only exit %d:\n%s\n%s", code, out, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(ws, "hosted", ".git")); err != nil {
+		t.Errorf("repo not cloned into workspace: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(ws, "hosted", "commandem.toml")); err != nil {
+		t.Errorf("manifest not scaffolded: %v", err)
+	}
+	// It registered: projects lists it.
+	if plist, _, code := c.run("projects"); code != 0 || !strings.Contains(plist, "hosted") {
+		t.Errorf("cloned repo not registered; projects exit %d:\n%s", code, plist)
+	}
+
+	// No repos + bootstrap-only -> usage error (exit 2).
+	if _, _, code := c.run("node", "--bootstrap-only", "--workspace", ws); code != 2 {
+		t.Errorf("node --bootstrap-only with no repos exit = %d, want 2", code)
+	}
+	// Serve mode with no token -> refuses fast (exit 2), never reaches serve.
+	if _, stderr, code := c.run("node", "--repos", "a/b"); code != 2 ||
+		!strings.Contains(stderr, "strong web token") {
+		t.Errorf("node serve without token exit = %d, want 2; stderr:\n%s", code, stderr)
+	}
+}
+
 // --- core / pre-existing verb coverage ---
 
 func TestStateLifecycle(t *testing.T) {
