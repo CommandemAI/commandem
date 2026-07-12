@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# polaris_check.sh - periodic health checks for the polaris repo itself.
+# commandem_check.sh - periodic health checks for the polaris repo itself.
 #
 # The polaris daemon invokes this on the interval set in the project
 # registry (default 15 min). Output schema: a JSON array of
