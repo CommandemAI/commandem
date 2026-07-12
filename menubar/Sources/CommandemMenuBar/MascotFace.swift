@@ -2,12 +2,11 @@
 // forms from one geometry:
 //   .icon      full color on the night plate (Dock / app icon)
 //   .tray      monochrome template face, no plate (menu bar; macOS recolors)
-//   .plateOnly the plate + shell without the antenna (unused hook)
 //
 // The face expresses the app's live state via BearMood (see PolarBear.swift):
 // half-lidded resting by default, a smile while commanding agents, wide-eyed
-// on attention, sad on a failed run, asleep when idle overnight, proud when a
-// run verifies. The Dock icon is swapped at runtime through
+// on attention, worried on a failed run, asleep when offline, proud when runs
+// finish clean. The Dock icon is swapped at runtime through
 // MascotDock.apply(_:) (NSApp.applicationIconImage); the menu bar uses the
 // .tray form. All faces are cached per (mood, size, form).
 //
@@ -35,6 +34,8 @@ enum MascotExpr: Equatable {
         case .working: return .commanding
         case .attention, .approvals, .waitingInput: return .alert
         case .offline: return .sleepy
+        case .failed: return .worried // a failed run -> the sad/concerned face
+        case .proud: return .proud    // clean completion -> the proud face
         }
     }
 }
