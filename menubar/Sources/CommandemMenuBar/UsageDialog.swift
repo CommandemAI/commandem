@@ -29,13 +29,13 @@ struct RealUsageBars: View {
                         Spacer()
                         Text("\(Int(pct.rounded()))%")
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(pct > 80 ? .orange : .secondary)
+                            .foregroundStyle(pct > 80 ? StatusPalette.warn : .secondary)
                     }
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             RoundedRectangle(cornerRadius: Radius.sm).fill(Color.secondary.opacity(0.15))
                             RoundedRectangle(cornerRadius: Radius.sm)
-                                .fill(pct > 80 ? Color.orange : Color.green)
+                                .fill(pct > 80 ? StatusPalette.warn : StatusPalette.good)
                                 .frame(width: geo.size.width * CGFloat(min(pct, 100)) / 100)
                         }
                     }
@@ -45,7 +45,7 @@ struct RealUsageBars: View {
             }
         }
         .padding(10)
-        .background(Color.green.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.lg))
+        .background(StatusPalette.good.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.lg))
     }
 }
 
@@ -97,11 +97,11 @@ struct UsageView: View {
                                 if w.overage {
                                     Text("ON OVERAGE").font(.caption2).bold()
                                         .padding(.horizontal, 5).padding(.vertical, 1)
-                                        .background(Color.orange.opacity(0.25),
+                                        .background(StatusPalette.warn.opacity(0.25),
                                                     in: Capsule())
                                 }
                             }
-                            .foregroundStyle(w.overage ? .orange : .primary)
+                            .foregroundStyle(w.overage ? StatusPalette.warn : .primary)
                             VStack(alignment: .leading, spacing: 5) {
                                 row("Your messages", dialogsGrouped(w.consumed.userMessages))
                                 row("Agent messages", dialogsGrouped(w.consumed.assistantMessages))
@@ -109,8 +109,8 @@ struct UsageView: View {
                                 row("Output tokens", dialogsGrouped(w.consumed.outputTokens))
                             }
                             if let e = w.estimate, let p = w.pctUsed {
-                                let tone: Color = w.overage || p >= 100 ? .red
-                                    : (p >= 80 ? .orange : .secondary)
+                                let tone: Color = w.overage || p >= 100 ? StatusPalette.bad
+                                    : (p >= 80 ? StatusPalette.warn : .secondary)
                                 HStack(spacing: 6) {
                                     Image(systemName: "gauge.medium")
                                     Text("est. headroom ≈ ≥\(p)% used")

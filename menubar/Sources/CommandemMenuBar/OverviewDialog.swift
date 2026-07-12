@@ -201,10 +201,10 @@ struct OverviewView: View {
                             HStack {
                                 Text("~\(pct)% of window used (commandem estimate)")
                                     .font(.caption2)
-                                    .foregroundStyle(pct > 80 ? .orange : .secondary)
+                                    .foregroundStyle(pct > 80 ? StatusPalette.warn : .secondary)
                                 if w.overage {
                                     Text("(on overage)")
-                                        .font(.caption2).foregroundStyle(.red)
+                                        .font(.caption2).foregroundStyle(StatusPalette.bad)
                                 }
                                 Spacer()
                             }
@@ -340,7 +340,7 @@ private struct LiveChatCard: View {
                         in: RoundedRectangle(cornerRadius: Radius.md))
             .overlay(
                 RoundedRectangle(cornerRadius: Radius.md)
-                    .strokeBorder(chat.busy ? Color.green.opacity(0.3)
+                    .strokeBorder(chat.busy ? StatusPalette.good.opacity(0.3)
                                   : Color.secondary.opacity(0.15),
                                   lineWidth: 1))
             .contentShape(Rectangle())

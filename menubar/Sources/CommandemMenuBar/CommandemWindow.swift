@@ -936,7 +936,7 @@ struct CommandemWindowView: View {
                                 .font(.system(.caption2, weight: .bold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 3).padding(.vertical, 1)
-                                .background(Color.red, in: Capsule())
+                                .background(StatusPalette.bad, in: Capsule())
                                 .offset(x: 8, y: -7)
                         }
                     }
@@ -1065,7 +1065,7 @@ struct CommandemWindowView: View {
             .safeAreaInset(edge: .bottom) {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(model.streamConnected ? Color.green : Color.orange)
+                        .fill(model.streamConnected ? StatusPalette.good : StatusPalette.warn)
                         .frame(width: 7, height: 7)
                         .accessibilityLabel(model.streamConnected ? "Connected" : "Reconnecting")
                     Text(connectionStatus)
@@ -1905,7 +1905,7 @@ struct ProjectDetailView: View {
             // `commandem approve` directly.
             if AgentPhase.matches(project.agent?.phase, AgentPhase.needsApproval) {
                 HStack(spacing: 10) {
-                    Image(systemName: "checklist").foregroundStyle(.orange).accessibilityHidden(true)
+                    Image(systemName: "checklist").foregroundStyle(StatusPalette.warn).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Agent plan awaiting approval").font(.callout).bold()
                         if let t = project.agent?.task, !t.isEmpty {
@@ -1925,7 +1925,7 @@ struct ProjectDetailView: View {
                     .buttonStyle(.borderedProminent)
                 }
                 .padding(10)
-                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.md))
+                .background(StatusPalette.warn.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.md))
                 .padding(.horizontal).padding(.bottom, Space.sm)
             }
 

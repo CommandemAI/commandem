@@ -144,10 +144,10 @@ struct FileNode: Identifiable {
 
     var statusColor: Color? {
         guard let s = gitStatus else { return nil }
-        if s.contains("M") { return .orange }
-        if s.contains("A") || s.contains("?") { return .green }
-        if s.contains("D") { return .red }
-        if s.contains("R") { return .blue }
+        if s.contains("M") { return StatusPalette.warn }
+        if s.contains("A") || s.contains("?") { return StatusPalette.good }
+        if s.contains("D") { return StatusPalette.bad }
+        if s.contains("R") { return StatusPalette.info }
         return nil
     }
 }
@@ -374,7 +374,7 @@ struct FilesPaneView: View {
                     Spacer()
                     if editing {
                         if editBuffer != editOriginal {
-                            Circle().fill(.orange).frame(width: 7, height: 7)
+                            Circle().fill(StatusPalette.warn).frame(width: 7, height: 7)
                                 .help("Unsaved changes")
                         }
                         Button { saveEdit(node) } label: {

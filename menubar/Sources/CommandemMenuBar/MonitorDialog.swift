@@ -120,18 +120,18 @@ struct MonitorView: View {
             .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 2)
             ForEach(broken) { p in
                 HStack(spacing: Space.sm) {
-                    Circle().fill(Color.red).frame(width: 9, height: 9).accessibilityHidden(true)
+                    Circle().fill(StatusPalette.bad).frame(width: 9, height: 9).accessibilityHidden(true)
                     Text(p.name).font(.callout).bold()
                     Spacer()
                     if let n = p.links?.brokenCount, n > 0 {
-                        Text("\(n) broken").font(.caption.monospacedDigit()).foregroundStyle(.red)
+                        Text("\(n) broken").font(.caption.monospacedDigit()).foregroundStyle(StatusPalette.bad)
                     }
                     Text("commandem links \(p.name)")
                         .font(.caption2.monospaced()).foregroundStyle(.tertiary)
                         .textSelection(.enabled)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 6)
-                .background(Color.red.opacity(0.06))
+                .background(StatusPalette.bad.opacity(0.06))
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("\(p.name): broken links")
             }
@@ -207,7 +207,7 @@ struct MonitorView: View {
             }
         }
         .padding(.horizontal, 14).padding(.vertical, Space.sm)
-        .background(isDown ? Color.red.opacity(0.06) : Color.clear)
+        .background(isDown ? StatusPalette.bad.opacity(0.06) : Color.clear)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(r.project): \(r.status)")
     }
