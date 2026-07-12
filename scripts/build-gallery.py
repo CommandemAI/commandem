@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build the static Polaris site into dist/ from the gallery/ templates.
+"""Build the static Commandem site into dist/ from the gallery/ templates.
 
 Invoked by `make gallery`, which first writes dist/recipes.json via
-`polaris recipe export --json` (builtins only -- a user's private recipes never
+`commandem recipe export --json` (builtins only -- a user's private recipes never
 leak into a published index). This script then:
 
   1. Tags the exported builtins with source="builtin".

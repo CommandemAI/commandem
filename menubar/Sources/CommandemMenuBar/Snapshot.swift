@@ -360,10 +360,21 @@ enum Snapshot {
 
         trace("20-session-graph")
         let gProjects = ["API Server", "Mobile App", "Data Pipeline", "Design System", "Auth Service", "Commandem"]
+        // Realistic per-session titles so the constellation reads as real work,
+        // not "task 0/1/2/3". The ROOT (index 0) is what the canvas labels.
+        let gTitles: [[String]] = [
+            ["add OAuth device flow", "rate-limit middleware", "fix 500 on empty body", "warm the cache path"],
+            ["offline sync queue", "retry on flaky network", "shrink the bundle", "haptics on send"],
+            ["backfill dedup job", "schema migration v4", "null-key crash", "parquet compaction"],
+            ["dark theme tokens", "focus-ring a11y pass", "button variants", "spacing scale"],
+            ["rotate signing keys", "session revocation", "JWT clock skew", "MFA enrollment"],
+            ["conductor fan-out", "worktree isolation", "kill-switch race", "runner backoff"],
+        ]
+        let gSources = ["claude", "codex", "gemini"]
         let gNodes: [SessionGraphNode] = gProjects.enumerated().flatMap { (pi, proj) in
             (0..<4).map { si in
-                SessionGraphNode(id: "p\(pi)s\(si)", title: "\(proj) task \(si)",
-                                 root: si == 0, source: ["claude", "codex", "gemini"][si % 3], project: proj)
+                SessionGraphNode(id: "p\(pi)s\(si)", title: gTitles[pi][si],
+                                 root: si == 0, source: gSources[si % 3], project: proj)
             }
         }
         var gEdges: [SessionGraphEdge] = []
@@ -377,9 +388,33 @@ enum Snapshot {
             gEdges.append(SessionGraphEdge(parent: a, child: b, kind: "similar", weight: w))
         }
         let gData = SessionGraphData(nodes: gNodes, edges: gEdges)
+        // Render the graph WITH the real host chrome (count header + color legend),
+        // exactly as AllSessionsGraphView shows it -- so the marketing shot mirrors
+        // the shipped view instead of a context-free dot field.
+        let gCanvas = SessionGraphCanvas(data: gData, onSelect: { _ in })
         shot("20-session-graph", into: dir, size: CGSize(width: 720, height: 540)) {
-            SessionGraphCanvas(data: gData, onSelect: { _ in })
-                .background(Color(nsColor: .textBackgroundColor))
+            VStack(spacing: 0) {
+                HStack {
+                    Text("24 sessions across 6 projects  (claude 12, codex 6, gemini 6)")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, Space.md).padding(.top, Space.sm).padding(.bottom, Space.xs)
+                gCanvas
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(nsColor: .textBackgroundColor))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Space.md) {
+                        ForEach(gCanvas.legend, id: \.project) { item in
+                            HStack(spacing: Space.xs) {
+                                Circle().fill(item.color).frame(width: 8, height: 8)
+                                Text(item.project).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+                }
+            }
         }
 
         // Roadmap: phases (mixed status), the engineering-health strip (a B grade
@@ -677,7 +712,7 @@ enum Snapshot {
         // The home news-feed: cross-project activity (commit/run/check/deploy)
         // with a comment on one item and the composer open on another.
         trace("32-feed")
-        shot("32-feed", into: dir, size: CGSize(width: 560, height: 520)) {
+        shot("32-feed", into: dir, size: CGSize(width: 560, height: 430)) {
             feedFixtureView()
         }
 
@@ -735,7 +770,7 @@ enum Snapshot {
         // Fixture avatars: a color + monogram per project so the snapshot shows
         // the feed's colorful identity rail.
         let avatars: [String: AvatarFields] = [
-            "Commandem": .init(emoji: nil, colorHex: "3B6EF5", monogram: "P"),
+            "Commandem": .init(emoji: nil, colorHex: "3B6EF5", monogram: "C"),
             "leakcheck": .init(emoji: nil, colorHex: "6E56CF", monogram: "LC"),
             "beacon": .init(emoji: "🔦", colorHex: nil, monogram: "B"),
             "claimer": .init(emoji: nil, colorHex: "21BA45", monogram: "CL"),
