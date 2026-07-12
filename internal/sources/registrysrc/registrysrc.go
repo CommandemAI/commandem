@@ -5,6 +5,7 @@ package registrysrc
 
 import (
 	"context"
+	"os"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
@@ -167,12 +168,23 @@ func stampGroups(ps []project.Project, gm map[string]string) {
 // long-running inspection into the merged project view. Same-package
 // (lowercase) so integration tests can drive it with fixture configs
 // + an in-memory store without touching the real support dir.
+// dirExists reports whether path is an existing directory on disk (used to flag
+// a project whose working_dir was moved/renamed away).
+func dirExists(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.IsDir()
+}
+
 func assemble(ctx context.Context, configs []registry.ProjectConfig, store *checks.CheckStore) []project.Project {
 	projects := make([]project.Project, 0, len(configs))
 	for _, cfg := range configs {
 		p := project.Project{
 			Name:       cfg.Name,
 			WorkingDir: cfg.WorkingDir,
+			// The working_dir went missing (moved/renamed) -> flag it so the
+			// app can offer a "Locate..." repoint. A non-empty dir that doesn't
+			// stat is the signal; an empty dir is a config error handled elsewhere.
+			DirMissing: cfg.WorkingDir != "" && !dirExists(cfg.WorkingDir),
 			IsPeriodic: cfg.IsPeriodic(),
 			LogGlob:    cfg.LogGlob,
 			Tags:       cfg.Tags,

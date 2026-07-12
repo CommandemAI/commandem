@@ -239,6 +239,10 @@ struct CommandemProject: Codable, Identifiable, Hashable {
     var iconImage: String? = nil
     var iconColor: String? = nil
     var monogram: String? = nil
+    // True when working_dir doesn't exist on disk (moved/renamed project);
+    // drives the "Locate..." repoint banner. var+default so fixture/memberwise
+    // call sites don't need it; nil/false = healthy.
+    var dirMissing: Bool? = nil
 
     var id: String { name }
 
@@ -246,6 +250,7 @@ struct CommandemProject: Codable, Identifiable, Hashable {
         case name, error, git, gh, agent, claude, tags, group, bucket, links, suggest, monogram
         case vscodeOpen = "vscode_open"
         case workingDir = "working_dir"
+        case dirMissing = "dir_missing"
         case isPeriodic = "is_periodic"
         case checkOK = "check_ok"
         case checkResults = "check_results"
