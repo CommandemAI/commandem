@@ -43,7 +43,7 @@ working_dir = "%s"
 # print a JSON array [{ "name": str, "ok": bool, "msg": str }] and
 # exit 0 iff every check passed (non-JSON output falls back to one
 # synthesized result keyed on exit code). See SPEC.md "Check output".
-# check_command = "./scripts/polaris_check.sh"
+# check_command = "./scripts/commandem_check.sh"
 # check_interval_minutes = 15
 
 # --- Mode B: long-running job ------------------------------------

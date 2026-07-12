@@ -24,7 +24,7 @@ import (
 )
 
 // Result is a single check outcome. Matches beacon's per-check schema
-// and what scripts/polaris_check.sh emits.
+// and what scripts/commandem_check.sh emits.
 type Result struct {
 	Name string `json:"name"`
 	OK   bool   `json:"ok"`
