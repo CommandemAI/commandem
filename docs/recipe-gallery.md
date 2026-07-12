@@ -100,35 +100,19 @@ dark). It provides:
 Build it with:
 
 ```bash
-make gallery        # -> dist/{index,gallery,playground}.html + dist/recipes.json
-open dist/index.html   # the landing page; links to the gallery + playground
+make gallery        # -> dist/{index,gallery}.html + dist/recipes.json
+open dist/index.html   # the landing page; links to the recipe gallery
 ```
 
-The site is three self-contained pages whose source and dist filenames match,
-so cross-links work in both layouts: `index.html` (the landing / front door,
-static — no recipe data), `gallery.html` (this searchable gallery), and
-`playground.html` (the interactive demos). `build-gallery.py` inlines the recipe
-data into the last two.
+The site is two self-contained pages whose source and dist filenames match, so
+cross-links work in both layouts: `index.html` (the landing / front door,
+static — no recipe data) and `gallery.html` (this searchable gallery).
+`build-gallery.py` inlines the recipe data into the gallery.
 
-## The playground (`gallery/playground.html`)
-
-A sibling page, same self-contained no-framework doctrine, with two 100%
-client-side demos (no server, no tokens):
-
-- **Recipe playground** — pick a recipe, type a brief, and watch the
-  `{{placeholders}}` render live, exactly like `commandem recipe run`. The git
-  vars (`{{diff}}`/`{{status}}`/`{{files}}`) show a sample; the page is honest
-  that Commandem fills them from the real repo's git server-side (the
-  project-context rendering a static library can't do).
-- **Route explainer** — a faithful JS port of `internal/llm` `EstimateComplexity`
-  + the `Route` policy: paste a task and see its complexity tier and which model
-  tier it routes to (with the "lean on local" promotion). The port is verified
-  byte-identical to the Go scorer against `complexity_test.go`'s cases; keep the
-  two in sync (the Go source is the oracle).
-
-`make gallery` inlines the recipe data into both pages; both fall back to
-`fetch('./recipes.json')`. The route explainer needs no data, so it works even
-un-built.
+> **Removed (2026-07):** the interactive `playground.html` (a client-side
+> recipe-templating demo + a JS port of the model-router) was dropped — it was
+> a fragile toy next to the real library, and the site now focuses squarely on
+> the recipes. The `commandem recipe run` CLI is the real thing.
 
 ## Community recipes (`gallery/community/`)
 

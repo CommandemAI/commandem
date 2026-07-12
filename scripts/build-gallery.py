@@ -14,7 +14,6 @@ leak into a published index). This script then:
   4. Inlines that data into the self-contained pages (no server, no deps):
        index.html      landing (no recipe data; the token-replace is a no-op)
        gallery.html    searchable recipe gallery
-       playground.html interactive demos
      Source and dist filenames match, so cross-page links work in both layouts.
 
 The .md parser mirrors internal/recipe/recipe.go (frontmatter, then an optional
@@ -91,11 +90,11 @@ safe = json.dumps(export).replace("</", "<\\/")
 
 # The live community registry the gallery fetches approved submissions from
 # (POLARIS_RECIPE_REGISTRY overrides; empty disables the merge). A trailing-slash
-# is trimmed client-side. Kept as a plain string token so index/playground (which
-# don't use it) simply carry an unused constant.
+# is trimmed client-side. Kept as a plain string token so index (which doesn't
+# use it) simply carries an unused constant.
 registry_url = os.environ.get("POLARIS_RECIPE_REGISTRY", "/api/registry").strip().rstrip("/")
 
-for name in ["index.html", "gallery.html", "playground.html"]:
+for name in ["index.html", "gallery.html"]:
     tpl = (root / "gallery" / name).read_text()
     out = tpl.replace("__RECIPES_JSON__", safe).replace("__REGISTRY_URL__", registry_url)
     (root / "dist" / name).write_text(out)

@@ -19,7 +19,7 @@
 <meta name="twitter:description" content="One window that tells you what needs you across every repo, routes the best agent per project, and runs them unattended. Open source, local-first, BYO subscription." />
 <meta name="twitter:image" content="https://commandem.app/og-card.png" />
 <!--
-  The public landing page: the front door that hangs the gallery + playground
+  The public landing page: the front door that hangs the recipe gallery
   + GitHub off it. Self-contained (no framework, no CDN, no external deps),
   theme-aware, a11y -- the same doctrine as the gallery it links to. The GUI
   screenshots are local assets under ./shots/ (committed 2x snapshot renders,
@@ -416,10 +416,10 @@
         <p>Fifteen built-in recipes plus a community set &mdash; site scaffolds, audits, test-gen, and more. Search by category, level, and stack; copy any one.</p>
         <span class="go">Browse recipes &rarr;</span>
       </a>
-      <a class="demo-card" href="./playground.html">
-        <h3>See one render live</h3>
-        <p>Pick a recipe, type a brief, and watch the full prompt fill against project context &mdash; exactly what <code>commandem recipe run</code> hands your agent. Runs 100% in your browser.</p>
-        <span class="go">Open the playground &rarr;</span>
+      <a class="demo-card" href="./gallery.html">
+        <h3>Rendered with your real context</h3>
+        <p>Every recipe fills <code>{{diff}}</code>, <code>{{status}}</code>, and <code>{{files}}</code> from your actual repo &mdash; so your agent gets a prompt grounded in the project, not a generic template. Run one with <code>commandem recipe run</code> or as a slash command in any MCP client.</p>
+        <span class="go">See the library &rarr;</span>
       </a>
     </div>
   </section>
@@ -442,7 +442,6 @@
     <div class="links">
       <a href="https://github.com/Scarcrux/commandem">GitHub</a>
       <a href="./gallery.html">Recipe gallery</a>
-      <a href="./playground.html">Playground</a>
       <a href="https://github.com/Scarcrux/commandem#readme">Docs</a>
     </div>
     Local-first. Open source. Bring your own subscription.
