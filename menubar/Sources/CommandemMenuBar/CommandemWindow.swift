@@ -1842,6 +1842,8 @@ struct ProjectDetailView: View {
     // Loaded per-project (this view has no .id(project.name), so state persists
     // across switches -- reloaded in .task(id: project.name)).
     @State private var observeDismissed = false
+    // Presents the "Locate..." repoint sheet for a project whose folder is gone.
+    @State private var showLocate = false
 
     // Chat is PASSED DOWN to ChatPaneView but NOT @ObservedObject
     // here. Observing it at this level meant every streaming token
@@ -1927,7 +1929,33 @@ struct ProjectDetailView: View {
                 .padding(.horizontal).padding(.bottom, Space.sm)
             }
 
-            if !hasManifest && !observeDismissed {
+            // A moved/renamed project: its working_dir is gone. This blocks
+            // almost everything (git, chat, checks), so it leads the banners.
+            if project.dirMissing == true {
+                HStack(spacing: 10) {
+                    Image(systemName: "questionmark.folder")
+                        .foregroundStyle(StatusPalette.warn)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Folder not found").font(.callout).bold()
+                        Text("\(project.workingDir) is missing -- moved or renamed? Locate it to repoint this project.")
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    Spacer()
+                    Button("Locate…") { showLocate = true }
+                        .buttonStyle(.borderedProminent)
+                }
+                .padding(10)
+                .background(StatusPalette.warn.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.md))
+                .padding(.horizontal).padding(.bottom, Space.sm)
+                .sheet(isPresented: $showLocate) {
+                    LocateProjectSheet(projectName: project.name,
+                                       oldPath: project.workingDir,
+                                       model: model) { showLocate = false }
+                }
+            }
+
+            if !hasManifest && project.dirMissing != true && !observeDismissed {
                 HStack(spacing: 10) {
                     Image(systemName: "eye")
                         .foregroundStyle(.secondary)

@@ -13,8 +13,13 @@ type Project struct {
 	// --- beacon-sourced fields (top-level for legacy reasons; beacon
 	// is the canonical project lister and these fields existed before
 	// the multi-source extraction) ---
-	Name           string        `json:"name"`
-	WorkingDir     string        `json:"working_dir"`
+	Name       string `json:"name"`
+	WorkingDir string `json:"working_dir"`
+	// DirMissing is true when working_dir does not exist on disk -- the
+	// project was moved or renamed (the usual `commandem doctor` culprit).
+	// The app surfaces this as a "Locate..." repoint affordance; empty/false
+	// for a healthy project (additive/omitempty).
+	DirMissing     bool          `json:"dir_missing,omitempty"`
 	IsPeriodic     bool          `json:"is_periodic"`
 	CheckOK        *bool         `json:"check_ok"`
 	CheckResults   []CheckResult `json:"check_results"`
