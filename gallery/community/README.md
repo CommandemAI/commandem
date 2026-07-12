@@ -19,7 +19,7 @@ project's real git when the recipe runs).
 Validate locally before you PR:
 
 ```bash
-polaris recipe import gallery/community/<name>.md   # parses + installs it
+commandem recipe import gallery/community/<name>.md   # parses + installs it
 make gallery && open dist/gallery.html              # see it in the gallery
 ```
 
