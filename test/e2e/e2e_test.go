@@ -798,6 +798,63 @@ func TestFleetLifecycle(t *testing.T) {
 	}
 }
 
+// TestRoadmapLegacyMarkerNoDuplication is the end-to-end guard for the
+// rename-migration corruption: a project whose manifest still carries the legacy
+// "# >>> polaris roadmap" managed block must NOT have its roadmap duplicated on
+// `roadmap --add` (the real bug grew 36 phases to 258). Exercises the full verb
+// path (resolve -> LoadManifest -> WritePhases) against the shipped binary.
+func TestRoadmapLegacyMarkerNoDuplication(t *testing.T) {
+	c := newCLI(t)
+	dir := filepath.Join(c.home, "Code", "legacy")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	legacyStart := "# >>> polaris roadmap (managed: edit phases in the Polaris app or `polaris roadmap`) >>>"
+	manifest := "name = \"legacy\"\nworking_dir = \".\"\n\n" + legacyStart + "\n" +
+		"[[phase]]\ntitle = \"Old A\"\nstatus = \"done\"\n\n" +
+		"[[phase]]\ntitle = \"Old B\"\nstatus = \"now\"\n# <<< polaris roadmap <<<\n"
+	writeF(t, filepath.Join(dir, "polaris.toml"), manifest)
+	for _, a := range [][]string{
+		{"init", "-q"}, {"config", "user.email", "t@e.com"}, {"config", "user.name", "t"},
+		{"add", "-A"}, {"commit", "-q", "-m", "init"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", a, err, out)
+		}
+	}
+	if _, stderr, code := c.run("add", dir); code != 0 {
+		t.Fatalf("add exit %d: %s", code, stderr)
+	}
+	phaseCount := func() int {
+		out, _, _ := c.run("roadmap", "legacy", "--json")
+		var d struct {
+			Phases []struct{} `json:"phases"`
+		}
+		_ = json.Unmarshal([]byte(out), &d)
+		return len(d.Phases)
+	}
+	if n := phaseCount(); n != 2 {
+		t.Fatalf("initial phases = %d, want 2", n)
+	}
+	// Two adds must land at 3 then 4 -- NOT the doubling the bug produced.
+	c.run("roadmap", "legacy", "--add", "P3", "--status", "next")
+	if n := phaseCount(); n != 3 {
+		t.Fatalf("after add #1 = %d phases, want 3 (legacy-marker duplication bug)", n)
+	}
+	c.run("roadmap", "legacy", "--add", "P4", "--status", "later")
+	if n := phaseCount(); n != 4 {
+		t.Fatalf("after add #2 = %d phases, want 4 (legacy-marker duplication bug)", n)
+	}
+	// The manifest migrated from the legacy marker to the commandem one.
+	raw, _ := os.ReadFile(filepath.Join(dir, "polaris.toml"))
+	if strings.Contains(string(raw), "polaris roadmap") {
+		t.Error("legacy '>>> polaris roadmap' marker not migrated")
+	}
+	if !strings.Contains(string(raw), "commandem roadmap") {
+		t.Error("commandem marker missing after migration")
+	}
+}
+
 // --- core / pre-existing verb coverage ---
 
 func TestStateLifecycle(t *testing.T) {

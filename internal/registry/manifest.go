@@ -144,6 +144,14 @@ const (
 	// orphaning a block already written to a repo's manifest -- it's still found
 	// and rewritten with the current full marker.
 	phaseBlockStartPrefix = "# >>> commandem roadmap"
+	// Legacy (pre-rename) markers. A manifest written by an older Polaris-
+	// branded binary carries these. WritePhases MUST strip them too: otherwise
+	// it can't find "its" block, appends a NEW commandem-marked block instead of
+	// replacing, and LoadManifest then reads [[phase]] from BOTH blocks --
+	// runaway duplication that grows the roadmap on every single edit. Stripping
+	// the legacy block migrates the manifest to the current marker on first write.
+	legacyPhaseBlockStartPrefix = "# >>> polaris roadmap"
+	legacyPhaseBlockEnd         = "# <<< polaris roadmap <<<"
 )
 
 // WritePhases replaces the managed roadmap block at the end of
@@ -177,27 +185,46 @@ func WritePhases(repoPath string, phases []Phase) error {
 	return store.WriteAtomic(mp, []byte(b.String()), 0o644)
 }
 
-// stripManagedBlock removes a previously-written phases block (and the blank
-// line before it) from the manifest text. No-op if absent.
+// stripManagedBlock removes EVERY previously-written phases block (current or
+// legacy markers, and the blank line before each) from the manifest text. It
+// loops so a manifest that somehow holds more than one managed block -- e.g. a
+// file already corrupted by the legacy-marker bug, or one carrying both a
+// polaris and a commandem block -- self-heals to zero blocks here, and
+// WritePhases then writes exactly one. No-op if none present.
 func stripManagedBlock(s string) string {
-	start := strings.Index(s, phaseBlockStartPrefix)
-	if start < 0 {
-		return s
+	families := [...]struct{ startPrefix, end string }{
+		{phaseBlockStartPrefix, phaseBlockEnd},
+		{legacyPhaseBlockStartPrefix, legacyPhaseBlockEnd},
 	}
-	end := strings.Index(s, phaseBlockEnd)
-	if end < 0 || end < start {
-		return s // malformed; leave it untouched
+	for {
+		stripped := false
+		for _, f := range families {
+			start := strings.Index(s, f.startPrefix)
+			if start < 0 {
+				continue
+			}
+			end := strings.Index(s, f.end)
+			if end < 0 || end < start {
+				continue // malformed; leave this family untouched
+			}
+			end += len(f.end)
+			for end < len(s) && (s[end] == '\n' || s[end] == '\r') {
+				end++
+			}
+			before := strings.TrimRight(s[:start], "\n")
+			after := s[end:]
+			if after == "" {
+				s = before + "\n"
+			} else {
+				s = before + "\n" + after
+			}
+			stripped = true
+			break // restart the scan on the shortened string
+		}
+		if !stripped {
+			return s
+		}
 	}
-	end += len(phaseBlockEnd)
-	for end < len(s) && (s[end] == '\n' || s[end] == '\r') {
-		end++
-	}
-	before := strings.TrimRight(s[:start], "\n")
-	after := s[end:]
-	if after == "" {
-		return before + "\n"
-	}
-	return before + "\n" + after
 }
 
 // Validate enforces the SPEC contract: name + working_dir required, and a
