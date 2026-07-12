@@ -555,11 +555,15 @@ private struct MenuBarLabel: View {
         let face = Image(nsImage: MascotFace.image(MascotExpr.from(mood), form: .tray, px: 18))
             .renderingMode(.template)
         switch mood {
-        case .quiet, .working:
+        case .quiet, .working, .proud:
+            // Ambient states (incl. the positive "work done" proud) stay
+            // un-tinted so the template adapts to the menu bar.
             face
         case .offline:
             face.opacity(0.5)
-        case .attention, .approvals, .waitingInput:
+        case .attention, .approvals, .waitingInput, .failed:
+            // States that want your eyes take an intentional color (a failed
+            // run tints red via mood.tint).
             face.foregroundStyle(mood.tint)
         }
     }

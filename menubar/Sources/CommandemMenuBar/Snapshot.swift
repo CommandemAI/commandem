@@ -312,12 +312,14 @@ enum Snapshot {
         }
 
         trace("17-mascot")
-        shot("17-mascot", into: dir, size: CGSize(width: 680, height: 220)) {
+        shot("17-mascot", into: dir, size: CGSize(width: 920, height: 220)) {
             HStack(spacing: Space.lg) {
-                ForEach(["quiet", "work", "attn", "appr", "off"], id: \.self) { k in
+                ForEach(["quiet", "work", "attn", "fail", "proud", "appr", "off"], id: \.self) { k in
                     let mood: BearMood = k == "quiet" ? .quiet
                         : k == "work" ? .working
                         : k == "attn" ? .attention(3)
+                        : k == "fail" ? .failed(1)
+                        : k == "proud" ? .proud
                         : k == "appr" ? .approvals(2) : .offline
                     VStack {
                         Image(nsImage: MascotFace.image(MascotExpr.from(mood), form: .icon, px: 110))
