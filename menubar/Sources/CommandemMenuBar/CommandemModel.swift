@@ -156,7 +156,7 @@ final class CommandemModel: ObservableObject {
         let name = (path as NSString).lastPathComponent
         let p = commandemPath
         Task {
-            if !FileManager.default.fileExists(atPath: path + "/polaris.toml") {
+            if !commandemManifestExists(inDir: path) {
                 let scaffold = await CommandemExec.capture(commandemPath: p, ["init", path])
                 if !scaffold.ok {
                     flash("Couldn't scaffold \(name): \(scaffold.combined.prefix(90))")

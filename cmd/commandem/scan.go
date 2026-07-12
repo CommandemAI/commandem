@@ -198,7 +198,7 @@ func cmdScan(cmd *cobra.Command, args []string) int {
 	if registered > 0 {
 		fmt.Println("commandem: ready -- `commandem status` shows git/PR/claude state now,")
 		fmt.Println("  and `commandem open <project>` / `commandem chat <project>` work.")
-		fmt.Println("  Detected check_commands are a best guess -- edit polaris.toml to refine,")
+		fmt.Println("  Detected check_commands are a best guess -- edit commandem.toml to refine,")
 		fmt.Println("  then `commandem add <path>` to re-sync.")
 	}
 	fmt.Println("commandem: already use claude in other repos? `commandem import` registers those too.")

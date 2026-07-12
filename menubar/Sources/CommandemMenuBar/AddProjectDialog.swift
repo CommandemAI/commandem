@@ -12,7 +12,15 @@ struct AddProjectView: View {
     @State private var lastError: String?
 
     private var manifestPath: String {
-        dir.isEmpty ? "" : (dir as NSString).appendingPathComponent("polaris.toml")
+        guard !dir.isEmpty else { return "" }
+        // Prefer the canonical commandem.toml; fall back to a legacy
+        // polaris.toml if that's what an existing project carries; otherwise
+        // default to commandem.toml (the name we scaffold a new one under).
+        let canonical = (dir as NSString).appendingPathComponent("commandem.toml")
+        let legacy = (dir as NSString).appendingPathComponent("polaris.toml")
+        if FileManager.default.fileExists(atPath: canonical) { return canonical }
+        if FileManager.default.fileExists(atPath: legacy) { return legacy }
+        return canonical
     }
 
     private var manifestExists: Bool {
@@ -23,7 +31,7 @@ struct AddProjectView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Add a project").font(.title2).bold()
-            Text("Pick a code directory, edit the scaffolded polaris.toml in place, then Register. No drop-to-editor required.")
+            Text("Pick a code directory, edit the scaffolded commandem.toml in place, then Register. No drop-to-editor required.")
                 .font(.callout).foregroundStyle(.secondary)
 
             HStack {

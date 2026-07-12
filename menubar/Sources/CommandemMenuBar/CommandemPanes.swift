@@ -860,7 +860,7 @@ struct ActionsPaneView: View {
     private var hasManifest: Bool {
         _ = refresh
         return !workingDir.isEmpty &&
-            FileManager.default.fileExists(atPath: "\(workingDir)/polaris.toml")
+            commandemManifestExists(inDir: workingDir)
     }
 
     var body: some View {
@@ -999,7 +999,7 @@ struct ActionsPaneView: View {
                         if editingToml {
                             editingToml = false
                         } else {
-                            let path = "\(workingDir)/polaris.toml"
+                            let path = commandemManifestPath(inDir: workingDir)
                             tomlContent = (try? String(contentsOfFile: path,
                                                        encoding: .utf8)) ?? ""
                             tomlSaveError = ""
@@ -1017,7 +1017,7 @@ struct ActionsPaneView: View {
                     }
                     HStack {
                         Button("Save & re-register") {
-                            let path = "\(workingDir)/polaris.toml"
+                            let path = commandemManifestPath(inDir: workingDir)
                             do {
                                 try tomlContent.write(toFile: path, atomically: true,
                                                       encoding: .utf8)
@@ -1032,7 +1032,7 @@ struct ActionsPaneView: View {
                             }
                         }
                         Button("Save only") {
-                            let path = "\(workingDir)/polaris.toml"
+                            let path = commandemManifestPath(inDir: workingDir)
                             do {
                                 try tomlContent.write(toFile: path, atomically: true,
                                                       encoding: .utf8)

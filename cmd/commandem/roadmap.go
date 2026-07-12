@@ -101,7 +101,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 				return emitJSON(map[string]any{"project": p.Name, "phases": []registry.Phase{}, "doc": doc})
 			}
 		}
-		fmt.Fprintf(os.Stderr, "commandem: %v (a roadmap needs a polaris.toml -- run `commandem init` in the project)\n", err)
+		fmt.Fprintf(os.Stderr, "commandem: %v (a roadmap needs a commandem.toml -- run `commandem init` in the project)\n", err)
 		return 1
 	}
 	phases := cfg.Phases

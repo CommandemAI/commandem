@@ -90,7 +90,7 @@ func cmdMonitor(cmd *cobra.Command, args []string) int {
 			return printResultsJSON(nil)
 		}
 		fmt.Println("commandem: no projects with a health check configured.")
-		fmt.Println("commandem: add `health_url = \"https://...\"` or a `[[check]]` block to a project's polaris.toml, then `commandem add <path>`.")
+		fmt.Println("commandem: add `health_url = \"https://...\"` or a `[[check]]` block to a project's commandem.toml, then `commandem add <path>`.")
 		return 0
 	}
 
