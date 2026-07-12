@@ -204,7 +204,7 @@ struct ChatPaneView: View {
                         .help("Claude session \(sid)")
                 }
                 Circle()
-                    .fill(chat.connected ? Color.green : Color.secondary)
+                    .fill(chat.connected ? StatusPalette.good : Color.secondary)
                     .frame(width: 8, height: 8)
                     .accessibilityLabel(chat.connected ? "Chat connected" : "Chat disconnected")
             }

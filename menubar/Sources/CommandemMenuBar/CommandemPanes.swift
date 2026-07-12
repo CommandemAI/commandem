@@ -98,15 +98,15 @@ struct ActivityPaneView: View {
     @State private var lastError: String?
 
     private func tone(_ e: CommandemHistory.Entry) -> (Color, String) {
-        if let ok = e.detail?.ok { return ok ? (.green, "checkmark.circle.fill")
-                                              : (.red, "xmark.octagon.fill") }
+        if let ok = e.detail?.ok { return ok ? (StatusPalette.good, "checkmark.circle.fill")
+                                              : (StatusPalette.bad, "xmark.octagon.fill") }
         let ev = e.event.lowercased()
         if ev.contains("fail") || ev.contains("error") {
-            return (.red, "xmark.octagon.fill")
+            return (StatusPalette.bad, "xmark.octagon.fill")
         }
         if ev.contains("recover") || ev.contains("finish")
             || ev.contains("complete") {
-            return (.green, "checkmark.circle.fill")
+            return (StatusPalette.good, "checkmark.circle.fill")
         }
         return (.secondary, "circle.fill")
     }
@@ -237,7 +237,7 @@ struct LogPaneView: View {
                 Spacer()
                 if log.running && follow {
                     HStack(spacing: 5) {
-                        Circle().fill(.green).frame(width: 8, height: 8)
+                        Circle().fill(StatusPalette.good).frame(width: 8, height: 8)
                             .accessibilityHidden(true)
                         Text("live").font(.caption).foregroundStyle(.secondary)
                     }
@@ -933,7 +933,7 @@ struct ActionsPaneView: View {
                 } else if AgentPhase(rawValue: phase) == .killed {
                     Label("Agent run killed - review the partial diff",
                           systemImage: "exclamationmark.octagon")
-                        .font(.callout).foregroundStyle(.orange)
+                        .font(.callout).foregroundStyle(StatusPalette.warn)
                 } else if let t = a.task, !t.isEmpty {
                     Label("Last: \(t) (\(phase))", systemImage: "clock.arrow.circlepath")
                         .font(.caption).foregroundStyle(.secondary)
@@ -985,7 +985,7 @@ struct ActionsPaneView: View {
             Text("polaris.toml").font(.headline)
             if hasManifest {
                 Label("In-repo manifest present", systemImage: "checkmark.seal")
-                    .foregroundStyle(.green)
+                    .foregroundStyle(StatusPalette.good)
                 Text("This project carries its own polaris.toml - commandem can run its checks / longruns / agents, and the manifest travels with the code.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {

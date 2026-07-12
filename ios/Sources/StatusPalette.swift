@@ -1,0 +1,60 @@
+import Foundation
+import SwiftUI
+
+// StatusPalette is the iOS app's semantic status-color set: the good/bad/warn/
+// info hues used for PROJECT + AGENT-RUN status (attention, active/live, pass,
+// fail). It mirrors the macOS menubar's StatusPalette so the two shells agree
+// on what a status color MEANS -- and, like the Mac app, it can swap the
+// green/red pair (which red-green CVD confuses) for the Okabe-Ito CVD-safe
+// blue/vermilion set. The phone deliberately needs only two styles (standard
+// vs color-blind-safe), not the Mac's 3-way enum; the choice is a single Bool
+// in UserDefaults, toggled from Settings.
+//
+// The hex values are the same Okabe-Ito CVD-safe set the Mac app uses
+// (menubar AppTheme.swift StatusPalette): good #0072B2, bad #D55E00,
+// warn #E69F00, info #56B4E9. Standard maps to the system green/red/orange/blue.
+enum StatusPalette {
+    // colorBlindKey is the UserDefaults key the Settings toggle writes and the
+    // palette reads. Kept distinct from the Mac's key -- this is the phone's
+    // own preference (UserDefaults doesn't sync between the two shells).
+    static let colorBlindKey = "commandem.ios.colorBlindSafe"
+
+    static var colorBlind: Bool { UserDefaults.standard.bool(forKey: colorBlindKey) }
+
+    static var good: Color { colorBlind ? Color(hex: "0072B2") : .green }  // pass / up / done
+    static var bad:  Color { colorBlind ? Color(hex: "D55E00") : .red }    // fail / down
+    static var warn: Color { colorBlind ? Color(hex: "E69F00") : .orange } // mixed / attention
+    static var info: Color { colorBlind ? Color(hex: "56B4E9") : .blue }   // active / live / running
+
+    // color maps a semantic status bucket to its palette color, so a caller
+    // never re-derives semantics from a raw hue (the `if color == .orange`
+    // anti-pattern that silently breaks when the palette swaps for CVD mode).
+    enum State { case good, bad, warn, info, neutral }
+    static func color(_ s: State) -> Color {
+        switch s {
+        case .good: return good
+        case .bad: return bad
+        case .warn: return warn
+        case .info: return info
+        case .neutral: return .secondary
+        }
+    }
+}
+
+extension Color {
+    // 6-hex-digit ("RRGGBB") init. Invalid input falls back to gray rather than
+    // crashing, so a bad value can never take the app down. Mirrors the Mac
+    // app's Color(hex:) so the CVD-safe values render identically.
+    init(hex: String) {
+        let s = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        var v: UInt64 = 0
+        guard s.count == 6, Scanner(string: s).scanHexInt64(&v) else {
+            self = .gray
+            return
+        }
+        self = Color(.sRGB,
+                     red: Double((v >> 16) & 0xFF) / 255,
+                     green: Double((v >> 8) & 0xFF) / 255,
+                     blue: Double(v & 0xFF) / 255)
+    }
+}

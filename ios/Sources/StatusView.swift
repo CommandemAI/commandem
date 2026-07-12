@@ -8,6 +8,7 @@ struct StatusView: View {
     @State private var data: StatusResponse?
     @State private var error: String?
     @State private var loading = true
+    @State private var showSettings = false
     @StateObject private var reach = ReachabilityModel()
 
     var body: some View {
@@ -17,8 +18,8 @@ struct StatusView: View {
                     ProgressView("Loading…")
                 } else if let data {
                     List {
-                        bucket("Needs attention", data.attention, tint: .orange, showSuggest: true)
-                        bucket("Active", data.active, tint: .blue, showSuggest: false)
+                        bucket("Needs attention", data.attention, tint: StatusPalette.warn, showSuggest: true)
+                        bucket("Active", data.active, tint: StatusPalette.info, showSuggest: false)
                         bucket("Idle", data.idle, tint: .secondary, showSuggest: false)
                     }
                     .listStyle(.insetGrouped)
@@ -49,6 +50,7 @@ struct StatusView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("Refresh", systemImage: "arrow.clockwise") { Task { await load() } }
+                        Button("Settings", systemImage: "gearshape") { showSettings = true }
                         if api.demo {
                             Button("Exit demo", systemImage: "xmark.circle") { api.signOut() }
                         } else {
@@ -60,6 +62,7 @@ struct StatusView: View {
                 }
             }
             .refreshable { await load() }
+            .sheet(isPresented: $showSettings) { SettingsView() }
             // Auto-refresh honoring the server's refresh_ms (its --interval),
             // floor 3s. The .task dies with the view, so no loop outlives it.
             .task { await pollLoop() }
@@ -130,9 +133,40 @@ struct ProjectRow: View {
             }
             Text(project.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             if showSuggest, let s = project.suggest, !s.isEmpty {
-                Text(s).font(.caption2).foregroundStyle(.orange).italic().lineLimit(2)
+                Text(s).font(.caption2).foregroundStyle(StatusPalette.warn).italic().lineLimit(2)
             }
         }
         .padding(.vertical, 2)
+    }
+}
+
+// SettingsView is the phone's small preferences sheet. Today it's just the
+// accessibility toggle that swaps the semantic status colors for the CVD-safe
+// palette (StatusPalette), mirroring the Mac app's color-blind-safe option.
+struct SettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    // @AppStorage writes UserDefaults.standard under the same key StatusPalette
+    // reads, so flipping this drives the palette on the next view refresh.
+    @AppStorage(StatusPalette.colorBlindKey) private var colorBlindSafe = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("Color-blind-safe colors", isOn: $colorBlindSafe)
+                } header: {
+                    Text("Accessibility")
+                } footer: {
+                    Text("Swap the green/red status colors for the Okabe-Ito blue/vermilion set, which stays distinguishable across color-vision types.")
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
     }
 }

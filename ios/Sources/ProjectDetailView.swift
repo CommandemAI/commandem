@@ -16,7 +16,7 @@ struct ProjectDetailView: View {
                 LabeledContent("Bucket", value: project.bucket.capitalized)
                 LabeledContent("Summary") { Text(project.summary).multilineTextAlignment(.trailing) }
                 if let s = project.suggest, !s.isEmpty {
-                    LabeledContent("Suggested") { Text(s).foregroundStyle(.orange).multilineTextAlignment(.trailing) }
+                    LabeledContent("Suggested") { Text(s).foregroundStyle(StatusPalette.warn).multilineTextAlignment(.trailing) }
                 }
                 if let t = project.tags, !t.isEmpty {
                     LabeledContent("Tags", value: t.trimmingCharacters(in: .whitespaces))

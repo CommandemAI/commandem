@@ -390,7 +390,7 @@ struct DiffPaneView: View {
                 VStack(spacing: 6) {
                     Image(systemName: "checkmark.circle")
                         .font(.title)
-                        .foregroundStyle(.green)
+                        .foregroundStyle(StatusPalette.good)
                         .accessibilityHidden(true)
                     Text("Clean")
                         .font(.headline)
@@ -466,7 +466,7 @@ private struct UntrackedFilesView: View {
             ForEach(files, id: \.self) { f in
                 Text(f)
                     .font(.system(.body, design: .monospaced))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(StatusPalette.good)
                     .textSelection(.enabled)
             }
         }
@@ -631,7 +631,7 @@ private struct DiffStagingBar: View {
                         if !stagedFiles.isEmpty {
                             Text("\(stagedFiles.count) staged")
                                 .font(.caption2)
-                                .foregroundStyle(.green)
+                                .foregroundStyle(StatusPalette.good)
                         }
                     }
                 }
@@ -653,13 +653,13 @@ private struct DiffStagingBar: View {
 
             if expanded {
                 if !stagedFiles.isEmpty {
-                    Text("Staged").font(.caption2).foregroundStyle(.green)
+                    Text("Staged").font(.caption2).foregroundStyle(StatusPalette.good)
                     ForEach(stagedFiles) { f in
                         fileRow(f, isStaged: true)
                     }
                 }
                 if !unstagedFiles.isEmpty {
-                    Text("Unstaged").font(.caption2).foregroundStyle(.orange)
+                    Text("Unstaged").font(.caption2).foregroundStyle(StatusPalette.warn)
                         .padding(.top, stagedFiles.isEmpty ? 0 : 4)
                     ForEach(unstagedFiles) { f in
                         fileRow(f, isStaged: false)
@@ -714,10 +714,10 @@ private struct DiffStagingBar: View {
 
     private func statusColor(_ s: String) -> Color {
         switch s {
-        case "M": return .orange
-        case "A", "?": return .green
-        case "D": return .red
-        case "R": return .blue
+        case "M": return StatusPalette.warn
+        case "A", "?": return StatusPalette.good
+        case "D": return StatusPalette.bad
+        case "R": return StatusPalette.info
         default: return .secondary
         }
     }
@@ -954,7 +954,7 @@ private struct SplitDiffView: View {
         VStack(spacing: 6) {
             Image(systemName: "checkmark.circle")
                 .font(.title)
-                .foregroundStyle(.green)
+                .foregroundStyle(StatusPalette.good)
                 .accessibilityHidden(true)
             Text("Clean")
                 .font(.headline)
@@ -975,7 +975,7 @@ private struct SplitDiffView: View {
             .padding(.horizontal, Space.sm)
             .padding(.vertical, Space.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.orange.opacity(0.12))
+            .background(StatusPalette.warn.opacity(0.12))
     }
 
     @ViewBuilder
@@ -1046,9 +1046,9 @@ private struct SplitDiffView: View {
 
     private func splitCellBackground(_ kind: SplitDiffCell.Kind) -> Color {
         switch kind {
-        case .removed: return Color.red.opacity(0.15)
-        case .added:   return Color.green.opacity(0.15)
-        case .header:  return Color.blue.opacity(0.08)
+        case .removed: return StatusPalette.bad.opacity(0.15)
+        case .added:   return StatusPalette.good.opacity(0.15)
+        case .header:  return StatusPalette.info.opacity(0.08)
         case .context:  return .clear
         case .blank:   return Color.secondary.opacity(0.04)
         }
@@ -1056,9 +1056,9 @@ private struct SplitDiffView: View {
 
     private func splitCellForeground(_ kind: SplitDiffCell.Kind) -> Color {
         switch kind {
-        case .removed: return .red
-        case .added:   return .green
-        case .header:  return .blue
+        case .removed: return StatusPalette.bad
+        case .added:   return StatusPalette.good
+        case .header:  return StatusPalette.info
         case .context:  return .primary
         case .blank:   return .clear
         }
@@ -1075,12 +1075,12 @@ private func diffLineColor(for line: String) -> Color {
     // single-char prefix so they don't get colored green/red.
     if line.hasPrefix("diff --git") || line.hasPrefix("@@") ||
        line.hasPrefix("====") || line.hasPrefix("index ") {
-        return .blue
+        return StatusPalette.info
     }
     if line.hasPrefix("---") || line.hasPrefix("+++") {
         return .secondary
     }
-    if line.hasPrefix("+") { return .green }
-    if line.hasPrefix("-") { return .red }
+    if line.hasPrefix("+") { return StatusPalette.good }
+    if line.hasPrefix("-") { return StatusPalette.bad }
     return .primary
 }
