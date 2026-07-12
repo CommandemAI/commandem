@@ -356,7 +356,7 @@ struct PluginReviewSheet: View {
                             ForEach(lint) { f in
                                 Text("[\(f.severity.uppercased())] line \(f.line): \(f.match) — \(f.note)")
                                     .font(.caption)
-                                    .foregroundStyle(f.severity == "red" ? Color.red : Color.orange)
+                                    .foregroundStyle(StatusPalette.color(f.severity == "red" ? .bad : .warn))
                             }
                         }
 

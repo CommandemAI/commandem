@@ -34,7 +34,7 @@ struct HomeStuckSessionsPanel: View {
                         Text("Stuck sessions").font(.headline)
                         Text("\(stuck.count)").font(.caption2)
                             .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(Color.orange.opacity(0.20), in: Capsule())
+                            .background(StatusPalette.warn.opacity(0.20), in: Capsule())
                         Spacer()
                     }
                     ForEach(stuck) { s in row(s) }

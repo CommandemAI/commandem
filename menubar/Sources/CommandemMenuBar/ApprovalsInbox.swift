@@ -73,7 +73,7 @@ private struct ApprovalCard: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: "hand.raised.fill")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(StatusPalette.warn)
                 Text(item.project)
                     .font(.system(.caption, design: .rounded))
                     .foregroundStyle(.secondary)
@@ -101,10 +101,10 @@ private struct ApprovalCard: View {
             }
         }
         .padding(10)
-        .background(Color.orange.opacity(0.08))
+        .background(StatusPalette.warn.opacity(0.08))
         .overlay(
             RoundedRectangle(cornerRadius: Radius.md)
-                .stroke(Color.orange.opacity(0.4))
+                .stroke(StatusPalette.warn.opacity(0.4))
         )
     }
 
@@ -145,8 +145,8 @@ struct DiffPreview: View {
     }
 
     private func color(_ line: String) -> Color {
-        if line.hasPrefix("- ") { return .red }
-        if line.hasPrefix("+ ") { return .green }
+        if line.hasPrefix("- ") { return StatusPalette.bad }
+        if line.hasPrefix("+ ") { return StatusPalette.good }
         return .secondary
     }
 }

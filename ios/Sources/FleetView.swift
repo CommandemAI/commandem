@@ -81,7 +81,7 @@ struct FleetView: View {
     private var runList: some View {
         List {
             if !inFlight.isEmpty {
-                Section(header: Text("In flight (\(inFlight.count))").foregroundStyle(.blue)) {
+                Section(header: Text("In flight (\(inFlight.count))").foregroundStyle(StatusPalette.info)) {
                     ForEach(inFlight) { run in
                         RunRow(run: run) { killTarget = run }
                     }
@@ -152,7 +152,7 @@ struct RunRow: View {
     let run: WebRun
     let onKill: () -> Void
 
-    private var dotColor: Color { run.phase == "executing" ? .blue : .orange }
+    private var dotColor: Color { run.phase == "executing" ? StatusPalette.info : StatusPalette.warn }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
