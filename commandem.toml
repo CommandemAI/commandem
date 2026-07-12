@@ -1,0 +1,6 @@
+
+name = "Commandem"
+icon_emoji = "⭐"
+
+check_command = "./scripts/commandem_check.sh"
+check_interval_minutes = 15

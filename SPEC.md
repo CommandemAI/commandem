@@ -106,7 +106,7 @@ result `{"name":"(stdout)","ok":<exit==0>,"msg":<trimmed output>}`. So a
 check that just exits 0/1 still works — it just won't have per-check
 granularity. `msg` is truncated to 400 chars in fallback.
 
-`scripts/polaris_check.sh` in this repo is the reference implementation.
+`scripts/commandem_check.sh` in this repo is the reference implementation.
 
 ## 4. Long-running conventions (mode B)
 
