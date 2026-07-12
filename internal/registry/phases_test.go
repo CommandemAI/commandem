@@ -53,6 +53,56 @@ func TestWritePhasesRoundTrip(t *testing.T) {
 	}
 }
 
+// TestWritePhasesMigratesLegacyBlock reproduces the rename-migration bug: a
+// manifest carrying the OLD "polaris roadmap" managed block must be MIGRATED
+// (the legacy block stripped + rewritten with the commandem marker) on the next
+// write -- NOT left in place while a fresh commandem block is appended, which
+// made LoadManifest read [[phase]] from BOTH blocks and grow the roadmap on
+// every edit (observed 36 -> 258).
+func TestWritePhasesMigratesLegacyBlock(t *testing.T) {
+	dir := t.TempDir()
+	legacyStart := "# >>> polaris roadmap (managed: edit phases in the Polaris app or `polaris roadmap`) >>>"
+	fixture := "name = \"demo\"\nworking_dir = \"~/Code/demo\"\n\n" +
+		legacyStart + "\n" +
+		"[[phase]]\ntitle = \"Old A\"\nstatus = \"done\"\n\n" +
+		"[[phase]]\ntitle = \"Old B\"\nstatus = \"now\"\n" +
+		legacyPhaseBlockEnd + "\n"
+	if err := os.WriteFile(filepath.Join(dir, ManifestName), []byte(fixture), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The legacy block reads back as 2 phases.
+	cfg, err := LoadManifest(dir)
+	if err != nil || len(cfg.Phases) != 2 {
+		t.Fatalf("legacy load: err=%v phases=%+v", err, cfg.Phases)
+	}
+	// Simulate `roadmap --add`: read, append one, write back.
+	if err := WritePhases(dir, append(cfg.Phases, Phase{Title: "New C", Status: "next"})); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := os.ReadFile(filepath.Join(dir, ManifestName))
+	if n := strings.Count(string(s), legacyPhaseBlockStartPrefix); n != 0 {
+		t.Errorf("legacy marker not migrated: %d still present", n)
+	}
+	if n := strings.Count(string(s), phaseBlockStart); n != 1 {
+		t.Errorf("expected exactly 1 commandem block, got %d", n)
+	}
+	if n := strings.Count(string(s), "[[phase]]"); n != 3 {
+		t.Errorf("expected 3 [[phase]] after migration, got %d (duplication!)\n%s", n, s)
+	}
+	// The bug's signature: LoadManifest would read 2(legacy)+3(new)=5 if unfixed.
+	cfg2, _ := LoadManifest(dir)
+	if len(cfg2.Phases) != 3 {
+		t.Fatalf("post-migration load = %d phases, want 3 (duplication bug)", len(cfg2.Phases))
+	}
+	// Idempotent: a second add stays clean, no re-duplication.
+	if err := WritePhases(dir, append(cfg2.Phases, Phase{Title: "D", Status: "later"})); err != nil {
+		t.Fatal(err)
+	}
+	if cfg3, _ := LoadManifest(dir); len(cfg3.Phases) != 4 {
+		t.Fatalf("second add = %d phases, want 4", len(cfg3.Phases))
+	}
+}
+
 // TestWritePhasesReplaceNotDuplicate: a second write REPLACES the block, never
 // stacks a second one (else LoadManifest would read phases twice).
 func TestWritePhasesReplaceNotDuplicate(t *testing.T) {

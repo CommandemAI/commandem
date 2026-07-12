@@ -71,14 +71,18 @@ honor). These are the specific gaps, not a rebuild. Effort: (S)mall/(M)edium/(L)
   landmark; give mobile nav a path to Recipes (the 760px rule hides it). (S-M)
 - Convert the ~790KB of 2x PNGs to WebP/AVIF (~50% lighter). (M)
 
-**NOW -- data-integrity bug (found WHILE capturing this roadmap)**
+**NOW -- data-integrity bug (found WHILE capturing this roadmap) -- FIXED**
 
-- **`commandem roadmap --add/--set` corrupts the manifest when a ROADMAP.md
-  coexists.** Each write merges the doc's phases into the `[[phase]]` toml block,
-  so N adds duplicate the doc N times (observed 36 -> 258 from 6 adds). The doc
-  is meant to be surfaced READ-ONLY (per CLAUDE.md), never merged into the toml
-  on write. Fix the roadmap write path to persist only the toml-sourced phases.
-  **HIGH -- this is active data corruption.** (M)
+- **`commandem roadmap --add/--set` duplicated the entire roadmap on every
+  edit.** The managed-block markers were renamed `polaris` -> `commandem`, but
+  existing manifests still carry the legacy `# >>> polaris roadmap >>>` markers.
+  `WritePhases` searched only for the *commandem* marker, didn't find it,
+  APPENDED a fresh block instead of replacing, and `LoadManifest` then read
+  `[[phase]]` from BOTH blocks -- so each add re-wrote the whole set again
+  (observed 36 -> 258 from 6 adds). Every project with a pre-rename manifest was
+  a landmine. FIXED (`internal/registry/manifest.go`): `stripManagedBlock` now
+  recognizes + strips the legacy markers too, migrating the block to the
+  commandem marker on first write; regression test in `phases_test.go`. (M)
 
 **NEXT -- accessibility: color-blind-safe everywhere**
 
