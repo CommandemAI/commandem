@@ -173,6 +173,26 @@ func TestAssemble_EmptyRegistry(t *testing.T) {
 	}
 }
 
+// TestAssemble_DirMissing flags a project whose working_dir doesn't exist
+// (moved/renamed) so the app can offer a "Locate..." repoint.
+func TestAssemble_DirMissing(t *testing.T) {
+	existing := t.TempDir() // a real dir
+	configs := []registry.ProjectConfig{
+		{Name: "here", WorkingDir: existing},
+		{Name: "gone", WorkingDir: filepath.Join(existing, "does-not-exist-xyz")},
+	}
+	byName := map[string]project.Project{}
+	for _, p := range assemble(context.Background(), configs, nil) {
+		byName[p.Name] = p
+	}
+	if byName["here"].DirMissing {
+		t.Error("existing dir wrongly flagged DirMissing")
+	}
+	if !byName["gone"].DirMissing {
+		t.Error("missing dir not flagged DirMissing")
+	}
+}
+
 // TestAssemble_NonexistentRegistry: a missing directory returns nil,nil
 // from LoadFrom (not an error), and assemble handles the empty slice.
 func TestAssemble_NonexistentRegistry(t *testing.T) {
