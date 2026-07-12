@@ -16,6 +16,15 @@ struct SessionGraphCanvas: View {
     // Cap the simulated set so the O(N^2) layout stays snappy; prefer connected
     // nodes (the ones that actually form the graph).
     private static let maxNodes = 200
+    // Draw root-session labels only up to this size; past it they'd overlap.
+    private let labelCeiling = 40
+
+    // shortTitle trims a session title to a chip-sized label for the canvas.
+    private func shortTitle(_ s: String) -> String {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.count <= 22 { return t }
+        return String(t.prefix(21)).trimmingCharacters(in: .whitespaces) + "\u{2026}"
+    }
 
     private var displayNodes: [SessionGraphNode] {
         if data.nodes.count <= Self.maxNodes { return data.nodes }
@@ -63,12 +72,28 @@ struct SessionGraphCanvas: View {
                     for n in displayNodes {
                         guard let p = pos[n.id] else { continue }
                         let c = colorOf[n.project ?? ""] ?? .gray
-                        let r: CGFloat = hover == n.id ? 8 : (n.root ? 6 : 4.5)
+                        let r: CGFloat = hover == n.id ? 9 : (n.root ? 7 : 5.5)
+                        // A soft halo so a bright node reads on the dark canvas.
+                        ctx.fill(Path(ellipseIn: CGRect(x: p.x - r - 2, y: p.y - r - 2, width: 2 * r + 4, height: 2 * r + 4)),
+                                 with: .color(c.opacity(0.18)))
                         ctx.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)),
                                  with: .color(c))
                         if hover == n.id {
                             ctx.stroke(Path(ellipseIn: CGRect(x: p.x - r - 2, y: p.y - r - 2, width: 2 * r + 4, height: 2 * r + 4)),
                                        with: .color(.primary), lineWidth: 1)
+                        }
+                    }
+                    // Label each tree's ROOT session next to its node, but only for
+                    // a modest graph -- on a dense one the labels would collide, so
+                    // there the hover tooltip + legend carry naming instead.
+                    if displayNodes.count <= labelCeiling {
+                        for n in displayNodes where n.root {
+                            guard let p = pos[n.id] else { continue }
+                            let label = shortTitle(n.title ?? "")
+                            if label.isEmpty { continue }
+                            let text = ctx.resolve(Text(label).font(.system(size: 9.5, weight: .medium))
+                                .foregroundColor(.secondary))
+                            ctx.draw(text, at: CGPoint(x: p.x + 9, y: p.y), anchor: .leading)
                         }
                     }
                 }
@@ -100,6 +125,15 @@ struct SessionGraphCanvas: View {
             .task(id: "\(Int(geo.size.width))x\(Int(geo.size.height))x\(displayNodes.count)") {
                 guard geo.size.width > 20, geo.size.height > 20 else { return }
                 let nodes = displayNodes, edges = displayEdges, size = geo.size
+                // Small graphs (the common case, and the snapshot): settle
+                // SYNCHRONOUSLY so the very first paint is already laid out. This
+                // removes the detached-task + animation race that could leave an
+                // offscreen render (make snapshots) capturing an empty canvas.
+                if nodes.count <= 60 {
+                    pos = Self.layout(nodes: nodes, edges: edges, size: size)
+                    laidOut = true
+                    return
+                }
                 let computed = await Task.detached { Self.layout(nodes: nodes, edges: edges, size: size) }.value
                 withAnimation(Motion.animation(.easeOut(duration: 0.45))) { pos = computed }
                 laidOut = true
