@@ -169,7 +169,7 @@ var verbGroupID = map[string]string{
 	"deploy":  "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
-	"enqueue": "agent", "queue": "agent", "runner": "agent", "kill": "agent",
+	"enqueue": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent",
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "nudge": "agent",
 	"agents": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
@@ -501,6 +501,12 @@ func subcommands() []*cobra.Command {
 				fs.String("listen", "0.0.0.0:7375", "Web listen address.")
 				fs.Bool("bootstrap-only", false, "Clone + register repos, then exit (don't serve).")
 			}, cmdNode),
+		leafCobra("fleet", "Register remote Outpost nodes and see their agent runs in `commandem queue` (fleet aggregation; add/ls/rm).",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON (ls).")
+				fs.String("token-file", "", "File whose contents are the node's bearer token (fleet add).")
+				fs.String("token", "", "The node's bearer token inline (fleet add; prefer --token-file).")
+			}, cmdFleet),
 		leafCobra("runner", "Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).",
 			func(fs *pflag.FlagSet) {
 				fs.String("interval", "15s", "Tick interval between queue scans.")
