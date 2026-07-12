@@ -59,7 +59,8 @@ func cmdAdopt(cmd *cobra.Command, args []string) int {
 
 	phases, seedVia := seedRoadmapFromTranscript(turns, name, model)
 
-	manifestExists := fileExists(filepath.Join(abs, "polaris.toml"))
+	manifestExists := fileExists(filepath.Join(abs, registry.ManifestName)) ||
+		fileExists(filepath.Join(abs, registry.LegacyManifestName))
 	already := isRegistered(abs)
 
 	if jsonOut && dryRun {
@@ -70,11 +71,11 @@ func cmdAdopt(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 
-	// Apply. Scaffold an in-repo polaris.toml if missing (WritePhases needs it),
+	// Apply. Scaffold an in-repo commandem.toml if missing (WritePhases needs it),
 	// register in the central registry, then write the seeded roadmap block.
 	if !manifestExists {
 		if werr := writeAdoptManifest(abs, name); werr != nil {
-			fmt.Fprintf(os.Stderr, "commandem: write polaris.toml: %v\n", werr)
+			fmt.Fprintf(os.Stderr, "commandem: write commandem.toml: %v\n", werr)
 			return 1
 		}
 	}
@@ -269,18 +270,18 @@ func isRegistered(abs string) bool {
 	return false
 }
 
-// writeAdoptManifest writes a minimal in-repo polaris.toml (WritePhases appends
+// writeAdoptManifest writes a minimal in-repo commandem.toml (WritePhases appends
 // the managed roadmap block after it). Comments hint at the mode fields.
 func writeAdoptManifest(dir, name string) error {
 	content := fmt.Sprintf(`name = %q
 
-# polaris.toml -- this project's machine contract. Set a mode so commandem knows
+# commandem.toml -- this project's machine contract. Set a mode so commandem knows
 # how to check or run it, e.g.:
 #   check_command = "go test ./..."   # periodic health check
 #   run_command   = "..."              # long-running process
 # See SPEC.md or `+"`commandem manifest -h`"+`.
 `, name)
-	return os.WriteFile(filepath.Join(dir, "polaris.toml"), []byte(content), 0o644)
+	return os.WriteFile(filepath.Join(dir, registry.ManifestName), []byte(content), 0o644)
 }
 
 func printAdoptPlan(abs, name, branch, sessionID, seedVia string, phases []registry.Phase, manifestExists, already, dry bool) {
@@ -303,7 +304,7 @@ func printAdoptPlan(abs, name, branch, sessionID, seedVia string, phases []regis
 		fmt.Printf("  registry: %s\n", ternary(dry, "would register", "registered"))
 	}
 	if !manifestExists {
-		fmt.Printf("  polaris.toml: %s\n", ternary(dry, "would create", "created"))
+		fmt.Printf("  commandem.toml: %s\n", ternary(dry, "would create", "created"))
 	}
 	if len(phases) > 0 {
 		fmt.Printf("  roadmap (%d phases):\n", len(phases))

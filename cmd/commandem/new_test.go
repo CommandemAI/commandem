@@ -16,13 +16,13 @@ func TestNewBareCreatesExpectedFiles(t *testing.T) {
 		t.Fatalf("cmdNew returned %d, want 0", code)
 	}
 
-	// polaris.toml must exist and contain the project name.
-	tomlData, err := os.ReadFile(filepath.Join(projDir, "polaris.toml"))
+	// commandem.toml must exist and contain the project name.
+	tomlData, err := os.ReadFile(filepath.Join(projDir, "commandem.toml"))
 	if err != nil {
-		t.Fatalf("polaris.toml not created: %v", err)
+		t.Fatalf("commandem.toml not created: %v", err)
 	}
 	if !strings.Contains(string(tomlData), `name = "testproj"`) {
-		t.Errorf("polaris.toml missing project name; got:\n%s", tomlData)
+		t.Errorf("commandem.toml missing project name; got:\n%s", tomlData)
 	}
 
 	// .gitignore must exist.
@@ -108,8 +108,8 @@ func TestNewExistingDirWithForce(t *testing.T) {
 		t.Fatalf("cmdNew --force returned %d, want 0", code)
 	}
 
-	if _, err := os.Stat(filepath.Join(projDir, "polaris.toml")); err != nil {
-		t.Errorf("polaris.toml not created with --force: %v", err)
+	if _, err := os.Stat(filepath.Join(projDir, "commandem.toml")); err != nil {
+		t.Errorf("commandem.toml not created with --force: %v", err)
 	}
 }
 

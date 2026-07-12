@@ -74,6 +74,18 @@ func ManifestPath(repoPath string) string {
 	return canonical
 }
 
+// HasManifest reports whether repoPath has an in-repo manifest under EITHER the
+// canonical commandem.toml or the legacy polaris.toml. Detection paths must use
+// this (not a hardcoded name) so a project on either name is recognized.
+func HasManifest(repoPath string) bool {
+	for _, name := range []string{ManifestName, LegacyManifestName} {
+		if fi, err := os.Stat(filepath.Join(repoPath, name)); err == nil && !fi.IsDir() {
+			return true
+		}
+	}
+	return false
+}
+
 // LoadManifest reads and validates a project's in-repo polaris.toml.
 // working_dir defaults to repoPath when omitted (the common case —
 // the manifest lives at the working dir). Returns a ProjectConfig

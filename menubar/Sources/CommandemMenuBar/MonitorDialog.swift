@@ -74,7 +74,7 @@ struct MonitorView: View {
                     ContentUnavailableCompat(
                         title: "No monitored endpoints",
                         systemImage: "antenna.radiowaves.left.and.right",
-                        description: "Add health_url to a project's polaris.toml to monitor it here.")
+                        description: "Add health_url to a project's commandem.toml to monitor it here.")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {

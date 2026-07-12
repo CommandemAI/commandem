@@ -18,6 +18,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/registry"
+
 	"github.com/Scarcrux/commandem/internal/scaffold"
 	"github.com/Scarcrux/commandem/internal/store"
 )
@@ -142,7 +144,7 @@ func cmdNew(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Println("\nNext steps:")
 	fmt.Printf("  cd %s\n", name)
-	fmt.Println("  Edit polaris.toml to set a mode (check_command or process_pattern).")
+	fmt.Println("  Edit commandem.toml to set a mode (check_command or process_pattern).")
 	fmt.Println("  Then: commandem add .")
 	return 0
 }
@@ -181,9 +183,9 @@ func newFromGitHub(name string, sp scaffold.Spec, force bool) int {
 		return 1
 	}
 
-	// commandem needs a polaris.toml to track the project; add it + a CLAUDE.md
+	// commandem needs a manifest to track the project; add it + a CLAUDE.md
 	// only if the template didn't ship them (never clobber the template's files).
-	_ = writeIfMissing(filepath.Join(dir, "polaris.toml"), []byte(manifestForNew(projName, dir)))
+	_ = writeIfMissing(filepath.Join(dir, registry.ManifestName), []byte(manifestForNew(projName, dir)))
 	_ = writeIfMissing(filepath.Join(dir, "CLAUDE.md"), []byte(claudeMDStarter(projName)))
 
 	gitInitCommit(dir, "Initial commit from template "+sp.String())
@@ -196,7 +198,7 @@ func newFromGitHub(name string, sp scaffold.Spec, force bool) int {
 	fmt.Println("\nNext steps:")
 	fmt.Printf("  cd %s\n", name)
 	fmt.Println("  Read the template's README for its own setup (install deps, run dev server).")
-	fmt.Println("  Edit polaris.toml to set check_command / run_command, then: commandem add .")
+	fmt.Println("  Edit commandem.toml to set check_command / run_command, then: commandem add .")
 	return 0
 }
 
@@ -242,7 +244,7 @@ func githubTemplateToken() string {
 // scaffolding, for the summary printout.
 func filesCreated(dir string) []string {
 	candidates := []string{
-		"polaris.toml",
+		registry.ManifestName,
 		"CLAUDE.md",
 		".gitignore",
 		".pre-commit-config.yaml",
@@ -264,7 +266,7 @@ func filesCreated(dir string) []string {
 func templateDesc(name string) string {
 	switch name {
 	case "bare":
-		return "Minimal (polaris.toml + git init only)."
+		return "Minimal (commandem.toml + git init only)."
 	case "go":
 		return "Go project (go.mod, go vet + go test checks)."
 	case "python":
@@ -292,7 +294,7 @@ func writeIfMissing(path string, content []byte) error {
 // scaffoldCommon writes the files shared by all templates: polaris.toml,
 // CLAUDE.md, and .gitignore (with the provided gitignore content).
 func scaffoldCommon(dir, name, gitignore string) error {
-	if err := writeIfMissing(filepath.Join(dir, "polaris.toml"),
+	if err := writeIfMissing(filepath.Join(dir, registry.ManifestName),
 		[]byte(manifestForNew(name, dir))); err != nil {
 		return err
 	}

@@ -640,7 +640,7 @@ struct CommandemWindowView: View {
     // companion never flickers; the refresh then populates the cache.
     private func hasCommandemToml(_ name: String, _ workingDir: String) -> Bool {
         if companionTomlName == name { return companionTomlExists }
-        return FileManager.default.fileExists(atPath: "\(workingDir)/polaris.toml")
+        return commandemManifestExists(inDir: workingDir)
     }
 
     // Populate the polaris.toml cache for the selected project. Called from the
@@ -652,8 +652,7 @@ struct CommandemWindowView: View {
             companionTomlExists = false
             return
         }
-        companionTomlExists = FileManager.default.fileExists(
-            atPath: "\(p.workingDir)/polaris.toml")
+        companionTomlExists = commandemManifestExists(inDir: p.workingDir)
     }
 
     @ViewBuilder private var primaryPane: some View {
@@ -1866,8 +1865,7 @@ struct ProjectDetailView: View {
     private var hasManifest: Bool {
         _ = manifestRefresh
         return !project.workingDir.isEmpty &&
-            FileManager.default.fileExists(
-                atPath: "\(project.workingDir)/polaris.toml")
+            commandemManifestExists(inDir: project.workingDir)
     }
 
     var body: some View {
@@ -1935,16 +1933,16 @@ struct ProjectDetailView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Observe-only: no polaris.toml")
+                        Text("Observe-only: no commandem.toml")
                             .font(.callout).bold()
-                        Text("Commandem is watching git, PRs, claude, and VS Code. Add a polaris.toml to also run checks, long-runs, or agents.")
+                        Text("Commandem is watching git, PRs, claude, and VS Code. Add a commandem.toml to also run checks, long-runs, or agents.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Add polaris.toml…") {
+                    Button("Add commandem.toml…") {
                         CommandemDispatch.setup(commandemPath: model.commandemPath,
                                               workingDir: project.workingDir)
-                        model.flash("Scaffolded polaris.toml for \(project.name)")
+                        model.flash("Scaffolded commandem.toml for \(project.name)")
                         manifestRefresh += 1
                         state.tab = .actions
                     }
