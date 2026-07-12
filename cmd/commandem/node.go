@@ -1,0 +1,299 @@
+package main
+
+// `commandem node` -- the Outpost: the SAME binary run headless on hardware you
+// own (a $5 VPS, a home server, a Mac mini in the closet) so agents keep working
+// with the laptop closed, WITHOUT surrendering your code or chats to a cloud.
+// It is the sovereign answer to "works when my Mac is asleep": your metal, your
+// Claude subscription (CLAUDE_CODE_OAUTH_TOKEN), git remotes as the sync layer.
+//
+//	commandem node --repos owner/a,owner/b --token-file web.tok
+//	COMMANDEM_NODE_REPOS="git@github.com:me/x.git me/y" commandem node --token-file web.tok
+//
+// What it does, in one process:
+//  1. BOOTSTRAP: clone each configured repo into the workspace (or `git pull`
+//     if present), scaffold a minimal commandem.toml if absent, and register it
+//     -- git IS the sync layer, so agent work lands on branches you review from
+//     anywhere.
+//  2. SERVE: run `commandem web --allow-dispatch` in-process (the phone connects
+//     directly to the always-on node -- no relay), plus the runner as a
+//     supervised child so enqueued/conducted work actually executes here.
+//
+// v1 is deliberately STANDALONE: the node owns its runs; it does not sync state
+// with your Mac fleet (that's a later merge). Every existing guardrail applies
+// unchanged (denylist floor, worktree isolation, quota-gating, budget/turn caps,
+// kill switch) -- an always-on host makes those MORE important, and they're
+// already there.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/spf13/cobra"
+	"golang.org/x/sync/errgroup"
+
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+func cmdNode(cmd *cobra.Command, _ []string) int {
+	reposFlag, _ := cmd.Flags().GetString("repos")
+	workspace, _ := cmd.Flags().GetString("workspace")
+	tokenFile, _ := cmd.Flags().GetString("token-file")
+	listen, _ := cmd.Flags().GetString("listen")
+	noServe, _ := cmd.Flags().GetBool("bootstrap-only")
+
+	// Token: --token-file wins, else COMMANDEM_WEB_TOKEN env (Docker-friendly).
+	token := strings.TrimSpace(os.Getenv("COMMANDEM_WEB_TOKEN"))
+	if tokenFile != "" {
+		t, err := readControlToken(tokenFile)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 2
+		}
+		token = t
+	}
+	if !noServe {
+		if err := validateWebToken(token, true); err != nil { // node always allows dispatch
+			fmt.Fprintf(os.Stderr, "commandem: node needs a strong web token: %v\n"+
+				"  set --token-file <path> or COMMANDEM_WEB_TOKEN (>= 32 chars).\n", err)
+			return 2
+		}
+	}
+
+	// Workspace: where repos are cloned. Explicit flag/env, else <supportdir>/workspace.
+	if workspace == "" {
+		workspace = strings.TrimSpace(os.Getenv("COMMANDEM_NODE_WORKSPACE"))
+	}
+	if workspace == "" {
+		workspace = support.Path("workspace")
+	}
+	if workspace == "" {
+		fmt.Fprintln(os.Stderr, "commandem: could not resolve a workspace dir (set --workspace or COMMANDEM_HOME).")
+		return 1
+	}
+	if err := os.MkdirAll(workspace, 0o755); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: create workspace %s: %v\n", workspace, err)
+		return 1
+	}
+
+	// Auth reality check: unattended agent work needs the subscription token.
+	warnIfNoClaudeAuth()
+	// Date the OAuth token (once) so /api/health can warn before its silent
+	// ~1-year expiry, and nudge now if it's already aging.
+	recordClaudeToken(time.Now())
+	warnIfTokenStale(time.Now())
+
+	repos := parseNodeRepos(reposFlag)
+	if len(repos) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: no repos configured. Pass --repos owner/a,owner/b or set COMMANDEM_NODE_REPOS.")
+		if noServe {
+			return 2
+		}
+		fmt.Fprintln(os.Stderr, "commandem: continuing to serve an empty node.")
+	}
+	bootstrapNodeRepos(workspace, repos)
+
+	if noServe {
+		fmt.Printf("commandem: node bootstrap complete (%d repo(s) in %s).\n", len(repos), workspace)
+		return 0
+	}
+
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	binPath, err := os.Executable()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: locate self: %v\n", err)
+		return 1
+	}
+	httpSrv, err := buildWebServer(listen, token, binPath, 5*time.Second, true)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+
+	g, gctx := errgroup.WithContext(ctx)
+	// Web (in-process): the phone connects here directly.
+	g.Go(func() error {
+		<-gctx.Done()
+		sc, c2 := context.WithTimeout(context.Background(), 3*time.Second)
+		defer c2()
+		return httpSrv.Shutdown(sc)
+	})
+	g.Go(func() error {
+		fmt.Fprintf(os.Stderr, "commandem: node web on %s (dispatch enabled)\n", listen)
+		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("web server: %w", err)
+		}
+		return nil
+	})
+	// Runner (supervised child): executes enqueued + conducted work on the node.
+	g.Go(func() error { return superviseRunner(gctx, binPath) })
+
+	fmt.Fprintln(os.Stderr, "commandem: Outpost node running. Connect a phone with `commandem pair` output that points here.")
+	if err := g.Wait(); err != nil && gctx.Err() == nil {
+		fmt.Fprintf(os.Stderr, "commandem: node error: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// nodeRepo is one repo to host: a clone URL + the local dir name.
+type nodeRepo struct {
+	name string
+	url  string
+}
+
+// parseNodeRepos reads the repos flag (falling back to COMMANDEM_NODE_REPOS).
+// Entries are separated by comma/space/newline; each is either a full git URL,
+// a `name=url` pair, or a GitHub `owner/repo` shorthand (-> https clone).
+func parseNodeRepos(flag string) []nodeRepo {
+	raw := flag
+	if strings.TrimSpace(raw) == "" {
+		raw = os.Getenv("COMMANDEM_NODE_REPOS")
+	}
+	fields := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == '\n' || r == ' ' || r == '\t'
+	})
+	var out []nodeRepo
+	for _, f := range fields {
+		f = strings.TrimSpace(f)
+		if f == "" {
+			continue
+		}
+		name, url := "", f
+		if i := strings.Index(f, "="); i > 0 {
+			name, url = f[:i], f[i+1:]
+		}
+		// owner/repo shorthand (no scheme, no @, exactly one slash) -> GitHub https.
+		if !strings.Contains(url, "://") && !strings.Contains(url, "@") &&
+			strings.Count(url, "/") == 1 {
+			url = "https://github.com/" + url + ".git"
+		}
+		if name == "" {
+			name = repoNameFromURL(url)
+		}
+		out = append(out, nodeRepo{name: name, url: url})
+	}
+	return out
+}
+
+func repoNameFromURL(url string) string {
+	u := strings.TrimSuffix(url, ".git")
+	u = strings.TrimSuffix(u, "/")
+	if i := strings.LastIndexAny(u, "/:"); i >= 0 {
+		u = u[i+1:]
+	}
+	if u == "" {
+		u = "repo"
+	}
+	return u
+}
+
+// bootstrapNodeRepos clones (or pulls) each repo into the workspace and
+// registers it. Failures are logged and skipped -- one bad repo never blocks
+// the node from serving the others.
+func bootstrapNodeRepos(workspace string, repos []nodeRepo) {
+	for _, r := range repos {
+		dir := filepath.Join(workspace, r.name)
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			if out, err := runGit(dir, "pull", "--ff-only"); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: node: pull %s: %v\n%s\n", r.name, err, out)
+			} else {
+				fmt.Fprintf(os.Stderr, "commandem: node: updated %s\n", r.name)
+			}
+		} else {
+			fmt.Fprintf(os.Stderr, "commandem: node: cloning %s...\n", r.name)
+			if out, err := runGit(workspace, "clone", "--depth", "50", r.url, r.name); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: node: clone %s failed: %v\n%s\n", r.name, err, out)
+				continue
+			}
+		}
+		if err := registerNodeRepo(r.name, dir); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: node: register %s: %v\n", r.name, err)
+		}
+	}
+}
+
+// registerNodeRepo ensures the cloned repo has a manifest, then registers it so
+// status/dispatch/runner see it. A repo the user hasn't authored a
+// commandem.toml for still becomes a tracked (observe-only) project.
+func registerNodeRepo(name, dir string) error {
+	if registry.ManifestPath(dir) == "" {
+		return errors.New("no support dir")
+	}
+	if _, err := os.Stat(registry.ManifestPath(dir)); err != nil {
+		// Scaffold a minimal manifest (name + working_dir=".") like `init`.
+		content := fmt.Sprintf("name = %q\nworking_dir = \".\"\n", name)
+		if err := os.WriteFile(filepath.Join(dir, registry.ManifestName), []byte(content), 0o644); err != nil {
+			return err
+		}
+	}
+	cfg, err := registry.LoadManifest(dir)
+	if err != nil {
+		return err
+	}
+	_, err = registry.Register(cfg)
+	return err
+}
+
+// superviseRunner runs `commandem runner --auto-execute` as a child, restarting
+// it (with backoff) if it exits, until the context is cancelled. The runner
+// keeps its own single-flight + quota-gating + kill-sentinel, so a plain
+// subprocess is the clean seam.
+func superviseRunner(ctx context.Context, binPath string) error {
+	backoff := time.Second
+	for ctx.Err() == nil {
+		cmd := exec.CommandContext(ctx, binPath, "runner", "--auto-execute")
+		cmd.Stdout = os.Stderr
+		cmd.Stderr = os.Stderr
+		start := time.Now()
+		_ = cmd.Run()
+		if ctx.Err() != nil {
+			return nil
+		}
+		// If it ran a while, reset backoff; if it's crash-looping, back off.
+		if time.Since(start) > 30*time.Second {
+			backoff = time.Second
+		} else {
+			backoff = minDuration(backoff*2, 60*time.Second)
+		}
+		fmt.Fprintf(os.Stderr, "commandem: node: runner exited; restarting in %s\n", backoff)
+		select {
+		case <-time.After(backoff):
+		case <-ctx.Done():
+			return nil
+		}
+	}
+	return nil
+}
+
+func minDuration(a, b time.Duration) time.Duration {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+// warnIfNoClaudeAuth surfaces the node's load-bearing dependency: unattended
+// agent runs need the subscription token. It does not block (web + status work
+// without it), it just tells the operator loudly.
+func warnIfNoClaudeAuth() {
+	if os.Getenv("CLAUDE_CODE_OAUTH_TOKEN") != "" || os.Getenv("ANTHROPIC_API_KEY") != "" {
+		return
+	}
+	fmt.Fprintln(os.Stderr,
+		"commandem: WARNING: no CLAUDE_CODE_OAUTH_TOKEN (or ANTHROPIC_API_KEY) set --\n"+
+			"  agent runs will fail. Generate a long-lived subscription token on any\n"+
+			"  machine with a browser: `claude setup-token`, then export\n"+
+			"  CLAUDE_CODE_OAUTH_TOKEN on this node. Status + chat still work without it.")
+}

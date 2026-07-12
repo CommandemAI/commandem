@@ -1,0 +1,41 @@
+# Outpost node: `docker compose up -d` on any Linux box you own and the fleet
+# keeps working with your Mac closed. Config is env (copy .env.example -> .env).
+#
+#   1. cp .env.example .env   and fill in the four values.
+#   2. docker compose up -d --build
+#   3. From your phone: pair to https://<this-host>:7375 (or its Tailscale name).
+#
+# Pair a Tailscale/TLS front for real remote access -- see docs/node-deploy.md.
+services:
+  node:
+    build:
+      # Build context is the repo root (two levels up) so the Go source is in
+      # scope; the Dockerfile lives here.
+      context: ../..
+      dockerfile: deploy/node/Dockerfile
+    image: commandem-node:latest
+    restart: unless-stopped
+    ports:
+      # Host:container. The phone connects to the host's 7375.
+      - "7375:7375"
+    environment:
+      # The web bearer token (>= 32 chars). The phone authenticates with this,
+      # or with a per-device token minted by `commandem pair`.
+      COMMANDEM_WEB_TOKEN: "${COMMANDEM_WEB_TOKEN}"
+      # Repos to host: owner/repo, name=url, or full git URLs; comma/space/newline.
+      COMMANDEM_NODE_REPOS: "${COMMANDEM_NODE_REPOS}"
+      # BYO Claude subscription -- a long-lived token from `claude setup-token`
+      # (run once on any machine with a browser). Unattended agent runs need it.
+      CLAUDE_CODE_OAUTH_TOKEN: "${CLAUDE_CODE_OAUTH_TOKEN}"
+      # For private clones. Omit for public-only repos.
+      GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
+    volumes:
+      # All state: registry, agents.json, workspace clones, logs. Named volume
+      # so it survives `compose down` (use `down -v` to wipe).
+      - node-data:/data
+    # tini (the image's PID 1) forwards SIGTERM; give the node time to stop the
+    # web server + let the runner finish its current turn.
+    stop_grace_period: 30s
+
+volumes:
+  node-data:

@@ -186,7 +186,7 @@ var verbGroupID = map[string]string{
 	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
 	"redact": "registry",
 	// Channels & servers
-	"control": "channels", "web": "channels", "pair": "channels", "webhook": "channels", "slack": "channels",
+	"control": "channels", "web": "channels", "node": "channels", "pair": "channels", "webhook": "channels", "slack": "channels",
 	"notify": "channels", "triggers": "channels", "sync": "channels", "sync-state": "channels", "mcp": "channels",
 	"plugins": "channels",
 	// Self-management
@@ -493,6 +493,14 @@ func subcommands() []*cobra.Command {
 				fs.String("run", "", "Kill exactly this run id.")
 				fs.Bool("clear", false, "Remove the stop sentinel (kills nothing).")
 			}, cmdKill)),
+		leafCobra("node", "Run the Outpost: this binary headless on your own always-on box (VPS/home server) -- hosts web + runner, clones repos, BYO subscription. Works with your Mac closed.",
+			func(fs *pflag.FlagSet) {
+				fs.String("repos", "", "Repos to host: owner/repo, name=url, or git URLs (comma/space/newline). Else COMMANDEM_NODE_REPOS.")
+				fs.String("workspace", "", "Where repos are cloned (default <support dir>/workspace; or COMMANDEM_NODE_WORKSPACE).")
+				fs.String("token-file", "", "File whose contents are the web bearer token (else COMMANDEM_WEB_TOKEN).")
+				fs.String("listen", "0.0.0.0:7375", "Web listen address.")
+				fs.Bool("bootstrap-only", false, "Clone + register repos, then exit (don't serve).")
+			}, cmdNode),
 		leafCobra("runner", "Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).",
 			func(fs *pflag.FlagSet) {
 				fs.String("interval", "15s", "Tick interval between queue scans.")
