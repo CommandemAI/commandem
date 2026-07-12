@@ -4,18 +4,18 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-<title>Commandem -- mission control for coding agents across many repos</title>
-<meta name="description" content="One window that tells you what needs you across every repo, routes the best agent per project, and runs them unattended -- isolated, tested, and local-first. Open source, BYO subscription." />
+<title>Commandem — mission control for coding agents across many repos</title>
+<meta name="description" content="One window that tells you what needs you across every repo, routes the best agent per project, and runs them unattended — isolated, tested, and local-first. Open source, BYO subscription." />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://commandem.app/" />
-<meta property="og:title" content="Commandem -- command your fleet of coding agents" />
+<meta property="og:title" content="Commandem — command your fleet of coding agents" />
 <meta property="og:description" content="One window that tells you what needs you across every repo, routes the best agent per project, and runs them unattended. Open source, local-first, BYO subscription." />
 <meta property="og:image" content="https://commandem.app/og-card.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta property="og:site_name" content="Commandem" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="Commandem -- command your fleet of coding agents" />
+<meta name="twitter:title" content="Commandem — command your fleet of coding agents" />
 <meta name="twitter:description" content="One window that tells you what needs you across every repo, routes the best agent per project, and runs them unattended. Open source, local-first, BYO subscription." />
 <meta name="twitter:image" content="https://commandem.app/og-card.png" />
 <!--
@@ -27,8 +27,10 @@
 -->
 <style>
   :root {
+    color-scheme: light dark;
     --bg: #f7f8fa; --fg: #14171b; --muted: #5b6570; --card: #ffffff;
-    --border: #e2e6eb; --accent: #3b6ef5; --accent-2: #7a4df5; --accent-fg: #ffffff;
+    /* --accent darkened from #3b6ef5 to clear WCAG AA (4.5:1) on the light bg for links/eyebrows/labels. */
+    --border: #e2e6eb; --accent: #2b57d4; --accent-2: #7a4df5; --accent-fg: #ffffff;
     --chip: #eef1f5; --ok: #1a7f4b; --warn: #b26a00; --radius: 12px;
     --titlebar: #eef1f5; --shadow: rgba(24,34,58,.22); --shadow-2: rgba(24,34,58,.12);
     --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
@@ -109,8 +111,9 @@
   .install {
     display: inline-flex; align-items: center; gap: 12px; margin: 24px auto 0;
     background: var(--card); border: 1px solid var(--border); border-radius: 11px;
-    padding: 10px 12px 10px 16px; font-size: 14px;
+    padding: 10px 12px 10px 16px; font-size: 14px; max-width: 100%;
   }
+  .install code { min-width: 0; }
   .install .dollar { color: var(--accent); font-family: var(--mono); font-weight: 700; }
   .install code { font-family: var(--mono); font-size: 13.5px; overflow-x: auto; white-space: nowrap; color: var(--fg); }
   .install .copy {
@@ -205,7 +208,7 @@
     .showcase-row, .showcase-row.rev { grid-template-columns: 1fr; gap: 22px; }
     .showcase-row.rev .copy { order: 0; }
     .grid, .two { grid-template-columns: 1fr; }
-    nav a.link { display: none; }
+    nav a.hide-mobile { display: none; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto; } }
 </style>
@@ -216,13 +219,13 @@
   <div class="wrap" style="display:flex;align-items:center;gap:20px;width:100%;padding:0 22px;">
     <span class="brand"><span class="star">&#10022;</span> Commandem</span>
     <span class="spacer"></span>
-    <a class="link" href="#showcase">Product</a>
+    <a class="link hide-mobile" href="#showcase">Product</a>
     <a class="link" href="./gallery.html">Recipes</a>
     <a class="gh" href="https://github.com/Scarcrux/commandem">GitHub &#8599;</a>
   </div>
 </nav>
 
-<div class="wrap">
+<main class="wrap">
 
   <!-- ===================== HERO ===================== -->
   <section class="hero">
@@ -255,7 +258,7 @@
   <div class="strip">
     <span><span class="c">&#10003;</span> One native macOS window</span>
     <span><span class="c">&#10003;</span> A single Go binary underneath</span>
-    <span><span class="c">&#10003;</span> claude &middot; codex &middot; gemini &middot; aider</span>
+    <span><span class="c">&#10003;</span> claude &middot; codex &middot; gemini &middot; copilot &middot; aider</span>
     <span><span class="c">&#10003;</span> No hosted backend, no telemetry</span>
   </div>
 
@@ -413,7 +416,7 @@
     <div class="two">
       <a class="demo-card" href="./gallery.html">
         <h3>Browse the recipe gallery</h3>
-        <p>Fifteen built-in recipes plus a community set &mdash; site scaffolds, audits, test-gen, and more. Search by category, level, and stack; copy any one.</p>
+        <p>A library of built-in recipes plus a community set &mdash; site scaffolds, audits, test-gen, and more. Search by category, level, and stack; copy any one.</p>
         <span class="go">Browse recipes &rarr;</span>
       </a>
       <a class="demo-card" href="./gallery.html">
@@ -427,7 +430,7 @@
   <!-- ===================== FINAL CTA ===================== -->
   <section class="final">
     <h2>One binary. Every repo. On your machine.</h2>
-    <p>Install it, point it at <code>~/Code</code>, and see what needs you.</p>
+    <p>Install it, point it at your projects folder, and see what needs you.</p>
     <div class="cta">
       <a class="btn" href="https://github.com/Scarcrux/commandem">Get it on GitHub</a>
       <a class="btn ghost" href="./gallery.html">Browse recipes &rarr;</a>
@@ -447,7 +450,7 @@
     Local-first. Open source. Bring your own subscription.
   </footer>
 
-</div>
+</main>
 
 <script>
 (function () {
