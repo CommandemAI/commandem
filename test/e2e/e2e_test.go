@@ -20,6 +20,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -694,6 +696,105 @@ func TestNodeBootstrap(t *testing.T) {
 	if _, stderr, code := c.run("node", "--repos", "a/b"); code != 2 ||
 		!strings.Contains(stderr, "strong web token") {
 		t.Errorf("node serve without token exit = %d, want 2; stderr:\n%s", code, stderr)
+	}
+}
+
+// TestFleetLifecycle exercises Outpost phase 3 end to end against a REAL fake
+// node (an httptest server the subprocess actually pulls from): register the
+// node, list it as reachable, confirm its run folds into `commandem queue`
+// namespaced, kill it through the node's dispatch API, then unregister.
+func TestFleetLifecycle(t *testing.T) {
+	c := newCLI(t)
+	const tok = "fleet-node-token-abcdefgh"
+	var killed string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+tok {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/queue":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"runs": []map[string]any{{
+					"run_id": "1700000000-aaa", "project": "remoteproj",
+					"task": "fix the retry race", "phase": "executing", "kind": "autopilot",
+				}},
+				"receipts": []any{},
+			})
+		case "/api/dispatch":
+			var body struct {
+				Action string            `json:"action"`
+				Flags  map[string]string `json:"flags"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			killed = body.Flags["run"]
+			w.WriteHeader(http.StatusOK)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	// add -> registered + reachable.
+	out, stderr, code := c.run("fleet", "add", "box", srv.URL, "--token", tok)
+	if code != 0 || !strings.Contains(out, "registered fleet node") {
+		t.Fatalf("fleet add exit %d:\n%s\n%s", code, out, stderr)
+	}
+
+	// ls -> shows the node with its run count.
+	out, _, code = c.run("fleet")
+	if code != 0 || !strings.Contains(out, "box") {
+		t.Fatalf("fleet ls exit %d:\n%s", code, out)
+	}
+
+	// ls --json -> reachable=true, runs=1.
+	out, _, code = c.run("fleet", "--json")
+	if code != 0 {
+		t.Fatalf("fleet --json exit %d:\n%s", code, out)
+	}
+	var lj struct {
+		Nodes []struct {
+			Name      string `json:"name"`
+			Reachable bool   `json:"reachable"`
+			Runs      int    `json:"runs"`
+		} `json:"nodes"`
+	}
+	if err := json.Unmarshal([]byte(out), &lj); err != nil || len(lj.Nodes) != 1 {
+		t.Fatalf("fleet --json parse: %v\n%s", err, out)
+	}
+	if !lj.Nodes[0].Reachable || lj.Nodes[0].Runs != 1 {
+		t.Errorf("node not reachable/1 run: %+v", lj.Nodes[0])
+	}
+
+	// queue folds the remote run in, namespaced <node>:<id>.
+	out, _, code = c.run("queue")
+	if code != 0 || !strings.Contains(out, "box:1700000000-aaa") || !strings.Contains(out, "remoteproj") {
+		t.Fatalf("queue missing folded remote run (exit %d):\n%s", code, out)
+	}
+
+	// kill-through: kill --run <node>:<id> hits the node's dispatch, not local.
+	out, stderr, code = c.run("kill", "--run", "box:1700000000-aaa")
+	if code != 0 || !strings.Contains(out, "sent kill") {
+		t.Fatalf("kill-through exit %d:\n%s\n%s", code, out, stderr)
+	}
+	if killed != "1700000000-aaa" {
+		t.Errorf("node received kill for %q, want the un-namespaced 1700000000-aaa", killed)
+	}
+
+	// rm -> unregistered.
+	if out, _, code := c.run("fleet", "rm", "box"); code != 0 || !strings.Contains(out, "removed fleet node") {
+		t.Fatalf("fleet rm exit %d:\n%s", code, out)
+	}
+	if out, _, _ := c.run("fleet"); !strings.Contains(out, "no fleet nodes") {
+		t.Errorf("node still listed after rm:\n%s", out)
+	}
+
+	// Kill a namespaced id whose node is NOT registered -> a real error + exit 1,
+	// NOT a silent "killed 0" false success (the review's finding #1). box was
+	// just removed, so its namespaced id has no node.
+	_, stderr, code = c.run("kill", "--run", "box:1700000000-aaa")
+	if code != 1 || !strings.Contains(stderr, "no fleet node") {
+		t.Errorf("kill of unregistered-node run: exit %d (want 1), stderr:\n%s", code, stderr)
 	}
 }
 

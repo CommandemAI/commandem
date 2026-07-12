@@ -139,7 +139,22 @@ commandem autopilot <pat> "<goal>" --seed  # seed the turn-1 prompt with
                                 #   this in OTHER repos. buildMemorySeed +
                                 #   memory.Search; only the prompt is seeded.
 commandem kill [--all|<pat>|--run ID|--clear]  # hard-stop the runtime
-                                #   (also halts autopilot between turns)
+                                #   (also halts autopilot between turns).
+                                #   `--run <node>:<id>` kills a REMOTE fleet
+                                #   node's run over its web API (phase 3).
+commandem fleet                 # list registered remote Outpost nodes +
+                              #   reachability + run counts (Outpost phase 3
+                              #   fleet aggregation: the Mac SEES + STOPS the
+                              #   work running on nodes you own). --json.
+commandem fleet add <name> <url> --token-file F  # register a `commandem node`
+                              #   (its web URL + bearer token); its agent runs
+                              #   then fold into `commandem queue` (and the
+                              #   menubar/iOS, which read the local CLI),
+                              #   namespaced <name>:<run_id>. Read-only pull of
+                              #   the node's existing /api/queue; offline-
+                              #   tolerant (an unreachable node is noted, never
+                              #   blocks). --token inline also works.
+commandem fleet rm <name>       # unregister a node.
 commandem brief                 # dry-run: sync polaris-awareness + standing
                               #   directives into every project's CLAUDE.md
 commandem brief --apply         # write the managed block (idempotent; your
@@ -575,8 +590,9 @@ section above or in `commandem <verb> -h`.
   node). Repos from `--repos owner/repo|name=url|git-url` or
   COMMANDEM_NODE_REPOS; token from `--token-file`/COMMANDEM_WEB_TOKEN; workspace
   from `--workspace`/COMMANDEM_NODE_WORKSPACE. BYO Claude subscription
-  (CLAUDE_CODE_OAUTH_TOKEN); v1 is standalone (node owns its runs, no Mac-fleet
-  state sync yet); every guardrail inherited (denylist floor / quota-gating /
+  (CLAUDE_CODE_OAUTH_TOKEN); the node owns its runs, but the Mac now SEES + STOPS
+  them via `commandem fleet` (Outpost phase 3 -- see "How Outpost fleet
+  aggregation works"); every guardrail inherited (denylist floor / quota-gating /
   kill switch). `--bootstrap-only` clones+registers then exits. See
   docs/node-deploy.md; `webhook` GitHub
   webhook receiver; `slack` post attention to Slack; `notify` macOS
@@ -653,6 +669,9 @@ polaris/
     │                     quota model, agent State store, RunTurn
     ├── autopilot/      - run-to-goal loop (auto-approve + auto-continue);
     │                     pure + injectable, drives agents.RunTurn
+    ├── fleet/          - Mac-side registry of remote Outpost nodes
+    │                     (nodes.json) + read-only HTTP pull of each node's
+    │                     /api/queue, folded into `queue` (Outpost phase 3)
     ├── brief/          - CLAUDE.md managed-block writer + the directives
     │                     source (Load/ScaffoldDirectives) and AtomicWrite
     ├── health/         - engineering-hygiene checks + auto-fix + finding
@@ -1222,6 +1241,58 @@ identical to what `chat.go` already parses; `recordRateLimitEvent`
 consumes the same wire shape. Agent-side telemetry contribution is
 now BUILDABLE -- the planned `runClaude` stream-json rewrite is
 real work, not a gamble. Not yet built; tracked.
+
+## How Outpost fleet aggregation works (phase 3)
+
+The Outpost `commandem node` (a headless Linux box that runs agent
+work) was v1-standalone: it owned its runs and the Mac couldn't see
+them. Phase 3 closes that WITHOUT a cloud relay and WITHOUT iCloud
+(nodes are Linux; iCloud sync is Mac-only). The apex model holds --
+the Mac is the command center, the node an execution surface -- so
+aggregation is a Mac-side READ of each node's own web API, not a
+bidirectional state merge.
+
+- **`internal/fleet` + `nodes.json`.** `commandem fleet add <name>
+  <url> --token-file F` registers a node (name + web base URL +
+  bearer token) in `nodes.json` under the support dir. It is a
+  SECRET file (0600 -- it holds node bearer tokens) and is
+  DELIBERATELY excluded from `sync-state`'s iCloud set (an
+  allowlist, so it's out by default; a note in `syncableFiles`
+  guards against a future add). `fleet` / `fleet ls` lists nodes +
+  reachability + run counts; `fleet rm` unregisters.
+
+- **The merge is Go-side, at the verb layer -- so the whole Mac
+  surface inherits it for free.** The menubar + iOS read the queue
+  from the LOCAL CLI (`commandem queue --json`), not HTTP, so folding
+  remote runs into `queueOnce` (cmd/commandem/agentq.go) AND
+  `handleQueue` (/api/queue, for the phone) makes node runs appear in
+  the Agents window, the home feed, and the iOS fleet view with ZERO
+  Swift changes. `remoteRunsForQueue` pulls each node's existing `GET
+  /api/queue` concurrently (bounded fan-out + per-node timeout),
+  converts each to an in-memory `agents.AgentRun` (never persisted),
+  and namespaces the id `<node>:<run_id>` -- because a node-local id
+  (unix+random) can collide across nodes and the queue keys runs by
+  id. `AgentRun.Node` carries the origin (additive/omitempty).
+
+- **Offline-tolerant by construction.** A dead or slow node is
+  skipped this refresh with a stderr note (`noteUnreachableNodes`),
+  never blocking the disk-hot local listing -- the same discipline as
+  the snapshot source fan-out. With no nodes registered the whole path
+  is a cheap no-op.
+
+- **Kill-through (the one mutation).** `commandem kill --run
+  <node>:<id>` detects the namespace, looks the node up, and POSTs to
+  its EXISTING `/api/dispatch {"action":"kill","flags":{"run":<id>}}`
+  (un-namespaced) -- the node enforces its own run-id validation +
+  `--allow-dispatch` gate. So the Mac (and the phone's kill action,
+  which rides the same endpoint) can stop a run anywhere in the fleet.
+
+- **Scope held deliberately.** v1 is READ-ONLY aggregation + the
+  targeted kill-through. Enqueueing work TO a remote node from the Mac
+  is a bigger surface (remote mutation) and is intentionally out --
+  the same "a bearer token must not be a remote shell" caution the web
+  surface already states. Activity-feed folding (the node's receipts,
+  already in its `/api/queue` response) is a documented fast-follow.
 
 ## Scope boundary
 

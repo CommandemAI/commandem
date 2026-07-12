@@ -117,6 +117,12 @@ type AgentRun struct {
 	// runs it after auto-execute and marks the run Failed if it exits
 	// non-zero, so a broken task can't silently reach Done.
 	VerifyCmd string `json:"verify_cmd,omitempty"`
+	// Node names the remote Outpost node a run was pulled from (Outpost
+	// phase 3 fleet aggregation). Empty for LOCAL runs; set only in-memory
+	// for runs folded in from `commandem fleet` nodes -- never persisted to
+	// agents.json (remote runs aren't PutRun'd). Additive/optional per the
+	// state-file evolution doctrine.
+	Node string `json:"node,omitempty"`
 }
 
 // NewRunID is a sortable, collision-resistant id: unix seconds (so a
