@@ -67,7 +67,7 @@ on the website CTA + the app Scan button; website copy nits fixed._
 - **Website copy** -- em-dash in `<title>`/OG meta (literal `--` renders in the
   tab); reconcile the 4-vs-5 agent list; un-hardcode "Fifteen recipes". (S)
 
-**NOW -- website accessibility & mobile -- SHIPPED (WebP conversion deferred)**
+**NOW -- website accessibility & mobile -- SHIPPED** (incl. WebP: 880KB -> 164KB)
 
 - **Light-mode accent fails WCAG AA** (#3b6ef5 ~= 4.1:1) -> darken to ~#2b57d4. (S)
 - **Install pill clips under 360px** -- add max-width + inner scroll. (S)
@@ -88,14 +88,14 @@ on the website CTA + the app Scan button; website copy nits fixed._
   recognizes + strips the legacy markers too, migrating the block to the
   commandem marker on first write; regression test in `phases_test.go`. (M)
 
-**NEXT -- accessibility: color-blind-safe everywhere**
+**NEXT -- accessibility: color-blind-safe everywhere -- SHIPPED (Mac 11 files routed through StatusPalette; iOS gained a StatusPalette + toggle)**
 
 - Mac: route diff add/remove + monitor-down + connection dots through
   `StatusPalette`; `DiscoverView` maps a severity string straight to `.red`. (M-L)
 - iOS: add a shared status-color helper mirroring `StatusPalette` -- the phone
   has no color-blind-safe option at all. (M)
 
-**NEXT -- brand personality: the mascot**
+**NEXT -- brand personality: the mascot -- SHIPPED the core** (.worried/.proud now wired from run state; dead licensed bear removed; iOS mascot + a distinct waitingInput face still open)
 
 - **`.worried` (failed run) + `.proud` (verified-green) are drawn but never
   trigger** -- `BearMood` has no failed/verified case; wire them from run state
