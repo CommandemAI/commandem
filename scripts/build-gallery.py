@@ -121,6 +121,12 @@ if shots_src.is_dir():
         n += 1
     print("copied %d screenshot(s) to dist/shots/" % n)
 
+# Copy _redirects (Cloudflare Pages): explicit 301s for removed pages.
+_red = root / "gallery" / "_redirects"
+if _red.is_file():
+    shutil.copy2(_red, root / "dist" / "_redirects")
+    print("copied _redirects to dist/")
+
 # Copy the favicon (the command-hub brand mark) into dist/.
 fav = root / "gallery" / "favicon.svg"
 if fav.exists():
