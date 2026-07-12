@@ -116,8 +116,8 @@ if shots_src.is_dir():
     shots_dst = root / "dist" / "shots"
     shots_dst.mkdir(exist_ok=True)
     n = 0
-    for png in sorted(shots_src.glob("*.png")):
-        shutil.copy2(png, shots_dst / png.name)
+    for img in sorted(shots_src.glob("*.png")) + sorted(shots_src.glob("*.webp")):
+        shutil.copy2(img, shots_dst / img.name)
         n += 1
     print("copied %d screenshot(s) to dist/shots/" % n)
 
