@@ -41,6 +41,84 @@ multi-machine sync (iCloud), plugin system.
 tab defaults in the second pane; per-project + per-pane tab persistence
 across relaunches.
 
+## Polish pass -- website + app (active, 2026-07-12)
+
+A grounded polish sweep from a full audit of both surfaces. Verdict: both are
+already well-built (the site is self-contained + mostly a11y-correct; the Mac
+app has a real `AppTheme`/`StatusPalette`/`Motion`/`Space` system most panes
+honor). These are the specific gaps, not a rebuild. Effort: (S)mall/(M)edium/(L)arge.
+
+**NOW -- correctness & brand leaks**
+
+- **`polaris.toml` leak in the app** -- the detail banner, Monitor, Roadmap, and
+  Add-Project panes still say "polaris.toml", and AddProjectDialog *scaffolds*
+  the legacy filename. Fix strings -> `commandem.toml`, scaffold via
+  `registry.ManifestName`. (S)
+- **This repo's own manifest is stale** -- root `polaris.toml` (name = "Polaris",
+  `polaris_check.sh`); rename to `commandem.toml` + `name = "Commandem"`, and fix
+  the stale registry entry (it pointed at a dead `<old-repo-name>` dir). (S)
+- **`~/Code` framed as the standard** -- soften to "your projects folder" in the
+  website CTA + the app's Scan button; keep `~/Code` as the CLI zero-config
+  default. (S)
+- **Website copy** -- em-dash in `<title>`/OG meta (literal `--` renders in the
+  tab); reconcile the 4-vs-5 agent list; un-hardcode "Fifteen recipes". (S)
+
+**NOW -- website accessibility & mobile**
+
+- **Light-mode accent fails WCAG AA** (#3b6ef5 ~= 4.1:1) -> darken to ~#2b57d4. (S)
+- **Install pill clips under 360px** -- add max-width + inner scroll. (S)
+- Gallery: define `--ok` per-theme (dark badge contrast); add a `<main>`
+  landmark; give mobile nav a path to Recipes (the 760px rule hides it). (S-M)
+- Convert the ~790KB of 2x PNGs to WebP/AVIF (~50% lighter). (M)
+
+**NOW -- data-integrity bug (found WHILE capturing this roadmap)**
+
+- **`commandem roadmap --add/--set` corrupts the manifest when a ROADMAP.md
+  coexists.** Each write merges the doc's phases into the `[[phase]]` toml block,
+  so N adds duplicate the doc N times (observed 36 -> 258 from 6 adds). The doc
+  is meant to be surfaced READ-ONLY (per CLAUDE.md), never merged into the toml
+  on write. Fix the roadmap write path to persist only the toml-sourced phases.
+  **HIGH -- this is active data corruption.** (M)
+
+**NEXT -- accessibility: color-blind-safe everywhere**
+
+- Mac: route diff add/remove + monitor-down + connection dots through
+  `StatusPalette`; `DiscoverView` maps a severity string straight to `.red`. (M-L)
+- iOS: add a shared status-color helper mirroring `StatusPalette` -- the phone
+  has no color-blind-safe option at all. (M)
+
+**NEXT -- brand personality: the mascot**
+
+- **`.worried` (failed run) + `.proud` (verified-green) are drawn but never
+  trigger** -- `BearMood` has no failed/verified case; wire them from run state
+  so the documented "sad on failure / proud on verify" personality appears. (M)
+- Give `waitingInput` a distinct expression (restore the "?" nuance). (S)
+- iOS: add the robot mascot to the phone nav header. (M)
+- Delete the dead *licensed* polar-bear asset + fix stale MascotFace comments. (S)
+
+**NEXT -- renamed/moved-project resolution (UX gap this pass exposed)**
+
+- **Today:** `commandem doctor` flags a stale `working_dir` and tries to
+  auto-suggest the new location by basename/prefix match
+  (`COMMANDEM_PROJECT_PREFIXES`). It CANNOT resolve a full rename (e.g.
+  `<old-repo-name>` -> `scarcrux-commandem`, where the base word changed), and
+  there is NO in-app repoint UI, so a stale project just sits broken.
+- **Build:** flag renamed/missing projects in the app, and offer an interactive
+  "Locate..." menu -- **Browse...** (NSOpenPanel folder picker) + a **Paste
+  path...** option -- writing the corrected `working_dir` back to the registry. (M)
+
+**LATER -- consistency tail**
+
+- Empty states: ActivityFeed + RoadmapView + 4 panes -> `ContentUnavailableCompat`. (M)
+- Snap the 49 off-scale `padding(10)` sites to `Space` tokens. (S)
+- Website minor: apple-touch-icon, robots.txt, `color-scheme` meta; use or drop
+  the unused `03-detail.png`. (S)
+
+**LATER -- iOS brand parity**
+
+- iOS theme system: accent/appearance picker + spacing tokens + reduce-motion
+  gate, to bring the phone to Mac parity. (L)
+
 ## v1.1 -- shipped
 
 All six planned items shipped. Also shipped several unplanned items
