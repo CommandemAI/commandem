@@ -564,7 +564,21 @@ section above or in `commandem <verb> -h`.
   phone with the web surface -- prints a QR + one-time code that mints a
   per-device REVOCABLE token (devices.json, hash-only; `--list`/`--revoke`),
   so pairing is a scan not a 64-char paste and a lost device is killed
-  individually (the static `--token-file` token still works); `webhook` GitHub
+  individually (the static `--token-file` token still works); `node` the
+  Outpost -- run this SAME binary headless on hardware you own (a VPS, a home
+  server, a closet Mac mini) so agents keep working with the laptop closed,
+  WITHOUT a cloud relay: in one process it bootstraps repos (clone/pull each
+  configured repo into a workspace, scaffold a minimal commandem.toml if
+  absent, register -- git remotes ARE the sync layer) then serves `web
+  --allow-dispatch` in-process (the phone connects directly) plus a supervised
+  `runner --auto-execute` child (so enqueued/conducted work executes on the
+  node). Repos from `--repos owner/repo|name=url|git-url` or
+  COMMANDEM_NODE_REPOS; token from `--token-file`/COMMANDEM_WEB_TOKEN; workspace
+  from `--workspace`/COMMANDEM_NODE_WORKSPACE. BYO Claude subscription
+  (CLAUDE_CODE_OAUTH_TOKEN); v1 is standalone (node owns its runs, no Mac-fleet
+  state sync yet); every guardrail inherited (denylist floor / quota-gating /
+  kill switch). `--bootstrap-only` clones+registers then exits. See
+  docs/node-deploy.md; `webhook` GitHub
   webhook receiver; `slack` post attention to Slack; `notify` macOS
   notifications; `triggers` declarative reactions to attention events
   (notify/slack/enqueue-plan-only; dry-run unless `--watch`); `sync` push
