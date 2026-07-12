@@ -267,6 +267,11 @@ func cmdQueue(cmd *cobra.Command, _ []string) int {
 	return queueOnce(jsonOut, prune)
 }
 
+// fleetQueueTimeout bounds how long a `commandem queue` render waits on remote
+// fleet nodes before giving up on the slow ones (shorter than the per-node HTTP
+// timeout so the interactive listing / --watch tick stays responsive).
+const fleetQueueTimeout = 3 * time.Second
+
 // queueOnce loads + renders the agent run queue a single time (the body of the
 // non-watch path; the --watch loop re-invokes it each tick).
 func queueOnce(jsonOut, prune bool) int {
@@ -292,8 +297,26 @@ func queueOnce(jsonOut, prune bool) int {
 		// fall through to list what remains
 	}
 	runs := agentStore.ListRuns()
+	// Fold in runs from registered remote Outpost nodes (phase 3 fleet
+	// aggregation). No-op when no `commandem fleet` nodes are registered;
+	// offline-tolerant otherwise (an unreachable node is noted, not fatal).
+	// BOUNDED so a slow/dead node adds at most fleetQueueTimeout of latency to
+	// the disk-hot local listing rather than the full per-node HTTP timeout.
+	// (A fully non-blocking background poll is the documented fast-follow.)
+	fctx, fcancel := context.WithTimeout(context.Background(), fleetQueueTimeout)
+	remoteRuns, remoteLive, unreachable := remoteRunsForQueue(fctx)
+	fcancel()
+	runs = append(runs, remoteRuns...)
 	sort.Slice(runs, func(i, j int) bool {
-		return runs[i].EnqueuedAt.Before(runs[j].EnqueuedAt)
+		ei, ej := runs[i].EnqueuedAt, runs[j].EnqueuedAt
+		zi, zj := ei.IsZero(), ej.IsZero()
+		if zi != zj {
+			return zj // a DATED run sorts before an undated (zero-time) one
+		}
+		if !zi && !ei.Equal(ej) {
+			return ei.Before(ej)
+		}
+		return runs[i].RunID < runs[j].RunID // deterministic tiebreak: no --watch flicker
 	})
 
 	if jsonOut {
@@ -307,7 +330,9 @@ func queueOnce(jsonOut, prune bool) int {
 		enriched := make([]runJSON, len(runs))
 		for i, r := range runs {
 			rj := runJSON{AgentRun: r}
-			if r.Phase == agents.Planning || r.Phase == agents.Executing {
+			if r.Node != "" {
+				rj.Live = remoteLive[r.RunID] // remote live comes over the wire
+			} else if r.Phase == agents.Planning || r.Phase == agents.Executing {
 				rj.Live = liveActivityPlain(dirByName[r.Project])
 			}
 			enriched[i] = rj
@@ -318,6 +343,7 @@ func queueOnce(jsonOut, prune bool) int {
 			return 1
 		}
 		fmt.Println(string(out))
+		noteUnreachableNodes(unreachable)
 		return 0
 	}
 	if len(runs) == 0 {
@@ -336,24 +362,49 @@ func queueOnce(jsonOut, prune bool) int {
 	// Project name -> working dir, so an in-flight run can surface the live
 	// tail of the claude transcript the agent is actively writing.
 	dirByName := projectDirMap()
+	// Safety net: render any phase a run reports that isn't in the fixed order
+	// (e.g. a remote node on an older/legacy phase vocabulary) after the known
+	// ones, so a run is never silently dropped from the listing.
+	seen := map[agents.Phase]bool{}
 	for _, ph := range order {
+		seen[ph] = true
+	}
+	var extra []agents.Phase
+	for ph := range byPhase {
+		if !seen[ph] {
+			extra = append(extra, ph)
+		}
+	}
+	sort.Slice(extra, func(i, j int) bool { return extra[i] < extra[j] }) // deterministic
+	renderOrder := append(append([]agents.Phase{}, order...), extra...)
+	for _, ph := range renderOrder {
 		group := byPhase[ph]
 		if len(group) == 0 {
 			continue
 		}
-		fmt.Printf("\n%s (%d)\n", strings.ToUpper(string(ph)), len(group))
+		label := strings.ToUpper(string(ph))
+		if label == "" {
+			label = "UNKNOWN"
+		}
+		fmt.Printf("\n%s (%d)\n", label, len(group))
 		for _, r := range group {
 			fmt.Printf("  %s  %-16s  %s%s\n",
 				r.RunID, r.Project, shorten(r.Task, 60), runMeta(r))
 			// Live output: for a running phase, show what the agent is doing
-			// right now (last transcript turn), not just its phase label.
-			if ph == agents.Planning || ph == agents.Executing {
+			// right now. Remote runs carry their live line over the wire; local
+			// runs read the last transcript turn.
+			if r.Node != "" {
+				if act := remoteLive[r.RunID]; act != "" {
+					fmt.Printf("  %s  %s\n", strings.Repeat(" ", len(r.RunID)), act)
+				}
+			} else if ph == agents.Planning || ph == agents.Executing {
 				if act := liveActivity(dirByName[r.Project]); act != "" {
 					fmt.Printf("  %s  %s\n", strings.Repeat(" ", len(r.RunID)), act)
 				}
 			}
 		}
 	}
+	noteUnreachableNodes(unreachable)
 	return 0
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/i18n"
 )
 
@@ -43,6 +45,30 @@ func cmdKill(cmd *cobra.Command, args []string) int {
 		}
 		fmt.Println("commandem: runner stop sentinel cleared - `commandem runner` may start again.")
 		return 0
+	}
+
+	// Kill-through to a remote Outpost node: a namespaced run id `<node>:<id>`
+	// is stopped over that node's own web API (POST /api/dispatch {kill})
+	// instead of locally. A local run id (`<unix>-<hex>`) can NEVER contain the
+	// ':' separator, so a namespaced id is unambiguously remote -- if the node
+	// isn't registered it's an error, NOT a silent fall-through to a local kill
+	// that would match nothing and falsely report "killed 0" with exit 0.
+	if runID != "" {
+		if nodeName, localID, ok := fleet.SplitRunID(runID); ok {
+			n, found := fleet.FindNode(nodeName)
+			if !found {
+				fmt.Fprintf(os.Stderr, "commandem: no fleet node %q registered for run %s (see `commandem fleet ls`).\n", nodeName, runID)
+				return 1
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			if err := fleet.KillRemote(ctx, n, localID); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: kill run %s on node %q: %v\n", localID, nodeName, err)
+				return 1
+			}
+			fmt.Printf("commandem: sent kill for run %s to fleet node %q.\n", localID, nodeName)
+			return 0
+		}
 	}
 
 	targeted := runID != "" || len(args) == 1
@@ -134,6 +160,13 @@ func cmdKill(cmd *cobra.Command, args []string) int {
 	if !targeted {
 		fmt.Printf("commandem: stop sentinel set; killed %d in-flight run(s). "+
 			"`commandem kill --clear` to allow the runner again.\n", killed)
+		// Honesty: the emergency brake is Mac-LOCAL (the sentinel + the local
+		// SIGTERMs). Runs on remote fleet nodes are NOT stopped by it, so don't
+		// let "killed N" imply a fleet-wide halt.
+		if nodes, _ := fleet.List(); len(nodes) > 0 {
+			fmt.Printf("commandem: note: %d fleet node(s) are NOT affected -- stop a "+
+				"remote run with `commandem kill --run <node>:<id>` (ids in `commandem queue`).\n", len(nodes))
+		}
 		return 0
 	}
 	fmt.Printf("commandem: killed %d run(s).\n", killed)

@@ -494,6 +494,7 @@ type webRunJSON struct {
 	OutTokens int64  `json:"out_tokens,omitempty"` // cumulative output tokens
 	StartedAt string `json:"started_at,omitempty"` // RFC3339; empty while queued
 	Live      string `json:"live,omitempty"`       // one-line current activity; in-flight runs only
+	Node      string `json:"node,omitempty"`       // remote Outpost node this run came from (phase 3); empty = local
 }
 
 type webQueueResponse struct {
@@ -501,7 +502,7 @@ type webQueueResponse struct {
 	Receipts []agents.Receipt `json:"receipts"`
 }
 
-func (s *webServer) handleQueue(w http.ResponseWriter, _ *http.Request) {
+func (s *webServer) handleQueue(w http.ResponseWriter, r *http.Request) {
 	resp := webQueueResponse{Runs: []webRunJSON{}, Receipts: []agents.Receipt{}}
 	if store, err := agents.LoadStore(); err == nil {
 		runs := store.ListRuns()
@@ -524,6 +525,20 @@ func (s *webServer) handleQueue(w http.ResponseWriter, _ *http.Request) {
 				rj.Live = liveActivityPlain(dirByName[run.Project])
 			}
 			resp.Runs = append(resp.Runs, rj)
+		}
+	}
+	// Fold in runs from registered remote Outpost nodes (phase 3), so the phone
+	// / web dashboard sees the whole fleet -- not just this host. No-op when no
+	// fleet nodes are registered; offline-tolerant.
+	if remote, live, _ := remoteRunsForQueue(r.Context()); len(remote) > 0 {
+		for _, run := range remote {
+			resp.Runs = append(resp.Runs, webRunJSON{
+				RunID: run.RunID, Project: run.Project,
+				Task: shorten(run.Task, 80), Phase: string(run.Phase),
+				Kind: run.Kind, Err: run.Err, OutTokens: run.OutTokens,
+				StartedAt: rfc3339OrEmpty(run.StartedAt),
+				Live:      live[run.RunID], Node: run.Node,
+			})
 		}
 	}
 	if rc, err := agents.RecentReceipts(15); err == nil && rc != nil {
@@ -605,9 +620,12 @@ var webAllowedActions = map[string]bool{
 
 // webRunIDRe validates a kill --run target before it reaches the argv:
 // alphanumeric first char (never "-", so it can't be parsed as an option
-// by the spawned verb), then a bounded id alphabet. NewRunID output
-// ("<unix>-<hex>") always matches.
-var webRunIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+// by the spawned verb), then a bounded id alphabet. Local NewRunID output
+// ("<unix>-<hex>") matches; the ':' is permitted (NOT as the leading char)
+// so a namespaced FLEET id ("<node>:<run_id>", phase 3) also passes -- the
+// node-kill-through the phone/web dispatch surface needs. ':' is not a shell
+// metachar in this argv path, so no injection regression.
+var webRunIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]*$`)
 
 // webDispatchArgv validates a dispatch request and builds the subprocess
 // argv. Returns a non-empty error message (-> 400) when the request is

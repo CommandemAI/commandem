@@ -1,0 +1,380 @@
+// Package fleet is the Mac-side registry of remote Outpost nodes plus the
+// read-only HTTP aggregation of their agent runs (Outpost phase 3).
+//
+// Commandem's model is apex-and-spokes: the Mac is the command center, and a
+// `commandem node` on a VPS / home server / closet box is an execution surface.
+// v1 of the node was deliberately standalone -- it owned its runs and the Mac
+// couldn't see them. Phase 3 closes that: the Mac registers each node
+// (`commandem fleet add`) and folds the node's runs into `commandem queue`
+// (and thus the menubar + iOS, which read the local CLI). It pulls the node's
+// EXISTING `GET /api/queue` over the node's own bearer-authed web API -- no
+// cloud relay, and no iCloud (nodes are Linux; iCloud sync is Mac-only).
+//
+// Design invariants:
+//   - READ-ONLY aggregation + a targeted kill-through. Enqueueing work to a
+//     remote node is a bigger surface, deliberately left out of v1.
+//   - Offline-tolerant: an unreachable node is skipped with a note, never
+//     blocks the local listing (the queue is disk-hot and must stay snappy).
+//   - Run ids are namespaced `<node>:<run_id>` before they reach the Mac's
+//     views, because a node-local id (unix+random) can collide across nodes
+//     and the queue keys runs by id.
+//   - nodes.json holds the node bearer tokens (needed to authenticate the
+//     outbound pull), so it is a secret file (0600) and is deliberately kept
+//     OUT of `sync-state`'s iCloud set.
+package fleet
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/sync/errgroup"
+
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+// Node is a registered remote Outpost node.
+type Node struct {
+	Name    string    `json:"name"`
+	BaseURL string    `json:"base_url"` // e.g. https://box.tailnet.ts.net:7375
+	Token   string    `json:"token"`    // bearer for the node's web API (a secret)
+	AddedAt time.Time `json:"added_at"`
+}
+
+type nodeStore struct {
+	SchemaVersion int    `json:"schema_version"`
+	Nodes         []Node `json:"nodes"`
+}
+
+// Sep is the namespace separator between a node name and a node-local run id.
+const Sep = ":"
+
+// Path is nodes.json under the support dir (alongside devices.json / agents.json).
+func Path() string { return support.Path("nodes.json") }
+
+func load() (*nodeStore, error) {
+	var ns nodeStore
+	data, err := os.ReadFile(Path())
+	if err != nil {
+		if os.IsNotExist(err) {
+			return &nodeStore{SchemaVersion: 1}, nil
+		}
+		return nil, err
+	}
+	if err := json.Unmarshal(data, &ns); err != nil {
+		// Quarantine-and-continue, never wipe recoverable bytes (state doctrine).
+		_, _ = store.QuarantineCorrupt(Path())
+		return &nodeStore{SchemaVersion: 1}, nil
+	}
+	if ns.SchemaVersion == 0 {
+		ns.SchemaVersion = 1
+	}
+	return &ns, nil
+}
+
+func save(ns *nodeStore) error {
+	if ns.SchemaVersion == 0 {
+		ns.SchemaVersion = 1
+	}
+	data, err := json.MarshalIndent(ns, "", "  ")
+	if err != nil {
+		return err
+	}
+	// 0600: the file holds node bearer tokens.
+	return store.WriteAtomic(Path(), append(data, '\n'), 0o600)
+}
+
+// List returns the registered nodes. A missing store yields an empty slice; an
+// unreadable one yields the error (callers that just want "any nodes?" can use
+// the empty result on error to skip aggregation).
+func List() ([]Node, error) {
+	ns, err := load()
+	if err != nil {
+		return nil, err
+	}
+	return ns.Nodes, nil
+}
+
+// FindNode returns the registered node by exact name.
+func FindNode(name string) (Node, bool) {
+	nodes, err := List()
+	if err != nil {
+		return Node{}, false
+	}
+	for _, n := range nodes {
+		if n.Name == name {
+			return n, true
+		}
+	}
+	return Node{}, false
+}
+
+// ValidateName rejects an empty name or one containing the namespace separator
+// or whitespace (which would break `<node>:<run_id>` parsing + kill routing).
+func ValidateName(name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return errors.New("node name is empty")
+	}
+	if strings.ContainsAny(name, Sep+" \t/") {
+		return fmt.Errorf("node name %q may not contain %q, whitespace, or '/'", name, Sep)
+	}
+	return nil
+}
+
+// NormalizeURL trims a trailing slash and requires an http(s) URL with a host.
+func NormalizeURL(raw string) (string, error) {
+	raw = strings.TrimRight(strings.TrimSpace(raw), "/")
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("invalid url: %w", err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return "", fmt.Errorf("url must be http(s), got %q", u.Scheme)
+	}
+	if u.Host == "" {
+		return "", errors.New("url has no host")
+	}
+	return raw, nil
+}
+
+// Add registers (or replaces, by name) a node. It validates the name + URL and
+// requires a non-empty token. Replace-by-name makes re-adding to rotate a URL
+// or token idempotent.
+func Add(n Node) error {
+	if err := ValidateName(n.Name); err != nil {
+		return err
+	}
+	norm, err := NormalizeURL(n.BaseURL)
+	if err != nil {
+		return err
+	}
+	n.BaseURL = norm
+	if strings.TrimSpace(n.Token) == "" {
+		return errors.New("node token is empty (the node requires a bearer token)")
+	}
+	if n.AddedAt.IsZero() {
+		n.AddedAt = time.Now().UTC()
+	}
+	ns, err := load()
+	if err != nil {
+		return err
+	}
+	replaced := false
+	for i := range ns.Nodes {
+		if ns.Nodes[i].Name == n.Name {
+			ns.Nodes[i] = n
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		ns.Nodes = append(ns.Nodes, n)
+	}
+	return save(ns)
+}
+
+// Remove unregisters a node by name; reports whether it existed.
+func Remove(name string) (bool, error) {
+	ns, err := load()
+	if err != nil {
+		return false, err
+	}
+	out := ns.Nodes[:0]
+	found := false
+	for _, n := range ns.Nodes {
+		if n.Name == name {
+			found = true
+			continue
+		}
+		out = append(out, n)
+	}
+	if !found {
+		return false, nil
+	}
+	ns.Nodes = out
+	return true, save(ns)
+}
+
+// --- run-id namespacing ---
+
+// NamespaceRunID prefixes a node-local run id with its node name.
+func NamespaceRunID(node, runID string) string { return node + Sep + runID }
+
+// SplitRunID splits "<node>:<run_id>" on the FIRST separator. ok is false for a
+// bare (local) id with no separator. Node names can't contain Sep (ValidateName),
+// so the first separator is always the boundary.
+func SplitRunID(id string) (node, runID string, ok bool) {
+	i := strings.Index(id, Sep)
+	if i <= 0 || i == len(id)-1 {
+		return "", "", false
+	}
+	return id[:i], id[i+1:], true
+}
+
+// --- HTTP aggregation ---
+
+// wire types mirror the node's /api/queue response (cmd/commandem webQueueResponse
+// / webRunJSON). Only the fields the Mac's queue needs are decoded; receipts are
+// left opaque (not folded in v1).
+type wireRun struct {
+	RunID     string `json:"run_id"`
+	Project   string `json:"project"`
+	Task      string `json:"task"`
+	Phase     string `json:"phase"`
+	Kind      string `json:"kind"`
+	Err       string `json:"err"`
+	OutTokens int64  `json:"out_tokens"`
+	StartedAt string `json:"started_at"`
+	Live      string `json:"live"`
+}
+
+type wireQueue struct {
+	Runs []wireRun `json:"runs"`
+}
+
+// RemoteRun is one run pulled from a node, ready to fold into the Mac's queue.
+type RemoteRun struct {
+	Node      string
+	RunID     string // node-local id (namespace with NamespaceRunID for display)
+	Project   string
+	Task      string
+	Phase     string
+	Kind      string
+	Err       string
+	Live      string
+	OutTokens int64
+	StartedAt time.Time
+}
+
+// FanoutLimit bounds concurrent node pulls.
+const FanoutLimit = 8
+
+// nodeTimeout is the per-node HTTP deadline: a slow/dead node must not stall the
+// local queue.
+const nodeTimeout = 5 * time.Second
+
+// maxQueueBytes caps a node's /api/queue response so a compromised or buggy
+// node (still holding a valid token) can't drive unbounded allocation on the
+// Mac / long-lived web server. A real queue payload is kilobytes; 4 MiB is
+// generous headroom.
+const maxQueueBytes = 4 << 20
+
+// FetchRuns pulls `GET {node}/api/queue` from every node concurrently, bounded
+// and per-node time-boxed. It is offline-tolerant: a node that errors is
+// reported in the returned map and simply contributes no runs. The runs slice
+// carries node-local ids in RunID (namespace at the display layer).
+func FetchRuns(ctx context.Context, nodes []Node) ([]RemoteRun, map[string]error) {
+	var (
+		mu   sync.Mutex
+		runs []RemoteRun
+		errs = map[string]error{}
+	)
+	if len(nodes) == 0 {
+		return nil, errs
+	}
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(FanoutLimit)
+	for _, n := range nodes {
+		n := n
+		g.Go(func() error {
+			got, err := fetchOne(gctx, n)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				errs[n.Name] = err
+				return nil // one bad node never fails the group
+			}
+			runs = append(runs, got...)
+			return nil
+		})
+	}
+	_ = g.Wait()
+	return runs, errs
+}
+
+var httpClient = &http.Client{Timeout: nodeTimeout}
+
+func fetchOne(ctx context.Context, n Node) ([]RemoteRun, error) {
+	cctx, cancel := context.WithTimeout(ctx, nodeTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(cctx, http.MethodGet, n.BaseURL+"/api/queue", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+n.Token)
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, errors.New("unauthorized (check the node token)")
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("node returned %s", resp.Status)
+	}
+	var q wireQueue
+	// Cap the body: a node is a remote host we treat as offline-tolerant, so
+	// treat an oversized response as a fault rather than buffering it whole.
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxQueueBytes)).Decode(&q); err != nil {
+		return nil, fmt.Errorf("decode /api/queue: %w", err)
+	}
+	out := make([]RemoteRun, 0, len(q.Runs))
+	for _, r := range q.Runs {
+		rr := RemoteRun{
+			Node: n.Name, RunID: r.RunID, Project: r.Project, Task: r.Task,
+			Phase: r.Phase, Kind: r.Kind, Err: r.Err, Live: r.Live, OutTokens: r.OutTokens,
+		}
+		if r.StartedAt != "" {
+			if t, e := time.Parse(time.RFC3339, r.StartedAt); e == nil {
+				rr.StartedAt = t
+			}
+		}
+		out = append(out, rr)
+	}
+	return out, nil
+}
+
+// KillRemote sends a targeted kill to a node's dispatch surface:
+// POST {node}/api/dispatch {"action":"kill","flags":{"run":"<runID>"}}. runID
+// is the NODE-LOCAL id (already un-namespaced by the caller). The node enforces
+// its own run-id validation + --allow-dispatch gate.
+func KillRemote(ctx context.Context, n Node, runID string) error {
+	cctx, cancel := context.WithTimeout(ctx, nodeTimeout)
+	defer cancel()
+	body, _ := json.Marshal(map[string]any{
+		"action": "kill",
+		"flags":  map[string]string{"run": runID},
+	})
+	req, err := http.NewRequestWithContext(cctx, http.MethodPost, n.BaseURL+"/api/dispatch", strings.NewReader(string(body)))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+n.Token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return errors.New("unauthorized (check the node token)")
+	}
+	if resp.StatusCode == http.StatusForbidden {
+		return errors.New("node refused dispatch (start it with --allow-dispatch)")
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("node returned %s", resp.Status)
+	}
+	return nil
+}

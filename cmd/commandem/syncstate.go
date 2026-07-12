@@ -29,6 +29,10 @@ var syncableFiles = []string{
 	"notes/",
 	"history.jsonl",
 	"agents.json",
+	// DELIBERATELY EXCLUDED: nodes.json (fleet node bearer tokens) and
+	// devices.json (paired-device token hashes) are secrets that must not be
+	// copied into iCloud. This is an allowlist, so they're excluded by default;
+	// this note exists so a future maintainer doesn't add them.
 }
 
 // iCloudSyncDir returns the iCloud directory used for commandem state sync.

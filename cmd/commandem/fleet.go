@@ -1,0 +1,265 @@
+package main
+
+// `commandem fleet` -- the Mac-side registry of remote Outpost nodes and the
+// window into their agent runs (Outpost phase 3). You run `commandem node` ON a
+// VPS / home server; you run `commandem fleet add` on your MAC to point at it.
+// Once registered, the node's runs fold into `commandem queue` (and thus the
+// menubar + iOS, which read the local CLI), and `commandem kill --run
+// <node>:<id>` stops one over the node's own web API.
+//
+//	commandem fleet                       list registered nodes + reachability
+//	commandem fleet add <name> <url> --token-file <f>   register a node
+//	commandem fleet add <name> <url> --token <tok>      (token inline)
+//	commandem fleet rm <name>             unregister a node
+//	commandem fleet --json                machine-readable node list
+//
+// It is READ-ONLY aggregation + a targeted kill-through; it never enqueues work
+// to a node (a bigger surface, deliberately out of v1).
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/fleet"
+)
+
+func cmdFleet(cmd *cobra.Command, args []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	if len(args) == 0 || args[0] == "ls" || args[0] == "list" {
+		return fleetList(jsonOut)
+	}
+	switch args[0] {
+	case "add":
+		return fleetAdd(cmd, args[1:])
+	case "rm", "remove":
+		return fleetRemove(args[1:])
+	default:
+		fmt.Fprintf(os.Stderr, "commandem: unknown fleet subcommand %q\n", args[0])
+		fleetUsage(os.Stderr)
+		return 2
+	}
+}
+
+func fleetUsage(w *os.File) {
+	fmt.Fprint(w, `usage: commandem fleet <subcommand>
+
+  commandem fleet [ls]                       list nodes + reachability
+  commandem fleet add <name> <url> --token-file <f>   register a remote node
+  commandem fleet rm <name>                  unregister a node
+
+A node is a `+"`commandem node`"+` running headless on a box you own; register it
+here to see its agent runs in `+"`commandem queue`"+` and stop them with
+`+"`commandem kill --run <name>:<id>`"+`.
+`)
+}
+
+func fleetList(jsonOut bool) int {
+	nodes, err := fleet.List()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	// Probe reachability + run counts (offline-tolerant).
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	runs, errs := fleet.FetchRuns(ctx, nodes)
+	countByNode := map[string]int{}
+	for _, r := range runs {
+		countByNode[r.Node]++
+	}
+
+	if jsonOut {
+		type nodeJSON struct {
+			Name      string `json:"name"`
+			BaseURL   string `json:"base_url"`
+			AddedAt   string `json:"added_at"`
+			Reachable bool   `json:"reachable"`
+			Runs      int    `json:"runs"`
+			Error     string `json:"error,omitempty"`
+		}
+		out := struct {
+			Nodes []nodeJSON `json:"nodes"`
+		}{Nodes: []nodeJSON{}}
+		for _, n := range nodes {
+			nj := nodeJSON{
+				Name: n.Name, BaseURL: n.BaseURL,
+				AddedAt: n.AddedAt.Format(time.RFC3339),
+				Runs:    countByNode[n.Name], Reachable: true,
+			}
+			if e, bad := errs[n.Name]; bad {
+				nj.Reachable = false
+				nj.Error = e.Error()
+			}
+			out.Nodes = append(out.Nodes, nj)
+		}
+		b, _ := json.MarshalIndent(out, "", "  ")
+		fmt.Println(string(b))
+		return 0
+	}
+
+	if len(nodes) == 0 {
+		fmt.Println("commandem: no fleet nodes registered.")
+		fmt.Println("  Add one:  commandem fleet add <name> <url> --token-file <file>")
+		fmt.Println("  (the <url> + token are the node's `commandem node` web address + bearer token)")
+		return 0
+	}
+	fmt.Printf("Fleet nodes (%d):\n\n", len(nodes))
+	for _, n := range nodes {
+		if e, bad := errs[n.Name]; bad {
+			fmt.Printf("  ✗ %-16s %s\n      unreachable: %v\n", n.Name, n.BaseURL, e)
+			continue
+		}
+		fmt.Printf("  ● %-16s %s  (%d run%s)\n", n.Name, n.BaseURL,
+			countByNode[n.Name], plural(countByNode[n.Name]))
+	}
+	fmt.Println("\nTheir runs appear in `commandem queue`; stop one with `commandem kill --run <name>:<id>`.")
+	return 0
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
+}
+
+func fleetAdd(cmd *cobra.Command, args []string) int {
+	if len(args) < 2 {
+		fmt.Fprintln(os.Stderr, "commandem: fleet add needs <name> <url>.")
+		fleetUsage(os.Stderr)
+		return 2
+	}
+	name, rawURL := args[0], args[1]
+	tokenFile, _ := cmd.Flags().GetString("token-file")
+	token, _ := cmd.Flags().GetString("token")
+	if tokenFile != "" {
+		t, err := readControlToken(tokenFile)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 2
+		}
+		token = t
+	}
+	if strings.TrimSpace(token) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: fleet add needs the node's bearer token (--token-file <f> or --token <tok>).")
+		return 2
+	}
+	if err := fleet.Add(fleet.Node{Name: name, BaseURL: rawURL, Token: token}); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	// Verify it's reachable now (a friendly check; a failure is a warning,
+	// not a rollback -- the node may just be down at registration time).
+	n, _ := fleet.FindNode(name)
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	_, errs := fleet.FetchRuns(ctx, []fleet.Node{n})
+	fmt.Printf("commandem: registered fleet node %q -> %s\n", n.Name, n.BaseURL)
+	if e, bad := errs[n.Name]; bad {
+		fmt.Fprintf(os.Stderr, "commandem: warning: node not reachable yet: %v\n", e)
+	} else {
+		fmt.Println("commandem: node is reachable. Its runs will show in `commandem queue`.")
+	}
+	return 0
+}
+
+func fleetRemove(args []string) int {
+	if len(args) < 1 {
+		fmt.Fprintln(os.Stderr, "commandem: fleet rm needs a <name>.")
+		return 2
+	}
+	ok, err := fleet.Remove(args[0])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if !ok {
+		fmt.Fprintf(os.Stderr, "commandem: no fleet node named %q.\n", args[0])
+		return 1
+	}
+	fmt.Printf("commandem: removed fleet node %q.\n", args[0])
+	return 0
+}
+
+// remoteRunsForQueue pulls runs from every registered fleet node and converts
+// them to in-memory AgentRuns (namespaced id + Node set) ready to fold into the
+// local queue. It is the shared merge helper for `commandem queue` and the web
+// /api/queue. Returns the runs, a live-activity line per namespaced run id, and
+// the names of any UNREACHABLE nodes (for a non-fatal note). With no nodes
+// registered it is a cheap no-op (nil, nil, nil).
+func remoteRunsForQueue(ctx context.Context) ([]*agents.AgentRun, map[string]string, []string) {
+	nodes, err := fleet.List()
+	if err != nil || len(nodes) == 0 {
+		return nil, nil, nil
+	}
+	runs, errs := fleet.FetchRuns(ctx, nodes)
+	out := make([]*agents.AgentRun, 0, len(runs))
+	live := map[string]string{}
+	for _, r := range runs {
+		id := fleet.NamespaceRunID(r.Node, r.RunID)
+		ar := &agents.AgentRun{
+			// Remote strings are attacker-influenceable (a compromised node
+			// still holds a valid token), so strip control runes before they
+			// reach a terminal render (OSC/CSI injection defense).
+			RunID: id, Node: r.Node,
+			Project: stripControl(r.Project), Task: stripControl(r.Task),
+			Phase: agents.Phase(r.Phase), Kind: stripControl(r.Kind), Err: stripControl(r.Err),
+			OutTokens: r.OutTokens, StartedAt: r.StartedAt,
+			// The node's reduced /api/queue carries started_at but not
+			// enqueued_at; use started_at so remote runs sort chronologically
+			// alongside local ones (a still-queued remote run has a zero
+			// StartedAt -> zero EnqueuedAt, which queueOnce's sort orders last).
+			EnqueuedAt: r.StartedAt,
+		}
+		out = append(out, ar)
+		if r.Live != "" {
+			live[id] = stripControl(r.Live)
+		}
+	}
+	var unreachable []string
+	for name := range errs {
+		unreachable = append(unreachable, name)
+	}
+	return out, live, unreachable
+}
+
+// stripControl removes control runes from a remote-sourced string (tab becomes
+// a space) so a compromised node's /api/queue payload can't inject terminal
+// escape sequences (OSC/CSI) into `commandem queue` output.
+func stripControl(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\t' {
+			return ' '
+		}
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// rfc3339OrEmpty formats a time as RFC3339, or "" if it's the zero value.
+func rfc3339OrEmpty(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Format(time.RFC3339)
+}
+
+// noteUnreachableNodes prints a non-fatal stderr note (so JSON stdout stays
+// clean) when one or more fleet nodes couldn't be reached this tick.
+func noteUnreachableNodes(names []string) {
+	if len(names) == 0 {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "commandem: %d fleet node(s) unreachable: %s "+
+		"(their runs are omitted this refresh)\n", len(names), strings.Join(names, ", "))
+}

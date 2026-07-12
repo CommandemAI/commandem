@@ -1,0 +1,212 @@
+package fleet
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+)
+
+func TestValidateName(t *testing.T) {
+	ok := []string{"box", "home-server", "vps1"}
+	for _, n := range ok {
+		if err := ValidateName(n); err != nil {
+			t.Errorf("ValidateName(%q) = %v, want nil", n, err)
+		}
+	}
+	bad := []string{"", "  ", "has:colon", "has space", "has/slash", "has\ttab"}
+	for _, n := range bad {
+		if err := ValidateName(n); err == nil {
+			t.Errorf("ValidateName(%q) = nil, want error", n)
+		}
+	}
+}
+
+func TestNormalizeURL(t *testing.T) {
+	cases := map[string]string{
+		"https://box.ts.net:7375/": "https://box.ts.net:7375",
+		"http://10.0.0.2:7375":     "http://10.0.0.2:7375",
+		"https://x.example.com///": "https://x.example.com",
+	}
+	for in, want := range cases {
+		got, err := NormalizeURL(in)
+		if err != nil || got != want {
+			t.Errorf("NormalizeURL(%q) = (%q,%v), want (%q,nil)", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "ftp://x", "notaurl", "https://"} {
+		if _, err := NormalizeURL(bad); err == nil {
+			t.Errorf("NormalizeURL(%q) = nil error, want error", bad)
+		}
+	}
+}
+
+func TestSplitRunID(t *testing.T) {
+	node, run, ok := SplitRunID("box:1700000000-abcdef")
+	if !ok || node != "box" || run != "1700000000-abcdef" {
+		t.Fatalf("SplitRunID namespaced = (%q,%q,%v)", node, run, ok)
+	}
+	// A bare local id (no separator) is not a remote target.
+	if _, _, ok := SplitRunID("1700000000-abcdef"); ok {
+		t.Error("bare id reported as namespaced")
+	}
+	// Only the FIRST colon splits (run ids themselves never contain ':' but be safe).
+	node, run, ok = SplitRunID("box:a:b")
+	if !ok || node != "box" || run != "a:b" {
+		t.Errorf("first-colon split = (%q,%q,%v)", node, run, ok)
+	}
+	// Degenerate forms are not targets.
+	for _, s := range []string{":x", "x:", ":", ""} {
+		if _, _, ok := SplitRunID(s); ok {
+			t.Errorf("SplitRunID(%q) reported ok", s)
+		}
+	}
+}
+
+func TestStoreRoundTrip(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // isolate the support dir
+
+	// Empty to start.
+	if nodes, err := List(); err != nil || len(nodes) != 0 {
+		t.Fatalf("empty List = (%v,%v)", nodes, err)
+	}
+
+	if err := Add(Node{Name: "box", BaseURL: "https://box.ts.net:7375", Token: "a-very-long-token-abcdefghijklmnop"}); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	nodes, _ := List()
+	if len(nodes) != 1 || nodes[0].Name != "box" || nodes[0].BaseURL != "https://box.ts.net:7375" {
+		t.Fatalf("after Add: %+v", nodes)
+	}
+	if nodes[0].AddedAt.IsZero() {
+		t.Error("AddedAt not stamped")
+	}
+
+	// Re-add same name replaces (idempotent rotate), not duplicate.
+	if err := Add(Node{Name: "box", BaseURL: "http://10.0.0.9:7375", Token: "another-long-token-qrstuvwxyz012345"}); err != nil {
+		t.Fatalf("re-Add: %v", err)
+	}
+	nodes, _ = List()
+	if len(nodes) != 1 || nodes[0].BaseURL != "http://10.0.0.9:7375" {
+		t.Fatalf("re-Add didn't replace: %+v", nodes)
+	}
+
+	// Reject bad inputs.
+	if err := Add(Node{Name: "bad:name", BaseURL: "http://x:1", Token: "t-with-enough-length-xxxxxxxxxxxx"}); err == nil {
+		t.Error("Add accepted a name with ':'")
+	}
+	if err := Add(Node{Name: "notoken", BaseURL: "http://x:1", Token: ""}); err == nil {
+		t.Error("Add accepted an empty token")
+	}
+
+	// Remove.
+	ok, err := Remove("box")
+	if err != nil || !ok {
+		t.Fatalf("Remove: (%v,%v)", ok, err)
+	}
+	if nodes, _ := List(); len(nodes) != 0 {
+		t.Fatalf("after Remove: %+v", nodes)
+	}
+	if ok, _ := Remove("box"); ok {
+		t.Error("Remove of a missing node reported ok")
+	}
+}
+
+func TestFetchRunsAndKill(t *testing.T) {
+	// A fake node exposing /api/queue and /api/dispatch, requiring the bearer.
+	const tok = "node-bearer-token-1234567890abcdef"
+	var killedRun string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+tok {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/queue":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"runs": []map[string]any{
+					{"run_id": "1700000000-aaa", "project": "api", "task": "fix retry",
+						"phase": "executing", "kind": "autopilot", "out_tokens": 1200,
+						"started_at": time.Now().UTC().Format(time.RFC3339), "live": "editing retry.go"},
+					{"run_id": "1700000001-bbb", "project": "web", "task": "add oauth", "phase": "queued"},
+				},
+				"receipts": []any{},
+			})
+		case "/api/dispatch":
+			var body struct {
+				Action string            `json:"action"`
+				Flags  map[string]string `json:"flags"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body.Action == "kill" {
+				killedRun = body.Flags["run"]
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+			w.WriteHeader(http.StatusBadRequest)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	node := Node{Name: "box", BaseURL: srv.URL, Token: tok}
+
+	// FetchRuns returns both runs, no errors.
+	runs, errs := FetchRuns(context.Background(), []Node{node})
+	if len(errs) != 0 {
+		t.Fatalf("unexpected node errors: %v", errs)
+	}
+	if len(runs) != 2 {
+		t.Fatalf("got %d runs, want 2", len(runs))
+	}
+	var exec *RemoteRun
+	for i := range runs {
+		if runs[i].RunID == "1700000000-aaa" {
+			exec = &runs[i]
+		}
+	}
+	if exec == nil {
+		t.Fatal("executing run not found")
+	}
+	if exec.Node != "box" || exec.Project != "api" || exec.Phase != "executing" ||
+		exec.Kind != "autopilot" || exec.OutTokens != 1200 || exec.Live != "editing retry.go" {
+		t.Fatalf("run fields wrong: %+v", exec)
+	}
+	if exec.StartedAt.IsZero() {
+		t.Error("started_at not parsed")
+	}
+
+	// Wrong token -> unauthorized error, no runs, never fatal.
+	_, errs = FetchRuns(context.Background(), []Node{{Name: "box", BaseURL: srv.URL, Token: "wrong"}})
+	if errs["box"] == nil {
+		t.Error("expected unauthorized error for bad token")
+	}
+
+	// A dead node degrades to an error, not a hang/panic.
+	_, errs = FetchRuns(context.Background(), []Node{{Name: "dead", BaseURL: "http://127.0.0.1:1", Token: tok}})
+	if errs["dead"] == nil {
+		t.Error("expected error for unreachable node")
+	}
+
+	// KillRemote posts the un-namespaced id to /api/dispatch.
+	if err := KillRemote(context.Background(), node, "1700000000-aaa"); err != nil {
+		t.Fatalf("KillRemote: %v", err)
+	}
+	if killedRun != "1700000000-aaa" {
+		t.Errorf("node received kill for %q, want 1700000000-aaa", killedRun)
+	}
+}
+
+func TestNamespaceRoundTrips(t *testing.T) {
+	id := NamespaceRunID("box", "1700000000-aaa")
+	if id != "box:1700000000-aaa" {
+		t.Fatalf("NamespaceRunID = %q", id)
+	}
+	node, run, ok := SplitRunID(id)
+	if !ok || node != "box" || run != "1700000000-aaa" {
+		t.Fatalf("round-trip failed: (%q,%q,%v)", node, run, ok)
+	}
+}
