@@ -19,6 +19,7 @@ package support
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 )
@@ -70,19 +71,46 @@ const legacyDirName = "polaris"
 
 var migrateOnce sync.Once
 
-// Dir is Commandem's application-support base:
-// ~/Library/Application Support/commandem. "" if the home dir can't be
-// resolved (effectively never on macOS). On first call it performs the
-// one-time legacy-dir migration (see migrateLegacyDir).
+// Dir is Commandem's application-support base. Resolution, in order:
+//   - COMMANDEM_HOME (or legacy POLARIS_HOME): use it verbatim -- the explicit
+//     override a headless/Docker node sets to a mounted volume (`-e
+//     COMMANDEM_HOME=/data -v vol:/data`), so all state lands in one place.
+//   - macOS: ~/Library/Application Support/commandem (+ the one-time Polaris->
+//     Commandem legacy migration).
+//   - Linux/other: XDG -- $XDG_DATA_HOME/commandem, else ~/.local/share/commandem.
+//
+// "" if no base can be resolved (a home-less environment with no override).
 func Dir() string {
+	if h := homeOverride(); h != "" {
+		return h
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
 	}
-	base := filepath.Join(home, "Library", "Application Support")
-	newDir := filepath.Join(base, dirName)
-	migrateOnce.Do(func() { migrateLegacyDir(base, newDir) })
-	return newDir
+	if runtime.GOOS == "darwin" {
+		base := filepath.Join(home, "Library", "Application Support")
+		newDir := filepath.Join(base, dirName)
+		migrateOnce.Do(func() { migrateLegacyDir(base, newDir) })
+		return newDir
+	}
+	// Linux / other: XDG Base Directory.
+	if xdg := strings.TrimSpace(os.Getenv("XDG_DATA_HOME")); xdg != "" {
+		return filepath.Join(xdg, dirName)
+	}
+	return filepath.Join(home, ".local", "share", dirName)
+}
+
+// homeOverride reads the explicit support-dir override (COMMANDEM_HOME, or the
+// legacy POLARIS_HOME). Read directly here -- Dir() can run before the env
+// aliasing in main -- and cleaned of a trailing slash.
+func homeOverride() string {
+	for _, k := range []string{"COMMANDEM_HOME", "POLARIS_HOME"} {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			return strings.TrimRight(v, "/")
+		}
+	}
+	return ""
 }
 
 // migrateLegacyDir performs the one-time Polaris -> Commandem support-dir
@@ -120,9 +148,18 @@ func Path(parts ...string) string {
 // callers must treat that as "no log location" rather than writing to
 // an absolute /Library/Logs they can't create.
 func LogDir() string {
+	if h := homeOverride(); h != "" {
+		return filepath.Join(h, "logs")
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(home, "Library", "Logs")
+	if runtime.GOOS == "darwin" {
+		return filepath.Join(home, "Library", "Logs")
+	}
+	if xdg := strings.TrimSpace(os.Getenv("XDG_STATE_HOME")); xdg != "" {
+		return filepath.Join(xdg, dirName, "logs")
+	}
+	return filepath.Join(home, ".local", "state", dirName, "logs")
 }

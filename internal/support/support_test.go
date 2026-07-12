@@ -218,3 +218,20 @@ func TestLogDirIsAbsolute(t *testing.T) {
 		t.Errorf("LogDir() = %q is not absolute", ld)
 	}
 }
+
+func TestDirHonorsCommandemHome(t *testing.T) {
+	// The explicit override a Docker node sets wins over any OS default.
+	t.Setenv("COMMANDEM_HOME", "/data/commandem")
+	if got := Dir(); got != "/data/commandem" {
+		t.Errorf("COMMANDEM_HOME override: got %q, want /data/commandem", got)
+	}
+	if got := LogDir(); got != "/data/commandem/logs" {
+		t.Errorf("LogDir under override: got %q", got)
+	}
+	// legacy POLARIS_HOME still honored (env rename is aliased).
+	os.Unsetenv("COMMANDEM_HOME")
+	t.Setenv("POLARIS_HOME", "/legacy/dir/")
+	if got := Dir(); got != "/legacy/dir" { // trailing slash trimmed
+		t.Errorf("POLARIS_HOME fallback: got %q, want /legacy/dir", got)
+	}
+}
