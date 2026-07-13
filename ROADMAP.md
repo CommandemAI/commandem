@@ -95,7 +95,7 @@ on the website CTA + the app Scan button; website copy nits fixed._
 - iOS: add a shared status-color helper mirroring `StatusPalette` -- the phone
   has no color-blind-safe option at all. (M)
 
-**NEXT -- brand personality: the mascot -- SHIPPED the core** (.worried/.proud now wired from run state; dead licensed bear removed; iOS mascot + a distinct waitingInput face still open)
+**NEXT -- brand personality: the mascot -- SHIPPED the core** (.worried/.proud now wired from run state; dead licensed bear removed; iOS mascot (AppKit->UIKit port) still open; waitingInput now has its own .curious face)
 
 - **`.worried` (failed run) + `.proud` (verified-green) are drawn but never
   trigger** -- `BearMood` has no failed/verified case; wire them from run state
