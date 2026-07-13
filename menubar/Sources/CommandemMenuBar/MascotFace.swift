@@ -5,8 +5,8 @@
 //
 // The face expresses the app's live state via BearMood (see PolarBear.swift):
 // half-lidded resting by default, a smile while commanding agents, wide-eyed
-// on attention, worried on a failed run, asleep when offline, proud when runs
-// finish clean. The Dock icon is swapped at runtime through
+// on attention, curious when a chat waits on you, worried on a failed run,
+// asleep when offline, proud when runs finish clean. The Dock icon swaps through
 // MascotDock.apply(_:) (NSApp.applicationIconImage); the menu bar uses the
 // .tray form. All faces are cached per (mood, size, form).
 //
@@ -24,6 +24,7 @@ enum MascotExpr: Equatable {
     case resting    // default / all quiet   (half-lidded, mint antenna)
     case commanding // agents running        (smile, gold antenna)
     case alert      // needs attention       (wide eyes + o, red antenna)
+    case curious    // chat waiting for you  (wide eye + squint + raised brow, cyan antenna)
     case worried    // a run failed          (sad, red antenna)
     case sleepy     // idle overnight        (closed lids, dim antenna)
     case proud      // verified green        (^ ^ + grin, mint antenna)
@@ -32,7 +33,8 @@ enum MascotExpr: Equatable {
         switch mood {
         case .quiet: return .resting
         case .working: return .commanding
-        case .attention, .approvals, .waitingInput: return .alert
+        case .attention, .approvals: return .alert
+        case .waitingInput: return .curious // a chat is waiting on YOU -> quizzical
         case .offline: return .sleepy
         case .failed: return .worried // a failed run -> the sad/concerned face
         case .proud: return .proud    // clean completion -> the proud face
@@ -136,6 +138,7 @@ enum MascotFace {
             case .resting, .proud: return P0.mint
             case .commanding: return P0.gold2
             case .alert, .worried: return P0.red
+            case .curious: return P0.hex(0x56C7E9) // cyan "thinking" light
             case .sleepy: return P0.hex(0x6F63B8)
             }
         }()
@@ -233,6 +236,17 @@ enum MascotFace {
             glint(418, 494, 26); glint(562, 494, 26)
             glowStroke(CGPath(ellipseIn: R(494, 408, 36, 36), transform: nil), width: 16, blur: 12)
             blush(strong: true)
+        case .curious:
+            // Quizzical/"waiting on you": left eye wide + round, right eye a
+            // squint under a raised brow, small attentive "o" mouth.
+            glowFill(R(400, 446, 82, 82), blur: 26)
+            glint(422, 494, 24)
+            glowStroke(arc(583, 500, 36, 205, 335), width: 22, blur: 14) // right-eye squint
+            let brow = CGMutablePath()                                    // raised brow above it
+            brow.move(to: P(548, 556)); brow.addLine(to: P(620, 572))
+            glowStroke(brow, width: 15, blur: 10)
+            glowStroke(CGPath(ellipseIn: R(497, 402, 32, 32), transform: nil), width: 14, blur: 12)
+            blush()
         case .worried:
             glowFill(R(410, 440, 64, 66), blur: 22); glowFill(R(550, 440, 64, 66), blur: 22)
             let b1 = CGMutablePath(); b1.move(to: P(408, 528)); b1.addLine(to: P(472, 546))
