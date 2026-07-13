@@ -124,6 +124,17 @@ on the website CTA + the app Scan button; website copy nits fixed._
 
 **LATER -- iOS brand parity**
 
+- **iOS mascot (decided: PORT, not pre-render).** `MascotFace.draw()` is ~95%
+  cross-platform Core Graphics; only the wrapper is AppKit (`NSImage(size:flipped:)`
+  -> `UIGraphicsImageRenderer`, `NSColor` -> `UIColor`, the `cgContext` accessor).
+  Extract it into ONE shared, `#if canImport(UIKit)`-typealiased file compiled
+  into BOTH the menubar + ios targets (single source of truth -- avoids a third,
+  binary, drift-prone copy the way a pre-render would). Then iOS gets the same
+  mood-keyed faces the Mac Dock wears. The one real gotcha: AppKit's
+  `flipped:false` context is y-up but `UIGraphicsImageRenderer` is y-down, so the
+  y-up geometry needs a single flip transform on iOS. A few hours, mostly
+  mechanical. (M) [Pre-render was rejected: only wins for a static one-face brand
+  mark, and re-committing PNGs on every geometry tweak invites silent drift.]
 - iOS theme system: accent/appearance picker + spacing tokens + reduce-motion
   gate, to bring the phone to Mac parity. (L)
 
