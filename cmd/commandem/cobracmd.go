@@ -870,11 +870,13 @@ func subcommands() []*cobra.Command {
 				fs.String("secret-file", "", "Path to a file containing the GitHub webhook shared secret.")
 				fs.String("listen", webhookDefaultListen, "Host:port to bind.")
 			}, cmdWebhook),
-		leafCobra("mcp", "Run an MCP (Model Context Protocol) server over stdio for AI agent integration (--install-desktop wires Claude Desktop).",
+		leafCobra("mcp", "Attach ANY MCP server to a project (`mcp add|ls|rm <project>`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("install-desktop", false, "Add commandem to Claude Desktop's MCP config and exit.")
 				fs.Bool("uninstall-desktop", false, "Remove commandem from Claude Desktop's MCP config and exit.")
 				fs.Bool("print-config", false, "Print the Claude Desktop MCP config block (for manual paste) and exit.")
+				fs.Bool("json", false, "Emit machine-readable JSON (mcp ls).")
+				fs.Bool("force", false, "Replace an existing server of the same name (mcp add).")
 			}, cmdMCP),
 		withProjectCompletion(leafCobra("stash [flags] [<pattern>]",
 			"Show git stashes across all (or one) registered project(s).",

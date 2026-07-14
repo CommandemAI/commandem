@@ -1,0 +1,89 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestMCPSpecFor(t *testing.T) {
+	// A lone http(s) target is a REMOTE server.
+	if s := mcpSpecFor([]string{"https://api.anthropic.com/v1/design/mcp"}); s["type"] != "http" ||
+		s["url"] != "https://api.anthropic.com/v1/design/mcp" {
+		t.Errorf("remote spec = %+v", s)
+	}
+	// Anything else is a stdio command + args.
+	s := mcpSpecFor([]string{"npx", "-y", "@scope/pkg", "/data"})
+	if s["command"] != "npx" {
+		t.Fatalf("stdio command = %v", s["command"])
+	}
+	args, _ := s["args"].([]any)
+	if len(args) != 3 || args[0] != "-y" || args[2] != "/data" {
+		t.Errorf("stdio args = %+v", args)
+	}
+	// A bare command with no args carries no args key.
+	if s := mcpSpecFor([]string{"my-server"}); s["command"] != "my-server" || s["args"] != nil {
+		t.Errorf("bare command spec = %+v", s)
+	}
+}
+
+func TestEnsureMCPServerAdditiveAndSafe(t *testing.T) {
+	dir := t.TempDir()
+	// Pre-existing config with the user's OWN server + an unrelated top-level key:
+	// both must survive (additive merge, never clobber).
+	seed := `{"mcpServers":{"mine":{"command":"keepme"}},"otherKey":"preserve"}`
+	if err := os.WriteFile(filepath.Join(dir, ".mcp.json"), []byte(seed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if wrote, err := ensureMCPServer(dir, "figma", map[string]any{"type": "http", "url": "https://x/mcp"}, false); err != nil || !wrote {
+		t.Fatalf("add: (%v,%v)", wrote, err)
+	}
+	_, servers, err := readMCP(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := servers["mine"]; !ok {
+		t.Error("clobbered the user's existing server")
+	}
+	if _, ok := servers["figma"]; !ok {
+		t.Error("new server not added")
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, ".mcp.json"))
+	var root map[string]any
+	_ = json.Unmarshal(raw, &root)
+	if root["otherKey"] != "preserve" {
+		t.Error("dropped an unrelated top-level key")
+	}
+
+	// Re-add without --force is a no-op (never silently replace).
+	if wrote, err := ensureMCPServer(dir, "figma", map[string]any{"type": "http", "url": "https://CHANGED"}, false); err != nil || wrote {
+		t.Errorf("re-add without force wrote = %v (want false)", wrote)
+	}
+	// --force replaces.
+	if wrote, _ := ensureMCPServer(dir, "figma", map[string]any{"type": "http", "url": "https://CHANGED"}, true); !wrote {
+		t.Error("--force did not replace")
+	}
+	_, servers, _ = readMCP(dir)
+	if m, _ := servers["figma"].(map[string]any); m["url"] != "https://CHANGED" {
+		t.Errorf("force replace failed: %+v", servers["figma"])
+	}
+}
+
+// A corrupt .mcp.json must be REFUSED, never overwritten -- the user's config is
+// theirs, and silently clobbering unparseable JSON would destroy their servers.
+func TestEnsureMCPServerRefusesCorrupt(t *testing.T) {
+	dir := t.TempDir()
+	corrupt := []byte(`{"mcpServers": {NOT JSON`)
+	p := filepath.Join(dir, ".mcp.json")
+	if err := os.WriteFile(p, corrupt, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ensureMCPServer(dir, "x", map[string]any{"command": "y"}, true); err == nil {
+		t.Fatal("expected an error on corrupt .mcp.json, got nil")
+	}
+	after, _ := os.ReadFile(p)
+	if string(after) != string(corrupt) {
+		t.Error("corrupt .mcp.json was modified; it must be left untouched")
+	}
+}
