@@ -91,6 +91,9 @@ func cmdNode(cmd *cobra.Command, _ []string) int {
 	// ~1-year expiry, and nudge now if it's already aging.
 	recordClaudeToken(time.Now())
 	warnIfTokenStale(time.Now())
+	// An always-on box streaming your code to a provider that trains on it by
+	// default is exactly what an operator deserves to be told, once, loudly.
+	warnIfTrainedOn()
 
 	repos := parseNodeRepos(reposFlag)
 	if len(repos) == 0 {

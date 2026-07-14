@@ -465,7 +465,7 @@ trained on unless the user opted out. `ANTHROPIC_API_KEY` = commercial terms = n
 trained on by default. Commandem CANNOT enforce this (it's an account-level toggle
 at claude.ai); we can only surface it.
 
-- **Surface the auth-mode privacy tradeoff in `doctor`.** `claudeauth.go` ALREADY
+- **Surface the auth-mode privacy tradeoff in `doctor`. -- SHIPPED (2026-07-14)** `claudeauth.go` ALREADY
   distinguishes the credential kind (`claudeAuthCredential()` -> "oauth" |
   "api_key"). So `commandem doctor` (and the node's startup warning) can tell you:
   "You're on a SUBSCRIPTION token -- Anthropic trains on this by default unless you
