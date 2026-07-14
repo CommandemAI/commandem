@@ -2111,15 +2111,15 @@ git push origin --tags
 
 After tagging, `commandem version` on a clean checkout reports the new tag, and `commandem version --check` on older installs reports it as available.
 
-<!-- polaris:managed:start -->
+<!-- commandem:managed:start -->
 <!-- Managed by `commandem brief`. Do not edit between these markers;
      edit the commandem directives file and re-run `commandem brief`. -->
 
-## Commandem
+## Polaris
 
-This project is tracked by **commandem**, a cross-project command
+This project is tracked by **polaris**, a cross-project command
 center. Its machine contract is `polaris.toml` at the repo root
-(mode, commands, conventions - see it / SPEC.md). Commandem
+(mode, commands, conventions - see it / SPEC.md). Polaris
 coordinates status and dispatch across projects and propagates
 the standing directives below to every tracked project.
 
@@ -2168,4 +2168,4 @@ Silicon. Migration checklist:
   or the Docker Desktop VM directly.
 - If the project uses Dockerfiles or compose files, no changes
   needed -- OrbStack runs them as-is.
-<!-- polaris:managed:end -->
+<!-- commandem:managed:end -->

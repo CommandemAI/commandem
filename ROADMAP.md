@@ -473,6 +473,54 @@ at claude.ai); we can only surface it.
   terms (no training)." Telling a user an uncomfortable truth about their own
   provider is exactly the trust the product sells -- and no competitor does it. (S)
 
+## Competitive read: goose (Block) -- and what it actually teaches -- 2026-07
+
+goose is an OSS general-purpose agent (Block; Agentic AI Foundation; Rust;
+desktop+CLI+API; 70+ MCP extensions; 15+ providers; sandbox + tool permissions +
+prompt-injection detection). Run it through THE POWER-USER TEST (CLAUDE.md): it is
+SINGULAR, REACTIVE and session-scoped -- it cannot tell you which of your 44 repos
+needs you. **So it is not a competitor to the layer above; it is a candidate
+AGENT.** Trying to "crush" it would abandon our own thesis to fight one rung below
+where we live.
+
+**The real lesson is distribution, not product.** goose is known because Block
+backs it, it's cross-platform, it has a five-word pitch, and -- decisively -- **it
+is public and we are not.** Technically superior and invisible is just invisible.
+
+- **SHIP PUBLICLY. This is the #1 item in the entire project.** Nothing else on any
+  list matters while the repo is private. (Blocked only on rotating the
+  GOOGLE_AI_STUDIO_API_KEY -- see the OSS-release memory.) (S, but blocking)
+- **`--agent goose`.** Absorb it per route-never-rebuild, exactly like
+  claude/codex/gemini/aider. Cheap and on-thesis. (S)
+- **The "70+ extensions" advantage is already NEUTRALIZED** by `commandem mcp add`
+  (shipped 2026-07-14): those extensions ARE MCP servers, and every agent we
+  dispatch speaks MCP natively, so we hand the agent the whole commons in one verb
+  without reimplementing a single integration. DONE.
+- **Prompt-injection detection -- a REAL hole we have.** The denylist floor stops an
+  agent from EXFILTRATING; it does nothing to stop one being CONVINCED. And we have
+  a live vector: `commandem issue` turns a GitHub issue BODY into a queued AgentRun,
+  and `review --pr` feeds PR diffs to an agent -- i.e. **untrusted third-party text
+  becoming an unattended agent task, with no human watching.** Scan that content
+  before it reaches the agent. (M)
+- **Cross-platform: macOS + LINUX, CLI-first. Windows stays out.** The binary ALREADY
+  cross-compiles clean for Linux (verified), and the Outpost node already RUNS on
+  Linux. The port surface is small and greenfield (no build tags exist yet): split
+  `internal/actions` open (osascript -> xdg-open), `notify.go` (-> notify-send),
+  `internal/launchd` (-> systemd), the vscode source path; skip iCloud/syncstate on
+  Linux. The Swift menubar is NOT ported and does not need to be -- "the CLI is the
+  product; the GUI is a view", and Linux already has `commandem ui` (bubbletea TUI,
+  SSH-friendly) + `commandem web`. A Linux dev living in tmux arguably WANTS the TUI
+  over a menubar. **This is the OSS-contributor unlock** (contributors run Linux --
+  the actual thing goose has that we don't). (1-2 days)
+- Naming collision worth knowing: goose also calls its YAML workflows "Recipes".
+
+## Dogfooding (develop commandem inside commandem) -- LIVE 2026-07-14
+
+The daemon is installed (`commandem daemon --install --notify`), so periodic checks
++ the attention watcher actually run. `commandem status` now reports the repo as
+`OK (3 checks)` and sees this very session. The loop is real: checks -> attention ->
+dispatch. Undo with `commandem daemon --uninstall`.
+
 ## Watching (external landscape)
 
 Not work items; revisit triggers.
