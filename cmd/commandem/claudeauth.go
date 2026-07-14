@@ -111,6 +111,52 @@ func claudeAuthStatus(now time.Time) claudeAuthHealth {
 	return st
 }
 
+// --- model-training posture -------------------------------------------------
+//
+// We CANNOT detect the user's actual training toggle: it's an account-level
+// setting on claude.ai, absent from ~/.claude config, unexposed by the `claude`
+// CLI, and the OAuth token is opaque (not a JWT -- no readable claims). So we do
+// the honest thing: report the posture the CREDENTIAL KIND determines, and say
+// plainly that we're blind to the opt-out.
+//
+//	ANTHROPIC_API_KEY      -> COMMERCIAL terms: not used for training. Certain.
+//	subscription / OAuth   -> CONSUMER terms: Anthropic trains on Claude Code
+//	                          from Free/Pro/Max accounts BY DEFAULT (since
+//	                          2025-08-28; 5-year retention). We cannot see
+//	                          whether the user opted out.
+//
+// NB the "none" case (no env credential) is the COMMON one -- an interactive
+// `claude` login is a subscription, i.e. consumer terms too. It must warn.
+const trainingOptOutURL = "https://claude.com/settings/data-privacy-controls"
+
+// claudeTrainingPosture reports (status, detail, fix) for the training-data
+// question. status is one of depOK / depWarn.
+func claudeTrainingPosture() (status, detail, fix string) {
+	switch kind, _ := claudeAuthCredential(); kind {
+	case "api_key":
+		return depOK,
+			"ANTHROPIC_API_KEY = commercial terms: your code is NOT used to train models",
+			""
+	default: // "oauth" (subscription token) or "none" (interactive claude login)
+		return depWarn,
+			"subscription auth = consumer terms: Anthropic trains on Claude Code from " +
+				"Pro/Max accounts BY DEFAULT (5-yr retention). Commandem CANNOT verify whether you opted out",
+			"opt out at " + trainingOptOutURL + ", or use an ANTHROPIC_API_KEY (commercial terms, no training)"
+	}
+}
+
+// warnIfTrainedOn prints the consumer-terms training notice at node startup --
+// an unattended box streaming your code to a provider that trains on it by
+// default is exactly the thing an operator deserves to be told once, loudly.
+func warnIfTrainedOn() {
+	status, detail, fix := claudeTrainingPosture()
+	if status == depOK {
+		return
+	}
+	fmt.Fprintf(os.Stderr,
+		"commandem: NOTE: %s.\n  %s\n", detail, fix)
+}
+
 // warnIfTokenStale prints a renewal nudge at startup when the OAuth token is
 // nearing the age threshold. Silent when auth is absent (warnIfNoClaudeAuth
 // already covers that) or the token is fresh.
