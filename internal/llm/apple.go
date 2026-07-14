@@ -13,7 +13,7 @@ import (
 )
 
 // appleProvider is commandem's ON-DEVICE generation provider: it shells the
-// polaris-generate helper, which wraps Apple's Foundation Models (macOS 26
+// commandem-generate helper, which wraps Apple's Foundation Models (macOS 26
 // Apple Intelligence). Free, local, no API key, no network. It is the
 // generation analog of the internal/memory `apple` EMBEDDINGS helper -- a
 // shelled Swift helper that legitimately feeds Go-owned state, distinct from
@@ -43,7 +43,7 @@ func (appleProvider) Available() bool {
 func (appleProvider) Query(prompt string, _ int) (string, error) {
 	helper := appleGenerateHelperPath()
 	if helper == "" {
-		return "", errors.New("llm: polaris-generate helper not found (build the menubar to install it, or set COMMANDEM_GENERATE_HELPER)")
+		return "", errors.New("llm: commandem-generate helper not found (build the menubar to install it, or set COMMANDEM_GENERATE_HELPER)")
 	}
 	// The first call may block while the model warms; give it room.
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -63,11 +63,18 @@ func (appleProvider) Query(prompt string, _ int) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// appleGenerateHelperPath locates polaris-generate: an explicit
+// appleGenerateHelperPath locates commandem-generate: an explicit
 // COMMANDEM_GENERATE_HELPER (if it exists), else next to the running binary
 // (~/go/bin, where build.sh installs it beside commandem). Deliberately NO PATH
 // fallback -- that keeps the provider unavailable to a test binary (which has
 // no helper beside it), so routing tests stay deterministic. "" if not found.
+// AppleHelperPath is the EXPORTED canonical lookup. `doctor --deps` must report
+// availability using the same resolution the provider actually uses -- it
+// previously duplicated it (hardcoding the pre-rename `polaris-generate` and
+// guessing at GOBIN), so doctor could report "not set up" for a helper the
+// router was happily using. One lookup, one truth.
+func AppleHelperPath() string { return appleGenerateHelperPath() }
+
 func appleGenerateHelperPath() string {
 	if p := strings.TrimSpace(os.Getenv("COMMANDEM_GENERATE_HELPER")); p != "" {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {

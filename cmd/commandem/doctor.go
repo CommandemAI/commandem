@@ -240,18 +240,14 @@ func localLLMDepCheck() depCheck {
 // checkable signal; whether Apple Intelligence is actually ready at call time
 // is a runtime probe the eval layer does.
 func appleDepCheck() depCheck {
-	gobin := os.Getenv("GOBIN")
-	if gobin == "" {
-		if home, err := os.UserHomeDir(); err == nil {
-			gobin = filepath.Join(home, "go", "bin")
-		}
-	}
-	helper := filepath.Join(gobin, "polaris-generate")
-	if fi, err := os.Stat(helper); err == nil && !fi.IsDir() {
-		return dep("apple", depOK, false, "on-device helper installed (polaris-generate)", "")
+	// Ask the PROVIDER where its helper is, rather than re-deriving it here --
+	// the duplicate lookup drifted at the rename and reported the opposite of
+	// what the router did.
+	if helper := llm.AppleHelperPath(); helper != "" {
+		return dep("apple", depOK, false, "on-device helper installed ("+filepath.Base(helper)+")", "")
 	}
 	return dep("apple", depSkip, false, "on-device Apple model not set up (macOS 26 + Apple Intelligence)",
-		"build it: ./menubar/build.sh install (drops polaris-generate at ~/go/bin)")
+		"build it: ./menubar/build.sh install (drops commandem-generate beside the commandem binary)")
 }
 
 // toolDep is the simple present-or-skipped optional toolchain check.
