@@ -843,6 +843,13 @@ func mcpPrintConfig() int {
 }
 
 func cmdMCP(cmd *cobra.Command, args []string) int {
+	// `mcp add|ls|rm <project> ...` attaches ANY MCP server to a project's
+	// .mcp.json (route-never-rebuild: we hand the agent the whole MCP ecosystem
+	// instead of reimplementing integrations). A bare `mcp` still runs our own
+	// stdio server, so this is back-compatible.
+	if handled, code := cmdMCPAttach(cmd, args); handled {
+		return code
+	}
 	// Config-management sub-actions (write Claude Desktop's MCP config) run
 	// before the stdio server starts. Everything else falls through to the
 	// server, which is configured by the MCP client, not by flags.

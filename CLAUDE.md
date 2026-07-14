@@ -599,7 +599,14 @@ section above or in `commandem <verb> -h`.
   notifications; `triggers` declarative reactions to attention events
   (notify/slack/enqueue-plan-only; dry-run unless `--watch`); `sync` push
   status to notion/linear; `sync-state` iCloud state sync; `mcp` MCP
-  server over stdio; `plugins` list installed plugins AND the marketplace
+  server over stdio -- AND `mcp add|ls|rm <project>` to attach ANY MCP server
+  to a project's `.mcp.json` (remote `https://...` or a stdio `-- cmd args`).
+  This is ROUTE-NEVER-REBUILD executed: rival agents tout "70+ extensions" as a
+  moat, but those extensions ARE MCP servers and every agent we dispatch
+  (claude/codex/gemini) speaks MCP natively -- so we hand the agent the whole
+  ecosystem in one verb instead of reimplementing a single integration. Writes
+  additively (other servers + top-level keys preserved); a corrupt .mcp.json is
+  REFUSED, never clobbered. Generalizes the Figma wiring `design` already did; `plugins` list installed plugins AND the marketplace
   client (`search/show/install/remove/publish/init/verify` against the
   registry's /v1/plugins; see the plugin-marketplace scope evolution +
   docs/plugin-security.md).
