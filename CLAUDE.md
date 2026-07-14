@@ -1342,6 +1342,43 @@ Commandem must never try to be the best place to DO the thing -- only the best
 place to know what to do and route it. The moment it tries to out-chat Claude
 or out-design Claude Design, it loses.
 
+### THE POWER-USER TEST (the concrete gate every feature must pass)
+
+The pruning mandate above is abstract. This is the yes/no filter that
+operationalizes it. **For any feature, ask: "can plain `claude` do this?"**
+
+- **YES** -> it is a CONVENIENCE. Don't market it, don't invest in it, and expect
+  it to be commoditized (probably by Anthropic, probably soon).
+- **NO, and it is STRUCTURALLY impossible for claude** -> that is the moat.
+  Invest there.
+
+**Claude is structurally SINGULAR, EPHEMERAL, IN-THE-LOOP, and REACTIVE.** Those
+are the four axes it cannot follow us onto without becoming a different product:
+
+| Axis | plain claude | commandem |
+|---|---|---|
+| **PLURAL** | one repo, one agent, one session | 40+ repos, 4 agents, N machines -- `status`, `orchestrate --all`, `conduct`, `recall`, `exec --all` |
+| **PERSISTENT** | ephemeral; compaction drops context | memory ACROSS repos + agents; survives compaction (`internal/memory`, reseed) |
+| **UNATTENDED** | needs a human in the loop (or a floorless bypass) | runs without you: denylist floor, worktree isolation, verify-gate, kill switch, quota-gating -- on YOUR metal (Outpost) |
+| **PROACTIVE** | waits to be asked | TELLS you what needs you, from a sensor network claude can't see (git/gh/checks/monitors/deploys/sessions) |
+
+**A single-repo agent cannot tell you which of your 44 repos is broken.** That is
+not a gap Anthropic will close; closing it means becoming a different product.
+
+**The uncomfortable implication -- apply this honestly and some of our own verbs
+FAIL it.** `commit` (draft a message), `explain`, `write-tests` -- claude does
+those. Most pointedly: **`chat` is a PROXY to claude and is NOT a differentiator.**
+Keep it (so you don't have to leave the window), but never market it, and never
+spend cycles trying to out-chat Claude -- that is a race we lose by definition.
+The features that PASS are the ones we already built and under-sell: cross-project
+attention, the conductor, cross-project memory, the guardrail floor, the Outpost.
+
+**One trust claim we CAN make (unlike the retracted "code never leaves your
+machine"): Commandem NEVER needs root.** Zero sudo / privilege escalation
+anywhere; the binary and all state are user-owned. A tool pitching "trust me with
+unattended agents on your codebase" while asking for root would be absurd. Keep
+it that way -- it's cheap, it's true, and it's checkable.
+
 **The cross-view IS the product.** Not "you can chat here too", but *"across 44
 repos, 3 agents, 2 machines and 1 cloud service: here are the 3 things that need
 you."* Architecturally this promotes `internal/fleet` (Outpost phase 3) from a
