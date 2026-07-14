@@ -28,6 +28,9 @@ func TestSaveLoadTOMLRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
+	// A save stamps the current schema version (the write-back ceiling needs
+	// something to compare against), so the round-tripped value carries it.
+	orig.SchemaVersion = CurrentPrefsSchemaVersion
 	if got != orig {
 		t.Errorf("round-trip mismatch: got %+v want %+v", got, orig)
 	}

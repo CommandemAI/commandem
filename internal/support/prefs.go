@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/Scarcrux/commandem/internal/tomledit"
 )
 
 // Preferences holds user-configurable global defaults for commandem.
@@ -21,6 +23,11 @@ import (
 // `omitzero` omits 0 but NOT empty strings. So strings use omitempty and ints
 // use omitzero -- each with the option that actually drops its zero value.
 type Preferences struct {
+	// SchemaVersion is the on-disk schema stamp. Reads TOLERATE a future version
+	// (unknown keys are ignored); only WRITE-BACK enforces the ceiling, refusing
+	// to rewrite -- and thus downgrade -- a file a newer binary wrote.
+	SchemaVersion int `json:"schema_version,omitempty" toml:"schema_version,omitzero"`
+
 	DefaultMode         string `json:"default_mode,omitempty" toml:"default_mode,omitempty"`
 	WorkerMemLimitMB    int    `json:"worker_mem_limit_mb,omitempty" toml:"worker_mem_limit_mb,omitzero"`
 	AttentionDecayHours int    `json:"attention_decay_hours,omitempty" toml:"attention_decay_hours,omitzero"`
@@ -118,10 +125,38 @@ var ValidModeNames = map[string]bool{
 	"default":           true,
 }
 
-// SavePreferences validates and writes settings.toml atomically (canonical
-// re-encode; comments are not preserved -- hand-edit the file to keep them).
-// An empty DefaultMode means "no preference" (the hardcoded default applies);
-// a non-empty value must be in ValidModeNames.
+// CurrentPrefsSchemaVersion is the settings.toml schema this binary understands.
+// Bump ONLY on a breaking change (a renamed/repurposed key); adding an optional
+// key is additive and does NOT bump -- see the contract-resilience doctrine in
+// CLAUDE.md. The version exists so a write-back can enforce a CEILING: an older
+// binary refuses to rewrite a file a newer one wrote, rather than silently
+// downgrading it.
+const CurrentPrefsSchemaVersion = 1
+
+// ErrPrefsFromNewerBinary is returned when settings.toml declares a schema newer
+// than this binary understands. We refuse the write instead of clobbering it.
+var ErrPrefsFromNewerBinary = errors.New("settings.toml was written by a newer commandem; refusing to rewrite it (run `commandem update`)")
+
+// SavePreferences validates and writes settings.toml atomically, editing ONLY
+// the keys that actually changed.
+//
+// It used to do a canonical struct re-encode, which was a silent data-loss
+// machine in three separate ways, all of them real:
+//
+//  1. It DESTROYED the user's comments -- in the one file we advertise as
+//     hand-editable, whose entire reason for being TOML instead of JSON is that
+//     it takes comments. Write a note next to a setting, toggle anything in the
+//     app, and the note was gone.
+//  2. It STRIPPED any key the writing binary's struct didn't know. So an older
+//     binary doing a read-modify-write quietly ate a newer binary's fields. This
+//     is not theoretical: it ate a saved local-model choice.
+//  3. It reordered keys, so every write produced a noisy diff in a file people
+//     hand-edit and might keep in version control.
+//
+// The surgical line-edit (internal/tomledit) fixes all three at once: unknown
+// keys, comments, blank lines and ordering are preserved byte-for-byte, because
+// we never touch the lines we didn't mean to change. The schema ceiling is the
+// belt-and-braces guard for a genuinely breaking future change.
 func SavePreferences(p Preferences) error {
 	if p.DefaultMode != "" && !ValidModeNames[p.DefaultMode] {
 		return fmt.Errorf("invalid default_mode %q", p.DefaultMode)
@@ -130,11 +165,75 @@ func SavePreferences(p Preferences) error {
 	if path == "" {
 		return errors.New("could not determine settings path")
 	}
-	var buf bytes.Buffer
-	buf.WriteString(settingsHeader)
-	if err := toml.NewEncoder(&buf).Encode(p); err != nil {
-		return fmt.Errorf("marshal settings: %w", err)
+
+	raw, rerr := os.ReadFile(path)
+	if rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+		return fmt.Errorf("read settings: %w", rerr)
 	}
+
+	// Decode the CURRENT on-disk values from the bytes we just read -- do NOT call
+	// LoadPreferences here. Its missing-file branch performs the legacy JSON
+	// migration by calling back into SavePreferences, so doing so would make the
+	// two mutually recursive and blow the stack. (It did; the tests caught it.)
+	var cur Preferences
+	if len(raw) > 0 {
+		_ = toml.Unmarshal(raw, &cur) // best-effort: a corrupt file yields zero values
+	}
+
+	// Ceiling: never downgrade a file a newer binary wrote.
+	if cur.SchemaVersion > CurrentPrefsSchemaVersion {
+		return fmt.Errorf("%w (file schema %d > %d)", ErrPrefsFromNewerBinary,
+			cur.SchemaVersion, CurrentPrefsSchemaVersion)
+	}
+
+	if len(raw) == 0 {
+		raw = []byte(settingsHeader)
+	}
+	lines := strings.Split(string(raw), "\n")
+
+	setStr := func(key, want, have string) {
+		if want == have {
+			return
+		}
+		if strings.TrimSpace(want) == "" {
+			lines = tomledit.RemoveKey(lines, key)
+			return
+		}
+		lines = tomledit.SetKey(lines, key, tomledit.EncString(want))
+	}
+	setInt := func(key string, want, have int) {
+		if want == have {
+			return
+		}
+		if want == 0 {
+			lines = tomledit.RemoveKey(lines, key)
+			return
+		}
+		lines = tomledit.SetKey(lines, key, tomledit.EncInt(want))
+	}
+
+	setInt("schema_version", CurrentPrefsSchemaVersion, cur.SchemaVersion)
+	setStr("default_mode", p.DefaultMode, cur.DefaultMode)
+	setInt("worker_mem_limit_mb", p.WorkerMemLimitMB, cur.WorkerMemLimitMB)
+	setInt("attention_decay_hours", p.AttentionDecayHours, cur.AttentionDecayHours)
+	setStr("ntfy_topic", p.NtfyTopic, cur.NtfyTopic)
+	setStr("lang", p.Lang, cur.Lang)
+	setStr("local_llm_url", p.LocalLLMURL, cur.LocalLLMURL)
+	setStr("local_llm_model", p.LocalLLMModel, cur.LocalLLMModel)
+	setStr("local_llm_tier", p.LocalLLMTier, cur.LocalLLMTier)
+
+	out := strings.Join(lines, "\n")
+
+	// Guardrail: never write a file we can't read back (the same discipline as
+	// registry.WriteManifestFields). A bug in the line editor must fail loudly,
+	// not corrupt the user's settings.
+	var check Preferences
+	if _, derr := toml.Decode(out, &check); derr != nil {
+		return fmt.Errorf("refusing to write settings: result would be invalid TOML: %w", derr)
+	}
+
+	var buf bytes.Buffer
+	buf.WriteString(out)
 	// Inline WriteAtomic logic to avoid an import cycle (store imports
 	// support). The same tmp+rename discipline applies.
 	if err := os.MkdirAll(Dir(), 0o755); err != nil {
