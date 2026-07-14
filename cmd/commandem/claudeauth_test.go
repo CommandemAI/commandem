@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -61,5 +62,36 @@ func TestTokenAgeThresholdOverride(t *testing.T) {
 	t.Setenv("COMMANDEM_TOKEN_MAX_AGE_DAYS", "garbage")
 	if got := tokenAgeThresholdDays(); got != 330 {
 		t.Errorf("garbage threshold = %d, want fallback 330", got)
+	}
+}
+
+// TestClaudeTrainingPosture pins the honest semantics: only an API key (commercial
+// terms) is safe-by-default; BOTH a subscription token AND the common "no env
+// credential" case (an interactive `claude` login, which is still a subscription)
+// are consumer terms -> trained on by default, and we must say we can't verify.
+func TestClaudeTrainingPosture(t *testing.T) {
+	// API key -> commercial terms, certain, no warning.
+	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "")
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-key")
+	if st, detail, fix := claudeTrainingPosture(); st != depOK ||
+		!strings.Contains(detail, "NOT used to train") || fix != "" {
+		t.Errorf("api_key posture = (%q,%q,%q), want ok/not-trained/no-fix", st, detail, fix)
+	}
+
+	// Subscription token -> consumer terms, warn, and it must ADMIT we can't verify.
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-abc")
+	st, detail, fix := claudeTrainingPosture()
+	if st != depWarn || !strings.Contains(detail, "BY DEFAULT") ||
+		!strings.Contains(detail, "CANNOT verify") || !strings.Contains(fix, "data-privacy-controls") {
+		t.Errorf("oauth posture = (%q,%q,%q), want warn + BY DEFAULT + CANNOT verify + opt-out url", st, detail, fix)
+	}
+
+	// No env credential (interactive claude login) is STILL a subscription --
+	// the common case -- so it must warn identically, not silently pass.
+	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "")
+	st2, detail2, _ := claudeTrainingPosture()
+	if st2 != depWarn || detail2 != detail {
+		t.Errorf("no-credential posture = (%q,%q), want the same consumer warning as oauth", st2, detail2)
 	}
 }

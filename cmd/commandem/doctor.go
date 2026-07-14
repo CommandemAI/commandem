@@ -96,6 +96,14 @@ func depsAudit(asJSON bool) int {
 		checks = append(checks, dep("claude", depMissing, true, "not found on PATH",
 			"install Claude Code (https://claude.com/claude-code), then run `claude` once to sign in"))
 	}
+	// Model-training posture. We can't read the account toggle (see
+	// claudeTrainingPosture), so we report what the credential KIND determines
+	// and say plainly that we're blind to the opt-out. Not "required" -- it's a
+	// disclosure, not a broken dependency.
+	{
+		st, detail, fix := claudeTrainingPosture()
+		checks = append(checks, dep("claude-training", st, false, detail, fix))
+	}
 	if p, _ := exec.LookPath("git"); p != "" {
 		checks = append(checks, dep("git", depOK, true, p, ""))
 	} else {
