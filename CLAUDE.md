@@ -1349,6 +1349,26 @@ feature to THE centerpiece pattern -- it should generalize from "remote Outpost
 nodes" to "EXECUTION SURFACES" (local runs, Outpost nodes, Cowork tasks, next
 thing), all folded into one queue + one attention view, namespaced.
 
+**"Local-first" is about WHERE YOUR CODE LIVES, never about model quality.**
+Two things were being conflated, and only one is a moat:
+
+- *Local MODELS* (the `local` / `apple` providers): be realistic -- they are FAR
+  behind frontier and will stay behind, even as they improve. They are a
+  TOKEN-EFFICIENCY + privacy feature for TRIVIAL tasks only (commit messages,
+  suggest chips, cheap classification), which is exactly what `EstimateComplexity`
+  + `Route`'s cost-first band already does. **Never market on them.** A power dev
+  reading "local-first" as "runs weak local models" is a turn-off, and rightly so.
+- *Local ARCHITECTURE / sovereignty* (code + chats + registry + memory never leave
+  your machine; no hosted backend; agents run on your metal): THIS is the moat,
+  and it is ORTHOGONAL to model quality. The Outpost runs FRONTIER Claude
+  (`CLAUDE_CODE_OAUTH_TOKEN` = your Max subscription) on YOUR box.
+
+So the claim is **frontier quality AND sovereignty** -- the quadrant nobody else
+occupies (Cowork = frontier but their cloud; a local-model tool = your machine but
+weak models). Say "your code never leaves your machine" / "frontier models, your
+machine, your subscription". Do NOT say "local-first" (ambiguous). The website was
+corrected accordingly (2026-07).
+
 **Accepted costs (do not flinch at these).** Depth over onboarding (optimize the
 500th hour, not the first 5 minutes). The CLI is the product; the GUI is a view
 (`--json` everywhere -- they will pipe it and cron it). Escape hatches, not walls
