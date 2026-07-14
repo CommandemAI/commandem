@@ -408,7 +408,20 @@ section above or in `commandem <verb> -h`.
   `brief-me` AI daily briefing (reads state); `eval` multi-model compare
   (+ `--check` provider switch-safety); `eval-codebase` LLM codebase
   assessment; `route` pick the best available model for a task (the
-  inspectable side of `--model auto`); `changelog` from conventional
+  inspectable side of `--model auto`); `model` show/switch the LOCAL model
+  the way you'd switch it inside the service that serves it -- it
+  AUTO-DISCOVERS the server (ollama / LM Studio / vLLM / llama.cpp on their
+  default ports, via the OpenAI-compatible `GET /models` every one of them
+  serves), lists each model with its inferred TIER and whether it beats the
+  on-device `apple` model, and PERSISTS the choice to `settings.toml` -- NOT
+  an env var, because the menubar app is a GUI process and inherits launchd's
+  environment, never your shell's, so a `~/.zshrc` export was live in the
+  terminal and SILENTLY INVISIBLE to the app (`Preferences.ApplyEnv` seeds the
+  env from prefs at startup; an explicit env var still wins, as the escape
+  hatch). Apple's on-device model is NOT swappable by contrast
+  (`SystemLanguageModel.default` -- Apple exposes exactly one system model),
+  which is why `local` is the customization surface on BOTH macOS and Linux;
+  `changelog` from conventional
   commits; `analyze` send an image (e.g. a screenshot) to claude for
   coding-relevant analysis -- `--against <design>` is the design-VERIFY mode
   (implementation screenshot vs the mockup it was built from: a

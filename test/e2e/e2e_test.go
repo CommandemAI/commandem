@@ -1458,3 +1458,34 @@ func TestDesignIntake(t *testing.T) {
 		t.Errorf("queue should show the staged design run:\n%s", qout)
 	}
 }
+
+// TestModelPicker covers the local-model picker's contracts WITHOUT touching a
+// live server (a real ollama on this dev box must not make the suite
+// non-hermetic): an unreachable --url fails cleanly rather than silently
+// "succeeding", and --clear is a safe no-op that persists.
+func TestModelPicker(t *testing.T) {
+	c := newCLI(t)
+
+	// A dead server is a clean, actionable error -- never a false success.
+	out, errOut, code := c.run("model", "--url", "http://127.0.0.1:1/v1")
+	if code == 0 {
+		t.Errorf("model against a dead server should exit non-zero, got 0:\n%s", out)
+	}
+	if !strings.Contains(errOut+out, "can't reach") {
+		t.Errorf("want an actionable unreachable-server message, got:\n%s\n%s", out, errOut)
+	}
+
+	// --clear is safe with nothing configured, and reports the fallback.
+	out, _, code = c.run("model", "--clear")
+	if code != 0 {
+		t.Fatalf("model --clear exit %d:\n%s", code, out)
+	}
+	if !strings.Contains(out, "cleared") {
+		t.Errorf("model --clear should confirm; got:\n%s", out)
+	}
+
+	// Setting a model with no server and no --force must not silently write.
+	if _, _, code = c.run("model", "some-model"); code == 0 {
+		t.Error("setting a model with no reachable server should fail, got exit 0")
+	}
+}

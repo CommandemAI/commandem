@@ -1,0 +1,210 @@
+package main
+
+// `commandem model` -- switch the local model the way you'd switch it inside the
+// service that serves it: see what's actually there, pick one, done.
+//
+// Before this, "customizing the local model" meant knowing two env var names,
+// exporting them in a shell profile, and discovering the hard way that a GUI app
+// does not inherit your shell environment -- so the model you "set" was silently
+// invisible to the menubar app. That is not customization, that is a scavenger hunt.
+//
+//	commandem model                    # what's selected + every model your server has
+//	commandem model qwen2.5-coder:32b  # switch to it (persists; CLI + app both see it)
+//	commandem model --url http://host:11434/v1
+//	commandem model --tier high        # override the inferred capability tier
+//	commandem model --clear            # stop using a local model
+//
+// The server is auto-discovered (ollama / LM Studio / vLLM / llama.cpp on their
+// default ports) so the common case needs no configuration at all. The choice is
+// written to settings.toml, not the environment -- see support.Preferences.ApplyEnv.
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+func cmdModel(cmd *cobra.Command, args []string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	clear, _ := cmd.Flags().GetBool("clear")
+	force, _ := cmd.Flags().GetBool("force")
+	urlFlag, _ := cmd.Flags().GetString("url")
+	tierFlag, _ := cmd.Flags().GetString("tier")
+
+	prefs, err := support.LoadPreferences()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+
+	if clear {
+		prefs.LocalLLMURL, prefs.LocalLLMModel, prefs.LocalLLMTier = "", "", ""
+		if err := support.SavePreferences(prefs); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		fmt.Println("commandem: cleared the local model. Cheap tasks will route to the")
+		fmt.Println("  on-device (apple) model if available, else a cloud provider.")
+		return 0
+	}
+
+	ctx, cancel := context.WithTimeout(cmd.Context(), 10*time.Second)
+	defer cancel()
+
+	// Resolve the server: an explicit --url, else what's configured, else probe
+	// the usual suspects. The probe is the whole point -- a dev running ollama
+	// should never have to tell us a port they didn't choose.
+	serverURL := strings.TrimSpace(urlFlag)
+	if serverURL == "" {
+		serverURL = strings.TrimSpace(os.Getenv("COMMANDEM_LOCAL_LLM_URL"))
+	}
+	var models []string
+	var discovered bool
+	if serverURL != "" {
+		models, err = llm.ListLocalModels(ctx, serverURL)
+		if err != nil && !force {
+			fmt.Fprintf(os.Stderr, "commandem: can't reach the local server at %s: %v\n", serverURL, err)
+			fmt.Fprintln(os.Stderr, "  Is it running? (`ollama serve`, or start LM Studio's server.)")
+			return 1
+		}
+	} else {
+		serverURL, models, discovered = llm.DiscoverLocal(ctx)
+	}
+
+	current := strings.TrimSpace(os.Getenv("COMMANDEM_LOCAL_LLM_MODEL"))
+
+	// --- set a model -------------------------------------------------------
+	if len(args) > 0 {
+		want := strings.TrimSpace(args[0])
+		if serverURL == "" {
+			fmt.Fprintln(os.Stderr, "commandem: no local server found. Start one (e.g. `ollama serve`) or pass --url.")
+			return 1
+		}
+		if len(models) > 0 && !containsModel(models, want) && !force {
+			fmt.Fprintf(os.Stderr, "commandem: %s doesn't serve a model named %q.\n\n", serverLabel(serverURL), want)
+			fmt.Fprintln(os.Stderr, "Available:")
+			for _, m := range models {
+				fmt.Fprintf(os.Stderr, "  %s\n", m)
+			}
+			fmt.Fprintf(os.Stderr, "\nPull it first (`ollama pull %s`), or pass --force to set it anyway.\n", want)
+			return 1
+		}
+		prefs.LocalLLMURL, prefs.LocalLLMModel = serverURL, want
+		prefs.LocalLLMTier = strings.TrimSpace(tierFlag) // "" = infer from the name
+		if err := support.SavePreferences(prefs); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		tier := prefs.LocalLLMTier
+		if tier == "" {
+			tier = llm.TierForModel(want)
+		}
+		fmt.Printf("commandem: local model set to %s (%s, tier: %s).\n", want, serverLabel(serverURL), tier)
+		fmt.Printf("  Saved to %s -- the CLI and the menubar app both read it.\n", support.SettingsPath())
+		fmt.Println()
+		fmt.Println("  " + routingConsequence(tier))
+		return 0
+	}
+
+	// --- show ---------------------------------------------------------------
+	if jsonOut {
+		out := map[string]any{
+			"server":     serverURL,
+			"discovered": discovered,
+			"current":    current,
+			"models":     modelInfo(models),
+			"settings":   support.SettingsPath(),
+		}
+		return emitJSON(out)
+	}
+
+	if serverURL == "" {
+		fmt.Println("commandem: no local model server found.")
+		fmt.Println()
+		fmt.Println("  Cheap tasks currently route to the on-device (apple) model if it's")
+		fmt.Println("  available, else to a cloud provider. The on-device model is free and")
+		fmt.Println("  zero-config but FIXED-SMALL (~4K window) and cannot be swapped --")
+		fmt.Println("  Apple exposes exactly one system model.")
+		fmt.Println()
+		fmt.Println("  To run a bigger free model that commandem will auto-prefer:")
+		fmt.Println("    brew install ollama && ollama serve")
+		fmt.Println("    ollama pull qwen2.5-coder:14b")
+		fmt.Println("    commandem model qwen2.5-coder:14b")
+		return 0
+	}
+
+	fmt.Printf("Local model server: %s\n", serverLabel(serverURL))
+	if discovered {
+		fmt.Println("  (auto-discovered -- nothing configured)")
+	}
+	fmt.Println()
+	if len(models) == 0 {
+		fmt.Println("  The server is up but serves no models. Pull one (`ollama pull qwen2.5-coder:14b`).")
+		return 0
+	}
+	sorted := append([]string(nil), models...)
+	sort.Strings(sorted)
+	for _, m := range sorted {
+		mark := " "
+		if m == current {
+			mark = "*"
+		}
+		tier := llm.TierForModel(m)
+		note := "loses to the on-device model for cheap tasks"
+		if llm.BeatsOnDevice(tier) {
+			note = "auto-preferred over the on-device model"
+		}
+		fmt.Printf("  %s %-32s tier: %-6s %s\n", mark, m, tier, note)
+	}
+	fmt.Println()
+	if current == "" {
+		fmt.Println("  No model selected. Pick one:  commandem model <name>")
+	} else {
+		fmt.Printf("  Selected: %s. Switch:  commandem model <name>\n", current)
+	}
+	return 0
+}
+
+func containsModel(models []string, want string) bool {
+	for _, m := range models {
+		if m == want {
+			return true
+		}
+	}
+	return false
+}
+
+func serverLabel(url string) string {
+	if n := llm.LocalServerName(url); n != "" {
+		return fmt.Sprintf("%s (%s)", n, url)
+	}
+	return url
+}
+
+func routingConsequence(tier string) string {
+	if llm.BeatsOnDevice(tier) {
+		return "Cheap tasks (commit messages, suggest chips) will now use THIS model -- " +
+			"it's free and more capable than the on-device one."
+	}
+	return "NOTE: this model is low-tier, so the on-device (apple) model will still win " +
+		"cheap tasks. Pull a :14b or :32b to have this one preferred."
+}
+
+func modelInfo(models []string) []map[string]any {
+	out := make([]map[string]any, 0, len(models))
+	for _, m := range models {
+		tier := llm.TierForModel(m)
+		out = append(out, map[string]any{
+			"name": m, "tier": tier, "beats_on_device": llm.BeatsOnDevice(tier),
+		})
+	}
+	return out
+}
