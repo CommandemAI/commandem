@@ -333,3 +333,42 @@ See [CHANGELOG.md](CHANGELOG.md) for a version-by-version history of features an
 ## License
 
 [MIT](LICENSE)
+
+## Privacy
+
+Commandem is honest about this because the whole product is a trust argument.
+
+**What Commandem itself does:** nothing sneaky. There is no hosted backend, no
+account, no telemetry, and no analytics. Commandem is a single binary on your
+machine. Your registry, chat transcripts, cross-project memory, and agent state
+live on **your disk** (`~/Library/Application Support/commandem/`) and are never
+sent anywhere by us. We do not proxy, intercept, or store your code.
+
+**What does leave your machine:** whatever you send to a model. Frontier models
+run in the provider's cloud — that is unavoidable, and we will not pretend
+otherwise. Commandem talks to the provider you configured (Anthropic, OpenAI,
+Google, or a local server) **directly, with your own credentials**, under *their*
+terms. There is no Commandem middleman, but there is still a provider.
+
+**The part most people miss — Anthropic trains on Claude Code by default.**
+Since [Aug 28, 2025](https://www.anthropic.com/news/updates-to-our-consumer-terms),
+Free/Pro/**Max** accounts have model training **ON by default**, and Anthropic's
+docs confirm this **includes Claude Code used from those accounts**. Retention is
+**5 years** when training is on (30 days if you opt out).
+
+- `CLAUDE_CODE_OAUTH_TOKEN` (a Pro/Max **subscription**, what `commandem node`
+  and Claude Code use) = **consumer terms** -> trained on **unless you opt out**.
+- `ANTHROPIC_API_KEY` (**API/commercial** terms) = **not** used for training by
+  default.
+
+**If you care, do one of these:**
+1. Opt out at [claude.ai/settings/data-privacy-controls](https://claude.ai/settings/data-privacy-controls)
+   (applies going forward; data already in a training run can't be pulled back), or
+2. Use an `ANTHROPIC_API_KEY` (commercial terms) instead of a subscription token —
+   you pay per token instead of using your plan's quota, or
+3. Route trivial work to the on-device/`local` providers (see `commandem route`),
+   which never leave the machine at all.
+
+Commandem cannot enforce any of this for you — the training toggle is an
+account-level setting at Anthropic that no CLI wrapper can set. We can only tell
+you it exists, which is more than most tools do.

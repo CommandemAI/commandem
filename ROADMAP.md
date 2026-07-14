@@ -447,6 +447,32 @@ surfaces / providers -- do not compete with them, and do not rebuild them.
   if you wanted cloud handoff you'd just open Cowork. Absorb its OUTPUT; don't
   become its launcher.
 
+## Privacy honesty (trust is the product) -- 2026-07
+
+We were claiming "your data never leaves your machine" on the website. That is
+FALSE -- frontier models run in the provider's cloud; code obviously leaves.
+Corrected to the claim we can actually defend: **Commandem never sees your code**
+(no backend, no accounts, no telemetry; registry/chats/memory on your disk; you
+talk to the provider DIRECTLY with your own credentials -- no middleman). For a
+product whose entire pitch is trust, getting caught overclaiming here would be
+fatal, and a power dev WOULD catch it.
+
+The uncomfortable fact we now state plainly (README "Privacy"): since 2025-08-28
+Anthropic trains on Free/Pro/**Max** accounts **by default**, and that INCLUDES
+Claude Code from those accounts (5-year retention; 30 days if opted out). Our own
+Outpost uses `CLAUDE_CODE_OAUTH_TOKEN` = a Max subscription = consumer terms =
+trained on unless the user opted out. `ANTHROPIC_API_KEY` = commercial terms = not
+trained on by default. Commandem CANNOT enforce this (it's an account-level toggle
+at claude.ai); we can only surface it.
+
+- **Surface the auth-mode privacy tradeoff in `doctor`.** `claudeauth.go` ALREADY
+  distinguishes the credential kind (`claudeAuthCredential()` -> "oauth" |
+  "api_key"). So `commandem doctor` (and the node's startup warning) can tell you:
+  "You're on a SUBSCRIPTION token -- Anthropic trains on this by default unless you
+  opted out at claude.ai/settings/data-privacy-controls. An API key uses commercial
+  terms (no training)." Telling a user an uncomfortable truth about their own
+  provider is exactly the trust the product sells -- and no competitor does it. (S)
+
 ## Watching (external landscape)
 
 Not work items; revisit triggers.
