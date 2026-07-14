@@ -44,6 +44,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/icloud"
+	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -206,13 +207,31 @@ func localLLMDepCheck() depCheck {
 	model := os.Getenv("COMMANDEM_LOCAL_LLM_MODEL")
 	switch {
 	case url != "" && model != "":
-		return dep("local", depOK, false, fmt.Sprintf("configured (%s, %s)", url, model), "")
+		// Surface the CONSEQUENCE, not just the config: the router breaks the
+		// free-vs-free tie with apple by capability (localLeanCovers/promoteLocal),
+		// so tell the user which on-device model actually wins.
+		tier := llm.EffectiveLocalTier()
+		verdict := "auto-preferred over the on-device (apple) model for cheap tasks"
+		if tier == "low" {
+			verdict = "weaker than the on-device (apple) model, which will win cheap tasks; " +
+				"pull a bigger model (e.g. a :14b/:32b) to have this preferred"
+		}
+		return dep("local", depOK, false,
+			fmt.Sprintf("configured (%s, %s) [tier: %s -- %s]", url, model, tier, verdict), "")
 	case url != "" || model != "":
 		return dep("local", depWarn, false, "half-configured (needs BOTH url + model)",
 			"set COMMANDEM_LOCAL_LLM_URL and COMMANDEM_LOCAL_LLM_MODEL")
 	default:
-		return dep("local", depSkip, false, "not set up (optional local model: ollama / LM Studio / vLLM)",
-			"set COMMANDEM_LOCAL_LLM_URL + COMMANDEM_LOCAL_LLM_MODEL")
+		// Discoverability: on a Mac the on-device `apple` model is free + zero-config
+		// but FIXED-SMALL (~4K window). Most users never learn they can point
+		// commandem at ollama and get a much stronger FREE model that the router will
+		// automatically prefer. Say so here -- it's the only place they'd find out.
+		return dep("local", depSkip, false,
+			"not set up (optional). The on-device `apple` model is free but fixed-small "+
+				"(~4K window); a local server lets you run a BIGGER free model, and commandem "+
+				"auto-prefers it when it's stronger",
+			"install ollama, `ollama pull qwen2.5-coder:14b`, then set "+
+				"COMMANDEM_LOCAL_LLM_URL=http://localhost:11434/v1 + COMMANDEM_LOCAL_LLM_MODEL")
 	}
 }
 
