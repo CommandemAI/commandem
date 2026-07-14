@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 )
@@ -28,6 +29,16 @@ type Preferences struct {
 	// means "detect from the environment". The COMMANDEM_LANG env var overrides
 	// this for a single invocation. See internal/i18n.
 	Lang string `json:"lang,omitempty" toml:"lang,omitempty"`
+
+	// Local-model selection. These live in settings.toml rather than only in the
+	// environment for a load-bearing reason: the menubar app is a GUI process, so
+	// it inherits launchd's environment, NOT your shell's. A COMMANDEM_LOCAL_LLM_MODEL
+	// exported in ~/.zshrc therefore works in the terminal and is SILENTLY INVISIBLE
+	// to the app. A pref is seen by both. Env still wins when set (the escape hatch);
+	// prefs are the persistent default. See ApplyEnv.
+	LocalLLMURL   string `json:"local_llm_url,omitempty" toml:"local_llm_url,omitempty"`
+	LocalLLMModel string `json:"local_llm_model,omitempty" toml:"local_llm_model,omitempty"`
+	LocalLLMTier  string `json:"local_llm_tier,omitempty" toml:"local_llm_tier,omitempty"`
 }
 
 // SettingsPath returns the absolute path to settings.toml.
@@ -147,4 +158,27 @@ func (p Preferences) DefaultModeOr(fallback string) string {
 		return p.DefaultMode
 	}
 	return fallback
+}
+
+// ApplyEnv seeds the local-model environment from the saved preferences, WITHOUT
+// overriding anything already set. Order of authority: explicit env (a shell
+// export or a trusted .env) > settings.toml > unset.
+//
+// This one function is what makes `commandem model <name>` stick everywhere: every
+// existing os.Getenv("COMMANDEM_LOCAL_LLM_*") read site in internal/llm keeps
+// working unchanged, and the GUI app -- which never sees your shell env -- now
+// picks up the same model the CLI uses.
+func (p Preferences) ApplyEnv() {
+	setIfUnset := func(k, v string) {
+		if strings.TrimSpace(v) == "" {
+			return
+		}
+		if strings.TrimSpace(os.Getenv(k)) != "" {
+			return // explicit env wins
+		}
+		_ = os.Setenv(k, v)
+	}
+	setIfUnset("COMMANDEM_LOCAL_LLM_URL", p.LocalLLMURL)
+	setIfUnset("COMMANDEM_LOCAL_LLM_MODEL", p.LocalLLMModel)
+	setIfUnset("COMMANDEM_LOCAL_LLM_TIER", p.LocalLLMTier)
 }
