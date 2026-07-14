@@ -1294,6 +1294,70 @@ bidirectional state merge.
   surface already states. Activity-feed folding (the node's receipts,
   already in its `/api/queue` response) is a documented fast-follow.
 
+## Positioning (the thesis every feature is tested against)
+
+**Commandem is the layer ABOVE the agents, not another agent.** Vendors own
+ENGINES; Commandem owns *which engine, on which repo, under which rules, and
+what needs you right now*. This is the same bet as "power users, not average
+users" -- they are not two decisions, they are one (see below).
+
+**The buyer, stated precisely: the developer with SPRAWL and a TRUST problem.**
+
+- *Sprawl* (many repos / agents / machines / cloud surfaces) -> needs the layer
+  above. A person with one repo and one agent does not.
+- *Trust problem* (won't ship code to someone else's cloud; won't let an agent
+  run unsupervised without a floor) -> needs sovereignty + the RiskyToolDenylist.
+
+Both are power-dev traits; neither is an average-user trait. **Test every
+capability against that one sentence.**
+
+**Why vendor proliferation HELPS, not hurts.** Each new vendor surface (Cowork,
+Claude Design, Cursor, the Outpost node, ...) is one more place your work lives
+-- i.e. MORE of the fragmentation Commandem exists to solve. The more places
+work lives, the more you need one place to see it all. So a vendor shipping an
+orchestration or design surface is *evidence for* the thesis, not a threat to
+it. Anthropic's Cowork will win the mass-market "hand off a task, check in from
+my phone" convenience; that user was **never ours** and we do not chase them.
+(The audience question already round-tripped once in 2026-07 -- a morning
+decision widened the target to non-power users, the evening audit reversed it.
+Do not re-litigate. Power devs remain the target.)
+
+**What makes a layer-above defensible** (the only three things a vendor can't
+copy):
+
+1. **It spans what no vendor will span.** Anthropic will never show you Gemini's
+   runs; Cursor will never show you Cowork's. Only a neutral layer can.
+2. **It owns the surface they don't want.** Your local filesystem, your 40+
+   repos, your git, your machine. Their products are cloud-shaped by necessity.
+3. **It holds the state they can't.** Cross-project memory across ALL agents,
+   the attention policy, your guardrails. That context compounds; it's yours.
+
+**The pruning mandate this creates: ROUTE, NEVER REBUILD.** If a vendor does a
+thing better, Commandem *dispatches to it* and *absorbs its output* -- it does
+not reimplement it. (This is the older "Dispatch, don't reimplement" doctrine,
+generalized from agent CLIs to whole products.) Concretely: Cowork becomes an
+execution surface folded into `queue`; Claude Design becomes a provider on the
+`design` MCP rung. **Kill any feature whose only pitch is "we can also do X."**
+Commandem must never try to be the best place to DO the thing -- only the best
+place to know what to do and route it. The moment it tries to out-chat Claude
+or out-design Claude Design, it loses.
+
+**The cross-view IS the product.** Not "you can chat here too", but *"across 44
+repos, 3 agents, 2 machines and 1 cloud service: here are the 3 things that need
+you."* Architecturally this promotes `internal/fleet` (Outpost phase 3) from a
+feature to THE centerpiece pattern -- it should generalize from "remote Outpost
+nodes" to "EXECUTION SURFACES" (local runs, Outpost nodes, Cowork tasks, next
+thing), all folded into one queue + one attention view, namespaced.
+
+**Accepted costs (do not flinch at these).** Depth over onboarding (optimize the
+500th hour, not the first 5 minutes). The CLI is the product; the GUI is a view
+(`--json` everywhere -- they will pipe it and cron it). Escape hatches, not walls
+(`--force`, `--allow-web`, `POLARIS_NO_SANDBOX=1`: named, logged, opt-in -- trust
+the user). The guided wizard stays a convenience, never the front door. TAM is
+capped and growth is slow/organic (OSS/GitHub is the channel, not app stores).
+Success is DEPTH OF USE, not signups: a small number of people who would be
+genuinely wrecked without it.
+
 ## Scope boundary
 
 Commandem coordinates work across coding projects. It does **not**:
