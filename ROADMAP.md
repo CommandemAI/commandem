@@ -407,6 +407,46 @@ inline-/ completion). The CLI/chat-surface borrows from the meta-analysis
 (TUI, slash commands, session resume, streaming, cost, headless/JSON, MCP,
 plugins) were already present -- P1-P6 are where the genuine gaps are.
 
+## Absorb the vendor surfaces (route, never rebuild) -- 2026-07
+
+Anthropic shipped **Cowork** (web + phone task handoff) and **Claude Design**
+(design/prototype tool, research preview). Per the positioning thesis in
+CLAUDE.md: each new vendor surface is one more place your work lives, i.e. MORE
+of the fragmentation Commandem exists to solve. So ABSORB them as execution
+surfaces / providers -- do not compete with them, and do not rebuild them.
+
+- **Generalize `internal/fleet` from "Outpost nodes" -> "EXECUTION SURFACES".**
+  Phase 3's fleet aggregation (read-only HTTP pull of remote runs, folded into
+  `queue`, namespaced `<surface>:<id>`, offline-tolerant) is the centerpiece
+  pattern, not a side feature. Any place work runs -- local, an Outpost node, a
+  cloud task -- folds into ONE queue + ONE attention view. Rename/reframe
+  accordingly. (M)
+
+- **Cowork -> a fleet source.** GATED on whether Anthropic exposes a task
+  list/status API. If yes: an `internal/sources/cowork` (or literally a fleet
+  entry) folds Cowork tasks into `commandem queue` next to local + Outpost runs;
+  cancel-through maps onto the existing kill-through. The menubar + iOS inherit
+  it for free (they read the local CLI). If there's NO API, we still get level-1
+  integration for FREE: a Cowork task that lands as a PR already shows up via the
+  existing `gh` source in the attention bucket + `review --pr N`. Check that
+  first -- it may be most of the value. (M, gated)
+
+- **Claude Design -> a second provider on the `design` MCP rung.** It ships as a
+  REMOTE MCP server (`https://api.anthropic.com/v1/design/mcp`) -- the exact seam
+  `commandem design` already uses for Figma's remote MCP (wire it into the repo's
+  `.mcp.json`, one-time OAuth via `/mcp`, then stage the implement-this task
+  plan-only). So this is a near drop-in second provider, and the loop already
+  closes: `analyze --against` gives the MATCHES/CLOSE/DIVERGES verdict and
+  `verify-visual` screenshots the live render and stages the gaps. Claude Design
+  ingests your real design system, so we'd get design-system-AWARE implementation
+  verification nearly free. NB it's a research preview -- treat the MCP surface
+  like the Figma contract (pinned, re-verified on upgrade), not a stable API. (S-M)
+
+- **Do NOT build: dispatch-to-Cowork.** Launching Cowork tasks FROM Commandem
+  cuts against the sovereignty thesis (ships your work to Anthropic's cloud), and
+  if you wanted cloud handoff you'd just open Cowork. Absorb its OUTPUT; don't
+  become its launcher.
+
 ## Watching (external landscape)
 
 Not work items; revisit triggers.
