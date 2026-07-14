@@ -175,6 +175,7 @@ var verbGroupID = map[string]string{
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
 	"commit": "agent", "testgap": "agent",
 	"eval": "agent", "eval-codebase": "agent", "route": "agent", "changelog": "agent",
+	"model":    "agent",
 	"analyze":  "agent",
 	"remember": "agent", "recall": "agent", "suggest": "agent", "post-commit": "agent", "issue": "agent",
 	"design": "agent", "verify-visual": "agent",
@@ -1057,6 +1058,15 @@ func subcommands() []*cobra.Command {
 				fs.Int("max-tokens", 1000, "With --run: maximum output tokens.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdRoute),
+		leafCobra("model [flags] [<name>]",
+			"Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persists for the CLI + app).",
+			func(fs *pflag.FlagSet) {
+				fs.String("url", "", "The OpenAI-compatible server URL (default: auto-discover).")
+				fs.String("tier", "", "Override the inferred capability tier: low|medium|high.")
+				fs.Bool("clear", false, "Stop using a local model.")
+				fs.Bool("force", false, "Set a model the server doesn't list (or ignore an unreachable server).")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdModel),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}
 }
@@ -1160,6 +1170,12 @@ func execute(args []string) int {
 	// commandem's .env files before any verb runs. Real env always wins; opt out
 	// with COMMANDEM_NO_DOTENV=1 (or the legacy COMMANDEM_NO_DOTENV=1).
 	support.LoadDotenv()
+	// Then seed the local-model config from settings.toml for anything the env
+	// did NOT already set. This is why `commandem model` works in the GUI app,
+	// which never inherits a shell export. (Env > prefs; see Preferences.ApplyEnv.)
+	if p, err := support.LoadPreferences(); err == nil {
+		p.ApplyEnv()
+	}
 	support.AliasCommandemEnv()
 	initLocale()
 	root := newRootCmd()
