@@ -53,6 +53,66 @@ func TestWritePhasesRoundTrip(t *testing.T) {
 	}
 }
 
+// TestWriteRoadmapRoundTrip: a roadmap (milestones + phase links) round-trips
+// through WriteRoadmap/LoadManifest, and prose survives.
+func TestWriteRoadmapRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	writePhasesFixture(t, dir)
+
+	r := Roadmap{
+		Milestones: []Milestone{
+			{Title: "Ship publicly", Why: "reach real users", Status: "now", Due: "2026-09-01"},
+			{Title: "Prove the moat", Status: "next"},
+		},
+		Phases: []Phase{
+			{Title: "Docs pass", Status: "now", Milestone: "Ship publicly"},
+			{Title: "Fleet demo", Status: "next", Milestone: "Prove the moat"},
+			{Title: "Loose end", Status: "later"}, // unaligned
+		},
+	}
+	if err := WriteRoadmap(dir, r); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Milestones) != 2 || cfg.Milestones[0].Title != "Ship publicly" ||
+		cfg.Milestones[0].Why != "reach real users" || cfg.Milestones[0].Due != "2026-09-01" {
+		t.Errorf("milestones round-trip wrong: %+v", cfg.Milestones)
+	}
+	if len(cfg.Phases) != 3 || cfg.Phases[0].Milestone != "Ship publicly" ||
+		cfg.Phases[2].Milestone != "" {
+		t.Errorf("phase links round-trip wrong: %+v", cfg.Phases)
+	}
+
+	// WritePhases (phase-only edit) must PRESERVE the milestones.
+	kept := cfg.Phases
+	kept[0].Status = "done"
+	if err := WritePhases(dir, kept); err != nil {
+		t.Fatal(err)
+	}
+	cfg2, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg2.Milestones) != 2 {
+		t.Errorf("WritePhases wiped milestones: ms=%d", len(cfg2.Milestones))
+	}
+	if cfg2.Phases[0].Status != "done" {
+		t.Errorf("WritePhases didn't apply phase edit: %+v", cfg2.Phases[0])
+	}
+
+	raw, _ := os.ReadFile(filepath.Join(dir, ManifestName))
+	if !strings.Contains(string(raw), "a user comment") {
+		t.Errorf("prose lost after roadmap write")
+	}
+	// Exactly one managed block (no duplication across the two writes).
+	if n := strings.Count(string(raw), phaseBlockStart); n != 1 {
+		t.Errorf("expected exactly 1 managed block, got %d", n)
+	}
+}
+
 // TestWritePhasesMigratesLegacyBlock reproduces the rename-migration bug: a
 // manifest carrying the OLD "polaris roadmap" managed block must be MIGRATED
 // (the legacy block stripped + rewritten with the commandem marker) on the next

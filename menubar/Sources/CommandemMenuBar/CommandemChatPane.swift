@@ -103,7 +103,8 @@ struct ChatPaneView: View {
     let models = ChatModelPrefs.all
     let efforts = ChatEffortPrefs.all
 
-    private var effectiveResume: String? {
+    // internal (not private): ChatActions' restartOnCurrentSettings resumes by it.
+    var effectiveResume: String? {
         // The session picker (@latest / a picked id) is claude-specific -- those
         // ids belong to claude sessions and can't be resumed under codex/gemini,
         // and codex/gemini chain their own resume in-memory within a live
@@ -133,13 +134,15 @@ struct ChatPaneView: View {
     // REPRODUCIBLE across re-binds so the start task reattaches to
     // the registry's live chat instead of restarting it: every
     // component is either constant (project), persisted per-project
-    // (mode/model/effort), or a stable default (pick=.auto ->
-    // "@latest"). Used to be hashed with a `seeded` bool to suppress
-    // the pre-seeding transient default; now mode/model/effort/pick
-    // arrive pre-seeded from ProjectViewState (registry-init reads
-    // from prefs), so the gate is gone.
+    // (mode), or a stable default (pick=.auto -> "@latest").
+    // chatModel/chatEffort are deliberately NOT part of the identity:
+    // a mid-session model change is applied LAZILY on the next send
+    // (queueModelSwitch), because keying the start task on the model
+    // meant touching the picker instantly killed + respawned claude
+    // and replayed the whole session -- the "changed the model and
+    // the chat reloaded with massive lag" bug.
     private var chatKey: String {
-        "\(project)|\(effectiveResume ?? "")|\(mode)|\(chatModel)|\(chatEffort)|\(chatAgent)"
+        "\(project)|\(effectiveResume ?? "")|\(mode)|\(chatAgent)"
     }
 
     var body: some View {
@@ -414,30 +417,15 @@ struct ChatPaneView: View {
             // turn the main-thread layout queue could fall behind
             // unboundedly and the window appeared frozen. Keeping the
             // tree shape constant is the standard SwiftUI fix.
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text("claude is replying…")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                // Live elapsed counter: proves the wait is moving (not frozen)
-                // and, since Opus 4.8 hides thinking text, that a silent turn is
-                // still genuinely in flight. A long count is the cue to Stop.
-                if let started = chat.turnStartedAt {
-                    Text(started, style: .timer)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.tertiary)
-                }
-                Spacer()
-            }
-            .padding(.horizontal, Space.sm)
-            .padding(.top, 6)
-            .opacity(chat.busy && chat.streaming.isEmpty
-                     && chat.thinking.isEmpty ? 1 : 0)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Claude is replying")
-            .accessibilityHidden(!(chat.busy && chat.streaming.isEmpty
-                                   && chat.thinking.isEmpty))
-            .allowsHitTesting(false)
+            // The animated "replying" indicator lives in its OWN leaf view. The
+            // indeterminate ProgressView and Text(_, style: .timer) are both
+            // continuous animations; inlined in ChatPaneView.body they re-
+            // evaluated the WHOLE pane + transcript ~40x/s (a measured render
+            // storm, independent of streaming). Isolated here, their animation
+            // invalidations stay contained to this ~nothing view.
+            ReplyingIndicatorBar(show: chat.busy && chat.streaming.isEmpty
+                                 && chat.thinking.isEmpty,
+                                 startedAt: chat.turnStartedAt)
             // Reactive smart-replies to the agent's last message, or (once you
             // type) draft-aware next-message suggestions. Extracted to a
             // property to keep the body's type-check tractable.
@@ -470,6 +458,18 @@ struct ChatPaneView: View {
             // session / New). mode/model/effort/pick now arrive
             // pre-seeded from ProjectViewState's init, so there's no
             // transient-default phase to gate against.
+            if chat.controlKey == chatKey && chat.everStarted
+                && chat.isRunning { return }
+            // Debounce the SPAWN: starting a chat shells `commandem chat` ->
+            // claude (a real process, seconds of cold start). Rapidly switching
+            // projects must not spawn one per fly-by. .task(id: chatKey) cancels
+            // this task the instant chatKey changes, so a project you pass
+            // through never reaches start(); only one you LAND on (350ms) does.
+            // Already-running projects reattach above, before this wait, so
+            // switching among open chats stays instant.
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled else { return }
+            // Re-check the reattach guard after the wait -- state may have moved.
             if chat.controlKey == chatKey && chat.everStarted
                 && chat.isRunning { return }
             chat.stop()
@@ -514,6 +514,11 @@ struct ChatPaneView: View {
             guard newValue != nil, switchOnFlag else { return }
             retryFlaggedOnFallback()
         }
+        // A model/effort change mid-session is DEFERRED to the next send
+        // (no instant restart + history replay). The flagged-retry flow
+        // (pendingResend set) restarts immediately to deliver the retry.
+        .onChange(of: chatModel) { _ in queueModelSwitch() }
+        .onChange(of: chatEffort) { _ in queueModelSwitch() }
         // Persistence of mode/chatModel/chatEffort/chatPick to
         // UserDefaults now lives in ProjectViewState's didSet
         // observers (set there because it co-locates per-project view
@@ -558,6 +563,17 @@ struct ChatPaneView: View {
                 ChatDraftPrefs.setDraft(v, for: project)
             }
             scheduleNudge()
+        }
+        // Another surface (the roadmap's "work on this in chat" buttons) queued
+        // text to tee up in the composer -- load it for review (append, never
+        // clobber what the user was typing), then clear the one-shot signal. It
+        // is NOT auto-sent: passing an action to chat hands it over for the user
+        // to edit and send, it doesn't fire an agent turn behind their back.
+        .onChange(of: chat.pendingDraft) { queued in
+            guard let queued, !queued.isEmpty else { return }
+            chat.pendingDraft = nil
+            let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+            draft = trimmed.isEmpty ? queued : trimmed + "\n" + queued
         }
         .onDisappear {
             draftSaveTask?.cancel()
@@ -662,5 +678,75 @@ struct ConfirmCard: View {
         .overlay(RoundedRectangle(cornerRadius: Radius.md)
             .stroke(accent.opacity(0.4)))
         .padding(.horizontal, Space.sm).padding(.top, 6)
+    }
+}
+
+// ReplyingIndicatorBar isolates the animated "claude is replying" indicator (an
+// indeterminate ProgressView + a live elapsed Text(_, style: .timer)) into its
+// own leaf view. Both are CONTINUOUS animations; when they lived inline in
+// ChatPaneView.body they re-evaluated the whole pane + transcript ~40x/second (a
+// measured RenderWatch storm that made even project switching lag). As a
+// separate view whose inputs are plain values, their animation invalidations
+// stay contained here. A fixed row height keeps the outer tree shape constant
+// across the busy flip (so the ScrollView + sibling pane don't re-measure -- the
+// reason this was opacity-toggled rather than `if`-gated originally).
+private struct ReplyingIndicatorBar: View {
+    let show: Bool
+    let startedAt: Date?
+    // A rotating whimsical status word (Claude-Code style) instead of a static
+    // "replying". SAFE here only because this is an isolated leaf view: the
+    // rotation timer re-renders THIS ~nothing view, never the pane/transcript.
+    @State private var wordIndex = 0
+    // Playful gerunds in the spirit of Claude Code's status line. Kept lowercase
+    // to match the composer's quiet voice; the ellipsis is added at render.
+    private static let words = [
+        "cerebrating", "percolating", "ruminating", "conjuring", "noodling",
+        "marinating", "tinkering", "pondering", "finagling", "computing",
+        "cogitating", "brewing", "simmering", "synthesizing", "manifesting",
+        "reticulating", "mulling", "hatching", "crafting", "vibing",
+        "coalescing", "puttering", "scheming", "ideating", "transmuting",
+    ]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            // Mount the spinner ONLY while shown -- an unmounted ProgressView
+            // doesn't animate. A same-size placeholder holds the row height.
+            if show {
+                ProgressView().controlSize(.small)
+            } else {
+                Color.clear.frame(width: 16, height: 16)
+            }
+            Text(show ? "\(Self.words[wordIndex % Self.words.count])…"
+                      : "claude is replying…")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .contentTransition(.opacity)
+                .animation(Motion.animation(.easeInOut(duration: 0.25)), value: wordIndex)
+            if show, let startedAt {
+                Text(startedAt, style: .timer)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.tertiary)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, Space.sm)
+        .padding(.top, 6)
+        .opacity(show ? 1 : 0)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Claude is replying")
+        .accessibilityHidden(!show)
+        .allowsHitTesting(false)
+        // Rotate the word every ~2.4s WHILE replying. The task is keyed on `show`
+        // so it starts on a fresh turn and cancels the instant the turn ends --
+        // no timer runs at rest. One @State bump per cycle; leaf-contained.
+        .task(id: show) {
+            guard show else { return }
+            wordIndex = Int.random(in: 0..<Self.words.count)
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_400_000_000)
+                if Task.isCancelled { break }
+                wordIndex &+= 1
+            }
+        }
     }
 }

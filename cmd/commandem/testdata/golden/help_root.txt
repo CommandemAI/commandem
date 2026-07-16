@@ -119,7 +119,7 @@ Registry & hygiene:
   redact                 Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.
   registry               Run the self-hostable artifact registry (serve) or moderate submissions (queue/approve/reject/rekey).
   remove                 Un-track a project from polaris's registry (in-repo polaris.toml kept).
-  roadmap                Show or edit a project's roadmap phases (managed [[phase]] block in polaris.toml).
+  roadmap                Show or edit a project's roadmap: its milestones/goals and the phases that support them.
   scan                   Scan a directory tree for git repos and register them in bulk.
   tag                    Edit a project's tags in the registry index.
   tags                   List all tags in use across registered projects with counts.

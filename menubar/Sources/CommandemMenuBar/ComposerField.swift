@@ -66,7 +66,16 @@ struct ComposerField: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         guard let tv = nsView.documentView as? ComposerTextView else { return }
-        if tv.string != text { tv.string = text }
+        // Apply an EXTERNAL binding change (draft restore on project switch,
+        // clear-on-send, the roadmap "work on this in chat" tee-up), but NEVER
+        // clobber what the user is actively typing. Our own debounced pushes
+        // (see textDidChange) echo back as text == coordinator.lastPushed, which
+        // we ignore so a mid-debounce parent re-render can't reset the field to a
+        // stale value and drop keystrokes.
+        if tv.string != text && text != context.coordinator.lastPushed {
+            tv.string = text
+            context.coordinator.lastPushed = text
+        }
         tv.onSend = onSend
         tv.onRecall = onRecall
         // Only assign when actually changed: placeholderString's didSet
@@ -88,7 +97,24 @@ struct ComposerField: NSViewRepresentable {
         private(set) var files: [String] = []
         private var loadedDir: String?
         private var wasInToken = false
-        init(text: Binding<String>) { self.text = text }
+        // The last value WE pushed into the binding. updateNSView compares
+        // against it so our own debounced push doesn't echo back and clobber the
+        // live field. See textDidChange for why the push is debounced.
+        var lastPushed: String
+        private var syncItem: DispatchWorkItem?
+        init(text: Binding<String>) {
+            self.text = text
+            self.lastPushed = text.wrappedValue
+        }
+
+        // flush pushes the field's current text into the binding SYNCHRONOUSLY,
+        // cancelling any pending debounce. Called before send so a turn never
+        // fires with a stale draft.
+        func flush(_ tv: NSTextView) {
+            syncItem?.cancel(); syncItem = nil
+            lastPushed = tv.string
+            if text.wrappedValue != tv.string { text.wrappedValue = tv.string }
+        }
 
         // Cache the project's git-tracked files (for @-mentions), loaded once
         // per working dir off the main thread.
@@ -117,7 +143,29 @@ struct ComposerField: NSViewRepresentable {
 
         func textDidChange(_ note: Notification) {
             guard let tv = note.object as? ComposerTextView else { return }
-            text.wrappedValue = tv.string
+            // DECOUPLE typing from SwiftUI. NSTextView owns the text natively
+            // while the user types; pushing to the @Binding on every keystroke
+            // re-evaluated the WHOLE ChatPaneView body per character (the typing
+            // lag -- "type prompt after prompt without ANY lag"). Debounce the
+            // push so the pane re-renders at most a few times per second while
+            // typing; send() flushes synchronously (below) so it's never stale.
+            // draft-aware niceties (nudge / suggestions / send-button enable)
+            // simply update on the same short delay.
+            syncItem?.cancel()
+            let item = DispatchWorkItem { [weak self, weak tv] in
+                guard let self, let tv else { return }
+                self.lastPushed = tv.string
+                self.text.wrappedValue = tv.string
+            }
+            syncItem = item
+            // 450ms IDLE debounce (cancel-and-reschedule per keystroke): the
+            // draft push -- and the whole-pane re-eval it triggers -- fires only
+            // ~450ms AFTER you stop typing, so continuous AND natural
+            // word-by-word typing does NOT churn SwiftUI or contend with
+            // keystroke handling on the main thread. send() flushes
+            // synchronously so it's never stale; the send-button enable simply
+            // lags this beat (invisible).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: item)
             // Pop the completion list when the caret first ENTERS an @file or
             // /command token; NSTextView's session then live-filters as more
             // is typed, so we don't re-invoke complete() each keystroke (which
@@ -179,6 +227,10 @@ struct ComposerField: NSViewRepresentable {
                 tv.insertNewlineIgnoringFieldEditor(nil)
                 return true
             }
+            // Flush the debounced draft SYNCHRONOUSLY first so send() never
+            // fires with a stale draft (the binding push is otherwise debounced;
+            // see textDidChange).
+            flush(tv)
             // Defer to the next runloop tick: running send() here would
             // mutate SwiftUI state (and rebuild this view) WHILE the text
             // view is still processing the keystroke -- a re-entrancy that

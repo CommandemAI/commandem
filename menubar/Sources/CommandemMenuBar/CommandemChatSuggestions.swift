@@ -47,10 +47,20 @@ struct ChatSuggestionBar: View {
     @State private var loadSeq = 0
 
     private static let queryMaxLen = 80
-    private static let debounceNanos: UInt64 = 350_000_000
+    // 1.1s: draft-aware suggestions reload only on a REAL "stopped to think"
+    // pause, never between words. Each reload shells a `commandem suggest`
+    // subprocess whose result handling contends with keystroke handling on the
+    // main thread -- firing it on inter-word pauses was a measured typing
+    // stutter. The suggestions are an ambient nicety; a beat of latency is
+    // invisible, a mid-typing stutter is not.
+    private static let debounceNanos: UInt64 = 1_100_000_000
 
     private var query: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var shouldShow: Bool { active && query.count <= Self.queryMaxLen }
+    // Show ONLY when the composer is empty ("what should I ask next"). While you
+    // type you know what you're writing -- draft-aware chips were low-value AND
+    // the reload subprocess contended with keystroke handling (a measured typing
+    // stutter). Empty-only means ZERO suggestion work happens during typing.
+    private var shouldShow: Bool { active && query.isEmpty }
 
     var body: some View {
         Group {
@@ -60,25 +70,27 @@ struct ChatSuggestionBar: View {
         }
         // Keyed on path too: on a cold start commandemPath resolves AFTER first
         // appearance, and the initial load would otherwise fail silently and the
-        // starter chips would never appear until the user typed.
+        // starter chips would never appear.
         .task(id: "\(project)\u{1}\(commandemPath ?? "")") {
-            // Fresh project: reset and load starter chips (no query).
             loadedQuery = "\u{0}"
-            await load(query: query, generate: false)
+            await load(query: "", generate: false)
         }
-        .onChange(of: draft) { _, _ in scheduleReload() }
+        // Reload the starter chips only when the composer RETURNS to empty (e.g.
+        // after a send) -- a cheap transition, not a per-keystroke subprocess.
+        .onChange(of: query.isEmpty) { _, isEmpty in
+            if isEmpty { scheduleReload() } else { debounce?.cancel() }
+        }
     }
 
-    // scheduleReload debounces draft edits into one reload keyed on the new
-    // query, so chips re-rank to what you're typing without a call per keystroke.
+    // scheduleReload loads the empty-composer starter chips on a short settle
+    // (the composer just cleared). No draft is involved, so no typing contention.
     private func scheduleReload() {
         debounce?.cancel()
         guard shouldShow else { return }
-        let q = query
         debounce = Task {
             try? await Task.sleep(nanoseconds: Self.debounceNanos)
             if Task.isCancelled { return }
-            await load(query: q, generate: false)
+            await load(query: "", generate: false)
         }
     }
 

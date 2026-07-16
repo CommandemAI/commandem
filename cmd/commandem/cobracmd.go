@@ -550,6 +550,7 @@ func subcommands() []*cobra.Command {
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 				fs.Bool("approve", false, "Enable interactive Allow/Deny PreToolUse approval prompts.")
 				fs.Bool("allow-elevated", false, "With --approve: let normally-denied tools (git push, gh, curl, wget, WebFetch) PROMPT instead of being blocked; the hard floor stays blocked.")
+				fs.String("autonomy", "", "Full-auto (bypassPermissions) contract: guarded (reversible auto, outward prompts) | guarded-web (+ web reads auto) | full (true full auto, nothing walled). Empty = standard floor.")
 			}, cmdChat)),
 		withProjectCompletion(leafCobra("rewind [flags] <pattern>", "Branch a chat session rewound to before message N (edit/rewind engine).",
 			func(fs *pflag.FlagSet) {
@@ -890,18 +891,18 @@ func subcommands() []*cobra.Command {
 				fs.Bool("clear", false, "Clear all notes for the matched project.")
 			}, cmdNotes)),
 		withProjectCompletion(leafCobra("roadmap [flags] <pattern>",
-			"Show or edit a project's roadmap phases (managed [[phase]] block in polaris.toml).",
+			"Show or edit a project's roadmap: its milestones/goals and the phases that support them.",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("json", false, "Emit the phases as JSON.")
+				fs.Bool("json", false, "Emit the roadmap (milestones + phases) as JSON.")
 				fs.String("add", "", "Append a phase with this title.")
-				fs.Int("set", 0, "Edit phase N (1-indexed): --status/--title/--note.")
+				fs.Int("set", 0, "Edit phase N (1-indexed): --status/--title/--note/--supports.")
 				fs.Int("rm", 0, "Remove phase N (1-indexed).")
 				fs.Int("move", 0, "Move phase N (1-indexed)...")
 				fs.Int("to", 0, "...to position M (1-indexed). Used with --move.")
-				fs.String("status", "", "Phase status: done|now|next|later (with --add/--set).")
+				fs.String("status", "", "Status: done|now|next|later (with --add/--set/--add-milestone/--set-milestone).")
 				fs.String("note", "", "Phase note (with --add/--set).")
 				fs.String("title", "", "New phase title (with --set).")
-				fs.Bool("suggest", false, "LLM next-steps from the roadmap + engineering health.")
+				fs.Bool("suggest", false, "LLM next-steps from the thesis, milestones, phases + engineering health.")
 				fs.String("model", "auto", "With --suggest: LLM provider (claude|gemini|openai|local|auto).")
 				fs.Bool("board", false, "With no project: emit every phase as kanban cards (the board data).")
 				fs.Int("promote", 0, "Create a GitHub issue from phase N and link it (gh; confirms unless --yes).")
@@ -909,8 +910,17 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Skip the --promote confirmation.")
 				fs.String("add-task", "", "With --set N: add a checklist task to phase N.")
 				fs.Int("toggle-task", 0, "With --set N: toggle task M of phase N done/undone.")
+				fs.Int("cycle-task", 0, "With --set N: cycle task M's state pending->done->ask->skip.")
+				fs.String("task-state", "", "With --set N: set task M's state as \"M=state\" (state: pending|done|ask|skip). ask = an agent stops + prompts here; skip = agents pass over it.")
 				fs.Int("rm-task", 0, "With --set N: remove task M from phase N.")
-				fs.String("due", "", "With --set/--add: a target date (YYYY-MM-DD) for the phase.")
+				fs.String("due", "", "With --set/--add/--*-milestone: a target date (YYYY-MM-DD).")
+				// Milestones/goals (the roadmap's backbone).
+				fs.String("add-milestone", "", "Add a milestone/goal with this title.")
+				fs.Int("set-milestone", 0, "Edit milestone N (1-indexed): --milestone-title/--why/--status/--due.")
+				fs.Int("rm-milestone", 0, "Remove milestone N (1-indexed); its phases become unaligned.")
+				fs.String("milestone-title", "", "New milestone title (with --set-milestone).")
+				fs.String("why", "", "How the milestone serves the thesis / its definition of done (with --add-milestone/--set-milestone).")
+				fs.String("supports", "", "With --add/--set N: the milestone TITLE this phase supports (\"\" clears the link).")
 			}, cmdRoadmap)),
 		withProjectCompletion(leafCobra("manifest [flags] <pattern>",
 			"Show or edit a project's polaris.toml convention fields (comment-preserving).",

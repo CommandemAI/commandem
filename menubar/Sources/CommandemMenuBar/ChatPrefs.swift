@@ -119,15 +119,22 @@ enum ChatAppearancePrefs {
 
     static func renderNanos(_ name: String) -> UInt64 {
         switch name {
-        // "Instant" is a 2ms floor, NOT 0. A true 0 bypassed the debounce and
-        // published `streaming` synchronously on every stdout delta -- a token
-        // burst that lands in one runloop tick fired N whole-pane re-renders
-        // instead of one. 2ms (~500Hz) still reads as instant to a human but
-        // coalesces same-tick bursts, so it can't drive the update-storm.
-        case "Instant": return 2_000_000  // ~500Hz floor
-        case "Fast":    return 4_000_000   // ~250Hz
-        case "Slow":    return 33_333_333  // ~30Hz
-        default:        return 8_333_333   // ~120Hz ("Normal")
+        // This is the debounce for publishing the streaming buffer -- i.e. how
+        // often the WHOLE ChatPaneView + transcript re-evaluate during a live
+        // turn. The old values were tuned to display-refresh rates (120Hz
+        // "Normal", 500Hz "Instant"), which measurably drove a render storm:
+        // RenderWatch caught ChatPaneView/ChatTranscript re-rendering ~52x/s
+        // during streaming, pegging the main thread and making the whole app
+        // (project switches included) lag. Streaming text reads as perfectly
+        // smooth at 15-30Hz -- a human cannot distinguish 33ms from 8ms token
+        // latency -- so we cap the publish rate there. Larger nanos = fewer
+        // whole-pane re-evals = less CPU; each step just batches a few more
+        // tokens per publish. 30Hz is the perceptual+perf ceiling; nothing
+        // faster buys smoothness, it only burns renders.
+        case "Instant": return 40_000_000  // 25Hz (was ~500Hz)
+        case "Fast":    return 55_000_000  // ~18Hz (was ~250Hz)
+        case "Slow":    return 150_000_000 // ~7Hz
+        default:        return 80_000_000  // ~12Hz ("Normal", was ~120Hz)
         }
     }
 
@@ -269,9 +276,15 @@ enum ChatModelPrefs {
     static let defaultKey = "commandem.defaultChatModel"
     private static func key(_ p: String) -> String { "commandem.chatModel.\(p)" }
     // Friendly dropdown label for a stored --model value; the value
-    // itself (the tag) is what's passed to claude.
+    // itself (the tag) is what's passed to claude. "default" means we
+    // pass no --model and let claude choose, so say that rather than
+    // showing a bare "default" the user can't interpret.
     static func label(_ m: String) -> String {
-        m == "claude-fable-5" ? "fable 5" : m
+        switch m {
+        case "default": return "Claude's default"
+        case "claude-fable-5": return "fable 5"
+        default: return m
+        }
     }
     static var defaultModel: String {
         let m = UserDefaults.standard.string(forKey: defaultKey) ?? "default"
@@ -310,6 +323,20 @@ enum ChatEffortPrefs {
     static let all = ["default", "low", "medium", "high", "xhigh", "max"]
     static let defaultKey = "commandem.defaultChatEffort"
     private static func key(_ p: String) -> String { "commandem.chatEffort.\(p)" }
+    // Friendly labels matching Claude Code's own effort presentation. "default"
+    // = pass no --effort (claude picks). The top tier is branded "Ultracode"
+    // (Claude Code's name for its highest effort), so commandem reads the same.
+    static func label(_ e: String) -> String {
+        switch e {
+        case "default": return "Claude's default"
+        case "low": return "Low"
+        case "medium": return "Medium"
+        case "high": return "High"
+        case "xhigh": return "Extra high"
+        case "max": return "Ultracode"
+        default: return e
+        }
+    }
     static var defaultEffort: String {
         let e = UserDefaults.standard.string(forKey: defaultKey) ?? "default"
         return all.contains(e) ? e : "default"

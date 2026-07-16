@@ -29,6 +29,15 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	effort, _ := cmd.Flags().GetString("effort")
 	approve, _ := cmd.Flags().GetBool("approve")
 	allowElevated, _ := cmd.Flags().GetBool("allow-elevated")
+	// Bypass-mode autonomy contract (guarded / guarded-web / full). Skew-safe
+	// dual source like approve/allow-elevated: the desktop client sets the ENV
+	// var (an old binary ignores an unknown env var but errors on an unknown
+	// --flag), a human CLI user the flag. "" / unknown -> Standard (prior
+	// behavior). Honored only in bypassPermissions mode (see agents.ChatOpts).
+	autonomy, _ := cmd.Flags().GetString("autonomy")
+	if autonomy == "" {
+		autonomy = os.Getenv("COMMANDEM_CHAT_AUTONOMY")
+	}
 
 	mode := resolveModeCobra(cmd, "default")
 	if !agents.ValidModes[mode] {
@@ -119,6 +128,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		// client sets the ENV var (an old binary ignores an unknown env var
 		// but errors on an unknown --flag), a human CLI user the flag.
 		AllowElevated: allowElevated || os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1",
+		Autonomy:      agents.ParseAutonomyTier(autonomy),
 		MemLimitMB:    resolveMemLimit(cfg),
 	}, os.Stdin, os.Stdout)
 	if err != nil && ctx.Err() == nil {

@@ -198,7 +198,7 @@ enum Snapshot {
             OverviewView(model: m, chatRegistry: ChatRegistry.shared,
                          connection: "connected · updated 11:00:00",
                          onSelect: { _ in }, onAdd: {}, onPalette: {}, onUsage: {},
-                         onHealth: {}, onMonitor: {})
+                         onHealth: {}, onMonitor: {}, onBoard: {})
         }
         // Themed variant: light mode + a CB-vermilion accent, to verify the
         // app-wide theme modifiers (.preferredColorScheme / .tint) take effect.
@@ -206,7 +206,7 @@ enum Snapshot {
             OverviewView(model: m, chatRegistry: ChatRegistry.shared,
                          connection: "connected · updated 11:00:00",
                          onSelect: { _ in }, onAdd: {}, onPalette: {}, onUsage: {},
-                         onHealth: {}, onMonitor: {})
+                         onHealth: {}, onMonitor: {}, onBoard: {})
                 .tint(Color(hex: "D55E00"))
                 .preferredColorScheme(.light)
         }
@@ -376,8 +376,11 @@ enum Snapshot {
         let gSources = ["claude", "codex", "gemini"]
         let gNodes: [SessionGraphNode] = gProjects.enumerated().flatMap { (pi, proj) in
             (0..<4).map { si in
+                // Each project is a star (s0 branches to s1..s3), so s0 is the hub
+                // (degree 3) and each project is one community.
                 SessionGraphNode(id: "p\(pi)s\(si)", title: gTitles[pi][si],
-                                 root: si == 0, source: gSources[si % 3], project: proj)
+                                 root: si == 0, source: gSources[si % 3], project: proj,
+                                 degree: si == 0 ? 3 : 1, hub: si == 0, community: pi)
             }
         }
         var gEdges: [SessionGraphEdge] = []
@@ -426,10 +429,10 @@ enum Snapshot {
         trace("21-roadmap")
         let rmPreview = RoadmapPreview(
             phases: [
-                RoadmapPhase(title: "Core CLI + status/dispatch", status: "done", note: "~80 verbs"),
-                RoadmapPhase(title: "Agent runtime (conductor v2)", status: "done", note: "P1-P6"),
-                RoadmapPhase(title: "Editable per-project roadmaps", status: "now", note: nil),
-                RoadmapPhase(title: "Roadmap milestones in digest", status: "next", note: nil),
+                RoadmapPhase(title: "Core CLI + status/dispatch", status: "done", note: "~80 verbs", milestone: "Ship publicly"),
+                RoadmapPhase(title: "Agent runtime (conductor v2)", status: "done", note: "P1-P6", milestone: "Prove the moat"),
+                RoadmapPhase(title: "Editable per-project roadmaps", status: "now", note: nil, milestone: "Ship publicly"),
+                RoadmapPhase(title: "Roadmap milestones in digest", status: "next", note: nil, milestone: "Prove the moat"),
                 RoadmapPhase(title: "Cross-project roadmap rollup", status: "later", note: nil),
             ],
             passed: 7, total: 9,
@@ -438,9 +441,21 @@ enum Snapshot {
                       message: "1 stale branch (>30 days)", warn: false),
                 .init(name: "coverage", label: "coverage",
                       message: "no coverage report found", warn: true),
-            ])
+            ],
+            milestones: [
+                .init(title: "Ship publicly", why: "OSS/GitHub launch — the growth channel",
+                      status: "now", due: "2026-09-01", phases_done: 1, phases_total: 2),
+                .init(title: "Prove the moat", why: "cross-project fleet + guardrails no single-repo agent can copy",
+                      status: "next", due: nil, phases_done: 1, phases_total: 2),
+            ],
+            next: "Finish \"Editable per-project roadmaps\" (supports \"Ship publicly\").")
         shot("21-roadmap", into: dir, size: CGSize(width: 560, height: 620)) {
             RoadmapView(project: "Commandem", model: m, preview: rmPreview)
+        }
+
+        trace("27-help")
+        shot("27-help", into: dir, size: CGSize(width: 520, height: 560)) {
+            HelpView()
         }
 
         trace("23-roadmap-board")

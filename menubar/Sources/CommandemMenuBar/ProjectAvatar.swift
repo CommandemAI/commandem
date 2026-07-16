@@ -11,12 +11,19 @@ import SwiftUI
 //
 // A nil-identity project (older Go binary) degrades to a neutral "?"
 // monogram, never an empty gap, so mixed-version streams stay legible.
-struct ProjectAvatar: View {
+struct ProjectAvatar: View, Equatable {
     let emoji: String?
     let imagePath: String?
     let colorHex: String?
     let monogram: String?
     var size: CGFloat = 18
+
+    // Value-Equatable so ProjectRow (which embeds an avatar) can skip
+    // re-rendering when only the sidebar SELECTION changed.
+    static func == (a: ProjectAvatar, b: ProjectAvatar) -> Bool {
+        a.emoji == b.emoji && a.imagePath == b.imagePath
+            && a.colorHex == b.colorHex && a.monogram == b.monogram && a.size == b.size
+    }
 
     init(_ p: CommandemProject, size: CGFloat = 18) {
         self.emoji = p.iconEmoji

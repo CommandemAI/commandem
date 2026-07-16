@@ -33,7 +33,22 @@ check_interval_minutes = 15
 # progress_total = 140
 # queue_file = "results/queue.txt"
 
-# >>> polaris roadmap (managed: edit phases in the Polaris app or `polaris roadmap`) >>>
+# >>> commandem roadmap (managed: edit phases in the Commandem app or `commandem roadmap`) >>>
+[[milestone]]
+  title = "Ship publicly (v1.0)"
+  why = "Reach real users; the #1 blocker per the roadmap"
+  status = "now"
+
+[[milestone]]
+  title = "Prove the cross-project moat"
+  why = "Attention + memory + guardrails across the whole fleet -- the layer above the agents"
+  status = "now"
+
+[[milestone]]
+  title = "Absorb the vendor surfaces"
+  why = "Route, never rebuild: fold Cowork/Design/nodes into one queue + attention view"
+  status = "next"
+
 [[phase]]
   title = "Core CLI: status, dispatch, registry"
   status = "done"
@@ -44,6 +59,7 @@ check_interval_minutes = 15
   title = "Agent runtime (conductor v2)"
   status = "done"
   note = "autopilot, orchestrate, runner; guardrails before autonomy"
+  milestone = "Prove the cross-project moat"
   issue = 0
 
 [[phase]]
@@ -98,12 +114,14 @@ check_interval_minutes = 15
   title = "Onboarding + docs for OSS"
   status = "done"
   note = "scan/import polish, quickstart, man pages, examples"
+  milestone = "Ship publicly (v1.0)"
   issue = 0
 
 [[phase]]
   title = "v1.0 public release"
   status = "later"
   note = "rotate the live API key, add LICENSE, tag v1.0.0, announce"
+  milestone = "Ship publicly (v1.0)"
   issue = 0
 
 [[phase]]
@@ -273,12 +291,14 @@ check_interval_minutes = 15
 [[phase]]
   title = "Expose recipes as MCP prompts: wire recipe.Load into polaris mcp's prompts/list + prompts/get (the unused MCP primitive), mapping {{placeholders}} to prompt arguments -- every recipe becomes a native slash command in any MCP client, rendered with real project context. The highest-leverage interop (adopt Anthropic's standard vs invent one); the differentiator is project-context-aware prompts (fabric/dotprompt are context-free)."
   status = "done"
+  milestone = "Absorb the vendor surfaces"
   issue = 0
 
 [[phase]]
   title = "Multi-agent chat proxy: codex + gemini as first-class chat agents"
   status = "now"
   note = "Interactive chat drives non-claude agents via a resume-per-turn proxy (internal/agents/agentproxy.go) emitting the shared ChatEvent protocol; the unattended runtime stays claude-only (the RiskyToolDenylist floor does not port)."
+  milestone = "Absorb the vendor surfaces"
   issue = 0
 
   [[phase.task]]
@@ -334,4 +354,54 @@ check_interval_minutes = 15
   status = "done"
   note = "internal/scaffold; new --template owner/repo[/subdir][@ref]; verified end to end."
   issue = 0
-# <<< polaris roadmap <<<
+
+[[phase]]
+  title = "Full auto redefined by reversibility: auto-approve everything reversible (incl. interactive web reads), PROMPT only irreversible/outward actions (push, publish, history rewrite) via PreToolUse gate in bypassPermissions; exfiltration-capable reads (curl/WebFetch) user-configurable"
+  status = "done"
+  note = "Shipped 2026-07-16: AutonomyTier (standard/guarded/guarded-web/full) in internal/agents/autonomy.go; PreToolUse hook verified in bypass mode; gate classifies reversible=auto / liftable outward=prompt / hard floor=walled; full=nothing walled (disclosed opt-in). CLI --autonomy + COMMANDEM_CHAT_AUTONOMY env; Settings picker with per-tier disclosure. Tests: autonomy_test.go (safety invariant: hard floor never routed to prompt)."
+  milestone = "Prove the cross-project moat"
+  issue = 0
+
+  [[phase.task]]
+    title = "Autonomy contract is USER-SET per project: (1) Full auto = auto-approve reversible, prompt irreversible/outward (default); (2) web reads toggle; (3) TRUE full auto = approve EVERYTHING incl. push/publish -- explicit opt-in, disclosed once, every irreversible action logged (escape hatch doctrine: named, logged, never silent)"
+
+[[phase]]
+  title = "Perf audit execution (2026-07-15 audit): pane persistence + verb latency + tick efficiency"
+  status = "done"
+  note = "Done 2026-07-16: switch CPU 30-35%->13.8% measured. Disk transcript cache (sessions .9s->0, usage 1.3s->0, stats 1.3s->.07); LastTurnFrom tick memo; board column + manifest-stat caches. Pane .id() refactor CLOSED by measurement (no pane hot post-cache); approvals gate + isGitRepo removal rejected as non-issues."
+  milestone = "Ship publicly (v1.0)"
+  issue = 0
+
+  [[phase.task]]
+    title = "Swift: drop .id(project.name) from 12 detail panes (CommandemWindow.swift:2089-2134), migrate state via onChange like ChatPaneView"
+    done = true
+
+  [[phase.task]]
+    title = "Go: roadmap --board stops re-parsing every manifest (roadmap.go:810 + rollup 722, single registry pass)"
+    done = true
+
+  [[phase.task]]
+    title = "Go: stats tail-windowed parse instead of full Aggregate (stats.go:47, was 1.4s)"
+    done = true
+
+  [[phase.task]]
+    title = "Go tick: cache LastTurnFrom by mtime (status.go:365); mtime-gate approvals.List (snapshot.go:272); drop isGitRepo stat (git.go:63)"
+    done = true
+
+  [[phase.task]]
+    title = "Swift small: cache RoadmapBoardView columns; hoist fileExists out of computed props"
+    done = true
+
+[[phase]]
+  title = "Task states beyond the checkbox: done / ask-me (? flag = a queued/autopilot run STOPS on this task and prompts for action) / skip (agent passes over it). Additive TOML (keep done bool, add state field); app checkboxes cycle states; runner/autopilot honor ask-me as a pause-for-approval gate"
+  status = "done"
+  note = "Shipped 2026-07-16: PhaseTask.State (additive, back-compat with Done); TaskState/NextTaskState/SetTaskState helpers + tests; CLI --cycle-task + --task-state M=state; app 4-state cycling checkbox (todo/done/ask?/skip) with tinted glyphs; phasePrompt now tells the agent to STOP+ask on ask-me tasks and SKIP skip tasks. Runtime pause-gate via prompt guidance (not a hard stdin gate)."
+  milestone = "Prove the cross-project moat"
+  issue = 0
+
+[[phase]]
+  title = "Persistent suggest service (warm daemon over the stream socket) instead of per-request subprocess spawns -- the LSP pattern; kills suggestion latency without debounce hacks"
+  status = "later"
+  milestone = "Prove the cross-project moat"
+  issue = 0
+# <<< commandem roadmap <<<

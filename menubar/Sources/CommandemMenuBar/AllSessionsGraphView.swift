@@ -135,6 +135,12 @@ struct AllSessionsGraphView: View {
             if !canvas.legend.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Space.md) {
+                        // A tiny note for the classic-graph cues: the accent ring
+                        // marks the hub (most-connected session).
+                        HStack(spacing: Space.xs) {
+                            Circle().strokeBorder(Color.accentColor, lineWidth: 1.5).frame(width: 9, height: 9)
+                            Text("hub").font(.caption2).foregroundStyle(.secondary)
+                        }
                         ForEach(canvas.legend, id: \.project) { item in
                             Button { onSelectProject(item.project) } label: {
                                 HStack(spacing: Space.xs) {

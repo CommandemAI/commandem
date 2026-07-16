@@ -6,6 +6,55 @@ import (
 	"time"
 )
 
+// TestGenerateExcludesBoilerplate guards the de-hairballing fix: sessions whose
+// summaries recur verbatim (an injected/pasted template, here shared across
+// DIFFERENT projects) carry no topic signal and must NOT form similarity edges,
+// while two genuinely-related non-template sessions still do. Regression for the
+// real-data pathology where one boilerplate first-prompt spanned ~40 sessions
+// and produced 600+ max-weight cross-project edges (a graph-wide clique).
+func TestGenerateExcludesBoilerplate(t *testing.T) {
+	now := time.Now()
+	mk := func(id, proj, summ string, u ...string) SessionData {
+		ts := make([]time.Time, len(u))
+		for i := range ts {
+			ts[i] = now
+		}
+		return SessionData{ID: id, Project: proj, Title: summ, Summary: summ, UUIDs: u, Times: ts}
+	}
+	// Five sessions across five projects sharing ONE templated prompt.
+	const tmpl = "we moved the project can you import data and check the stat output"
+	data := []SessionData{
+		mk("t1", "A", tmpl, "a1"),
+		mk("t2", "B", tmpl, "b1"),
+		mk("t3", "C", tmpl, "c1"),
+		mk("t4", "D", tmpl, "d1"),
+		mk("t5", "E", tmpl, "e1"),
+		// Two genuinely-related, non-template sessions in one project.
+		mk("r1", "F", "refactor the websocket reconnect backoff handler", "f1"),
+		mk("r2", "F", "websocket reconnect backoff jitter handler bug", "f2"),
+	}
+	g := Generate("", data, nil, nil)
+	tmplIDs := map[string]bool{"t1": true, "t2": true, "t3": true, "t4": true, "t5": true}
+	realPair := 0
+	for _, e := range g.Edges {
+		if e.Kind != "similar" {
+			continue
+		}
+		if tmplIDs[e.Parent] || tmplIDs[e.Child] {
+			t.Errorf("boilerplate session formed a similar edge: %+v", e)
+		}
+		if (e.Parent == "r1" && e.Child == "r2") || (e.Parent == "r2" && e.Child == "r1") {
+			realPair++
+			if e.Weight >= 0.999 {
+				t.Errorf("real related pair scored saturated (%.2f); expected a partial score", e.Weight)
+			}
+		}
+	}
+	if realPair != 1 {
+		t.Errorf("genuine related pair r1~r2 = %d similar edges, want 1", realPair)
+	}
+}
+
 // TestGenerateInfersBranchAndSimilar is the "process existing sessions ->
 // edges" core: a shared UUID prefix becomes a branch edge (parent = earlier
 // divergence), and related summaries become a similar edge -- with NO recorded
@@ -96,6 +145,114 @@ func TestDOTValid(t *testing.T) {
 	dot := DOT(g)
 	if !strings.Contains(dot, "digraph sessions") || !strings.Contains(dot, `"root" -> "a"`) {
 		t.Errorf("DOT invalid:\n%s", dot)
+	}
+}
+
+// TestAnnotateDegreeAndCommunities builds a small hand-made graph and asserts
+// the classic-graph insights: correct undirected degrees, the right hub
+// (max-degree node), and weakly-connected community ids including a fully
+// disconnected node getting its own community.
+//
+// Shape (undirected for degree/connectivity):
+//
+//	hub -- a, hub -- b, hub -- c   (hub degree 3; a/b/c degree 1)
+//	x -- y                          (a second component; x/y degree 1)
+//	lone                            (isolated; degree 0, its own community)
+func TestAnnotateDegreeAndCommunities(t *testing.T) {
+	g := Graph{
+		Nodes: []Node{
+			{ID: "hub"}, {ID: "a"}, {ID: "b"}, {ID: "c"},
+			{ID: "x"}, {ID: "y"}, {ID: "lone"},
+		},
+		Edges: []Edge{
+			{Parent: "hub", Child: "a", Kind: "branch"},
+			{Parent: "hub", Child: "b", Kind: "branch"},
+			{Parent: "hub", Child: "c", Kind: "similar", Weight: 0.7},
+			{Parent: "x", Child: "y", Kind: "similar", Weight: 0.6},
+		},
+	}
+	Annotate(&g)
+
+	byID := map[string]Node{}
+	for _, n := range g.Nodes {
+		byID[n.ID] = n
+	}
+
+	wantDeg := map[string]int{"hub": 3, "a": 1, "b": 1, "c": 1, "x": 1, "y": 1, "lone": 0}
+	for id, d := range wantDeg {
+		if got := byID[id].Degree; got != d {
+			t.Errorf("degree[%s] = %d, want %d", id, got, d)
+		}
+	}
+
+	// Hub: only the max-degree node (hub, degree 3).
+	for _, n := range g.Nodes {
+		wantHub := n.ID == "hub"
+		if n.Hub != wantHub {
+			t.Errorf("hub[%s] = %v, want %v", n.ID, n.Hub, wantHub)
+		}
+	}
+
+	// Communities: {hub,a,b,c} together, {x,y} together, {lone} alone. Three
+	// distinct ids; members of a component share one.
+	for _, grp := range [][]string{{"hub", "a", "b", "c"}, {"x", "y"}} {
+		c0 := byID[grp[0]].Community
+		for _, id := range grp[1:] {
+			if byID[id].Community != c0 {
+				t.Errorf("community[%s]=%d != community[%s]=%d (same component)",
+					id, byID[id].Community, grp[0], c0)
+			}
+		}
+	}
+	seen := map[int]bool{}
+	for _, n := range g.Nodes {
+		seen[n.Community] = true
+	}
+	if len(seen) != 3 {
+		t.Errorf("distinct communities = %d, want 3 (hub-group, x-y, lone)", len(seen))
+	}
+	if byID["lone"].Community == byID["hub"].Community || byID["lone"].Community == byID["x"].Community {
+		t.Errorf("disconnected 'lone' shares a community: %d", byID["lone"].Community)
+	}
+}
+
+// TestAnnotateHubTies verifies that when several nodes share the max degree,
+// ALL of them are flagged as hubs (the documented tie behavior).
+func TestAnnotateHubTies(t *testing.T) {
+	// A simple triangle: every node has degree 2.
+	g := Graph{
+		Nodes: []Node{{ID: "p"}, {ID: "q"}, {ID: "r"}},
+		Edges: []Edge{
+			{Parent: "p", Child: "q", Kind: "similar", Weight: 0.5},
+			{Parent: "q", Child: "r", Kind: "similar", Weight: 0.5},
+			{Parent: "r", Child: "p", Kind: "similar", Weight: 0.5},
+		},
+	}
+	Annotate(&g)
+	for _, n := range g.Nodes {
+		if n.Degree != 2 {
+			t.Errorf("degree[%s] = %d, want 2", n.ID, n.Degree)
+		}
+		if !n.Hub {
+			t.Errorf("hub[%s] = false, want true (all tied at max degree)", n.ID)
+		}
+	}
+}
+
+// TestAnnotateNoEdges confirms an edgeless graph flags no hub (an isolated set
+// has no center) and gives every node its own community.
+func TestAnnotateNoEdges(t *testing.T) {
+	g := Graph{Nodes: []Node{{ID: "one"}, {ID: "two"}}}
+	Annotate(&g)
+	seen := map[int]bool{}
+	for _, n := range g.Nodes {
+		if n.Degree != 0 || n.Hub {
+			t.Errorf("node %s: degree=%d hub=%v, want 0/false", n.ID, n.Degree, n.Hub)
+		}
+		seen[n.Community] = true
+	}
+	if len(seen) != 2 {
+		t.Errorf("distinct communities = %d, want 2 (each isolated node its own)", len(seen))
 	}
 }
 

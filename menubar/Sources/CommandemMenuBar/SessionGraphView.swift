@@ -17,6 +17,11 @@ struct SessionGraphNode: Decodable, Identifiable {
     let root: Bool
     let source: String?  // "claude" | "codex" | "gemini"
     let project: String? // owning repo (set in the combined --all graph)
+    // Classic graph-algorithm insights (Go-side, deterministic). Decoded
+    // tolerantly so an older graph JSON without them still renders.
+    let degree: Int?     // undirected edge count (centrality)
+    let hub: Bool?       // highest-degree node(s)
+    let community: Int?  // weakly-connected component id (0-based)
 }
 
 struct SessionGraphEdge: Decodable {

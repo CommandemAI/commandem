@@ -29,6 +29,14 @@ func TestCleanPrompt(t *testing.T) {
 		{"<system-reminder>hooks fired</system-reminder>", ""},
 		// A real prompt merely wrapped in an IDE notice still survives.
 		{"<ide_opened_file>The user opened foo.go</ide_opened_file> add a dark mode toggle to settings", "add a dark mode toggle to settings"},
+		// Steering filler: an ack + a contentless continuation drops out.
+		{"yes keep going", ""},
+		{"ok do those", ""},
+		{"sure, continue", ""},
+		{"yes dig into that more", ""},
+		// An ack + a SUBSTANTIVE instruction survives (peeled remainder has content).
+		{"yes, but add the regression test first", "yes, but add the regression test first"},
+		{"no, use the websocket reconnect handler instead", "no, use the websocket reconnect handler instead"},
 	}
 	for _, c := range cases {
 		if got := cleanPrompt(c.in); got != c.want {

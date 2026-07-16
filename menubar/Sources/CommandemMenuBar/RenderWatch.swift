@@ -94,7 +94,11 @@ enum RenderWatch {
         let cb = onStorm
         lock.unlock()
 
-        if due { notify(view: w.view, rate: w.rate) }
+        // COMMANDEM_RENDER_NO_NOTIFY=1 keeps the stderr log but suppresses the
+        // macOS notification -- so a debugging session can measure storms without
+        // spamming the user with "render storm" alerts.
+        let quiet = ProcessInfo.processInfo.commandemEnv("RENDER_NO_NOTIFY") == "1"
+        if due && !quiet { notify(view: w.view, rate: w.rate) }
         if let cb { Task { @MainActor in cb(w.view, w.rate) } }
     }
 

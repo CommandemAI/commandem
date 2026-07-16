@@ -20,11 +20,33 @@ struct ActivityFeedView: View {
     @State private var commentingOn: String?
     @State private var kindFilter: String?               // nil = all kinds
     @State private var detailEvent: CommandemActivity.Event? // tapped item -> detail sheet
+    @State private var showAll = false                   // false = signal only
 
     private static let kindOrder = ["commit", "run", "check", "deploy"]
 
+    // Curate to the signal. A feed spanning many repos is mostly routine check
+    // polling (a check that merely started, or is still passing) -- noise. What
+    // is worth a glance: a failure, a recovery, a deploy, a finished agent run,
+    // or a commit. Applied ONLY to the default all-kinds view; picking a kind
+    // chip shows every event of that kind (you asked for it).
+    private func isSignificant(_ e: CommandemActivity.Event) -> Bool {
+        switch e.kind {
+        case "commit", "run", "deploy":
+            return true
+        case "check":
+            if e.ok == false { return true }            // a failure
+            let t = e.title.lowercased()
+            return t.contains("recover") || t.contains("fail") || t.contains("error")
+        default:
+            return true
+        }
+    }
+
     var body: some View {
-        let shown = kindFilter == nil ? events : events.filter { $0.kind == kindFilter }
+        let byKind = kindFilter == nil ? events : events.filter { $0.kind == kindFilter }
+        let curating = kindFilter == nil && !showAll
+        let shown = curating ? byKind.filter(isSignificant) : byKind
+        let hiddenCount = curating ? byKind.count - shown.count : 0
         return VStack(alignment: .leading, spacing: Space.sm) {
             HStack {
                 SectionHeader("Feed")
@@ -44,8 +66,15 @@ struct ActivityFeedView: View {
                 Text("No recent activity across your projects yet.")
                     .foregroundStyle(.secondary).font(.callout)
             } else if shown.isEmpty {
-                Text("No \(kindFilter ?? "") events in the feed.")
-                    .foregroundStyle(.secondary).font(.callout)
+                if curating {
+                    // Events exist, but they're all routine -- a calm day.
+                    Text("Nothing notable right now.")
+                        .foregroundStyle(.secondary).font(.callout)
+                    if hiddenCount > 0 { showAllButton(hiddenCount) }
+                } else {
+                    Text("No \(kindFilter ?? "") events in the feed.")
+                        .foregroundStyle(.secondary).font(.callout)
+                }
             } else {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { idx, e in
                     if idx == 0 || Self.dayKey(e.ts) != Self.dayKey(shown[idx - 1].ts) {
@@ -60,6 +89,15 @@ struct ActivityFeedView: View {
                         onStartComment: { commentingOn = e.id },
                         onCancelComment: { if commentingOn == e.id { commentingOn = nil } },
                         onSubmitComment: { text in Task { await submit(eventID: e.id, text: text) } })
+                }
+                // Fold routine updates away by default; let the user expand them.
+                if curating, hiddenCount > 0 {
+                    showAllButton(hiddenCount)
+                } else if kindFilter == nil, showAll {
+                    Button { showAll = false } label: {
+                        Label("Show less", systemImage: "chevron.up").font(.caption2)
+                    }
+                    .buttonStyle(.borderless).foregroundStyle(.secondary)
                 }
             }
         }
@@ -96,6 +134,16 @@ struct ActivityFeedView: View {
         .accessibilityAddTraits(on ? [.isSelected] : [])
     }
 
+    // The reveal-the-routine-updates affordance, shown when curation hid some.
+    private func showAllButton(_ hidden: Int) -> some View {
+        Button { showAll = true } label: {
+            Label("Show \(hidden) routine update\(hidden == 1 ? "" : "s")",
+                  systemImage: "chevron.down").font(.caption2)
+        }
+        .buttonStyle(.borderless).foregroundStyle(.secondary)
+        .help("Include routine check activity that's folded away by default")
+    }
+
     private func workingDir(for project: String) -> String? {
         model.projects.first(where: { $0.name == project })?.workingDir
     }
@@ -113,7 +161,9 @@ struct ActivityFeedView: View {
 
     private func reload() async {
         if events.isEmpty { loading = true }
-        let fresh = await CommandemActivity.recent(commandemPath: model.commandemPath, limit: 30) ?? []
+        // Fetch a wider window than we paint: the default view curates down to
+        // the signal, so a larger pull keeps enough notable events on screen.
+        let fresh = await CommandemActivity.recent(commandemPath: model.commandemPath, limit: 60) ?? []
         loading = false
         if fresh != events { events = fresh } // assign only on change (poll doctrine)
     }

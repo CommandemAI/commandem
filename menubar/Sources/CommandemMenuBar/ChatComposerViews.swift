@@ -47,6 +47,16 @@ extension ChatPaneView {
         guard modelNudgeEnabled, rewindBeforeIndex == nil, chatAgent == "claude" else {
             modelNudge = nil; return
         }
+        // Only nudge on a FRESH conversation -- the moment the model choice
+        // actually defines the session and switching costs nothing. A message
+        // INSIDE a live conversation is not a standalone task: the estimator
+        // can't see the session context (a "simple" follow-up rides a complex
+        // task), and a mid-session switch restarts + replays the transcript.
+        // Nudging every draft was the "keeps pushing haiku on every message"
+        // failure; per-message routing is claude's own job mid-session.
+        guard chat.messages.isEmpty else {
+            modelNudge = nil; return
+        }
         let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard ChatModelNudge.wordCount(trimmed) >= ChatModelNudge.minWords else {
             modelNudge = nil; return
@@ -83,9 +93,10 @@ extension ChatPaneView {
 
     // applyNudge switches this project's model and/or effort to the cheaper
     // suggestion, then clears the nudge. The new selection is no longer heavier
-    // than the hint, so it won't re-fire; and changing chatModel/chatEffort
-    // re-keys chatKey, restarting the live session on the lighter setting --
-    // the intended effect.
+    // than the hint, so it won't re-fire. The nudge only shows on a FRESH
+    // conversation, so the switch applies to the session about to start -- no
+    // restart, no replay (a mid-session change would go through the lazy
+    // queueModelSwitch path instead).
     func applyNudge(_ nudge: ChatModelNudge.Suggestion) {
         if let m = nudge.model { chatModel = m }
         if let e = nudge.effort { chatEffort = e }
@@ -260,7 +271,13 @@ extension ChatPaneView {
                 .frame(width: 26, height: 26)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(HoverFillButtonStyle())
+        // Plain (borderless) to MATCH the adjacent "/" command Menu, which must
+        // stay `.menuStyle(.borderlessButton)` (a custom ButtonStyle on a Menu
+        // storms -- see commandMenu). The two sit side by side in the composer,
+        // so they share one style: consistent by leveling to plain, NOT by
+        // making the Menu masquerade as a filled button. Do not reintroduce
+        // HoverFillButtonStyle here in isolation -- it desyncs the pair again.
+        .buttonStyle(.plain)
         .foregroundStyle(.secondary)
         .accessibilityLabel("Attach image")
         .help("Attach an image; clipboard image if there is one, else pick a file. You can also drag image files onto the chat or paste (⌘V).")
@@ -364,29 +381,28 @@ extension ChatPaneView {
                 }
             }
         } label: {
-            // A "/" inside a rounded-square outline, matching claude's
-            // command button (the old slash.circle read as a different
-            // shape from everything else in the bar). Structure mirrors the
-            // + attach button so it centers + highlights identically:
-            //  - the glyph is centered in the FULL 26x26 button area (not a
-            //    nested 21x21, which read as off-center), nudged up a hair
-            //    to optically center the leaning slash in the square box;
-            //  - the outline is an INSET overlay (the claude-style square);
-            //  - hoverFill is on the full 26x26 so the whole button lights
-            //    up on hover, matching the +'s HoverFillButtonStyle (before,
-            //    the fill sat on the inner 21x21 behind the border, so the
-            //    outer ring was dead and the highlight was invisible).
+            // Match the + attach button's glyph + 26x26 hit area.
+            //
+            // DO NOT restyle this back to `.menuStyle(.button)` +
+            // `.buttonStyle(HoverFillButtonStyle())` to chase hover-fill parity
+            // with "+". That combination pegs the main thread at 99% CPU: a
+            // custom ButtonStyle on a `.button`-styled Menu makes SwiftUI rebuild
+            // the ENTIRE menu item list every layout pass, and because every item
+            // here is a Label(systemImage:), each rebuild re-resolves every
+            // symbol's localized accessibility description (AXSwiftUIDescription-
+            // ForSymbolName -> CoreFoundation string-table lookups) -- a render
+            // storm that froze the app (root-caused from a `sample` of the hang;
+            // the top frames were AppKitPopUpAdaptor -> PlatformItemList.Item.-
+            // update, bottoming out in the symbol AX lookups). `.menuStyle(-
+            // .borderlessButton)` is the known-good style that never storms.
+            // Consistency with the adjacent "+" is kept by leveling "+" DOWN to
+            // `.buttonStyle(.plain)` (see attachButton) so both are plain
+            // glyphs -- NOT by making this Menu masquerade as a filled button,
+            // which is the pattern that stormed.
             Text("/")
-                .font(ChatAppearancePrefs.chromeFont(13, weight: .semibold))
-                .offset(y: -0.5)
+                .font(ChatAppearancePrefs.chromeFont(15, weight: .medium))
                 .frame(width: 26, height: 26)
-                .overlay(
-                    RoundedRectangle(cornerRadius: Radius.sm)
-                        .inset(by: 3)
-                        .stroke(Color.secondary.opacity(0.5), lineWidth: 1.2)
-                )
                 .contentShape(Rectangle())
-                .hoverFill(cornerRadius: Radius.sm)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -467,10 +483,33 @@ extension ChatPaneView {
         HStack(spacing: 6) {
             ModeMenu(mode: $mode)
                 .fixedSize()
+            autoContinueToggle
             sessionMenu
         }
         .font(.caption)
         .controlSize(.small)
+    }
+
+    // Auto-continue toggle: when ON, the pane keeps the agent going after each
+    // turn (bounded) without you sending every message -- the interactive-chat
+    // analog of `commandem nudge --watch`. The number is the remaining turn
+    // budget; sending a message refills it, and it stops on a question, an
+    // approval prompt, or the cap.
+    private var autoContinueToggle: some View {
+        Button {
+            chat.autoContinue.toggle()
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: chat.autoContinue ? "infinity.circle.fill" : "infinity")
+                if chat.autoContinue { Text("\(chat.autoContinueRemaining)") }
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(chat.autoContinue ? Color.accentColor : .secondary)
+        .fixedSize()
+        .help(chat.autoContinue
+            ? "Auto-continue ON: the agent keeps going after each turn (\(chat.autoContinueRemaining) left). Sending a message refills it; it stops on a question, an approval, or the cap."
+            : "Auto-continue: keep the agent going after each turn without sending every message (bounded by a turn cap).")
     }
 
     // Upper-bar text-size (zoom) control: shows the current size, scroll
@@ -584,15 +623,23 @@ extension ChatPaneView {
         if let n = rewindBeforeIndex {
             rewindBeforeIndex = nil
             editAndRewind(text: text, beforeUserIndex: n)
+            chat.pendingImages.removeAll()
+        } else if chat.pendingModelSwitch {
+            // A deferred model/effort switch is pending: restart the proxy on
+            // the new settings (resuming this session) and deliver the message
+            // once ready. pendingImages ride along -- the ready-drain attaches
+            // them to the resend -- so they are NOT cleared here.
+            chat.pendingResend = text
+            restartOnCurrentSettings()
         } else {
             chat.send(text, images: chat.pendingImages)
+            chat.pendingImages.removeAll()
         }
         draft = ""
         // Clear the persisted draft synchronously: a crash/quit right
         // after sending must not resurrect the just-sent text.
         draftSaveTask?.cancel()
         ChatDraftPrefs.setDraft("", for: project)
-        chat.pendingImages.removeAll()
         // Drop any pending/live nudge for the sent text (the onChange to an
         // empty draft also clears it; this makes it immediate).
         nudgeTask?.cancel()

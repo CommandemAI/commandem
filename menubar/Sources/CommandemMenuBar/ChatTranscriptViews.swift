@@ -123,7 +123,13 @@ struct ChatMessageRow: View, Equatable {
         let _ = RenderWatch.tick("ChatMessageRow")
         let _ = Self.bodyEvalProbe?(message)
         if message.role == "tool" {
-            toolRow
+            // Claude's TodoWrite is the agent's live plan -- render it as a real
+            // checklist (like the VS Code plan panel), not a generic tool row.
+            if message.toolName == "TodoWrite" {
+                ChatTodoPanel(input: message.toolInput)
+            } else {
+                toolRow
+            }
         } else if message.role == "sidecar" {
             sidecarRow
         } else {
@@ -539,6 +545,113 @@ struct ChatStreamingBubble: View, Equatable {
 // fresh CommandemChat) re-installs the view -- and with it fresh action
 // closures. The closures are excluded for the same reason as
 // ChatMessageRow's (documented there).
+// ChatTodoPanel renders a Claude TodoWrite tool call as the agent's live PLAN:
+// a checklist with per-item status (done / in-progress / to-do), matching the
+// Claude-Code plan panel. The tool input is {"todos":[{content,status,
+// activeForm}]}. Decode is tolerant -- a shape it can't parse falls back to a
+// one-line marker, never a crash or a raw JSON dump.
+struct ChatTodoPanel: View {
+    let input: String
+
+    private struct Todo: Decodable {
+        let content: String
+        let status: String
+        var activeForm: String?
+    }
+    private struct Wrapper: Decodable { let todos: [Todo] }
+
+    private var todos: [Todo] {
+        guard let data = input.data(using: .utf8),
+              let w = try? JSONDecoder().decode(Wrapper.self, from: data)
+        else { return [] }
+        return w.todos
+    }
+
+    private func glyph(_ status: String) -> (String, Color) {
+        switch status {
+        case "completed": return ("checkmark.circle.fill", StatusPalette.good)
+        case "in_progress": return ("circle.lefthalf.filled", StatusPalette.info)
+        default: return ("circle", .secondary) // pending
+        }
+    }
+
+    var body: some View {
+        let ts = todos
+        if ts.isEmpty {
+            // Unparseable / empty -> a quiet marker (never the raw JSON).
+            Label("Updated plan", systemImage: "checklist")
+                .font(.caption2).foregroundStyle(.secondary)
+                .padding(.vertical, 2)
+        } else {
+            let done = ts.filter { $0.status == "completed" }.count
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Image(systemName: "checklist").font(.caption).foregroundStyle(.secondary)
+                    Text("Plan").font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
+                    Text("\(done)/\(ts.count)").font(.caption2).foregroundStyle(.secondary)
+                    Spacer(minLength: 2)
+                }
+                ForEach(ts.indices, id: \.self) { i in
+                    let t = ts[i]
+                    let g = glyph(t.status)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: g.0).font(.caption2).foregroundStyle(g.1)
+                        // Show the present-tense activeForm for the in-progress
+                        // item (what claude is doing NOW), the content otherwise.
+                        Text(t.status == "in_progress" ? (t.activeForm ?? t.content) : t.content)
+                            .font(.caption)
+                            .strikethrough(t.status == "completed")
+                            .foregroundStyle(t.status == "completed" ? .secondary : .primary)
+                            .fontWeight(t.status == "in_progress" ? .semibold : .regular)
+                        Spacer(minLength: 2)
+                    }
+                }
+            }
+            .padding(Space.sm)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+            .overlay(RoundedRectangle(cornerRadius: Radius.sm)
+                .strokeBorder(StatusPalette.info.opacity(0.18), lineWidth: 1))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Plan, \(done) of \(ts.count) done")
+        }
+    }
+}
+
+// TranscriptEmptyOverlay is the load / empty-conversation overlay as an isolated
+// leaf: its indeterminate ProgressView animates continuously, so keeping it out
+// of ChatTranscriptView.body prevents that animation from re-evaluating the
+// transcript ~40x/s during the load window (a measured render storm on open).
+private struct TranscriptEmptyOverlay: View {
+    let loading: Bool
+    let empty: Bool
+    let isResume: Bool
+    let project: String
+    var body: some View {
+        if loading {
+            VStack(spacing: 10) {
+                ProgressView()
+                Text(isResume ? "Loading conversation…" : "Starting Claude…")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(isResume ? "Loading conversation" : "Starting Claude")
+        } else if empty {
+            VStack(spacing: Space.sm) {
+                Image(systemName: "bubble.left.and.bubble.right")
+                    .font(.largeTitle).foregroundStyle(.tertiary)
+                Text("Start a conversation with \(project)")
+                    .font(.callout).foregroundStyle(.secondary)
+                Text("Type below. Use / for commands, or drag an image to attach.")
+                    .font(.caption).foregroundStyle(.tertiary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Start a conversation with \(project)")
+        }
+    }
+}
+
 struct ChatTranscriptView: View, Equatable {
     let project: String
     @ObservedObject var chat: CommandemChat
@@ -644,6 +757,13 @@ struct ChatTranscriptView: View, Equatable {
                         .buttonStyle(.borderless)
                         .foregroundStyle(.secondary)
                     }
+                    // Rows are DIRECT children of the LazyVStack (not wrapped in a
+                    // subview) so the LazyVStack lazily lays out ONLY the visible
+                    // bubbles -- wrapping them in one child forced eager layout of
+                    // all ~60 clamped rows on every open/switch, which a CPU
+                    // profile (sizeThatFits/placeChildren) showed as the dominant
+                    // switch-lag cost. Per-row `.equatable()` skips the unchanged
+                    // rows on a streaming re-eval.
                     ForEach(Array(displayed.enumerated()), id: \.element.id) { idx, m in
                         ChatMessageRow(message: m,
                                        bubbleColorName: bubbleColorName,
@@ -725,38 +845,19 @@ struct ChatTranscriptView: View, Equatable {
                 }
             }
             .overlay {
-                // Initial load: spawn + connect + (on resume) replay
-                // the transcript. Covers the otherwise-blank pane
-                // until the proxy's `ready` boundary.
-                if chat.loading && chat.messages.isEmpty
-                    && chat.streaming.isEmpty {
-                    VStack(spacing: 10) {
-                        ProgressView()
-                        Text(isResume
-                             ? "Loading conversation…"
-                             : "Starting Claude…")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(isResume
-                                        ? "Loading conversation" : "Starting Claude")
-                } else if !chat.loading && chat.messages.isEmpty
-                            && chat.streaming.isEmpty && chat.thinking.isEmpty
-                            && chat.lastError == nil {
-                    // Ready, but no messages yet: invite the first turn so a
-                    // fresh session doesn't read as broken/blank.
-                    VStack(spacing: Space.sm) {
-                        Image(systemName: "bubble.left.and.bubble.right")
-                            .font(.largeTitle).foregroundStyle(.tertiary)
-                        Text("Start a conversation with \(project)")
-                            .font(.callout).foregroundStyle(.secondary)
-                        Text("Type below. Use / for commands, or drag an image to attach.")
-                            .font(.caption).foregroundStyle(.tertiary)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Start a conversation with \(project)")
-                }
+                // The initial-load / empty-state overlay lives in its OWN leaf
+                // view. Its indeterminate ProgressView animates continuously;
+                // inline in this body it re-evaluated the whole transcript ~40x/s
+                // for the entire load window (a measured render storm on opening a
+                // conversation). Isolated, the spinner's animation stays contained.
+                TranscriptEmptyOverlay(
+                    loading: chat.loading && chat.messages.isEmpty
+                        && chat.streaming.isEmpty,
+                    empty: !chat.loading && chat.messages.isEmpty
+                        && chat.streaming.isEmpty && chat.thinking.isEmpty
+                        && chat.lastError == nil,
+                    isResume: isResume,
+                    project: project)
             }
         }
     }

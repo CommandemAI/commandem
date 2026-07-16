@@ -87,6 +87,10 @@ type Node struct {
 	Title   string `json:"title,omitempty"`
 	Source  string `json:"source,omitempty"` // "claude" | "codex" | "gemini"
 	Root    bool   `json:"root"`             // appears only as a parent (no recorded parent of its own)
+	// Classic graph-algorithm insights (deterministic, computed by Annotate).
+	Degree    int  `json:"degree"`        // undirected edge count (in+out); centrality
+	Hub       bool `json:"hub,omitempty"` // true for the highest-degree node(s); ties all true
+	Community int  `json:"community"`     // 0-based weakly-connected component id (first-appearance order)
 }
 
 // Edge connects two sessions. Kind is "branch" (a rewind/fork: directed
@@ -139,6 +143,7 @@ func BuildGraph(project string, branches []Branch, titleOf func(id string) strin
 		g.Nodes[i].Root = !hasParent[g.Nodes[i].ID]
 	}
 	sort.SliceStable(g.Nodes, func(i, j int) bool { return g.Nodes[i].ID < g.Nodes[j].ID })
+	Annotate(&g)
 	return g
 }
 

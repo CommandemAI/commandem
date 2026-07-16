@@ -23,6 +23,9 @@ struct RoadmapView: View {
     var preview: RoadmapPreview? = nil
 
     @State private var phases: [RoadmapPhase] = []
+    @State private var milestones: [RoadmapMilestone] = []
+    @State private var nextAction = ""
+    @State private var newMilestone = ""
     @State private var loading = true
     @State private var noManifest = false
     @State private var loadError: String?
@@ -57,12 +60,22 @@ struct RoadmapView: View {
         .task(id: project) {
             if let preview {
                 phases = preview.phases
+                milestones = preview.milestones
+                nextAction = preview.next
                 health = HealthSummary(passed: preview.passed, total: preview.total,
                                        failing: preview.failing)
                 if let dc = preview.docContent { doc = RoadmapDoc(path: "ROADMAP.md", content: dc) }
                 loading = false
                 return
             }
+            // The companion no longer carries .id(project) (that forced a full
+            // teardown/rebuild on every project switch -- a profiled switch-lag
+            // cost). This view persists instead; .task(id: project) reloads the
+            // data. Reset the transient per-project drafts here so they don't
+            // carry over from the previous project (what .id gave for free).
+            newTitle = ""
+            newMilestone = ""
+            taskDrafts = [:]
             await reload(useCache: true)
         }
     }
@@ -121,12 +134,115 @@ struct RoadmapView: View {
 
     private var body_: some View {
         VStack(alignment: .leading, spacing: Space.md) {
+            nextActionBanner
             if let health { healthStrip(health) }
             suggestionPanel
+            milestonesSection
             phaseList
             docCompanion
         }
         .padding(14)
+    }
+
+    // MARK: proactive next action (with one-tap dispatch to chat)
+
+    @ViewBuilder private var nextActionBanner: some View {
+        if !nextAction.isEmpty {
+            HStack(alignment: .top, spacing: Space.sm) {
+                Image(systemName: "arrow.right.circle.fill").foregroundStyle(Color.accentColor)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Next").font(.caption2.bold()).foregroundStyle(.secondary)
+                    Text(nextAction).font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: Space.sm)
+                Button { sendToChat(nextAction) } label: {
+                    Label("Work on it", systemImage: "bubble.left.and.text.bubble.right")
+                }
+                .buttonStyle(.borderedProminent).controlSize(.small)
+                .help("Tee this up in \(project)'s chat composer to review and send")
+            }
+            .padding(10)
+            .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: Radius.md))
+            .overlay(RoundedRectangle(cornerRadius: Radius.md)
+                .strokeBorder(Color.accentColor.opacity(0.25), lineWidth: 1))
+        }
+    }
+
+    // MARK: milestones (the roadmap's backbone -- the goals phases roll up to)
+
+    @ViewBuilder private var milestonesSection: some View {
+        if !milestones.isEmpty || !phases.isEmpty {
+            VStack(alignment: .leading, spacing: Space.sm) {
+                Text("Milestones").font(.headline)
+                if milestones.isEmpty {
+                    Text("No milestones yet — the goals your phases roll up to. Add one to give the roadmap a backbone.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(milestoneDisplay, id: \.self) { mi in milestoneRow(mi) }
+                HStack(spacing: 6) {
+                    TextField("Add a milestone…", text: $newMilestone)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { Task { await addMilestone() } }
+                    Button("Add") { Task { await addMilestone() } }
+                        .disabled(busy || newMilestone.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                .padding(.top, 2)
+            }
+        }
+    }
+
+    // milestoneDisplay orders milestone indices by workflow status (now -> next
+    // -> later -> done), keeping the stored index so `--set-milestone N` addresses
+    // the right one.
+    private var milestoneDisplay: [Int] {
+        milestones.indices.sorted {
+            let ra = statuses.firstIndex(of: milestones[$0].status ?? "") ?? statuses.count
+            let rb = statuses.firstIndex(of: milestones[$1].status ?? "") ?? statuses.count
+            return ra != rb ? ra < rb : $0 < $1
+        }
+    }
+
+    private func milestoneRow(_ mi: Int) -> some View {
+        let m = milestones[mi]
+        let done = m.phases_done ?? 0
+        let total = m.phases_total ?? 0
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: Space.sm) {
+                Menu {
+                    ForEach(statuses, id: \.self) { s in
+                        Button { Task { await setMilestoneStatus(mi, s) } } label: {
+                            if (m.status ?? "") == s { Label(s.capitalized, systemImage: "checkmark") }
+                            else { Text(s.capitalized) }
+                        }
+                    }
+                } label: { statusBadge(m.status ?? "next") }
+                .menuStyle(.borderlessButton).fixedSize()
+
+                Text(m.title).font(.callout.weight(.semibold)).lineLimit(1)
+                Spacer(minLength: 4)
+                if total > 0 {
+                    Text("\(done)/\(total)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                Button { sendToChat(milestonePrompt(m)) } label: {
+                    Image(systemName: "bubble.left.and.text.bubble.right")
+                }
+                .buttonStyle(.borderless).help("Work on this milestone in \(project)'s chat")
+                Button { Task { await removeMilestone(mi) } } label: {
+                    Image(systemName: "trash").foregroundStyle(.red)
+                }
+                .buttonStyle(.borderless).disabled(busy)
+                .help("Remove this milestone (its phases become unaligned, not deleted)")
+            }
+            if total > 0 {
+                ProgressView(value: Double(done), total: Double(max(total, 1))).tint(StatusPalette.good)
+            }
+            if let why = m.why, !why.isEmpty {
+                Text(why).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(Space.sm)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
     // docCompanion renders the project's ROADMAP.md read-only, collapsed by
@@ -258,12 +374,21 @@ struct RoadmapView: View {
     }
 
     private func phaseRow(_ idx: Int) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            phaseHeader(idx)
-            taskList(idx)
+        // Each row is keyed to its status color (bar + tint + border) so phases
+        // are distinguishable at a glance -- the workflow-sorted list reads as
+        // colored bands (now/next/later/done) instead of one undifferentiated
+        // gray stack.
+        let sc = statusColor(phases[idx].status)
+        return HStack(alignment: .top, spacing: 0) {
+            RoundedRectangle(cornerRadius: 1.5).fill(sc).frame(width: 3)
+            VStack(alignment: .leading, spacing: 6) {
+                phaseHeader(idx)
+                taskList(idx)
+            }
+            .padding(Space.sm)
         }
-        .padding(Space.sm)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+        .background(sc.opacity(0.07), in: RoundedRectangle(cornerRadius: Radius.sm))
+        .overlay(RoundedRectangle(cornerRadius: Radius.sm).strokeBorder(sc.opacity(0.20), lineWidth: 1))
     }
 
     private func phaseHeader(_ idx: Int) -> some View {
@@ -282,6 +407,12 @@ struct RoadmapView: View {
             }
             .menuStyle(.borderlessButton).fixedSize()
 
+            // The stored 1-based phase number -- the stable address the CLI
+            // (`roadmap --set N`) and conversation ("phase 38") use. Reads
+            // out-of-sequence in the workflow-sorted list by design.
+            Text("#\(idx + 1)").font(.caption2.monospacedDigit())
+                .foregroundStyle(.tertiary)
+                .help("Phase \(idx + 1): edit via `commandem roadmap --set \(idx + 1)`")
             VStack(alignment: .leading, spacing: 1) {
                 TextField("Phase title", text: titleBinding(idx))
                     .textFieldStyle(.plain)
@@ -293,6 +424,11 @@ struct RoadmapView: View {
             }
             Spacer(minLength: 4)
 
+            supportsChip(idx)
+            Button { sendToChat(phasePrompt(idx)) } label: {
+                Image(systemName: "bubble.left.and.text.bubble.right")
+            }
+            .buttonStyle(.borderless).help("Work on this phase in \(project)'s chat")
             Button { Task { await move(idx, idx - 1) } } label: { Image(systemName: "chevron.up") }
                 .buttonStyle(.borderless).disabled(busy || idx == 0)
             Button { Task { await move(idx, idx + 1) } } label: { Image(systemName: "chevron.down") }
@@ -304,6 +440,35 @@ struct RoadmapView: View {
         }
     }
 
+    // supportsChip shows (and edits) which milestone a phase serves -- the link
+    // that makes the roadmap read like an essay. Tapping picks a milestone or
+    // clears the link. Hidden when there are no milestones to link to.
+    @ViewBuilder private func supportsChip(_ idx: Int) -> some View {
+        if !milestones.isEmpty {
+            let current = phases[idx].milestone ?? ""
+            Menu {
+                Button { Task { await setSupports(idx, "") } } label: {
+                    if current.isEmpty { Label("Unaligned", systemImage: "checkmark") } else { Text("Unaligned") }
+                }
+                Divider()
+                ForEach(milestones, id: \.title) { m in
+                    Button { Task { await setSupports(idx, m.title) } } label: {
+                        if current == m.title { Label(m.title, systemImage: "checkmark") } else { Text(m.title) }
+                    }
+                }
+            } label: {
+                Text(current.isEmpty ? "unaligned" : current)
+                    .font(.caption2).lineLimit(1)
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(current.isEmpty ? Color.orange.opacity(0.14) : Color.secondary.opacity(0.14),
+                                in: Capsule())
+                    .foregroundStyle(current.isEmpty ? .orange : .secondary)
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            .help("Which milestone this phase supports")
+        }
+    }
+
     // taskList renders the phase's checklist: toggleable checkboxes + an add
     // field. Each edit shells `roadmap --set N --toggle-task/-add-task` and
     // reloads, so the polaris.toml stays the source of truth.
@@ -311,15 +476,25 @@ struct RoadmapView: View {
         let tasks = phases[idx].tasks ?? []
         VStack(alignment: .leading, spacing: 3) {
             ForEach(tasks.indices, id: \.self) { t in
+                let st = tasks[t].effectiveState
+                let g = taskStateGlyph(st)
                 HStack(spacing: 6) {
-                    Button { Task { await toggleTask(idx, t) } } label: {
-                        Image(systemName: (tasks[t].done ?? false) ? "checkmark.square.fill" : "square")
-                            .foregroundStyle((tasks[t].done ?? false) ? StatusPalette.good : .secondary)
+                    // Click cycles pending -> done -> ask -> skip. The glyph shows
+                    // the state: ? (orange) = an agent working this phase stops
+                    // and prompts here; - (dim) = agents skip it.
+                    Button { Task { await cycleTask(idx, t) } } label: {
+                        Image(systemName: g.symbol).foregroundStyle(g.color)
                     }
                     .buttonStyle(.borderless).disabled(busy)
+                    .help("Click to cycle: to-do \u{2192} done \u{2192} ask-me \u{2192} skip")
                     Text(tasks[t].title).font(.caption)
-                        .strikethrough(tasks[t].done ?? false)
-                        .foregroundStyle((tasks[t].done ?? false) ? .secondary : .primary)
+                        .strikethrough(g.strike)
+                        .foregroundStyle(st == "pending" || st == "ask" ? .primary : .secondary)
+                    if st == "ask" {
+                        Text("ask").font(.caption2.weight(.semibold)).foregroundStyle(.orange)
+                    } else if st == "skip" {
+                        Text("skip").font(.caption2).foregroundStyle(.tertiary)
+                    }
                     Spacer(minLength: 4)
                     Button { Task { await removeTask(idx, t) } } label: {
                         Image(systemName: "xmark").font(.caption2).foregroundStyle(.tertiary)
@@ -341,9 +516,9 @@ struct RoadmapView: View {
         Binding(get: { taskDrafts[idx] ?? "" }, set: { taskDrafts[idx] = $0 })
     }
 
-    private func toggleTask(_ idx: Int, _ t: Int) async {
+    private func cycleTask(_ idx: Int, _ t: Int) async {
         busy = true
-        _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--toggle-task", "\(t + 1)"])
+        _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--cycle-task", "\(t + 1)"])
         busy = false
         await reload()
     }
@@ -365,15 +540,22 @@ struct RoadmapView: View {
         await reload()
     }
 
+    // statusColor is the single source of truth for a phase/milestone status
+    // color, shared by the badge and the phase-row banding. "next" is orange so
+    // it's clearly distinct from "later" (both were gray before, which is what
+    // made adjacent phases indistinguishable).
+    private func statusColor(_ status: String) -> Color {
+        switch status {
+        case "done": return .green
+        case "now": return .accentColor
+        case "next": return .orange
+        default: return .secondary   // later
+        }
+    }
+
     private func statusBadge(_ status: String) -> some View {
-        let (text, color): (String, Color) = {
-            switch status {
-            case "done": return ("DONE", .green)
-            case "now": return ("NOW", .accentColor)
-            case "next": return ("NEXT", .secondary)
-            default: return ("LATER", .secondary)
-            }
-        }()
+        let color = statusColor(status)
+        let text = (status == "later" ? "LATER" : status.uppercased())
         return Text(text)
             .font(.caption2.bold())
             .padding(.horizontal, 7).padding(.vertical, 3)
@@ -402,8 +584,7 @@ struct RoadmapView: View {
         // and, if still fresh, skip the refetch entirely. Mutations pass
         // useCache: false so they always reflect the just-written change.
         if useCache, let hit = Self.roadmapCache.cached(project) {
-            phases = hit.value.phases
-            doc = hit.value.doc
+            applyPayload(hit.value)
             noManifest = false
             loading = false
             if let h = Self.healthCache.cached(project) { health = h.value }
@@ -429,12 +610,19 @@ struct RoadmapView: View {
         noManifest = false
         if let data = r.output.data(using: .utf8),
            let decoded = try? JSONDecoder().decode(RoadmapPayload.self, from: data) {
-            phases = decoded.phases
-            doc = decoded.doc
+            applyPayload(decoded)
             Self.roadmapCache.set(project, decoded)
         }
         loading = false
         await loadHealth()
+    }
+
+    // applyPayload copies a decoded roadmap into the view state.
+    private func applyPayload(_ p: RoadmapPayload) {
+        phases = p.phases
+        milestones = p.milestones ?? []
+        nextAction = (p.next ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        doc = p.doc
     }
 
     private func loadHealth() async {
@@ -506,26 +694,144 @@ struct RoadmapView: View {
             : "Couldn't generate suggestions.\n\n" + (r.output.isEmpty ? "(no output)" : r.output)
         suggesting = false
     }
+
+    // MARK: pass a roadmap action to chat
+
+    // sendToChat tees an action up in this project's chat composer for the user
+    // to review and send -- it does NOT auto-fire an agent turn. Switches the
+    // detail to the chat tab so the teed-up draft is visible.
+    private func sendToChat(_ text: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        ChatRegistry.shared.viewState(for: project).tab = .chat
+        ChatRegistry.shared.chat(for: project).pendingDraft = t
+        model.flash("Teed up in \(project) chat — review and send")
+    }
+
+    private func phasePrompt(_ idx: Int) -> String {
+        guard idx < phases.count else { return "" }
+        let p = phases[idx]
+        var s = "Let's work on the roadmap phase: \(p.title)."
+        if let n = p.note, !n.isEmpty { s += " (\(n))" }
+        if let m = p.milestone, !m.isEmpty { s += " It supports the milestone \"\(m)\"." }
+        let all = p.tasks ?? []
+        // Remaining = open tasks that aren't skipped or ask-me.
+        let open = all.filter { $0.effectiveState == "pending" }.map { $0.title }
+        if !open.isEmpty { s += " Remaining: " + open.joined(separator: "; ") + "." }
+        // ask-me tasks: the agent must STOP and check in before doing these.
+        let ask = all.filter { $0.effectiveState == "ask" }.map { $0.title }
+        if !ask.isEmpty {
+            s += " STOP and ask me before doing: " + ask.joined(separator: "; ") + "."
+        }
+        // skip tasks: explicitly out of scope.
+        let skip = all.filter { $0.effectiveState == "skip" }.map { $0.title }
+        if !skip.isEmpty {
+            s += " Do NOT do (skip): " + skip.joined(separator: "; ") + "."
+        }
+        return s
+    }
+
+    private func milestonePrompt(_ m: RoadmapMilestone) -> String {
+        var s = "Let's make progress on the milestone \"\(m.title)\"."
+        if let w = m.why, !w.isEmpty { s += " Goal: \(w)." }
+        return s
+    }
+
+    // MARK: milestone edits (shell the roadmap verb)
+
+    private func addMilestone() async {
+        let t = newMilestone.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        busy = true
+        _ = await run(["roadmap", project, "--add-milestone", t, "--status", "next"])
+        newMilestone = ""
+        busy = false
+        await reload()
+    }
+
+    private func setMilestoneStatus(_ mi: Int, _ s: String) async {
+        guard mi < milestones.count else { return }
+        busy = true
+        _ = await run(["roadmap", project, "--set-milestone", "\(mi + 1)", "--status", s])
+        busy = false
+        await reload()
+    }
+
+    private func removeMilestone(_ mi: Int) async {
+        guard mi < milestones.count else { return }
+        busy = true
+        _ = await run(["roadmap", project, "--rm-milestone", "\(mi + 1)"])
+        busy = false
+        await reload()
+    }
+
+    // setSupports links (or, with "", clears) phase idx's milestone.
+    private func setSupports(_ idx: Int, _ milestone: String) async {
+        guard idx < phases.count else { return }
+        busy = true
+        _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--supports", milestone])
+        busy = false
+        await reload()
+    }
 }
 
 // MARK: - decode shapes
 
-// RoadmapPhase mirrors the Go registry.Phase JSON (title/status/note). title is
-// var so the row TextField can edit it locally before the commit shells out.
+// RoadmapPhase mirrors the Go registry.Phase JSON (title/status/note/milestone).
+// title is var so the row TextField can edit it locally before the commit
+// shells out. milestone is the title of the goal this phase supports ("" = not
+// aligned to one).
 struct RoadmapPhase: Codable, Hashable {
     var title: String
     var status: String
     var note: String?
+    var milestone: String?
     var tasks: [RoadmapTask]?
 }
 
 struct RoadmapTask: Codable, Hashable {
     var title: String
     var done: Bool?
+    // Extended state (additive): "ask" (an agent stops + prompts here) or "skip"
+    // (agents pass over it). "done" stays on the `done` bool; nil/"" = pending.
+    var state: String?
+
+    // effectiveState collapses done + state, mirroring the Go registry.TaskState.
+    var effectiveState: String {
+        if done == true { return "done" }
+        switch state {
+        case "ask": return "ask"
+        case "skip": return "skip"
+        default: return "pending"
+        }
+    }
+}
+
+// Presentation for a task state: SF symbol + tint + whether the title is struck.
+func taskStateGlyph(_ s: String) -> (symbol: String, color: Color, strike: Bool) {
+    switch s {
+    case "done": return ("checkmark.square.fill", StatusPalette.good, true)
+    case "ask": return ("questionmark.square.fill", .orange, false)
+    case "skip": return ("minus.square", .secondary, true)
+    default: return ("square", .secondary, false) // pending
+    }
+}
+
+// RoadmapMilestone mirrors the Go milestoneView JSON: a goal + its computed
+// supporting-phase progress.
+struct RoadmapMilestone: Codable, Hashable {
+    var title: String
+    var why: String?
+    var status: String?
+    var due: String?
+    var phases_done: Int?
+    var phases_total: Int?
 }
 
 private struct RoadmapPayload: Codable {
     let project: String
+    let milestones: [RoadmapMilestone]?
+    let next: String?
     let phases: [RoadmapPhase]
     let doc: RoadmapDoc?
 }
@@ -545,6 +851,8 @@ struct RoadmapPreview {
     let total: Int
     let failing: [HealthSummary.Failing]
     var docContent: String? = nil
+    var milestones: [RoadmapMilestone] = []
+    var next: String = ""
 }
 
 // The `commandem health <proj> --json` shape: {projects:[{name,passed,total,checks}]}.

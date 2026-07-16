@@ -485,7 +485,7 @@ private func notifyAttention(project: String, reason: String) {
     let escaped = body
         .replacingOccurrences(of: "\\", with: "\\\\")
         .replacingOccurrences(of: "\"", with: "\\\"")
-    let script = "display notification \"\(escaped)\" with title \"commandem\""
+    let script = "display notification \"\(escaped)\" with title \"Commandem\""
 
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")

@@ -85,6 +85,25 @@ final class CommandemChat: ObservableObject {
     // plan-approval card. Cleared on the next turn or on stop().
     @Published var pendingPlan: String? = nil
 
+    // Auto-continue: when on, after a turn ends with no decision pending, the
+    // pane auto-sends a bounded "keep going" continuation, so a full-auto
+    // session runs turn-after-turn without a human sending each one. This is
+    // the interactive-chat analog of `commandem nudge --watch` (same
+    // continuation text) under the same guardrails: a hard turn cap, and it
+    // stops on any pending confirm/plan/flag, the session ending, or the user
+    // taking over (a manual send refills the budget). Off by default -- an
+    // interactive chat has no goal, so unbounded auto-continue would loop and
+    // burn quota; the cap + the "ask, don't guess" continuation are the floor.
+    @Published var autoContinue = false {
+        didSet { if autoContinue && !oldValue { autoContinueRemaining = autoContinueCap } }
+    }
+    let autoContinueCap = 25
+    @Published private(set) var autoContinueRemaining = 0
+    // Mirrors nudge.go's defaultNudge: continue, and if blocked, ASK concisely
+    // rather than guess -- so the agent stops the loop by asking when it needs
+    // a real decision, the graceful stop for an interactive session.
+    static let autoContinuePrompt = "Please continue where you left off. If you were blocked or waiting on a decision from me, say concisely what you need to proceed rather than guessing."
+
     // Live rate-limit headroom from claude's own rate_limit_event —
     // hard facts (not an estimate). Persists across turns within the
     // session; cleared on stop(). Drives the header banner.
@@ -127,6 +146,21 @@ final class CommandemChat: ObservableObject {
     // proxy on the fallback model and then re-asks. Internal (not
     // @Published): only the ready handler reads it.
     var pendingResend: String? = nil
+
+    // A queued composer DRAFT (not a send): another surface -- the roadmap's
+    // "work on this in chat" buttons, say -- tees an action up in the composer
+    // for the user to review and send. @Published so the chat pane's onChange
+    // picks it up; the pane clears it after loading it into the draft field.
+    @Published var pendingDraft: String? = nil
+
+    // Set when the user picked a different model/effort MID-SESSION: the switch
+    // is applied LAZILY on the next send (restart resuming this session, then
+    // deliver the message) instead of restarting the proxy the moment the
+    // picker changes. An instant restart replayed the entire session history --
+    // on a big transcript that was a visible reload + seconds of lag just for
+    // touching the model menu. Cleared by start() (any restart applies the
+    // current settings).
+    var pendingModelSwitch = false
 
     struct RateLimit: Equatable {
         let status: String     // e.g. "allowed"
@@ -281,6 +315,7 @@ final class CommandemChat: ObservableObject {
         guard process == nil else { return }
         generation &+= 1
         everStarted = true
+        pendingModelSwitch = false // any (re)start applies the current settings
         requestedResume = resume
         startedProject = project
         guard let commandemPath else {
@@ -377,6 +412,14 @@ final class CommandemChat: ObservableObject {
         if isClaude && UserDefaults.standard.bool(forKey: "commandem.chatAllowElevated") {
             env["POLARIS_CHAT_ALLOW_ELEVATED"] = "1"
         }
+        // Full-auto autonomy contract: only meaningful in bypassPermissions mode
+        // (the Go proxy ignores it otherwise). guarded/guarded-web install the
+        // scoped gate (reversible auto, outward prompts); full = true full auto.
+        // Skew-safe: an old binary ignores the unknown env var (prior behavior).
+        if isClaude {
+            let tier = UserDefaults.standard.string(forKey: "commandem.chatAutonomy") ?? "standard"
+            if tier != "standard" { env["COMMANDEM_CHAT_AUTONOMY"] = tier }
+        }
         p.environment = env
 
         let inPipe = Pipe()
@@ -470,7 +513,34 @@ final class CommandemChat: ObservableObject {
     // send writes one user turn (text + optional base64-PNG images).
     // The Go proxy wraps it into claude's stream-json envelope — the
     // window only ever speaks {"text":...,"images":[...]}.
-    func send(_ text: String, images: [String] = []) {
+    // maybeAutoContinue auto-sends a bounded continuation after a turn ends, so
+    // a full-auto chat runs without a human sending each turn. Returns true when
+    // it fired (the caller then skips smart replies). Guardrails: armed only,
+    // within the turn budget, no pending decision (confirm/plan/flag), a live
+    // process, and no draft the user is mid-typing. The actual send is deferred
+    // a beat so the finished turn paints first and a burst can't hammer the
+    // proxy; re-checks the guards at fire time (the user may have taken over).
+    @discardableResult
+    func maybeAutoContinue() -> Bool {
+        guard autoContinue, autoContinueRemaining > 0,
+              pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil,
+              process?.isRunning == true else { return false }
+        autoContinueRemaining -= 1
+        clearSmartReplies()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, self.autoContinue, self.process?.isRunning == true,
+                  !self.busy, self.pendingConfirm == nil, self.pendingPlan == nil,
+                  self.flaggedTurn == nil else { return }
+            self.send(CommandemChat.autoContinuePrompt, auto: true)
+        }
+        return true
+    }
+
+    func send(_ text: String, images: [String] = [], auto: Bool = false) {
+        // A manual send means the human is participating: refill the
+        // auto-continue budget so answering a question doesn't count against
+        // the loop, and the loop resumes fresh from the user's new direction.
+        if !auto && autoContinue { autoContinueRemaining = autoContinueCap }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let stdin, !trimmed.isEmpty || !images.isEmpty else { return }
         // Don't write into a dead pipe. If the proxy already exited (the
@@ -483,9 +553,17 @@ final class CommandemChat: ObservableObject {
             busy = false
             return
         }
-        let label = images.isEmpty ? trimmed
-            : (trimmed.isEmpty ? "🖼 \(images.count) image\(images.count == 1 ? "" : "s")"
-               : "\(trimmed)  🖼 \(images.count)")
+        // An auto-continue turn shows a compact marker (with the remaining
+        // budget) instead of dumping the full nudge prompt into the transcript.
+        let label: String
+        if auto {
+            label = "⟳ auto-continue (\(autoContinueRemaining) left)"
+        } else if images.isEmpty {
+            label = trimmed
+        } else {
+            label = trimmed.isEmpty ? "🖼 \(images.count) image\(images.count == 1 ? "" : "s")"
+                : "\(trimmed)  🖼 \(images.count)"
+        }
         // If a turn is already in flight, the proxy will HOLD this one
         // (it serializes turns, releasing one per completion). Mark it
         // queued so the bubble shows it as held, not active.
@@ -835,7 +913,19 @@ final class CommandemChat: ObservableObject {
             }
             timingLogger?("received hello")
         case "session":
-            if let s = ev.sessionID, !s.isEmpty { sessionID = s }
+            if let s = ev.sessionID, !s.isEmpty {
+                sessionID = s
+                // "New conversation" is a ONE-SHOT, not a sticky mode. Once the
+                // fresh session has a real id, revert the persisted pick from
+                // .fresh to .auto so the NEXT app launch resumes THIS
+                // conversation instead of opening yet another blank session --
+                // the "reload = a new chat session every time" bug. An explicit
+                // .resume(id) pin is deliberately left untouched (that one the
+                // user chose to keep across launches).
+                if ChatPickPrefs.pick(for: startedProject) == .fresh {
+                    ChatPickPrefs.setPick(.auto, for: startedProject)
+                }
+            }
             if let sc = ev.slashCommands, !sc.isEmpty { slashCommands = sc }
             timingLogger?("received session id")
         case "ready":
@@ -843,19 +933,27 @@ final class CommandemChat: ObservableObject {
             timingLogger?("received ready (\(historyBuffer.count) historical messages buffered)")
             reconcileHistory()  // one batch, one scroll (honors a cache preload)
             timingLogger?("flushed history into messages")
-            // Drain a queued resend from the model-switch-on-flag flow: the
-            // proxy just restarted on the fallback model (resuming the same
-            // session), so re-ask the flagged prompt now that it's ready.
+            // Drain a queued resend (the flagged-retry flow, a deferred
+            // model switch, or an edit-rewind): the proxy just restarted
+            // (resuming the session), so deliver the message now that it's
+            // ready -- carrying any images that were attached to it.
             if let resend = pendingResend, !resend.isEmpty {
                 pendingResend = nil
-                send(resend)
+                let imgs = pendingImages
+                pendingImages = []
+                send(resend, images: imgs)
             }
         case "thinking":
-            loading = false
+            // Guard the @Published set: it fires objectWillChange on EVERY
+            // assignment even when the value is unchanged, and this runs per
+            // token. An unconditional `loading = false` here re-rendered the
+            // whole ChatPaneView at the raw token rate (~45/s, a measured render
+            // storm), bypassing scheduleRender's coalescing entirely.
+            if loading { loading = false }
             flushHistory()
             if let t = ev.text { thinkingBuf += t; scheduleRender() }
         case "delta":
-            loading = false
+            if loading { loading = false }
             flushHistory()
             thinkingBuf = ""
             if let t = ev.text { streamingBuf += t; scheduleRender() }
@@ -873,6 +971,16 @@ final class CommandemChat: ObservableObject {
                     ChatMessage(role: role, text: text, timestamp: ts, historical: true))
             } else {
                 flushHistory()
+                // Dedupe the proxy's per-SESSION-START system disclosures (the
+                // "elevated approval ON ..." / "interactive approval
+                // unavailable ..." banners): the pane restarts the proxy on
+                // every project switch, so without this the SAME banner stacked
+                // once per switch -- "why do I keep seeing the elevated
+                // approval message". One disclosure stays; repeats drop.
+                if role == "system",
+                   messages.last(where: { $0.role == "system" })?.text == text {
+                    break
+                }
                 messages.append(ChatMessage(role: role, text: text, timestamp: ts))
                 if role == "assistant" {
                     streamingBuf = ""; thinkingBuf = ""; flushRender()
@@ -916,7 +1024,13 @@ final class CommandemChat: ObservableObject {
                 historical: ev.historical ?? false)
         case "confirm":
             flushHistory()
-            if let id = ev.confirmID, !id.isEmpty {
+            // Only pop the approval card for a LIVE confirm. A REPLAYED
+            // (historical) confirm -- e.g. switching projects resumes the
+            // session and the transcript replays a past elevated-tool approval
+            // -- must NOT re-present the card, which read as "the elevated
+            // approval prompt keeps reappearing every time I switch projects".
+            // Mirrors the same guard the `plan` case already applies.
+            if ev.historical != true, let id = ev.confirmID, !id.isEmpty {
                 pendingConfirm = PendingConfirm(
                     id: id,
                     tool: ev.tool ?? "tool",
@@ -953,10 +1067,13 @@ final class CommandemChat: ObservableObject {
                 flaggedTurn = FlaggedTurn(text: lastUser, reason: ev.stopReason ?? "refusal")
             }
             advanceQueue()
-            // A turn just completed: offer tap-to-send replies to what the
-            // agent said (skipped if more turns are queued -- advanceQueue set
-            // busy back to true, and a fresh turn supersedes this).
-            if !busy { scheduleSmartReplies() }
+            // A turn just completed. If auto-continue is armed, keep the
+            // session going (bounded); otherwise offer tap-to-send replies to
+            // what the agent said. Both are skipped if more turns are queued
+            // (advanceQueue set busy back to true -- a fresh turn supersedes).
+            if !busy {
+                if !maybeAutoContinue() { scheduleSmartReplies() }
+            }
         case "error":
             lastError = ev.message ?? "chat error"
             loading = false
