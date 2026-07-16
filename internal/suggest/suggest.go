@@ -161,10 +161,74 @@ func cleanPrompt(s string) string {
 	if isAck(s) {
 		return ""
 	}
+	if isSteeringFiller(s) {
+		return ""
+	}
 	if len([]rune(s)) < minPromptLen {
 		return ""
 	}
 	return s
+}
+
+// isSteeringFiller catches short in-context continuations -- an ack/politeness
+// word followed by a stub with no standalone content ("yes keep going", "ok do
+// those", "sure, continue", "yes dig into that more"). A history CHIP should be
+// a reusable prompt; these only make sense mid-conversation, so echoing them
+// back is noise. An ack followed by a SUBSTANTIVE instruction ("yes, but add
+// the regression test first") survives -- the peeled remainder still has real
+// content words.
+func isSteeringFiller(s string) bool {
+	low := strings.ToLower(strings.TrimSpace(s))
+	for _, a := range ackPrefixes {
+		var rest string
+		switch {
+		case low == a:
+			return true
+		case strings.HasPrefix(low, a+" "):
+			rest = strings.TrimPrefix(low, a+" ")
+		case strings.HasPrefix(low, a+", "):
+			rest = strings.TrimPrefix(low, a+", ")
+		case strings.HasPrefix(low, a+","):
+			rest = strings.TrimPrefix(low, a+",")
+		default:
+			continue
+		}
+		return contentWordCount(rest) < 2
+	}
+	return false
+}
+
+// contentWordCount counts words carrying standalone meaning: >=3 chars and not a
+// stopword, demonstrative (that/those/it -- refers to prior context), or generic
+// filler verb/adverb (do/keep/more -- no topic on their own).
+func contentWordCount(s string) int {
+	n := 0
+	for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
+	}) {
+		if len(w) >= 3 && !stopword[w] && !demonstrative[w] && !genericFiller[w] {
+			n++
+		}
+	}
+	return n
+}
+
+// ackPrefixes are the ack/politeness leaders that isSteeringFiller peels;
+// longest-first so "yes please" matches before "yes".
+var ackPrefixes = []string{
+	"yes please", "please do", "go ahead", "sounds good", "ok", "okay", "yes", "yep",
+	"yeah", "yup", "sure", "no", "nope", "please", "cool", "great", "nice", "perfect",
+}
+
+var demonstrative = map[string]bool{
+	"that": true, "those": true, "this": true, "these": true, "it": true, "them": true,
+	"they": true, "there": true, "here": true, "then": true, "such": true,
+}
+
+var genericFiller = map[string]bool{
+	"do": true, "go": true, "get": true, "keep": true, "going": true, "make": true,
+	"try": true, "continue": true, "more": true, "again": true, "just": true, "now": true,
+	"some": true, "thing": true, "things": true, "one": true, "also": true, "too": true,
 }
 
 // cleanContext prepares one transcript turn for the generate prompt: it strips

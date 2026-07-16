@@ -137,6 +137,7 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		MemLimitMB:           tp.MemLimitMB,
 		Tags:                 tp.Tags,
 		Attention:            tp.Attention,
+		Milestones:           tp.Milestone,
 		Phases:               tp.Phases,
 		RoadmapDoc:           tp.RoadmapDoc,
 		ConfigPath:           mp,
@@ -166,13 +167,31 @@ const (
 	legacyPhaseBlockEnd         = "# <<< polaris roadmap <<<"
 )
 
-// WritePhases replaces the managed roadmap block at the end of
-// <repoPath>/polaris.toml with the given phases, preserving everything else
-// byte-for-byte (the brief->CLAUDE.md managed-block pattern). The block holds
-// the [[phase]] array, which LoadManifest reads back. Phases are commandem-
-// managed: don't hand-write [[phase]] outside this block or they'll be read
-// twice. The manifest must already exist.
+// WritePhases replaces ONLY the phases in the managed roadmap block, preserving
+// any milestones already there. It's the back-compat entry point for callers
+// that mutate phases alone (promote/pull/adopt/health-scaffold). The manifest
+// must already exist.
 func WritePhases(repoPath string, phases []Phase) error {
+	return WriteRoadmap(repoPath, Roadmap{Milestones: loadMilestones(repoPath), Phases: phases})
+}
+
+// loadMilestones reads just the milestones currently in a manifest,
+// side-effect-free (no validation / working_dir resolution), so WritePhases can
+// preserve them when it rewrites only the phases. Best-effort: a missing or
+// malformed manifest yields nil (WriteRoadmap then writes what it was given).
+func loadMilestones(repoPath string) []Milestone {
+	var tp tomlProject
+	_, _ = toml.DecodeFile(ManifestPath(repoPath), &tp)
+	return tp.Milestone
+}
+
+// WriteRoadmap replaces the managed roadmap block at the end of
+// <repoPath>/polaris.toml with the given milestones + phases, preserving
+// everything else byte-for-byte (the brief->CLAUDE.md managed-block pattern).
+// LoadManifest reads it back. The block content is commandem-managed: don't
+// hand-write [[milestone]]/[[phase]] outside it or they'll be read twice. The
+// manifest must already exist.
+func WriteRoadmap(repoPath string, r Roadmap) error {
 	mp := ManifestPath(repoPath)
 	raw, err := os.ReadFile(mp)
 	if err != nil {
@@ -181,12 +200,16 @@ func WritePhases(repoPath string, phases []Phase) error {
 	body := strings.TrimRight(stripManagedBlock(string(raw)), "\n")
 	var b strings.Builder
 	b.WriteString(body)
-	if len(phases) > 0 {
+	if len(r.Milestones) > 0 || len(r.Phases) > 0 {
 		var pb bytes.Buffer
+		// Both parts are emitted under array-of-table headers ([[milestone]],
+		// [[phase]]) so neither binds to a table that precedes the appended
+		// block. omitempty drops an absent milestones/phases entirely.
 		if err := toml.NewEncoder(&pb).Encode(struct {
-			Phase []Phase `toml:"phase"`
-		}{phases}); err != nil {
-			return fmt.Errorf("encode phases: %w", err)
+			Milestone []Milestone `toml:"milestone,omitempty"`
+			Phase     []Phase     `toml:"phase,omitempty"`
+		}{r.Milestones, r.Phases}); err != nil {
+			return fmt.Errorf("encode roadmap: %w", err)
 		}
 		b.WriteString("\n\n" + phaseBlockStart + "\n")
 		b.WriteString(strings.TrimRight(pb.String(), "\n") + "\n")

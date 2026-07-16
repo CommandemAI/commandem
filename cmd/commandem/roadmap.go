@@ -105,6 +105,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	phases := cfg.Phases
+	milestones := cfg.Milestones
 
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	addTitle, _ := cmd.Flags().GetString("add")
@@ -120,9 +121,12 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	promoteIdx, _ := cmd.Flags().GetInt("promote")
 	pull, _ := cmd.Flags().GetBool("pull")
 	yes, _ := cmd.Flags().GetBool("yes")
+	why, _ := cmd.Flags().GetString("why")
+	supports, _ := cmd.Flags().GetString("supports")
 
 	// GitHub issue interop: promote a phase to an issue, or pull linked issue
-	// state back onto the phases. Both are terminal (they write + return).
+	// state back onto the phases. Both are terminal (they write via WritePhases,
+	// which preserves the thesis + milestones).
 	if promoteIdx > 0 {
 		return promotePhaseToIssue(wd, cfg.Name, phases, promoteIdx, yes)
 	}
@@ -131,10 +135,74 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	}
 
 	mutated := false
+
+	// Milestone authoring (independent of the phase edits below).
+	if mt, _ := cmd.Flags().GetString("add-milestone"); strings.TrimSpace(mt) != "" {
+		due, _ := cmd.Flags().GetString("due")
+		milestones = append(milestones, registry.Milestone{
+			Title:  strings.TrimSpace(mt),
+			Why:    strings.TrimSpace(why),
+			Status: normStatus(status, "next"),
+			Due:    due,
+		})
+		mutated = true
+	}
+	if mi, _ := cmd.Flags().GetInt("set-milestone"); mi > 0 {
+		i := mi - 1
+		if i >= len(milestones) {
+			fmt.Fprintf(os.Stderr, "commandem: no milestone %d (have %d).\n", mi, len(milestones))
+			return 1
+		}
+		if cmd.Flags().Changed("milestone-title") {
+			nt, _ := cmd.Flags().GetString("milestone-title")
+			if nt = strings.TrimSpace(nt); nt != "" {
+				old := milestones[i].Title
+				milestones[i].Title = nt
+				// Re-point supporting phases so the link survives the rename.
+				for j := range phases {
+					if phases[j].Milestone == old {
+						phases[j].Milestone = nt
+					}
+				}
+			}
+		}
+		if cmd.Flags().Changed("why") {
+			milestones[i].Why = strings.TrimSpace(why)
+		}
+		if cmd.Flags().Changed("status") {
+			milestones[i].Status = normStatus(status, milestones[i].Status)
+		}
+		if cmd.Flags().Changed("due") {
+			due, _ := cmd.Flags().GetString("due")
+			milestones[i].Due = due
+		}
+		mutated = true
+	}
+	if mi, _ := cmd.Flags().GetInt("rm-milestone"); mi > 0 {
+		i := mi - 1
+		if i >= len(milestones) {
+			fmt.Fprintf(os.Stderr, "commandem: no milestone %d (have %d).\n", mi, len(milestones))
+			return 1
+		}
+		gone := milestones[i].Title
+		milestones = append(milestones[:i], milestones[i+1:]...)
+		for j := range phases { // orphan, don't delete, the supporting phases
+			if phases[j].Milestone == gone {
+				phases[j].Milestone = ""
+			}
+		}
+		mutated = true
+	}
+
+	// Phase edits (exclusive: add XOR set XOR rm XOR move).
 	switch {
 	case addTitle != "":
 		due, _ := cmd.Flags().GetString("due")
-		phases = append(phases, registry.Phase{Title: addTitle, Status: normStatus(status, "next"), Note: note, Due: due})
+		ph := registry.Phase{Title: addTitle, Status: normStatus(status, "next"), Note: note, Due: due}
+		if cmd.Flags().Changed("supports") {
+			ph.Milestone = resolveMilestoneRef(supports, milestones)
+		}
+		phases = append(phases, ph)
 		mutated = true
 	case setIdx > 0:
 		i := setIdx - 1
@@ -155,6 +223,9 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			due, _ := cmd.Flags().GetString("due")
 			phases[i].Due = due
 		}
+		if cmd.Flags().Changed("supports") {
+			phases[i].Milestone = resolveMilestoneRef(supports, milestones)
+		}
 		// Task sub-items on this phase.
 		if addTask, _ := cmd.Flags().GetString("add-task"); addTask != "" {
 			phases[i].Tasks = append(phases[i].Tasks, registry.PhaseTask{Title: addTask})
@@ -165,6 +236,24 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 				return 1
 			}
 			phases[i].Tasks[tIdx-1].Done = !phases[i].Tasks[tIdx-1].Done
+		}
+		// --cycle-task M advances task M through pending -> done -> ask -> skip
+		// (the app's checkbox click); --task-state "M=state" sets it explicitly.
+		if cIdx, _ := cmd.Flags().GetInt("cycle-task"); cIdx > 0 {
+			if cIdx > len(phases[i].Tasks) {
+				fmt.Fprintf(os.Stderr, "commandem: phase %d has no task %d (have %d).\n", setIdx, cIdx, len(phases[i].Tasks))
+				return 1
+			}
+			t := &phases[i].Tasks[cIdx-1]
+			registry.SetTaskState(t, registry.NextTaskState(t.TaskState()))
+		}
+		if ts, _ := cmd.Flags().GetString("task-state"); ts != "" {
+			mIdx, state, ok := parseTaskState(ts)
+			if !ok || mIdx < 1 || mIdx > len(phases[i].Tasks) {
+				fmt.Fprintf(os.Stderr, "commandem: --task-state wants \"M=state\" (state: pending|done|ask|skip), M in 1..%d.\n", len(phases[i].Tasks))
+				return 2
+			}
+			registry.SetTaskState(&phases[i].Tasks[mIdx-1], state)
 		}
 		if rmTask, _ := cmd.Flags().GetInt("rm-task"); rmTask > 0 {
 			if rmTask > len(phases[i].Tasks) {
@@ -192,24 +281,31 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		mutated = true
 	}
 
+	road := registry.Roadmap{Milestones: milestones, Phases: phases}
 	if mutated {
-		if err := registry.WritePhases(wd, phases); err != nil {
+		if err := registry.WriteRoadmap(wd, road); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: write roadmap: %v\n", err)
 			return 1
 		}
 	}
 
 	if suggest {
-		return suggestRoadmap(cfg, phases, model)
+		return suggestRoadmap(cfg, road, model)
 	}
 	if jsonOut {
-		// Emit an empty ARRAY, never null, so a phase-less project (that still has
-		// a ROADMAP.md doc) decodes cleanly Swift-side instead of failing.
+		// Emit empty ARRAYS, never null, so a bare project (that still has a
+		// ROADMAP.md doc) decodes cleanly Swift-side instead of failing.
 		ph := phases
 		if ph == nil {
 			ph = []registry.Phase{}
 		}
-		out := map[string]any{"project": cfg.Name, "phases": ph}
+		ms := milestoneViews(milestones, phases)
+		out := map[string]any{
+			"project":    cfg.Name,
+			"milestones": ms,
+			"phases":     ph,
+			"next":       roadmapNextAction(road),
+		}
 		explicit := cfg.RoadmapDoc
 		if explicit == "" {
 			explicit = roadmapDocOverride(wd)
@@ -220,38 +316,255 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		return emitJSON(out)
 	}
 
-	if len(phases) == 0 {
-		fmt.Printf("%s: no roadmap yet. Add a phase:\n  commandem roadmap %q --add \"Phase title\" --status now\n", cfg.Name, cfg.Name)
-		return 0
+	renderRoadmapText(cfg.Name, road)
+	return 0
+}
+
+// resolveMilestoneRef turns a --supports value into a stored milestone title.
+// Empty clears the link. A bare number selects milestone N (1-indexed). Text
+// matches an existing milestone by exact title, then case-insensitive
+// substring; an unmatched string is kept verbatim, so you can link a phase to a
+// milestone you're about to add (the render nests it once the titles agree).
+func resolveMilestoneRef(ref string, milestones []registry.Milestone) string {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return ""
 	}
-	fmt.Printf("Roadmap for %s:\n", cfg.Name)
-	// Display in workflow order (now -> next -> later -> done) so active work
-	// reads first and finished work last. Each line keeps its STORED number
-	// (index+1) so `--set N` / `--rm N` / `--move` still address the right
-	// phase -- the numbers may run out of order, which is intentional: they're
-	// stable IDs, not positions.
+	if n, err := strconv.Atoi(ref); err == nil && n >= 1 && n <= len(milestones) {
+		return milestones[n-1].Title
+	}
+	for _, m := range milestones {
+		if strings.EqualFold(m.Title, ref) {
+			return m.Title
+		}
+	}
+	low := strings.ToLower(ref)
+	for _, m := range milestones {
+		if strings.Contains(strings.ToLower(m.Title), low) {
+			return m.Title
+		}
+	}
+	return ref
+}
+
+// milestoneView is a milestone plus its supporting-phase progress -- the shape
+// the app/web roadmap and `--json` render. The embedded Milestone's fields
+// (title/why/status/due) flatten into the JSON object.
+type milestoneView struct {
+	registry.Milestone
+	PhasesDone  int `json:"phases_done"`
+	PhasesTotal int `json:"phases_total"`
+}
+
+// milestoneViews attaches each milestone's supporting-phase progress.
+func milestoneViews(milestones []registry.Milestone, phases []registry.Phase) []milestoneView {
+	out := make([]milestoneView, 0, len(milestones))
+	for _, m := range milestones {
+		d, t := milestoneProgress(m.Title, phases)
+		out = append(out, milestoneView{Milestone: m, PhasesDone: d, PhasesTotal: t})
+	}
+	return out
+}
+
+// milestoneProgress counts done/total phases supporting a milestone title.
+func milestoneProgress(title string, phases []registry.Phase) (done, total int) {
+	for _, p := range phases {
+		if p.Milestone == title {
+			total++
+			if p.Status == "done" {
+				done++
+			}
+		}
+	}
+	return done, total
+}
+
+// milestoneDisplayOrderIdx sorts milestone indices into workflow order (now ->
+// next -> later -> done), keeping each milestone's stored index for addressing.
+func milestoneDisplayOrderIdx(ms []registry.Milestone) []int {
+	idx := make([]int, len(ms))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.SliceStable(idx, func(a, b int) bool {
+		return registry.PhaseStatusRank(ms[idx[a]].Status) < registry.PhaseStatusRank(ms[idx[b]].Status)
+	})
+	return idx
+}
+
+// roadmapNextAction names the single highest-leverage next step -- the proactive
+// core: which milestone to push, and the concrete phase that moves it. Purely
+// deterministic (no LLM, no spend); `--suggest` is the richer model-backed
+// sibling. The ladder: no milestones -> define the goals; an active milestone
+// with a "now"/"next" phase -> that phase; a milestone with no phases -> add
+// one; everything done -> decide the next goal.
+func roadmapNextAction(r registry.Roadmap) string {
+	if len(r.Milestones) == 0 {
+		return "Define the goals this roadmap is working toward (roadmap --add-milestone \"...\")."
+	}
+	m := activeMilestone(r.Milestones)
+	if m == nil {
+		return "Every milestone is done. Decide the next goal, or archive the roadmap."
+	}
+	supporting := phasesFor(m.Title, r.Phases)
+	if len(supporting) == 0 {
+		return fmt.Sprintf("Milestone %q has no phases -- add one that moves it (roadmap --add \"...\" --supports %q --status now).", m.Title, m.Title)
+	}
+	if p := firstWithStatus(supporting, "now"); p != nil {
+		return fmt.Sprintf("Finish %q (supports %q).", p.Title, m.Title)
+	}
+	if p := firstWithStatus(supporting, "next"); p != nil {
+		return fmt.Sprintf("Start %q (supports %q).", p.Title, m.Title)
+	}
+	return fmt.Sprintf("All phases for %q are done -- mark the milestone done, or add the remaining work.", m.Title)
+}
+
+// activeMilestone picks the milestone to push: an explicit "now", else the
+// earliest-due unfinished, else the first non-done in author order.
+func activeMilestone(ms []registry.Milestone) *registry.Milestone {
+	for i := range ms {
+		if ms[i].Status == "now" {
+			return &ms[i]
+		}
+	}
+	var best *registry.Milestone
+	var bestDue time.Time
+	for i := range ms {
+		if ms[i].Status == "done" {
+			continue
+		}
+		d, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(ms[i].Due), time.Local)
+		if err != nil {
+			continue
+		}
+		if best == nil || d.Before(bestDue) {
+			best, bestDue = &ms[i], d
+		}
+	}
+	if best != nil {
+		return best
+	}
+	for i := range ms {
+		if ms[i].Status != "done" {
+			return &ms[i]
+		}
+	}
+	return nil
+}
+
+func phasesFor(title string, phases []registry.Phase) []registry.Phase {
+	var out []registry.Phase
+	for _, p := range phases {
+		if p.Milestone == title {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func firstWithStatus(phases []registry.Phase, status string) *registry.Phase {
+	for i := range phases {
+		if phases[i].Status == status {
+			return &phases[i]
+		}
+	}
+	return nil
+}
+
+// renderRoadmapText prints the roadmap organized around its goals: each
+// milestone (its why + progress) with the phases supporting it nested beneath,
+// then any unaligned phases (flagged -- work that isn't tied to a goal), and
+// finally the proactive next action.
+func renderRoadmapText(name string, r registry.Roadmap) {
+	if len(r.Milestones) == 0 && len(r.Phases) == 0 {
+		fmt.Printf("%s: no roadmap yet. Start with a goal and a phase:\n"+
+			"  commandem roadmap %q --add-milestone \"first goal\" --status now\n"+
+			"  commandem roadmap %q --add \"first phase\" --status now --supports \"first goal\"\n", name, name, name)
+		return
+	}
+	fmt.Printf("Roadmap for %s\n", name)
+
+	if len(r.Milestones) > 0 {
+		fmt.Printf("\nMilestones:\n")
+		for _, mi := range milestoneDisplayOrderIdx(r.Milestones) {
+			m := r.Milestones[mi]
+			done, total := milestoneProgress(m.Title, r.Phases)
+			line := fmt.Sprintf("  %d. %s %s", mi+1, statusMark(m.Status), m.Title)
+			if total > 0 {
+				line += fmt.Sprintf("  %s %d/%d", progressBar(done, total, 8), done, total)
+			}
+			if m.Due != "" {
+				line += "  [due " + m.Due + dueSuffix(m.Due) + "]"
+			}
+			fmt.Println(line)
+			if w := strings.TrimSpace(m.Why); w != "" {
+				fmt.Printf("       why: %s\n", w)
+			}
+			printPhaseLines(r.Phases, func(p registry.Phase) bool { return p.Milestone == m.Title }, "       ")
+		}
+	}
+
+	// Phases that support no (existing) milestone -- work not tied to a goal.
+	unaligned := func(p registry.Phase) bool {
+		if strings.TrimSpace(p.Milestone) == "" {
+			return true
+		}
+		for _, m := range r.Milestones {
+			if m.Title == p.Milestone {
+				return false
+			}
+		}
+		return true // links a milestone that no longer exists
+	}
+	anyUnaligned := false
+	for _, p := range r.Phases {
+		if unaligned(p) {
+			anyUnaligned = true
+			break
+		}
+	}
+	if anyUnaligned {
+		if len(r.Milestones) == 0 {
+			fmt.Printf("\nPhases:\n")
+		} else {
+			fmt.Printf("\nUnaligned phases (not supporting any milestone):\n")
+		}
+		printPhaseLines(r.Phases, unaligned, "  ")
+	}
+
+	if na := roadmapNextAction(r); na != "" {
+		fmt.Printf("\nNext: %s\n", na)
+	}
+}
+
+// printPhaseLines prints the phases matching keep, in workflow order, each
+// keeping its STORED 1-based index (so --set N still addresses them); indent
+// prefixes every line so a nested phase reads under its milestone.
+func printPhaseLines(phases []registry.Phase, keep func(registry.Phase) bool, indent string) {
 	for _, i := range phaseDisplayOrderIdx(phases) {
-		ph := phases[i]
-		line := fmt.Sprintf("  %d. %s %s", i+1, statusMark(ph.Status), ph.Title)
-		if ph.Due != "" {
-			line += "  [due " + ph.Due + dueSuffix(ph.Due) + "]"
+		p := phases[i]
+		if !keep(p) {
+			continue
 		}
-		if ph.Issue > 0 {
-			line += fmt.Sprintf("  (#%d)", ph.Issue)
+		line := fmt.Sprintf("%s%d. %s %s", indent, i+1, statusMark(p.Status), p.Title)
+		if p.Due != "" {
+			line += "  [due " + p.Due + dueSuffix(p.Due) + "]"
 		}
-		if ph.Note != "" {
-			line += "  -- " + ph.Note
+		if p.Issue > 0 {
+			line += fmt.Sprintf("  (#%d)", p.Issue)
+		}
+		if p.Note != "" {
+			line += "  -- " + p.Note
 		}
 		fmt.Println(line)
-		for j, t := range ph.Tasks {
+		for j, t := range p.Tasks {
 			box := "[ ]"
 			if t.Done {
 				box = "[x]"
 			}
-			fmt.Printf("       %d.%d %s %s\n", i+1, j+1, box, t.Title)
+			fmt.Printf("%s     %d.%d %s %s\n", indent, i+1, j+1, box, t.Title)
 		}
 	}
-	return 0
 }
 
 // phaseDisplayOrderIdx returns the phase indices sorted into workflow display
@@ -290,6 +603,28 @@ func normStatus(s, fallback string) string {
 	return fallback
 }
 
+// parseTaskState parses a --task-state "M=state" value into a 1-based task
+// index and a validated state token. ok=false on a malformed value or an
+// unknown state.
+func parseTaskState(v string) (idx int, state string, ok bool) {
+	eq := strings.IndexByte(v, '=')
+	if eq <= 0 {
+		return 0, "", false
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v[:eq]))
+	if err != nil {
+		return 0, "", false
+	}
+	state = strings.ToLower(strings.TrimSpace(v[eq+1:]))
+	switch state {
+	case registry.TaskStatePending, registry.TaskStateDone,
+		registry.TaskStateAsk, registry.TaskStateSkip:
+		return n, state, true
+	default:
+		return 0, "", false
+	}
+}
+
 func statusMark(s string) string {
 	switch s {
 	case "done":
@@ -303,15 +638,38 @@ func statusMark(s string) string {
 	}
 }
 
-// suggestRoadmap asks the LLM for prioritized next steps given the roadmap +
-// the project's engineering-health checks (best-practices-aware).
-func suggestRoadmap(cfg registry.ProjectConfig, phases []registry.Phase, model string) int {
+// suggestRoadmap asks the LLM for prioritized next steps given the roadmap
+// (milestones/goals + phases) and the project's engineering-health checks. It is
+// told to reason from the goals down, so the advice serves the milestones rather
+// than being a flat phase to-do list.
+func suggestRoadmap(cfg registry.ProjectConfig, road registry.Roadmap, model string) int {
+	phases := road.Phases
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf("You are advising on the next steps for the coding project %q.\n\n", cfg.Name))
+	if len(road.Milestones) > 0 {
+		sb.WriteString("Milestones/goals (status = done|now|next|later; every phase should serve one):\n")
+		for _, m := range road.Milestones {
+			d, tot := milestoneProgress(m.Title, phases)
+			sb.WriteString(fmt.Sprintf("- [%s] %s (%d/%d phases done)", m.Status, m.Title, d, tot))
+			if w := strings.TrimSpace(m.Why); w != "" {
+				sb.WriteString(" -- " + w)
+			}
+			if m.Due != "" {
+				sb.WriteString(" [due " + m.Due + "]")
+			}
+			sb.WriteString("\n")
+		}
+		sb.WriteString("\n")
+	}
 	if len(phases) > 0 {
-		sb.WriteString("Roadmap phases (status = done|now|next|later):\n")
+		sb.WriteString("Roadmap phases (status = done|now|next|later; -> names the milestone it supports):\n")
 		for _, ph := range phases {
 			sb.WriteString(fmt.Sprintf("- [%s] %s", ph.Status, ph.Title))
+			if ph.Milestone != "" {
+				sb.WriteString(" -> " + ph.Milestone)
+			} else {
+				sb.WriteString(" -> (unaligned)")
+			}
 			if ph.Note != "" {
 				sb.WriteString(" -- " + ph.Note)
 			}
@@ -339,8 +697,10 @@ func suggestRoadmap(cfg registry.ProjectConfig, phases []registry.Phase, model s
 	}
 
 	sb.WriteString("\nWrite 3-5 concrete, prioritized next steps in markdown (under ~200 words). " +
-		"Be OPINIONATED about best practices: finishing the 'now' phase, the highest-value 'next' work, " +
-		"and the biggest engineering-health gaps (tests, coverage, linting, pre-commit, trunk-based). " +
+		"Reason FROM THE GOALS DOWN: which milestone most needs to move, and the specific phase(s) that " +
+		"advance it. Be OPINIONATED: finishing the active milestone's 'now' work, the highest-value 'next' " +
+		"phase, any UNALIGNED phase that should be tied to a goal or dropped, and the biggest " +
+		"engineering-health gaps (tests, coverage, linting, pre-commit, trunk-based). " +
 		"Be specific to this project; skip generic advice. If a cross-project lesson above is relevant, apply it.\n")
 
 	provider, err := llm.Resolve(model)

@@ -112,19 +112,36 @@ private struct LaunchWindowOpener: View {
 // across launches. SwiftUI's Window scene doesn't reliably restore the frame
 // for a menubar/LSUIElement app whose window is opened programmatically, so we
 // set an explicit frame-autosave name on the underlying NSWindow -- AppKit then
-// saves the frame on every change and restores it the first time the name is
-// set on a fresh launch.
+// saves the frame on every change.
+//
+// The restore is done SYNCHRONOUSLY in viewDidMoveToWindow, not via a
+// DispatchQueue.main.async hop: the async version restored the saved frame one
+// runloop tick AFTER the window was already on screen at SwiftUI's default
+// size, producing a visible "open small, then snap to the remembered frame"
+// jump on every launch. Doing it the instant the view joins the window (and
+// disabling animation) collapses that into one step so there's no visible
+// resize.
 private struct WindowFrameAutosaver: NSViewRepresentable {
     let name: String
-    func makeNSView(context: Context) -> NSView {
-        let v = NSView()
-        DispatchQueue.main.async { [weak v] in
-            guard let win = v?.window else { return }
-            win.setFrameAutosaveName(name)
-        }
-        return v
-    }
+    func makeNSView(context: Context) -> NSView { AutosaverView(name: name) }
     func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class AutosaverView: NSView {
+        let name: String
+        private var restored = false
+        init(name: String) { self.name = name; super.init(frame: .zero) }
+        required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard !restored, let win = window else { return }
+            restored = true
+            // Register future autosaves, then restore the saved frame in place
+            // without animation so it doesn't visibly grow/move into position.
+            win.setFrameAutosaveName(name)
+            win.animationBehavior = .none
+            win.setFrameUsingName(name)
+        }
+    }
 }
 
 // WindowDragArea makes its region drag the window. The custom full-width top bar

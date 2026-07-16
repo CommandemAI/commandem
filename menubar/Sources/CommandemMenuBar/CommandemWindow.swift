@@ -157,6 +157,9 @@ struct CommandemWindowView: View {
     // One-shot: default the launch view to home exactly once, so an onAppear
     // re-fire (scene re-eval / occlusion) can't reopen home after you closed it.
     @State private var didDefaultHome = false
+    // When the window appeared: state flips within the first seconds are
+    // launch restoration (not user actions) and skip animations.
+    @State private var appearedAt = Date()
     @State private var showPalette = false
     @State private var showUsage = false
     @Environment(\.openSettings) private var openSettings
@@ -219,6 +222,7 @@ struct CommandemWindowView: View {
     @AppStorage("commandem.kb.ackSelected") private var kbAckRaw = "cmd+d"
     @AppStorage("commandem.kb.snoozeSelected") private var kbSnoozeRaw = "cmd+e"
     @State private var showShortcuts = false
+    @State private var showHelp = false
 
     enum SidebarFilter: String, CaseIterable {
         case all = "All", attention = "Attention", active = "Active"
@@ -378,13 +382,21 @@ struct CommandemWindowView: View {
     }
 
     // availableGroups is the sorted set of group names present across the
-    // current projects, driving the focus-switcher menu.
-    private var availableGroups: [String] {
+    // current projects, driving the focus-switcher menu AND every sidebar row's
+    // context-menu Group submenu. CACHED, recomputed only when projects/
+    // overrides change: as a computed property it scanned + sorted ALL projects
+    // once PER ROW per body eval (`.contextMenu` content is built eagerly on
+    // every row render), which a CPU profile showed as one of the hottest
+    // app-code paths during project switching.
+    @State private var cachedGroups: [String] = []
+    private var availableGroups: [String] { cachedGroups }
+    private func recomputeGroups() {
         var seen = Set<String>()
         for p in model.projects {
             if let g = model.effectiveGroup(p), !g.isEmpty { seen.insert(g) }
         }
-        return seen.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        let sorted = seen.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        if sorted != cachedGroups { cachedGroups = sorted }
     }
 
     private func setHidden(_ name: String, _ hide: Bool) {
@@ -519,9 +531,11 @@ struct CommandemWindowView: View {
             .keyboardShortcut("b", modifiers: .command)
             Button("") { toggleSecondPane() }
                 .keyboardShortcut("\\", modifiers: .command)
-            // ⌘/ : the keyboard-shortcut cheatsheet (discoverability).
+            // ⌘/ : the keyboard-shortcut cheatsheet. ⌘? (⌘⇧/): the concept guide.
             Button("") { showShortcuts = true }
                 .keyboardShortcut("/", modifiers: .command)
+            Button("") { showHelp = true }
+                .keyboardShortcut("/", modifiers: [.command, .shift])
         }
         .opacity(0)
         .frame(width: 0, height: 0)
@@ -566,6 +580,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Run receipts") { showReceipts = true },
             PaletteCommand(title: "Add project…") { showingAdd = true },
             PaletteCommand(title: "New project (guided)") { showGuidedNew = true },
+            PaletteCommand(title: "Guide (help / concepts)") { showHelp = true },
             PaletteCommand(title: "Keyboard shortcuts") { showShortcuts = true },
             PaletteCommand(title: "Toggle sidebar") {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.18))) {
@@ -614,9 +629,12 @@ struct CommandemWindowView: View {
                            fraction: $paneSplit) {
                 primaryPane
             } second: {
+                // No .id(name): the companion PERSISTS across project switches
+                // and reloads via its own .task(id: project) instead of a full
+                // teardown/rebuild -- a profiled switch-lag cost. (RoadmapView
+                // resets its transient drafts on the project change.)
                 RoadmapView(project: name, model: model,
                             onClose: { roadmapCompanionHidden = true })
-                    .id(name)
             }
         } else {
             primaryPane
@@ -705,7 +723,8 @@ struct CommandemWindowView: View {
                      onPalette: { showPalette = true },
                      onUsage: { showUsage = true },
                      onHealth: { showHealth = true },
-                     onMonitor: { showMonitor = true })
+                     onMonitor: { showMonitor = true },
+                     onBoard: { showRoadmapBoard = true })
     }
 
     // homeSuperPane is the command center as an elevated SUPER-PANE over the
@@ -981,6 +1000,7 @@ struct CommandemWindowView: View {
                     Label("Stack split panes vertically", systemImage: "rectangle.split.1x2")
                 }
                 Divider()
+                Button { showHelp = true } label: { Label("Guide (help)…", systemImage: "questionmark.circle") }
                 Button { showShortcuts = true } label: { Label("Keyboard shortcuts…", systemImage: "keyboard") }
             } label: {
                 Image(systemName: "ellipsis.circle")
@@ -1146,6 +1166,9 @@ struct CommandemWindowView: View {
             .sheet(isPresented: $showShortcuts) {
                 KeyBindingsView()
             }
+            .sheet(isPresented: $showHelp) {
+                HelpView()
+            }
             .sheet(isPresented: $showCreateGroup) {
                 CreateGroupView(model: model, preselected: createGroupPreselect)
             }
@@ -1250,6 +1273,7 @@ struct CommandemWindowView: View {
             if !isSnapshotting {
                 NSApp.setActivationPolicy(.regular)
             }
+            appearedAt = Date()
             if !didDefaultHome {
                 didDefaultHome = true
                 // Land on the command center HOME by default (the separate,
@@ -1277,7 +1301,36 @@ struct CommandemWindowView: View {
             }
         }
         .onChange(of: selection) { sel in
+            // Companion-follow: a second pane showing the project you were JUST
+            // on (the common "detail + its roadmap/diff" split) follows the new
+            // selection -- carrying its tab over, so a roadmap on the right
+            // stays a roadmap for the NEW project. A pane deliberately pinned
+            // to a DIFFERENT project is left alone (cross-project comparison is
+            // the reason pinning exists). Must run BEFORE lastProject is
+            // overwritten below: lastProject is the previous selection here.
+            if let sel, sel != lastProject,
+               case .project(let pinned)? = secondaryContent, pinned == lastProject {
+                chatRegistry.viewState(for: sel, secondary: true).tab =
+                    chatRegistry.viewState(for: pinned, secondary: true).tab
+                secondaryContent = .project(sel)
+            }
             if let sel { lastProject = sel }
+            // Opening a project dismisses the command-center super-pane so its
+            // detail is revealed -- double-clicking a project in the sidebar
+            // "enters" it rather than leaving the command screen floating over
+            // it. The Home button (Cmd-Shift-H) brings the command center back.
+            if sel != nil, homeActive {
+                // Instant (no animation) during the launch window: a
+                // scene-restored selection lands moments after home defaults
+                // on, and the animated home-dismiss read as sloppy startup
+                // churn (home flashes on, then visibly slides away). A real
+                // user click later still animates.
+                if Date().timeIntervalSince(appearedAt) < 3 {
+                    homeActive = false
+                } else {
+                    withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { homeActive = false }
+                }
+            }
             // Refresh the polaris.toml cache once per selection change so the
             // roadmap-companion body-property stays syscall-free per render.
             refreshCompanionToml(sel)
@@ -1304,6 +1357,11 @@ struct CommandemWindowView: View {
             if companionTomlName != selection { refreshCompanionToml(selection) }
             restoreOrDefaultPanes()
         }
+        // Keep the cached group list in sync (see recomputeGroups: this replaced
+        // a per-row full-project scan that profiled hot during switching).
+        .onChange(of: model.projects) { _ in recomputeGroups() }
+        .onChange(of: model.groupOverrides) { _ in recomputeGroups() }
+        .onAppear { recomputeGroups() }
         .onChange(of: model.pendingNavigation) { nav in
             guard let nav, !nav.isEmpty else { return }
             model.pendingNavigation = nil
@@ -1477,6 +1535,7 @@ struct CommandemWindowView: View {
                     CommandemDispatch.snooze(commandemPath: model.commandemPath, project: p.name, duration: "24h")
                     model.flash("Snoozed \(p.name) 24h")
                 })
+                .equatable()
                 .tag(p.name)
                 .contextMenu { rowMenu(p) }
         }
@@ -1707,7 +1766,18 @@ struct CommandemWindowView: View {
 // accurately (the live NavigationSplitView sidebar renders white in
 // off-screen capture). Pure: caller supplies the computed dot color
 // and detail string.
-struct ProjectRow: View {
+struct ProjectRow: View, Equatable {
+    // Equatable over VALUE data (closures excluded, like the chat/agent rows):
+    // the sidebar rebuilds its ForEach on every selection change, so without
+    // this every project row re-rendered on each switch (a profiled ~33% CPU
+    // spike). List(selection:) still draws the selection highlight itself, so a
+    // row's own body never needs to react to selection -- only to its data.
+    static func == (a: ProjectRow, b: ProjectRow) -> Bool {
+        a.name == b.name && a.detail == b.detail && a.dotColor == b.dotColor
+            && a.statusText == b.statusText && a.group == b.group
+            && a.terminalLive == b.terminalLive && a.avatar == b.avatar
+    }
+
     let name: String
     let detail: String
     let dotColor: Color
@@ -1864,9 +1934,13 @@ struct ProjectDetailView: View {
     // Declared last so it stays the trailing initializer argument.
     var trailing: AnyView? = nil
 
-    private var hasManifest: Bool {
-        _ = manifestRefresh
-        return !project.workingDir.isEmpty &&
+    // Cached: this ran a FileManager.fileExists syscall on EVERY body eval (a
+    // perf-audit finding -- the detail body re-evals on each stream tick).
+    // Recomputed only when the project or the manifest-refresh counter changes.
+    @State private var hasManifestCached = false
+    private var hasManifest: Bool { hasManifestCached }
+    private func recomputeHasManifest() {
+        hasManifestCached = !project.workingDir.isEmpty &&
             commandemManifestExists(inDir: project.workingDir)
     }
 
@@ -2094,6 +2168,12 @@ struct ProjectDetailView: View {
         }
         .task(id: project.name) {
             observeDismissed = ObserveBannerDismissals.isDismissed(project.name)
+            recomputeHasManifest()
+        }
+        // manifestRefresh bumps after an in-app `commandem init` scaffolds the
+        // manifest; re-stat then (and only then -- see hasManifestCached).
+        .onChange(of: manifestRefresh) { _ in
+            recomputeHasManifest()
         }
         // No chat.stop() here. The chat is owned by ChatRegistry. As
         // of the freeze fix this view also persists across project

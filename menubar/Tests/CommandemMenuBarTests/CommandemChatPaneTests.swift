@@ -108,7 +108,8 @@ final class CommandemChatPaneTests: XCTestCase {
         // stays the raw value.
         XCTAssertEqual(ChatModelPrefs.label("claude-fable-5"), "fable 5")
         XCTAssertEqual(ChatModelPrefs.label("opus"), "opus")
-        XCTAssertEqual(ChatModelPrefs.label("default"), "default")
+        // "default" (no --model flag) is shown spelled-out, never a bare "default".
+        XCTAssertEqual(ChatModelPrefs.label("default"), "Claude's default")
     }
 
     // MARK: - ChatEffortPrefs

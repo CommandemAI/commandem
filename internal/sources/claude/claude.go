@@ -304,7 +304,14 @@ func Sessions(workingDir string) ([]Session, error) {
 			continue
 		}
 		p := filepath.Join(dir, e.Name())
-		s := summarize(p)
+		// Sidecar-cached: only a transcript whose (mtime, size) changed since
+		// the last invocation is actually re-parsed (see diskcache.go) -- the
+		// difference between ~1s and ~ms for `sessions` on a big project.
+		info, ierr := e.Info()
+		if ierr != nil {
+			continue
+		}
+		s := summarizeCached(p, info.ModTime(), info.Size())
 		// Skip abandoned transcripts: a chat proxy spawn that never
 		// received a user turn still leaves a <id>.jsonl with only a
 		// system/init line. It has no content to resume and pollutes
@@ -711,6 +718,52 @@ func LastTurn(workingDir string) (role string, ts time.Time, model string, ok bo
 // LastTurnFrom is LastTurn against an explicit transcript path (path-
 // injectable for tests, mirroring Aggregate/AggregateFrom).
 func LastTurnFrom(path string) (role string, ts time.Time, model string, ok bool) {
+	// Memoized by (mtime, size): the stall-band merge calls this on EVERY
+	// stream tick for each candidate project, but an idle transcript does not
+	// change between ticks -- so the tail parse (up to 256KB) ran repeatedly
+	// for identical bytes (perf-audit finding). The stream daemon is
+	// long-lived, so an in-memory memo holds across ticks; a changed file
+	// (new mtime/size) re-parses. Reset-bounded, not FIFO: the key space is
+	// one entry per project, tiny.
+	info, statErr := os.Stat(path)
+	if statErr == nil {
+		lastTurnMu.Lock()
+		if e, hit := lastTurnCache[path]; hit &&
+			e.mod.Equal(info.ModTime()) && e.size == info.Size() {
+			lastTurnMu.Unlock()
+			return e.role, e.ts, e.model, e.ok
+		}
+		lastTurnMu.Unlock()
+	}
+	role, ts, model, ok = lastTurnParse(path)
+	if statErr == nil {
+		lastTurnMu.Lock()
+		if len(lastTurnCache) > 512 { // runaway backstop, never expected
+			lastTurnCache = map[string]lastTurnEntry{}
+		}
+		lastTurnCache[path] = lastTurnEntry{
+			mod: info.ModTime(), size: info.Size(),
+			role: role, ts: ts, model: model, ok: ok,
+		}
+		lastTurnMu.Unlock()
+	}
+	return role, ts, model, ok
+}
+
+var (
+	lastTurnMu    sync.Mutex
+	lastTurnCache = map[string]lastTurnEntry{}
+)
+
+type lastTurnEntry struct {
+	mod         time.Time
+	size        int64
+	role, model string
+	ts          time.Time
+	ok          bool
+}
+
+func lastTurnParse(path string) (role string, ts time.Time, model string, ok bool) {
 	turns, err := TranscriptTail(path, 0, lastTurnTailBytes)
 	if err != nil || len(turns) == 0 {
 		return "", time.Time{}, "", false
@@ -821,6 +874,14 @@ func fileRecords(path string, mod time.Time, size int64) ([]sessionMsg, error) {
 	}
 	recordMu.Unlock()
 
+	// Disk layer (diskcache.go): the in-memory cache dies with each one-shot
+	// CLI invocation, so `usage`/`stats` re-parsed every transcript on every
+	// call. A sidecar hit skips the parse entirely for unchanged files.
+	if msgs, ok := loadRecordsDisk(path, mod, size); ok {
+		storeRecords(path, mod, size, msgs)
+		return msgs, nil
+	}
+
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -862,6 +923,14 @@ func fileRecords(path string, mod time.Time, size int64) ([]sessionMsg, error) {
 	if serr := sc.Err(); serr != nil {
 		return nil, serr
 	}
+	storeRecords(path, mod, size, msgs)
+	saveRecordsDisk(path, mod, size, msgs)
+	return msgs, nil
+}
+
+// storeRecords puts a parse result into the in-memory FIFO cache (shared by
+// the fresh-parse path and the disk-cache hit path).
+func storeRecords(path string, mod time.Time, size int64, msgs []sessionMsg) {
 	recordMu.Lock()
 	if _, ok := recordCache[path]; !ok {
 		recordOrder = append(recordOrder, path)
@@ -873,7 +942,6 @@ func fileRecords(path string, mod time.Time, size int64) ([]sessionMsg, error) {
 		delete(recordCache, drop)
 	}
 	recordMu.Unlock()
-	return msgs, nil
 }
 
 func AggregateWindowFrom(dir string, since, until time.Time) (all, window Stats, err error) {

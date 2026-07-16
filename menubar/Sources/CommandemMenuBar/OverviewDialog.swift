@@ -15,6 +15,7 @@ struct OverviewView: View {
     let onUsage: () -> Void
     let onHealth: () -> Void
     let onMonitor: () -> Void
+    let onBoard: () -> Void
 
     @State private var usageReport: CommandemUsage.Report?
     private var usage: CommandemUsage.Totals? { usageReport?.total }
@@ -44,25 +45,6 @@ struct OverviewView: View {
                     Text(connection).font(.caption).foregroundStyle(.secondary)
                 }
 
-                // Command inlet + the always-present command-center feed (fleet,
-                // approvals, branches to review, git across projects) -- the home
-                // leads with where work gets done and what's live, not the
-                // project list.
-                if !model.projects.isEmpty {
-                    HomeCommandBar(model: model, onSelect: onSelect)
-                    // Upcoming commandem reminders (snoozes, focus) -- cancellable;
-                    // hidden when there are none.
-                    HomeRemindersPanel(model: model)
-                    // Stuck Claude sessions -- Open (adopt) any, Nudge the
-                    // owned ones; hidden when nothing is stuck.
-                    HomeStuckSessionsPanel(model: model, onSelect: onSelect)
-                    HomeFleetFeed(model: model)
-                    // The project-history news feed -- commits, agent runs,
-                    // check moves, deploys across every project, with comments.
-                    // The home leads with what's happening, not the project list.
-                    ActivityFeedView(model: model)
-                }
-
                 if model.projects.isEmpty {
                     VStack(spacing: Space.md) {
                         Image(systemName: "sparkles")
@@ -86,73 +68,88 @@ struct OverviewView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, Space.xl)
-                }
-
-                HStack(spacing: Space.md) {
-                    stat("Needs attention", model.attentionProjects.count, StatusPalette.warn) {
-                        if let p = model.attentionProjects.first { onSelect(p.name) }
-                    }
-                    stat("Active", model.activeProjects.count, StatusPalette.info) {
-                        if let p = model.activeProjects.first { onSelect(p.name) }
-                    }
-                    stat("Idle", model.quietProjects.count, .secondary) {
-                        if let p = model.quietProjects.first { onSelect(p.name) }
-                    }
-                    stat("Projects", model.projects.count, .primary) {}
-                }
-
-                let live = chatRegistry.activeChats
-                if !live.isEmpty {
-                    SectionHeader("Live sessions")
-                    // Responsive: the cards reflow into as many columns as the
-                    // detail width allows, so a wide window shows several live
-                    // streams side by side instead of one tall column.
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 10)],
-                              spacing: 10) {
-                        ForEach(live, id: \.project) { entry in
-                            LiveChatCard(project: entry.project,
-                                         chat: entry.chat,
-                                         onSelect: { onSelect(entry.project) })
-                        }
-                    }
-                }
-
-                SectionHeader("Needs attention")
-                if model.attentionProjects.isEmpty {
-                    Text("Nothing needs you right now.")
-                        .foregroundStyle(.secondary).font(.callout)
                 } else {
-                    ForEach(model.attentionProjects) { p in
-                        Button { onSelect(p.name) } label: {
-                            HStack(alignment: .firstTextBaseline) {
-                                Circle().fill(StatusPalette.warn).frame(width: 7, height: 7)
-                                    .accessibilityHidden(true)
-                                Text(p.name)
-                                Spacer()
-                                Text(summary(of: p)).font(.caption)
-                                    .foregroundStyle(.secondary).lineLimit(1)
-                            }
-                            .contentShape(Rectangle())
+                    // Glance stats first -- the at-a-glance hero, each tappable to
+                    // jump to that bucket. Kept at the top so the overview reads
+                    // top-down (glance -> act -> what's live) instead of burying
+                    // the counts below a long feed.
+                    HStack(spacing: Space.md) {
+                        stat("Needs attention", model.attentionProjects.count, StatusPalette.warn) {
+                            if let p = model.attentionProjects.first { onSelect(p.name) }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(p.name), needs attention")
-                        .accessibilityHint(summary(of: p))
+                        stat("Active", model.activeProjects.count, StatusPalette.info) {
+                            if let p = model.activeProjects.first { onSelect(p.name) }
+                        }
+                        stat("Idle", model.quietProjects.count, .secondary) {
+                            if let p = model.quietProjects.first { onSelect(p.name) }
+                        }
+                        stat("Projects", model.projects.count, .primary) {}
                     }
-                }
 
-                // All projects, compact rows — a quick jump surface
-                // when the sidebar is narrow or you want to scan
-                // everything (not just attention).
-                if !model.projects.isEmpty {
-                    Divider()
-                    SectionHeader("Home")
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 200),
-                                                 spacing: 10)],
-                              spacing: 10) {
-                        ForEach(model.projects) { p in
-                            ProjectCard(project: p, onSelect: { onSelect(p.name) })
+                    // The one place to act from home.
+                    HomeCommandBar(model: model, onSelect: onSelect)
+
+                    // Upcoming commandem reminders (snoozes, focus) -- cancellable;
+                    // hidden when there are none.
+                    HomeRemindersPanel(model: model)
+
+                    // Stuck Claude sessions -- Open (adopt) any, Nudge the owned
+                    // ones; hidden when nothing is stuck.
+                    HomeStuckSessionsPanel(model: model, onSelect: onSelect)
+
+                    // What needs you, with the actionable reason. Only rendered
+                    // when there's actually something -- no "nothing needs you"
+                    // filler taking up space on a calm day.
+                    if !model.attentionProjects.isEmpty {
+                        SectionHeader("Needs attention")
+                        ForEach(model.attentionProjects) { p in
+                            Button { onSelect(p.name) } label: {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Circle().fill(StatusPalette.warn).frame(width: 7, height: 7)
+                                        .accessibilityHidden(true)
+                                    Text(p.name)
+                                    Spacer()
+                                    Text(summary(of: p)).font(.caption)
+                                        .foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(p.name), needs attention")
+                            .accessibilityHint(summary(of: p))
                         }
                     }
+
+                    let live = chatRegistry.activeChats
+                    if !live.isEmpty {
+                        SectionHeader("Live sessions")
+                        // Responsive: the cards reflow into as many columns as the
+                        // detail width allows, so a wide window shows several live
+                        // streams side by side instead of one tall column.
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 10)],
+                                  spacing: 10) {
+                            ForEach(live, id: \.project) { entry in
+                                LiveChatCard(project: entry.project,
+                                             chat: entry.chat,
+                                             onSelect: { onSelect(entry.project) })
+                            }
+                        }
+                    }
+
+                    // Live cross-project runtime: fleet in flight, approvals,
+                    // branches to review, git across projects.
+                    HomeFleetFeed(model: model)
+
+                    // Lightweight roadmap glance (load-once rollup + Now lane).
+                    // The heavy embedded board (15s poll + per-project task
+                    // fan-out + full kanban) was too much for the always-visible
+                    // home view; the full board is one tap away via onBoard.
+                    HomeRoadmapSummary(model: model, onBoard: onBoard)
+
+                    // The project-history news feed -- curated to the signal
+                    // (failures, recoveries, deploys, finished runs, commits);
+                    // routine check polling is folded away by default.
+                    ActivityFeedView(model: model)
                 }
 
                 if let u = usage {
@@ -356,38 +353,3 @@ private struct LiveChatCard: View {
     }
 }
 
-// Compact project card for the "All projects" grid in the overview.
-// Shows name + one-line status + color dot matching the sidebar bucket.
-//
-// Was `private` when OverviewView and ProjectCard shared a file.
-// Only used by OverviewView, so it stays private here.
-private struct ProjectCard: View {
-    let project: CommandemProject
-    let onSelect: () -> Void
-
-    private var dotColor: Color { projectDotColor(project) }
-
-    private var statusLabel: String { projectStatusLabel(project) }
-
-    var body: some View {
-        Button(action: onSelect) {
-            HStack(spacing: Space.sm) {
-                Circle().fill(dotColor).frame(width: 7, height: 7)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(project.name).font(.callout).lineLimit(1)
-                    Text(summary(of: project))
-                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer()
-            }
-            .padding(Space.sm)
-            .background(Color.secondary.opacity(0.05),
-                        in: RoundedRectangle(cornerRadius: Radius.sm))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(project.name), \(statusLabel)")
-    }
-}

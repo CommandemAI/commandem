@@ -43,14 +43,20 @@ type CheckSpec struct {
 	Name          string `toml:"name"`
 }
 
-// Phase is one roadmap milestone in a project's polaris.toml ([[phase]]).
+// Phase is one unit of roadmap work in a project's polaris.toml ([[phase]]).
 // Phases are an ordered list; status is one of done|now|next|later. They live
 // in a managed block at the end of polaris.toml (the brief->CLAUDE.md pattern)
-// so editing them never disturbs the rest of the manifest.
+// so editing them never disturbs the rest of the manifest. A phase SUPPORTS a
+// milestone (Milestone = the goal's title): milestones are the backbone the
+// phases roll up to; a phase supporting no milestone is flagged unaligned.
 type Phase struct {
 	Title  string `toml:"title" json:"title"`
 	Status string `toml:"status" json:"status"`
 	Note   string `toml:"note,omitempty" json:"note,omitempty"`
+	// Milestone is the title of the milestone/goal this phase serves ("" = not
+	// yet aligned to one). The link is by title, not index, so reordering
+	// milestones never re-points a phase.
+	Milestone string `toml:"milestone,omitempty" json:"milestone,omitempty"`
 	// Issue is the GitHub issue number this phase was promoted to (0 = none).
 	// The canonical link once a phase is pushed up: GitHub stays the shared
 	// tracker, the phase is the local authoring surface (see the roadmap-PM
@@ -62,10 +68,91 @@ type Phase struct {
 	Due string `toml:"due,omitempty" json:"due,omitempty"`
 }
 
+// Milestone is a top-level GOAL a roadmap is organized around ([[milestone]] in
+// the managed block): a named outcome the phases roll up to. Deliberately
+// tracker-shaped (title + why/definition-of-done + status + optional target
+// date) so it can later map to a GitHub milestone without a schema change --
+// single-user roadmap-PM, never a multi-user system of record.
+type Milestone struct {
+	Title string `toml:"title" json:"title"`
+	// Why states what "done" means for this goal / why it matters.
+	Why    string `toml:"why,omitempty" json:"why,omitempty"`
+	Status string `toml:"status,omitempty" json:"status,omitempty"` // now|next|later|done
+	Due    string `toml:"due,omitempty" json:"due,omitempty"`       // target date (YYYY-MM-DD)
+}
+
+// Roadmap is a project's full managed roadmap: the Milestones (goals) and the
+// Phases that support them. It's the value the managed-block writer round-trips.
+type Roadmap struct {
+	Milestones []Milestone
+	Phases     []Phase
+}
+
 // PhaseTask is one checkable sub-item under a phase.
 type PhaseTask struct {
 	Title string `toml:"title" json:"title"`
 	Done  bool   `toml:"done,omitempty" json:"done,omitempty"`
+	// State extends the checkbox beyond done/not-done (additive, back-compat: an
+	// old manifest with only `done` still loads). Values:
+	//   ""     pending (an ordinary open task)
+	//   "ask"  ask-me: an agent working this phase must STOP here and prompt for
+	//          direction before proceeding (surfaced in the phase prompt).
+	//   "skip" the agent passes over it (excluded from the work it's told to do).
+	// "done" is NOT stored here -- it stays Done=true so existing readers and the
+	// tasks_done/total counts are unchanged. TaskState() collapses the two.
+	State string `toml:"state,omitempty" json:"state,omitempty"`
+}
+
+// Task state tokens (State field values; "done" is Done=true, "pending" is the
+// zero value with Done=false).
+const (
+	TaskStatePending = "pending"
+	TaskStateDone    = "done"
+	TaskStateAsk     = "ask"
+	TaskStateSkip    = "skip"
+)
+
+// TaskState returns the single effective state, collapsing Done and State:
+// done > ask/skip > pending.
+func (t PhaseTask) TaskState() string {
+	if t.Done {
+		return TaskStateDone
+	}
+	switch t.State {
+	case TaskStateAsk:
+		return TaskStateAsk
+	case TaskStateSkip:
+		return TaskStateSkip
+	default:
+		return TaskStatePending
+	}
+}
+
+// taskCycleOrder is the click-through order for the app's cycling checkbox.
+var taskCycleOrder = []string{TaskStatePending, TaskStateDone, TaskStateAsk, TaskStateSkip}
+
+// NextTaskState returns the state after cur in the cycle (wrapping).
+func NextTaskState(cur string) string {
+	for i, s := range taskCycleOrder {
+		if s == cur {
+			return taskCycleOrder[(i+1)%len(taskCycleOrder)]
+		}
+	}
+	return TaskStateDone // unknown -> treat a click as "mark done"
+}
+
+// SetTaskState applies an effective state, keeping Done and State consistent.
+func SetTaskState(t *PhaseTask, state string) {
+	switch state {
+	case TaskStateDone:
+		t.Done, t.State = true, ""
+	case TaskStateAsk:
+		t.Done, t.State = false, TaskStateAsk
+	case TaskStateSkip:
+		t.Done, t.State = false, TaskStateSkip
+	default: // pending
+		t.Done, t.State = false, ""
+	}
 }
 
 // PhaseStatuses is the ordered, opinionated set of phase states.
@@ -114,10 +201,17 @@ type ProjectConfig struct {
 	LinksCheckCommand    string
 	MemLimitMB           int
 	Tags                 []string
+	Milestones           []Milestone
 	Phases               []Phase
 	RoadmapDoc           string // optional ROADMAP.md companion path (relative to WorkingDir)
 	Attention            AttentionConfig
 	ConfigPath           string
+}
+
+// RoadmapValue returns the config's roadmap as a single value (milestones +
+// phases) -- the shape the managed-block writer round-trips.
+func (c ProjectConfig) RoadmapValue() Roadmap {
+	return Roadmap{Milestones: c.Milestones, Phases: c.Phases}
 }
 
 // IsPeriodic returns true if the project uses periodic check mode
@@ -152,6 +246,7 @@ type tomlProject struct {
 	Tags                 []string        `toml:"tags"`
 	Attention            AttentionConfig `toml:"attention"`
 	Agent                string          `toml:"agent"`       // preferred agent CLI for `open` (P1)
+	Milestone            []Milestone     `toml:"milestone"`   // [[milestone]] goals array
 	Phases               []Phase         `toml:"phase"`       // [[phase]] roadmap array
 	RoadmapDoc           string          `toml:"roadmap_doc"` // markdown roadmap companion (path)
 }

@@ -20,6 +20,9 @@ struct SettingsWindowView: View {
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @AppStorage(StatusPalette.styleKey) private var statusStyle = StatusPalette.style.rawValue
     @AppStorage("commandem.chatAllowElevated") private var allowElevated = false
+    // The Full-auto (bypassPermissions) autonomy contract. Redefines what
+    // "Full auto" mode does when the agent reaches an outward/irreversible tool.
+    @AppStorage("commandem.chatAutonomy") private var chatAutonomy = "standard"
     // Chat appearance -- previously reachable ONLY from the tray submenu, so the
     // "convenience mirror" claim above had quietly become false. Mirrored here.
     @AppStorage(ChatAppearancePrefs.colorKey) private var bubbleColor = "Blue"
@@ -54,27 +57,36 @@ struct SettingsWindowView: View {
         Form {
             Section("Chat defaults") {
                 Picker("Default model", selection: $defaultModel) {
-                    ForEach(ChatModelPrefs.all, id: \.self) { Text($0).tag($0) }
+                    ForEach(ChatModelPrefs.all, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
                 }
                 Picker("Default mode", selection: $defaultMode) {
-                    ForEach(ChatModePrefs.all, id: \.self) { Text($0).tag($0) }
+                    ForEach(ChatModePrefs.all, id: \.self) { Text(ChatModePrefs.label($0)).tag($0) }
                 }
                 Picker("Default effort", selection: $defaultEffort) {
-                    ForEach(ChatEffortPrefs.all, id: \.self) { Text($0).tag($0) }
+                    ForEach(ChatEffortPrefs.all, id: \.self) { Text(ChatEffortPrefs.label($0)).tag($0) }
                 }
-                Text("New chats start with these; each project can override them in its composer bar.")
+                Text("New chats start with these; each project can override them in its composer bar. \"Claude's default\" sends no model/effort flag, so Claude uses your account's own current default (Commandem doesn't pin a specific one).")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Suggest a cheaper model for simple tasks", isOn: $modelNudge)
                 Toggle("Fall back to another model when rate-limited", isOn: $switchOnFlag)
                 Picker("Fallback model", selection: $flagFallbackModel) {
-                    ForEach(ChatModelPrefs.all, id: \.self) { Text($0).tag($0) }
+                    ForEach(ChatModelPrefs.all, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
                 }
                 .disabled(!switchOnFlag)
             }
             Section("Chat security") {
                 Toggle("Allow elevated tools (with per-tool approval)", isOn: $allowElevated)
-                Text("Normally-blocked tools (git push, gh, curl, wget, WebFetch) will PROMPT for your Allow/Deny instead of being silently denied. The hard floor (history rewrite, ssh/scp/rsync, package publishers, cloud CLIs) stays blocked. Applies to new chat sessions; unattended agents are never affected.")
+                Text("In ASK-EACH mode: normally-blocked tools (git push, gh, curl, wget, WebFetch) PROMPT for your Allow/Deny instead of being silently denied. The hard floor (history rewrite, ssh/scp/rsync, package publishers, cloud CLIs) stays blocked. Unattended agents are never affected.")
                     .font(.caption).foregroundStyle(.secondary)
+
+                Picker("Full auto behavior", selection: $chatAutonomy) {
+                    Text("Standard \u{2014} block outward").tag("standard")
+                    Text("Guarded \u{2014} prompt on outward").tag("guarded")
+                    Text("Guarded + web reads auto").tag("guarded-web")
+                    Text("True full auto \u{2014} nothing blocked").tag("full")
+                }
+                Text(autonomyBlurb(chatAutonomy))
+                    .font(.caption).foregroundStyle(chatAutonomy == "full" ? .orange : .secondary)
             }
             Section("Appearance") {
                 Picker("Appearance", selection: $appearanceMode) {
@@ -296,6 +308,21 @@ struct SettingsWindowView: View {
             } else {
                 model.flash("Claude Desktop wiring failed.")
             }
+        }
+    }
+
+    // autonomyBlurb explains the selected Full-auto contract tier. "full" is the
+    // disclosed opt-in (orange) -- nothing is walled, so it says so plainly.
+    private func autonomyBlurb(_ tier: String) -> String {
+        switch tier {
+        case "guarded":
+            return "In Full auto: edits, commits, and local commands run without prompts, but outward actions (git push, gh, curl, wget, WebFetch) PROMPT you. Irreversible tools (history rewrite, ssh/scp/rsync, publishers, cloud CLIs) stay blocked."
+        case "guarded-web":
+            return "Like Guarded, but web reads (curl, wget, WebFetch) also run without prompts \u{2014} only mutating outward actions (git push, gh) prompt. Irreversible tools stay blocked."
+        case "full":
+            return "TRUE FULL AUTO: every action is auto-approved, including irreversible ones (push, publish, history rewrite, cloud CLIs). Nothing is blocked and nothing prompts. Use only where you fully trust the work; each irreversible action is still logged."
+        default:
+            return "Standard: in Full auto, outward/irreversible tools are silently BLOCKED (no prompt). The safest default. Switch to Guarded to be prompted instead of walled."
         }
     }
 }

@@ -156,3 +156,72 @@ func TestFindRoadmapDoc(t *testing.T) {
 		t.Errorf("explicit roadmap_doc not honored: %+v", d)
 	}
 }
+
+// TestRoadmapNextAction walks the deterministic proactive ladder: no
+// milestones -> build the backbone; an active milestone with a "now"/"next"
+// phase -> that phase; a milestone with no phases -> add one.
+func TestRoadmapNextAction(t *testing.T) {
+	cases := []struct {
+		name string
+		road registry.Roadmap
+		want string // substring the next action must contain
+	}{
+		{
+			name: "no milestones prompts to define goals",
+			road: registry.Roadmap{},
+			want: "Define the goals",
+		},
+		{
+			name: "active milestone with a now phase",
+			road: registry.Roadmap{
+				Milestones: []registry.Milestone{{Title: "Ship", Status: "now"}},
+				Phases: []registry.Phase{
+					{Title: "Docs", Status: "now", Milestone: "Ship"},
+					{Title: "Later", Status: "later", Milestone: "Ship"},
+				},
+			},
+			want: `Finish "Docs" (supports "Ship")`,
+		},
+		{
+			name: "active milestone with only a next phase",
+			road: registry.Roadmap{
+				Milestones: []registry.Milestone{{Title: "Ship", Status: "now"}},
+				Phases:     []registry.Phase{{Title: "Kickoff", Status: "next", Milestone: "Ship"}},
+			},
+			want: `Start "Kickoff" (supports "Ship")`,
+		},
+		{
+			name: "active milestone with no phases",
+			road: registry.Roadmap{
+				Milestones: []registry.Milestone{{Title: "Ship", Status: "now"}},
+			},
+			want: "has no phases",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := roadmapNextAction(c.road)
+			if !strings.Contains(got, c.want) {
+				t.Errorf("nextAction = %q, want substring %q", got, c.want)
+			}
+		})
+	}
+}
+
+// TestResolveMilestoneRef: numeric index, exact title, substring, and a
+// verbatim keep for a not-yet-created milestone.
+func TestResolveMilestoneRef(t *testing.T) {
+	ms := []registry.Milestone{{Title: "Ship publicly"}, {Title: "Prove the moat"}}
+	cases := map[string]string{
+		"2":             "Prove the moat",
+		"Ship publicly": "Ship publicly",
+		"moat":          "Prove the moat",
+		"":              "",
+		"Future goal":   "Future goal", // unmatched -> kept verbatim
+	}
+	for in, want := range cases {
+		if got := resolveMilestoneRef(in, ms); got != want {
+			t.Errorf("resolveMilestoneRef(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
