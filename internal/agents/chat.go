@@ -134,8 +134,30 @@ func largeSessionNotice(size int64) string {
 		size>>20)
 }
 
+// foreignHotWindow: an on-disk session whose transcript was written within
+// this window is someone ELSE'S live conversation (a raw `claude` terminal, an
+// IDE session, a dev session in this very repo) -- claude refuses to --resume a
+// held session, and even when the resume "works" it opens the WRONG
+// conversation (the dogfooding bug: the app's Commandem chat resumed the dev
+// session actively building commandem, replaying a giant foreign transcript on
+// every switch). @latest's on-disk fallback walks past hot sessions; commandem's
+// OWN recorded session (step 1) is unaffected, and an EXPLICIT pick still opens
+// anything deliberately.
+const foreignHotWindow = 90 * time.Second
+
 func pickResumable(sessions []claude.Session, sizeOf func(path string) int64) string {
+	return pickResumableAt(sessions, sizeOf, time.Now())
+}
+
+// pickResumableAt is pickResumable with an injected clock (unit-testable).
+func pickResumableAt(sessions []claude.Session, sizeOf func(path string) int64, now time.Time) string {
 	for _, s := range sessions {
+		// Skip a session being actively written right now: it is another
+		// process's live conversation, not this project's resumable history.
+		if info, err := os.Stat(s.Path); err == nil &&
+			now.Sub(info.ModTime()) < foreignHotWindow {
+			continue
+		}
 		if sizeOf(s.Path) > maxResumableBytes {
 			continue
 		}
@@ -281,6 +303,13 @@ type ChatOpts struct {
 	// "default"); otherwise ignored and the full floor applies (fail-safe).
 	// Off -> exact prior behavior.
 	AllowElevated bool
+	// Autonomy is the user's bypass-mode contract (autonomy.go). Honored ONLY
+	// when Mode == "bypassPermissions": a Guarded/GuardedWeb tier installs the
+	// scoped gate (reversible auto, liftable outward prompts, hard floor walled);
+	// Full is true full auto (no gate, nothing walled -- the disclosed opt-in);
+	// Standard (the default) keeps the exact prior bypass behavior (full floor
+	// walled, no prompts). Ignored in every non-bypass mode.
+	Autonomy AutonomyTier
 	// MemLimitMB > 0 activates the RSS watchdog (see WatchMemory) for
 	// the spawned claude subprocess; 0 means no limit.
 	MemLimitMB int
@@ -301,9 +330,18 @@ type ChatOpts struct {
 // the denylist, and server-side quota -- not dollars. The unattended
 // agent runtime (claudeArgs) keeps the $5 backstop, where a runaway
 // loop genuinely needs one.
-func chatArgs(mode, resumeID string, fork bool, model, effort, settingsJSON string, allowElevated bool) []string {
+func chatArgs(mode, resumeID string, fork bool, model, effort, settingsJSON string, allowElevated bool, tier AutonomyTier) []string {
 	if mode == "" {
 		mode = "default"
+	}
+	// The --disallowedTools WALL. Default: the full RiskyToolDenylist (or, with
+	// allowElevated, minus the liftable remainder routed to the gate). In a
+	// bypass-mode autonomy tier the wall becomes the tier's own: Guarded/
+	// GuardedWeb wall exactly the hard floor (the liftable set reaches the gate
+	// to prompt), and Full walls NOTHING (true full auto). See autonomy.go.
+	disallowed := ChatDenylist(allowElevated)
+	if mode == "bypassPermissions" && tier != AutonomyStandard {
+		disallowed = tier.blockedTools() // hard floor (guarded) or nil (full)
 	}
 	a := []string{
 		"-p",
@@ -312,10 +350,12 @@ func chatArgs(mode, resumeID string, fork bool, model, effort, settingsJSON stri
 		"--include-partial-messages",
 		"--verbose", // stream-json emits full events only with --verbose
 		"--permission-mode", mode,
-		// ChatDenylist(false) == the full RiskyToolDenylist (prior behavior);
-		// with allowElevated it drops the liftable remainder to the gate. The
-		// caller passes allowElevated=true ONLY when a live gate exists.
-		"--disallowedTools", strings.Join(ChatDenylist(allowElevated), " "),
+	}
+	// Omit the flag entirely when nothing is walled (AutonomyFull): an empty
+	// --disallowedTools value is meaningless and could read as "wall nothing
+	// via an empty pattern" ambiguously; not passing it is unambiguous.
+	if len(disallowed) > 0 {
+		a = append(a, "--disallowedTools", strings.Join(disallowed, " "))
 	}
 	a = append(a, modelArgs(model)...)
 	a = append(a, effortArgs(effort)...)
@@ -1147,21 +1187,45 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			settingsJSON = g.settingsJSON(exe, allowElevated)
 			go gate.serve(ctx)
 			defer gate.close()
-			if allowElevated {
-				emit(ChatEvent{Event: "message", Role: "system",
-					Ts:   time.Now().UTC().Format(time.RFC3339),
-					Text: "elevated approval ON: normally-blocked tools (git push, gh, curl, wget, WebFetch) will PROMPT instead of being denied; the hard floor (history rewrite, ssh/scp/rsync, publishers, cloud CLIs) stays blocked."})
-			}
+			// No per-start "elevated approval ON" banner: the proxy restarts on
+			// every project switch/relaunch, so the transcript accumulated one
+			// banner per switch (a repeated-spam complaint). The disclosure
+			// surfaces where it matters instead: the Settings toggle text, and
+			// the approval card's heightened "normally blocked" label when an
+			// elevated tool actually prompts (plus the logged escalation on
+			// approve). Silent here is not silent escalation.
+		}
+	} else if opts.Mode == "bypassPermissions" && opts.Autonomy.isBypassTier() {
+		// AUTONOMY CONTRACT (Guarded / GuardedWeb): in Full-auto mode, install
+		// the scoped gate so reversible/local work auto-runs while a LIFTABLE
+		// OUTWARD call (git push / gh / curl / wget / WebFetch, minus the web
+		// reads under GuardedWeb) prompts for a human Allow/Deny. The hard floor
+		// stays walled via chatArgs' --disallowedTools = tier.blockedTools().
+		// Fail-safe: if the gate can't come up, we fall through with Autonomy
+		// still set -- but chatArgs walls only the hard floor, so a gate-less
+		// Guarded session would let the liftable set run un-prompted. Guard
+		// against that by DEMOTING to Standard (full floor walled) when the gate
+		// fails, so a setup failure can never widen permissions.
+		if exe, err := os.Executable(); err != nil {
+			opts.Autonomy = AutonomyStandard
+		} else if g, err := newPermGate(emit, opts.Project); err != nil {
+			opts.Autonomy = AutonomyStandard
+		} else {
+			g.tier = opts.Autonomy
+			gate = g
+			settingsJSON = g.settingsJSON(exe, false)
+			go gate.serve(ctx)
+			defer gate.close()
 		}
 	}
-	// The user asked for elevated approval but no live gate exists (approval
-	// off, non-default mode, or gate setup failed): say so, don't silently
-	// fall back to a stricter-than-requested floor.
-	if opts.AllowElevated && !allowElevated {
-		emit(ChatEvent{Event: "message", Role: "system",
-			Ts:   time.Now().UTC().Format(time.RFC3339),
-			Text: "elevated approval needs interactive approval in default mode; not active, using the full safety floor."})
-	}
+	// No per-start "elevated approval not active" banner either (the same
+	// spam problem as the removed "elevated approval ON" one): a user with the
+	// Settings toggle on but a non-default mode (e.g. Full auto) got this
+	// warning on EVERY session start/switch -- and it then vanished when the
+	// replay reconciliation rebuilt the transcript, reading as a glitchy
+	// flash. The mode/toggle mismatch is a Settings-surface concern, not a
+	// per-session transcript message; the safety behavior itself is unchanged
+	// (non-default modes always run the full floor).
 
 	log.Debugf("chat: spawning claude for %s", opts.Project)
 
@@ -1190,7 +1254,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	var stderr strings.Builder
 	resumeFellBack := false
 	for attempt := 0; ; attempt++ {
-		c := exec.CommandContext(ctx, claudeBin, chatArgs(opts.Mode, opts.ResumeID, opts.Fork, opts.Model, opts.Effort, settingsJSON, allowElevated)...)
+		c := exec.CommandContext(ctx, claudeBin, chatArgs(opts.Mode, opts.ResumeID, opts.Fork, opts.Model, opts.Effort, settingsJSON, allowElevated, opts.Autonomy)...)
 		c.Dir = opts.WorkingDir
 		c.Env = claudeEnv() // strip nested-session markers (see agents.go)
 		reapProcessGroup(c) // group-reap claude + MCP grandchildren on teardown

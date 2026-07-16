@@ -9,6 +9,12 @@ import SwiftUI
 struct RoadmapBoardView: View {
     @ObservedObject var model: CommandemModel
     @Environment(\.dismiss) private var dismiss
+    // embedded = rendered inside the command center (no Done/dismiss, no fixed
+    // min-width, bounded height so it lives in the home scroll). Standalone (the
+    // super-pane) keeps the full-window frame + Done button.
+    var embedded = false
+    // In embedded mode, "Expand" pops the full-window super-pane.
+    var onExpand: (() -> Void)? = nil
     // Injected fixture cards for the snapshot harness (skips the async load).
     var previewCards: [CommandemRoadmapBoard.Card]? = nil
     // Fixture checklists keyed by Card.id, for the same harness.
@@ -22,9 +28,27 @@ struct RoadmapBoardView: View {
     @State private var working = false
     @State private var mode: Mode = .board
     private enum Mode: String, CaseIterable { case board = "Board", list = "List" }
+    // Pending bulk-queue selection: non-nil drives the confirm dialog. Each card
+    // becomes a plan-only `commandem enqueue <project> "<phase title>"`.
+    @State private var pendingQueue: QueueScope?
+    private struct QueueScope: Identifiable {
+        let id = UUID(); let label: String; let cards: [CommandemRoadmapBoard.Card]
+    }
 
+    // Columns are CACHED, recomputed only when cards change (refresh already
+    // change-detects the cards assign): as a per-call function this ran a
+    // filter + sort once per column per body eval (perf-audit finding).
+    @State private var columnCache: [String: [CommandemRoadmapBoard.Card]] = [:]
     private func column(_ status: String) -> [CommandemRoadmapBoard.Card] {
-        cards.filter { $0.status == status }.sorted { $0.project < $1.project }
+        columnCache[status] ?? []
+    }
+    private func recomputeColumns() {
+        var next: [String: [CommandemRoadmapBoard.Card]] = [:]
+        for status in CommandemRoadmapBoard.columns {
+            next[status] = cards.filter { $0.status == status }
+                .sorted { $0.project < $1.project }
+        }
+        columnCache = next
     }
 
     var body: some View {
@@ -33,16 +57,24 @@ struct RoadmapBoardView: View {
         VStack(alignment: .leading, spacing: Space.md) {
             HStack {
                 Image(systemName: "square.grid.3x1.below.line.grid.1x2")
-                Text("Roadmap").font(.title2).bold()
+                Text("Roadmap").font(embedded ? .headline : .title2).bold()
                 if working { ProgressView().controlSize(.small) }
                 Spacer()
+                queueMenu
                 Picker("", selection: $mode) {
                     ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 Button { Task { await refresh() } } label: { Image(systemName: "arrow.clockwise") }
                     .help("Refresh")
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                if embedded {
+                    if let onExpand {
+                        Button { onExpand() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
+                            .help("Open the full roadmap board")
+                    }
+                } else {
+                    Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                }
             }
 
             if loading {
@@ -59,11 +91,29 @@ struct RoadmapBoardView: View {
                 listView
             }
         }
-        .padding(18)
-        .frame(minWidth: 900, idealWidth: 980, minHeight: 560, idealHeight: 620)
+        .padding(embedded ? 0 : 18)
+        .frame(minWidth: embedded ? nil : 900, idealWidth: embedded ? nil : 980,
+               minHeight: embedded ? 340 : 560, idealHeight: embedded ? 440 : 620,
+               maxHeight: embedded ? 520 : nil)
+        .confirmationDialog(pendingQueue.map { "Queue \($0.cards.count) phase\($0.cards.count == 1 ? "" : "s") as agent tasks?" } ?? "",
+                            isPresented: Binding(get: { pendingQueue != nil },
+                                                 set: { if !$0 { pendingQueue = nil } }),
+                            titleVisibility: .visible) {
+            if let scope = pendingQueue {
+                Button("Queue \(scope.label)") {
+                    let cs = scope.cards
+                    pendingQueue = nil
+                    Task { await queue(cs) }
+                }
+                Button("Cancel", role: .cancel) { pendingQueue = nil }
+            }
+        } message: {
+            Text("Each phase becomes a plan-only queued run (kind=enqueue, --mode plan). Nothing executes until you start the runner.")
+        }
         .task {
             if let previewCards {
                 cards = previewCards
+                recomputeColumns()
                 tasks = previewTasks ?? [:]
                 loading = false
                 return
@@ -134,7 +184,7 @@ struct RoadmapBoardView: View {
         // 15s poll, and an unconditional write re-rendered the whole board
         // (every column + card) even when nothing moved. @State writes do
         // not equality-short-circuit on their own.
-        if loaded != cards { cards = loaded }
+        if loaded != cards { cards = loaded; recomputeColumns() }
         if next != tasks { tasks = next }
         if loading { loading = false }
     }
@@ -160,6 +210,71 @@ struct RoadmapBoardView: View {
         model.flash(ok ? "Created a GitHub issue from \(card.title)" : "Couldn't create the issue (is gh authed?)")
         if ok { await refresh() }
         working = false
+    }
+
+    // MARK: bulk queue
+
+    // Only incomplete phases are ever queued -- a "done" phase is not work.
+    private var incomplete: [CommandemRoadmapBoard.Card] { cards.filter { $0.status != "done" } }
+    private func scoped(_ statuses: Set<String>) -> [CommandemRoadmapBoard.Card] {
+        cards.filter { statuses.contains($0.status) }
+    }
+    private var projectsWithWork: [String] {
+        Array(Set(incomplete.map(\.project))).sorted()
+    }
+
+    // queueMenu is the "queue the whole roadmap" dispatch: enqueue a plan-only
+    // agent task per phase, scoped by all-projects / focus / a single project.
+    // Everything routes through the confirm dialog (pendingQueue) first.
+    @ViewBuilder private var queueMenu: some View {
+        Menu {
+            Button("Now — today's focus (\(scoped(["now"]).count))") {
+                pendingQueue = .init(label: "the Now lane", cards: scoped(["now"]))
+            }
+            Button("All active — now + next (\(scoped(["now", "next"]).count))") {
+                pendingQueue = .init(label: "all active phases", cards: scoped(["now", "next"]))
+            }
+            Button("Everything incomplete (\(incomplete.count))") {
+                pendingQueue = .init(label: "every incomplete phase", cards: incomplete)
+            }
+            if !projectsWithWork.isEmpty {
+                Divider()
+                Menu("By project") {
+                    ForEach(projectsWithWork, id: \.self) { p in
+                        let cs = incomplete.filter { $0.project == p }
+                        Button("\(p) (\(cs.count))") {
+                            pendingQueue = .init(label: p, cards: cs)
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label("Queue", systemImage: "tray.and.arrow.down")
+        }
+        .menuStyle(.borderlessButton).fixedSize()
+        .disabled(incomplete.isEmpty || working)
+        .help("Queue roadmap phases as plan-only agent tasks")
+    }
+
+    private func queue(_ toQueue: [CommandemRoadmapBoard.Card]) async {
+        guard !toQueue.isEmpty else { return }
+        working = true
+        var ok = 0
+        // Bounded concurrency: enqueue is a quick state-only write, but a big
+        // fleet's roadmap can be dozens of phases -- run them in parallel.
+        await withTaskGroup(of: Bool.self) { group in
+            for c in toQueue {
+                group.addTask {
+                    let r = await CommandemExec.capture(
+                        commandemPath: model.commandemPath,
+                        ["enqueue", c.project, c.title])
+                    return r.ok
+                }
+            }
+            for await done in group { if done { ok += 1 } }
+        }
+        working = false
+        model.flash("Queued \(ok)/\(toQueue.count) roadmap phase\(toQueue.count == 1 ? "" : "s") (plan-only)")
     }
 }
 
@@ -238,6 +353,10 @@ private struct BoardCard: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 Text(card.project).font(.caption2).foregroundStyle(.secondary)
+                // The stored phase index -- the address `roadmap --set N` (and
+                // "phase N" in conversation) refers to. An address, not a rank.
+                Text("#\(card.index)").font(.caption2.monospacedDigit())
+                    .foregroundStyle(.tertiary)
                 if let total = card.tasksTotal, total > 0 {
                     Label("\(card.tasksDone ?? 0)/\(total)", systemImage: "checklist")
                         .font(.caption2).foregroundStyle(.secondary)

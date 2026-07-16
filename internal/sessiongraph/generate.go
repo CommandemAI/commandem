@@ -203,6 +203,34 @@ func Generate(project string, data []SessionData, recorded []Branch, embed func(
 			vecs[i] = v
 		}
 	}
+
+	// For the keyword fallback, precompute each summary's meaningful-word set
+	// ONCE, then derive two corpus-aware corrections that the raw pairwise
+	// metric can't make on its own:
+	//   - boilerplate exclusion: a summary whose word set recurs verbatim across
+	//     many sessions (a templated/injected first prompt like "we moved the
+	//     project; can you import data...") carries no topic signal. Identical
+	//     sets score 1.0 under ANY overlap metric, so such sessions must be
+	//     dropped from similarity outright -- else they form a max-weight clique
+	//     spanning every project (the hairball that made this feature useless).
+	//   - IDF weighting: a word in most summaries ("parser" in a parser repo)
+	//     discriminates less than a rare one, so shared rare words count more.
+	sets := make([]map[string]bool, len(data))
+	sigCount := map[string]int{}
+	df := map[string]int{}
+	if !useEmbed {
+		for i := range data {
+			s := wordSet(data[i].Summary)
+			sets[i] = s
+			sigCount[signature(s)]++
+			for w := range s {
+				df[w]++
+			}
+		}
+	}
+	idf := func(w string) float64 { return math.Log(float64(len(data)+1) / float64(df[w]+1)) }
+	boilerplate := func(i int) bool { return sigCount[signature(sets[i])] >= boilerplateMin }
+
 	for i := 0; i < len(data); i++ {
 		for j := i + 1; j < len(data); j++ {
 			var w float64
@@ -211,7 +239,10 @@ func Generate(project string, data []SessionData, recorded []Branch, embed func(
 					continue
 				}
 			} else {
-				if w = overlap(data[i].Summary, data[j].Summary); w < 0.18 {
+				if boilerplate(i) || boilerplate(j) {
+					continue // recurring template: no discriminating topic signal
+				}
+				if w = weightedJaccard(sets[i], sets[j], idf); w < 0.18 {
 					continue
 				}
 			}
@@ -223,6 +254,7 @@ func Generate(project string, data []SessionData, recorded []Branch, embed func(
 		g.Nodes[i].Root = !hasParent[g.Nodes[i].ID]
 	}
 	sort.SliceStable(g.Nodes, func(i, j int) bool { return g.Nodes[i].ID < g.Nodes[j].ID })
+	Annotate(&g)
 	return g
 }
 
@@ -250,24 +282,85 @@ func cosine(a, b []float32) float64 {
 	return dot / (math.Sqrt(na) * math.Sqrt(nb))
 }
 
-// overlap is a Jaccard-ish keyword similarity over two summaries (the no-embed
-// fallback): |shared distinct words| / |distinct words in the smaller set|.
+// overlap is a true JACCARD keyword similarity over two summaries (the no-embed
+// fallback): |shared distinct words| / |union of distinct words|.
+//
+// It was previously the OVERLAP COEFFICIENT (÷ the smaller set), which
+// saturated at 1.0 whenever one short summary's few meaningful words all
+// appeared in another -- extremely common here, because summaries are tiny
+// (title + first prompt) and share generic coding words. The result was a graph
+// whose similar-edge weights had a MEDIAN of 1.00: a max-confidence hairball,
+// not a map. Jaccard divides by the UNION, so a subset scores 0.5, not 1.0, and
+// only genuinely-overlapping conversations approach 1.0. minMeaningfulWords
+// (below) additionally drops summaries too thin to compare, so a one-word title
+// can't perfect-match everything.
 func overlap(a, b string) float64 {
 	sa, sb := wordSet(a), wordSet(b)
-	if len(sa) == 0 || len(sb) == 0 {
+	if len(sa) < minMeaningfulWords || len(sb) < minMeaningfulWords {
 		return 0
 	}
-	small, big := sa, sb
-	if len(sb) < len(sa) {
-		small, big = sb, sa
-	}
 	shared := 0
-	for w := range small {
-		if big[w] {
+	for w := range sa {
+		if sb[w] {
 			shared++
 		}
 	}
-	return float64(shared) / float64(len(small))
+	union := len(sa) + len(sb) - shared
+	if union == 0 {
+		return 0
+	}
+	return float64(shared) / float64(union)
+}
+
+// minMeaningfulWords is the floor of distinct non-stopword tokens a summary
+// needs before it can form a similarity edge. Below it, keyword similarity is
+// noise (a 1-2 word title trivially matches many others), so such a session is
+// simply left unconnected in the no-embed fallback rather than over-linked.
+const minMeaningfulWords = 3
+
+// boilerplateMin is how many sessions must share the SAME meaningful-word set
+// before it's treated as a recurring template (an injected/pasted first prompt)
+// and excluded from similarity. 3+ verbatim repeats is not a coincidence of
+// topic; it's boilerplate.
+const boilerplateMin = 3
+
+// signature is a stable key for a word set (sorted, joined), so identical sets
+// collide regardless of insertion order -- used to count verbatim repeats.
+func signature(s map[string]bool) string {
+	if len(s) < minMeaningfulWords {
+		return "" // too thin to be a meaningful signature; not counted as boilerplate
+	}
+	ws := make([]string, 0, len(s))
+	for w := range s {
+		ws = append(ws, w)
+	}
+	sort.Strings(ws)
+	return strings.Join(ws, " ")
+}
+
+// weightedJaccard is IDF-weighted Jaccard over two word sets: shared words
+// contribute their idf to the numerator, the union to the denominator, so a
+// rare shared word counts for more than a corpus-common one. Falls back to a
+// zero score when either set is too thin (minMeaningfulWords).
+func weightedJaccard(a, b map[string]bool, idf func(string) float64) float64 {
+	if len(a) < minMeaningfulWords || len(b) < minMeaningfulWords {
+		return 0
+	}
+	var num, den float64
+	for w := range a {
+		den += idf(w)
+	}
+	for w := range b {
+		if a[w] {
+			num += idf(w) // shared: already counted in a's loop for den
+		} else {
+			den += idf(w) // only in b: extend the union
+		}
+	}
+	if den == 0 {
+		return 0
+	}
+	return num / den
 }
 
 func wordSet(s string) map[string]bool {
@@ -283,8 +376,22 @@ func wordSet(s string) map[string]bool {
 }
 
 var sessionStop = map[string]bool{
+	// Grammatical filler.
 	"the": true, "and": true, "for": true, "you": true, "this": true, "that": true,
-	"with": true, "have": true, "how": true, "can": true, "what": true, "are": true,
+	"with": true, "have": true, "how": true, "can": true, "what": true,
+	"are": true, "was": true, "were": true, "not": true, "but": true, "our": true,
+	"its": true, "they": true, "them": true, "then": true, "than": true, "into": true,
+	"from": true, "your": true, "get": true, "got": true, "out": true, "off": true,
+	// Generic coding-request verbs/nouns: present in nearly every session summary,
+	// so they carry no discriminating signal and otherwise inflate the overlap.
+	"add": true, "fix": true, "fixed": true, "update": true, "updated": true,
+	"change": true, "changed": true, "make": true, "made": true, "need": true,
+	"want": true, "help": true, "use": true, "using": true, "run": true, "running": true,
+	"code": true, "file": true, "files": true, "test": true, "tests": true,
+	"error": true, "errors": true, "issue": true, "issues": true, "work": true,
+	"working": true, "project": true, "check": true, "new": true, "set": true,
+	"see": true, "now": true, "just": true, "why": true, "when": true, "should": true,
+	"could": true, "would": true, "app": true, "let": true, "line": true, "some": true,
 }
 
 func round2(f float64) float64 { return math.Round(f*100) / 100 }

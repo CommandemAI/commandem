@@ -80,6 +80,13 @@ type permGate struct {
 	ln      net.Listener
 	emit    func(ChatEvent)
 
+	// tier, when a bypass tier (Guarded / GuardedWeb), makes handle() CLASSIFY
+	// each call: a reversible/local (or, under GuardedWeb, web-read) call is
+	// auto-approved without a prompt; only a liftable outward call is routed to
+	// the human. AutonomyStandard (the default) leaves the legacy behavior --
+	// every matched call prompts. See autonomy.go.
+	tier AutonomyTier
+
 	mu      sync.Mutex
 	pending map[string]chan permDecision // keyed by confirm id
 	closed  bool
@@ -122,7 +129,12 @@ func newPermGate(emit func(ChatEvent), project string) (*permGate, error) {
 func (g *permGate) settingsJSON(exe string, allowElevated bool) string {
 	cmd := shellQuote(exe) + " __chat-permission-hook --sock " + shellQuote(g.sock)
 	matcher := interactiveApprovalMatcher
-	if allowElevated {
+	if g.tier.isBypassTier() {
+		// A bypass autonomy tier routes ONLY the outward-capable tools through
+		// the hook (where handle() classifies them); edits/writes are always
+		// reversible and auto-run under bypassPermissions without a hook trip.
+		matcher = "Bash|WebFetch"
+	} else if allowElevated {
 		matcher += "|WebFetch"
 	}
 	cfg := map[string]any{
@@ -197,6 +209,17 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	id := p.ToolUseID
 	if id == "" {
 		id = fmt.Sprintf("c_%d", time.Now().UnixNano())
+	}
+
+	// Autonomy tier: in a bypass tier, AUTO-APPROVE a call that shouldn't prompt
+	// (reversible/local work, or -- under GuardedWeb -- a web read) without ever
+	// surfacing a card. Only a liftable OUTWARD call falls through to the human
+	// prompt below. The hard floor never reaches this hook (it stays walled via
+	// --disallowedTools), so the classifier never has to defend against it here.
+	if g.tier.isBypassTier() &&
+		!g.tier.ShouldPrompt(p.ToolName, bashCommand(p.ToolName, p.ToolInput)) {
+		writeDecision(conn, permDecision{Decision: "allow"})
+		return
 	}
 
 	ch := make(chan permDecision, 1)

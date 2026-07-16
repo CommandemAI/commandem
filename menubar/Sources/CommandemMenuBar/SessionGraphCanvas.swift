@@ -40,6 +40,17 @@ struct SessionGraphCanvas: View {
     private static let palette: [Color] = [
         .blue, .green, .orange, .purple, .pink, .teal, .red, .indigo, .mint, .cyan, .brown, .yellow,
     ]
+    // Deterministic, subtle palette for the classic-graph COMMUNITY ring
+    // (weakly-connected components, computed Go-side). Kept muted + distinct
+    // from the project fill palette so it reads as a secondary cue; a stroke,
+    // not a fill, so the project color still dominates.
+    private static let communityPalette: [Color] = [
+        .teal, .orange, .purple, .green, .pink, .indigo, .brown, .cyan,
+    ]
+    private func communityColor(_ n: SessionGraphNode) -> Color {
+        guard let c = n.community, c >= 0 else { return .secondary }
+        return Self.communityPalette[c % Self.communityPalette.count]
+    }
     private var orderedProjects: [String] {
         var seen = Set<String>(); var out: [String] = []
         for n in displayNodes { let p = n.project ?? ""; if !p.isEmpty, !seen.contains(p) { seen.insert(p); out.append(p) } }
@@ -72,12 +83,26 @@ struct SessionGraphCanvas: View {
                     for n in displayNodes {
                         guard let p = pos[n.id] else { continue }
                         let c = colorOf[n.project ?? ""] ?? .gray
-                        let r: CGFloat = hover == n.id ? 9 : (n.root ? 7 : 5.5)
+                        let isHub = n.hub ?? false
+                        // Hub nodes (max degree centrality) draw a touch larger so
+                        // the graph's connector sessions stand out at a glance.
+                        let base: CGFloat = n.root ? 7 : 5.5
+                        let r: CGFloat = hover == n.id ? 9 : (isHub ? base + 2 : base)
                         // A soft halo so a bright node reads on the dark canvas.
                         ctx.fill(Path(ellipseIn: CGRect(x: p.x - r - 2, y: p.y - r - 2, width: 2 * r + 4, height: 2 * r + 4)),
                                  with: .color(c.opacity(0.18)))
                         ctx.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)),
                                  with: .color(c))
+                        // Community ring: a subtle stroke tinted by the node's
+                        // weakly-connected component, so clustered sessions read as
+                        // a group without overriding the project fill color.
+                        ctx.stroke(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)),
+                                   with: .color(communityColor(n).opacity(0.55)), lineWidth: 1.2)
+                        // Hub accent ring, on top, so it stays legible over the tint.
+                        if isHub {
+                            ctx.stroke(Path(ellipseIn: CGRect(x: p.x - r - 3, y: p.y - r - 3, width: 2 * r + 6, height: 2 * r + 6)),
+                                       with: .color(Color.accentColor.opacity(0.9)), lineWidth: 1.5)
+                        }
                         if hover == n.id {
                             ctx.stroke(Path(ellipseIn: CGRect(x: p.x - r - 2, y: p.y - r - 2, width: 2 * r + 4, height: 2 * r + 4)),
                                        with: .color(.primary), lineWidth: 1)

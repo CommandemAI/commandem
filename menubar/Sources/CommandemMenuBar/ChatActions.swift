@@ -6,15 +6,48 @@ import UniformTypeIdentifiers
 // flagged-turn retry) and image attachment plumbing (drop / paste / picker).
 // Split verbatim from CommandemChatPane.swift; pure code motion.
 extension ChatPaneView {
-    // Switch to the fallback model and re-ask the flagged prompt. Changing
-    // chatModel restarts the proxy on that model (resuming the session);
-    // the chat drains pendingResend on `ready`. No-op when already on the
-    // fallback, so a fallback that also refuses cannot loop.
+    // Switch to the fallback model and re-ask the flagged prompt. Setting
+    // pendingResend BEFORE chatModel makes queueModelSwitch take its
+    // immediate-restart branch (the retry must be delivered now, not deferred
+    // to a send that may never come); the chat drains pendingResend on
+    // `ready`. No-op when already on the fallback, so a fallback that also
+    // refuses cannot loop.
     func retryFlaggedOnFallback() {
         guard let flagged = chat.flaggedTurn, flagFallbackModel != chatModel else { return }
         chat.flaggedTurn = nil
         chat.pendingResend = flagged.text
         chatModel = flagFallbackModel
+    }
+
+    // queueModelSwitch handles a mid-session model/effort change. Restarting
+    // the proxy on the spot replays the WHOLE session history (claude --resume
+    // re-emits every message) -- on a long transcript that read as "the chat
+    // reloaded and the app froze" just for touching the picker. So: if nothing
+    // is queued for delivery, only MARK the switch pending -- the next send
+    // applies it (restart + deliver in one step, when a reload is expected).
+    // A queued pendingResend (flagged-retry) still restarts immediately.
+    func queueModelSwitch() {
+        guard chat.isRunning else { return } // not live: the next start picks it up
+        if chat.pendingResend != nil {
+            restartOnCurrentSettings()
+            return
+        }
+        chat.pendingModelSwitch = true
+        chat.notice = "Model set to \(ChatModelPrefs.label(chatModel)) (effort \(chatEffort)). Applies on your next message."
+    }
+
+    // restartOnCurrentSettings respawns the proxy on the CURRENT model/effort,
+    // resuming this same conversation. The brief delay lets the stopped
+    // process flush its session file so the resume finds the latest state.
+    func restartOnCurrentSettings() {
+        let sid = chat.sessionID
+        chat.stop()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            chat.start(commandemPath: model.commandemPath, project: project,
+                       mode: mode, resume: sid ?? effectiveResume,
+                       model: chatModel, effort: chatEffort, agent: chatAgent)
+        }
     }
 
     // stopGenerating halts the current turn but keeps the conversation:

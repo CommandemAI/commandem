@@ -26,13 +26,41 @@ var (
 	actionVerbRE = regexp.MustCompile(`(?i)\b(add|implement|create|wire|build|integrate|support|handle|update|change|introduce|expose|write)\b`)
 )
 
-// hardKW are deep-work terms: work that rewards the strongest model.
+// severeKW are deep-work terms that make a task HARD on their own: naming one
+// of these IS the task (a refactor, a race, an optimization pass), and routing
+// it to a cheap model produces confidently wrong output. First hit +6.
+var severeKW = []string{
+	"refactor", "architect", "root cause", "race condition", "concurren",
+	"deadlock", "goroutine", "optimiz", "security", "vulnerab", "distributed",
+	"rewrite", "redesign", "throughput", "migrat",
+}
+
+// hardKW are deep-work terms: work that rewards the strongest model. One hit
+// lifts to at least moderate; combined with anything else they compound to hard.
 var hardKW = []string{
-	"refactor", "architect", "design", "debug", "root cause", "race condition",
-	"concurren", "deadlock", "goroutine", "migrate", "optimiz", "performance",
-	"security", "vulnerab", "prove", "algorithm", "distributed", "why does",
-	"why is", "trade-off", "tradeoff", "across the", "end-to-end", "rewrite",
-	"redesign", "throughput", "latency", "reason about", "edge case", "regression",
+	"design", "debug", "performance", "prove", "algorithm", "why does",
+	"why is", "why are", "why won't", "trade-off", "tradeoff", "across the",
+	"end-to-end", "latency", "reason about", "edge case", "regression",
+}
+
+// diagRE are DEFECT/DIAGNOSIS signals: the prompt describes something
+// misbehaving (crash, freeze, lag, wrong output, works-then-fails). Diagnosing
+// a defect is root-cause work -- the opposite of a mechanical transform -- so
+// these weigh like deep-work terms. This class existed as a blind spot: a bug
+// report like "changing the model caused the chat to reload and massive lag"
+// scored ~0 and was routed to the cheapest model (the eval corpus pins it now).
+// "error message(s)" is stripped first: editing an error message is a common
+// MECHANICAL ask ("reword the error message"), not a defect being reported.
+var errorMessageRE = regexp.MustCompile(`(?i)\berror messages?\b`)
+var diagRE = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)\b(crash\w*|freez\w*|frozen|hang(s|ing)?|lag(g\w*)?|laggy|stale|flaky|intermittent\w*|sluggish|slow\w*|leak\w*)\b`),
+	regexp.MustCompile(`(?i)\b(doesn'?t|does not|isn'?t|is not|won'?t|will not|no longer|does nothing|nothing happens|stopped working|not working)\b`),
+	regexp.MustCompile(`(?i)\b(incorrect\w*|wrong\w*|unexpected\w*|broken|bugg?y?\b|glitch\w*|misbehav\w*|behaves? differently|not fixed)\b`),
+	regexp.MustCompile(`(?i)\b(fails?|failing|failed)\b`),
+	regexp.MustCompile(`(?i)\b(succeed\w*|pass\w*|works?)\b[^.?!]{0,60}\bbut\b`), // "passes locally but ..."
+	regexp.MustCompile(`(?i)\b(sometimes|randomly|occasionally)\b`),              // intermittence = the hardest bugs
+	regexp.MustCompile(`(?i)\bdon'?t know why\b`),
+	regexp.MustCompile(`(?i)\bcaused?\b`), // causal defect narrative ("this caused the app to ...")
 }
 
 // easyKW are simple-transform terms: mechanical work a small model handles.
@@ -84,34 +112,66 @@ func EstimateComplexity(prompt string) Complexity {
 	case len(s) == 2:
 		score++
 	}
-	// Two or more distinct dev action verbs ("add ... and update ...") signal a
-	// multi-part change -> at least moderate.
+	// Dev action verbs: one ("add a --json flag") is a real change request --
+	// at least simple, never trivial. Two or more distinct ones ("add ... and
+	// update ...") signal a multi-part change -> at least moderate.
 	verbs := map[string]bool{}
 	for _, v := range actionVerbRE.FindAllString(t, -1) {
 		verbs[v] = true
 	}
-	if len(verbs) >= 2 {
+	switch {
+	case len(verbs) >= 2:
 		score += 2
 		why = append(why, "multi-part")
+	case len(verbs) == 1:
+		score++
 	}
 
+	severeHits := 0
+	for _, kw := range severeKW {
+		if strings.Contains(t, kw) {
+			severeHits++
+		}
+	}
 	hardHits := 0
 	for _, kw := range hardKW {
 		if strings.Contains(t, kw) {
 			hardHits++
 		}
 	}
-	if hardHits > 0 {
-		// One deep-work term already lifts a task to at least moderate (never the
-		// cheapest on-device model); two compound to hard even when short (a
-		// terse "debug the deadlock" is hard despite few words). Capped so a
+	// Defect/diagnosis wording (strip "error message" first -- editing one is a
+	// mechanical ask, not a defect report).
+	diagT := errorMessageRE.ReplaceAllString(t, "")
+	diagHits := 0
+	for _, re := range diagRE {
+		if re.MatchString(diagT) {
+			diagHits++
+		}
+	}
+
+	deep := severeHits + hardHits + diagHits
+	if deep > 0 {
+		// A severe term is hard on its own (+6). Otherwise the first deep-work /
+		// defect signal lifts to at least moderate (+4) and additional distinct
+		// signals compound (+2 each) toward hard -- a terse "debug the deadlock"
+		// or a two-symptom bug report is hard despite few words. Capped so a
 		// keyword-heavy prompt can't run away.
-		add := 4 + 2*(hardHits-1)
-		if add > 6 {
-			add = 6
+		add := 4 + 2*(deep-1)
+		if severeHits > 0 {
+			add = 6 + 2*(deep-1)
+		}
+		if add > 8 {
+			add = 8
 		}
 		score += add
-		why = append(why, "deep-work terms")
+		switch {
+		case diagHits > 0 && severeHits+hardHits == 0:
+			why = append(why, "defect/diagnosis wording")
+		case diagHits > 0:
+			why = append(why, "deep-work + defect wording")
+		default:
+			why = append(why, "deep-work terms")
+		}
 	}
 	easyHits := 0
 	for _, kw := range easyKW {
@@ -119,9 +179,9 @@ func EstimateComplexity(prompt string) Complexity {
 			easyHits++
 		}
 	}
-	// Simple-transform wording only pulls DOWN when no deep-work term is present
+	// Simple-transform wording only pulls DOWN when nothing deep is present
 	// (a "refactor and summarize" is still a refactor).
-	if easyHits > 0 && hardHits == 0 {
+	if easyHits > 0 && deep == 0 {
 		score -= 2
 		why = append(why, "simple-transform terms")
 	}
