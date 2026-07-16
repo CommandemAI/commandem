@@ -35,6 +35,11 @@ struct ChatPaneView: View {
     // a one-click retry. The fallback defaults to opus (most capable).
     @AppStorage("commandem.switchModelOnFlag") var switchOnFlag = false
     @AppStorage("commandem.flagFallbackModel") var flagFallbackModel = "opus"
+    // The Full-auto autonomy tier (Settings). Baked into the spawned claude's
+    // --disallowedTools/--settings, so it's part of the session identity in
+    // bypassPermissions mode (chatKey): changing it re-wraps EVERY live Full-
+    // auto conversation (restart + resume), not just new ones.
+    @AppStorage("commandem.chatAutonomy") var chatAutonomy = "standard"
 
     @State var draft = ""
     @State var draftSaveTask: Task<Void, Never>?
@@ -142,7 +147,14 @@ struct ChatPaneView: View {
     // and replayed the whole session -- the "changed the model and
     // the chat reloaded with massive lag" bug.
     private var chatKey: String {
-        "\(project)|\(effectiveResume ?? "")|\(mode)|\(chatAgent)"
+        // The autonomy tier is part of the identity ONLY in bypassPermissions
+        // mode, where it changes the spawned claude's --disallowedTools/
+        // --settings. Including it means switching "Full auto behavior" in
+        // Settings restarts+resumes the session so the new guardrails wrap it --
+        // the same reason `mode` is keyed here. Ignored in other modes (no
+        // pointless restart).
+        let tier = mode == "bypassPermissions" ? chatAutonomy : ""
+        return "\(project)|\(effectiveResume ?? "")|\(mode)|\(chatAgent)|\(tier)"
     }
 
     var body: some View {
