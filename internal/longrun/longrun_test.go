@@ -92,4 +92,19 @@ func TestFindLatestLog(t *testing.T) {
 			t.Errorf("got (%q,%v), want (\"\",nil)", got, err)
 		}
 	})
+
+	// An ABSOLUTE log_glob is used as-is (not joined to working_dir), so a job
+	// whose log lives outside the repo (a /tmp scratch log) is trackable. The
+	// working_dir passed here is deliberately unrelated to the log's location.
+	t.Run("absolute log_glob ignores working_dir", func(t *testing.T) {
+		ext := t.TempDir()
+		logp := filepath.Join(ext, "train-1m.log")
+		if err := os.WriteFile(logp, []byte("iter 5/10\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		got, err := findLatestLog("/some/unrelated/repo", filepath.Join(ext, "train-*.log"))
+		if err != nil || got != logp {
+			t.Errorf("absolute glob: got (%q,%v), want (%q,nil)", got, err, logp)
+		}
+	})
 }
