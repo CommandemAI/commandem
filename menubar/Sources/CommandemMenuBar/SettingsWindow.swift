@@ -412,6 +412,7 @@ struct SettingsFileEditor: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 CommandemSourceEditor(text: $text, languageHint: "toml")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if !status.isEmpty {
                 Divider()

@@ -52,7 +52,12 @@ struct AddProjectView: View {
                 }
                 // Real tree-sitter source editor, TOML-highlighted + TOML-safe.
                 CommandemSourceEditor(text: $manifestText, languageHint: "toml")
-                    .frame(minHeight: 240)
+                    // Greedy above the floor -- NEVER a floor-only/banded flex
+                    // frame here: CodeEditSourceEditor wraps an NSScrollView
+                    // whose fitting size depends on its current bounds, and a
+                    // flex band consults that answer per layout pass -- the
+                    // ComposerField render-storm recipe (see its sizeThatFits).
+                    .frame(minHeight: 240, maxHeight: .infinity)
                     .overlay(RoundedRectangle(cornerRadius: Radius.sm)
                         .stroke(Color.secondary.opacity(0.3)))
             }
