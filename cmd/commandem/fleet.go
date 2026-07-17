@@ -195,6 +195,59 @@ func fleetRemove(args []string) int {
 // /api/queue. Returns the runs, a live-activity line per namespaced run id, and
 // the names of any UNREACHABLE nodes (for a non-fatal note). With no nodes
 // registered it is a cheap no-op (nil, nil, nil).
+// fleetAttnItem is one remote execution-surface run that needs YOU -- a fleet
+// node's run that failed or awaits approval. It's the "attention view" half of
+// the Outpost fold-in: the queue already SHOWS remote runs, but a failed/
+// awaiting one never raised attention on the Mac. Namespaced run id, so
+// `commandem kill --run <run>` targets it.
+type fleetAttnItem struct {
+	Run     string `json:"run"` // namespaced <node>:<run_id>
+	Node    string `json:"node"`
+	Project string `json:"project"`
+	Task    string `json:"task,omitempty"`
+	Phase   string `json:"phase"`  // failed | awaiting-approval | planned
+	Reason  string `json:"reason"` // human phrase for the status line
+	Err     string `json:"err,omitempty"`
+}
+
+// fleetAttention pulls every registered node's runs (bounded + offline-tolerant,
+// a NO-OP when no nodes are registered) and keeps the ones that need you:
+// failed, or awaiting your approval. This is what lets a remote surface's work
+// enter the ONE attention view, not just the queue. Cheap for the common case
+// (no nodes -> remoteRunsForQueue returns nil immediately).
+func fleetAttention() []fleetAttnItem {
+	fctx, cancel := context.WithTimeout(context.Background(), fleetQueueTimeout)
+	defer cancel()
+	runs, _, _ := remoteRunsForQueue(fctx)
+	return filterFleetAttention(runs)
+}
+
+// filterFleetAttention keeps only the runs that need you (failed / awaiting
+// approval) and maps them to display items. Pure, so the attention policy is
+// unit-tested without any network.
+func filterFleetAttention(runs []*agents.AgentRun) []fleetAttnItem {
+	var out []fleetAttnItem
+	for _, r := range runs {
+		if r == nil {
+			continue
+		}
+		var reason string
+		switch r.Phase {
+		case agents.Failed:
+			reason = "failed"
+		case agents.AwaitingApproval, agents.Planned:
+			reason = "awaiting approval"
+		default:
+			continue // running/queued/done are not "needs you"
+		}
+		out = append(out, fleetAttnItem{
+			Run: r.RunID, Node: r.Node, Project: r.Project, Task: r.Task,
+			Phase: string(r.Phase), Reason: reason, Err: r.Err,
+		})
+	}
+	return out
+}
+
 func remoteRunsForQueue(ctx context.Context) ([]*agents.AgentRun, map[string]string, []string) {
 	nodes, err := fleet.List()
 	if err != nil || len(nodes) == 0 {
