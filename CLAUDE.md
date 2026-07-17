@@ -471,7 +471,11 @@ section above or in `commandem <verb> -h`.
   (copied into design/, versioned next to the code it specifies). Plan-only
   staging like enqueue (kind=design; nothing runs until the runner/approval);
   `--goal`, `--dry-run`, `--json`.
-- **Registry & hygiene:** `add` register; `remove` un-track; `scan` bulk-
+- **Registry & hygiene:** `add` register; `remove` un-track; `rename` rename a
+  registered project (the entry's `name` is edited IN PLACE so the roadmap
+  phases + comments survive -- Register() is lossy; group memberships +
+  ack/snooze state migrate to the new name; in-repo manifest kept like
+  `remove`); `scan` bulk-
   register a tree; `import` bootstrap the registry from your existing agent
   history (every project you've used claude/codex/gemini in, discovered via
   each session's `cwd`, merged across agents); `doctor` registry audit +
