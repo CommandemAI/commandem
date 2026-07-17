@@ -261,6 +261,39 @@ enum ChatPickPrefs {
     }
 }
 
+// ChatAutoContinuePrefs persists whether a project's chat had full-auto
+// (auto-continue) ARMED, per project, so the arm survives an app relaunch /
+// reboot -- otherwise full auto silently reset to off and a resumed session
+// just sat idle. On resume the arm is restored and, if the global
+// "continue full-auto after restart" setting is on, one continuation fires
+// (bounded by the cap + the no-work halt).
+enum ChatAutoContinuePrefs {
+    private static func key(_ p: String) -> String { "commandem.chatAutoContinue.\(p)" }
+
+    static func isArmed(for project: String) -> Bool {
+        UserDefaults.standard.bool(forKey: key(project))
+    }
+
+    static func setArmed(_ armed: Bool, for project: String) {
+        let k = key(project)
+        if armed {
+            UserDefaults.standard.set(true, forKey: k)
+        } else {
+            UserDefaults.standard.removeObject(forKey: k)
+        }
+    }
+
+    // Global escape hatch: when off, a restart RE-ARMS the toggle but never
+    // auto-sends a continuation on its own (resume-only). Default on -- the
+    // user asked for "in full auto I expect a continuation."
+    static let continueOnRestartKey = "commandem.continueFullAutoOnRestart"
+    static var continueOnRestart: Bool {
+        UserDefaults.standard.object(forKey: continueOnRestartKey) == nil
+            ? true
+            : UserDefaults.standard.bool(forKey: continueOnRestartKey)
+    }
+}
+
 // ChatModelPrefs / ChatEffortPrefs mirror ChatModePrefs for the
 // claude --model and --effort selections: per-project choice,
 // global default fallback, "default" = let claude decide.

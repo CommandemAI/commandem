@@ -390,3 +390,19 @@ extension CommandemChatTests {
                        "disarmed never halts")
     }
 }
+
+extension CommandemChatTests {
+    // Full-auto arm persists per project (survives relaunch), and the
+    // restart-continue escape hatch defaults on.
+    func testAutoContinueArmPersistence() {
+        let proj = "TestProj-\(UUID().uuidString)"
+        XCTAssertFalse(ChatAutoContinuePrefs.isArmed(for: proj), "unset -> not armed")
+        ChatAutoContinuePrefs.setArmed(true, for: proj)
+        XCTAssertTrue(ChatAutoContinuePrefs.isArmed(for: proj), "set -> armed")
+        ChatAutoContinuePrefs.setArmed(false, for: proj)
+        XCTAssertFalse(ChatAutoContinuePrefs.isArmed(for: proj), "cleared -> not armed")
+        // Escape hatch defaults on when never set.
+        UserDefaults.standard.removeObject(forKey: ChatAutoContinuePrefs.continueOnRestartKey)
+        XCTAssertTrue(ChatAutoContinuePrefs.continueOnRestart, "default on")
+    }
+}
