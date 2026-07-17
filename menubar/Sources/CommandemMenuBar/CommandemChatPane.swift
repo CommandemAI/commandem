@@ -709,18 +709,19 @@ private struct ReplyingIndicatorBar: View {
     // "replying". SAFE here only because this is an isolated leaf view: the
     // rotation timer re-renders THIS ~nothing view, never the pane/transcript.
     @State private var wordIndex = 0
-    // Playful gerunds in the spirit of Claude Code's status line. Kept lowercase
-    // to match the composer's quiet voice; the ellipsis is added at render.
-    private static let words = [
-        "cerebrating", "percolating", "ruminating", "conjuring", "noodling",
-        "marinating", "tinkering", "pondering", "finagling", "computing",
-        "cogitating", "brewing", "simmering", "synthesizing", "manifesting",
-        "reticulating", "mulling", "hatching", "crafting", "vibing",
-        "coalescing", "puttering", "scheming", "ideating", "transmuting",
-    ]
+    // User-customizable flavor text (Settings -> Chat messages). Empty overrides
+    // fall back to the built-in defaults, so a blank field never breaks the UI.
+    // @AppStorage in this ISOLATED leaf is safe: a pref change re-renders only
+    // this tiny view, never the pane/transcript.
+    @AppStorage(CustomMessages.thinkingWordsKey) private var thinkingRaw = ""
+    @AppStorage(CustomMessages.replyingLabelKey) private var replyingRaw = ""
+    private var words: [String] {
+        CustomMessages.words(thinkingRaw, fallback: CustomMessages.defaultThinkingWords)
+    }
 
     var body: some View {
-        HStack(spacing: 6) {
+        let words = self.words
+        return HStack(spacing: 6) {
             // Mount the spinner ONLY while shown -- an unmounted ProgressView
             // doesn't animate. A same-size placeholder holds the row height.
             if show {
@@ -728,8 +729,8 @@ private struct ReplyingIndicatorBar: View {
             } else {
                 Color.clear.frame(width: 16, height: 16)
             }
-            Text(show ? "\(Self.words[wordIndex % Self.words.count])…"
-                      : "claude is replying…")
+            Text(show ? "\(words[wordIndex % words.count])…"
+                      : CustomMessages.line(replyingRaw, fallback: CustomMessages.defaultReplyingLabel))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .contentTransition(.opacity)
@@ -753,7 +754,7 @@ private struct ReplyingIndicatorBar: View {
         // no timer runs at rest. One @State bump per cycle; leaf-contained.
         .task(id: show) {
             guard show else { return }
-            wordIndex = Int.random(in: 0..<Self.words.count)
+            wordIndex = Int.random(in: 0..<max(1, words.count))
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 2_400_000_000)
                 if Task.isCancelled { break }
