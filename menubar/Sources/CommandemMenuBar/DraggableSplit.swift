@@ -12,6 +12,16 @@ struct DraggableSplit<First: View, Second: View>: View {
     var axis: Axis = .horizontal
     @Binding var fraction: Double          // first pane fraction, 0...1
     var minFraction: Double = 0.18
+    // When collapsed, the first pane fills the whole area and the divider +
+    // second pane shrink to zero -- but the view TREE stays identical (always
+    // three framed children in the same H/VStack). That structural constancy is
+    // load-bearing: the detail's primary pane holds the PERSISTENT ChatPaneView,
+    // and previously toggling the second pane by SWAPPING the container shape
+    // (a bare view <-> a child of a split) re-homed the primary pane in the view
+    // tree and tore ChatPaneView down -- a one-frame blank flash on every project
+    // switch that showed/hid the roadmap companion. Collapsing in place keeps the
+    // primary pane at the same tree position, so no teardown, no flash.
+    var collapsed: Bool = false
     @ViewBuilder var first: () -> First
     @ViewBuilder var second: () -> Second
 
@@ -20,8 +30,8 @@ struct DraggableSplit<First: View, Second: View>: View {
     var body: some View {
         GeometryReader { geo in
             let total = axis == .horizontal ? geo.size.width : geo.size.height
-            let dividerThickness: CGFloat = 9
-            let f = min(max(fraction, minFraction), 1 - minFraction)
+            let dividerThickness: CGFloat = collapsed ? 0 : 9
+            let f = collapsed ? 1 : min(max(fraction, minFraction), 1 - minFraction)
             let firstSize = max(0, (total - dividerThickness) * f)
             let secondSize = max(0, total - dividerThickness - firstSize)
 
