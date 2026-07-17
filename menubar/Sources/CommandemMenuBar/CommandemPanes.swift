@@ -521,6 +521,7 @@ struct ConfigPaneView: View {
                         // dash substitution, unlike SwiftUI's TextEditor). Save
                         // writes the file then re-runs `commandem add`.
                         CommandemSourceEditor(text: $editing, languageHint: "toml")
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .padding(Space.xs)
                     } else {
                         ScrollView {

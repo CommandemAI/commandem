@@ -442,3 +442,13 @@ extension CommandemChatTests {
         XCTAssertNil(CommandemChat.resumeID(agent: "claude", pick: .fresh))
     }
 }
+
+extension CommandemChatTests {
+    // The GUI kill-sentinel path must mirror the Go core
+    // (internal/agents/sentinel.go: support.Path("agents.runner.stop")). If the
+    // Go filename changes, this asserts the Swift mirror needs the same change.
+    func testKillSentinelPathContract() {
+        XCTAssertTrue(KillSentinel.path.hasSuffix("commandem/agents.runner.stop"),
+                      "kill-sentinel path drifted from the Go contract: \(KillSentinel.path)")
+    }
+}
