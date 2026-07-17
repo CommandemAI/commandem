@@ -392,17 +392,53 @@ extension CommandemChatTests {
 }
 
 extension CommandemChatTests {
-    // Full-auto arm persists per project (survives relaunch), and the
-    // restart-continue escape hatch defaults on.
+    // Full-auto arm persists per project (survives relaunch) and appears in the
+    // armed-projects enumeration used by the launch resume pass.
     func testAutoContinueArmPersistence() {
         let proj = "TestProj-\(UUID().uuidString)"
         XCTAssertFalse(ChatAutoContinuePrefs.isArmed(for: proj), "unset -> not armed")
         ChatAutoContinuePrefs.setArmed(true, for: proj)
         XCTAssertTrue(ChatAutoContinuePrefs.isArmed(for: proj), "set -> armed")
+        XCTAssertTrue(ChatAutoContinuePrefs.armedProjects().contains(proj), "armed -> enumerated")
         ChatAutoContinuePrefs.setArmed(false, for: proj)
         XCTAssertFalse(ChatAutoContinuePrefs.isArmed(for: proj), "cleared -> not armed")
-        // Escape hatch defaults on when never set.
-        UserDefaults.standard.removeObject(forKey: ChatAutoContinuePrefs.continueOnRestartKey)
-        XCTAssertTrue(ChatAutoContinuePrefs.continueOnRestart, "default on")
+        XCTAssertFalse(ChatAutoContinuePrefs.armedProjects().contains(proj), "cleared -> not enumerated")
+    }
+
+    // The restart-mode policy: default aggressive ("all"), and the derived flags.
+    func testFullAutoRestartMode() {
+        UserDefaults.standard.removeObject(forKey: ChatAutoContinuePrefs.restartModeKey)
+        XCTAssertEqual(ChatAutoContinuePrefs.restartMode, "all", "default aggressive")
+        XCTAssertTrue(ChatAutoContinuePrefs.shouldResumeAllOnLaunch)
+        XCTAssertTrue(ChatAutoContinuePrefs.shouldContinueOnRestart)
+
+        UserDefaults.standard.set("current", forKey: ChatAutoContinuePrefs.restartModeKey)
+        XCTAssertFalse(ChatAutoContinuePrefs.shouldResumeAllOnLaunch, "current -> no launch spawn")
+        XCTAssertTrue(ChatAutoContinuePrefs.shouldContinueOnRestart, "current -> still continues")
+
+        UserDefaults.standard.set("off", forKey: ChatAutoContinuePrefs.restartModeKey)
+        XCTAssertFalse(ChatAutoContinuePrefs.shouldResumeAllOnLaunch)
+        XCTAssertFalse(ChatAutoContinuePrefs.shouldContinueOnRestart, "off -> resume only")
+        UserDefaults.standard.removeObject(forKey: ChatAutoContinuePrefs.restartModeKey)
+    }
+
+    // The control-key format is a single source of truth: the pane and the
+    // launch pass must produce identical keys, and the autonomy tier only
+    // participates in bypassPermissions mode.
+    func testControlKeyFormat() {
+        XCTAssertEqual(
+            CommandemChat.controlKey(project: "API", resume: "@latest",
+                                     mode: "bypassPermissions", agent: "claude", autonomy: "full"),
+            "API|@latest|bypassPermissions|claude|full")
+        // Non-bypass mode drops the tier (empty), even if an autonomy is set.
+        XCTAssertEqual(
+            CommandemChat.controlKey(project: "API", resume: nil,
+                                     mode: "acceptEdits", agent: "claude", autonomy: "full"),
+            "API||acceptEdits|claude|")
+        // resumeID: claude resolves the pick; other agents start fresh.
+        XCTAssertEqual(CommandemChat.resumeID(agent: "claude", pick: .auto), "@latest")
+        XCTAssertNil(CommandemChat.resumeID(agent: "codex", pick: .auto))
+        XCTAssertEqual(CommandemChat.resumeID(agent: "claude", pick: .resume("abc")), "abc")
+        XCTAssertNil(CommandemChat.resumeID(agent: "claude", pick: .fresh))
     }
 }
