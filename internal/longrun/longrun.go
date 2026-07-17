@@ -16,6 +16,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/Scarcrux/commandem/internal/support"
 	"sync"
 
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -115,9 +117,16 @@ func psElapsed(ctx context.Context, pid int) string {
 }
 
 // findLatestLog returns the absolute path of the most-recently-modified
-// file matching working_dir/logGlob, or "" if no match.
+// file matching working_dir/logGlob, or "" if no match. An ABSOLUTE logGlob
+// (e.g. "/tmp/train-*.log", "~/Library/Logs/x.log") is used as-is -- a
+// long-running job whose log lives OUTSIDE the repo (a /tmp scratch log, a
+// system log dir) can still be tracked; only a relative glob is joined to the
+// working dir. `~` is expanded first so a home-relative glob works too.
 func findLatestLog(workingDir, logGlob string) (string, error) {
-	pattern := filepath.Join(workingDir, logGlob)
+	pattern := support.ExpandHome(logGlob)
+	if !filepath.IsAbs(pattern) {
+		pattern = filepath.Join(workingDir, pattern)
+	}
 	matches, err := filepath.Glob(pattern)
 	if err != nil {
 		return "", fmt.Errorf("glob %s: %w", pattern, err)
