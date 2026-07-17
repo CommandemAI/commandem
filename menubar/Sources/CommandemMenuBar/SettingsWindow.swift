@@ -37,7 +37,7 @@ struct SettingsWindowView: View {
     @AppStorage("commandem.chatModelNudge") private var modelNudge = true
     @AppStorage("commandem.switchModelOnFlag") private var switchOnFlag = false
     @AppStorage("commandem.flagFallbackModel") private var flagFallbackModel = "opus"
-    @AppStorage(ChatAutoContinuePrefs.continueOnRestartKey) private var continueFullAutoOnRestart = true
+    @AppStorage(ChatAutoContinuePrefs.restartModeKey) private var fullAutoRestartMode = "all"
     // Layout (mirrors the sidebar/menu live controls -- same key, so no drift).
     @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
     @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = "roadmap"
@@ -92,9 +92,18 @@ struct SettingsWindowView: View {
                 Text(autonomyBlurb(chatAutonomy))
                     .font(.caption).foregroundStyle(chatAutonomy == "full" ? .orange : .secondary)
 
-                Toggle("Continue full-auto sessions after restart", isOn: $continueFullAutoOnRestart)
-                Text("A chat that had full auto ON re-arms when you reopen it after a relaunch or reboot, and fires ONE continuation to pick the work back up (bounded by the turn cap and the no-work halt). Turn off to resume the session without auto-continuing.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Picker("Full auto after restart", selection: $fullAutoRestartMode) {
+                    Text("Resume + continue ALL on launch").tag("all")
+                    Text("Only the project I open").tag("current")
+                    Text("Resume only \u{2014} don't continue").tag("off")
+                }
+                Text(fullAutoRestartMode == "all"
+                    ? "Aggressive: on every launch/reboot, EVERY chat that had full auto armed auto-resumes in the background and fires one continuation, so work picks back up with no clicks (staggered spawns; bounded by the turn cap + no-work halt). Best for frequent restarts; spawns one opus session per armed project."
+                    : (fullAutoRestartMode == "current"
+                        ? "Conservative: only the project you actually open resumes and continues; others wait until you visit them."
+                        : "Sessions reattach when you open them but never auto-continue on their own \u{2014} you press go."))
+                    .font(.caption)
+                    .foregroundStyle(fullAutoRestartMode == "all" ? .orange : .secondary)
             }
             Section("Appearance") {
                 Picker("Appearance", selection: $appearanceMode) {

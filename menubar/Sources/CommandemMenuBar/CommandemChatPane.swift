@@ -153,8 +153,10 @@ struct ChatPaneView: View {
         // Settings restarts+resumes the session so the new guardrails wrap it --
         // the same reason `mode` is keyed here. Ignored in other modes (no
         // pointless restart).
-        let tier = mode == "bypassPermissions" ? chatAutonomy : ""
-        return "\(project)|\(effectiveResume ?? "")|\(mode)|\(chatAgent)|\(tier)"
+        // Shared format with the launch resume pass (CommandemChat.controlKey),
+        // so a session pre-started at launch reattaches here instead of restarting.
+        return CommandemChat.controlKey(project: project, resume: effectiveResume,
+                                        mode: mode, agent: chatAgent, autonomy: chatAutonomy)
     }
 
     // Quick appearance controls, offered inline (right-click the transcript)

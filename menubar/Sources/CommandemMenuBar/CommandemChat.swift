@@ -351,7 +351,7 @@ final class CommandemChat: ObservableObject {
             restoringArm = true
             autoContinue = true
             restoringArm = false
-            resumeContinuationPending = isResume && ChatAutoContinuePrefs.continueOnRestart
+            resumeContinuationPending = isResume && ChatAutoContinuePrefs.shouldContinueOnRestart
         }
         guard let commandemPath else {
             // Expected at cold start until the stream resolves the
@@ -561,6 +561,28 @@ final class CommandemChat: ObservableObject {
     // guards need one).
     static func autoContinueShouldHalt(armed: Bool, turnDidWork: Bool) -> Bool {
         armed && !turnDidWork
+    }
+
+    // resumeID maps a project's persisted session pick to a claude --resume value
+    // (nil for a non-claude agent or a fresh session). Shared by the chat pane
+    // and the launch resume pass so they agree on what a project resumes.
+    static func resumeID(agent: String, pick: SessionPick) -> String? {
+        if agent != "claude" { return nil }
+        switch pick {
+        case .fresh: return nil
+        case .resume(let id): return id
+        case .auto: return "@latest"
+        }
+    }
+
+    // controlKey is the conversation-identity string. SINGLE source of truth for
+    // the format so ChatPaneView.chatKey and the launch resume pass produce the
+    // IDENTICAL key -- otherwise a pre-started session wouldn't reattach and the
+    // pane would restart it (double session / double continuation).
+    static func controlKey(project: String, resume: String?, mode: String,
+                           agent: String, autonomy: String) -> String {
+        let tier = mode == "bypassPermissions" ? autonomy : ""
+        return "\(project)|\(resume ?? "")|\(mode)|\(agent)|\(tier)"
     }
 
     @discardableResult
@@ -1465,6 +1487,42 @@ final class ChatRegistry: ObservableObject {
     var activeChats: [(project: String, chat: CommandemChat)] {
         chats.compactMap { (k, v) in v.isRunning ? (project: k, chat: v) : nil }
             .sorted { $0.project < $1.project }
+    }
+
+    // One-shot per process: the launch "resume ALL armed full-auto sessions"
+    // pass must run exactly once even though the stream connector (its trigger)
+    // can reconnect.
+    private static var didResumeArmedOnLaunch = false
+
+    // resumeArmedFullAutoOnLaunch background-starts every project whose chat had
+    // full auto armed, so after a relaunch/reboot the work picks back up with no
+    // clicks (the aggressive mode the user runs during development). Each start
+    // sets the SAME controlKey the pane will compute, so opening the pane later
+    // REATTACHES rather than restarting. Spawns are staggered so N claude cold
+    // starts don't thundering-herd. No-op unless restartMode == "all".
+    func resumeArmedFullAutoOnLaunch(model: CommandemModel) {
+        guard !Self.didResumeArmedOnLaunch else { return }
+        guard ChatAutoContinuePrefs.shouldResumeAllOnLaunch else { return }
+        guard model.commandemPath != nil else { return } // wait until the binary resolved
+        Self.didResumeArmedOnLaunch = true
+        let projects = ChatAutoContinuePrefs.armedProjects()
+        for (i, project) in projects.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 1.2) { [weak self] in
+                guard let self else { return }
+                let c = self.chat(for: project)
+                guard !c.isRunning else { return } // already open/running
+                let mode = ChatModePrefs.mode(for: project)
+                let modelName = ChatModelPrefs.model(for: project)
+                let effort = ChatEffortPrefs.effort(for: project)
+                let agent = ChatAgentPrefs.agent(for: project)
+                let resume = CommandemChat.resumeID(agent: agent, pick: ChatPickPrefs.pick(for: project))
+                let autonomy = UserDefaults.standard.string(forKey: "commandem.chatAutonomy") ?? "standard"
+                c.controlKey = CommandemChat.controlKey(
+                    project: project, resume: resume, mode: mode, agent: agent, autonomy: autonomy)
+                c.start(commandemPath: model.commandemPath, project: project, mode: mode,
+                        resume: resume, model: modelName, effort: effort, agent: agent)
+            }
+        }
     }
 
     // Window/app teardown: stop every live chat so no orphan `commandem
