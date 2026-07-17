@@ -283,15 +283,31 @@ enum ChatAutoContinuePrefs {
         }
     }
 
-    // Global escape hatch: when off, a restart RE-ARMS the toggle but never
-    // auto-sends a continuation on its own (resume-only). Default on -- the
-    // user asked for "in full auto I expect a continuation."
-    static let continueOnRestartKey = "commandem.continueFullAutoOnRestart"
-    static var continueOnRestart: Bool {
-        UserDefaults.standard.object(forKey: continueOnRestartKey) == nil
-            ? true
-            : UserDefaults.standard.bool(forKey: continueOnRestartKey)
+    // Every project whose chat currently has full auto armed (enumerated from
+    // the UserDefaults keyspace, so it doesn't depend on the snapshot being
+    // loaded yet). Used by the launch-time "resume ALL" pass.
+    static func armedProjects() -> [String] {
+        let prefix = "commandem.chatAutoContinue."
+        return UserDefaults.standard.dictionaryRepresentation().keys
+            .filter { $0.hasPrefix(prefix) && UserDefaults.standard.bool(forKey: $0) }
+            .map { String($0.dropFirst(prefix.count)) }
+            .sorted()
     }
+
+    // How full auto behaves across an app relaunch / reboot:
+    //   "all"     -> on launch, background-resume + continue EVERY armed project
+    //                (aggressive; default -- the user restarts constantly during
+    //                dev and wants work to pick back up with no clicks).
+    //   "current" -> only the project you actually open resumes + continues.
+    //   "off"     -> sessions reattach when opened but never auto-continue.
+    static let restartModeKey = "commandem.fullAutoRestartMode"
+    static var restartMode: String {
+        UserDefaults.standard.string(forKey: restartModeKey) ?? "all"
+    }
+    // Fire a continuation on resume unless the user chose resume-only.
+    static var shouldContinueOnRestart: Bool { restartMode != "off" }
+    // Background-start every armed session at launch (the aggressive mode).
+    static var shouldResumeAllOnLaunch: Bool { restartMode == "all" }
 }
 
 // ChatModelPrefs / ChatEffortPrefs mirror ChatModePrefs for the

@@ -147,6 +147,10 @@ final class CommandemStream {
             return false
         }
         model.commandemPath = commandem.path
+        // Now that the binary is resolved, run the one-shot "resume ALL armed
+        // full-auto sessions" pass (aggressive restart mode). No-op unless the
+        // user chose that mode; guarded to fire once per process launch.
+        await MainActor.run { ChatRegistry.shared.resumeArmedFullAutoOnLaunch(model: model) }
 
         let process = Process()
         process.executableURL = commandem
