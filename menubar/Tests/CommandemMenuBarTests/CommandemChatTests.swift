@@ -376,3 +376,17 @@ final class CommandemChatTests: XCTestCase {
     }
 
 }
+
+extension CommandemChatTests {
+    // The graceful-stop policy: an armed auto-continue loop halts when the last
+    // turn took no action (agent talked / waited / done), and keeps going when
+    // the turn did work. Disarmed never halts (nothing to stop).
+    func testAutoContinueHaltsOnNoWork() {
+        XCTAssertTrue(CommandemChat.autoContinueShouldHalt(armed: true, turnDidWork: false),
+                      "armed + no work should halt")
+        XCTAssertFalse(CommandemChat.autoContinueShouldHalt(armed: true, turnDidWork: true),
+                       "armed + work should keep going")
+        XCTAssertFalse(CommandemChat.autoContinueShouldHalt(armed: false, turnDidWork: false),
+                       "disarmed never halts")
+    }
+}
