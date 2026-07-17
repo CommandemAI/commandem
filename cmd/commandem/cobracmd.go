@@ -1076,6 +1076,7 @@ func subcommands() []*cobra.Command {
 				fs.String("url", "", "The OpenAI-compatible server URL (default: auto-discover).")
 				fs.String("tier", "", "Override the inferred capability tier: low|medium|high.")
 				fs.Bool("clear", false, "Stop using a local model.")
+				fs.Bool("grade", false, "MEASURE the model: run a small deterministic battery against it, cache the tier (beats name inference for routing). Free (your own server's tokens).")
 				fs.Bool("force", false, "Set a model the server doesn't list (or ignore an unreachable server).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdModel),

@@ -264,6 +264,16 @@ func EffectiveLocalTier() string {
 	case "low":
 		return "low"
 	}
+	// MEASURED beats inferred: a cached `commandem model --grade` battery run
+	// saw the model actually answer; a name regex only saw its filename. The
+	// fit cap still applies (a grade measured on one machine can ride
+	// settings-sync to a smaller one).
+	if t := MeasuredTier(); t != "" {
+		if FitVerdict(os.Getenv("COMMANDEM_LOCAL_LLM_MODEL"), SystemRAMGB()) == "exceeds" {
+			return "low"
+		}
+		return t
+	}
 	if t := inferLocalTier(os.Getenv("COMMANDEM_LOCAL_LLM_MODEL")); t != "" {
 		// System awareness: a name-inferred tier is meaningless if the weights
 		// don't fit this machine's RAM -- a 70B "high" that swaps is worse than

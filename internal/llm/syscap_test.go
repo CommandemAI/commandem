@@ -45,6 +45,7 @@ func TestActiveParamsTemper(t *testing.T) {
 // exceed RAM; an explicit tier override still wins (the user may front an
 // external GPU box with the same URL).
 func TestEffectiveTierCappedByFit(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // isolate the grade cache (measured beats inferred)
 	t.Setenv("COMMANDEM_LOCAL_LLM_URL", "http://localhost:11434/v1")
 	t.Setenv("COMMANDEM_LOCAL_LLM_MODEL", "llama3.3:70b")
 	t.Setenv("COMMANDEM_LOCAL_LLM_TIER", "")

@@ -39,6 +39,8 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	urlFlag, _ := cmd.Flags().GetString("url")
 	tierFlag, _ := cmd.Flags().GetString("tier")
 
+	grade, _ := cmd.Flags().GetBool("grade")
+
 	prefs, err := support.LoadPreferences()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -80,6 +82,44 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	}
 
 	current := strings.TrimSpace(os.Getenv("COMMANDEM_LOCAL_LLM_MODEL"))
+
+	// --- grade: MEASURE the model instead of trusting its name -------------
+	if grade {
+		target := current
+		if len(args) > 0 {
+			target = strings.TrimSpace(args[0])
+		}
+		if serverURL == "" || target == "" {
+			fmt.Fprintln(os.Stderr, "commandem: --grade needs a local server and a model (select one first, or `model --grade <name>`).")
+			return 1
+		}
+		fmt.Printf("commandem: grading %s on %s (8 micro-tasks, temperature 0, ~a minute on a mid-size model)...\n\n", target, serverLabel(serverURL))
+		gctx, gcancel := context.WithTimeout(cmd.Context(), 10*time.Minute)
+		defer gcancel()
+		g, err := llm.RunGrade(gctx, serverURL, target)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: grading failed: %v\n", err)
+			return 1
+		}
+		for _, it := range g.Items {
+			mark := "PASS"
+			if !it.Pass {
+				mark = "fail"
+			}
+			fmt.Printf("  [%s] %-20s %2ds\n", mark, it.Name, it.Secs)
+		}
+		fmt.Printf("\n  score %d/%d -> measured tier: %s  (%.0fs/item)\n", g.Score, g.Total, g.Tier, g.SecsPerItem)
+		if inferred := llm.TierForModel(target); inferred != g.Tier {
+			fmt.Printf("  (name inference said %q -- the measurement now wins for routing)\n", inferred)
+		}
+		fmt.Println("  Smoke grade, not a benchmark: it separates the router's three tiers, nothing finer.")
+		if err := llm.SaveGrade(g); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: grade not saved: %v\n", err)
+			return 1
+		}
+		fmt.Println("  Saved. Re-run --grade after pulling a new version of the model.")
+		return 0
+	}
 
 	// --- set a model -------------------------------------------------------
 	if len(args) > 0 {
@@ -164,11 +204,15 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 			mark = "*"
 		}
 		tier := llm.TierForModel(m)
+		src := "inferred"
+		if g := llm.LoadGrade(serverURL, m); g != nil {
+			tier, src = g.Tier, fmt.Sprintf("measured %d/%d", g.Score, g.Total)
+		}
 		note := "loses to the on-device model for cheap tasks"
 		if llm.BeatsOnDevice(tier) {
 			note = "auto-preferred over the on-device model"
 		}
-		fmt.Printf("  %s %-32s tier: %-6s %s\n", mark, m, tier, note)
+		fmt.Printf("  %s %-32s tier: %-6s (%s) %s\n", mark, m, tier, src, note)
 		if sys := llm.ModelNote(m); sys != "" {
 			fmt.Printf("      ^ %s\n", sys)
 		}

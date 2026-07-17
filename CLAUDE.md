@@ -412,8 +412,27 @@ section above or in `commandem <verb> -h`.
   the way you'd switch it inside the service that serves it -- it
   AUTO-DISCOVERS the server (ollama / LM Studio / vLLM / llama.cpp on their
   default ports, via the OpenAI-compatible `GET /models` every one of them
-  serves), lists each model with its inferred TIER and whether it beats the
-  on-device `apple` model, and PERSISTS the choice to `settings.toml` -- NOT
+  serves), lists each model with its TIER and whether it beats the on-device
+  `apple` model. Tier authority is a three-rung chain: explicit
+  COMMANDEM_LOCAL_LLM_TIER > MEASURED > name-inferred. `model --grade` is the
+  measured rung: a small deterministic battery (8 coding micro-tasks with
+  string/parse/compile CHECKERS -- no LLM judge; temperature 0; the user's
+  own server's free tokens) scored into low/medium/high and cached per
+  (server, model) in model_grades.json. A smoke grade, not a benchmark --
+  it separates the router's three tiers, nothing finer. Two lessons from
+  its first live run are baked in: reasoning families (qwen3/r1) think
+  before answering, so a starved token budget returns EMPTY answers that
+  grade a good model "low" (2048-token budget + stripThink now), and the
+  measurement demoted qwen3:30b-a3b from name-inferred "high" to "medium"
+  -- confirming ActiveParamsTemper's MoE caveat. `internal/llm/syscap.go`
+  is the MACHINE half of capability (free, deterministic sysctl/procfs
+  reads): RAM-fit verdicts (a model whose weights exceed RAM caps to low --
+  a 70B "high" that swaps is worse than a 7B that runs), the MoE
+  active-params temper, and a load/core saturation note calibrated from
+  the 2026-07-17 incident (0.6, not all-cores-busy). NB tests touching
+  EffectiveLocalTier must isolate HOME -- the grade cache leaks in
+  otherwise (it did, briefly flipping the router-agreement test).
+  `model` PERSISTS the choice to `settings.toml` -- NOT
   an env var, because the menubar app is a GUI process and inherits launchd's
   environment, never your shell's, so a `~/.zshrc` export was live in the
   terminal and SILENTLY INVISIBLE to the app (`Preferences.ApplyEnv` seeds the
