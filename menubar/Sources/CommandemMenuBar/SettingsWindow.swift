@@ -244,8 +244,13 @@ struct SettingsWindowView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 440)
-        .fixedSize(horizontal: false, vertical: true)
+        // NO fixedSize(vertical:) -- it forced the whole Form to its full
+        // intrinsic height with no scrolling, so in the in-window Settings pane
+        // (bounded height) the lower sections were CLIPPED and unreachable. A
+        // grouped Form scrolls within its bounds on its own once it's allowed to
+        // fill the height. Width adapts (up to 640) so it uses the pane instead
+        // of a cramped 440 gutter, with a sane min for the ⌘, Settings scene.
+        .frame(minWidth: 420, idealWidth: 580, maxWidth: 640, maxHeight: .infinity)
         .sheet(isPresented: $showKeys) { KeyBindingsView() }
         .sheet(isPresented: $showFileEditor) { SettingsFileEditor(commandemPath: model.commandemPath) }
         .onAppear { refreshDesktopStatus() }
