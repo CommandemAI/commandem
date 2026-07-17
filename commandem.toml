@@ -404,4 +404,10 @@ check_interval_minutes = 15
   title = "Persistent suggest service (warm daemon over the stream socket) instead of per-request subprocess spawns -- the LSP pattern; kills suggestion latency without debounce hacks"
   status = "later"
   issue = 0
+
+[[phase]]
+  title = "Fold fleet execution-surface runs into the one attention view (Outpost nodes -> commandem status)"
+  status = "done"
+  milestone = "Absorb the vendor surfaces"
+  issue = 0
 # <<< commandem roadmap <<<

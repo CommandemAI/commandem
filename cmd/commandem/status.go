@@ -193,8 +193,13 @@ func cmdStatus(cmd *cobra.Command, _ []string) int {
 
 	projects := filterByGroup(filterByTag(snap.Projects, tag), group)
 
+	// Fold in fleet execution-surface runs that need you (Outpost nodes). A
+	// no-op when no nodes are registered, so it costs nothing in the common
+	// case; bounded + offline-tolerant otherwise (reuses the queue's pull).
+	fleetAttn := fleetAttention()
+
 	if jsonOut {
-		out, err := wrapSourcesJSON(projects, snap.GitData, snap.GHData)
+		out, err := wrapSourcesJSONWithFleet(projects, snap.GitData, snap.GHData, fleetAttn)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
@@ -250,6 +255,33 @@ func cmdStatus(cmd *cobra.Command, _ []string) int {
 		}
 	} else {
 		fmt.Println("  (none)")
+	}
+
+	// Fleet: remote execution-surface runs (Outpost nodes) that need you. Only
+	// shown when there ARE any, so the section never clutters a nodeless setup.
+	// This is the "one attention view" across surfaces -- a node's failed or
+	// awaiting-approval run surfaces here, not only in `commandem queue`.
+	if len(fleetAttn) > 0 {
+		fmt.Println()
+		fmt.Println(paint(fmt.Sprintf("Fleet needs attention (%d):", len(fleetAttn)), ansiBold, ansiRed))
+		for _, f := range fleetAttn {
+			label := f.Project
+			if label == "" {
+				label = f.Run
+			}
+			fmt.Printf("  %s  %s%s\n",
+				paint(fmt.Sprintf("%-28s", label), ansiBold),
+				paint(f.Reason, ansiYellow),
+				fmt.Sprintf("  [%s]", f.Run))
+			suggest := "review it with `commandem queue`"
+			if f.Reason == "failed" {
+				suggest = fmt.Sprintf("stop/inspect with `commandem kill --run %s` or `commandem queue`", f.Run)
+			}
+			if f.Task != "" {
+				fmt.Printf("  %-28s  -> %s\n", "", clip(f.Task, 70))
+			}
+			fmt.Printf("  %-28s  -> %s\n", "", paint(suggest, ansiYellow))
+		}
 	}
 
 	fmt.Println()
@@ -470,6 +502,18 @@ func wrapSourcesJSON(
 	gitData map[string]project.GitStatus,
 	ghData map[string]project.GHStatus,
 ) ([]byte, error) {
+	return wrapSourcesJSONWithFleet(projects, gitData, ghData, nil)
+}
+
+// wrapSourcesJSONWithFleet adds the fleet-attention items under an additive
+// top-level "fleet_attention" key (omitted when empty), so a consumer reading
+// "sources" is unaffected -- the frozen --json shape stays intact.
+func wrapSourcesJSONWithFleet(
+	projects []project.Project,
+	gitData map[string]project.GitStatus,
+	ghData map[string]project.GHStatus,
+	fleetAttn []fleetAttnItem,
+) ([]byte, error) {
 	sources := map[string]any{}
 	if len(projects) > 0 {
 		sources["polaris"] = projects
@@ -480,7 +524,11 @@ func wrapSourcesJSON(
 	if len(ghData) > 0 {
 		sources["gh"] = ghData
 	}
-	return json.MarshalIndent(map[string]any{"sources": sources}, "", "  ")
+	top := map[string]any{"sources": sources}
+	if len(fleetAttn) > 0 {
+		top["fleet_attention"] = fleetAttn
+	}
+	return json.MarshalIndent(top, "", "  ")
 }
 
 // gitTag returns a compact " [main +2 -1 dirty]" suffix if the
