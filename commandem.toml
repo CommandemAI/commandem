@@ -37,17 +37,17 @@ check_interval_minutes = 15
 [[milestone]]
   title = "Ship publicly (v1.0)"
   why = "Reach real users; the #1 blocker per the roadmap"
-  status = "now"
+  status = "next"
 
 [[milestone]]
   title = "Prove the cross-project moat"
   why = "Attention + memory + guardrails across the whole fleet -- the layer above the agents"
-  status = "now"
+  status = "done"
 
 [[milestone]]
   title = "Absorb the vendor surfaces"
   why = "Route, never rebuild: fold Cowork/Design/nodes into one queue + attention view"
-  status = "next"
+  status = "now"
 
 [[phase]]
   title = "Core CLI: status, dispatch, registry"
@@ -326,6 +326,7 @@ check_interval_minutes = 15
 
   [[phase.task]]
     title = "Ownership + stalled/nudge integration for codex/gemini sessions (currently claude-only)"
+    done = true
 
   [[phase.task]]
     title = "Safety+honesty (project-audit): codex/gemini chat honors --mode (plan=>read-only), posture disclosed, README/CLAUDE.md denylist claim corrected; cwd .env restricted to secrets"
@@ -402,6 +403,5 @@ check_interval_minutes = 15
 [[phase]]
   title = "Persistent suggest service (warm daemon over the stream socket) instead of per-request subprocess spawns -- the LSP pattern; kills suggestion latency without debounce hacks"
   status = "later"
-  milestone = "Prove the cross-project moat"
   issue = 0
 # <<< commandem roadmap <<<
