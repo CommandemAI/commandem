@@ -82,8 +82,19 @@ struct ProjectTabBar: View {
                 Label(active ? tab.rawValue : g.title, systemImage: g.icon)
                     .fontWeight(active ? .semibold : .regular)
             }
-            .menuStyle(.button)
-            .buttonStyle(.bordered)
+            // DO NOT restore `.menuStyle(.button)` + `.buttonStyle(.bordered)`
+            // here. A custom ButtonStyle on a `.button`-styled Menu makes SwiftUI
+            // rebuild the ENTIRE menu item list on every layout pass, and because
+            // both the label and the items are Label(systemImage:), each rebuild
+            // re-resolves every SF-Symbol's localized accessibility description
+            // (AXSwiftUIDescriptionForSymbolName -> CoreFoundation string tables).
+            // That pegged the main thread at ~100% CPU -- AMPLIFIED because this
+            // tab bar renders once PER open chat pane, so 3 pinned panes = 3
+            // concurrent storms (root-caused from a live `sample`). Exact same
+            // bug + fix as the "/" composer menu; `.borderlessButton` never
+            // storms. Border parity with the single-tab buttons is traded away
+            // deliberately -- a flat menu button beats a frozen app.
+            .menuStyle(.borderlessButton)
             .tint(active ? .accentColor : nil)
             .fixedSize()
         }
