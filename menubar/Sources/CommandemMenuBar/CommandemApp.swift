@@ -463,6 +463,10 @@ struct CommandemApp: App {
                     guard ProcessInfo.processInfo.commandemEnv("SNAPSHOT") == nil else { return }
                     guard !CommandemApp.didStartServices else { return }
                     CommandemApp.didStartServices = true
+                    // Ask for notification permission once + register the click
+                    // handler, so attention notifications open Commandem instead
+                    // of Script Editor. Safe no-op outside a real app bundle.
+                    NotificationManager.shared.bootstrap()
                     let s = CommandemStream(model: model)
                     s.start()
                     stream = s
