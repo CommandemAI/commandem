@@ -154,6 +154,9 @@ struct CommandemWindowView: View {
     // (the dual panes), with the sidebar still visible. Toggled by the title-bar
     // home button; overlays detailPanes so the panes dim beneath it.
     @State private var homeActive = false
+    // Settings as an elevated SUPER-PANE (like the command center), instead of
+    // the cramped separate Settings window -- far more room to edit.
+    @State private var settingsActive = false
     // One-shot: default the launch view to home exactly once, so an onAppear
     // re-fire (scene re-eval / occlusion) can't reopen home after you closed it.
     @State private var didDefaultHome = false
@@ -573,7 +576,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Engineering health") { showHealth = true },
             PaletteCommand(title: "HTTP monitor") { showMonitor = true },
             PaletteCommand(title: "Claude usage") { showUsage = true },
-            PaletteCommand(title: "Settings (default model, appearance)") { openSettings() },
+            PaletteCommand(title: "Settings (default model, appearance)") { homeActive = false; settingsActive = true },
             PaletteCommand(title: "Activity chart") { showInsights = true },
             PaletteCommand(title: "Activity log") { showActivity = true },
             PaletteCommand(title: "Tool approvals") { showApprovals = true },
@@ -761,6 +764,40 @@ struct CommandemWindowView: View {
         .overlay(alignment: .leading) {
             // A hairline + soft shadow at the sidebar seam, so the pane reads as
             // lifted above the panes rather than flush detail content.
+            Rectangle().fill(.black.opacity(0.12)).frame(width: 0.5)
+        }
+        .shadow(color: .black.opacity(0.18), radius: 16, x: -2)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    // settingsSuperPane presents Settings as an elevated pane over the detail
+    // (the command-center pattern), so the full-width space makes the form easy
+    // to read + edit -- the separate Settings window was cramped. Reuses the
+    // real SettingsWindowView content. Esc / the x / the gear dismiss.
+    @ViewBuilder private var settingsSuperPane: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: "gearshape.fill").foregroundStyle(Color.accentColor)
+                Text("Settings").font(.headline)
+                Spacer()
+                Button {
+                    withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { settingsActive = false }
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).font(.title3)
+                }
+                .buttonStyle(.borderless)
+                .keyboardShortcut(.cancelAction)
+                .help("Close Settings (Esc)")
+            }
+            .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+            Divider()
+            SettingsWindowView(model: model)
+                .frame(maxWidth: 720, alignment: .leading)
+                .frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.regularMaterial)
+        .overlay(alignment: .leading) {
             Rectangle().fill(.black.opacity(0.12)).frame(width: 0.5)
         }
         .shadow(color: .black.opacity(0.18), radius: 16, x: -2)
@@ -969,10 +1006,13 @@ struct CommandemWindowView: View {
                 Image(systemName: "chart.bar")
             }
             .help("Claude usage (incl. the weekly breakdown)")
-            SettingsLink {
+            Button {
+                homeActive = false
+                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { settingsActive = true }
+            } label: {
                 Image(systemName: "gearshape")
             }
-            .help("Settings: default model, appearance, launch at login (Cmd-comma)")
+            .help("Settings: default model, appearance, launch at login")
             Menu {
                 Button { showReviews = true } label: { Label("Peer review", systemImage: "checkmark.seal") }
                 Button { showRoadmapBoard = true } label: { Label("Roadmap board", systemImage: "square.grid.3x1.below.line.grid.1x2") }
@@ -1256,6 +1296,9 @@ struct CommandemWindowView: View {
             detailPanes
                 .overlay {
                     if homeActive { homeSuperPane }
+                }
+                .overlay {
+                    if settingsActive { settingsSuperPane }
                 }
         }
         .onAppear {
