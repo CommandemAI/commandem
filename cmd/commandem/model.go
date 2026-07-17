@@ -111,6 +111,9 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 		fmt.Printf("  Saved to %s -- the CLI and the menubar app both read it.\n", support.SettingsPath())
 		fmt.Println()
 		fmt.Println("  " + routingConsequence(tier))
+		if sys := llm.SystemNote(want); sys != "" {
+			fmt.Println("  NOTE: " + sys)
+		}
 		return 0
 	}
 
@@ -142,6 +145,9 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	}
 
 	fmt.Printf("Local model server: %s\n", serverLabel(serverURL))
+	if s := llm.SaturationNote(); s != "" {
+		fmt.Println("  NOTE: " + s)
+	}
 	if discovered {
 		fmt.Println("  (auto-discovered -- nothing configured)")
 	}
@@ -163,6 +169,9 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 			note = "auto-preferred over the on-device model"
 		}
 		fmt.Printf("  %s %-32s tier: %-6s %s\n", mark, m, tier, note)
+		if sys := llm.ModelNote(m); sys != "" {
+			fmt.Printf("      ^ %s\n", sys)
+		}
 	}
 	fmt.Println()
 	if current == "" {
