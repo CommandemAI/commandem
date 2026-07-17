@@ -95,8 +95,23 @@ final class CommandemChat: ObservableObject {
     // interactive chat has no goal, so unbounded auto-continue would loop and
     // burn quota; the cap + the "ask, don't guess" continuation are the floor.
     @Published var autoContinue = false {
-        didSet { if autoContinue && !oldValue { autoContinueRemaining = autoContinueCap } }
+        didSet {
+            if autoContinue && !oldValue { autoContinueRemaining = autoContinueCap }
+            // Persist the arm PER PROJECT so full auto survives a relaunch/reboot
+            // (restored in start()). Skip before a project is known (startedProject
+            // empty) and skip the internal restore write (restoringArm) to avoid a
+            // redundant round-trip.
+            if !startedProject.isEmpty && !restoringArm {
+                ChatAutoContinuePrefs.setArmed(autoContinue, for: startedProject)
+            }
+        }
     }
+    // True only while start() restores the persisted arm, so the didSet above
+    // doesn't rewrite what it just read.
+    private var restoringArm = false
+    // Set in start() when a RESUME should fire one continuation once the session
+    // settles (full auto was armed + the restart-continue setting is on).
+    private var resumeContinuationPending = false
     let autoContinueCap = 25
     @Published private(set) var autoContinueRemaining = 0
     // Tool uses in the CURRENT turn. Reset when a turn starts, incremented on
@@ -326,6 +341,18 @@ final class CommandemChat: ObservableObject {
         pendingModelSwitch = false // any (re)start applies the current settings
         requestedResume = resume
         startedProject = project
+        // Restore full-auto ACROSS RELAUNCH/REBOOT: if this project's chat had
+        // auto-continue armed, re-arm it. Only a genuine RESUME (not a fresh /
+        // forked session) may also fire ONE continuation once the session
+        // settles -- and only when the global restart-continue setting is on.
+        // The no-work halt + the 25-cap keep that continuation from looping.
+        let isResume = !fork && (resume?.isEmpty == false)
+        if ChatAutoContinuePrefs.isArmed(for: project) {
+            restoringArm = true
+            autoContinue = true
+            restoringArm = false
+            resumeContinuationPending = isResume && ChatAutoContinuePrefs.continueOnRestart
+        }
         guard let commandemPath else {
             // Expected at cold start until the stream resolves the
             // binary — a muted notice, not a red error.
@@ -936,6 +963,24 @@ final class CommandemChat: ObservableObject {
             if let req = requestedResume, !req.isEmpty, req != "@latest",
                (ev.resumed ?? "").isEmpty {
                 ChatPickPrefs.setPick(.auto, for: startedProject)
+                // The pick didn't resume anything -- there's nothing to "continue
+                // where you left off," so cancel the restart continuation.
+                resumeContinuationPending = false
+            }
+            // Restart continuation: full auto was armed and we resumed a real
+            // conversation, so fire ONE continuation to pick the work back up.
+            // Deferred so the resume's history replay settles first; guarded like
+            // maybeAutoContinue (a mid-replay send just queues as the next turn,
+            // which is safe). One-shot -- clears the flag immediately.
+            if resumeContinuationPending {
+                resumeContinuationPending = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                    guard let self, self.autoContinue, self.autoContinueRemaining > 0,
+                          self.process?.isRunning == true, self.pendingConfirm == nil,
+                          self.pendingPlan == nil, self.flaggedTurn == nil else { return }
+                    self.autoContinueRemaining -= 1
+                    self.send(CommandemChat.autoContinuePrompt, auto: true)
+                }
             }
             timingLogger?("received hello")
         case "session":
