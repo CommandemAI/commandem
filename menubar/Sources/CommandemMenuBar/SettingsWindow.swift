@@ -30,6 +30,9 @@ struct SettingsWindowView: View {
     @AppStorage(ChatAppearancePrefs.designKey) private var chatFontDesign = "System"
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
     @AppStorage(ChatAppearancePrefs.speedKey) private var chatAnimationSpeed = "Normal"
+    // Customizable flavor text (CustomMessages). Empty => the built-in defaults.
+    @AppStorage(CustomMessages.thinkingWordsKey) private var thinkingWords = ""
+    @AppStorage(CustomMessages.replyingLabelKey) private var replyingLabel = ""
     // Chat behavior (previously reachable only from the composer bar).
     @AppStorage("commandem.chatModelNudge") private var modelNudge = true
     @AppStorage("commandem.switchModelOnFlag") private var switchOnFlag = false
@@ -115,6 +118,32 @@ struct SettingsWindowView: View {
                 Picker("Text animation", selection: $chatAnimationSpeed) {
                     ForEach(ChatAppearancePrefs.animationSpeeds, id: \.self) { Text($0).tag($0) }
                 }
+            }
+            Section("Chat messages") {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("\"Thinking\" words")
+                        Spacer()
+                        Button("Reset") { thinkingWords = "" }
+                            .buttonStyle(.link).font(.caption)
+                            .disabled(thinkingWords.isEmpty)
+                    }
+                    TextEditor(text: $thinkingWords)
+                        .font(.system(.callout, design: .monospaced))
+                        .frame(height: 68)
+                        .overlay(RoundedRectangle(cornerRadius: Radius.sm)
+                            .strokeBorder(.secondary.opacity(0.25)))
+                    Text("The rotating status words shown while an agent replies (e.g. \"cerebrating…\"). One per line or comma-separated. Blank uses the built-in set.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                HStack {
+                    TextField(CustomMessages.defaultReplyingLabel, text: $replyingLabel)
+                    Button("Reset") { replyingLabel = "" }
+                        .buttonStyle(.link).font(.caption)
+                        .disabled(replyingLabel.isEmpty)
+                }
+                Text("The idle label under the composer. Blank uses \"\(CustomMessages.defaultReplyingLabel)\".")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Layout") {
                 Toggle("Open in dual-pane by default", isOn: $dualPaneDefault)
