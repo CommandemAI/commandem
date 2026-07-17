@@ -1312,6 +1312,22 @@ bidirectional state merge.
   `--allow-dispatch` gate. So the Mac (and the phone's kill action,
   which rides the same endpoint) can stop a run anywhere in the fleet.
 
+- **Attention fold-in (the "one attention view" half).** The queue
+  SHOWS remote runs, but a node's failed / awaiting-approval run used to
+  never raise ATTENTION on the Mac -- it lived only in `commandem queue`,
+  not `commandem status`. `fleetAttention` (cmd/commandem/fleet.go) closes
+  that: it reuses the same bounded, offline-tolerant `remoteRunsForQueue`
+  pull, keeps the runs that need you (failed / awaiting-approval, via the
+  pure `filterFleetAttention`), and `commandem status` renders them as a
+  "Fleet needs attention" section (namespaced `<node>:<id>`, so
+  `kill --run` targets one) plus an additive `fleet_attention` key in
+  `status --json` (the frozen `sources` shape is untouched). A NO-OP when
+  no nodes are registered (the common case costs nothing). This is the
+  milestone's "fold nodes into one queue + attention view" realized for
+  the CLI attention surface; folding it into the live `stream` (so the
+  menubar/phone attention mirror it without a per-tick network pull) is
+  the documented fast-follow.
+
 - **Scope held deliberately.** v1 is READ-ONLY aggregation + the
   targeted kill-through. Enqueueing work TO a remote node from the Mac
   is a bigger surface (remote mutation) and is intentionally out --
