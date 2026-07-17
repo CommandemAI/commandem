@@ -145,6 +145,11 @@ struct CommandemWindowView: View {
     @State private var showGuidedNew = false
     @State private var showHidden = false
     @State private var removeTarget: String?
+    // "Rename…" from a row: the project being renamed + the in-progress new name.
+    // nil project = alert dismissed. "Properties…" opens an info sheet by name.
+    @State private var renameTarget: String?
+    @State private var renameText = ""
+    @State private var propertiesTarget: String?
     // "New group…" from a row: the project to add to the group being
     // named, and the in-progress name. nil project = alert dismissed.
     @State private var newGroupProject: String?
@@ -1287,6 +1292,46 @@ struct CommandemWindowView: View {
             } message: {
                 Text("Create a group and add \(newGroupProject ?? "this project") to it.")
             }
+            .alert("Rename \(renameTarget ?? "")", isPresented: Binding(
+                get: { renameTarget != nil },
+                set: { if !$0 { renameTarget = nil } })) {
+                TextField("New name", text: $renameText)
+                Button("Cancel", role: .cancel) { renameTarget = nil }
+                Button("Rename") {
+                    let newName = renameText.trimmingCharacters(in: .whitespaces)
+                    if let old = renameTarget, !newName.isEmpty, newName != old {
+                        // If the renamed project is selected, follow it to the new
+                        // name so the detail pane doesn't fall back to the picker.
+                        let wasSelected = selection == old
+                        model.runCaptured(["rename", old, newName], path: model.commandemPath,
+                                          success: "Renamed to \(newName)",
+                                          failure: "Rename failed")
+                        if wasSelected { selection = newName }
+                    }
+                    renameTarget = nil
+                }
+            } message: {
+                Text("Renames the project everywhere in commandem (registry, groups, mutes). The in-repo manifest is kept. Reversible.")
+            }
+            .sheet(isPresented: Binding(get: { propertiesTarget != nil },
+                                        set: { if !$0 { propertiesTarget = nil } })) {
+                if let name = propertiesTarget,
+                   let p = model.projects.first(where: { $0.name == name }) {
+                    ProjectPropertiesSheet(
+                        project: p,
+                        group: model.effectiveGroup(p),
+                        onRename: {
+                            renameText = p.name
+                            propertiesTarget = nil
+                            renameTarget = p.name
+                        },
+                        onEditManifest: {
+                            propertiesTarget = nil
+                            selection = p.name
+                        },
+                        onClose: { propertiesTarget = nil })
+                }
+            }
         } detail: {
             // Panes only -- the menu that used to sit above them now lives in
             // the title bar (TitlebarBarAccessory). The command center overlays
@@ -1796,6 +1841,14 @@ struct CommandemWindowView: View {
             Button("Open in second pane") {
                 secondaryContent = .project(p.name)
             }
+        }
+        Divider()
+        Button("Rename…") {
+            renameText = p.name
+            renameTarget = p.name
+        }
+        Button("Properties…") {
+            propertiesTarget = p.name
         }
         Button("Remove from commandem…", role: .destructive) {
             removeTarget = p.name
