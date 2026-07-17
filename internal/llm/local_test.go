@@ -52,6 +52,7 @@ func TestTierAndOnDevicePromotionAgreeWithRouter(t *testing.T) {
 		{"llama3.2:3b", "low", false},
 		{"some-unknown-model", "medium", true}, // unknown -> assume mid-capable
 	}
+	t.Setenv("HOME", t.TempDir()) // isolate the grade cache: measured tiers must not leak in
 	for _, c := range cases {
 		if got := TierForModel(c.model); got != c.wantTier {
 			t.Errorf("TierForModel(%q) = %q, want %q", c.model, got, c.wantTier)
