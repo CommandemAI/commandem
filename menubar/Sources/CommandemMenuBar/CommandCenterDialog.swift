@@ -70,6 +70,31 @@ struct CommandCenterView: View {
         .frame(minWidth: 640, idealWidth: 720, minHeight: 560, idealHeight: 640)
     }
 
+    // The distinct group names across the registry, derived from the live
+    // snapshot (each project carries its group). Powers the group PICKERS below
+    // so you choose a real group instead of typing its exact name.
+    private var availableGroups: [String] {
+        Set(model.projects.compactMap { model.effectiveGroup($0) }
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }).sorted()
+    }
+
+    // A group chooser: a Picker of the real groups, or a plain text field when
+    // no groups exist yet (so the surface still works before any are created).
+    @ViewBuilder private func groupPicker(_ selection: Binding<String>,
+                                          width: CGFloat = 180) -> some View {
+        if availableGroups.isEmpty {
+            TextField("group", text: selection)
+                .textFieldStyle(.roundedBorder).frame(maxWidth: width)
+        } else {
+            Picker("", selection: selection) {
+                Text("Select group…").tag("")
+                ForEach(availableGroups, id: \.self) { Text($0).tag($0) }
+            }
+            .labelsHidden().frame(maxWidth: width)
+        }
+    }
+
     // MARK: run a command across projects
 
     private var runCommandSection: some View {
@@ -86,7 +111,9 @@ struct CommandCenterView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .frame(width: 260)
-                if scope != .all {
+                if scope == .group {
+                    groupPicker($scopeValue, width: 200)
+                } else if scope != .all {
                     TextField(scopePlaceholder, text: $scopeValue)
                         .textFieldStyle(.roundedBorder)
                         .frame(maxWidth: 200)
@@ -155,8 +182,7 @@ struct CommandCenterView: View {
             Text("Queues the SAME task (plan-only) for every project in the group. Nothing runs until the runner is started. `commandem enqueue --group`.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: Space.sm) {
-                TextField("group", text: $taskGroup)
-                    .textFieldStyle(.roundedBorder).frame(maxWidth: 160)
+                groupPicker($taskGroup, width: 160)
                 TextField("task, e.g. bump deps and run tests", text: $task)
                     .textFieldStyle(.roundedBorder)
                 Button("Queue (plan-only)") { Task { await queueTask() } }
@@ -186,8 +212,7 @@ struct CommandCenterView: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().frame(width: 240)
                 if orchScope == .group {
-                    TextField("group", text: $orchGroup)
-                        .textFieldStyle(.roundedBorder).frame(maxWidth: 160)
+                    groupPicker($orchGroup, width: 160)
                 }
                 Spacer()
                 Stepper("fan-out \(fanout)", value: $fanout, in: 1...6).frame(width: 140)
