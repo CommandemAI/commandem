@@ -202,3 +202,19 @@ func TestPluginLockRoundTrip(t *testing.T) {
 		t.Errorf("lockfile not valid JSON: %v", err)
 	}
 }
+
+// The lockfile write-back ceiling refuses to overwrite a file a newer binary
+// wrote (so a downgrade can't strip newer fields), and stamps the current
+// version otherwise.
+func TestPluginLockSchemaCeiling(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := savePluginLock(pluginLock{SchemaVersion: pluginLockSchemaVersion + 1}); err == nil {
+		t.Fatal("expected refusal writing a newer-schema lockfile")
+	}
+	if err := savePluginLock(pluginLock{SchemaVersion: pluginLockSchemaVersion}); err != nil {
+		t.Fatalf("current-schema save should succeed: %v", err)
+	}
+	if got := loadPluginLock(); got.SchemaVersion != pluginLockSchemaVersion {
+		t.Errorf("saved version = %d, want %d", got.SchemaVersion, pluginLockSchemaVersion)
+	}
+}
