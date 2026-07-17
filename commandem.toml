@@ -297,7 +297,7 @@ check_interval_minutes = 15
 [[phase]]
   title = "Multi-agent chat proxy: codex + gemini as first-class chat agents"
   status = "now"
-  note = "Gemini adapter verified end to end UP TO THE API boundary: routing, key preflight + GOOGLE_AI_STUDIO_API_KEY->GEMINI_API_KEY mapping, spawn, gemini-0.44 flags (-o stream-json, --skip-trust for its new trusted-dir gate, -p inline), reaches generateContentStream, clean error on non-zero exit. The final assistant/result MAPPING check needs one successful live turn, hard-blocked on DEPLETED AI Studio prepaid credits (429 RESOURCE_EXHAUSTED, a billing top-up, not a transient rate limit) -- a user action, not engineering."
+  note = "Engineering complete (codex verified end-to-end; gemini verified to the API boundary: routing, key preflight, spawn, mapping, all unit-tested). Re-ran the live canary 2026-07-16: claude/openai/apple OK, gemini still HTTP 429 (depleted AI Studio prepaid credits). The one open task is a USER billing top-up + a single live gemini turn to confirm assistant/result mapping -- not project work."
   milestone = "Absorb the vendor surfaces"
   issue = 0
 
