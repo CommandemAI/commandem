@@ -265,6 +265,15 @@ func EffectiveLocalTier() string {
 		return "low"
 	}
 	if t := inferLocalTier(os.Getenv("COMMANDEM_LOCAL_LLM_MODEL")); t != "" {
+		// System awareness: a name-inferred tier is meaningless if the weights
+		// don't fit this machine's RAM -- a 70B "high" that swaps is worse than
+		// a 7B that runs. Cap the AUTO-inferred tier to low on an exceeds
+		// verdict so promotion never routes real work at an unservable model.
+		// An EXPLICIT COMMANDEM_LOCAL_LLM_TIER (above) still overrides: the user
+		// may know better (external GPU box behind the same URL, etc.).
+		if FitVerdict(os.Getenv("COMMANDEM_LOCAL_LLM_MODEL"), SystemRAMGB()) == "exceeds" {
+			return "low"
+		}
 		return t
 	}
 	return "medium"
