@@ -590,6 +590,16 @@ final class CommandemChat: ObservableObject {
         guard autoContinue, autoContinueRemaining > 0,
               pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil,
               process?.isRunning == true else { return false }
+        // EMERGENCY BRAKE: `commandem kill` halts GUI full-auto exactly as it
+        // halts the CLI runner/autopilot. Checked at the turn boundary so a
+        // runaway auto-continue loop stops even mid-session (the audit's "full
+        // auto is invisible to kill" gap). A manual send still works -- kill is
+        // for runaway automation, not the human.
+        if KillSentinel.active {
+            autoContinueRemaining = 0
+            notice = "Auto-continue stopped: `commandem kill` is active. Run `commandem kill --clear` to resume."
+            return false
+        }
         // GRACEFUL STOP: the turn took no action -- the agent just talked
         // (asked for a decision, said it's waiting, or declared done). Continuing
         // would only burn another turn re-poking an idle agent (the exact waste
@@ -999,7 +1009,8 @@ final class CommandemChat: ObservableObject {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                     guard let self, self.autoContinue, self.autoContinueRemaining > 0,
                           self.process?.isRunning == true, self.pendingConfirm == nil,
-                          self.pendingPlan == nil, self.flaggedTurn == nil else { return }
+                          self.pendingPlan == nil, self.flaggedTurn == nil,
+                          !KillSentinel.active else { return } // respect the kill brake on restart
                     self.autoContinueRemaining -= 1
                     self.send(CommandemChat.autoContinuePrompt, auto: true)
                 }
@@ -1504,6 +1515,9 @@ final class ChatRegistry: ObservableObject {
         guard !Self.didResumeArmedOnLaunch else { return }
         guard ChatAutoContinuePrefs.shouldResumeAllOnLaunch else { return }
         guard model.commandemPath != nil else { return } // wait until the binary resolved
+        // Respect the emergency brake: if `commandem kill` is active, do NOT
+        // mass-resume full-auto sessions on launch. (--clear + relaunch resumes.)
+        guard !KillSentinel.active else { return }
         Self.didResumeArmedOnLaunch = true
         let projects = ChatAutoContinuePrefs.armedProjects()
         for (i, project) in projects.enumerated() {

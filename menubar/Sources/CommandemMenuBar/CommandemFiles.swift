@@ -435,6 +435,7 @@ struct FilesPaneView: View {
                     CommandemSourceEditor(
                         text: $editBuffer,
                         fileURL: URL(fileURLWithPath: "\(workingDir)/\(node.relativePath)"))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if previewLoading {
                     Spacer()
                     HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }

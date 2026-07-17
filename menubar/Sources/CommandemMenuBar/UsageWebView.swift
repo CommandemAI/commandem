@@ -64,6 +64,7 @@ struct ClaudeUsagePane: View {
             .padding(Space.sm)
             Divider()
             UsageWebView(url: usageURL, reloadToken: $reloadToken)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
             Text("Live, authenticated claude.ai page rendered in-app. Sign in once here; the session persists. commandem's Go core never sees these credentials.")
                 .font(.caption2).foregroundStyle(.secondary)

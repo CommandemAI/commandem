@@ -1618,22 +1618,23 @@ struct CommandemWindowView: View {
     private func projectRow(_ p: CommandemProject) -> some View {
         if selectMode {
             let on = bulkSelected.contains(p.name)
-            Button {
-                if on { bulkSelected.remove(p.name) } else { bulkSelected.insert(p.name) }
-            } label: {
-                HStack(spacing: Space.sm) {
-                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(on ? Color.accentColor : .secondary)
-                    ProjectRow(name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
-                               statusText: statusText(p),
-                               group: model.effectiveGroup(p),
-                               terminalLive: TerminalRegistry.shared.isLive(p.name),
-                               avatar: ProjectAvatar(p))
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            // Equatable wrapper + .equatable() so a checkbox tap re-renders
+            // only the toggled row, not every sidebar row. Without it, the
+            // bulkSelected @State mutation re-evaluated ALL rows per tap --
+            // ProjectRow's own Equatable was never consulted because the
+            // Button label closure sat between it and the List (audit
+            // finding; the non-select branch below already does this).
+            SelectableProjectRow(
+                name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
+                statusText: statusText(p),
+                group: model.effectiveGroup(p),
+                terminalLive: TerminalRegistry.shared.isLive(p.name),
+                avatar: ProjectAvatar(p),
+                on: on,
+                onToggle: {
+                    if on { bulkSelected.remove(p.name) } else { bulkSelected.insert(p.name) }
+                })
+                .equatable()
         } else {
             ProjectRow(
                 name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
@@ -1896,6 +1897,44 @@ struct CommandemWindowView: View {
 // accurately (the live NavigationSplitView sidebar renders white in
 // off-screen capture). Pure: caller supplies the computed dot color
 // and detail string.
+// Bulk-select sidebar row: ProjectRow plus the selection checkbox, as an
+// EQUATABLE child struct per the render doctrine -- == over value data with
+// the closure excluded, `on` folded in so the tapped row itself updates.
+// Applied with .equatable() at the call site; see the audit note there.
+struct SelectableProjectRow: View, Equatable {
+    let name: String
+    let detail: String
+    let dotColor: Color
+    let statusText: String?
+    let group: String?
+    let terminalLive: Bool
+    let avatar: ProjectAvatar?
+    let on: Bool
+    var onToggle: () -> Void = {}
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.name == b.name && a.detail == b.detail && a.dotColor == b.dotColor
+            && a.statusText == b.statusText && a.group == b.group
+            && a.terminalLive == b.terminalLive && a.avatar == b.avatar
+            && a.on == b.on
+    }
+
+    var body: some View {
+        Button(action: onToggle) {
+            HStack(spacing: Space.sm) {
+                Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(on ? Color.accentColor : .secondary)
+                ProjectRow(name: name, detail: detail, dotColor: dotColor,
+                           statusText: statusText, group: group,
+                           terminalLive: terminalLive, avatar: avatar)
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 struct ProjectRow: View, Equatable {
     // Equatable over VALUE data (closures excluded, like the chat/agent rows):
     // the sidebar rebuilds its ForEach on every selection change, so without
