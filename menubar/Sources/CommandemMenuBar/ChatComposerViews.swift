@@ -150,7 +150,10 @@ extension ChatPaneView {
                           workingDir: projectWorkingDir,
                           onSend: submit,
                           onRecall: recallLastUserMessage)
-                .frame(minHeight: 24, maxHeight: 120)
+                // No flex frame here: ComposerField now sizes itself
+                // deterministically (sizeThatFits, clamped 24...120). Wrapping
+                // it in .frame(minHeight:maxHeight:) re-adds the flex-frame
+                // negotiation that stormed (see ComposerField.sizeThatFits).
                 .padding(.horizontal, 10)
                 .padding(.top, Space.sm)
                 .padding(.bottom, Space.xs)
