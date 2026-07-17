@@ -563,6 +563,17 @@ final class CommandemChat: ObservableObject {
         armed && !turnDidWork
     }
 
+    // autoContinueQuotaHalt pauses unattended full-auto on a hard rate limit or
+    // an overage draw. The user is on a QUOTA plan (Max 20x), not per-dollar, so
+    // a dollar budget is the wrong backstop: firing more turns while REJECTED is
+    // futile, and while in OVERAGE it burns the quota allowance with no human
+    // watching. Both are wrong for an auto-loop; a manual send overrides. This is
+    // the committee's "full auto never checks quota-overage" gap, scoped to the
+    // real subscription. Pure for unit-testing without a live session.
+    static func autoContinueQuotaHalt(_ severity: RateLimit.Severity?) -> Bool {
+        severity == .blocked || severity == .overage
+    }
+
     // resumeID maps a project's persisted session pick to a claude --resume value
     // (nil for a non-claude agent or a fresh session). Shared by the chat pane
     // and the launch resume pass so they agree on what a project resumes.
@@ -598,6 +609,16 @@ final class CommandemChat: ObservableObject {
         if KillSentinel.active {
             autoContinueRemaining = 0
             notice = "Auto-continue stopped: `commandem kill` is active. Run `commandem kill --clear` to resume."
+            return false
+        }
+        // QUOTA BACKSTOP: don't auto-fire into a hard rate limit or an
+        // unattended overage burn (the user is on quota, not per-dollar). A
+        // manual send overrides -- the human decides to push into overage.
+        if Self.autoContinueQuotaHalt(rateLimit?.severity) {
+            autoContinueRemaining = 0
+            notice = rateLimit?.severity == .blocked
+                ? "Auto-continue paused: rate limited. Send a message when the window resets."
+                : "Auto-continue paused: drawing on overage quota. Send a message to keep going."
             return false
         }
         // GRACEFUL STOP: the turn took no action -- the agent just talked

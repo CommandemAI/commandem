@@ -452,3 +452,15 @@ extension CommandemChatTests {
                       "kill-sentinel path drifted from the Go contract: \(KillSentinel.path)")
     }
 }
+
+extension CommandemChatTests {
+    // The quota backstop: unattended full-auto pauses on a hard rate limit or an
+    // overage draw, but not on the soft/silent states (the user is on quota).
+    func testAutoContinueQuotaHalt() {
+        XCTAssertTrue(CommandemChat.autoContinueQuotaHalt(.blocked), "rate-limited -> pause")
+        XCTAssertTrue(CommandemChat.autoContinueQuotaHalt(.overage), "overage -> pause")
+        XCTAssertFalse(CommandemChat.autoContinueQuotaHalt(.warning), "warning -> keep going")
+        XCTAssertFalse(CommandemChat.autoContinueQuotaHalt(.silent), "silent -> keep going")
+        XCTAssertFalse(CommandemChat.autoContinueQuotaHalt(nil), "no signal -> keep going")
+    }
+}
