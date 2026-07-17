@@ -243,6 +243,18 @@ enum Snapshot {
                                   state: ProjectViewState(project: failing.name))
             }
         }
+        // Settings: rendered TALL so every section is visible in one PNG (verify
+        // nothing is broken/missing), and at the in-window PANE height (verify it
+        // fits its bounds + scrolls rather than clipping the lower sections --
+        // the "can't access all preferences" bug the fixedSize removal fixes).
+        trace("26-settings-full")
+        shot("26-settings-full", into: dir, size: CGSize(width: 640, height: 1400)) {
+            SettingsWindowView(model: m)
+        }
+        trace("26-settings-pane")
+        shot("26-settings-pane", into: dir, size: CGSize(width: 640, height: 560)) {
+            SettingsWindowView(model: m)
+        }
         shot("04-command-palette", into: dir, size: CGSize(width: 560, height: 460)) {
             CommandPaletteView(model: m, selection: .constant(nil), appCommands: [
                 PaletteCommand(title: "Peer review inbox") {},
