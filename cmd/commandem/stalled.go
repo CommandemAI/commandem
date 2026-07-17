@@ -9,7 +9,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/rules"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/snapshot"
+	"github.com/Scarcrux/commandem/internal/sources/codex"
+	"github.com/Scarcrux/commandem/internal/sources/gemini"
 )
 
 // StalledSession is one stuck Claude session surfaced by `commandem stalled`: a
@@ -26,6 +29,11 @@ type StalledSession struct {
 	Idle        string `json:"idle"`
 	SessionID   string `json:"session_id,omitempty"`
 	Suggestion  string `json:"suggestion"`
+	// Source is which agent produced the session: "claude" (default, omitted for
+	// back-compat) | "codex" | "gemini". A non-claude session is ALWAYS external
+	// (adopt-only): commandem folds it into the ONE attention view but can't
+	// nudge it (no owned stdin handle across the agent boundary).
+	Source string `json:"source,omitempty"`
 }
 
 func collectStalled(snap *snapshot.Snapshot, st *State, now time.Time) []StalledSession {
@@ -61,6 +69,71 @@ func collectStalled(snap *snapshot.Snapshot, st *State, now time.Time) []Stalled
 	return out
 }
 
+// collectStalledAgents folds NON-CLAUDE agent sessions (codex, gemini) into the
+// stalled view -- the "one attention view across agents" step of absorbing the
+// vendor surfaces. It reads each registered project's codex/gemini session
+// history directly (the readers return empty cheaply for a project with none),
+// finds the project's NEWEST such session, and flags it when it has gone quiet
+// within the stall band. Always external (Owned=false): commandem can OPEN
+// (adopt) it via `commandem chat --agent`, never nudge it. Best-effort: a read
+// error or an unparseable session is skipped, never fatal.
+func collectStalledAgents(snap *snapshot.Snapshot, st *State, now time.Time) []StalledSession {
+	out := []StalledSession{}
+	minIdle := rules.MinStallWindow()
+	const maxAge = 24 * time.Hour // don't resurface an ancient session as "stalled"
+	readers := []struct {
+		name string
+		fn   func(string) ([]sessiongraph.SessionData, error)
+	}{
+		{"codex", codex.Sessions},
+		{"gemini", gemini.Sessions},
+	}
+	for _, p := range snap.Projects {
+		if p.WorkingDir == "" {
+			continue
+		}
+		if muted, _ := isMuted(p, st, now); muted {
+			continue
+		}
+		for _, r := range readers {
+			sess, err := r.fn(p.WorkingDir)
+			if err != nil || len(sess) == 0 {
+				continue
+			}
+			// The project's newest session by last-message time IS its current
+			// one; only that one can be "stalled" (older ones are just history).
+			var newest time.Time
+			var id string
+			for _, s := range sess {
+				for _, tm := range s.Times {
+					if tm.After(newest) {
+						newest = tm
+						id = s.ID
+					}
+				}
+			}
+			if newest.IsZero() {
+				continue
+			}
+			idle := now.Sub(newest)
+			if idle < minIdle || idle > maxAge {
+				continue
+			}
+			out = append(out, StalledSession{
+				Project:     p.Name,
+				Owned:       false,
+				Role:        "idle",
+				Source:      r.name,
+				IdleSeconds: int(idle.Seconds()),
+				Idle:        formatDuration(idle),
+				SessionID:   id,
+				Suggestion:  fmt.Sprintf("adopt with `commandem chat %s --agent %s`", p.Name, r.name),
+			})
+		}
+	}
+	return out
+}
+
 func cmdStalled(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	snap, err := snapshot.Fetch(context.Background())
@@ -72,7 +145,11 @@ func cmdStalled(cmd *cobra.Command, args []string) int {
 	if st == nil {
 		st = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
 	}
-	sessions := collectStalled(snap, st, time.Now())
+	now := time.Now()
+	sessions := collectStalled(snap, st, now)
+	// Fold in codex/gemini sessions (the cross-agent attention view). Appended
+	// after the claude ones so owned/nudge-able sessions read first.
+	sessions = append(sessions, collectStalledAgents(snap, st, now)...)
 
 	// An optional positional pattern scopes to one project.
 	if len(args) > 0 {
@@ -102,8 +179,12 @@ func cmdStalled(cmd *cobra.Command, args []string) int {
 		if s.Owned {
 			owner = "owned"
 		}
-		fmt.Printf("  %-20s %-8s idle %-6s %s\n", s.Project, owner, s.Idle, s.Suggestion)
+		agent := s.Source
+		if agent == "" {
+			agent = "claude"
+		}
+		fmt.Printf("  %-20s %-7s %-8s idle %-6s %s\n", s.Project, agent, owner, s.Idle, s.Suggestion)
 	}
-	fmt.Println("\nNudge an owned one: `commandem nudge <project>`. Adopt an external one: `commandem chat <project>`.")
+	fmt.Println("\nNudge an owned one: `commandem nudge <project>`. Adopt an external one: `commandem chat <project>` (add `--agent codex|gemini` for those).")
 	return 0
 }
