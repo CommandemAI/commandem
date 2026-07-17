@@ -616,22 +616,23 @@ struct CommandemWindowView: View {
     // by project (one shared session, mirrored). Extracted from body to keep the
     // body small enough for the type-checker.
     @ViewBuilder private var detailPanes: some View {
-        if let content = secondaryContent {
-            // Two panes, even 50/50 default that remembers a resize. Side by side
-            // by default; stacked top/bottom when the user prefers it.
-            DraggableSplit(axis: paneSplitVertical ? .vertical : .horizontal,
-                           fraction: $paneSplit) {
-                primaryPane
-            } second: {
+        // ONE container, always the same shape. The second pane collapses to zero
+        // when there's no companion/secondary content, instead of the whole
+        // DraggableSplit being swapped for a bare `primaryPane`. Swapping the
+        // container shape re-homed primaryPane in the view tree and tore down the
+        // PERSISTENT ChatPaneView -- a one-frame blank flash on every project
+        // switch that showed/hid the roadmap companion. See DraggableSplit's
+        // `collapsed`. Even 50/50 default that remembers a resize; side by side
+        // by default, stacked top/bottom when the user prefers it.
+        let companion = roadmapCompanionProject
+        DraggableSplit(axis: paneSplitVertical ? .vertical : .horizontal,
+                       fraction: $paneSplit,
+                       collapsed: secondaryContent == nil && companion == nil) {
+            primaryPane
+        } second: {
+            if let content = secondaryContent {
                 secondaryPane(content)
-            }
-        } else if let name = roadmapCompanionProject {
-            // Free pane -> the selected project's roadmap, featured alongside the
-            // detail. Closing it (× or the map toggle) hides it for the session.
-            DraggableSplit(axis: paneSplitVertical ? .vertical : .horizontal,
-                           fraction: $paneSplit) {
-                primaryPane
-            } second: {
+            } else if let name = companion {
                 // No .id(name): the companion PERSISTS across project switches
                 // and reloads via its own .task(id: project) instead of a full
                 // teardown/rebuild -- a profiled switch-lag cost. (RoadmapView
@@ -639,8 +640,6 @@ struct CommandemWindowView: View {
                 RoadmapView(project: name, model: model,
                             onClose: { roadmapCompanionHidden = true })
             }
-        } else {
-            primaryPane
         }
     }
 
