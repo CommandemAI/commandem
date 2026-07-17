@@ -697,15 +697,15 @@ struct RoadmapView: View {
 
     // MARK: pass a roadmap action to chat
 
-    // sendToChat tees an action up in this project's chat composer for the user
-    // to review and send -- it does NOT auto-fire an agent turn. Switches the
-    // detail to the chat tab so the teed-up draft is visible.
+    // sendToChat loads an action into this project's chat composer as a draft
+    // for the user to review and send -- it does NOT auto-fire an agent turn.
+    // Switches the detail to the chat tab so the draft is visible.
     private func sendToChat(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         ChatRegistry.shared.viewState(for: project).tab = .chat
         ChatRegistry.shared.chat(for: project).pendingDraft = t
-        model.flash("Teed up in \(project) chat — review and send")
+        model.flash("Drafted in \(project) chat — review and send")
     }
 
     private func phasePrompt(_ idx: Int) -> String {
