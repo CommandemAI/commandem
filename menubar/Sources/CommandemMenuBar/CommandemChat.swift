@@ -99,6 +99,14 @@ final class CommandemChat: ObservableObject {
     }
     let autoContinueCap = 25
     @Published private(set) var autoContinueRemaining = 0
+    // Tool uses in the CURRENT turn. Reset when a turn starts, incremented on
+    // each tool event. At turn end it tells auto-continue whether the agent
+    // actually DID anything: a turn with zero tool calls means the agent just
+    // talked (asked / said it's waiting / declared done) -- re-poking it is the
+    // quota waste we saw babysitting long jobs, so auto-continue halts instead.
+    // This is the "agent stops the loop by asking" graceful stop the prompt
+    // below was always meant to trigger but nothing actually detected.
+    private var turnToolUses = 0
     // Mirrors nudge.go's defaultNudge: continue, and if blocked, ASK concisely
     // rather than guess -- so the agent stops the loop by asking when it needs
     // a real decision, the graceful stop for an interactive session.
@@ -520,11 +528,29 @@ final class CommandemChat: ObservableObject {
     // process, and no draft the user is mid-typing. The actual send is deferred
     // a beat so the finished turn paints first and a burst can't hammer the
     // proxy; re-checks the guards at fire time (the user may have taken over).
+    // autoContinueShouldHalt is the pure graceful-stop policy: an armed loop
+    // halts when the last turn took no action. Extracted so the policy is
+    // unit-tested without a live claude process (maybeAutoContinue's other
+    // guards need one).
+    static func autoContinueShouldHalt(armed: Bool, turnDidWork: Bool) -> Bool {
+        armed && !turnDidWork
+    }
+
     @discardableResult
-    func maybeAutoContinue() -> Bool {
+    func maybeAutoContinue(turnDidWork: Bool = true) -> Bool {
         guard autoContinue, autoContinueRemaining > 0,
               pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil,
               process?.isRunning == true else { return false }
+        // GRACEFUL STOP: the turn took no action -- the agent just talked
+        // (asked for a decision, said it's waiting, or declared done). Continuing
+        // would only burn another turn re-poking an idle agent (the exact waste
+        // that ran a babysitting session to thousands of poll calls). Halt the
+        // loop and tell the user why; a manual send re-arms it (send() refills).
+        if Self.autoContinueShouldHalt(armed: autoContinue, turnDidWork: turnDidWork) {
+            autoContinueRemaining = 0
+            notice = "Auto-continue paused: the agent took no action last turn (waiting on you or done). Send a message to resume."
+            return false
+        }
         autoContinueRemaining -= 1
         clearSmartReplies()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
@@ -989,6 +1015,9 @@ final class CommandemChat: ObservableObject {
         case "tool":
             guard let tool = ev.tool, !tool.isEmpty else { break }
             let hist = ev.historical ?? false
+            // Count LIVE tool uses in this turn (not historical replay) so
+            // auto-continue can tell a working turn from a talk-only one.
+            if !hist { turnToolUses += 1 }
             let tid = ev.toolID ?? ""
             var m = ChatMessage(
                 role: "tool", text: "", historical: hist,
@@ -1072,7 +1101,9 @@ final class CommandemChat: ObservableObject {
             // what the agent said. Both are skipped if more turns are queued
             // (advanceQueue set busy back to true -- a fresh turn supersedes).
             if !busy {
-                if !maybeAutoContinue() { scheduleSmartReplies() }
+                let didWork = turnToolUses > 0
+                turnToolUses = 0 // boundary: reset for the next turn
+                if !maybeAutoContinue(turnDidWork: didWork) { scheduleSmartReplies() }
             }
         case "error":
             lastError = ev.message ?? "chat error"
