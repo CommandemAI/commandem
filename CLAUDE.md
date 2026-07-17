@@ -475,7 +475,8 @@ section above or in `commandem <verb> -h`.
   registered project (the entry's `name` is edited IN PLACE so the roadmap
   phases + comments survive -- Register() is lossy; group memberships +
   ack/snooze state migrate to the new name; in-repo manifest kept like
-  `remove`); `scan` bulk-
+  `remove`); `icon` set a project's avatar emoji (in-place registry edit,
+  `--clear` for the monogram); `scan` bulk-
   register a tree; `import` bootstrap the registry from your existing agent
   history (every project you've used claude/codex/gemini in, discovered via
   each session's `cwd`, merged across agents); `doctor` registry audit +

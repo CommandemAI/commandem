@@ -94,6 +94,35 @@ func TestRenameProjectRejectsCollisionAndMissing(t *testing.T) {
 	}
 }
 
+func TestSetProjectIconSetAndClear(t *testing.T) {
+	setHome(t)
+	pdir := Dir()
+	_ = os.MkdirAll(pdir, 0o755)
+	path := filepath.Join(pdir, Slug("Iconic")+".toml")
+	_ = os.WriteFile(path, []byte("# keep me\nname = \"Iconic\"\nworking_dir = \"~/i\"\n\n[[phase]]\ntitle = \"P\"\n"), 0o644)
+
+	if err := SetProjectIcon("Iconic", "🚀"); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+	got, _ := os.ReadFile(path)
+	s := string(got)
+	if !strings.Contains(s, `icon_emoji = "🚀"`) {
+		t.Errorf("icon not set:\n%s", s)
+	}
+	for _, want := range []string{"# keep me", "[[phase]]"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("lost %q:\n%s", want, s)
+		}
+	}
+	if err := SetProjectIcon("Iconic", ""); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	got, _ = os.ReadFile(path)
+	if strings.Contains(string(got), "icon_emoji") {
+		t.Errorf("icon not cleared:\n%s", string(got))
+	}
+}
+
 func contains(xs []string, s string) bool {
 	for _, x := range xs {
 		if x == s {
