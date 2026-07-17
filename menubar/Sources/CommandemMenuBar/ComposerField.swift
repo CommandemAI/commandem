@@ -89,6 +89,50 @@ struct ComposerField: NSViewRepresentable {
         context.coordinator.reloadFiles(workingDir)
     }
 
+    // Deterministic size answer for SwiftUI layout. Without this override,
+    // SwiftUI interrogates the NSScrollView's AppKit fitting size, which
+    // depends on the view's CURRENT transient bounds -- so under a flex frame
+    // inside the composer bar's width-negotiating HStack, the answer at width
+    // W changed the width, which changed the answer, and layout never
+    // converged: a main-thread storm at ~100% CPU (sampled live:
+    // _FlexFrameLayout -> PlatformViewLayoutEngine.sizeThatFits recursion).
+    // SwiftUI layout REQUIRES idempotent answers; AppKit's fittingSize isn't.
+    // This computes height as a pure function of (text, width) -- measured
+    // text height plus the insets set in makeNSView, clamped to the same
+    // 24...120 band the call site used to impose via .frame -- and memoizes
+    // the last answer so repeated same-width probes cost nothing.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView,
+                      context: Context) -> CGSize? {
+        // Live text (the binding lags the debounce; the field re-measures on
+        // the debounced push). Fall back to the binding pre-makeNSView.
+        let tv = nsView.documentView as? ComposerTextView
+        let string = tv?.string ?? text
+        let font = tv?.font ?? .systemFont(ofSize: NSFont.systemFontSize)
+        // Width: accept the proposal; for the nil "ideal" probe reuse the last
+        // real width so the answer stays stable across probe rounds.
+        let width = proposal.width ?? context.coordinator.lastMeasure?.width ?? 320
+        guard width.isFinite, width > 0 else {
+            return CGSize(width: max(width, 0), height: ComposerField.minHeight)
+        }
+        if let m = context.coordinator.lastMeasure, m.width == width, m.text == string {
+            return CGSize(width: width, height: m.height)
+        }
+        // Horizontal: containerInset (4) + lineFragmentPadding (5) per side.
+        let textWidth = max(1, width - 2 * (4 + 5))
+        let rect = ((string.isEmpty ? " " : string) as NSString).boundingRect(
+            with: NSSize(width: textWidth, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: font])
+        // Vertical: containerInset (5) per side; clamp to the legacy band.
+        let height = min(max(ceil(rect.height) + 10, ComposerField.minHeight),
+                         ComposerField.maxHeight)
+        context.coordinator.lastMeasure = (string, width, height)
+        return CGSize(width: width, height: height)
+    }
+
+    static let minHeight: CGFloat = 24
+    static let maxHeight: CGFloat = 120
+
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
@@ -101,6 +145,9 @@ struct ComposerField: NSViewRepresentable {
         // against it so our own debounced push doesn't echo back and clobber the
         // live field. See textDidChange for why the push is debounced.
         var lastPushed: String
+        // Memoized (text, width) -> height for sizeThatFits (see above): the
+        // layout engine probes the same width many times per pass.
+        var lastMeasure: (text: String, width: CGFloat, height: CGFloat)?
         private var syncItem: DispatchWorkItem?
         init(text: Binding<String>) {
             self.text = text
