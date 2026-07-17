@@ -37,6 +37,7 @@ struct SettingsWindowView: View {
     @AppStorage("commandem.chatModelNudge") private var modelNudge = true
     @AppStorage("commandem.switchModelOnFlag") private var switchOnFlag = false
     @AppStorage("commandem.flagFallbackModel") private var flagFallbackModel = "opus"
+    @AppStorage(ChatAutoContinuePrefs.continueOnRestartKey) private var continueFullAutoOnRestart = true
     // Layout (mirrors the sidebar/menu live controls -- same key, so no drift).
     @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
     @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = "roadmap"
@@ -90,6 +91,10 @@ struct SettingsWindowView: View {
                 }
                 Text(autonomyBlurb(chatAutonomy))
                     .font(.caption).foregroundStyle(chatAutonomy == "full" ? .orange : .secondary)
+
+                Toggle("Continue full-auto sessions after restart", isOn: $continueFullAutoOnRestart)
+                Text("A chat that had full auto ON re-arms when you reopen it after a relaunch or reboot, and fires ONE continuation to pick the work back up (bounded by the turn cap and the no-work halt). Turn off to resume the session without auto-continuing.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Appearance") {
                 Picker("Appearance", selection: $appearanceMode) {
