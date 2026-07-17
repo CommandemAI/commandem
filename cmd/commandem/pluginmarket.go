@@ -49,6 +49,11 @@ type pluginLock struct {
 	Plugins       map[string]pluginLockEntry `json:"plugins"`
 }
 
+// pluginLockSchemaVersion is this binary's lockfile schema. Reads tolerate a
+// future version; only write-back is guarded (schema-ceiling discipline), so an
+// older binary can't strip a newer version's fields on a downgrade.
+const pluginLockSchemaVersion = 1
+
 func pluginLockPath() string { return support.Path("plugins.lock.json") }
 
 func loadPluginLock() pluginLock {
@@ -71,6 +76,11 @@ func loadPluginLock() pluginLock {
 }
 
 func savePluginLock(l pluginLock) error {
+	if l.SchemaVersion > pluginLockSchemaVersion {
+		return fmt.Errorf("plugins.lock.json written by a newer commandem (v%d > v%d); refusing to rewrite (run `commandem update`)",
+			l.SchemaVersion, pluginLockSchemaVersion)
+	}
+	l.SchemaVersion = pluginLockSchemaVersion
 	data, err := json.MarshalIndent(l, "", "  ")
 	if err != nil {
 		return err

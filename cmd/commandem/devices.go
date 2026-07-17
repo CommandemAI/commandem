@@ -59,6 +59,12 @@ type deviceStore struct {
 	Devices       []Device `json:"devices"`
 }
 
+// deviceSchemaVersion is this binary's device-store schema. A read tolerates a
+// future version (unknown keys ignored); only WRITE-BACK is guarded, so an
+// OLDER binary can't silently strip a newer version's fields on a downgrade --
+// the same schema-ceiling discipline state.json/agents.json enforce.
+const deviceSchemaVersion = 1
+
 func devicesPath() string { return support.Path("devices.json") }
 
 func loadDevices() (*deviceStore, error) {
@@ -82,6 +88,14 @@ func loadDevices() (*deviceStore, error) {
 }
 
 func saveDevices(ds *deviceStore) error {
+	// Schema ceiling: never rewrite a file a NEWER binary wrote (which may carry
+	// fields this binary would drop). Callers load-modify-save, so ds carries the
+	// loaded version.
+	if ds.SchemaVersion > deviceSchemaVersion {
+		return fmt.Errorf("devices.json written by a newer commandem (v%d > v%d); refusing to rewrite (run `commandem update`)",
+			ds.SchemaVersion, deviceSchemaVersion)
+	}
+	ds.SchemaVersion = deviceSchemaVersion
 	data, err := json.MarshalIndent(ds, "", "  ")
 	if err != nil {
 		return err
