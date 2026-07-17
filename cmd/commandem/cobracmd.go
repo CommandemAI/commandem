@@ -180,7 +180,7 @@ var verbGroupID = map[string]string{
 	"remember": "agent", "recall": "agent", "suggest": "agent", "post-commit": "agent", "issue": "agent",
 	"design": "agent", "verify-visual": "agent",
 	// Registry & hygiene
-	"add": "registry", "remove": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
+	"add": "registry", "remove": "registry", "rename": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry",
@@ -308,6 +308,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdImport),
 		withProjectCompletion(leaf("remove", "Un-track a project from polaris's registry (in-repo polaris.toml kept).", cmdRemove)),
+		withProjectCompletion(leaf("rename <project> <new-name>", "Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).", cmdRename)),
 		withProjectCompletion(leafCobra("archive [flags] <pattern>", "Archive a project (hide from status); --restore to un-archive; --list to show archived.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("restore", false, "Restore an archived project (move back to active registry).")
@@ -540,9 +541,9 @@ func subcommands() []*cobra.Command {
 				fs.IntP("limit", "n", 40, "Tail the last N events (0 = all).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdTrace)),
-		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional agent proxy as NDJSON (claude default; --agent codex for a codex session).",
+		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini for a resume-per-turn session).",
 			func(fs *pflag.FlagSet) {
-				fs.String("agent", "claude", "Agent to proxy: claude (default) or codex (resume-per-turn). gemini is pending its key/schema.")
+				fs.String("agent", "claude", "Agent to proxy: claude (default), codex, or gemini (resume-per-turn; gemini needs GEMINI_API_KEY / GOOGLE_AI_STUDIO_API_KEY).")
 				fs.String("mode", "default", "Claude permission mode ("+agents.ModesHelp()+").")
 				fs.String("resume", "", "Resume a prior Claude session id.")
 				fs.Bool("fork", false, "With --resume: branch into a NEW session (leaves the original).")

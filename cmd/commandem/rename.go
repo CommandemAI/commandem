@@ -1,0 +1,83 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+
+	"github.com/Scarcrux/commandem/internal/registry"
+)
+
+// cmdRename renames a registered project: `commandem rename <pattern> <new-name>`.
+// The registry entry is rewritten in place (roadmap phases + comments preserved),
+// its group memberships are updated, and ack/snooze state keyed by the old name
+// is migrated. The in-repo manifest is left alone (like `remove`), and pins/hide
+// (menubar-only @AppStorage) don't carry over. Reversible -- rename back anytime.
+func cmdRename(args []string) int {
+	flagSet := flag.NewFlagSet("rename", flag.ContinueOnError)
+	flagSet.Usage = func() {
+		fmt.Fprintln(flagSet.Output(), "Usage: commandem rename <project> <new-name>")
+		fmt.Fprintln(flagSet.Output(),
+			"  Renames a registered project. The entry's name is edited in place so")
+		fmt.Fprintln(flagSet.Output(),
+			"  the roadmap phases + comments survive; group memberships and ack/snooze")
+		fmt.Fprintln(flagSet.Output(),
+			"  state migrate to the new name. The in-repo manifest is kept. Reversible.")
+	}
+	if err := flagSet.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	rest := flagSet.Args()
+	if len(rest) < 2 {
+		fmt.Fprintln(os.Stderr, "commandem: rename needs <project> <new-name>")
+		return 2
+	}
+	newName := rest[len(rest)-1]
+	// Everything before the final arg is the pattern (so a multi-word pattern
+	// works: `commandem rename job hunt "Job Search"` -> pattern "job hunt").
+	pattern := rest[0]
+	for i := 1; i < len(rest)-1; i++ {
+		pattern += " " + rest[i]
+	}
+
+	p, code := resolveProject(pattern)
+	if code != 0 {
+		return code
+	}
+	oldName := p.Name
+	if oldName == newName {
+		fmt.Printf("Already named %q.\n", newName)
+		return 0
+	}
+
+	if err := registry.RenameProject(oldName, newName); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: rename: %v\n", err)
+		return 1
+	}
+
+	// Migrate ack/snooze state keyed by the old name so a muted project stays
+	// muted under its new name (best-effort; a failure here doesn't undo the
+	// rename that already succeeded).
+	_ = mutateState(func(s *State) error {
+		if e, ok := s.Acked[oldName]; ok {
+			s.Acked[newName] = e
+			delete(s.Acked, oldName)
+		}
+		if e, ok := s.Snoozed[oldName]; ok {
+			s.Snoozed[newName] = e
+			delete(s.Snoozed, oldName)
+		}
+		if e, ok := s.AttentionTimestamps[oldName]; ok {
+			s.AttentionTimestamps[newName] = e
+			delete(s.AttentionTimestamps, oldName)
+		}
+		return nil
+	})
+
+	fmt.Printf("Renamed %q to %q.\n", oldName, newName)
+	return 0
+}

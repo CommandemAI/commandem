@@ -297,7 +297,7 @@ check_interval_minutes = 15
 [[phase]]
   title = "Multi-agent chat proxy: codex + gemini as first-class chat agents"
   status = "now"
-  note = "Interactive chat drives non-claude agents via a resume-per-turn proxy (internal/agents/agentproxy.go) emitting the shared ChatEvent protocol; the unattended runtime stays claude-only (the RiskyToolDenylist floor does not port)."
+  note = "Gemini adapter verified end to end UP TO THE API boundary: routing, key preflight + GOOGLE_AI_STUDIO_API_KEY->GEMINI_API_KEY mapping, spawn, gemini-0.44 flags (-o stream-json, --skip-trust for its new trusted-dir gate, -p inline), reaches generateContentStream, clean error on non-zero exit. The final assistant/result MAPPING check needs one successful live turn, hard-blocked on DEPLETED AI Studio prepaid credits (429 RESOURCE_EXHAUSTED, a billing top-up, not a transient rate limit) -- a user action, not engineering."
   milestone = "Absorb the vendor surfaces"
   issue = 0
 
