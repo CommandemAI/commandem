@@ -150,6 +150,9 @@ struct CommandemWindowView: View {
     @State private var renameTarget: String?
     @State private var renameText = ""
     @State private var propertiesTarget: String?
+    // "Change icon…": the project whose avatar emoji is being set + the entry.
+    @State private var iconTarget: String?
+    @State private var iconText = ""
     // "New group…" from a row: the project to add to the group being
     // named, and the in-progress name. nil project = alert dismissed.
     @State private var newGroupProject: String?
@@ -1313,6 +1316,29 @@ struct CommandemWindowView: View {
             } message: {
                 Text("Renames the project everywhere in commandem (registry, groups, mutes). The in-repo manifest is kept. Reversible.")
             }
+            .alert("Icon for \(iconTarget ?? "")", isPresented: Binding(
+                get: { iconTarget != nil },
+                set: { if !$0 { iconTarget = nil } })) {
+                TextField("Emoji (e.g. 🚀)", text: $iconText)
+                Button("Cancel", role: .cancel) { iconTarget = nil }
+                Button("Clear", role: .destructive) {
+                    if let t = iconTarget {
+                        model.runCaptured(["icon", t, "--clear"], path: model.commandemPath,
+                                          success: "Cleared \(t) icon", failure: "Icon change failed")
+                    }
+                    iconTarget = nil
+                }
+                Button("Set") {
+                    let emoji = iconText.trimmingCharacters(in: .whitespaces)
+                    if let t = iconTarget, !emoji.isEmpty {
+                        model.runCaptured(["icon", t, emoji], path: model.commandemPath,
+                                          success: "Set \(t) icon", failure: "Icon change failed")
+                    }
+                    iconTarget = nil
+                }
+            } message: {
+                Text("Sets the project's avatar emoji shown in the sidebar. Clear to fall back to the monogram.")
+            }
             .sheet(isPresented: Binding(get: { propertiesTarget != nil },
                                         set: { if !$0 { propertiesTarget = nil } })) {
                 if let name = propertiesTarget,
@@ -1324,6 +1350,11 @@ struct CommandemWindowView: View {
                             renameText = p.name
                             propertiesTarget = nil
                             renameTarget = p.name
+                        },
+                        onChangeIcon: {
+                            iconText = p.iconEmoji ?? ""
+                            propertiesTarget = nil
+                            iconTarget = p.name
                         },
                         onEditManifest: {
                             propertiesTarget = nil
@@ -1846,6 +1877,10 @@ struct CommandemWindowView: View {
         Button("Rename…") {
             renameText = p.name
             renameTarget = p.name
+        }
+        Button("Change icon…") {
+            iconText = p.iconEmoji ?? ""
+            iconTarget = p.name
         }
         Button("Properties…") {
             propertiesTarget = p.name

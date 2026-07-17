@@ -10,6 +10,7 @@ struct ProjectPropertiesSheet: View {
     let project: CommandemProject
     let group: String?
     let onRename: () -> Void
+    let onChangeIcon: () -> Void
     let onEditManifest: () -> Void
     let onClose: () -> Void
 
@@ -53,6 +54,7 @@ struct ProjectPropertiesSheet: View {
                 } label: { Label("Reveal in Finder", systemImage: "folder") }
                     .disabled(project.workingDir.isEmpty)
                 Spacer()
+                Button { onChangeIcon() } label: { Label("Icon…", systemImage: "face.smiling") }
                 Button { onRename() } label: { Label("Rename…", systemImage: "pencil") }
                 Button { onEditManifest() } label: { Label("Edit Config…", systemImage: "slider.horizontal.3") }
                     .buttonStyle(.borderedProminent)
