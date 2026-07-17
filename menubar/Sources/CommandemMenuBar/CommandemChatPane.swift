@@ -157,6 +157,41 @@ struct ChatPaneView: View {
         return "\(project)|\(effectiveResume ?? "")|\(mode)|\(chatAgent)|\(tier)"
     }
 
+    // Quick appearance controls, offered inline (right-click the transcript)
+    // so changing the chat's look doesn't require opening Settings -- the
+    // "contextual settings where practical" principle. Writes the same
+    // @AppStorage keys Settings does, so it's global + persists + mirrors live.
+    @ViewBuilder private var chatAppearanceMenu: some View {
+        Menu("Background") {
+            ForEach(ChatBackgroundCatalog.all) { bg in
+                Button { chatBackground = bg.id } label: {
+                    if chatBackground == bg.id { Label(bg.name, systemImage: "checkmark") } else { Text(bg.name) }
+                }
+            }
+        }
+        Menu("Bubble color") {
+            ForEach(ChatAppearancePrefs.bubbleColors, id: \.self) { c in
+                Button { bubbleColorName = c } label: {
+                    if bubbleColorName == c { Label(c, systemImage: "checkmark") } else { Text(c) }
+                }
+            }
+        }
+        Menu("Font") {
+            ForEach(ChatAppearancePrefs.fontDesigns, id: \.self) { f in
+                Button { fontDesignName = f } label: {
+                    if fontDesignName == f { Label(f, systemImage: "checkmark") } else { Text(f) }
+                }
+            }
+        }
+        Menu("Text size") {
+            ForEach(ChatAppearancePrefs.fontSizes, id: \.self) { s in
+                Button { fontSizeName = s } label: {
+                    if fontSizeName == s { Label(s + "%", systemImage: "checkmark") } else { Text(s + "%") }
+                }
+            }
+        }
+    }
+
     var body: some View {
         let _ = RenderWatch.tick("ChatPaneView[\(project)]")
         VStack(spacing: 0) {
@@ -325,6 +360,10 @@ struct ChatPaneView: View {
                 // show through the ScrollView.
                 .scrollContentBackground(.hidden)
                 .background(ChatBackgroundView(bg: ChatBackgroundCatalog.byID(chatBackground)))
+                // Right-click the transcript to change appearance in context --
+                // no trip to Settings. Same @AppStorage keys, so the change is
+                // global + persists (and mirrors Settings live).
+                .contextMenu { chatAppearanceMenu }
 
             Divider()
             if let pc = chat.pendingConfirm {
