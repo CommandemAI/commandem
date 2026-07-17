@@ -481,24 +481,11 @@ private struct ApprovalsPayload: Decodable {
 /// ("finished", "check failing", "needs attention"); it goes verbatim
 /// after the project name in the body text.
 private func notifyAttention(project: String, reason: String) {
-    let body = project + " " + reason
-    let escaped = body
-        .replacingOccurrences(of: "\\", with: "\\\\")
-        .replacingOccurrences(of: "\"", with: "\\\"")
-    let script = "display notification \"\(escaped)\" with title \"Commandem\""
-
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-    p.arguments = ["-e", script]
-    p.standardOutput = FileHandle.nullDevice
-    p.standardError = FileHandle.nullDevice
-    // Reap the osascript process asynchronously so it doesn't
-    // accumulate as a zombie. A synchronous waitUntilExit would
-    // block the caller (MainActor); the terminationHandler fires
-    // on a background queue when the process exits, which is
-    // sufficient to collect its exit status and release the pid.
-    p.terminationHandler = { _ in }
-    try? p.run()
+    // Posted through NotificationManager so a CLICK activates Commandem, not
+    // Script Editor (the old osascript-attribution bug). It falls back to
+    // osascript when there's no usable app bundle / authorization.
+    NotificationManager.shared.post(title: "Commandem",
+                                    body: project + " " + reason)
 }
 
 // attentionReasonFromSnapshot maps a project's current snapshot state

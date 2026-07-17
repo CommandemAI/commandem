@@ -201,7 +201,7 @@ func notifyReason(projects map[string]project.Project, name string) string {
 func sendNotification(projectName, reason string) error {
 	body := projectName + ": " + reason
 	escaped := escapeAppleScript(body)
-	script := fmt.Sprintf(`display notification "%s" with title "Polaris"`, escaped)
+	script := fmt.Sprintf(`display notification "%s" with title "Commandem"`, escaped)
 	cmd := exec.Command("osascript", "-e", script)
 	cmd.Stdout = nil
 	cmd.Stderr = nil
