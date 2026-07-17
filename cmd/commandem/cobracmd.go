@@ -180,7 +180,7 @@ var verbGroupID = map[string]string{
 	"remember": "agent", "recall": "agent", "suggest": "agent", "post-commit": "agent", "issue": "agent",
 	"design": "agent", "verify-visual": "agent",
 	// Registry & hygiene
-	"add": "registry", "remove": "registry", "rename": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
+	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry",
@@ -309,6 +309,7 @@ func subcommands() []*cobra.Command {
 			}, cmdImport),
 		withProjectCompletion(leaf("remove", "Un-track a project from polaris's registry (in-repo polaris.toml kept).", cmdRemove)),
 		withProjectCompletion(leaf("rename <project> <new-name>", "Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).", cmdRename)),
+		withProjectCompletion(leaf("icon <project> <emoji>", "Set a project's avatar emoji (or --clear for the monogram).", cmdIcon)),
 		withProjectCompletion(leafCobra("archive [flags] <pattern>", "Archive a project (hide from status); --restore to un-archive; --list to show archived.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("restore", false, "Restore an archived project (move back to active registry).")

@@ -84,6 +84,49 @@ func RenameProject(oldName, newName string) error {
 	return renameProjectInGroups(oldName, newName)
 }
 
+// SetProjectIcon sets (or clears, when emoji is empty) a registered project's
+// icon_emoji -- the avatar the sidebar/snapshot shows (custom image > emoji >
+// monogram). Like RenameProject it's a comment-preserving line edit of the
+// registry entry, NOT a Register() rewrite, so the roadmap phases + comments
+// survive. The in-repo manifest is left alone.
+func SetProjectIcon(name, emoji string) error {
+	emoji = strings.TrimSpace(emoji)
+	configs, err := Load()
+	if err != nil {
+		return err
+	}
+	var cur *ProjectConfig
+	for i := range configs {
+		if strings.EqualFold(configs[i].Name, name) {
+			c := configs[i]
+			cur = &c
+			break
+		}
+	}
+	if cur == nil {
+		return fmt.Errorf("no project %q", name)
+	}
+	if cur.ConfigPath == "" {
+		return fmt.Errorf("project %q has no registry entry on disk", name)
+	}
+	raw, err := os.ReadFile(cur.ConfigPath)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", cur.ConfigPath, err)
+	}
+	lines := strings.Split(string(raw), "\n")
+	if emoji == "" {
+		lines = removeTopLevelKey(lines, "icon_emoji")
+	} else {
+		lines = setTopLevelKey(lines, "icon_emoji", encTOMLString(emoji))
+	}
+	out := strings.Join(lines, "\n")
+	var check tomlProject
+	if _, derr := toml.Decode(out, &check); derr != nil {
+		return fmt.Errorf("refusing to write: result would be invalid TOML: %w", derr)
+	}
+	return store.WriteAtomic(cur.ConfigPath, []byte(out), 0o644)
+}
+
 // renameProjectInGroups updates every group whose member list named the old
 // project so it names the new one instead (single edit + save per affected
 // group). A group that didn't reference the project is left untouched.
