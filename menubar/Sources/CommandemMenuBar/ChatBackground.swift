@@ -81,12 +81,20 @@ struct ChatBackgroundView: View {
         let cs = colors.isEmpty ? [Color.gray] : colors
         ZStack {
             cs[0] // sharp base fill: full coverage, no gaps
+            // NO live .blur here. A blur over repeatForever-animating content is
+            // re-evaluated EVERY FRAME for as long as the pane exists -- with
+            // three 500pt blobs per pane and three panes open, that pinned the
+            // app at ~100% CPU and WindowServer at 82% while the app sat "idle"
+            // (the 2026-07-18 lag: continuous SwiftUI observer callbacks with
+            // zero data flowing). The softness the blur provided is baked into
+            // the radial gradient STOPS instead (see blob), so the only
+            // animated property is offset -- a compositor-side transform,
+            // near-free at any frame rate.
             ZStack {
                 blob(cs[1 % cs.count], size: 540, from: CGPoint(x: -150, y: -130), to: CGPoint(x: 140, y: -50))
                 blob(cs[2 % cs.count], size: 500, from: CGPoint(x: 170, y: 150), to: CGPoint(x: -100, y: 90))
                 blob(cs[1 % cs.count], size: 460, from: CGPoint(x: 10, y: 180), to: CGPoint(x: -40, y: -160))
             }
-            .blur(radius: 40) // smooth any banding; the radial fade already softens edges
         }
         .ignoresSafeArea()
         .onAppear {
@@ -101,9 +109,16 @@ struct ChatBackgroundView: View {
     // with NO hard circle edge (a solid circle would show its outline). Drifts
     // between two points.
     private func blob(_ color: Color, size: CGFloat, from: CGPoint, to: CGPoint) -> some View {
+        // Multi-stop fade = the smoothing the old 40pt live blur bought, at
+        // zero per-frame cost (the gradient renders once; only offset animates).
         Circle()
-            .fill(RadialGradient(gradient: Gradient(colors: [color, color.opacity(0)]),
-                                 center: .center, startRadius: 0, endRadius: size / 2))
+            .fill(RadialGradient(gradient: Gradient(stops: [
+                .init(color: color, location: 0),
+                .init(color: color.opacity(0.72), location: 0.35),
+                .init(color: color.opacity(0.38), location: 0.62),
+                .init(color: color.opacity(0.14), location: 0.84),
+                .init(color: color.opacity(0), location: 1),
+            ]), center: .center, startRadius: 0, endRadius: size / 2))
             .frame(width: size, height: size)
             .offset(x: drift ? to.x : from.x, y: drift ? to.y : from.y)
     }
