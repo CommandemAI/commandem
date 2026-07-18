@@ -594,7 +594,11 @@ struct ChatTodoPanel: View {
                 ForEach(ts.indices, id: \.self) { i in
                     let t = ts[i]
                     let g = glyph(t.status)
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    // .top, not .firstTextBaseline: same layout-cliff as the
+                    // markdown list (baseline over wrapping text -> StackLayout
+                    // resize loop). This plan panel also renders in the
+                    // transcript, so it shares the hazard.
+                    HStack(alignment: .top, spacing: 6) {
                         Image(systemName: g.0).font(.caption2).foregroundStyle(g.1)
                         // Show the present-tense activeForm for the in-progress
                         // item (what claude is doing NOW), the content otherwise.
