@@ -160,7 +160,7 @@ var verbGroupID = map[string]string{
 	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status",
 	"complexity": "status",
 	"history":    "status", "search": "status", "context": "status", "monitor": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
-	"activity": "status", "comment": "status", "stalled": "status",
+	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status",
 	"stash": "status", "reviews": "status", "deps": "status", "time": "status", "pr": "agent",
 	"digest": "status", "cost": "status", "projects": "status",
 	// Dispatch
@@ -1080,6 +1080,12 @@ func subcommands() []*cobra.Command {
 				fs.Bool("force", false, "Set a model the server doesn't list (or ignore an unreachable server).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdModel),
+		leafCobra("pressure [--json] [--watch]",
+			"Machine compute pressure: load, memory, heaviest processes (attributed to projects). The \"why is it laggy?\" answer.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("watch", false, "Re-read every 2s (Ctrl-C to exit).")
+			}, cmdPressure),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}
 }

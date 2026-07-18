@@ -243,6 +243,20 @@ func cmdStatus(cmd *cobra.Command, _ []string) int {
 	attention, active, quiet, mutedAcked, mutedSnoozed := bucket(projects, state, time.Now())
 	defer persistDecay()
 
+	// Machine pressure: the attention view extended from repo state to compute.
+	// One ps read; prints only when the machine is actually saturated, so a
+	// comfortable machine costs nothing visible (phase 42). Interactive-only:
+	// machine load is non-deterministic, so it must not pollute captured/piped
+	// output (`status | grep`, the golden tests) -- only a human at a terminal
+	// sees it. `--json` never includes it; `commandem pressure` is the scriptable
+	// surface.
+	if isTerminal(os.Stdout) {
+		if banner := pressureBanner(); banner != "" {
+			fmt.Println(paint(banner, ansiBold, ansiYellow))
+			fmt.Println()
+		}
+	}
+
 	fmt.Println(paint(i18n.T("status.attention_header", len(attention)), ansiBold, ansiRed))
 	if len(attention) > 0 {
 		for _, p := range attention {
