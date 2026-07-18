@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/mcp"
 )
 
 // TestMCPParseRequest verifies that JSON-RPC 2.0 requests parse
@@ -51,7 +53,7 @@ func TestMCPParseRequest(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var req jsonrpcRequest
+			var req mcp.Request
 			if err := json.Unmarshal([]byte(tt.input), &req); err != nil {
 				t.Fatalf("unmarshal: %v", err)
 			}
@@ -117,8 +119,8 @@ func TestMCPToolsList(t *testing.T) {
 // TestMCPToolsListJSON verifies the full tools/list response is
 // valid JSON-RPC and contains all required fields.
 func TestMCPToolsListJSON(t *testing.T) {
-	result := mcpToolsListResult{Tools: mcpToolDefinitions()}
-	resp := jsonrpcResponse{
+	result := mcp.ToolsListResult{Tools: mcpToolDefinitions()}
+	resp := mcp.Response{
 		JSONRPC: "2.0",
 		ID:      json.RawMessage("1"),
 		Result:  result,
@@ -168,10 +170,10 @@ func TestMCPActivityAndRoadmapTools(t *testing.T) {
 
 // TestMCPInitializeResponse verifies the initialize response structure.
 func TestMCPInitializeResponse(t *testing.T) {
-	result := mcpInitializeResult{
+	result := mcp.InitializeResult{
 		ProtocolVersion: "2024-11-05",
-		Capabilities:    mcpCapabilities{Tools: &struct{}{}},
-		ServerInfo: mcpServerInfo{
+		Capabilities:    mcp.Capabilities{Tools: &struct{}{}},
+		ServerInfo: mcp.ServerInfo{
 			Name:    "commandem",
 			Version: "test",
 		},
@@ -231,7 +233,7 @@ func TestMCPProjectsToolDirect(t *testing.T) {
 // parsed correctly.
 func TestMCPToolCallParams(t *testing.T) {
 	raw := json.RawMessage(`{"name":"commandem_search","arguments":{"query":"fetchSnapshot","ext":".go"}}`)
-	var params mcpToolCallParams
+	var params mcp.ToolCallParams
 	if err := json.Unmarshal(raw, &params); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
@@ -368,8 +370,8 @@ func TestResolveForPrompt(t *testing.T) {
 // TestMCPInitializeAnnouncesPrompts verifies the server advertises the prompts
 // capability so clients enable prompts/list.
 func TestMCPInitializeAnnouncesPrompts(t *testing.T) {
-	result := mcpInitializeResult{
-		Capabilities: mcpCapabilities{Tools: &struct{}{}, Prompts: &struct{}{}},
+	result := mcp.InitializeResult{
+		Capabilities: mcp.Capabilities{Tools: &struct{}{}, Prompts: &struct{}{}},
 	}
 	out, err := json.Marshal(result)
 	if err != nil {
@@ -388,7 +390,7 @@ func TestMCPInitializeAnnouncesPrompts(t *testing.T) {
 	}
 }
 
-// negotiateMCPProtocol echoes a supported client version, falls back for
+// mcp.NegotiateProtocol echoes a supported client version, falls back for
 // an unknown one, and defaults when no/invalid params are given.
 func TestNegotiateMCPProtocol(t *testing.T) {
 	cases := []struct {
@@ -398,15 +400,15 @@ func TestNegotiateMCPProtocol(t *testing.T) {
 	}{
 		{"echoes supported newer", `{"protocolVersion":"2025-06-18"}`, "2025-06-18"},
 		{"echoes the default itself", `{"protocolVersion":"2024-11-05"}`, "2024-11-05"},
-		{"falls back on unknown", `{"protocolVersion":"1999-01-01"}`, mcpDefaultProtocolVersion},
-		{"defaults on empty params", `{}`, mcpDefaultProtocolVersion},
-		{"defaults on invalid json", `not json`, mcpDefaultProtocolVersion},
+		{"falls back on unknown", `{"protocolVersion":"1999-01-01"}`, mcp.DefaultProtocolVersion},
+		{"defaults on empty params", `{}`, mcp.DefaultProtocolVersion},
+		{"defaults on invalid json", `not json`, mcp.DefaultProtocolVersion},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := negotiateMCPProtocol(json.RawMessage(tc.params))
+			got := mcp.NegotiateProtocol(json.RawMessage(tc.params))
 			if got != tc.want {
-				t.Errorf("negotiateMCPProtocol(%s) = %q, want %q", tc.params, got, tc.want)
+				t.Errorf("mcp.NegotiateProtocol(%s) = %q, want %q", tc.params, got, tc.want)
 			}
 		})
 	}

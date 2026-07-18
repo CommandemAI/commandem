@@ -735,6 +735,11 @@ polaris/
     │                     /api/roadmap endpoint, and the MCP tool (extracted
     │                     from cmd/commandem/roadmap.go once 2-3 cross-file
     │                     consumers appeared -- the internal/health precedent)
+    ├── mcp/            - the MCP server's TRANSPORT half: JSON-RPC 2.0 wire
+    │                     types, protocol negotiation, and the stdio Serve loop.
+    │                     Owns no capability -- the tools/prompts are passed in as
+    │                     Handlers, so tool bodies stay thin adapters in cmd
+    │                     (extracted from cmd/commandem/mcp.go's ~950-LOC verb)
     ├── cache/          - file-backed snapshot cache (5s TTL)
     ├── log/            - leveled diagnostic logging (POLARIS_LOG_LEVEL)
     ├── watch/          - .git/index mtime monitor for cache invalidation

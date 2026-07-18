@@ -10,7 +10,6 @@ package main
 // lines), implemented directly against encoding/json.
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -25,6 +24,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/activity"
 	"github.com/Scarcrux/commandem/internal/checks"
 	"github.com/Scarcrux/commandem/internal/health"
+	"github.com/Scarcrux/commandem/internal/mcp"
 	"github.com/Scarcrux/commandem/internal/memory"
 	"github.com/Scarcrux/commandem/internal/monitor"
 	"github.com/Scarcrux/commandem/internal/recipe"
@@ -34,135 +34,31 @@ import (
 	"github.com/Scarcrux/commandem/internal/store"
 )
 
-// ----- JSON-RPC 2.0 wire types ----------------------------------------
-
-type jsonrpcRequest struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id,omitempty"` // number, string, or null
-	Method  string          `json:"method"`
-	Params  json.RawMessage `json:"params,omitempty"`
-}
-
-type jsonrpcResponse struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id"`
-	Result  any             `json:"result,omitempty"`
-	Error   *rpcError       `json:"error,omitempty"`
-}
-
-type rpcError struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
-}
-
-// ----- MCP protocol types ----------------------------------------------
-
-type mcpServerInfo struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
-}
-
-type mcpCapabilities struct {
-	Tools   *struct{} `json:"tools,omitempty"`
-	Prompts *struct{} `json:"prompts,omitempty"`
-}
-
-// mcpDefaultProtocolVersion is what we answer when the client requests a
-// version we don't recognize. mcpSupportedProtocols are the MCP revisions
-// commandem's read-only tool surface is compatible with -- we echo the
-// client's requested version when it's one of these.
-const mcpDefaultProtocolVersion = "2024-11-05"
-
-var mcpSupportedProtocols = map[string]bool{
-	"2024-11-05": true,
-	"2025-03-26": true,
-	"2025-06-18": true,
-}
-
-// negotiateMCPProtocol echoes the client's requested protocolVersion when
-// it's one commandem supports, else returns the default. Hardcoding a
-// single version ignored the client's request entirely -- a spec-
-// tolerable but needless gap.
-func negotiateMCPProtocol(rawParams json.RawMessage) string {
-	var p struct {
-		ProtocolVersion string `json:"protocolVersion"`
-	}
-	if json.Unmarshal(rawParams, &p) == nil && mcpSupportedProtocols[p.ProtocolVersion] {
-		return p.ProtocolVersion
-	}
-	return mcpDefaultProtocolVersion
-}
-
-type mcpInitializeResult struct {
-	ProtocolVersion string          `json:"protocolVersion"`
-	Capabilities    mcpCapabilities `json:"capabilities"`
-	ServerInfo      mcpServerInfo   `json:"serverInfo"`
-}
-
-type mcpToolDef struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	InputSchema any    `json:"inputSchema"`
-}
-
-type mcpToolsListResult struct {
-	Tools []mcpToolDef `json:"tools"`
-}
-
-type mcpTextContent struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
-}
-
-type mcpToolResult struct {
-	Content []mcpTextContent `json:"content"`
-	IsError bool             `json:"isError,omitempty"`
-}
-
-type mcpToolCallParams struct {
-	Name      string          `json:"name"`
-	Arguments json.RawMessage `json:"arguments"`
-}
-
-// ----- MCP prompts primitive -------------------------------------------
+// The JSON-RPC + MCP wire types and the stdio Serve loop moved to internal/mcp
+// (the protocol half). These aliases keep the tool/prompt bodies below -- the
+// COMMANDEM-capability half -- unchanged; only the framing was extracted.
 //
 // The `prompts` primitive exposes commandem's recipe library to any MCP client
-// as user-selectable prompts (typically surfaced as slash commands). This is
-// the on-thesis interop win: every recipe becomes usable in Claude Desktop /
-// Claude Code / etc., and -- unlike a generic prompt template -- it is rendered
+// as user-selectable prompts (typically surfaced as slash commands): every
+// recipe becomes usable in Claude Desktop / Claude Code / etc., rendered
 // server-side with REAL project context (cwd + live git diff/status), which a
 // context-free format cannot do.
+type (
+	rpcError           = mcp.RPCError
+	mcpToolDef         = mcp.ToolDef
+	mcpTextContent     = mcp.TextContent
+	mcpToolResult      = mcp.ToolResult
+	mcpPromptArg       = mcp.PromptArg
+	mcpPromptDef       = mcp.PromptDef
+	mcpPromptMessage   = mcp.PromptMessage
+	mcpPromptGetResult = mcp.PromptGetResult
+)
 
-type mcpPromptArg struct {
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
-	Required    bool   `json:"required,omitempty"`
-}
-
-type mcpPromptDef struct {
-	Name        string         `json:"name"`
-	Description string         `json:"description,omitempty"`
-	Arguments   []mcpPromptArg `json:"arguments,omitempty"`
-}
-
-type mcpPromptsListResult struct {
-	Prompts []mcpPromptDef `json:"prompts"`
-}
-
-type mcpPromptMessage struct {
-	Role    string         `json:"role"`
-	Content mcpTextContent `json:"content"`
-}
-
-type mcpPromptGetResult struct {
-	Description string             `json:"description,omitempty"`
-	Messages    []mcpPromptMessage `json:"messages"`
-}
-
-type mcpPromptGetParams struct {
-	Name      string            `json:"name"`
-	Arguments map[string]string `json:"arguments"`
-}
+// Result constructors live in internal/mcp; these keep the call sites terse.
+var (
+	mcpTextResult  = mcp.TextResult
+	mcpErrorResult = mcp.ErrorResult
+)
 
 // mcpPromptDefinitions exposes every recipe (builtins + the user's own) as an
 // MCP prompt. `project` and `input` are the two arguments; the recipe's cwd and
@@ -710,19 +606,6 @@ func mcpToolRoadmap(rawArgs json.RawMessage) mcpToolResult {
 
 // ----- helpers ---------------------------------------------------------
 
-func mcpTextResult(text string) mcpToolResult {
-	return mcpToolResult{
-		Content: []mcpTextContent{{Type: "text", Text: text}},
-	}
-}
-
-func mcpErrorResult(msg string) mcpToolResult {
-	return mcpToolResult{
-		Content: []mcpTextContent{{Type: "text", Text: msg}},
-		IsError: true,
-	}
-}
-
 // ----- server loop -----------------------------------------------------
 
 // claudeDesktopConfigPath is where Claude Desktop reads its MCP server config
@@ -867,85 +750,18 @@ func cmdMCP(cmd *cobra.Command, args []string) int {
 	// Stderr is available for diagnostics (MCP clients ignore it).
 	fmt.Fprintln(os.Stderr, "commandem: MCP server started (stdio).")
 
-	ctx := context.Background()
-	scanner := bufio.NewScanner(os.Stdin)
-	// Increase scanner buffer for large requests.
-	scanner.Buffer(make([]byte, 0, 1024*1024), 1024*1024)
-	enc := json.NewEncoder(os.Stdout)
-
-	for scanner.Scan() {
-		line := scanner.Bytes()
-		if len(line) == 0 {
-			continue
-		}
-
-		var req jsonrpcRequest
-		if err := json.Unmarshal(line, &req); err != nil {
-			// Malformed JSON: send a parse error if we can determine an id.
-			resp := jsonrpcResponse{
-				JSONRPC: "2.0",
-				ID:      json.RawMessage("null"),
-				Error:   &rpcError{Code: -32700, Message: "parse error"},
-			}
-			_ = enc.Encode(resp)
-			continue
-		}
-
-		// Notifications have no id and require no response.
-		if req.ID == nil || string(req.ID) == "" {
-			// Acknowledged notification (e.g. notifications/initialized).
-			continue
-		}
-
-		resp := jsonrpcResponse{JSONRPC: "2.0", ID: req.ID}
-
-		switch req.Method {
-		case "initialize":
-			resp.Result = mcpInitializeResult{
-				ProtocolVersion: negotiateMCPProtocol(req.Params),
-				Capabilities:    mcpCapabilities{Tools: &struct{}{}, Prompts: &struct{}{}},
-				ServerInfo: mcpServerInfo{
-					Name:    "commandem",
-					Version: resolveVersion(),
-				},
-			}
-
-		case "tools/list":
-			resp.Result = mcpToolsListResult{Tools: mcpToolDefinitions()}
-
-		case "prompts/list":
-			resp.Result = mcpPromptsListResult{Prompts: mcpPromptDefinitions()}
-
-		case "prompts/get":
-			var params mcpPromptGetParams
-			if err := json.Unmarshal(req.Params, &params); err != nil {
-				resp.Error = &rpcError{Code: -32602, Message: fmt.Sprintf("invalid params: %v", err)}
-			} else if result, rerr := mcpDispatchPrompt(params.Name, params.Arguments); rerr != nil {
-				resp.Error = rerr
-			} else {
-				resp.Result = result
-			}
-
-		case "tools/call":
-			var params mcpToolCallParams
-			if err := json.Unmarshal(req.Params, &params); err != nil {
-				resp.Error = &rpcError{Code: -32602, Message: fmt.Sprintf("invalid params: %v", err)}
-			} else {
-				resp.Result = mcpDispatchTool(ctx, params.Name, params.Arguments)
-			}
-
-		default:
-			resp.Error = &rpcError{Code: -32601, Message: fmt.Sprintf("method not found: %s", req.Method)}
-		}
-
-		if err := enc.Encode(resp); err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: mcp write error: %v\n", err)
-			return 1
-		}
-	}
-
-	if err := scanner.Err(); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: mcp read error: %v\n", err)
+	// The protocol framing lives in internal/mcp; the tool/prompt bodies (which
+	// reach commandem's internal packages) are registered here as handlers.
+	err := mcp.Serve(context.Background(), os.Stdin, os.Stdout, mcp.Handlers{
+		Name:        "commandem",
+		Version:     resolveVersion(),
+		ListTools:   mcpToolDefinitions,
+		ListPrompts: mcpPromptDefinitions,
+		CallTool:    mcpDispatchTool,
+		GetPrompt:   mcpDispatchPrompt,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
 	return 0
