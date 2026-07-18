@@ -15,10 +15,10 @@ Commandem is a Go binary. Single-file `go install` puts it on `$PATH` (assuming 
 go install github.com/Scarcrux/commandem/cmd/commandem@latest
 
 # Local development, version-stamped from `git describe` (preferred):
-cd polaris                   # your local clone
+cd commandem                   # your local clone
 make install                 # go install with -ldflags -X main.version=...
 
-# Plain `go install ./cmd/polaris` also works — it just has no ldflags
+# Plain `go install ./cmd/commandem` also works — it just has no ldflags
 # stamp, so the version falls back to the embedded VCS revision
 # (e.g. "dev+abc1234 (dirty)"). resolveVersion() makes both honest;
 # the Makefile build is preferred because it reports a clean tag.
@@ -268,10 +268,10 @@ timing in both the Go chat proxy and the Swift PolarisChat client.
 Use when chat-resume feels slow:
 
 ```bash
-POLARIS_CHAT_TIMING=1 /Applications/Polaris.app/Contents/MacOS/Polaris
+POLARIS_CHAT_TIMING=1 /Applications/Commandem.app/Contents/MacOS/Commandem
 ```
 
-Prints `polaris-chat-timing: <ms> <phase>` lines to stderr at each
+Prints `commandem-chat-timing: <ms> <phase>` lines to stderr at each
 boundary (acquire-lock / spawn-claude / replay-N / hello / ready /
 first-byte / flush). Cheap when off (one env lookup at start).
 
@@ -286,15 +286,15 @@ the main thread on purpose -- a storm pegs main, so a main-thread timer
 or an in-app banner would itself be frozen) wakes each second and, when
 a view exceeds the storm threshold (`120`/s default, override with
 POLARIS_RENDER_STORM_THRESHOLD), fires a macOS notification naming the
-view + rate AND logs `polaris-renderwatch: STORM <view> re-rendered
+view + rate AND logs `commandem-renderwatch: STORM <view> re-rendered
 <n>x in 1s` to stderr. The notification lands even while the UI is
 wedged (it spawns `osascript`); the in-app `flash` echoes it once main
 frees. Cheap when off (one env lookup; `tick()` returns immediately).
 
 ## Project layout (current)
 
-Commandem is **Go** (one binary). `cmd/polaris/*.go` is the verb surface;
-`internal/` is the logic. The cobra command tree (cmd/polaris/cobracmd.go)
+Commandem is **Go** (one binary). `cmd/commandem/*.go` is the verb surface;
+`internal/` is the logic. The cobra command tree (cmd/commandem/cobracmd.go)
 and the verb files are the source of truth for the command set; the
 **Verb index** below mirrors it (every verb is listed there, guarded by
 `TestEveryVerbDocumented` so the doc can't silently drift behind the
@@ -390,7 +390,7 @@ section above or in `commandem <verb> -h`.
   `internal/conductor`): LLM-DECOMPOSE one goal into TAILORED per-project
   sub-tasks (vs orchestrate's verbatim broadcast), DISPATCH each as an
   isolated worktree autopilot run in its own repo (the shared
-  runAcrossProjects core in cmd/polaris/orchestrate.go, every guardrail
+  runAcrossProjects core in cmd/commandem/orchestrate.go, every guardrail
   inherited), INTEGRATE the outcomes into a synthesis; `--all/--group/
   --tag`, `--fanout`, per-run caps, `--verify`, `--json`; dry-run by
   default, honest that the plan itself spends a small LLM call
@@ -684,7 +684,7 @@ section above or in `commandem <verb> -h`.
 Scale check (kept honest): the verb surface is now ~80 registered
 subcommands across ~50 verb files, well past what this doc enumerates.
 That growth is in scope (see "Scope evolution" under Scope boundary),
-but it pulled domain logic into `cmd/polaris`, which had drifted to ~2x
+but it pulled domain logic into `cmd/commandem`, which had drifted to ~2x
 the LOC of `internal/`. The `internal/health` and `internal/snapshot`
 extractions (2026-06) are the correction: logic that several verbs share
 belongs in `internal/`, with the verb file kept thin (flags + printing).
@@ -696,7 +696,7 @@ polaris/
 ├── go.mod                            - deps: x/sync, BurntSushi/toml,
 │                                       charmbracelet/bubbletea+lipgloss,
 │                                       spf13/cobra+pflag
-├── cmd/polaris/                      - verb dispatch via cobra +
+├── cmd/commandem/                      - verb dispatch via cobra +
 │   ├── main.go                         core (main, execute)
 │   ├── status.go                       status pipeline + stream
 │   ├── state.go                        ack/snooze state persistence
@@ -761,7 +761,7 @@ audit-trail patterns. See "Migration trigger status" below.
 
 ## How `commandem status` works
 
-1. `cmdStatus` (cmd/polaris/status.go) calls `snapshot.Fetch`
+1. `cmdStatus` (cmd/commandem/status.go) calls `snapshot.Fetch`
    (`internal/snapshot`), which fans out across the registered
    `internal/sources/*` in parallel (`errgroup`), each returning
    per-project state keyed by working_dir, merged into one view. The
@@ -807,7 +807,7 @@ First state persistence. Both commands write to `~/Library/Application Support/p
 2. **`commandem snooze <pattern> [--for <duration>]`** stores an `until` timestamp (default 24h, Go syntax: `1h`, `30m`, `24h`). While `time.Now()` is before `until`, the project is suppressed.
 3. **`commandem status`** loads state at the start of bucketing, applies suppression via `isMuted`, and shows a `Muted: N acked, M snoozed` footer when anything is suppressed.
 
-Pattern resolution is shared between `ack`, `snooze`, and `open` via `resolveProject` (in `cmd/polaris/verbs.go`).
+Pattern resolution is shared between `ack`, `snooze`, and `open` via `resolveProject` (in `cmd/commandem/verbs.go`).
 
 `stateDir()` returns `~/Library/Application Support/polaris/`; cross-platform support (Linux XDG paths, Windows AppData) waits until anyone actually runs commandem off macOS.
 
@@ -844,39 +844,39 @@ menubar/
 ├── Package.swift                               - SwiftPM manifest (macOS 14+)
 ├── build.sh                                     - swift build + .app wrap
 ├── Resources/Info.plist                         - LSUIElement=true (no Dock icon)
-├── Sources/PolarisMenuBar/                      - 89 files, ~24.5 kLOC
-│   ├── PolarisApp.swift                          - @main App + MenuBarExtra
-│   ├── PolarisWindow.swift                       - main window + sidebar + detail nav (1,250 LOC)
-│   ├── PolarisChatPane.swift                     - chat prefs, session state, ChatPaneView
-│   ├── PolarisPanes.swift                        - Activity/Log/Stats/Config/History/Actions
-│   ├── PolarisDialogs.swift                      - Add/Palette/Agents/Usage/Overview/Brief/Runner
-│   ├── PolarisModel.swift                        - ObservableObject backing the stream
-│   ├── PolarisStream.swift                       - NDJSON stream consumer (reconnect + watchdog)
-│   ├── PolarisChat.swift                         - bidirectional Claude chat proxy
-│   ├── PolarisFiles.swift / PolarisSearch.swift  - file tree + code search
-│   ├── PolarisDiff.swift                         - git diff + staging
-│   ├── PolarisShell.swift / PolarisLog.swift     - shell + log pane models
-│   ├── PolarisConfig.swift / PolarisHistory.swift - config + history models
-│   ├── PolarisSessions.swift / PolarisStats.swift - session list + stats models
-│   ├── PolarisAgentRuns.swift / PolarisUsage.swift - agent runs + usage models
-│   ├── PolarisExec.swift / PolarisDispatch.swift  - subprocess + fire-and-forget dispatch
+├── Sources/CommandemMenuBar/                      - 89 files, ~24.5 kLOC
+│   ├── CommandemApp.swift                          - @main App + MenuBarExtra
+│   ├── CommandemWindow.swift                       - main window + sidebar + detail nav (1,250 LOC)
+│   ├── CommandemChatPane.swift                     - chat prefs, session state, ChatPaneView
+│   ├── CommandemPanes.swift                        - Activity/Log/Stats/Config/History/Actions
+│   ├── CommandemDialogs.swift                      - Add/Palette/Agents/Usage/Overview/Brief/Runner
+│   ├── CommandemModel.swift                        - ObservableObject backing the stream
+│   ├── CommandemStream.swift                       - NDJSON stream consumer (reconnect + watchdog)
+│   ├── CommandemChat.swift                         - bidirectional Claude chat proxy
+│   ├── CommandemFiles.swift / CommandemSearch.swift  - file tree + code search
+│   ├── CommandemDiff.swift                         - git diff + staging
+│   ├── CommandemShell.swift / CommandemLog.swift     - shell + log pane models
+│   ├── CommandemConfig.swift / CommandemHistory.swift - config + history models
+│   ├── CommandemSessions.swift / CommandemStats.swift - session list + stats models
+│   ├── CommandemAgentRuns.swift / CommandemUsage.swift - agent runs + usage models
+│   ├── CommandemExec.swift / CommandemDispatch.swift  - subprocess + fire-and-forget dispatch
 │   ├── SyntaxHighlight.swift / MarkdownText.swift - syntax coloring + markdown rendering
-│   ├── PolarisSourceEditor.swift / UsageWebView.swift - tree-sitter code editor + web view
-│   ├── PolarisHealth.swift / PolarisMonitor.swift - health + monitor pane models
-│   ├── PolarisStreamTestShim.swift                - test-support stream shim
+│   ├── CommandemSourceEditor.swift / UsageWebView.swift - tree-sitter code editor + web view
+│   ├── CommandemHealth.swift / CommandemMonitor.swift - health + monitor pane models
+│   ├── CommandemStreamTestShim.swift                - test-support stream shim
 │   ├── FSEventsWatcher.swift / LoginItem.swift    - fs watcher + launch-at-login
 │   └── Snapshot.swift                             - visual snapshot harness (25 views; `make snapshots`)
-└── Tests/PolarisMenuBarTests/                    - ~340 tests, 33 test files
+└── Tests/CommandemMenuBarTests/                    - ~340 tests, 33 test files
 ```
 
-Build: `./menubar/build.sh release` → produces `menubar/.build/Polaris.app` (run with `open menubar/.build/Polaris.app`). For daily use, `./menubar/build.sh release install` also copies it to `/Applications/Polaris.app` — the durable location, so the Launch-at-Login registration and Dock icon survive rebuilds (the `.build/` dir is wiped each build). `LoginItem` self-heals: if the bundle moves, it re-points the SMAppService registration on next launch.
+Build: `./menubar/build.sh release` → produces `menubar/.build/Commandem.app` (run with `open menubar/.build/Commandem.app`). For daily use, `./menubar/build.sh release install` also copies it to `/Applications/Commandem.app` — the durable location, so the Launch-at-Login registration and Dock icon survive rebuilds (the `.build/` dir is wiped each build). `LoginItem` self-heals: if the bundle moves, it re-points the SMAppService registration on next launch.
 
 The shell is deliberately a separate target from the Go binary: distinct toolchains, distinct languages. The primary contact surface is the `commandem stream` subprocess (one direction) and `commandem <verb>` subprocess calls (the other direction). There are a few sanctioned non-commandem side-channels too, all dispatch/render conveniences that carry no business logic: it spawns `git` (read-only file/diff reads, plus `git add/restore/reset` for the staging pane), `/bin/zsh` (the Shell tab's quick-command runner), `osascript` (notifications), and `code --goto` (open-in-VS-Code). No claude-protocol, attention policy, or safety-policy knowledge lives Swift-side: the attention `bucket` is computed Go-side (rules.Bucket) and emitted in the stream snapshot, so the shell renders the grouping rather than re-deriving it. This means a Swift refresh, an alternative shell (Raycast plugin, web view), or a complete swap doesn't affect the Go core at all.
 
 **Swift dependency (the menubar's first): `SwiftTerm`.** The Shell tab now
 offers a *real* interactive terminal (a PTY running `$SHELL` via SwiftTerm's
 `LocalProcessTerminalView` — `TerminalPane.swift`) alongside the original fast
-quick-command runner (`PolarisShell.swift`, kept as a mode). A PTY + VT100/ANSI
+quick-command runner (`CommandemShell.swift`, kept as a mode). A PTY + VT100/ANSI
 emulator is exactly the "don't hand-roll it" case the dependency doctrine
 allows — the same reasoning that took `bubbletea` for the Go TUI — so this is
 a deliberate, recorded first Swift dep, pinned in `Package.resolved`. It also
@@ -897,7 +897,7 @@ shell the user can't see would be a surprise.
 
 **Swift dependency (the menubar's second): `CodeEditSourceEditor`.** The config
 editors (Add-project TOML, the Brief directives, the Config-tab manifests) now
-use a REAL code editor -- `PolarisSourceEditor.swift`, a themed wrapper around
+use a REAL code editor -- `CommandemSourceEditor.swift`, a themed wrapper around
 CodeEditApp's `CodeEditSourceEditor` (TextKit2 + tree-sitter) -- replacing the
 plain-NSTextView `CodeEditor` (deleted). Same "don't hand-roll it" doctrine as
 SwiftTerm: live syntax highlighting for any tree-sitter language, a line-number
@@ -958,8 +958,8 @@ action-bar storm, the typing-lag grind, the 199MB queue-parse):**
   and a tool row are never the same message). This is the "VS Code loads the
   same session without lag" parity fix -- bound rows AND per-row content.
 
-Migration trigger: **OVERSHOT** (~24.5 kLOC, 89 files; PolarisChatPane.swift
-is now the largest at ~1,730 LOC, then PolarisWindow.swift ~1,300 -- the old
+Migration trigger: **OVERSHOT** (~24.5 kLOC, 89 files; CommandemChatPane.swift
+is now the largest at ~1,730 LOC, then CommandemWindow.swift ~1,300 -- the old
 PolarisDialogs monolith was already split per-dialog). SwiftPM still builds
 hermetically + git-friendly. Migrate to Xcode only if the `.app` wrapping in
 `build.sh` actually breaks; splitting the largest files into per-pane files
@@ -968,7 +968,7 @@ is a mechanical, no-risk option available when either grows further.
 ## Contract resilience (cross-boundary + cross-version)
 
 The Go core and the Swift menubar are built and installed separately (the
-app execs `~/go/bin/polaris`), and persisted state files are written by
+app execs `~/go/bin/commandem`), and persisted state files are written by
 one binary version and read by another across upgrades. So every JSON
 contract has a drift surface. The doctrine, so future changes keep it:
 
@@ -1002,7 +1002,7 @@ contract has a drift surface. The doctrine, so future changes keep it:
   The enum-like strings that cross the boundary -- agent phase, attention
   bucket, check status, monitor status, stream event names -- are typed
   consts Go-side and a typed `WireVocab` Swift-side, both asserted against
-  that fixture by a Go test (`cmd/polaris/contract_test.go`) and a Swift
+  that fixture by a Go test (`cmd/commandem/contract_test.go`) and a Swift
   test (`WireVocabTests`). A rename on either side fails its test. (This
   exists because a real drift shipped: an `awaiting_approval` underscore vs
   the wire's `awaiting-approval` hyphen left a branch silently dead.) Add
@@ -1137,7 +1137,7 @@ writes tripped the detector. Do not reach for `--no-verify`.
 (commandem only). It installs `scripts/git-hooks/post-commit`, which
 rebuilds + installs the artifact a commit changed so the running app
 never executes stale logic: a Go change (`cmd/`/`internal/`/`go.mod`)
-triggers `make install` (the menubar execs `~/go/bin/polaris`, which a
+triggers `make install` (the menubar execs `~/go/bin/commandem`, which a
 bare commit does NOT refresh); a `menubar/` change triggers a
 background `./menubar/build.sh release install`. This closes the gap
 where a "fixed + committed" change silently kept running the old binary
@@ -1221,7 +1221,7 @@ and **no silent execution**:
   logs every turn. The loop (`autopilot.Run`) is pure -- claude
   execution, the goal-check, and the stop signal are injected -- so it
   is unit-tested without spawning claude. `--detach` (also on orchestrate/
-  conduct with `--execute`; `cmd/polaris/detach.go`) re-execs the run in
+  conduct with `--execute`; `cmd/commandem/detach.go`) re-execs the run in
   its OWN session (Setsid + stdio->log under ~/Library/Logs, guarded by
   POLARIS_DETACHED=1 so it never re-detaches) so it OUTLIVES the launcher
   -- a terminal that closes OR the menubar app quitting+relaunching after
@@ -1545,7 +1545,7 @@ standard `brief` was held to):
   OpenAI-compatible server -- ollama / LM Studio / llama.cpp / vLLM --
   via `POLARIS_LOCAL_LLM_URL` + `POLARIS_LOCAL_LLM_MODEL`, reusing the
   OpenAI request+parser), or an **on-device Apple** model (`apple`
-  provider: shells the `polaris-generate` Foundation-Models helper, macOS
+  provider: shells the `commandem-generate` Foundation-Models helper, macOS
   26; free/private/zero-config -- see the on-device-generation scope
   bullet), and run a model-comparison harness over a codebase. This is the one feature family that reads as "consuming AI
   itself" rather than "dispatching AI work," and it touches non-Claude
@@ -1676,18 +1676,18 @@ standard `brief` was held to):
   EXPLICIT (empty POLARIS_EMBED_MODEL = off, the long-standing contract):
   a remote OpenAI-compatible `/v1/embeddings` server (any model name + a
   URL), OR `POLARIS_EMBED_MODEL=apple`, which shells the **on-device
-  `polaris-embed` helper** -- Apple's Natural Language embeddings
+  `commandem-embed` helper** -- Apple's Natural Language embeddings
   (`NLEmbedding.sentenceEmbedding`, with `NLContextualEmbedding` available
   via `POLARIS_EMBED_NL=contextual`). The Apple path needs NO server and
   NO network: it's the lowest-friction way to turn on semantic edges on a
   Mac. The helper is a tiny SwiftPM executable target in `menubar/`
-  (`Sources/PolarisEmbed`, Foundation + NaturalLanguage only, no SwiftTerm/UI
-  deps); `build.sh install` drops it at `~/go/bin/polaris-embed` next to the
+  (`Sources/CommandemEmbed`, Foundation + NaturalLanguage only, no SwiftTerm/UI
+  deps); `build.sh install` drops it at `~/go/bin/commandem-embed` next to the
   Go binary, where `memory.appleHelperPath` finds it. This is the
   embedding-PROVIDER seam (like the `local` LLM provider), DISTINCT from the
   menubar's display-only Foundation Models carve-out: a shelled helper that
   legitimately feeds Go-owned state. It now has a GENERATION sibling --
-  `polaris-generate` (`Sources/PolarisGenerate`, Foundation + FoundationModels
+  `commandem-generate` (`Sources/CommandemGenerate`, Foundation + FoundationModels
   only), the on-device text-generation analog, exposed to the Go core as the
   `apple` LLM provider (see the Foundation-Models scope bullet below). Both are
   provider seams that feed Go state; the earlier "on-device generation must
@@ -1714,15 +1714,15 @@ standard `brief` was held to):
   never feed attention policy or Go-owned state -- the same carve-out as syntax
   highlighting. Free, private, no network; the most on-thesis "local-first AI"
   surface. Availability is shown in Settings.
-- **On-device generation as the `apple` LLM provider (`polaris-generate`)** —
+- **On-device generation as the `apple` LLM provider (`commandem-generate`)** —
   SANCTIONED, and a DELIBERATE, recorded refinement of the line above. The prior
   doctrine said on-device generation "must not feed Go-owned state"; that was too
   broad. The invariant that actually matters is that ATTENTION POLICY + SAFETY
   state stay deterministic Go (rules.Bucket, the denylist, etc.) -- NOT that the
   already-sanctioned `internal/llm` eval/consume-AI layer can't have a local
   backend. So the Go `llm` provider set gains an `apple` provider that shells the
-  `polaris-generate` helper (Apple Foundation Models, macOS 26), exactly parallel
-  to the `polaris-embed` embeddings seam: a tiny Foundation-only Swift executable
+  `commandem-generate` helper (Apple Foundation Models, macOS 26), exactly parallel
+  to the `commandem-embed` embeddings seam: a tiny Foundation-only Swift executable
   the Go core calls, `Available()` gated on a real `--check` probe, off unless the
   helper is installed + Apple Intelligence is ready. It joins Route's COST-FIRST
   order FIRST (free, private, zero-config -- no ollama), so `suggest --generate`
@@ -1987,7 +1987,7 @@ they're not silently overshot):
 - **`internal/stream/`** - **SHIPPED (`fc1e672`).** Encoder +
   SchemaVersion + IsLoopback + Diff live in the package. The polling
   glue (ack/snooze state, attention diffing, the keepalive/dedup) stays
-  in `cmd/polaris`, but the *fetch* half of it -- the fetchSnapshot
+  in `cmd/commandem`, but the *fetch* half of it -- the fetchSnapshot
   fetch+merge+cache pipeline the doc recorded as staying in cmd -- was
   later extracted to `internal/snapshot` (see below); the companion
   decision re-fired once it had nine consumers. Byte-for-byte identical
@@ -2005,13 +2005,13 @@ they're not silently overshot):
   (`--json` byte-identical). The brief directives source + AtomicWrite
   moved to `internal/brief` in the same pass (shared by brief/queue/
   health). `control.go`/`web.go`'s byte-identical bearer-auth +
-  token-bucket were deduped into `cmd/polaris/httpauth.go`.
+  token-bucket were deduped into `cmd/commandem/httpauth.go`.
 - **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (~24.5 kLOC across
-  89 files). The monolith (PolarisWindow.swift, once 4,235 LOC) was
+  89 files). The monolith (CommandemWindow.swift, once 4,235 LOC) was
   extracted into four files (Window/ChatPane/Panes/Dialogs); the
   Dialogs file (~2,165 LOC, ~16 dialogs) was then split one-file-per-
-  dialog (`a6fa9ec`) into 13 files + PolarisDialogsShared.swift, leaving
-  PolarisDialogs.swift an 80-line logic hub. PolarisChatPane (~1,730) is
+  dialog (`a6fa9ec`) into 13 files + CommandemDialogsShared.swift, leaving
+  CommandemDialogs.swift an 80-line logic hub. PolarisChatPane (~1,730) is
   now the largest and the next split candidate when it grows. Deferred
   to Xcode: SwiftPM still builds hermetically + git-friendly; migrate
   only if the `.app` wrapping in `build.sh` actually breaks.
@@ -2077,7 +2077,7 @@ nothing about whether the menubar app actually *looks* right. That gap is
 closed by the **visual snapshot harness** -- a standing testing convention,
 not a one-off tool -- alongside the unit and e2e layers.
 
-`menubar/Sources/PolarisMenuBar/Snapshot.swift` renders every significant
+`menubar/Sources/CommandemMenuBar/Snapshot.swift` renders every significant
 view (25 today: overview, detail, palette, sidebar, search, files, diff,
 agents, monitor, terminal, roadmap, source editor, the light/accent theme,
 ...) into an OFF-SCREEN `NSHostingView` and writes each to a PNG. It runs
@@ -2137,7 +2137,7 @@ adapter goes away.
 
 Coupling at the time (traced, so the plan was honest):
 
-- **Status** (`fetchSnapshot` in `cmd/polaris/status.go`): was a
+- **Status** (`fetchSnapshot` in `cmd/commandem/status.go`): was a
   `switch { case polarisSrc.Available(): ... case beacon.Available():
   ... default: error }`. The registry was already preferred; beacon
   was the fallback. Low coupling.
@@ -2168,7 +2168,7 @@ use). All steps completed 2026-05.
 
 ## Releases
 
-Tags follow semver: `v0.1.0`, `v0.2.0`, etc. **There is no hand-maintained version constant** — that was the bug `cmd/polaris/version.go` replaces. The tag *is* the version: `make install` stamps it via `git describe`, and `go install ...@vX.Y.Z` reports it from the module build info. So a release is just the tag — nothing in source to bump:
+Tags follow semver: `v0.1.0`, `v0.2.0`, etc. **There is no hand-maintained version constant** — that was the bug `cmd/commandem/version.go` replaces. The tag *is* the version: `make install` stamps it via `git describe`, and `go install ...@vX.Y.Z` reports it from the module build info. So a release is just the tag — nothing in source to bump:
 
 ```bash
 git tag -a v0.X.0 -m "summary of release"

@@ -713,7 +713,7 @@ func checkMany(configs []registry.ProjectConfig, tag, group string, jsonOut bool
 		if !c.IsPeriodic() {
 			continue
 		}
-		if tag != "" && !containsString(c.Tags, tag) {
+		if tag != "" && !containsFold(c.Tags, tag) {
 			continue
 		}
 		if group != "" && !inGroup[c.Name] {
@@ -774,6 +774,19 @@ func containsString(xs []string, s string) bool {
 	return false
 }
 
+// containsFold reports whether s is in xs, case-INsensitively -- the tag-match
+// semantics filterByTag uses. The action verbs (check/enqueue/review) route tag
+// filtering through here so `--tag Foo` behaves identically to the status/UI
+// path instead of silently missing a differently-cased tag.
+func containsFold(xs []string, s string) bool {
+	for _, x := range xs {
+		if strings.EqualFold(x, s) {
+			return true
+		}
+	}
+	return false
+}
+
 // projectsMatchingTagGroup returns the set of registered project NAMES matching
 // a --tag and/or --group filter (intersection when both given). Empty tag+group
 // returns (nil, nil) -- the caller treats nil as "no filter". Shared by the
@@ -802,7 +815,7 @@ func projectsMatchingTagGroup(tag, group string) (map[string]bool, error) {
 	}
 	set := map[string]bool{}
 	for _, c := range configs {
-		if tag != "" && !containsString(c.Tags, tag) {
+		if tag != "" && !containsFold(c.Tags, tag) {
 			continue
 		}
 		if group != "" && !inGroup[c.Name] {
