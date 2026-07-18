@@ -87,6 +87,31 @@ final class RenderStormGuardTests: XCTestCase {
             """)
     }
 
+    // Storm class 4 (the freeze family's ROOT amplifier, fixed by the
+    // @Observable migration): the pane/transcript bodies reading token-rate
+    // properties. Under @Observable a body read IS a subscription, so one
+    // `chat.streaming` read in ChatPaneView re-creates the whole-transcript-
+    // per-token freeze. Hot reads belong ONLY in the leaves (StreamingTail.swift:
+    // StreamingTail / StreamScrollDriver / ReplyingIndicatorBar /
+    // TranscriptEmptyOverlay).
+    func testNoHotPropertyReadsInPaneOrTranscript() throws {
+        let banned = ["chat.streaming", "chat.thinking"]
+        let files: Set<String> = ["CommandemChatPane.swift", "ChatTranscriptViews.swift"]
+        var offenders: [String] = []
+        for (name, lines) in try sourceFiles() where files.contains(name) {
+            for (i, line) in lines.enumerated()
+            where isCode(line) && banned.contains(where: { line.contains($0) }) {
+                offenders.append("\(name):\(i + 1)")
+            }
+        }
+        XCTAssertTrue(offenders.isEmpty, """
+            Token-rate property read in a pane/transcript body file: under \
+            @Observable this re-subscribes the whole surface to per-token \
+            invalidation (the freeze). Move the read into a leaf in \
+            StreamingTail.swift. Offenders: \(offenders.joined(separator: ", "))
+            """)
+    }
+
     func testSourceEditorNeverUnderFloorOnlyFlexFrame() throws {
         // A `.frame(minHeight:` within a few lines after a CommandemSourceEditor
         // call must carry `maxHeight: .infinity` (greedy) or be a fixed

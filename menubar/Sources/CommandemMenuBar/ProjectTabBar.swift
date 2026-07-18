@@ -14,7 +14,7 @@ import SwiftUI
 // 120Hz streaming flush (a NavigationSplitView layout cascade); keeping the
 // @ObservedObject in this tiny view contains that blast radius.
 struct ProjectTabBar: View {
-    @ObservedObject var chat: CommandemChat
+    var chat: CommandemChat
     @Binding var tab: ProjectDetailView.Tab
 
     private typealias Tab = ProjectDetailView.Tab

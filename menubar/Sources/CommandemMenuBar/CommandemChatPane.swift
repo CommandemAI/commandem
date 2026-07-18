@@ -15,7 +15,7 @@ struct ChatPaneView: View {
     // chat is owned by ProjectDetailView (persists across tab
     // switches); the view is recreated on every tab toggle but the
     // session + transcript are not.
-    @ObservedObject var chat: CommandemChat
+    var chat: CommandemChat
     @Binding var mode: String
     @Binding var chatModel: String
     @Binding var chatEffort: String
@@ -476,9 +476,10 @@ struct ChatPaneView: View {
             // evaluated the WHOLE pane + transcript ~40x/s (a measured render
             // storm, independent of streaming). Isolated here, their animation
             // invalidations stay contained to this ~nothing view.
-            ReplyingIndicatorBar(show: chat.busy && chat.streaming.isEmpty
-                                 && chat.thinking.isEmpty,
-                                 startedAt: chat.turnStartedAt)
+            // `show` reads busy+streaming+thinking -- hot properties, so the
+            // reads live INSIDE the leaf's body (under @Observable a body read
+            // is a subscription; this pane body must never read token state).
+            ReplyingIndicatorBar(chat: chat)
             // Reactive smart-replies to the agent's last message, or (once you
             // type) draft-aware next-message suggestions. Extracted to a
             // property to keep the body's type-check tractable.
@@ -734,73 +735,3 @@ struct ConfirmCard: View {
     }
 }
 
-// ReplyingIndicatorBar isolates the animated "claude is replying" indicator (an
-// indeterminate ProgressView + a live elapsed Text(_, style: .timer)) into its
-// own leaf view. Both are CONTINUOUS animations; when they lived inline in
-// ChatPaneView.body they re-evaluated the whole pane + transcript ~40x/second (a
-// measured RenderWatch storm that made even project switching lag). As a
-// separate view whose inputs are plain values, their animation invalidations
-// stay contained here. A fixed row height keeps the outer tree shape constant
-// across the busy flip (so the ScrollView + sibling pane don't re-measure -- the
-// reason this was opacity-toggled rather than `if`-gated originally).
-private struct ReplyingIndicatorBar: View {
-    let show: Bool
-    let startedAt: Date?
-    // A rotating whimsical status word (Claude-Code style) instead of a static
-    // "replying". SAFE here only because this is an isolated leaf view: the
-    // rotation timer re-renders THIS ~nothing view, never the pane/transcript.
-    @State private var wordIndex = 0
-    // User-customizable flavor text (Settings -> Chat messages). Empty overrides
-    // fall back to the built-in defaults, so a blank field never breaks the UI.
-    // @AppStorage in this ISOLATED leaf is safe: a pref change re-renders only
-    // this tiny view, never the pane/transcript.
-    @AppStorage(CustomMessages.thinkingWordsKey) private var thinkingRaw = ""
-    @AppStorage(CustomMessages.replyingLabelKey) private var replyingRaw = ""
-    private var words: [String] {
-        CustomMessages.words(thinkingRaw, fallback: CustomMessages.defaultThinkingWords)
-    }
-
-    var body: some View {
-        let words = self.words
-        return HStack(spacing: 6) {
-            // Mount the spinner ONLY while shown -- an unmounted ProgressView
-            // doesn't animate. A same-size placeholder holds the row height.
-            if show {
-                ProgressView().controlSize(.small)
-            } else {
-                Color.clear.frame(width: 16, height: 16)
-            }
-            Text(show ? "\(words[wordIndex % words.count])…"
-                      : CustomMessages.line(replyingRaw, fallback: CustomMessages.defaultReplyingLabel))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .contentTransition(.opacity)
-                .animation(Motion.animation(.easeInOut(duration: 0.25)), value: wordIndex)
-            if show, let startedAt {
-                Text(startedAt, style: .timer)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.tertiary)
-            }
-            Spacer()
-        }
-        .padding(.horizontal, Space.sm)
-        .padding(.top, 6)
-        .opacity(show ? 1 : 0)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Claude is replying")
-        .accessibilityHidden(!show)
-        .allowsHitTesting(false)
-        // Rotate the word every ~2.4s WHILE replying. The task is keyed on `show`
-        // so it starts on a fresh turn and cancels the instant the turn ends --
-        // no timer runs at rest. One @State bump per cycle; leaf-contained.
-        .task(id: show) {
-            guard show else { return }
-            wordIndex = Int.random(in: 0..<max(1, words.count))
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 2_400_000_000)
-                if Task.isCancelled { break }
-                wordIndex &+= 1
-            }
-        }
-    }
-}
