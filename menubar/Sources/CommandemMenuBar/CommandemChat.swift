@@ -206,8 +206,15 @@ final class CommandemChat: ObservableObject {
         var severity: Severity {
             let s = status.lowercased()
             if s == "rejected" { return .blocked }
-            if s != "allowed" { return .warning }   // e.g. allowed_warning
+            // overage is an INDEPENDENT wire field and must take precedence over
+            // the soft-warning branch: an "allowed_warning" event that is ALSO
+            // drawing on overage would otherwise mask as .warning, and the GUI
+            // full-auto quota backstop (autoContinueQuotaHalt) only halts on
+            // .blocked/.overage -- so the unattended loop would keep burning
+            // overage quota silently. Mirrors the Go runner's status-independent
+            // overage gate (RunnerShouldPause on w.Overage).
             if overage { return .overage }
+            if s != "allowed" { return .warning }   // e.g. allowed_warning, no overage
             return .silent
         }
     }
@@ -1055,6 +1062,18 @@ final class CommandemChat: ObservableObject {
                 // The pick didn't resume anything -- there's nothing to "continue
                 // where you left off," so cancel the restart continuation.
                 resumeContinuationPending = false
+                // Heal the running controlKey too: the pane will recompute its
+                // chatKey from the now-.auto pick as "<project>|@latest|...", so
+                // unless we rewrite the resume component here, the reattach guard
+                // (controlKey == chatKey) fails and the pane tears down + respawns
+                // this just-launched session (possibly mid continuation). The
+                // format is owned by CommandemChat.controlKey; only field [1]
+                // (the resume component) changed.
+                var parts = controlKey.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                if parts.count >= 2 {
+                    parts[1] = "@latest"
+                    controlKey = parts.joined(separator: "|")
+                }
             }
             // Restart continuation: full auto was armed and we resumed a real
             // conversation, so fire ONE continuation to pick the work back up.
@@ -1067,7 +1086,9 @@ final class CommandemChat: ObservableObject {
                     guard let self, self.autoContinue, self.autoContinueRemaining > 0,
                           self.process?.isRunning == true, self.pendingConfirm == nil,
                           self.pendingPlan == nil, self.flaggedTurn == nil,
-                          !KillSentinel.active else { return } // respect the kill brake on restart
+                          !KillSentinel.active, // respect the kill brake on restart
+                          !CommandemChat.autoContinueQuotaHalt(self.rateLimit?.severity) // and quota-overage
+                    else { return }
                     self.autoContinueRemaining -= 1
                     self.send(CommandemChat.autoContinuePrompt, auto: true)
                 }

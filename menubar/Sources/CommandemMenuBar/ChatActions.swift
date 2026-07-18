@@ -59,9 +59,14 @@ extension ChatPaneView {
     // no button for.
     func reconnectChat() {
         chat.lastError = nil
+        // MUST carry the current agent + its resume semantics: reconnect fires on
+        // ANY agent's error (codex/gemini share the ChatEvent protocol), and
+        // omitting agent: defaulted to claude while "@latest" is a claude-only
+        // session concept -- so reconnecting a failed codex/gemini chat silently
+        // respawned it as Claude. effectiveResume returns nil for non-claude.
         chat.start(commandemPath: model.commandemPath, project: project,
-                   mode: mode, resume: "@latest",
-                   model: chatModel, effort: chatEffort)
+                   mode: mode, resume: effectiveResume,
+                   model: chatModel, effort: chatEffort, agent: chatAgent)
     }
 
     func stopGenerating() {
@@ -77,9 +82,11 @@ extension ChatPaneView {
             guard chat.busy else { return }
             chat.stop()
             try? await Task.sleep(nanoseconds: 300_000_000)
+            // Respect the current agent (same bug class as reconnectChat): this
+            // fallback fires for any agent, so it must not default to claude.
             chat.start(commandemPath: model.commandemPath, project: project,
-                       mode: mode, resume: "@latest",
-                       model: chatModel, effort: chatEffort)
+                       mode: mode, resume: effectiveResume,
+                       model: chatModel, effort: chatEffort, agent: chatAgent)
         }
     }
 
@@ -94,7 +101,7 @@ extension ChatPaneView {
             try? await Task.sleep(nanoseconds: 300_000_000)
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: sid, fork: true,
-                       model: chatModel, effort: chatEffort)
+                       model: chatModel, effort: chatEffort, agent: chatAgent)
             model.flash("Forked conversation; original kept")
         }
     }
