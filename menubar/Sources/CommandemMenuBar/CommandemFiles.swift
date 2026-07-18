@@ -241,6 +241,9 @@ struct FilesPaneView: View {
     @State private var editing = false
     @State private var editBuffer = ""
     @State private var editOriginal = ""
+    // The file is text but too large to edit inline (see inlineEditCap); shown
+    // read-only with a nudge to open it in VS Code.
+    @State private var oversize = false
     @State private var editError = ""
     // Syntax highlighting is computed OFF the main thread into this buffer
     // (SyntaxHighlight.highlight is O(file) regex work; running it inline in body
@@ -383,26 +386,29 @@ struct FilesPaneView: View {
                         .buttonStyle(.borderless)
                         .keyboardShortcut("s", modifiers: .command)
                         .help("Save (Cmd-S)")
-                        Button { cancelEdit() } label: { Text("Cancel") }
-                            .buttonStyle(.borderless)
-                            .help("Discard changes")
+                        if editBuffer != editOriginal {
+                            Button { cancelEdit() } label: { Text("Revert") }
+                                .buttonStyle(.borderless)
+                                .help("Discard unsaved changes")
+                        }
                     } else {
+                        // Markdown renders by default; this toggle opens the raw
+                        // source (which loads editable via loadPreview).
                         if isMarkdownFile(node.name) {
                             Button {
                                 showMarkdownSource.toggle()
+                                loadPreview(node)
                             } label: {
-                                Image(systemName: showMarkdownSource ? "doc.richtext" : "chevron.left.forwardslash.chevron.right")
+                                Image(systemName: showMarkdownSource ? "doc.richtext" : "pencil")
                             }
                             .buttonStyle(.borderless)
-                            .help(showMarkdownSource ? "Show rendered markdown" : "Show raw source")
+                            .help(showMarkdownSource ? "Show rendered markdown" : "Edit source")
                         }
-                        if !isImageFile(node.name) && !isBinaryFile(node.name) {
-                            Button { beginEdit(node) } label: {
-                                Image(systemName: "pencil")
-                            }
-                            .buttonStyle(.borderless)
-                            .help("Edit this file")
-                            .accessibilityLabel("Edit file")
+                        // A text file too large to edit inline: point at VS Code
+                        // (normal text files are already editing, not here).
+                        if oversize {
+                            Text("large file - read only")
+                                .font(.caption2).foregroundStyle(.secondary)
                         }
                         Button {
                             openInVSCode(node)
@@ -535,24 +541,6 @@ struct FilesPaneView: View {
                 "otf", "mp3", "mp4", "mov", "avi", "wav"].contains(ext)
     }
 
-    // beginEdit loads the FULL file (not the 256KB-truncated preview) into the
-    // edit buffer -- saving a truncated buffer would delete everything past the
-    // preview cap, so the whole file is essential.
-    private func beginEdit(_ node: FileNode) {
-        let path = "\(workingDir)/\(node.relativePath)"
-        editError = ""
-        do {
-            let full = try String(contentsOfFile: path, encoding: .utf8)
-            editBuffer = full
-            editOriginal = full
-            editing = true
-        } catch {
-            editBuffer = ""
-            editOriginal = ""
-            editError = "Can't open for editing: \(error.localizedDescription)"
-            editing = true
-        }
-    }
 
     // saveEdit atomically writes the buffer back and refreshes the read-only view.
     private func saveEdit(_ node: FileNode) {
@@ -567,21 +555,37 @@ struct FilesPaneView: View {
         }
     }
 
+    // "Revert" now, not "Cancel": text files ARE the editor (no read-only mode
+    // to fall back to), so discarding just restores the buffer to disk state
+    // and stays in the editor. Markdown source reverts to the rendered view.
     private func cancelEdit() {
-        editing = false
         editError = ""
-        editBuffer = ""
-        editOriginal = ""
+        if let node = previewNode, isMarkdownFile(node.name) {
+            showMarkdownSource = false
+            loadPreview(node)
+            return
+        }
+        editBuffer = editOriginal
     }
+
+    // A text/code file opens EDITABLE by default -- an editor that makes you
+    // hunt for a pencil to type is backwards. Files larger than this open
+    // read-only (a multi-MB buffer in a TextKit editor is its own perf
+    // problem; "Open in VS Code" is the escape hatch), and markdown opens
+    // rendered with a source-edit toggle. Binary/image/PDF get their viewers.
+    private static let inlineEditCap = 2 * 1024 * 1024
 
     private func loadPreview(_ node: FileNode) {
         // Selecting another file leaves edit mode (unsaved edits are discarded --
         // the dirty dot + Save button flag that before a switch).
         editing = false
         editError = ""
+        oversize = false
         previewNode = node
         previewLoading = true
         previewContent = nil
+        editBuffer = ""
+        editOriginal = ""
         highlighted = nil
 
         if isImageFile(node.name) {
@@ -603,21 +607,36 @@ struct FilesPaneView: View {
         }
 
         let path = "\(workingDir)/\(node.relativePath)"
+        // Markdown defaults to the rendered view (not the editor); the source
+        // toggle enters editing. Everything else text opens editable.
+        let wantsEditor = !(isMarkdownFile(node.name) && !showMarkdownSource)
         Task.detached(priority: .userInitiated) {
-            let maxBytes = 256 * 1024
+            let size = (try? FileManager.default
+                .attributesOfItem(atPath: path)[.size] as? Int) ?? nil ?? 0
+            let cap = FilesPaneView.inlineEditCap
+            // Editable path: load the WHOLE file (a truncated edit buffer would
+            // delete everything past the cap on save). Read-only path: 256KB is
+            // plenty to preview.
+            let readCap = (wantsEditor && size <= cap) ? cap : 256 * 1024
             guard let fh = FileHandle(forReadingAtPath: path) else {
-                await MainActor.run {
-                    previewLoading = false
-                    previewContent = nil
-                }
+                await MainActor.run { previewLoading = false; previewContent = nil }
                 return
             }
             defer { try? fh.close() }
-            let data = fh.readData(ofLength: maxBytes)
+            let data = fh.readData(ofLength: readCap + 1)
             let text = String(data: data, encoding: .utf8)
             await MainActor.run {
-                previewContent = text
                 previewLoading = false
+                if let text, wantsEditor, size <= cap {
+                    editBuffer = text
+                    editOriginal = text
+                    editing = true
+                } else {
+                    // Rendered markdown, an oversize file, or undecodable bytes:
+                    // read-only. Flag oversize so the header can nudge VS Code.
+                    oversize = wantsEditor && size > cap
+                    previewContent = text
+                }
             }
         }
     }
