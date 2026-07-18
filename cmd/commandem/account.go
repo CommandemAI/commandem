@@ -50,7 +50,7 @@ func claudeAuth(verb string, jsonOut bool) int {
 	claudeBin := claudebin.Path()
 	if claudeBin == "" {
 		if jsonOut {
-			printJSON(map[string]any{"logged_in": false, "detail": claudebin.NotFoundMsg})
+			emitJSON(map[string]any{"logged_in": false, "detail": claudebin.NotFoundMsg})
 			return 1
 		}
 		fmt.Fprintln(os.Stderr, "commandem: "+claudebin.NotFoundMsg)
@@ -63,7 +63,7 @@ func claudeAuth(verb string, jsonOut bool) int {
 		// claude's auth-status output has no stable machine format, so
 		// surface the script-relevant boolean (exit 0 == logged in) plus
 		// the raw detail rather than parse it.
-		printJSON(map[string]any{"logged_in": err == nil, "detail": strings.TrimSpace(string(out))})
+		emitJSON(map[string]any{"logged_in": err == nil, "detail": strings.TrimSpace(string(out))})
 		if err != nil {
 			return 1
 		}
