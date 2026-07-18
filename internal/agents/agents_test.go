@@ -620,7 +620,7 @@ func TestEffectiveDenylistWith(t *testing.T) {
 }
 
 func TestClaudeArgs(t *testing.T) {
-	args := claudeArgs("fix the failing test", "bypassPermissions", "", "", false, nil)
+	args := claudeArgs("", "fix the failing test", "bypassPermissions", "", "", false, nil)
 
 	// Prompt must be the final positional arg.
 	if args[len(args)-1] != "fix the failing test" {
@@ -687,7 +687,7 @@ func TestClaudeArgs(t *testing.T) {
 
 	// --model: threaded for a real selection, absent for ""/"default",
 	// and the prompt stays the final positional either way.
-	m := claudeArgs("do it", "plan", "opus", "", false, nil)
+	m := claudeArgs("", "do it", "plan", "opus", "", false, nil)
 	if m[len(m)-1] != "do it" {
 		t.Errorf("task must remain last with --model, got %q", m[len(m)-1])
 	}
@@ -701,7 +701,7 @@ func TestClaudeArgs(t *testing.T) {
 		t.Errorf("--model not threaded, got %q", modelVal)
 	}
 	for _, none := range []string{"", "default"} {
-		a := claudeArgs("t", "plan", none, "", false, nil)
+		a := claudeArgs("", "t", "plan", none, "", false, nil)
 		for _, x := range a {
 			if x == "--model" {
 				t.Errorf("--model must be absent for %q", none)
@@ -710,7 +710,7 @@ func TestClaudeArgs(t *testing.T) {
 	}
 
 	// --effort: threaded for low|medium|high, absent otherwise.
-	e := claudeArgs("do it", "plan", "", "high", false, nil)
+	e := claudeArgs("", "do it", "plan", "", "high", false, nil)
 	if e[len(e)-1] != "do it" {
 		t.Errorf("task must remain last with --effort, got %q", e[len(e)-1])
 	}
@@ -724,7 +724,7 @@ func TestClaudeArgs(t *testing.T) {
 		t.Errorf("--effort not threaded, got %q", effVal)
 	}
 	for _, none := range []string{"", "default", "bogus"} {
-		for _, x := range claudeArgs("t", "plan", "", none, false, nil) {
+		for _, x := range claudeArgs("", "t", "plan", "", none, false, nil) {
 			if x == "--effort" {
 				t.Errorf("--effort must be absent for %q", none)
 			}
@@ -905,5 +905,39 @@ func TestParseAgentRunSurfacesScanError(t *testing.T) {
 	}
 	if sessionID != "s1" {
 		t.Errorf("lines read before the error should still parse; sessionID=%q", sessionID)
+	}
+}
+
+// The fleet-policy lift must reach the actual spawn argv: an unsafe_allow in
+// policy.toml drops that entry from --disallowedTools (and ONLY that entry),
+// and an ask-tier entry is folded into the unattended deny set.
+func TestPolicyReachesClaudeArgs(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	dir := os.Getenv("HOME") + "/Library/Application Support/commandem"
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+"/policy.toml", []byte(
+		"unsafe_allow = [\"git push\"]\nask = [\"docker push\"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	args := claudeArgs("", "do it", "bypassPermissions", "", "", false, nil)
+	var disallowed string
+	for i, a := range args {
+		if a == "--disallowedTools" && i+1 < len(args) {
+			disallowed = args[i+1]
+		}
+	}
+	if disallowed == "" {
+		t.Fatal("no --disallowedTools in argv")
+	}
+	if strings.Contains(disallowed, "Bash(git push:*)") {
+		t.Error("unsafe_allow lift did not reach --disallowedTools: git push still denied")
+	}
+	if !strings.Contains(disallowed, "Bash(gh:*)") {
+		t.Error("the rest of the floor must remain denied (gh missing)")
+	}
+	if !strings.Contains(disallowed, "Bash(docker push:*)") {
+		t.Error("ask tier must fold into the UNATTENDED deny set (docker push missing)")
 	}
 }

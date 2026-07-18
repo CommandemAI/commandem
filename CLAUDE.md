@@ -402,7 +402,19 @@ section above or in `commandem <verb> -h`.
   queue-visible AgentRun (created before spawn, done/failed on finish)
   so `commandem queue` shows the fleet live and `kill --run <id>` stops
   one worker between turns; `agents` list .claude/agents; `approvals`
-  cross-project approval inbox; `approve-tool` allow/deny one; `review` AI
+  cross-project approval inbox; `approve-tool` allow/deny one; `policy` the
+  FLEET POLICY surface: an editable never/ask-first/allowed command policy
+  applied across every repo + agent (`internal/policy`; ls/add/rm/test,
+  `--project` reads a repo's hand-authored `[policy]` manifest table). ALL
+  tiers are editable INCLUDING the shipped default floor (via the explicit
+  `unsafe_allow`) -- the doctrine invariant is DISCLOSURE, not immutability
+  (user decision 2026-07-18): every lift is greppable in policy.toml, shown
+  by `policy ls/test`, and named on stderr at every run spawn. Ask-first
+  gates interactively; UNATTENDED runs fold ask into deny (no human to
+  ask). Enforcement: claude precise via --disallowedTools (the policy base
+  feeds agents.claudeArgs; per-run --allow/--allow-web apply last,
+  unchanged); codex/gemini stay best-effort sandbox parity. `policy test
+  "<cmd>"` is the inspectable side, like `route`; `review` AI
   review of a diff -- also `--pr N` (AI-review a specific GitHub PR via `gh
   pr diff`) or `--range A..B`, with `--post approve|comment|request-changes`
   to submit the findings back as a GitHub review (the AI becomes a peer-
@@ -1172,8 +1184,10 @@ and **no silent execution**:
   only when *you* start it (never daemon/status-triggered). It is
   PLAN-ONLY by default (read-only); `--auto-execute` (off by
   default) is the explicit opt-in to also execute.
-- The non-overridable `agents.RiskyToolDenylist` applies on every
-  run, every mode: an unattended agent may do anything locally
+- The `agents.RiskyToolDenylist` DEFAULT floor applies on every run, every
+  mode (now the default content of the editable fleet policy -- see the
+  `policy` verb: lifts exist but only via explicit `unsafe_allow` config,
+  disclosed at every spawn; nothing lifts silently): an unattended agent may do anything locally
   reversible (edit/add/rm/commit) but is denied the egress + history
   CATEGORY -- git push/reset/rebase/filter/remote/tag, the network
   clients (gh/curl/wget/rsync/scp/ssh/nc), package publishers, the
