@@ -254,9 +254,32 @@ final class CommandemChat: ObservableObject {
     // "ready" (or first live content), so the view scrolls to the
     // bottom once instead of chasing every streamed historical line.
     private var historyBuffer: [ChatMessage] = []
+    // BOUNDED REPLAY. A resumed session's ENTIRE transcript is replayed by
+    // `claude --resume` (we can't ask it for fewer events), and holding all of
+    // it -- a real 128MB / 193MB session is thousands of rows -- is what made a
+    // resumed pane heavy even after the reader was made linear. Retain only the
+    // last `maxRetainedHistory` replayed messages: the display clamp already
+    // paints just the last 60, and claude keeps the FULL context server-side, so
+    // dropping older DISPLAY rows changes nothing the model sees. When we drop
+    // any, `historyTruncated` flags it so the transcript can say so honestly.
+    static let maxRetainedHistory = 500
+    // Trim in bulk once the buffer overshoots by this slack, so trimming is
+    // amortized O(1) per append (a removeFirst-per-line would be quadratic --
+    // the exact trap the pipe-reader fix just escaped).
+    private static let historyTrimSlack = 256
+    private(set) var historyTruncated = false
     // Set in start() when we optimistically pre-populated `messages` from the
     // transcript cache; the `ready` replay reconciles against it.
     private var preloadedSID: String?
+
+    // appendHistory buffers a replayed message under the retention bound.
+    private func appendHistory(_ m: ChatMessage) {
+        historyBuffer.append(m)
+        if historyBuffer.count > Self.maxRetainedHistory + Self.historyTrimSlack {
+            historyBuffer.removeFirst(historyBuffer.count - Self.maxRetainedHistory)
+            historyTruncated = true
+        }
+    }
 
     // Optional per-resume phase-timing callback. Set by start() when
     // POLARIS_CHAT_TIMING=1; nil otherwise. handle() and the stdout
@@ -1104,8 +1127,10 @@ final class CommandemChat: ObservableObject {
             // live ones the proxy's emit ts. Fall back to now.
             let ts = parseEventTS(ev.ts)
             if historical {
-                // Buffer — don't mutate @Published per line.
-                historyBuffer.append(
+                // Buffer — don't mutate @Published per line. Bounded (see
+                // appendHistory): a resumed session's full replay is dropped to
+                // a rolling window.
+                appendHistory(
                     ChatMessage(role: role, text: text, timestamp: ts, historical: true))
             } else {
                 flushHistory()
@@ -1152,7 +1177,7 @@ final class CommandemChat: ObservableObject {
             }
             if !adopt(&historyBuffer) { _ = adopt(&messages) }
             if hist {
-                historyBuffer.append(m)  // batched like other history
+                appendHistory(m)  // batched + bounded like other history
             } else {
                 flushHistory()
                 messages.append(m)
@@ -1287,6 +1312,20 @@ final class CommandemChat: ObservableObject {
         guard !historyBuffer.isEmpty else { return }
         messages.append(contentsOf: historyBuffer)
         historyBuffer.removeAll()
+        boundMessages()
+    }
+
+    // boundMessages caps the retained transcript to the same rolling window as
+    // the replay buffer. Display-only (claude keeps full context); keeps a
+    // resumed OR a very long active session from growing memory without limit.
+    private func boundMessages() {
+        // Fires ONCE per flush, so it trims TIGHT to the cap (no amortization
+        // slack, unlike the per-append buffer trim) -- the final retained count
+        // is exactly bounded.
+        if messages.count > Self.maxRetainedHistory {
+            messages.removeFirst(messages.count - Self.maxRetainedHistory)
+            historyTruncated = true
+        }
     }
 
     // reconcileHistory replaces flushHistory at the `ready` boundary. When we
