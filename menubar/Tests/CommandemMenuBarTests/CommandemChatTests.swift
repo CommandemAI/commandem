@@ -464,3 +464,42 @@ extension CommandemChatTests {
         XCTAssertFalse(CommandemChat.autoContinueQuotaHalt(nil), "no signal -> keep going")
     }
 }
+
+// MARK: - Bounded chat-resume replay
+
+extension CommandemChatTests {
+    // A resumed session replays its ENTIRE transcript; retaining thousands of
+    // rows is what made a resumed pane heavy. Feeding many historical messages
+    // must leave the retained transcript bounded, and flag the truncation.
+    func testResumeReplayIsBounded() throws {
+        let c = CommandemChat()
+        let n = CommandemChat.maxRetainedHistory + 900 // well past the cap + slack
+        for i in 0..<n {
+            handleJSONHelper(c, """
+            {"event":"message","role":"assistant","text":"historical row \(i)","historical":true}
+            """)
+        }
+        // Commit the buffered history the way `ready` does.
+        c.flushHistory()
+
+        XCTAssertLessThanOrEqual(c.messages.count, CommandemChat.maxRetainedHistory,
+            "retained transcript must be capped, got \(c.messages.count)")
+        XCTAssertTrue(c.historyTruncated, "dropping older rows must set historyTruncated")
+        // The rows kept are the MOST RECENT (the last row must survive).
+        XCTAssertEqual(c.messages.last?.text, "historical row \(n - 1)",
+            "the newest replayed message must be retained")
+    }
+
+    // A small resume is untouched: nothing dropped, no truncation flag.
+    func testSmallResumeNotTruncated() throws {
+        let c = CommandemChat()
+        for i in 0..<20 {
+            handleJSONHelper(c, """
+            {"event":"message","role":"assistant","text":"row \(i)","historical":true}
+            """)
+        }
+        c.flushHistory()
+        XCTAssertEqual(c.messages.count, 20)
+        XCTAssertFalse(c.historyTruncated)
+    }
+}

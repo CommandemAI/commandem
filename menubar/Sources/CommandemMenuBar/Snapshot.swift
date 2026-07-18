@@ -1,4 +1,6 @@
 import AppKit
+import CoreText
+import PDFKit
 import SwiftUI
 
 // Snapshot is a development UI-audit harness. Set POLARIS_SNAPSHOT to
@@ -781,6 +783,90 @@ enum Snapshot {
         shot("33-chat-bg", into: dir, size: CGSize(width: 520, height: 360)) {
             chatBackgroundFixtureView()
         }
+
+        // PDF viewing (new): a .pdf in the Files tab used to dead-end at
+        // "Unable to read file"; PDFPreview (PDFKit) renders it. Fixture PDF is
+        // generated in-harness so no binary lives in the repo.
+        //
+        // NB PDFView itself can't be captured: it tiles pages asynchronously on
+        // a live run loop, which the off-screen synchronous ImageRenderer
+        // doesn't drive (it renders a blank page). So this snapshot draws the
+        // page SYNCHRONOUSLY (PDFPage image) on PDFPreview's dark themed
+        // backdrop -- representative of what the user sees, and it actually
+        // renders. Don't "fix" it back to a bare PDFPreview; that goes blank.
+        trace("34-pdf")
+        let pdfPage = fixturePDFPageImage()
+        shot("34-pdf", into: dir, size: CGSize(width: 640, height: 520)) {
+            ZStack {
+                Color(NSColor(white: 0.12, alpha: 1)) // PDFPreview's dark backdrop
+                if let pdfPage {
+                    Image(nsImage: pdfPage)
+                        .resizable().aspectRatio(contentMode: .fit)
+                        .padding(20)
+                        .shadow(radius: 8)
+                }
+            }
+        }
+
+        // Editable-by-default: text/code files open straight in the editor
+        // (no pencil). Same CodeEditSourceEditor the Files tab now shows on
+        // selection.
+        trace("35-files-edit")
+        shot("35-files-edit", into: dir, size: CGSize(width: 700, height: 460)) {
+            CommandemSourceEditor(
+                text: .constant("""
+                package main
+
+                // Selecting this file opened it editable -- no pencil hunt.
+                func main() {
+                    greet("commandem")
+                }
+
+                func greet(_ who: String) {
+                    println("hello, " + who)
+                }
+                """),
+                languageHint: "go")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    // fixturePDFPageImage generates the fixture PDF and renders its first page
+    // to an NSImage synchronously (PDFPage.thumbnail), for the snapshot -- see
+    // the note at the call site on why PDFView itself can't be captured.
+    private static func fixturePDFPageImage() -> NSImage? {
+        let url = fixturePDFURL()
+        guard let doc = PDFDocument(url: url), let page = doc.page(at: 0) else { return nil }
+        return page.thumbnail(of: CGSize(width: 612, height: 792), for: .mediaBox)
+    }
+
+    // fixturePDFURL writes a small one-page PDF to a temp file and returns its
+    // URL, so the PDF snapshot needs no committed binary.
+    private static func fixturePDFURL() -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("commandem-snapshot-fixture.pdf")
+        let pageRect = CGRect(x: 0, y: 0, width: 612, height: 792)
+        guard let ctx = CGContext(url as CFURL, mediaBox: nil, nil) else { return url }
+        var box = pageRect
+        ctx.beginPage(mediaBox: &box)
+        ctx.setFillColor(NSColor.white.cgColor)
+        ctx.fill(pageRect)
+        let title = NSAttributedString(string: "Commandem PDF preview", attributes: [
+            .font: NSFont.boldSystemFont(ofSize: 26), .foregroundColor: NSColor.black])
+        let body = NSAttributedString(string:
+            "A PDF in a repo -- a spec, a datasheet, an exported design -- now\nopens in the Files tab via PDFKit instead of dead-ending.",
+            attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.darkGray])
+        drawText(title, at: CGPoint(x: 54, y: 690), in: ctx)
+        drawText(body, at: CGPoint(x: 54, y: 630), in: ctx)
+        ctx.endPage()
+        ctx.closePDF()
+        return url
+    }
+
+    private static func drawText(_ s: NSAttributedString, at p: CGPoint, in ctx: CGContext) {
+        let line = CTLineCreateWithAttributedString(s)
+        ctx.textPosition = p
+        CTLineDraw(line, ctx)
     }
 
     @ViewBuilder private static func chatBackgroundFixtureView() -> some View {
