@@ -2,11 +2,69 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
+	"io"
 	"net"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
+
+// emitHookDecision's output is an EXTERNAL claude contract (PreToolUse): the
+// exact key set + hookEventName. Guard it so a rename can't silently break the
+// gate (a drift symptom from the contract-resilience doctrine).
+func TestEmitHookDecisionContract(t *testing.T) {
+	orig := os.Stdout
+	r, w, _ := os.Pipe()
+	os.Stdout = w
+	emitHookDecision("deny", "nope")
+	w.Close()
+	os.Stdout = orig
+
+	var out struct {
+		HSO struct {
+			Name   string `json:"hookEventName"`
+			Dec    string `json:"permissionDecision"`
+			Reason string `json:"permissionDecisionReason"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.NewDecoder(r).Decode(&out); err != nil {
+		t.Fatalf("hook output is not valid JSON: %v", err)
+	}
+	if out.HSO.Name != "PreToolUse" {
+		t.Errorf("hookEventName = %q, want PreToolUse", out.HSO.Name)
+	}
+	if out.HSO.Dec != "deny" || out.HSO.Reason != "nope" {
+		t.Errorf("decision/reason = %q/%q, want deny/nope", out.HSO.Dec, out.HSO.Reason)
+	}
+}
+
+// cmdChatPermissionHook must FAIL CLOSED and exit 0: no --sock -> deny, exit 0
+// (claude reads the decision; a non-zero exit would be treated as a hook error).
+func TestChatPermissionHookFailsClosed(t *testing.T) {
+	origIn := os.Stdin
+	rIn, wIn, _ := os.Pipe()
+	wIn.Close() // empty stdin so the payload read returns immediately
+	os.Stdin = rIn
+	defer func() { os.Stdin = origIn }()
+
+	orig := os.Stdout
+	r, w, _ := os.Pipe()
+	os.Stdout = w
+	code := cmdChatPermissionHook(nil) // no --sock
+	w.Close()
+	os.Stdout = orig
+
+	if code != 0 {
+		t.Errorf("hook exit = %d, want 0 (always 0 so claude reads the decision)", code)
+	}
+	b, _ := io.ReadAll(r)
+	if !strings.Contains(string(b), `"permissionDecision":"deny"`) {
+		t.Errorf("no --sock must fail closed to deny; got: %s", b)
+	}
+}
 
 // fakeProxy listens on a unix socket and replies with reply to the
 // first line it receives, then closes. Returns the socket path.
