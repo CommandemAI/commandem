@@ -179,7 +179,36 @@ enum Snapshot {
         return m
     }
 
+    static func renderTrayStrip(into dir: String) {
+        let exprs: [MascotExpr] = [.resting, .commanding, .alert, .curious, .worried, .sleepy, .proud]
+        let pt: CGFloat = 18, gap: CGFloat = 14, pad: CGFloat = 10
+        let w = pad * 2 + CGFloat(exprs.count) * pt + CGFloat(exprs.count - 1) * gap
+        let h: CGFloat = 24 + pad * 2 // a 24pt menu bar
+        let img = NSImage(size: NSSize(width: w, height: h))
+        img.lockFocus()
+        NSColor(white: 0.16, alpha: 1).setFill()
+        NSRect(x: 0, y: 0, width: w, height: h).fill()
+        var x = pad
+        for e in exprs {
+            let face = MascotFace.image(e, form: .tray, px: pt)
+            // template -> draw as white (menu bar recolors; approximate here)
+            let y = (h - pt) / 2
+            face.draw(in: NSRect(x: x, y: y, width: pt, height: pt),
+                      from: .zero, operation: .sourceOver, fraction: 1,
+                      respectFlipped: true, hints: nil)
+            x += pt + gap
+        }
+        img.unlockFocus()
+        if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: "\(dir)/00-tray-strip.png"))
+        }
+    }
+
     static func renderAll(into dir: String) {
+        // Tray-icon sanity: render every mascot expression at the real menu-bar
+        // point size on a bar-like strip, so a size/zoom change is eyeballable.
+        renderTrayStrip(into: dir)
         let m = fixtureModel()
         let attn = m.attentionProjects.first
             ?? m.projects.first ?? CommandemProject(
