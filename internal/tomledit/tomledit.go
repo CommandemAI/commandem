@@ -104,3 +104,102 @@ func EncString(s string) string {
 
 // EncInt renders a TOML integer.
 func EncInt(n int) string { return strconv.Itoa(n) }
+
+// --- section-scoped editing ------------------------------------------------
+//
+// The top-level helpers above deliberately stop at the first [section]. These
+// extend the same surgical discipline INTO one named [section] -- for the
+// manifest's [policy] table -- still touching only the lines that change.
+
+// SectionBounds locates [name]'s body: start = the line AFTER the header,
+// end = the first line that opens another section ("[" prefix) or begins a
+// managed block (managedPrefix, e.g. "# >>>"), or len(lines). found=false if
+// the header is absent.
+func SectionBounds(lines []string, name, managedPrefix string) (start, end int, found bool) {
+	header := "[" + name + "]"
+	for i, l := range lines {
+		if strings.TrimSpace(l) == header {
+			start = i + 1
+			end = len(lines)
+			for j := start; j < len(lines); j++ {
+				t := strings.TrimSpace(lines[j])
+				if strings.HasPrefix(t, "[") ||
+					(managedPrefix != "" && strings.HasPrefix(t, managedPrefix)) {
+					end = j
+					break
+				}
+			}
+			return start, end, true
+		}
+	}
+	return 0, 0, false
+}
+
+// SetKeyInSection sets key inside [section], creating the section if absent.
+// A new section is inserted BEFORE the first managedPrefix line (so it never
+// lands inside a managed block) else appended at EOF.
+func SetKeyInSection(lines []string, section, key, encoded, managedPrefix string) []string {
+	start, end, found := SectionBounds(lines, section, managedPrefix)
+	if !found {
+		at := len(lines)
+		if managedPrefix != "" {
+			for i, l := range lines {
+				if strings.HasPrefix(strings.TrimSpace(l), managedPrefix) {
+					at = i
+					break
+				}
+			}
+		}
+		ins := []string{"", "[" + section + "]", key + " = " + encoded}
+		out := make([]string, 0, len(lines)+len(ins))
+		out = append(out, lines[:at]...)
+		out = append(out, ins...)
+		out = append(out, lines[at:]...)
+		return out
+	}
+	for i := start; i < end; i++ {
+		if isKeyLine(lines[i], key) {
+			lines[i] = key + " = " + encoded
+			return lines
+		}
+	}
+	// Append after the last non-blank line of the section body.
+	at := end
+	for at > start && strings.TrimSpace(lines[at-1]) == "" {
+		at--
+	}
+	out := make([]string, 0, len(lines)+1)
+	out = append(out, lines[:at]...)
+	out = append(out, key+" = "+encoded)
+	out = append(out, lines[at:]...)
+	return out
+}
+
+// RemoveKeyInSection deletes the first ACTIVE assignment of key inside
+// [section]; if that leaves the section body empty, the header goes too.
+func RemoveKeyInSection(lines []string, section, key, managedPrefix string) []string {
+	start, end, found := SectionBounds(lines, section, managedPrefix)
+	if !found {
+		return lines
+	}
+	for i := start; i < end; i++ {
+		if isActiveKeyLine(lines[i], key) {
+			lines = append(lines[:i:i], lines[i+1:]...)
+			end--
+			break
+		}
+	}
+	// Empty body (only blanks/comments-free)? Drop the header line too.
+	empty := true
+	for j := start; j < end; j++ {
+		if strings.TrimSpace(lines[j]) != "" {
+			empty = false
+			break
+		}
+	}
+	if empty {
+		// remove trailing blanks of the body then the header
+		lines = append(lines[:start-1:start-1], lines[end:]...)
+	}
+	return lines
+}

@@ -32,6 +32,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/store"
 )
@@ -222,6 +223,11 @@ type ChatEvent struct {
 	// Additive optional fields -- an old client ignores them (no schema bump).
 	Elevated     bool   `json:"elevated,omitempty"`
 	ElevatedNote string `json:"elevated_note,omitempty"`
+	// PolicyAsk marks a confirm card raised by an ASK-TIER fleet-policy rule
+	// (vs the standard gate): the user said "ask me first" for this command.
+	// Additive fields; older shells ignore them by contract.
+	PolicyAsk     bool   `json:"policy_ask,omitempty"`
+	PolicyAskNote string `json:"policy_ask_note,omitempty"`
 	// tool / tool_result: a tool call and its outcome, correlated by
 	// ToolID (claude's tool_use id). `tool` carries Tool+ToolInput;
 	// `tool_result` carries Text (server-capped) + ToolError. The
@@ -330,18 +336,22 @@ type ChatOpts struct {
 // the denylist, and server-side quota -- not dollars. The unattended
 // agent runtime (claudeArgs) keeps the $5 backstop, where a runaway
 // loop genuinely needs one.
-func chatArgs(mode, resumeID string, fork bool, model, effort, settingsJSON string, allowElevated bool, tier AutonomyTier) []string {
+func chatArgs(eff policy.Effective, mode, resumeID string, fork bool, model, effort, settingsJSON string, allowElevated bool, tier AutonomyTier) []string {
 	if mode == "" {
 		mode = "default"
 	}
-	// The --disallowedTools WALL. Default: the full RiskyToolDenylist (or, with
-	// allowElevated, minus the liftable remainder routed to the gate). In a
-	// bypass-mode autonomy tier the wall becomes the tier's own: Guarded/
-	// GuardedWeb wall exactly the hard floor (the liftable set reaches the gate
-	// to prompt), and Full walls NOTHING (true full auto). See autonomy.go.
-	disallowed := ChatDenylist(allowElevated)
+	// The --disallowedTools WALL, now built from the FLEET POLICY (the shipped
+	// floor is its default content; unsafe_allow lifts apply here too and are
+	// disclosed at spawn). gatePresent decides the ask tier's fate: with a live
+	// gate ask entries stay OFF the wall (they prompt); without one they fold
+	// into it ("ask me first" = "not without me"). In a bypass-mode autonomy
+	// tier the wall is the tier's own (hard floor or nothing) OVERLAID with the
+	// policy: user deny entries and (gate-less) ask entries stay walled even
+	// under Full -- the user's explicit policy outranks the tier's permissiveness.
+	gatePresent := settingsJSON != ""
+	disallowed := policyChatWall(eff, allowElevated, gatePresent)
 	if mode == "bypassPermissions" && tier != AutonomyStandard {
-		disallowed = tier.blockedTools() // hard floor (guarded) or nil (full)
+		disallowed = policyTierWall(eff, tier, gatePresent)
 	}
 	a := []string{
 		"-p",
@@ -1171,6 +1181,15 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// so a dropped denylist entry always has a live gate to catch it. If the
 	// gate can't come up (any reason), it stays false and the full floor
 	// applies -- fail-safe.
+	// FLEET POLICY: one read per session. Lifts are disclosed on STDERR at
+	// every spawn (the doctrine invariant) -- deliberately NOT a transcript
+	// banner: per-switch transcript spam was a recorded complaint, and stderr
+	// + `policy ls` keep the lift visible without it.
+	eff := policyEffectiveFor(opts.WorkingDir)
+	for _, line := range eff.DisclosureLines() {
+		fmt.Fprintln(os.Stderr, line)
+	}
+
 	allowElevated := false
 	if opts.InteractiveApproval && opts.Mode == "default" {
 		if exe, err := os.Executable(); err != nil {
@@ -1183,6 +1202,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 				Text: "interactive approval unavailable (" + err.Error() + "); using static permissions"})
 		} else {
 			gate = g
+			g.policy = eff
 			allowElevated = opts.AllowElevated // gate is live in this branch
 			settingsJSON = g.settingsJSON(exe, allowElevated)
 			go gate.serve(ctx)
@@ -1212,6 +1232,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			opts.Autonomy = AutonomyStandard
 		} else {
 			g.tier = opts.Autonomy
+			g.policy = eff
 			gate = g
 			settingsJSON = g.settingsJSON(exe, false)
 			go gate.serve(ctx)
@@ -1254,7 +1275,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	var stderr strings.Builder
 	resumeFellBack := false
 	for attempt := 0; ; attempt++ {
-		c := exec.CommandContext(ctx, claudeBin, chatArgs(opts.Mode, opts.ResumeID, opts.Fork, opts.Model, opts.Effort, settingsJSON, allowElevated, opts.Autonomy)...)
+		c := exec.CommandContext(ctx, claudeBin, chatArgs(eff, opts.Mode, opts.ResumeID, opts.Fork, opts.Model, opts.Effort, settingsJSON, allowElevated, opts.Autonomy)...)
 		c.Dir = opts.WorkingDir
 		c.Env = claudeEnv() // strip nested-session markers (see agents.go)
 		reapProcessGroup(c) // group-reap claude + MCP grandchildren on teardown

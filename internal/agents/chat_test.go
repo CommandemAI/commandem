@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"io"
 	"os"
 	"path/filepath"
@@ -21,7 +22,7 @@ import (
 // a long-lived chat process truncates real conversations and is notional
 // on a flat subscription; capability safety is mode + denylist.
 func TestChatArgsSafetyFloor(t *testing.T) {
-	args := chatArgs("bypassPermissions", "", false, "", "", "", false, AutonomyStandard)
+	args := chatArgs(policy.EffectiveFor(""), "bypassPermissions", "", false, "", "", "", false, AutonomyStandard)
 
 	joined := strings.Join(args, " ")
 	for _, must := range []string{
@@ -63,47 +64,47 @@ func TestChatArgsSafetyFloor(t *testing.T) {
 	}
 
 	// Empty mode defaults; resume id is appended only when set.
-	if a := chatArgs("", "", false, "", "", "", false, AutonomyStandard); !contains(a, "default") {
+	if a := chatArgs(policy.EffectiveFor(""), "", "", false, "", "", "", false, AutonomyStandard); !contains(a, "default") {
 		t.Errorf("empty mode should default to \"default\", got %v", a)
 	}
-	withResume := chatArgs("plan", "sess-123", false, "", "", "", false, AutonomyStandard)
+	withResume := chatArgs(policy.EffectiveFor(""), "plan", "sess-123", false, "", "", "", false, AutonomyStandard)
 	if !contains(withResume, "--resume") || !contains(withResume, "sess-123") {
 		t.Errorf("resume id not threaded: %v", withResume)
 	}
-	if contains(chatArgs("plan", "", false, "", "", "", false, AutonomyStandard), "--resume") {
+	if contains(chatArgs(policy.EffectiveFor(""), "plan", "", false, "", "", "", false, AutonomyStandard), "--resume") {
 		t.Error("--resume must be absent when no resume id")
 	}
 	// --fork-session: present only with fork=true AND a resume id (a fork
 	// branches a resumed session; it is meaningless without one).
-	if !contains(chatArgs("plan", "sess-123", true, "", "", "", false, AutonomyStandard), "--fork-session") {
+	if !contains(chatArgs(policy.EffectiveFor(""), "plan", "sess-123", true, "", "", "", false, AutonomyStandard), "--fork-session") {
 		t.Error("--fork-session must be present with fork=true + a resume id")
 	}
-	if contains(chatArgs("plan", "", true, "", "", "", false, AutonomyStandard), "--fork-session") {
+	if contains(chatArgs(policy.EffectiveFor(""), "plan", "", true, "", "", "", false, AutonomyStandard), "--fork-session") {
 		t.Error("--fork-session must be absent without a resume id")
 	}
-	if contains(chatArgs("plan", "sess-123", false, "", "", "", false, AutonomyStandard), "--fork-session") {
+	if contains(chatArgs(policy.EffectiveFor(""), "plan", "sess-123", false, "", "", "", false, AutonomyStandard), "--fork-session") {
 		t.Error("--fork-session must be absent when fork=false")
 	}
 	// --model: present for a real selection, absent for ""/"default".
-	withModel := chatArgs("plan", "", false, "sonnet", "", "", false, AutonomyStandard)
+	withModel := chatArgs(policy.EffectiveFor(""), "plan", "", false, "sonnet", "", "", false, AutonomyStandard)
 	if !contains(withModel, "--model") || !contains(withModel, "sonnet") {
 		t.Errorf("model not threaded: %v", withModel)
 	}
-	if contains(chatArgs("plan", "", false, "", "", "", false, AutonomyStandard), "--model") {
+	if contains(chatArgs(policy.EffectiveFor(""), "plan", "", false, "", "", "", false, AutonomyStandard), "--model") {
 		t.Error("--model must be absent when model is empty")
 	}
-	if contains(chatArgs("plan", "", false, "default", "", "", false, AutonomyStandard), "--model") {
+	if contains(chatArgs(policy.EffectiveFor(""), "plan", "", false, "default", "", "", false, AutonomyStandard), "--model") {
 		t.Error("--model must be absent when model is \"default\"")
 	}
 	// --effort: present for low|medium|high, absent otherwise.
-	withEffort := chatArgs("plan", "", false, "", "medium", "", false, AutonomyStandard)
+	withEffort := chatArgs(policy.EffectiveFor(""), "plan", "", false, "", "medium", "", false, AutonomyStandard)
 	if !contains(withEffort, "--effort") || !contains(withEffort, "medium") {
 		t.Errorf("effort not threaded: %v", withEffort)
 	}
-	if contains(chatArgs("plan", "", false, "", "", "", false, AutonomyStandard), "--effort") {
+	if contains(chatArgs(policy.EffectiveFor(""), "plan", "", false, "", "", "", false, AutonomyStandard), "--effort") {
 		t.Error("--effort must be absent when empty")
 	}
-	if contains(chatArgs("plan", "", false, "", "bogus", "", false, AutonomyStandard), "--effort") {
+	if contains(chatArgs(policy.EffectiveFor(""), "plan", "", false, "", "bogus", "", false, AutonomyStandard), "--effort") {
 		t.Error("--effort must be absent for an invalid level")
 	}
 }

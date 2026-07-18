@@ -21,14 +21,18 @@ package main
 // `--project` is phase 2 (hand-author it in the manifest for now).
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/tomledit"
 )
 
@@ -71,6 +75,14 @@ func cmdPolicy(cmd *cobra.Command, args []string) int {
 	}
 
 	switch args[0] {
+	case "audit":
+		n := 20
+		if len(args) > 1 {
+			if v, err := strconv.Atoi(args[1]); err == nil && v > 0 {
+				n = v
+			}
+		}
+		return policyAudit(n, jsonOut)
 	case "test":
 		if len(args) < 2 {
 			fmt.Fprintln(os.Stderr, "commandem: `policy test` needs a command string, e.g. `commandem policy test \"git push origin dev\"`.")
@@ -96,7 +108,22 @@ func cmdPolicy(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: unknown tier %q (deny|ask|allow|unsafe-allow).\n", args[1])
 			return 2
 		}
-		pattern := strings.TrimSpace(strings.Join(args[2:], " "))
+		// `policy add <tier> "<pattern>" [<project>]` -- with a trailing
+		// project pattern the rule lands in THAT repo's manifest [policy]
+		// table (versioned with the code it governs); without one it edits
+		// the global policy.toml. The pattern arg is one (quoted) argv.
+		pattern := strings.TrimSpace(args[2])
+		projPat := ""
+		if len(args) > 3 {
+			projPat = args[3]
+		}
+		if projPat != "" {
+			wd, name, code := resolve(projPat)
+			if code != 0 {
+				return code
+			}
+			return policyEditProject(tier, pattern, wd, name, args[0] == "add")
+		}
 		if args[0] == "add" {
 			return policyEditGlobal(tier, pattern, true)
 		}
@@ -278,4 +305,143 @@ func liftInertNote(tier, norm string) {
 	}
 	fmt.Printf("  NOTE: %q is not a shipped floor entry -- unsafe_allow only lifts the floor, so this entry is inert.\n",
 		policy.FriendlyName(norm))
+}
+
+// policyEditProject adds/removes one pattern in the PROJECT manifest's
+// [policy] table -- section-scoped line edits (internal/tomledit), so the
+// user's manifest comments, other sections, and the managed roadmap block
+// survive byte-for-byte (the [policy] section is always created BEFORE the
+// managed block; landing after/inside it was the phase-corruption class).
+func policyEditProject(tier, pattern, workingDir, projectName string, add bool) int {
+	if pattern == "" {
+		fmt.Fprintln(os.Stderr, "commandem: empty pattern.")
+		return 2
+	}
+	mp := registry.ManifestPath(workingDir)
+	raw, err := os.ReadFile(mp)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %s has no manifest (%v).\n  Run `commandem init` in %s first.\n",
+			projectName, err, workingDir)
+		return 1
+	}
+
+	cur := policy.LoadProject(workingDir)
+	list := map[string]*[]string{
+		"deny": &cur.Deny, "ask": &cur.Ask,
+		"allow": &cur.Allow, "unsafe_allow": &cur.UnsafeAllow,
+	}[tier]
+
+	norm := policy.NormalizeEntry(pattern)
+	idx := -1
+	for i, e := range *list {
+		if policy.NormalizeEntry(e) == norm {
+			idx = i
+			break
+		}
+	}
+	if add {
+		if idx >= 0 {
+			fmt.Printf("commandem: %q is already in %s's %s.\n", pattern, projectName, tier)
+			return 0
+		}
+		*list = append(*list, pattern)
+	} else {
+		if idx < 0 {
+			fmt.Fprintf(os.Stderr, "commandem: %q is not in %s's %s.\n", pattern, projectName, tier)
+			return 1
+		}
+		*list = append((*list)[:idx], (*list)[idx+1:]...)
+	}
+
+	const managed = "# >>>" // roadmap managed-block marker family
+	lines := strings.Split(string(raw), "\n")
+	if len(*list) == 0 {
+		lines = tomledit.RemoveKeyInSection(lines, "policy", tier, managed)
+	} else {
+		enc := make([]string, 0, len(*list))
+		for _, e := range *list {
+			enc = append(enc, tomledit.EncString(e))
+		}
+		lines = tomledit.SetKeyInSection(lines, "policy", tier, "["+strings.Join(enc, ", ")+"]", managed)
+	}
+	if err := store.WriteAtomic(mp, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+
+	verb := "added to"
+	if !add {
+		verb = "removed from"
+	}
+	fmt.Printf("commandem: %q %s %s's %s (%s).\n", pattern, verb, projectName, tier, mp)
+	if tier == "unsafe_allow" && add {
+		fmt.Printf("  This LIFTS a shipped floor entry FOR %s: %q will be PERMITTED in its agent runs.\n",
+			projectName, policy.FriendlyName(norm))
+		fmt.Println("  The lift is disclosed on stderr at every run start (no silent escalation).")
+	}
+	liftInertNote(tier, norm)
+	return 0
+}
+
+// policyAudit shows the most recent gate decisions from policy_audit.jsonl --
+// who was asked what, and what they said (the history half of the disclosure
+// invariant; live pending asks are the approvals inbox).
+func policyAudit(n int, jsonOut bool) int {
+	path := support.Path("policy_audit.jsonl")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		if jsonOut {
+			return emitJSON(map[string]any{"audit": []any{}})
+		}
+		fmt.Println("No policy audit entries yet (gate decisions land in " + path + ").")
+		return 0
+	}
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	type entry struct {
+		TS       string `json:"ts"`
+		Project  string `json:"project"`
+		Tool     string `json:"tool"`
+		Preview  string `json:"preview"`
+		Kind     string `json:"kind"`
+		Decision string `json:"decision"`
+		Reason   string `json:"reason"`
+	}
+	var entries []entry
+	for _, l := range lines {
+		var e entry
+		if json.Unmarshal([]byte(l), &e) == nil && e.TS != "" {
+			entries = append(entries, e)
+		}
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"audit": entries})
+	}
+	if len(entries) == 0 {
+		fmt.Println("No policy audit entries yet.")
+		return 0
+	}
+	fmt.Printf("Recent gate decisions (last %d):\n\n", len(entries))
+	for _, e := range entries {
+		mark := "?"
+		switch e.Decision {
+		case "allow":
+			mark = "ALLOW"
+		case "deny":
+			mark = "DENY "
+		}
+		kind := e.Kind
+		if kind == "" {
+			kind = "gate"
+		}
+		preview := e.Preview
+		if len(preview) > 48 {
+			preview = preview[:47] + "…"
+		}
+		fmt.Printf("  %s  %-5s %-9s %-14s %s\n",
+			e.TS, mark, "["+kind+"]", e.Project, preview)
+	}
+	return 0
 }

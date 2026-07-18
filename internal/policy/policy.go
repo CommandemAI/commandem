@@ -171,6 +171,11 @@ func EffectiveFor(workingDir string) Effective {
 	return effective(LoadGlobal(), LoadProject(workingDir))
 }
 
+// EffectiveMerge merges two explicit tiers -- the exported form of the merge
+// for callers/tests that construct policies in memory (EffectiveFor is the
+// file-loading production path).
+func EffectiveMerge(global, project Policy) Effective { return effective(global, project) }
+
 func effective(global, project Policy) Effective {
 	var eff Effective
 

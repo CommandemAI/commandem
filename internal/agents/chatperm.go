@@ -37,6 +37,9 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // interactiveApprovalMatcher is the claude hook `matcher` (a regex
@@ -86,6 +89,10 @@ type permGate struct {
 	// the human. AutonomyStandard (the default) leaves the legacy behavior --
 	// every matched call prompts. See autonomy.go.
 	tier AutonomyTier
+
+	// policy is the session's effective fleet policy: ask-tier rules make a
+	// call ALWAYS prompt (even in bypass tiers that would auto-approve it).
+	policy policy.Effective
 
 	mu      sync.Mutex
 	pending map[string]chan permDecision // keyed by confirm id
@@ -211,12 +218,18 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		id = fmt.Sprintf("c_%d", time.Now().UnixNano())
 	}
 
+	// FLEET-POLICY ASK TIER first: a command the user marked "ask me first"
+	// ALWAYS prompts -- it preempts every tier's auto-approve. This is the
+	// interactive half of the ask contract (unattended runs fold ask into
+	// deny before spawn).
+	askNote, isPolicyAsk := policyAskMatch(g.policy, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+
 	// Autonomy tier: in a bypass tier, AUTO-APPROVE a call that shouldn't prompt
 	// (reversible/local work, or -- under GuardedWeb -- a web read) without ever
 	// surfacing a card. Only a liftable OUTWARD call falls through to the human
 	// prompt below. The hard floor never reaches this hook (it stays walled via
 	// --disallowedTools), so the classifier never has to defend against it here.
-	if g.tier.isBypassTier() &&
+	if !isPolicyAsk && g.tier.isBypassTier() &&
 		!g.tier.ShouldPrompt(p.ToolName, bashCommand(p.ToolName, p.ToolInput)) {
 		writeDecision(conn, permDecision{Decision: "allow"})
 		return
@@ -256,18 +269,28 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	})
 
 	g.emit(ChatEvent{
-		Event:        "confirm",
-		Ts:           time.Now().UTC().Format(time.RFC3339),
-		ConfirmID:    id,
-		Tool:         p.ToolName,
-		ToolInput:    preview,
-		Diff:         diff,
-		Elevated:     isElevated,
-		ElevatedNote: elevNote,
+		Event:         "confirm",
+		Ts:            time.Now().UTC().Format(time.RFC3339),
+		ConfirmID:     id,
+		Tool:          p.ToolName,
+		ToolInput:     preview,
+		Diff:          diff,
+		Elevated:      isElevated,
+		ElevatedNote:  elevNote,
+		PolicyAsk:     isPolicyAsk,
+		PolicyAskNote: askNote,
 	})
 
+	auditKind := "gate"
+	if isPolicyAsk {
+		auditKind = "ask"
+	} else if isElevated {
+		auditKind = "elevated"
+	}
 	select {
 	case d := <-ch:
+		appendAudit(auditEntry{Project: g.project, Tool: p.ToolName,
+			Preview: preview, Kind: auditKind, Decision: d.Decision, Reason: d.Reason})
 		// Log an approved escalation: a normally-blocked tool ran because the
 		// human said so (the doctrine: escalations are explicit AND logged).
 		if isElevated && d.Decision == "allow" {
@@ -277,6 +300,8 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		}
 		writeDecision(conn, d)
 	case <-ctx.Done():
+		appendAudit(auditEntry{Project: g.project, Tool: p.ToolName,
+			Preview: preview, Kind: auditKind, Decision: "deny", Reason: "chat ended"})
 		writeDecision(conn, permDecision{Decision: "deny",
 			Reason: "commandem: chat ended before you decided"})
 	case <-time.After(permTimeout):
@@ -285,6 +310,8 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			Ts:   time.Now().UTC().Format(time.RFC3339),
 			Text: fmt.Sprintf("permission prompt for %s timed out - denied", p.ToolName),
 		})
+		appendAudit(auditEntry{Project: g.project, Tool: p.ToolName,
+			Preview: preview, Kind: auditKind, Decision: "deny", Reason: "timed out"})
 		writeDecision(conn, permDecision{Decision: "deny",
 			Reason: "commandem: approval timed out"})
 	}
@@ -459,4 +486,113 @@ func boundDiff(lines []string) string {
 		lines = append(lines[:maxLines:maxLines], fmt.Sprintf("  ... (%d more lines)", omitted))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// --- fleet-policy integration (phase 2) --------------------------------------
+
+// policyEffectiveFor is a seam for tests (override to inject a policy without
+// touching the filesystem); production is policy.EffectiveFor.
+var policyEffectiveFor = policy.EffectiveFor
+
+// policyChatWall builds the standard interactive wall from the effective
+// policy. allowElevated (which callers pass ONLY with a live gate) drops the
+// LIFTABLE floor remainder -- floor entries outside denylistHardFloor -- so
+// those route to the gate; user-authored deny entries are never dropped
+// (deny means never). Without a gate, ask folds into the wall.
+func policyChatWall(eff policy.Effective, allowElevated, gatePresent bool) []string {
+	floorSet := map[string]bool{}
+	for _, e := range policy.DefaultFloor() {
+		floorSet[e] = true
+	}
+	var out []string
+	for _, r := range eff.Deny {
+		if allowElevated && floorSet[r.Entry] && !denylistHardFloor[r.Entry] {
+			continue // liftable floor remainder: gate prompts it instead
+		}
+		out = append(out, r.Entry)
+	}
+	if !gatePresent {
+		for _, r := range eff.Ask {
+			out = append(out, r.Entry)
+		}
+	}
+	return out
+}
+
+// policyTierWall is the bypass-tier wall (Guarded = hard floor, Full = nothing)
+// OVERLAID with the user's policy: unsafe_allow lifts apply to the tier wall
+// too (editable floor, everywhere), user deny entries stay walled even under
+// Full, and gate-less ask entries fold in. The user's explicit policy always
+// outranks a tier's permissiveness.
+func policyTierWall(eff policy.Effective, tier AutonomyTier, gatePresent bool) []string {
+	denySet := map[string]bool{}
+	for _, r := range eff.Deny {
+		denySet[r.Entry] = true
+	}
+	var out []string
+	for _, e := range tier.blockedTools() {
+		if denySet[e] {
+			out = append(out, e)
+			delete(denySet, e) // emitted; don't duplicate below
+		}
+		// else: lifted by unsafe_allow (absent from eff.Deny) -- stays off
+	}
+	// User-authored deny entries (non-floor) + any floor entries the tier
+	// doesn't wall but the policy still denies... under Full the tier walls
+	// nothing, so EVERY policy deny lands here; under Guarded the non-hard
+	// floor remainder reaches the gate by design, so only non-floor user
+	// entries remain in denySet.
+	floorSet := map[string]bool{}
+	for _, e := range policy.DefaultFloor() {
+		floorSet[e] = true
+	}
+	for _, r := range eff.Deny {
+		if !denySet[r.Entry] {
+			continue
+		}
+		if tier != AutonomyFull && floorSet[r.Entry] && !denylistHardFloor[r.Entry] {
+			continue // Guarded: liftable floor prompts at the gate
+		}
+		out = append(out, r.Entry)
+	}
+	if !gatePresent {
+		for _, r := range eff.Ask {
+			out = append(out, r.Entry)
+		}
+	}
+	return out
+}
+
+// policyAskMatch reports whether a gated call hits an ASK-tier rule.
+func policyAskMatch(eff policy.Effective, toolName, command string) (string, bool) {
+	if toolName != "Bash" || strings.TrimSpace(command) == "" {
+		return "", false
+	}
+	if v, r := eff.Test(command); v == "ask" {
+		return policy.FriendlyName(r.Entry), true
+	}
+	return "", false
+}
+
+// auditEntry is one line of policy_audit.jsonl -- the decision history for
+// gated/asked/denied calls ("who was asked what, and what did they say").
+type auditEntry struct {
+	TS       string `json:"ts"`
+	Project  string `json:"project"`
+	Tool     string `json:"tool"`
+	Preview  string `json:"preview,omitempty"`
+	Kind     string `json:"kind"` // "ask" (policy ask-tier) | "elevated" | "gate"
+	Decision string `json:"decision"`
+	Reason   string `json:"reason,omitempty"`
+}
+
+// appendAudit best-effort logs a gate outcome. Never blocks or fails a
+// decision path (the audit is a record, not a gate).
+func appendAudit(e auditEntry) {
+	e.TS = time.Now().UTC().Format(time.RFC3339)
+	b, err := json.Marshal(e)
+	if err != nil {
+		return
+	}
+	_ = store.AppendLine(support.Path("policy_audit.jsonl"), b, 0o644)
 }

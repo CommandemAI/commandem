@@ -1,6 +1,10 @@
 package agents
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/Scarcrux/commandem/internal/policy"
+)
 
 // ChatDenylist(false) must be the full RiskyToolDenylist (prior behavior, a
 // hard wall); ChatDenylist(true) must keep the hard floor and drop the liftable
@@ -86,8 +90,8 @@ func TestChatArgsElevatedDisallowedTools(t *testing.T) {
 		}
 		return ""
 	}
-	off := find(chatArgs("default", "", false, "", "", "", false, AutonomyStandard))
-	on := find(chatArgs("default", "", false, "", "", "", true, AutonomyStandard))
+	off := find(chatArgs(policy.EffectiveFor(""), "default", "", false, "", "", "", false, AutonomyStandard))
+	on := find(chatArgs(policy.EffectiveFor(""), "default", "", false, "", "", "", true, AutonomyStandard))
 
 	if !containsSub(off, "git push") {
 		t.Error("elevated OFF: git push should be in --disallowedTools (hard-walled)")

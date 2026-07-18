@@ -1535,3 +1535,46 @@ func TestPolicyVerb(t *testing.T) {
 		t.Fatalf("policy test --json shape:\n%s", out)
 	}
 }
+
+// TestPolicyProjectWrites: `policy add <tier> "<pat>" <project>` writes the
+// repo manifest's [policy] table section-scoped -- the manifest's own keys
+// survive, the rule is honored per-project, and rm cleans up the section.
+func TestPolicyProjectWrites(t *testing.T) {
+	c := newCLI(t)
+	dir := c.gitRepo("polproj")
+	if out, _, code := c.run("add", dir); code != 0 {
+		t.Fatalf("add failed:\n%s", out)
+	}
+	manifest := dir + "/polaris.toml"
+
+	out, _, code := c.run("policy", "add", "ask", "docker push", "polproj")
+	if code != 0 {
+		t.Fatalf("project add failed (%d):\n%s", code, out)
+	}
+	// The rule is scoped: project test says ASK, global test says ALLOW.
+	out, _, _ = c.run("policy", "test", "docker push x", "polproj")
+	if !strings.Contains(out, "ASK") {
+		t.Fatalf("project-scoped ask not honored:\n%s", out)
+	}
+	out, _, _ = c.run("policy", "test", "docker push x")
+	if !strings.Contains(out, "ALLOW") {
+		t.Fatalf("global scope must be unaffected:\n%s", out)
+	}
+	// The manifest's original content survived the section write.
+	b, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "[policy]") || !strings.Contains(string(b), `ask = ["docker push"]`) {
+		t.Fatalf("manifest [policy] table missing:\n%s", b)
+	}
+	if !strings.Contains(string(b), "name =") {
+		t.Fatalf("manifest's own keys were damaged:\n%s", b)
+	}
+	// rm drops the rule and the now-empty section.
+	c.run("policy", "rm", "ask", "docker push", "polproj")
+	b, _ = os.ReadFile(manifest)
+	if strings.Contains(string(b), "[policy]") {
+		t.Fatalf("empty [policy] section should be removed:\n%s", b)
+	}
+}
