@@ -8,6 +8,7 @@ import SwiftUI
 // menu-bar icon. The tray submenu remains as a convenience mirror; both read
 // the same @AppStorage keys, so there is no drift surface.
 struct SettingsWindowView: View {
+    @State private var showPolicyEditor = false
     // A plain (non-observed) reference: Settings only needs the resolved
     // commandem path to shell `prefs --json`; it must not re-render on the
     // stream's ticks.
@@ -79,8 +80,19 @@ struct SettingsWindowView: View {
                 .disabled(!switchOnFlag)
             }
             Section("Chat security") {
+                // Fleet policy: the editable never/ask-first/allowed rules the
+                // Go core enforces on every agent run. The editor is a SHEET
+                // (a pure view over `commandem policy --json` + add/rm).
+                HStack {
+                    Label("Agent policy", systemImage: "shield.lefthalf.filled")
+                    Spacer()
+                    Button("Edit policy…") { showPolicyEditor = true }
+                }
+                Text("Never / ask-first / allowed command rules, applied to every repo and agent. All tiers are editable -- including the shipped floor, via explicit lifts that are disclosed at every run start.")
+                    .font(.caption).foregroundStyle(.secondary)
+
                 Toggle("Allow elevated tools (with per-tool approval)", isOn: $allowElevated)
-                Text("In ASK-EACH mode: normally-blocked tools (git push, gh, curl, wget, WebFetch) PROMPT for your Allow/Deny instead of being silently denied. The hard floor (history rewrite, ssh/scp/rsync, package publishers, cloud CLIs) stays blocked. Unattended agents are never affected.")
+                Text("In ASK-EACH mode: normally-blocked tools (git push, gh, curl, wget, WebFetch) PROMPT for your Allow/Deny instead of being silently denied. The rest of the deny wall stays blocked (editable via Agent policy above). Unattended agents are never affected.")
                     .font(.caption).foregroundStyle(.secondary)
 
                 Picker("Full auto behavior", selection: $chatAutonomy) {
@@ -262,6 +274,7 @@ struct SettingsWindowView: View {
         .frame(minWidth: 420, idealWidth: 580, maxWidth: 640, maxHeight: .infinity)
         .sheet(isPresented: $showKeys) { KeyBindingsView() }
         .sheet(isPresented: $showFileEditor) { SettingsFileEditor(commandemPath: model.commandemPath) }
+        .sheet(isPresented: $showPolicyEditor) { PolicyEditorSheet(commandemPath: model.commandemPath) }
         .onAppear { refreshDesktopStatus() }
         .confirmationDialog("Reset preferences to defaults?",
                             isPresented: $confirmReset, titleVisibility: .visible) {

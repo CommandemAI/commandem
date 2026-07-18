@@ -784,6 +784,23 @@ enum Snapshot {
             chatBackgroundFixtureView()
         }
 
+        // Fleet-policy editor (new): the Settings sheet over `policy --json`.
+        // Fixture shows the load-bearing states: a LIFT (the loud warning), a
+        // floor deny, user-authored deny/ask rules with source chips.
+        trace("36-policy")
+        shot("36-policy", into: dir, size: CGSize(width: 620, height: 560)) {
+            PolicyEditorSheet(fixture: PolicyEffective(
+                deny: [
+                    PolicyRule(entry: "Bash(gh:*)", tier: "deny", source: "floor"),
+                    PolicyRule(entry: "Bash(ssh:*)", tier: "deny", source: "floor"),
+                    PolicyRule(entry: "Bash(terraform apply:*)", tier: "deny", source: "global"),
+                ],
+                ask: [PolicyRule(entry: "Bash(docker push:*)", tier: "ask", source: "global"),
+                      PolicyRule(entry: "Bash(make deploy:*)", tier: "ask", source: "project")],
+                allow: [PolicyRule(entry: "Bash(make deploy-staging:*)", tier: "allow", source: "project")],
+                lifts: [PolicyRule(entry: "Bash(git push:*)", tier: "lift", source: "global")]))
+        }
+
         // PDF viewing (new): a .pdf in the Files tab used to dead-end at
         // "Unable to read file"; PDFPreview (PDFKit) renders it. Fixture PDF is
         // generated in-harness so no binary lives in the repo.
