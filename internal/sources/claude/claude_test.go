@@ -586,3 +586,22 @@ func TestOwnedSessionID(t *testing.T) {
 		t.Errorf("no session dir: got %q, want empty", got)
 	}
 }
+
+// SessionPath must reject any id that could escape the session dir (the
+// /api/session path-traversal fix). Valid UUID-shaped ids still resolve.
+func TestSessionPathRejectsTraversal(t *testing.T) {
+	for _, bad := range []string{
+		"../../etc/passwd", "../secret", "a/b", "a\\b", "..", "/abs/path", "-flag",
+	} {
+		if _, ok := SessionPath("/tmp", bad); ok {
+			t.Errorf("SessionPath(%q) allowed a traversal/invalid id", bad)
+		}
+	}
+	// A normal session id passes validation (file just doesn't exist here).
+	if !validSessionID("80a556dd-85fb-46f9-86bb-53836e42f370") {
+		t.Error("a normal UUID session id must be valid")
+	}
+	if validSessionID("../x") || validSessionID("") || validSessionID("a/b") {
+		t.Error("traversal-ish ids must be invalid")
+	}
+}
