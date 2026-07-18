@@ -1,0 +1,480 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/checks"
+	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/Scarcrux/commandem/internal/memory"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/reseed"
+	"github.com/Scarcrux/commandem/internal/rules"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/sources/codex"
+	"github.com/Scarcrux/commandem/internal/sources/gemini"
+	"github.com/spf13/cobra"
+)
+
+const maxGraphNodes = 500
+
+// gatherSessionData reads one project's graph-ready sessions across ALL agents
+// (claude + codex + gemini), tagged with Source and Project, with probe/canary
+// and one-shot fragments filtered. Returns the data and the skipped count.
+func gatherSessionData(cfg registry.ProjectConfig) ([]sessiongraph.SessionData, int) {
+	var data []sessiongraph.SessionData
+	skipped := 0
+	cs, _ := claude.Sessions(cfg.WorkingDir)
+	for _, s := range cs {
+		sd, perr := sessiongraph.ParseSession(s.Path, s.ID)
+		if perr != nil {
+			continue
+		}
+		if s.Messages < sessiongraph.MinGraphMessages || sessiongraph.IsProbe(sd.Title) {
+			skipped++
+			continue
+		}
+		sd.Source = "claude"
+		sd.Project = cfg.Name
+		data = append(data, sd)
+	}
+	for _, src := range []func(string) ([]sessiongraph.SessionData, error){
+		codex.Sessions, gemini.Sessions,
+	} {
+		more, _ := src(cfg.WorkingDir)
+		for _, sd := range more {
+			if sessiongraph.IsProbe(sd.Title) {
+				skipped++
+				continue
+			}
+			sd.Project = cfg.Name
+			data = append(data, sd)
+		}
+	}
+	return data, skipped
+}
+
+// cmdSessionsGraphAll builds ONE combined graph across every registered
+// project's sessions (all agents). The payoff is the CROSS-project similarity
+// edges: conversations about the same thing in different repos / different
+// agents, surfaced in one map.
+func cmdSessionsGraphAll(jsonOut, dot, analyze bool, model string) int {
+	configs, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if len(configs) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: no projects in the registry (run `commandem scan` or `commandem import`).")
+		return 1
+	}
+
+	var data []sessiongraph.SessionData
+	withSessions := 0
+	truncated := false
+	for i := range configs {
+		d, _ := gatherSessionData(configs[i])
+		if len(d) > 0 {
+			withSessions++
+		}
+		data = append(data, d...)
+		if len(data) >= maxGraphNodes {
+			data = data[:maxGraphNodes]
+			truncated = true
+			break
+		}
+	}
+
+	branches, _ := sessiongraph.Load()
+	var embedFn func(string) ([]float32, error)
+	if memory.EmbedAvailable() {
+		embedFn = func(t string) ([]float32, error) { return memory.Embed(context.Background(), t) }
+	}
+	g := sessiongraph.Generate("", data, branches, embedFn) // "" -> per-node project
+
+	if analyze {
+		return analyzeSessionGraph(g, model)
+	}
+
+	switch {
+	case jsonOut:
+		return emitJSON(map[string]any{"nodes": g.Nodes, "edges": g.Edges, "truncated": truncated})
+	case dot:
+		fmt.Print(sessiongraph.DOT(g))
+		return 0
+	}
+
+	// Text: a summary + the CROSS-project related pairs (the unique insight).
+	bySource := map[string]int{}
+	nodeByID := map[string]sessiongraph.Node{}
+	for _, nd := range g.Nodes {
+		bySource[nd.Source]++
+		nodeByID[nd.ID] = nd
+	}
+	note := ""
+	if truncated {
+		note = fmt.Sprintf(" (capped at %d)", maxGraphNodes)
+	}
+	fmt.Printf("Combined session graph: %d project(s) with sessions, %d nodes%s "+
+		"(claude %d, codex %d, gemini %d), %d edges.\n",
+		withSessions, len(g.Nodes), note, bySource["claude"], bySource["codex"], bySource["gemini"], len(g.Edges))
+
+	type pair struct {
+		a, b sessiongraph.Node
+		w    float64
+	}
+	var cross []pair
+	for _, e := range g.Edges {
+		if e.Kind != "similar" {
+			continue
+		}
+		a, b := nodeByID[e.Parent], nodeByID[e.Child]
+		if a.Project == "" || a.Project == b.Project {
+			continue // same project (or untagged)
+		}
+		// Skip near-identical titles: a templated prompt repeated across repos
+		// ("we moved the project...") is a duplicate, not an insight.
+		if strings.EqualFold(shorten(a.Title, 32), shorten(b.Title, 32)) {
+			continue
+		}
+		cross = append(cross, pair{a, b, e.Weight})
+	}
+	sort.Slice(cross, func(i, j int) bool { return cross[i].w > cross[j].w })
+	if len(cross) == 0 {
+		fmt.Println("\n(no cross-project related conversations found)")
+		return 0
+	}
+	fmt.Println("\nRelated conversations across DIFFERENT projects:")
+	for i, p := range cross {
+		if i >= 20 {
+			fmt.Printf("  ... and %d more\n", len(cross)-20)
+			break
+		}
+		fmt.Printf("  [%s] %s  ~  [%s] %s  (%.2f)\n",
+			p.a.Project, shorten(p.a.Title, 40), p.b.Project, shorten(p.b.Title, 40), p.w)
+	}
+	return 0
+}
+
+// analyzeSessionGraph runs an LLM over the combined cross-project session graph
+// and prints a concise, actionable markdown analysis: themes that span repos,
+// projects solving similar problems, and consolidation/coordination
+// opportunities. The graph's payoff is exactly the cross-project similarity a
+// per-node view can't summarize, so this turns the raw map into insight.
+func analyzeSessionGraph(g sessiongraph.Graph, model string) int {
+	titlesByProject := map[string][]string{}
+	nodeByID := map[string]sessiongraph.Node{}
+	for _, nd := range g.Nodes {
+		nodeByID[nd.ID] = nd
+		if nd.Project != "" && nd.Title != "" {
+			titlesByProject[nd.Project] = append(titlesByProject[nd.Project], nd.Title)
+		}
+	}
+	if len(titlesByProject) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: no project sessions to analyze.")
+		return 1
+	}
+
+	// Cross-project similar pairs (the unique signal), strongest first.
+	type xp struct {
+		ap, at, bp, bt string
+		w              float64
+	}
+	var cross []xp
+	for _, e := range g.Edges {
+		if e.Kind != "similar" {
+			continue
+		}
+		a, b := nodeByID[e.Parent], nodeByID[e.Child]
+		if a.Project == "" || a.Project == b.Project {
+			continue
+		}
+		if strings.EqualFold(shorten(a.Title, 32), shorten(b.Title, 32)) {
+			continue
+		}
+		cross = append(cross, xp{a.Project, a.Title, b.Project, b.Title, e.Weight})
+	}
+	sort.Slice(cross, func(i, j int) bool { return cross[i].w > cross[j].w })
+
+	var sb strings.Builder
+	sb.WriteString("You are analyzing one developer's coding work across multiple projects, ")
+	sb.WriteString("reconstructed from their AI coding sessions (claude/codex/gemini).\n\n")
+	sb.WriteString("Session topics per project:\n")
+	projs := make([]string, 0, len(titlesByProject))
+	for p := range titlesByProject {
+		projs = append(projs, p)
+	}
+	sort.Strings(projs)
+	for _, p := range projs {
+		ts := titlesByProject[p]
+		if len(ts) > 12 {
+			ts = ts[:12]
+		}
+		sb.WriteString(fmt.Sprintf("- %s: %s\n", p, strings.Join(ts, "; ")))
+	}
+	if len(cross) > 0 {
+		sb.WriteString("\nConversations that are SIMILAR across DIFFERENT projects (strongest first):\n")
+		for i, c := range cross {
+			if i >= 25 {
+				break
+			}
+			sb.WriteString(fmt.Sprintf("- [%s] %s ~ [%s] %s\n", c.ap, shorten(c.at, 50), c.bp, shorten(c.bt, 50)))
+		}
+	}
+	sb.WriteString("\nWrite a concise, actionable analysis in markdown (under ~250 words):\n")
+	sb.WriteString("1. **Cross-cutting themes** -- recurring problems/patterns showing up in multiple repos.\n")
+	sb.WriteString("2. **Related work** -- which projects are solving similar problems (could share code/approach).\n")
+	sb.WriteString("3. **Opportunities** -- concrete consolidation, shared-library extraction, or coordination worth doing.\n")
+	sb.WriteString("Be specific to the projects/topics above; skip generic advice.\n")
+
+	provider, err := llm.Resolve(model)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if !provider.Available() {
+		fmt.Fprintf(os.Stderr, "commandem: the %s provider isn't available (configure its CLI/credentials, or pass --model).\n", provider.Name())
+		return 1
+	}
+	out, err := provider.Query(sb.String(), 1200)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: analysis failed: %v\n", err)
+		return 1
+	}
+	fmt.Println(strings.TrimSpace(out))
+	return 0
+}
+
+func cmdSessions(cmd *cobra.Command, args []string) int {
+	view, _ := cmd.Flags().GetBool("view")
+	sessionID, _ := cmd.Flags().GetString("session")
+	nStr, _ := cmd.Flags().GetString("limit")
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	graph, _ := cmd.Flags().GetBool("graph")
+	dot, _ := cmd.Flags().GetBool("dot")
+	all, _ := cmd.Flags().GetBool("all")
+	analyze, _ := cmd.Flags().GetBool("analyze")
+	model, _ := cmd.Flags().GetString("model")
+
+	n, err := strconv.Atoi(nStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: invalid --n %q: %v\n", nStr, err)
+		return 2
+	}
+
+	// --graph --all: one combined graph across EVERY registered project's
+	// sessions (all agents) -- no pattern needed.
+	if graph && all {
+		return cmdSessionsGraphAll(jsonOut, dot, analyze, model)
+	}
+
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr,
+			"commandem: `commandem sessions` requires a single project pattern (or --graph --all).")
+		return 2
+	}
+	pattern := args[0]
+
+	configs, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if len(configs) == 0 {
+		fmt.Fprintf(os.Stderr,
+			"commandem: no projects in commandem registry (%s).\n"+
+				"commandem: run `commandem scan` (or `commandem import`) to register projects.\n",
+			registry.Dir())
+		return 1
+	}
+	cfg, err := checks.MatchConfig(pattern, configs)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+
+	sessions, err := claude.Sessions(cfg.WorkingDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: reading sessions for %s: %v\n", cfg.Name, err)
+		return 1
+	}
+
+	// --graph: the session graph for this project -- a "Loom". It PROCESSES the
+	// existing session transcripts (sessiongraph.Generate) into nodes + edges:
+	// branch edges (recorded lineage + shared-uuid-prefix inference) and similar
+	// edges (cosine over session summaries when an embed model is configured,
+	// else keyword overlap). text | dot | json.
+	if graph {
+		data, skipped := gatherSessionData(*cfg)
+		branches, _ := sessiongraph.Load()
+		var embedFn func(string) ([]float32, error)
+		if memory.EmbedAvailable() {
+			embedFn = func(t string) ([]float32, error) { return memory.Embed(context.Background(), t) }
+		}
+		g := sessiongraph.Generate(cfg.Name, data, branches, embedFn)
+		switch {
+		case jsonOut:
+			return emitJSON(map[string]any{"nodes": g.Nodes, "edges": g.Edges})
+		case dot:
+			fmt.Print(sessiongraph.DOT(g))
+		default:
+			note := ""
+			if skipped > 0 {
+				note = fmt.Sprintf(" (%d trivial/probe session(s) skipped)", skipped)
+			}
+			fmt.Printf("Session graph for %s (%d sessions%s):\n%s", cfg.Name, len(data), note, sessiongraph.Text(g))
+		}
+		return 0
+	}
+
+	if len(sessions) == 0 {
+		fmt.Printf("No Claude sessions for %s (%s).\n", cfg.Name, cfg.WorkingDir)
+		return 0
+	}
+
+	// --ledger: show the compaction re-seed ledger (phase 31 P2) for a session
+	// -- the durable facts recovered across auto-compacts, injected into the
+	// next turn. A plain markdown file the user can edit (path printed).
+	if ledger, _ := cmd.Flags().GetBool("ledger"); ledger {
+		target := sessions[0]
+		if sessionID != "" {
+			found := false
+			for _, s := range sessions {
+				if s.ID == sessionID {
+					target, found = s, true
+					break
+				}
+			}
+			if !found {
+				fmt.Fprintf(os.Stderr, "commandem: no session %q for %s.\n", sessionID, cfg.Name)
+				return 1
+			}
+		}
+		body, lerr := reseed.Load(target.ID)
+		if lerr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: reading ledger: %v\n", lerr)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{
+				"session": target.ID, "path": reseed.Path(target.ID), "ledger": body,
+			})
+		}
+		if strings.TrimSpace(body) == "" {
+			fmt.Printf("No re-seed ledger for session %s.\n"+
+				"(It fills in only after a context compaction, and needs a free on-device/local model.)\n",
+				shortID(target.ID))
+			return 0
+		}
+		fmt.Printf("Re-seed ledger for %s (session %s):\n\n%s\n\nEdit: %s\n",
+			cfg.Name, shortID(target.ID), strings.TrimRight(body, "\n"), reseed.Path(target.ID))
+		return 0
+	}
+
+	if view {
+		turns := n
+		if turns == 0 {
+			turns = 20
+		}
+		latest := sessions[0]
+		if sessionID != "" {
+			found := false
+			for _, s := range sessions {
+				if s.ID == sessionID {
+					latest = s
+					found = true
+					break
+				}
+			}
+			if !found {
+				fmt.Fprintf(os.Stderr,
+					"commandem: no session %q for %s.\n", sessionID, cfg.Name)
+				return 1
+			}
+		}
+		tr, err := claude.Transcript(latest.Path, turns)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: reading transcript: %v\n", err)
+			return 1
+		}
+		printSessionTranscript(cfg.Name, latest, tr, jsonOut)
+		return 0
+	}
+
+	printSessionsList(cfg.Name, pattern, sessions, n, jsonOut)
+	return 0
+}
+
+// printSessionTranscript renders a single session's transcript turns.
+func printSessionTranscript(projectName string, s claude.Session, tr []claude.Turn, jsonOut bool) {
+	if jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		for _, t := range tr {
+			_ = enc.Encode(t)
+		}
+		return
+	}
+	title := s.Title
+	if title == "" {
+		title = "(untitled)"
+	}
+	fmt.Printf("%s - session %s - %q (%d turns shown)\n\n",
+		projectName, shortID(s.ID), title, len(tr))
+	for _, t := range tr {
+		who := t.Role
+		if who == "assistant" {
+			who = "claude"
+		}
+		fmt.Printf("[%s] %s\n", who, t.Text)
+	}
+}
+
+// printSessionsList renders the session listing (table or JSON).
+func printSessionsList(projectName, pattern string, sessions []claude.Session, n int, jsonOut bool) {
+	if jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		_ = enc.Encode(sessions)
+		return
+	}
+	limit := len(sessions)
+	if n > 0 && n < limit {
+		limit = n
+	}
+	fmt.Printf("Claude sessions for %s (%d total):\n\n", projectName, len(sessions))
+	for _, s := range sessions[:limit] {
+		ago := "?"
+		if !s.LastActivity.IsZero() {
+			ago = rules.CompactSince(time.Since(s.LastActivity)) + " ago"
+		}
+		title := s.Title
+		if title == "" {
+			title = "(untitled)"
+		}
+		fmt.Printf("  %s  %-10s  %3d msgs  %s\n",
+			shortID(s.ID), ago, s.Messages, title)
+	}
+	if limit < len(sessions) {
+		fmt.Printf("\n  ... %d older (raise --n to see more)\n", len(sessions)-limit)
+	}
+	fmt.Printf("\nView the latest: commandem sessions %s --view\n", pattern)
+}
+
+// shortID trims a session UUID to its first segment for compact display.
+func shortID(id string) string {
+	if i := strings.IndexByte(id, '-'); i > 0 {
+		return id[:i]
+	}
+	if len(id) > 8 {
+		return id[:8]
+	}
+	return id
+}
+
+// ----- init / add (project manifest contract) -----------------------

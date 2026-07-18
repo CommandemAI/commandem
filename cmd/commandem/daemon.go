@@ -1,0 +1,226 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/checks"
+	"github.com/Scarcrux/commandem/internal/launchd"
+	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/snapshot"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/spf13/cobra"
+	"golang.org/x/sync/errgroup"
+)
+
+// cmdDaemon runs a long-lived process that executes each periodic
+// project's check_command on its check_interval_minutes cadence.
+// Results land in ~/Library/Application Support/commandem/check_state.json
+// (read by the commandem-native status source) and state transitions
+// append to history.jsonl.
+//
+// With --notify, the daemon also runs the attention notification
+// watcher in-process. With --web (+ --web-token-file), it also
+// serves the web dashboard. This lets a single `commandem daemon`
+// process replace three separate long-lived processes.
+//
+// Foreground-only today; launchd or `commandem daemon &` is the path
+// for keeping it alive across terminal sessions.
+func cmdDaemon(cmd *cobra.Command, _ []string) int {
+	tickStr, _ := cmd.Flags().GetString("tick")
+	concurrencyStr, _ := cmd.Flags().GetString("concurrency")
+	install, _ := cmd.Flags().GetBool("install")
+	uninstall, _ := cmd.Flags().GetBool("uninstall")
+	notify, _ := cmd.Flags().GetBool("notify")
+	notifyIntervalStr, _ := cmd.Flags().GetString("notify-interval")
+	web, _ := cmd.Flags().GetBool("web")
+	webListen, _ := cmd.Flags().GetString("web-listen")
+	webTokenFile, _ := cmd.Flags().GetString("web-token-file")
+	webAllowDispatch, _ := cmd.Flags().GetBool("web-allow-dispatch")
+
+	tick, err := time.ParseDuration(tickStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: invalid --tick %q: %v\n", tickStr, err)
+		return 2
+	}
+	concurrency, err := strconv.Atoi(concurrencyStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: invalid --concurrency %q: %v\n", concurrencyStr, err)
+		return 2
+	}
+	notifyInterval, err := time.ParseDuration(notifyIntervalStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: invalid --notify-interval %q: %v\n", notifyIntervalStr, err)
+		return 2
+	}
+
+	if install {
+		bin, err := os.Executable()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: cannot resolve own path: %v\n", err)
+			return 1
+		}
+		if err := launchd.Install(bin); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: launchd install failed: %v\n", err)
+			return 1
+		}
+		plist, _ := launchd.PlistPath()
+		fmt.Printf("commandem: launchd agent installed and loaded (%s).\n", plist)
+		fmt.Println("commandem: the daemon now runs at login and restarts if it dies.")
+		fmt.Println("commandem: undo with `commandem daemon --uninstall`.")
+		return 0
+	}
+	if uninstall {
+		if err := launchd.Uninstall(); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: launchd uninstall failed: %v\n", err)
+			return 1
+		}
+		fmt.Println("commandem: launchd agent unloaded and removed.")
+		return 0
+	}
+
+	// Validate web flags early.
+	if web && webTokenFile == "" {
+		fmt.Fprintln(os.Stderr,
+			"commandem: --web-token-file is required when --web is set.")
+		return 2
+	}
+	var webToken string
+	if web {
+		var err error
+		webToken, err = readControlToken(webTokenFile)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 2
+		}
+		if verr := validateWebToken(webToken, webAllowDispatch); verr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", verr)
+			return 2
+		}
+	}
+
+	if notifyInterval < 5*time.Second {
+		notifyInterval = 5 * time.Second
+	}
+
+	// Single-instance guard: a launchd-installed daemon plus a manual
+	// foreground `commandem daemon` (easy during debugging) would run two
+	// schedulers -- duplicate check executions and whole-map
+	// last-writer-wins on check_state.json. Decline the second. Held for
+	// the daemon's lifetime via the deferred release. Best-effort: a
+	// lock-file open error (lerr) doesn't block startup. This uses the
+	// `store` package before the local `store` var below shadows it.
+	if release, ok, lerr := store.TryLock(support.Path("daemon")); lerr == nil && !ok {
+		fmt.Fprintln(os.Stderr,
+			"commandem: another `commandem daemon` is already running; not starting a second.")
+		return 1
+	} else {
+		defer release()
+	}
+
+	store, err := checks.LoadStore()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	history, err := checks.OpenHistory()
+	if err != nil {
+		// Non-fatal: daemon still runs without history, just no
+		// transition log. Print a warning and continue.
+		fmt.Fprintf(os.Stderr, "commandem: warning: history disabled: %v\n", err)
+		history = nil
+	}
+
+	sched := &checks.Scheduler{
+		Store:       store,
+		History:     history,
+		TickEvery:   tick,
+		Concurrency: concurrency,
+	}
+
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	g, gctx := errgroup.WithContext(ctx)
+
+	// Subsystem 1: check scheduler (always runs).
+	g.Go(func() error {
+		return sched.Run(gctx, registry.Load)
+	})
+
+	// Subsystem 2: notification watcher (opt-in via --notify).
+	if notify {
+		interval := notifyInterval
+		g.Go(func() error {
+			log.Infof("daemon: notification watcher started (interval=%s)", interval)
+			code := runNotifyWatcher(gctx, interval, snapshot.Fetch, sendNotification)
+			if code != 0 {
+				return fmt.Errorf("notify watcher exited with code %d", code)
+			}
+			return nil
+		})
+	}
+
+	// Subsystem 3: web dashboard (opt-in via --web).
+	var httpSrv *http.Server
+	if web {
+		binPath, binErr := os.Executable()
+		if binErr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: locate self: %v\n", binErr)
+			return 1
+		}
+		var buildErr error
+		httpSrv, buildErr = buildWebServer(webListen, webToken, binPath, 5*time.Second, webAllowDispatch)
+		if buildErr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", buildErr)
+			return 1
+		}
+
+		// Graceful shutdown goroutine for the HTTP server.
+		g.Go(func() error {
+			<-gctx.Done()
+			shutdownCtx, c2 := context.WithTimeout(context.Background(), 3*time.Second)
+			defer c2()
+			return httpSrv.Shutdown(shutdownCtx)
+		})
+
+		listen := webListen
+		g.Go(func() error {
+			log.Infof("daemon: web dashboard started on %s", listen)
+			if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				return fmt.Errorf("web server: %w", err)
+			}
+			return nil
+		})
+	}
+
+	// Log the consolidated mode summary.
+	if notify && web {
+		log.Infof("daemon: consolidated mode (checks + notify + web)")
+	} else if notify {
+		log.Infof("daemon: checks + notify")
+	} else if web {
+		log.Infof("daemon: checks + web")
+	}
+
+	if err := g.Wait(); err != nil {
+		// Context cancellation (SIGINT/SIGTERM) is a clean exit.
+		if gctx.Err() != nil {
+			return 0
+		}
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// ----- history -------------------------------------------------------
