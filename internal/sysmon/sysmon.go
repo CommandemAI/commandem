@@ -79,13 +79,18 @@ func safeDiv(a, b float64) float64 {
 // unix (darwin + linux), so this is the portable path -- no per-OS syscalls.
 //
 // Only the FIRST three columns (pid, %cpu, rss) are space-free numerics; the
-// executable path that follows can itself contain spaces
-// (/Applications/Google Chrome.app/...), which is why this splits off exactly
+// command that follows can itself contain spaces (a path like /Applications/
+// Google Chrome.app/... AND its arguments), which is why this splits off exactly
 // three leading fields and keeps the whole remainder as the command rather than
-// Fields()-ing the line (that produced "Go"/"Fi"/"Library" fragments). -ww
-// disables ps's column truncation so the full path survives for attribution.
+// Fields()-ing the line (that produced "Go"/"Fi"/"Library" fragments).
+//
+// `command=` (not `comm=`) is deliberate: attribute() matches a process to a
+// project by the working_dir / project-name appearing in the command line, and
+// comm= is only the executable PATH -- it never carries the `<proj>` arg of a
+// `commandem chat <proj>` or the repo cwd of an interpreter run, so attribution
+// silently failed. -ww disables ps's truncation so the full argv survives.
 func topProcesses(n int) []Process {
-	out, err := exec.Command("ps", "-Awwo", "pid=,%cpu=,rss=,comm=").Output()
+	out, err := exec.Command("ps", "-Awwo", "pid=,%cpu=,rss=,command=").Output()
 	if err != nil {
 		return nil
 	}
