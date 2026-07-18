@@ -282,36 +282,6 @@ func cosine(a, b []float32) float64 {
 	return dot / (math.Sqrt(na) * math.Sqrt(nb))
 }
 
-// overlap is a true JACCARD keyword similarity over two summaries (the no-embed
-// fallback): |shared distinct words| / |union of distinct words|.
-//
-// It was previously the OVERLAP COEFFICIENT (÷ the smaller set), which
-// saturated at 1.0 whenever one short summary's few meaningful words all
-// appeared in another -- extremely common here, because summaries are tiny
-// (title + first prompt) and share generic coding words. The result was a graph
-// whose similar-edge weights had a MEDIAN of 1.00: a max-confidence hairball,
-// not a map. Jaccard divides by the UNION, so a subset scores 0.5, not 1.0, and
-// only genuinely-overlapping conversations approach 1.0. minMeaningfulWords
-// (below) additionally drops summaries too thin to compare, so a one-word title
-// can't perfect-match everything.
-func overlap(a, b string) float64 {
-	sa, sb := wordSet(a), wordSet(b)
-	if len(sa) < minMeaningfulWords || len(sb) < minMeaningfulWords {
-		return 0
-	}
-	shared := 0
-	for w := range sa {
-		if sb[w] {
-			shared++
-		}
-	}
-	union := len(sa) + len(sb) - shared
-	if union == 0 {
-		return 0
-	}
-	return float64(shared) / float64(union)
-}
-
 // minMeaningfulWords is the floor of distinct non-stopword tokens a summary
 // needs before it can form a similarity edge. Below it, keyword similarity is
 // noise (a 1-2 word title trivially matches many others), so such a session is
