@@ -102,6 +102,18 @@ enum MascotFace {
         let P0 = MascotPalette.self
 
         let mono = form == .tray
+        // Tray/menu-bar sizing: the mascot content (shell + antenna) fills only
+        // ~45% of the authored 1024 canvas, centered with icon-style padding.
+        // That padding is correct for the Dock/app icon, but at an 18pt menu-bar
+        // glyph it made the face read TINY (only ~8pt of actual mascot). For the
+        // tray form ONLY, zoom the drawing to fill the height around the content
+        // center (512, 556); nothing clips (antenna tip 820 -> ~1004 < 1024).
+        if form == .tray {
+            let cx = 512 * s, cy = 556 * s
+            ctx.translateBy(x: cx, y: cy)
+            ctx.scaleBy(x: 1.72, y: 1.72)
+            ctx.translateBy(x: -cx, y: -cy)
+        }
         // In tray/template form everything is opaque black; macOS recolors it.
         let ink = NSColor.black
         func faceColor() -> NSColor { mono ? ink : P0.face }
