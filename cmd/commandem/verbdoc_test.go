@@ -2,9 +2,36 @@ package main
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
+
+// TestDocPackagePathsResolve guards CLAUDE.md against PATH drift: every
+// cmd/<pkg>/ and internal/<pkg>/ package path it cites must resolve to a real
+// directory. This is the check the verb-NAME guard couldn't be: it's what let
+// the pervasive cmd/polaris -> cmd/commandem rename drift sit undetected.
+func TestDocPackagePathsResolve(t *testing.T) {
+	doc, err := os.ReadFile("../../CLAUDE.md")
+	if err != nil {
+		t.Skipf("CLAUDE.md not readable: %v", err)
+	}
+	re := regexp.MustCompile(`\b((?:cmd|internal)/[a-z][a-z0-9]*)\b`)
+	// Prose shorthands that read like a path but aren't one ("the cmd/internal
+	// split" = cmd vs internal). The only real cmd path is cmd/commandem.
+	prose := map[string]bool{"cmd/internal": true}
+	seen := map[string]bool{}
+	for _, m := range re.FindAllStringSubmatch(string(doc), -1) {
+		p := m[1]
+		if seen[p] || prose[p] {
+			continue
+		}
+		seen[p] = true
+		if fi, err := os.Stat("../../" + p); err != nil || !fi.IsDir() {
+			t.Errorf("CLAUDE.md cites %s/ but it is not a real directory (doc path drift)", p)
+		}
+	}
+}
 
 // TestEveryVerbDocumented asserts every registered verb name appears
 // somewhere in CLAUDE.md, so the doc can't silently drift behind the
