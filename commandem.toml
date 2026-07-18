@@ -410,4 +410,9 @@ check_interval_minutes = 15
   status = "done"
   milestone = "Absorb the vendor surfaces"
   issue = 0
+
+[[phase]]
+  title = "Machine pressure awareness: fold compute saturation into the attention view. Commandem watches load/core count, per-project heavy processes (training jobs, builds, agent fleets), and its own rebuild bursts; when the machine is saturated it says WHAT is eating it (process, project, CPU) in status/attention + the app home -- the cross-project attention thesis extended from repo state to compute. Roots: the 2026-07-17 lag investigation (cfr-train-neural + parallel hook rebuilds + 5-pane cold restore, load 11/16, diagnosed by hand)."
+  status = "now"
+  issue = 0
 # <<< commandem roadmap <<<
