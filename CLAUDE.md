@@ -730,6 +730,11 @@ polaris/
     │                     state (the `commandem health` verb is a thin shell)
     ├── snapshot/       - merged cross-source fetch+merge+cache pipeline
     │                     (Fetch/FetchFresh; nine cmd consumers)
+    ├── roadmap/        - cross-project roadmap DOMAIN logic (Progress/Rollup/
+    │                     Board) shared by the roadmap verb, digest, the web
+    │                     /api/roadmap endpoint, and the MCP tool (extracted
+    │                     from cmd/commandem/roadmap.go once 2-3 cross-file
+    │                     consumers appeared -- the internal/health precedent)
     ├── cache/          - file-backed snapshot cache (5s TTL)
     ├── log/            - leveled diagnostic logging (POLARIS_LOG_LEVEL)
     ├── watch/          - .git/index mtime monitor for cache invalidation
