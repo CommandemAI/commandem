@@ -330,15 +330,34 @@ func Sessions(workingDir string) ([]Session, error) {
 	return sessions, nil
 }
 
+// sessionIDRe constrains a session id to the shape claude actually produces
+// (UUIDs; the test fixtures use bare words) -- NO path separators, `..`, or a
+// leading dash. It is the traversal guard for SessionPath: the web/node
+// /api/session endpoint feeds a user-supplied id here, and without this a
+// `?id=../../<uuid>` reads an arbitrary .jsonl anywhere on the host (an
+// authenticated arbitrary-file read on a LAN/internet-frontable server).
+var sessionIDRe = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+// validSessionID rejects anything that could escape the session dir.
+func validSessionID(id string) bool {
+	return id != "" && !strings.Contains(id, "..") && sessionIDRe.MatchString(id)
+}
+
 // SessionPath returns the on-disk transcript path for a session id
 // under a project's working_dir, and whether the file exists. The
-// chat proxy uses this to prune a session it just created.
+// chat proxy uses this to prune a session it just created. The id is
+// validated (see sessionIDRe) so a caller-supplied value can't traverse
+// out of the session dir.
 func SessionPath(workingDir, id string) (string, bool) {
 	dir, ok := sessionDir(workingDir)
-	if !ok || id == "" {
+	if !ok || !validSessionID(id) {
 		return "", false
 	}
 	p := filepath.Join(dir, id+".jsonl")
+	// Defense in depth: the resolved path must stay inside the session dir.
+	if rel, err := filepath.Rel(dir, p); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
 	info, err := os.Stat(p)
 	if err != nil || info.IsDir() {
 		return "", false
