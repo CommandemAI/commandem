@@ -1,0 +1,188 @@
+import SwiftUI
+
+// StreamingTail + StreamScrollDriver: the token-rate leaves of the transcript.
+//
+// Under @Observable, a view re-evaluates only when a property its BODY READS
+// changes. These two views are deliberately the ONLY places that read
+// chat.streaming / chat.thinking inside the transcript tree, so a token flush
+// re-evaluates a two-view tail (and re-lays one Text) instead of the whole
+// O(session) transcript. RenderStormGuardTests bans hot-property reads in the
+// pane/transcript files to keep it that way.
+//
+// House pattern: same leaf-isolation as ReplyingIndicatorBar and
+// TranscriptEmptyOverlay (both extracted after measured ~40x/s storms).
+// The transcript's ROWS stay direct children of the LazyVStack (a recorded
+// switch-lag regression forbids wrapping them); only this tail is a subview.
+
+// The thinking indicator + streaming bubble, rendered at the transcript's end.
+struct StreamingTail: View {
+    var chat: CommandemChat
+    let fontDesignName: String
+    let fontSizeName: String
+
+    var body: some View {
+        let _ = RenderWatch.tick("ChatStreamingTail")
+        if !chat.thinking.isEmpty {
+            ChatThinkingIndicator(text: chat.thinking)
+                .equatable()
+                .id("thinking")
+        }
+        if !chat.streaming.isEmpty {
+            ChatStreamingBubble(text: chat.streaming,
+                                fontDesignName: fontDesignName,
+                                fontSizeName: fontSizeName)
+                .equatable()
+                .id("streaming")
+        }
+    }
+}
+
+// Drives the follow-along scroll during a live turn WITHOUT making the
+// transcript body observe the hot properties: the onChange value reads happen
+// in THIS zero-size view's body. The throttle stamp lives in a reference-type
+// box so bumping it never invalidates anything (it's bookkeeping, not display
+// state).
+struct StreamScrollDriver: View {
+    var chat: CommandemChat
+    let proxy: ScrollViewProxy
+
+    @State private var throttle = ScrollThrottle()
+
+    final class ScrollThrottle {
+        var last = Date.distantPast
+    }
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .onChange(of: chat.streaming) { _, _ in scroll("streaming") }
+            .onChange(of: chat.thinking) { _, _ in scroll("thinking") }
+    }
+
+    private func scroll(_ id: String) {
+        let now = Date()
+        guard now.timeIntervalSince(throttle.last) >= 0.25 else { return }
+        throttle.last = now
+        proxy.scrollTo(id, anchor: .bottom)
+    }
+}
+
+// MARK: - Hot-property leaves moved here so the pane/transcript files stay
+// free of token-rate reads (RenderStormGuardTests bans them file-wide).
+
+// ReplyingIndicatorBar isolates the animated "claude is replying" indicator (an
+// indeterminate ProgressView + a live elapsed Text(_, style: .timer)) into its
+// own leaf view. Both are CONTINUOUS animations; when they lived inline in
+// ChatPaneView.body they re-evaluated the whole pane + transcript ~40x/second (a
+// measured RenderWatch storm that made even project switching lag). As a
+// separate view whose inputs are plain values, their animation invalidations
+// stay contained here. A fixed row height keeps the outer tree shape constant
+// across the busy flip (so the ScrollView + sibling pane don't re-measure -- the
+// reason this was opacity-toggled rather than `if`-gated originally).
+struct ReplyingIndicatorBar: View {
+    var chat: CommandemChat
+    private var show: Bool {
+        chat.busy && chat.streaming.isEmpty && chat.thinking.isEmpty
+    }
+    private var startedAt: Date? { chat.turnStartedAt }
+    // A rotating whimsical status word (Claude-Code style) instead of a static
+    // "replying". SAFE here only because this is an isolated leaf view: the
+    // rotation timer re-renders THIS ~nothing view, never the pane/transcript.
+    @State private var wordIndex = 0
+    // User-customizable flavor text (Settings -> Chat messages). Empty overrides
+    // fall back to the built-in defaults, so a blank field never breaks the UI.
+    // @AppStorage in this ISOLATED leaf is safe: a pref change re-renders only
+    // this tiny view, never the pane/transcript.
+    @AppStorage(CustomMessages.thinkingWordsKey) private var thinkingRaw = ""
+    @AppStorage(CustomMessages.replyingLabelKey) private var replyingRaw = ""
+    private var words: [String] {
+        CustomMessages.words(thinkingRaw, fallback: CustomMessages.defaultThinkingWords)
+    }
+
+    var body: some View {
+        let words = self.words
+        return HStack(spacing: 6) {
+            // Mount the spinner ONLY while shown -- an unmounted ProgressView
+            // doesn't animate. A same-size placeholder holds the row height.
+            if show {
+                ProgressView().controlSize(.small)
+            } else {
+                Color.clear.frame(width: 16, height: 16)
+            }
+            Text(show ? "\(words[wordIndex % words.count])…"
+                      : CustomMessages.line(replyingRaw, fallback: CustomMessages.defaultReplyingLabel))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .contentTransition(.opacity)
+                .animation(Motion.animation(.easeInOut(duration: 0.25)), value: wordIndex)
+            if show, let startedAt {
+                Text(startedAt, style: .timer)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.tertiary)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, Space.sm)
+        .padding(.top, 6)
+        .opacity(show ? 1 : 0)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Claude is replying")
+        .accessibilityHidden(!show)
+        .allowsHitTesting(false)
+        // Rotate the word every ~2.4s WHILE replying. The task is keyed on `show`
+        // so it starts on a fresh turn and cancels the instant the turn ends --
+        // no timer runs at rest. One @State bump per cycle; leaf-contained.
+        .task(id: show) {
+            guard show else { return }
+            wordIndex = Int.random(in: 0..<max(1, words.count))
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_400_000_000)
+                if Task.isCancelled { break }
+                wordIndex &+= 1
+            }
+        }
+    }
+}
+
+// TranscriptEmptyOverlay is the load / empty-conversation overlay as an isolated
+// leaf: its indeterminate ProgressView animates continuously, so keeping it out
+// of ChatTranscriptView.body prevents that animation from re-evaluating the
+// transcript ~40x/s during the load window (a measured render storm on open).
+struct TranscriptEmptyOverlay: View {
+    var chat: CommandemChat
+    let isResume: Bool
+    let project: String
+    // The gates READ hot properties (streaming/thinking), so they are computed
+    // HERE, in the leaf's body -- not in the transcript body, which must not
+    // observe token-rate state under @Observable.
+    private var loading: Bool {
+        chat.loading && chat.messages.isEmpty && chat.streaming.isEmpty
+    }
+    private var empty: Bool {
+        !chat.loading && chat.messages.isEmpty && chat.streaming.isEmpty
+            && chat.thinking.isEmpty && chat.lastError == nil
+    }
+    var body: some View {
+        if loading {
+            VStack(spacing: 10) {
+                ProgressView()
+                Text(isResume ? "Loading conversation…" : "Starting Claude…")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(isResume ? "Loading conversation" : "Starting Claude")
+        } else if empty {
+            VStack(spacing: Space.sm) {
+                Image(systemName: "bubble.left.and.bubble.right")
+                    .font(.largeTitle).foregroundStyle(.tertiary)
+                Text("Start a conversation with \(project)")
+                    .font(.callout).foregroundStyle(.secondary)
+                Text("Type below. Use / for commands, or drag an image to attach.")
+                    .font(.caption).foregroundStyle(.tertiary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Start a conversation with \(project)")
+        }
+    }
+}

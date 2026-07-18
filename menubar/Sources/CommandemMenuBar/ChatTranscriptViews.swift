@@ -622,43 +622,10 @@ struct ChatTodoPanel: View {
     }
 }
 
-// TranscriptEmptyOverlay is the load / empty-conversation overlay as an isolated
-// leaf: its indeterminate ProgressView animates continuously, so keeping it out
-// of ChatTranscriptView.body prevents that animation from re-evaluating the
-// transcript ~40x/s during the load window (a measured render storm on open).
-private struct TranscriptEmptyOverlay: View {
-    let loading: Bool
-    let empty: Bool
-    let isResume: Bool
-    let project: String
-    var body: some View {
-        if loading {
-            VStack(spacing: 10) {
-                ProgressView()
-                Text(isResume ? "Loading conversation…" : "Starting Claude…")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(isResume ? "Loading conversation" : "Starting Claude")
-        } else if empty {
-            VStack(spacing: Space.sm) {
-                Image(systemName: "bubble.left.and.bubble.right")
-                    .font(.largeTitle).foregroundStyle(.tertiary)
-                Text("Start a conversation with \(project)")
-                    .font(.callout).foregroundStyle(.secondary)
-                Text("Type below. Use / for commands, or drag an image to attach.")
-                    .font(.caption).foregroundStyle(.tertiary)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Start a conversation with \(project)")
-        }
-    }
-}
 
 struct ChatTranscriptView: View, Equatable {
     let project: String
-    @ObservedObject var chat: CommandemChat
+    var chat: CommandemChat
     let bubbleColorName: String
     let fontDesignName: String
     let fontSizeName: String
@@ -670,13 +637,6 @@ struct ChatTranscriptView: View, Equatable {
     let isResume: Bool
     let onShowAllHistory: () -> Void
     let actions: ChatRowActions
-
-    // Throttle streaming scroll-to-bottom: chat.streaming/thinking publish
-    // at the 120Hz render throttle, and an unconditional scrollTo on each
-    // forced up to ~120 layout passes/sec on the main actor -- the
-    // dominant render cost of a streaming turn. Cap to ~10Hz; turn
-    // boundaries (messages.count / final message) still scroll immediately.
-    @State private var lastStreamScrollAt = Date.distantPast
 
     static func == (l: ChatTranscriptView, r: ChatTranscriptView) -> Bool {
         l.project == r.project
@@ -803,18 +763,14 @@ struct ChatTranscriptView: View, Equatable {
                                 .accessibilityLabel("Resumed session. Earlier messages are above.")
                         }
                     }
-                    if !chat.thinking.isEmpty {
-                        ChatThinkingIndicator(text: chat.thinking)
-                            .equatable()
-                            .id("thinking")
-                    }
-                    if !chat.streaming.isEmpty {
-                        ChatStreamingBubble(text: chat.streaming,
-                                            fontDesignName: fontDesignName,
-                                            fontSizeName: fontSizeName)
-                            .equatable()
-                            .id("streaming")
-                    }
+                    // The token-rate tail lives in its OWN leaf (StreamingTail):
+                    // under @Observable, only the view whose body READS
+                    // chat.streaming/chat.thinking re-evaluates on a token
+                    // flush. This transcript body must never read them -- that
+                    // was the freeze (enforced by RenderStormGuardTests).
+                    StreamingTail(chat: chat,
+                                  fontDesignName: fontDesignName,
+                                  fontSizeName: fontSizeName)
                     // The in-list "thinking" indicator was moved
                     // out to the composer area (anchored below the
                     // ScrollView in ChatPaneView), where it's always
@@ -831,12 +787,10 @@ struct ChatTranscriptView: View, Equatable {
                 let id = chat.messages.last?.id
                 Task { @MainActor in proxy.scrollTo(id, anchor: .bottom) }
             }
-            .onChange(of: chat.streaming) { _ in
-                throttledScroll(proxy, "streaming")
-            }
-            .onChange(of: chat.thinking) { _ in
-                throttledScroll(proxy, "thinking")
-            }
+            // Follow-along scroll now lives in StreamScrollDriver: onChange's
+            // value read would otherwise make THIS body observe the hot
+            // properties under @Observable, re-creating the freeze.
+            .background(StreamScrollDriver(chat: chat, proxy: proxy))
             .onChange(of: findScrollTarget) { target in
                 if let target { withAnimation(Motion.animation(.default)) { proxy.scrollTo(target, anchor: .center) } }
             }
@@ -865,29 +819,12 @@ struct ChatTranscriptView: View, Equatable {
                 // inline in this body it re-evaluated the whole transcript ~40x/s
                 // for the entire load window (a measured render storm on opening a
                 // conversation). Isolated, the spinner's animation stays contained.
-                TranscriptEmptyOverlay(
-                    loading: chat.loading && chat.messages.isEmpty
-                        && chat.streaming.isEmpty,
-                    empty: !chat.loading && chat.messages.isEmpty
-                        && chat.streaming.isEmpty && chat.thinking.isEmpty
-                        && chat.lastError == nil,
-                    isResume: isResume,
-                    project: project)
+                TranscriptEmptyOverlay(chat: chat, isResume: isResume,
+                                       project: project)
             }
         }
     }
 
-    // throttledScroll caps streaming scroll-to-bottom to ~10Hz so a fast
-    // token stream doesn't drive ~120 layout passes/sec. The final
-    // message append and turn-boundary changes scroll immediately on
-    // their own onChange, so the bottom is always reached when the turn
-    // settles.
-    private func throttledScroll(_ proxy: ScrollViewProxy, _ id: String) {
-        let now = Date()
-        guard now.timeIntervalSince(lastStreamScrollAt) >= 0.1 else { return }
-        lastStreamScrollAt = now
-        proxy.scrollTo(id, anchor: .bottom)
-    }
 }
 
 // ChatPaneView: the pane-owned transcript pieces -- the row action
