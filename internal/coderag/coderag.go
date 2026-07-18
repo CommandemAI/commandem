@@ -189,11 +189,15 @@ func Search(ctx context.Context, project, root, query string, k int, embed Embed
 				}
 				ranked = append(ranked, scored{c, cosine(qv, vec)})
 			}
+			// Persist any newly-computed vectors even if an embed failed mid-run
+			// and dropped us to the fallback (embed==nil): the embeddings already
+			// paid for are cache-reusable on the next query, so a single transient
+			// failure doesn't discard all the work done before it.
+			if dirty {
+				saveCache(project, cache)
+			}
 			if embed != nil {
 				st.Semantic = true
-				if dirty {
-					saveCache(project, cache)
-				}
 			}
 		} else {
 			embed = nil // query embed failed -> fallback
