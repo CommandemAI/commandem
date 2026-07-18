@@ -385,11 +385,6 @@ func RunnerUninstall() error { return uninstallFor(RunnerLabel) }
 // Status reports whether the daemon job is loaded and (if so) its PID.
 func Status() (loaded bool, pid int, err error) { return statusForLabel(Label) }
 
-// RunnerStatus reports whether the runner agent is loaded and its PID.
-func RunnerStatus() (loaded bool, pid int, err error) {
-	return statusForLabel(RunnerLabel)
-}
-
 // statusForLabel reports whether a launchd job is loaded and (if so)
 // its PID. PID is 0 when loaded but not currently running.
 func statusForLabel(label string) (loaded bool, pid int, err error) {
