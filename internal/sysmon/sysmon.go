@@ -206,19 +206,21 @@ func containsPathSegment(s, name string) bool {
 	return false
 }
 
-// memUsedPct returns used physical memory as a percentage (0 if unknown).
+// memUsedPct returns used physical memory as a percentage (0 if unknown). A
+// genuinely full machine (free ~0) reports ~100%, NOT 0 -- only an unavailable
+// reader returns 0, so a saturated machine isn't misread as "no pressure".
 func memUsedPct() float64 {
 	total := llm.SystemRAMGB()
 	if total <= 0 {
 		return 0
 	}
-	free := freeRAMGB()
-	if free <= 0 {
-		return 0
+	free, ok := freeRAMGB()
+	if !ok {
+		return 0 // reader failed -> genuinely unknown
 	}
 	used := total - free
 	if used < 0 {
-		return 0
+		return 0 // free > total shouldn't happen; clamp
 	}
 	return used / total * 100
 }

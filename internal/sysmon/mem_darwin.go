@@ -10,11 +10,13 @@ import (
 
 // freeRAMGB approximates available memory on darwin from `vm_stat`: (free +
 // inactive + speculative) pages * page size. Inactive counts as reclaimable,
-// matching how macOS reports "available". 0 if unavailable.
-func freeRAMGB() float64 {
+// matching how macOS reports "available". The bool is false ONLY when the read
+// fails -- distinct from a genuine ~0 free (a full machine), so the caller
+// doesn't misreport a saturated machine as "no memory pressure".
+func freeRAMGB() (float64, bool) {
 	out, err := exec.Command("vm_stat").Output()
 	if err != nil {
-		return 0
+		return 0, false
 	}
 	pageSize := 16384.0 // Apple Silicon default; refined from the header below
 	var freePages, inactive, spec float64
@@ -45,5 +47,5 @@ func freeRAMGB() float64 {
 			spec = n
 		}
 	}
-	return (freePages + inactive + spec) * pageSize / (1 << 30)
+	return (freePages + inactive + spec) * pageSize / (1 << 30), true
 }
