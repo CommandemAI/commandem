@@ -515,14 +515,27 @@ final class CommandemChat: ObservableObject {
                     }
                 }
                 buffer.append(chunk)
-                while let nl = buffer.firstIndex(of: 0x0A) {
-                    let line = Data(buffer[buffer.startIndex..<nl])
-                    buffer.removeSubrange(buffer.startIndex...nl)
+                // Split lines with a CURSOR and compact ONCE per chunk. The
+                // previous removeSubrange-per-line was an O(remaining) memmove
+                // for every line -- quadratic over the buffer. Invisible on
+                // normal chat, fatal on resume-replay: full-auto resume piped a
+                // 128MB and a 193MB session transcript through here, and the
+                // per-line copies of the multi-MB remainder pinned a core for
+                // as long as the app was open (sampled live: the process leaves
+                // were platform_memmove/replaceSubrange). One compaction per
+                // chunk makes the whole replay linear.
+                var cursor = buffer.startIndex
+                while let nl = buffer[cursor...].firstIndex(of: 0x0A) {
+                    let line = Data(buffer[cursor..<nl])
+                    cursor = buffer.index(after: nl)
                     if line.isEmpty { continue }
                     await MainActor.run { [weak self] in
                         guard let self, self.generation == gen else { return }
                         self.handle(line)
                     }
+                }
+                if cursor > buffer.startIndex {
+                    buffer = Data(buffer[cursor...])
                 }
             }
             await MainActor.run { [weak self] in
