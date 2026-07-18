@@ -64,6 +64,29 @@ final class RenderStormGuardTests: XCTestCase {
             """)
     }
 
+    // Storm class 3 (one incident): `.firstTextBaseline` over a
+    // `.fixedSize(horizontal: false)` WRAPPING Text in a width-flexible
+    // container is a StackLayout resize loop -- resolving the baseline lays the
+    // text out at a proposed width, whose height shifts the width, which
+    // re-proposes. It pinned the main thread at ~100% (readers idle: a true
+    // loop) and rendered in every markdown bullet list, so a chat full of lists
+    // tripped it. Ban it in the transcript renderers, where content wraps and
+    // width is flexible; use `.top` (no baseline metrics). Fixed-width label/
+    // value rows elsewhere may still use it -- hence the scoped file list.
+    func testNoBaselineAlignmentInTranscriptRenderers() throws {
+        let hazardFiles: Set<String> = ["MarkdownText.swift", "ChatTranscriptViews.swift"]
+        var offenders: [String] = []
+        for (name, lines) in try sourceFiles() where hazardFiles.contains(name) {
+            for (i, line) in lines.enumerated()
+            where isCode(line) && line.contains(".firstTextBaseline") {
+                offenders.append("\(name):\(i + 1)")
+            }
+        }
+        XCTAssertTrue(offenders.isEmpty, """
+            .firstTextBaseline over wrapping Text in a transcript renderer is a             StackLayout resize loop (a ~100%-CPU freeze shipped from it). Use             .top. Offenders: \(offenders.joined(separator: ", "))
+            """)
+    }
+
     func testSourceEditorNeverUnderFloorOnlyFlexFrame() throws {
         // A `.frame(minHeight:` within a few lines after a CommandemSourceEditor
         // call must carry `maxHeight: .infinity` (greedy) or be a fixed

@@ -42,7 +42,20 @@ struct MarkdownText: View {
                 case .list(let items):
                     VStack(alignment: .leading, spacing: Space.xs) {
                         ForEach(Array(items.enumerated()), id: \.offset) { _, it in
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            // .top, NOT .firstTextBaseline. Baseline alignment
+                            // over a `.fixedSize(horizontal: false)` wrapping
+                            // Text is a SwiftUI layout cliff: resolving the
+                            // baseline lays the text out at a proposed width,
+                            // whose resulting height shifts the width, which
+                            // re-proposes -- a StackLayout resize loop that
+                            // pinned the main thread at ~100% CPU with the
+                            // readers idle (a TRUE non-converging loop, sampled
+                            // live). It renders in every markdown bullet list,
+                            // so a chat full of lists reliably tripped it. .top
+                            // needs no baseline metrics; the marker + body share
+                            // a size so tops read the same. Do NOT restore
+                            // .firstTextBaseline here.
+                            HStack(alignment: .top, spacing: 6) {
                                 Text(it.marker)
                                     .font(.callout.monospacedDigit())
                                     .foregroundStyle(.secondary)
