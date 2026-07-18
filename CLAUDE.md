@@ -323,6 +323,14 @@ section above or in `commandem <verb> -h`.
   outbound `pr --comment` / `review --post comment` GitHub-PR comments) --
   `--list` shows recent, and `activity --json` folds each event's comments
   in; `search` parallel git grep;
+  `pressure` machine COMPUTE pressure -- load/core, memory, and the heaviest
+  processes each ATTRIBUTED to the registered project its command line lives
+  under (a training binary in a repo's build cache, a `commandem chat <proj>`);
+  the "why is it laggy?" question answered in code (`internal/sysmon`, one `ps`
+  + the syscap load/RAM readers, no daemon). `--json`, `--watch`; a one-line
+  saturation banner also folds into `commandem status` when load/core > 0.6, so
+  the attention view spans repo state AND compute (phase 42, rooted in three
+  2026-07 hand-diagnosed lag incidents);
   `context` semantic retrieval over one project's code/docs (RAG;
   relevance-ranked, vs `search`'s exact grep); `monitor` HTTP health
   checks; `links` run link-check hooks; `stalled` list stuck Claude

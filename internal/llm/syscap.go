@@ -117,6 +117,10 @@ func SystemRAMGB() float64 {
 	return 0
 }
 
+// LoadAvg1 is the exported 1-minute load average (0 if unknown), for callers
+// outside this package (internal/sysmon). The platform reader stays unexported.
+func LoadAvg1() float64 { return loadAvg1() }
+
 // LoadPerCore returns the 1-minute load average divided by logical cores
 // (0 if unknown). >1.0 means runnable work exceeds cores: the machine is
 // saturated and local inference will contend for every token.
