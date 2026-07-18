@@ -96,14 +96,12 @@ private struct LaunchWindowOpener: View {
                 GlobalHotKey.shared.register()
                 guard !CommandemApp.didOpenAtLaunch else { return }
                 CommandemApp.didOpenAtLaunch = true
-                openWindow(id: CommandemApp.windowID)
-                NSApp.activate(ignoringOtherApps: true)
+                CommandemApp.raiseOrOpen(openWindow)
             }
             // The global hotkey posts this; bring Commandem to the front from
             // wherever the user is (the callback can't touch SwiftUI directly).
             .onReceive(NotificationCenter.default.publisher(for: .commandemSummon)) { _ in
-                openWindow(id: CommandemApp.windowID)
-                NSApp.activate(ignoringOtherApps: true)
+                CommandemApp.raiseOrOpen(openWindow)
             }
     }
 }
@@ -121,6 +119,26 @@ private struct LaunchWindowOpener: View {
 // jump on every launch. Doing it the instant the view joins the window (and
 // disabling animation) collapses that into one step so there's no visible
 // resize.
+// MainWindowRegistry tracks the app's main content windows (weakly) so the
+// multi-window lifecycle can answer "is this the last one?" without touching
+// NSWindow identifiers (SwiftUI owns those for restoration). It also carries
+// the tray-minimize suspension: minimizing to tray HIDES windows rather than
+// closing them, so the last-window chat teardown must not fire for that path.
+@MainActor
+final class MainWindowRegistry {
+    static let shared = MainWindowRegistry()
+    private let table = NSHashTable<NSWindow>.weakObjects()
+    // True while the app is minimized to the tray (windows hidden, not
+    // closed): suppresses the last-window teardown until restore.
+    var trayMinimized = false
+
+    func add(_ w: NSWindow) { table.add(w) }
+    func liveWindows() -> [NSWindow] {
+        table.allObjects.filter { $0.isVisible || $0.isMiniaturized }
+    }
+    func first() -> NSWindow? { liveWindows().first }
+}
+
 private struct WindowFrameAutosaver: NSViewRepresentable {
     let name: String
     func makeNSView(context: Context) -> NSView { AutosaverView(name: name) }
@@ -133,6 +151,25 @@ private struct WindowFrameAutosaver: NSViewRepresentable {
         required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            // Multi-window configuration, once per window:
+            //  - register with the lifecycle registry (weak);
+            //  - opt into native tabbing, scoped so ONLY Commandem main
+            //    windows merge together (.preferred = Cmd+N lands as a tab,
+            //    the pathem model; drag out for a separate window);
+            //  - frame autosave applies to the FIRST window only -- with one
+            //    shared name, every new window/tab would snap onto the saved
+            //    frame instead of cascading.
+            if let w = window {
+                MainActor.assumeIsolated {
+                    let firstAlready = MainWindowRegistry.shared.liveWindows().contains { $0 !== w }
+                    MainWindowRegistry.shared.add(w)
+                    w.tabbingIdentifier = "commandem-main"
+                    w.tabbingMode = .preferred
+                    if firstAlready {
+                        return // secondary window: no autosave name, system cascade/tab placement
+                    }
+                }
+            }
             guard !restored, let win = window else { return }
             restored = true
             // Register future autosaves, then restore the saved frame in place
@@ -407,7 +444,14 @@ struct CommandemApp: App {
         // chrome-less (panes ran up into the title bar) and no main menu bar
         // appeared. Window-first fixes both; the MenuBarExtra (tray icon) is
         // still installed at launch as the secondary scene.
-        Window("Commandem", id: CommandemApp.windowID) {
+        // WindowGroup (was the single-instance Window): Cmd+N opens another
+        // window, each with its OWN @SceneStorage project selection, and the
+        // window configurator below opts them into macOS native tabbing --
+        // pathem-style PROJECT TABS with zero custom tab chrome (drag a tab
+        // out for a real second window; one project per screen). Registry-
+        // owned chat/terminal state is shared, so two windows on the same
+        // project mirror the one live session (correct under @Observable).
+        WindowGroup("Commandem", id: CommandemApp.windowID) {
             CommandemWindowView(model: model)
                 .frame(minWidth: 900, minHeight: 560)
                 .tint(themeAccent)
@@ -497,6 +541,25 @@ struct CommandemApp: App {
     // menubar label re-renders on every badge change, so without this the
     // window would re-focus repeatedly. Static = once per process launch.
     static var didOpenAtLaunch = false
+
+    // raiseOrOpen brings an existing main window to the front, or opens one if
+    // none is live. Under WindowGroup a bare openWindow(id:) SPAWNS a new
+    // window every call -- so the tray "Open", the summon hotkey, and the
+    // launch opener all route here to get raise-don't-duplicate semantics
+    // (Cmd+N remains the explicit "another window/tab" gesture).
+    static func raiseOrOpen(_ openWindow: OpenWindowAction) {
+        MainWindowRegistry.shared.trayMinimized = false
+        if NSApp.activationPolicy() != .regular {
+            NSApp.setActivationPolicy(.regular)
+            NSApp.unhide(nil)
+        }
+        if let w = MainWindowRegistry.shared.first() {
+            w.makeKeyAndOrderFront(nil)
+        } else {
+            openWindow(id: windowID)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+    }
     // didStartServices guards the one-shot service startup (stream + login-item
     // reconcile + focus logger) against the same label-recreation churn. Without
     // it, reconcileAtLaunch re-registered the login item every ~15 min, spawning
@@ -648,7 +711,7 @@ struct MenuContent: View {
             // Restore the full Dock app if we'd minimized to the tray, then
             // bring the window forward.
             CommandemAppControl.restoreFromTray()
-            openWindow(id: CommandemApp.windowID)
+            CommandemApp.raiseOrOpen(openWindow)
         } label: {
             Label("Open Commandem Window", systemImage: "macwindow")
         }
@@ -659,8 +722,7 @@ struct MenuContent: View {
         }
 
         Button {
-            openWindow(id: CommandemApp.windowID)
-            NSApp.activate(ignoringOtherApps: true)
+            CommandemApp.raiseOrOpen(openWindow)
             model.pendingMonitor = true
         } label: {
             Label("Monitor & Links", systemImage: "antenna.radiowaves.left.and.right")
@@ -1016,12 +1078,13 @@ struct CommandemCommands: Commands {
 
     private func run(_ cmd: String) {
         model.pendingWindowCommand = cmd
-        openWindow(id: CommandemApp.windowID)
+        CommandemApp.raiseOrOpen(openWindow)
     }
 }
 
 // CommandemAppControl holds the Dock<->tray transitions, shared by the app menu
 // bar (CommandemCommands) and the tray dropdown (MenuContent).
+@MainActor
 enum CommandemAppControl {
     // Minimize to the menu-bar (the polar-bear MenuBarExtra, top-right): hide
     // the window (not close it -- live chats/terminals survive), then drop the
@@ -1030,6 +1093,7 @@ enum CommandemAppControl {
     // hiding AFTER going .accessory can leave the window on screen. Also
     // orderOut the main window(s) directly as a belt-and-suspenders.
     static func minimizeToTray() {
+        MainWindowRegistry.shared.trayMinimized = true
         for w in NSApp.windows where w.isVisible && w.canBecomeMain {
             w.orderOut(nil)
         }
@@ -1039,6 +1103,7 @@ enum CommandemAppControl {
 
     // Restore the full Dock app from the tray.
     static func restoreFromTray() {
+        MainWindowRegistry.shared.trayMinimized = false
         NSApp.setActivationPolicy(.regular)
         NSApp.unhide(nil)
         NSApp.activate(ignoringOtherApps: true)
