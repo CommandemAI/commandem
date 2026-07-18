@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftUI
 
 // CommandemChat is the bidirectional transport for the window's Chat
@@ -12,24 +13,37 @@ import SwiftUI
 // state. This class is a pure renderer + keystroke pipe — it never
 // parses claude's wire schema (only commandem's stable ChatEvent), and
 // it cannot widen what the agent may do.
+// @Observable (not ObservableObject): PER-PROPERTY observation tracking. The
+// five freezes all shared one amplifier -- object-grained invalidation: with
+// @ObservedObject, EVERY one of this class's ~24 published writes re-evaluated
+// every observing view (pane, transcript, tab bar) regardless of what their
+// bodies read. The 14-agent investigation measured the consequence: live
+// tool/message events publish at event rate outside the streaming throttle,
+// so a large conversation re-evaluated its O(500)-scan transcript ~45x/s.
+// With @Observable, a view re-evaluates ONLY when a property its body READS
+// changes -- which contains every invalidation source, including ones not yet
+// discovered, structurally. (macOS 14 floor already required; no code
+// subscribed to objectWillChange or projected publishers -- verified before
+// the migration.)
+@Observable
 @MainActor
-final class CommandemChat: ObservableObject {
+final class CommandemChat {
     // Finalized turns, oldest first.
-    @Published var messages: [ChatMessage] = []
+    var messages: [ChatMessage] = []
     // The in-progress assistant message assembled from token deltas;
     // shown live, then committed to `messages` on the final message.
-    @Published var streaming: String = ""
+    var streaming: String = ""
     // Live extended-thinking reasoning (claude's thinking_delta). Shown
     // as a distinct dimmed bubble so the user sees the command IS being
     // processed during the long pre-answer reasoning phase. Cleared the
     // moment the real answer / a tool call / the turn boundary begins.
-    @Published var thinking: String = ""
-    @Published var connected: Bool = false
+    var thinking: String = ""
+    var connected: Bool = false
     // True from spawn until the proxy's `ready` boundary (process
     // launch + connect + any resumed-transcript replay). Drives the
     // initial loading animation — distinct from `busy` (a live turn
     // in flight). Cleared on ready / first content / error / stop.
-    @Published var loading: Bool = false
+    var loading: Bool = false
     // A turn is in flight. The didSet stamps turnStartedAt on the
     // false->true edge and clears it when the turn ends, so the UI can show a
     // live elapsed counter -- the difference between "claude is thinking
@@ -37,7 +51,7 @@ final class CommandemChat: ObservableObject {
     // air) and "the indicator is stuck" (a missed result event / a turn blocked
     // on a confirm) is otherwise invisible. The counter never falsely clears
     // busy; it just makes the wait honest so you know when to Stop.
-    @Published var busy: Bool = false {
+    var busy: Bool = false {
         didSet {
             if busy && !oldValue {
                 turnStartedAt = Date()
@@ -47,26 +61,26 @@ final class CommandemChat: ObservableObject {
         }
     }
     // When the current turn started (nil when idle). Drives the elapsed counter.
-    @Published var turnStartedAt: Date? = nil
-    @Published var lastError: String? = nil
+    var turnStartedAt: Date? = nil
+    var lastError: String? = nil
     // Non-fatal, expected transient state (e.g. binary path not
     // resolved yet at cold start) — shown muted, NOT alarming red.
-    @Published var notice: String? = nil
-    @Published var costUSD: Double = 0
+    var notice: String? = nil
+    var costUSD: Double = 0
     // Token accounting from the latest result: context sent, output, and
     // the model's window — drives the context/token meter in the header.
-    @Published var promptTokens: Int = 0
-    @Published var outputTokens: Int = 0
-    @Published var contextWindow: Int = 0
+    var promptTokens: Int = 0
+    var outputTokens: Int = 0
+    var contextWindow: Int = 0
     // Slash commands claude's system/init advertises (built-in + the
     // project's custom .claude/commands), surfaced in the / menu.
-    @Published var slashCommands: [String] = []
-    @Published private(set) var sessionID: String? = nil
+    var slashCommands: [String] = []
+    private(set) var sessionID: String? = nil
     // A gated tool is awaiting the user's Allow/Deny. Non-nil drives
     // the inline approval card; cleared the instant a decision is sent
     // (or the turn ends / session stops). The Go proxy owns the policy
     // and fail-closed timeout — this is purely the render + the answer.
-    @Published var pendingConfirm: PendingConfirm? = nil
+    var pendingConfirm: PendingConfirm? = nil
 
     struct PendingConfirm: Identifiable, Equatable {
         let id: String   // confirm_id (claude's tool_use_id)
@@ -83,7 +97,7 @@ final class CommandemChat: ObservableObject {
     // A plan-mode turn just finished (ExitPlanMode): the markdown plan
     // awaiting your "Approve & proceed" / "Keep planning". Drives the
     // plan-approval card. Cleared on the next turn or on stop().
-    @Published var pendingPlan: String? = nil
+    var pendingPlan: String? = nil
 
     // Auto-continue: when on, after a turn ends with no decision pending, the
     // pane auto-sends a bounded "keep going" continuation, so a full-auto
@@ -94,7 +108,7 @@ final class CommandemChat: ObservableObject {
     // taking over (a manual send refills the budget). Off by default -- an
     // interactive chat has no goal, so unbounded auto-continue would loop and
     // burn quota; the cap + the "ask, don't guess" continuation are the floor.
-    @Published var autoContinue = false {
+    var autoContinue = false {
         didSet {
             if autoContinue && !oldValue { autoContinueRemaining = autoContinueCap }
             // Persist the arm PER PROJECT so full auto survives a relaunch/reboot
@@ -113,7 +127,7 @@ final class CommandemChat: ObservableObject {
     // settles (full auto was armed + the restart-continue setting is on).
     private var resumeContinuationPending = false
     let autoContinueCap = 25
-    @Published private(set) var autoContinueRemaining = 0
+    private(set) var autoContinueRemaining = 0
     // Tool uses in the CURRENT turn. Reset when a turn starts, incremented on
     // each tool event. At turn end it tells auto-continue whether the agent
     // actually DID anything: a turn with zero tool calls means the agent just
@@ -130,7 +144,7 @@ final class CommandemChat: ObservableObject {
     // Live rate-limit headroom from claude's own rate_limit_event —
     // hard facts (not an estimate). Persists across turns within the
     // session; cleared on stop(). Drives the header banner.
-    @Published var rateLimit: RateLimit? = nil
+    var rateLimit: RateLimit? = nil
 
     // Staged image attachments (base64 PNG) for the NEXT send. Lives on
     // the model, NOT view-local @State: ChatPaneView is recreated on
@@ -138,7 +152,7 @@ final class CommandemChat: ObservableObject {
     // async — a completion landing after the view is gone must still
     // reach the right project's composer. Cleared on send. Owned here
     // so a staged image also survives a tab/project switch.
-    @Published var pendingImages: [String] = []  // base64 PNG
+    var pendingImages: [String] = []  // base64 PNG
 
     // Smart-replies: SHORT tap-to-send suggestions reacting to the agent's LAST
     // message (the analog of a messaging app's suggested responses). Populated
@@ -147,7 +161,7 @@ final class CommandemChat: ObservableObject {
     // cloud quota per turn); empty when idle, no model is available, or the
     // draft is non-empty. Cleared on the next send()/stop(). Logic stays
     // Go-side; this holds the rendered strings only.
-    @Published var smartReplies: [ChatReply] = []
+    var smartReplies: [ChatReply] = []
     // Monotonic token so a slow reply fetch from turn N can't overwrite the
     // chips for turn N+1 (a fresh turn started while we awaited the subprocess).
     private var replySeq = 0
@@ -159,7 +173,7 @@ final class CommandemChat: ObservableObject {
     // Carries the flagged user prompt so the view can offer a one-click
     // "retry on another model", or auto-switch when that pref is on.
     // Cleared on the next send()/stop().
-    @Published var flaggedTurn: FlaggedTurn? = nil
+    var flaggedTurn: FlaggedTurn? = nil
     struct FlaggedTurn: Equatable {
         let text: String    // the flagged user prompt, to resend
         let reason: String  // raw stop_reason, for the banner/diagnosis
@@ -174,7 +188,7 @@ final class CommandemChat: ObservableObject {
     // "work on this in chat" buttons, say -- tees an action up in the composer
     // for the user to review and send. @Published so the chat pane's onChange
     // picks it up; the pane clears it after loading it into the draft field.
-    @Published var pendingDraft: String? = nil
+    var pendingDraft: String? = nil
 
     // Set when the user picked a different model/effort MID-SESSION: the switch
     // is applied LAZILY on the next send (restart resuming this session, then
@@ -219,16 +233,16 @@ final class CommandemChat: ObservableObject {
         }
     }
 
-    private var process: Process?
-    private var stdin: FileHandle?
-    private var stdoutRead: FileHandle?  // stdout pipe read end; closed in stop() to unblock the reader
-    private var readTask: Task<Void, Never>?
+    @ObservationIgnored private var process: Process?
+    @ObservationIgnored private var stdin: FileHandle?
+    @ObservationIgnored private var stdoutRead: FileHandle?  // stdout pipe read end; closed in stop() to unblock the reader
+    @ObservationIgnored private var readTask: Task<Void, Never>?
     // The old-binary "no ready" fallback flush. Tracked so stop()/a
     // restart can cancel it — otherwise (the chat now lives in a
     // registry, so the instance outlives a stop) it could fire ~1.5s
     // later onto a DIFFERENT session started for the same project,
     // dumping stale history and clearing the new session's loading.
-    private var fallbackTask: Task<Void, Never>?
+    @ObservationIgnored private var fallbackTask: Task<Void, Never>?
 
     // 120Hz render throttle for streaming/thinking deltas. Incoming
     // tokens accumulate in private buffers; a scheduled flush copies
@@ -840,27 +854,12 @@ final class CommandemChat: ObservableObject {
 
     private func scheduleRender() {
         guard !renderScheduled else { return }
-        var nanos = ChatAppearancePrefs.renderNanos(
+        let nanos = ChatAppearancePrefs.renderNanos(
             UserDefaults.standard.string(forKey: ChatAppearancePrefs.speedKey) ?? "Normal")
-        // ADAPTIVE: each streaming publish re-evaluates the WHOLE transcript
-        // (ChatTranscriptView holds @ObservedObject chat, so any @Published
-        // change invalidates it regardless of what its body reads -- a SwiftUI
-        // fundamental). In a HUGE conversation the visible rows are large, so
-        // that re-eval costs more than the publish interval and the main thread
-        // never catches up -> sustained ~100% CPU while a turn streams (the
-        // freeze reported in this dogfooding session, whose transcript is
-        // enormous; a normal chat never hits it). Publishing deltas LESS often
-        // as the transcript grows keeps each re-eval affordable. Streaming text
-        // reads fine at 5Hz; the cap only bites on very large conversations.
-        // The proper fix is isolating the streaming bubble from the history so
-        // a token doesn't re-eval the historical rows at all -- tracked; this
-        // is the safe, localized mitigation.
-        let n = messages.count
-        if n > 200 {
-            nanos = max(nanos, 200_000_000) // ~5Hz
-        } else if n > 80 {
-            nanos = max(nanos, 120_000_000) // ~8Hz
-        }
+        // (The former transcript-size ADAPTIVE floor is gone: under @Observable
+        // with the StreamingTail extraction, a token flush re-evaluates only the
+        // two-view tail and re-lays one Text -- transcript size no longer
+        // multiplies the flush cost, so big sessions stream at full rate again.)
         if nanos == 0 {
             flushRender()
             return

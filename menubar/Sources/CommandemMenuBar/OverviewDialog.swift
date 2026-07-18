@@ -291,7 +291,7 @@ struct OverviewView: View {
 // Now in OverviewDialog.swift and only used here, so it stays private.
 private struct LiveChatCard: View {
     let project: String
-    @ObservedObject var chat: CommandemChat
+    var chat: CommandemChat
     let onSelect: () -> Void
 
     private var previewText: String {
