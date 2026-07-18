@@ -714,26 +714,6 @@ func OwnedSessionIDForPath(newestPath, lastChat string) string {
 // bounded).
 const lastTurnTailBytes = 256 * 1024
 
-// LastTurn reports the last user/assistant turn of a project's newest
-// transcript -- who spoke last (role), when (ts), and the most recent
-// assistant model seen in the tail (model, "" if none) -- WITHOUT parsing the
-// whole file or every session. It is the input to the stall predicate in
-// internal/rules: role distinguishes "agent finished, waiting on you" from
-// "you spoke, agent went silent", and model tiers the idle threshold. ok=false
-// for an abandoned zero-message spawn (caller degrades to "no activity").
-//
-// Deliberately NOT called from Fetch/scanSessionDir: the per-tick status
-// fanout stays stat-only. The snapshot merge (internal/sources/commandem) calls
-// this only for the bounded set of recently-quiet projects that could be
-// stalled.
-func LastTurn(workingDir string) (role string, ts time.Time, model string, ok bool) {
-	path, _, found := NewestSessionFile(workingDir)
-	if !found {
-		return "", time.Time{}, "", false
-	}
-	return LastTurnFrom(path)
-}
-
 // LastTurnFrom is LastTurn against an explicit transcript path (path-
 // injectable for tests, mirroring Aggregate/AggregateFrom).
 func LastTurnFrom(path string) (role string, ts time.Time, model string, ok bool) {
