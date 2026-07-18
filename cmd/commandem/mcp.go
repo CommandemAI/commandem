@@ -29,6 +29,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/monitor"
 	"github.com/Scarcrux/commandem/internal/recipe"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/snapshot"
 	"github.com/Scarcrux/commandem/internal/store"
 )
@@ -671,13 +672,13 @@ func mcpToolRoadmap(rawArgs json.RawMessage) mcpToolResult {
 		Project string `json:"project"`
 	}
 	_ = json.Unmarshal(rawArgs, &args) // optional
-	rows, _, _, _ := computeRoadmapRollup()
+	rows, _, _, _ := roadmap.Rollup()
 	if args.Project != "" {
 		match, code := resolveConfig(args.Project)
 		if match == nil {
 			return mcpErrorResult(fmt.Sprintf("could not resolve project %q (exit %d)", args.Project, code))
 		}
-		filtered := make([]rollupRow, 0, 1)
+		filtered := make([]roadmap.RollupRow, 0, 1)
 		for _, r := range rows {
 			if r.Project == match.Name {
 				filtered = append(filtered, r)

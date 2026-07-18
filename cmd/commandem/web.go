@@ -45,6 +45,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/snapshot"
 )
@@ -554,13 +555,13 @@ func (s *webServer) handleQueue(w http.ResponseWriter, r *http.Request) {
 // --- /api/roadmap: read-only cross-project roadmap rollup (P#13) ---
 
 func (s *webServer) handleRoadmap(w http.ResponseWriter, _ *http.Request) {
-	rows, done, total, active := computeRoadmapRollup()
+	rows, done, total, active := roadmap.Rollup()
 	if rows == nil {
-		rows = []rollupRow{}
+		rows = []roadmap.RollupRow{}
 	}
-	cards := computeRoadmapBoard() // the kanban cards for the web board view
+	cards := roadmap.Board() // the kanban cards for the web board view
 	if cards == nil {
-		cards = []roadmapCard{}
+		cards = []roadmap.Card{}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{

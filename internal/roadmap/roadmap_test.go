@@ -1,0 +1,70 @@
+package roadmap
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/Scarcrux/commandem/internal/registry"
+)
+
+// mkProject writes a manifest with the given phases into a fresh working dir and
+// registers it, returning the working dir.
+func mkProject(t *testing.T, name, phases string) string {
+	t.Helper()
+	wd := t.TempDir()
+	body := fmt.Sprintf("name = %q\nworking_dir = %q\n\n%s", name, wd, phases)
+	if err := os.WriteFile(filepath.Join(wd, "commandem.toml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.Register(registry.ProjectConfig{Name: name, WorkingDir: wd}); err != nil {
+		t.Fatal(err)
+	}
+	return wd
+}
+
+func TestProgress(t *testing.T) {
+	wd := t.TempDir()
+	manifest := "name = \"P\"\n[[phase]]\ntitle=\"A\"\nstatus=\"done\"\n[[phase]]\ntitle=\"Ship\"\nstatus=\"now\"\n[[phase]]\ntitle=\"C\"\nstatus=\"next\"\n"
+	os.WriteFile(filepath.Join(wd, "commandem.toml"), []byte(manifest), 0o644)
+	now, done, total := Progress(wd)
+	if now != "Ship" || done != 1 || total != 3 {
+		t.Errorf("Progress = (%q,%d,%d), want (Ship,1,3)", now, done, total)
+	}
+	if n, d, tot := Progress(t.TempDir()); n != "" || d != 0 || tot != 0 {
+		t.Errorf("no-manifest Progress = (%q,%d,%d), want empty", n, d, tot)
+	}
+}
+
+func TestRollupAndBoard(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	// Active project (has a "now" phase), 1/2 done.
+	mkProject(t, "Active", "[[phase]]\ntitle=\"done1\"\nstatus=\"done\"\n[[phase]]\ntitle=\"go\"\nstatus=\"now\"\n")
+	// Idle project (no "now"), 1/1 done -> complete.
+	mkProject(t, "Idle", "[[phase]]\ntitle=\"shipped\"\nstatus=\"done\"\n")
+
+	rows, done, total, active := Rollup()
+	if len(rows) != 2 {
+		t.Fatalf("Rollup rows = %d, want 2: %+v", len(rows), rows)
+	}
+	// Active sorts first (has a "now" phase).
+	if rows[0].Project != "Active" || rows[0].Now != "go" {
+		t.Errorf("row[0] = %+v, want Active/now=go first", rows[0])
+	}
+	if done != 2 || total != 3 || active != 1 {
+		t.Errorf("aggregates = done %d total %d active %d, want 2/3/1", done, total, active)
+	}
+
+	cards := Board()
+	if len(cards) != 3 { // 2 + 1 phases across the two projects
+		t.Fatalf("Board cards = %d, want 3: %+v", len(cards), cards)
+	}
+	// The 1-based Index maps a drag to `roadmap <p> --set N`.
+	for _, c := range cards {
+		if c.Index < 1 {
+			t.Errorf("card index must be 1-based, got %d for %+v", c.Index, c)
+		}
+	}
+}

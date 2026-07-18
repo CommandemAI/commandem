@@ -13,6 +13,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/checks"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -142,28 +143,6 @@ func countAttentionHits(projectName string, since time.Time) int {
 	return count
 }
 
-// roadmapProgress reads the project's in-repo [[phase]] block and returns the
-// current "now" phase title (if any) plus done/total phase counts. Zero values
-// when there's no manifest or no roadmap.
-func roadmapProgress(workingDir string) (nowPhase string, done, total int) {
-	cfg, err := registry.LoadManifest(workingDir)
-	if err != nil {
-		return "", 0, 0
-	}
-	total = len(cfg.Phases)
-	for _, ph := range cfg.Phases {
-		switch ph.Status {
-		case "done":
-			done++
-		case "now":
-			if nowPhase == "" {
-				nowPhase = ph.Title
-			}
-		}
-	}
-	return nowPhase, done, total
-}
-
 // deploysSince counts deploy receipts for project on/after since (from the
 // deploys.jsonl the deploy verb writes).
 func deploysSince(project string, since time.Time) int {
@@ -223,7 +202,7 @@ func cmdDigest(cmd *cobra.Command, args []string) int {
 
 		branch := gitCurrentBranch(c.WorkingDir)
 		attnHits := countAttentionHits(c.Name, since)
-		nowPhase, pDone, pTotal := roadmapProgress(c.WorkingDir)
+		nowPhase, pDone, pTotal := roadmap.Progress(c.WorkingDir)
 		deploys := deploysSince(c.Name, since)
 
 		// Roadmap rollup accumulates across ALL projects with a roadmap.

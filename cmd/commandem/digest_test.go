@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/roadmap"
 )
 
 func TestParseDiffstatLine(t *testing.T) {
@@ -240,13 +242,13 @@ status = "next"
 	if err := os.WriteFile(filepath.Join(dir, "polaris.toml"), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	now, done, total := roadmapProgress(dir)
+	now, done, total := roadmap.Progress(dir)
 	if now != "Ship it" || done != 2 || total != 4 {
 		t.Errorf("roadmapProgress = (%q, %d, %d), want (Ship it, 2, 4)", now, done, total)
 	}
 
 	// No manifest -> zero values, no error.
-	if n, d, tot := roadmapProgress(t.TempDir()); n != "" || d != 0 || tot != 0 {
+	if n, d, tot := roadmap.Progress(t.TempDir()); n != "" || d != 0 || tot != 0 {
 		t.Errorf("no-manifest roadmapProgress = (%q, %d, %d), want empty", n, d, tot)
 	}
 }

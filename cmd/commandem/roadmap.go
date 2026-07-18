@@ -16,6 +16,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roadmap"
 )
 
 // roadmapDocInfo is the project's ROADMAP.md surfaced READ-ONLY alongside the
@@ -743,57 +744,13 @@ func roadmapMemoryQuery(project string, phases []registry.Phase) string {
 	return project + ": " + strings.Join(parts, "; ")
 }
 
-// rollupRow is one project's roadmap state in the cross-project rollup.
-type rollupRow struct {
-	Project string `json:"project"`
-	Now     string `json:"now,omitempty"`
-	Done    int    `json:"phases_done"`
-	Total   int    `json:"phases_total"`
-}
-
 // roadmapRollup renders a cross-project view of every registered project's
 // roadmap -- the command-center answer to "what's in flight everywhere": each
 // project's current "now" phase + done/total progress, projects with active work
-// first. `commandem roadmap` with no project pattern.
-// computeRoadmapRollup gathers every registered project's roadmap state, sorted
-// active-first then least-complete then name. Shared by the CLI rollup and the
-// web /api/roadmap endpoint so they never diverge.
-func computeRoadmapRollup() (rows []rollupRow, done, total, active int) {
-	configs, err := registry.Load()
-	if err != nil {
-		return nil, 0, 0, 0
-	}
-	for _, c := range configs {
-		now, d, t := roadmapProgress(c.WorkingDir)
-		if t == 0 {
-			continue // no roadmap in this project
-		}
-		rows = append(rows, rollupRow{Project: c.Name, Now: now, Done: d, Total: t})
-		done += d
-		total += t
-		if now != "" {
-			active++
-		}
-	}
-	// Active (has a "now" phase) first, then least-complete first (most work
-	// remaining = most in flight), then name.
-	sort.Slice(rows, func(i, j int) bool {
-		ai, aj := rows[i].Now != "", rows[j].Now != ""
-		if ai != aj {
-			return ai
-		}
-		fi := float64(rows[i].Done) / float64(rows[i].Total)
-		fj := float64(rows[j].Done) / float64(rows[j].Total)
-		if fi != fj {
-			return fi < fj
-		}
-		return rows[i].Project < rows[j].Project
-	})
-	return rows, done, total, active
-}
-
+// first. `commandem roadmap` with no project pattern. The gathering + sort live
+// in internal/roadmap (shared with digest, the web endpoint, and the MCP tool).
 func roadmapRollup(jsonOut bool) int {
-	rows, totalDone, totalPhases, active := computeRoadmapRollup()
+	rows, totalDone, totalPhases, active := roadmap.Rollup()
 
 	if jsonOut {
 		return emitJSON(map[string]any{
@@ -829,58 +786,14 @@ func roadmapRollup(jsonOut bool) int {
 	return 0
 }
 
-// roadmapCard is one phase of one project as a kanban card.
-type roadmapCard struct {
-	Project    string `json:"project"`
-	WorkingDir string `json:"working_dir"`
-	Index      int    `json:"index"` // 1-based, so a drag maps to `roadmap <p> --set N`
-	Title      string `json:"title"`
-	Status     string `json:"status"`
-	Note       string `json:"note,omitempty"`
-	Issue      int    `json:"issue,omitempty"` // linked GitHub issue (0 = none)
-	TasksDone  int    `json:"tasks_done,omitempty"`
-	TasksTotal int    `json:"tasks_total,omitempty"`
-	Due        string `json:"due,omitempty"` // target date (YYYY-MM-DD)
-}
-
-// computeRoadmapBoard returns every phase across every registered project as a
-// flat card list; the app/web groups them into columns by Status. The 1-based
-// Index lets a drag write back straight through `roadmap <project> --set N`.
-func computeRoadmapBoard() []roadmapCard {
-	configs, err := registry.Load()
-	if err != nil {
-		return nil
-	}
-	var cards []roadmapCard
-	for _, c := range configs {
-		cfg, err := registry.LoadManifest(c.WorkingDir)
-		if err != nil {
-			continue
-		}
-		for i, ph := range cfg.Phases {
-			done := 0
-			for _, t := range ph.Tasks {
-				if t.Done {
-					done++
-				}
-			}
-			cards = append(cards, roadmapCard{
-				Project: c.Name, WorkingDir: c.WorkingDir,
-				Index: i + 1, Title: ph.Title, Status: ph.Status, Note: ph.Note, Issue: ph.Issue,
-				TasksDone: done, TasksTotal: len(ph.Tasks), Due: ph.Due,
-			})
-		}
-	}
-	return cards
-}
-
 // roadmapBoardOutput prints the board -- JSON for the app/web, or a
-// status-grouped text view for the terminal.
+// status-grouped text view for the terminal. The card list is built in
+// internal/roadmap (shared with the web board view).
 func roadmapBoardOutput(jsonOut bool) int {
-	cards := computeRoadmapBoard()
+	cards := roadmap.Board()
 	if jsonOut {
 		if cards == nil {
-			cards = []roadmapCard{}
+			cards = []roadmap.Card{}
 		}
 		return emitJSON(map[string]any{"cards": cards})
 	}
@@ -889,7 +802,7 @@ func roadmapBoardOutput(jsonOut bool) int {
 		return 0
 	}
 	for _, st := range registry.PhaseStatuses {
-		var col []roadmapCard
+		var col []roadmap.Card
 		for _, c := range cards {
 			if c.Status == st {
 				col = append(col, c)
