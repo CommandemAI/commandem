@@ -1,0 +1,338 @@
+// Package policy is the FLEET POLICY layer: an editable never / ask-first /
+// allowed command policy applied across every repo and agent commandem
+// dispatches. No orchestrator on the market has this layer -- single-agent
+// tools have per-repo lists (claude's settings.json permissions), but nothing
+// spans 40 repos and several agent CLIs with one policy and one audit surface.
+//
+// DOCTRINE (user decision, 2026-07-18, recorded in memory as
+// editable-guardrail-floor): every tier is user-editable, INCLUDING the
+// shipped default floor -- lifts via the explicit `unsafe_allow` key. The
+// invariant is DISCLOSURE, not immutability: a lift must be explicit in
+// config (greppable), surfaced by `commandem policy ls/test`, and disclosed
+// at run start by the enforcement callers. "An unattended agent cannot push
+// UNLESS you explicitly allowed it" is the honest claim.
+//
+// Tiers, top to bottom (later = closer to the run, all editable):
+//
+//	default floor  -- DefaultFloor(), ships with commandem; just the default
+//	                  content of the deny tier, not a special immutable kind
+//	global policy  -- ~/.../commandem/policy.toml (hand-editable; the verb
+//	                  edits it comment-preservingly via internal/tomledit)
+//	project policy -- a [policy] table in the repo's commandem.toml
+//	                  (hand-authored; read + honored + shown, phase-2 write)
+//	per-run flags  -- --allow-web / --allow (agents.EffectiveDenylistWith,
+//	                  unchanged semantics, applied by the runtime last)
+//
+// Enforcement mapping is HONEST per agent: claude gets the deny tier
+// precisely (--disallowedTools) and ask-first via the PreToolUse gate where
+// a human is present; in an UNATTENDED run ask-first folds into deny (no
+// human to ask -- "ask me first" means "not without me"). codex/gemini get
+// best-effort sandbox mapping (the existing cross-agent parity doctrine).
+package policy
+
+import (
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+// DefaultFloor is the shipped default deny tier. It moved here from
+// internal/agents (agents.RiskyToolDenylist now aliases it) so the policy
+// layer owns the canonical data without an import cycle. Content unchanged:
+// git history/remote, network clients, publishers, cloud CLIs, WebFetch.
+func DefaultFloor() []string {
+	return []string{
+		"Bash(git push:*)",
+		"Bash(git reset:*)",
+		"Bash(git rebase:*)",
+		"Bash(git filter-repo:*)",
+		"Bash(git filter-branch:*)",
+		"Bash(git remote:*)",
+		"Bash(git tag:*)",
+		"Bash(gh:*)",
+		"Bash(curl:*)",
+		"Bash(wget:*)",
+		"Bash(rsync:*)",
+		"Bash(scp:*)",
+		"Bash(sftp:*)",
+		"Bash(ssh:*)",
+		"Bash(nc:*)",
+		"Bash(ncat:*)",
+		"Bash(telnet:*)",
+		"Bash(npm publish:*)",
+		"Bash(pnpm publish:*)",
+		"Bash(yarn publish:*)",
+		"Bash(twine:*)",
+		"Bash(cargo publish:*)",
+		"Bash(gem push:*)",
+		"Bash(aws:*)",
+		"Bash(gcloud:*)",
+		"Bash(az:*)",
+		"WebFetch",
+	}
+}
+
+// Policy is one tier's user-authored rules, as written in TOML. Entries are
+// FRIENDLY command prefixes ("git push", "gh", "WebFetch") or full canonical
+// forms ("Bash(git push:*)"); NormalizeEntry maps between them.
+type Policy struct {
+	Deny        []string `toml:"deny"`
+	Ask         []string `toml:"ask"`
+	Allow       []string `toml:"allow"`
+	UnsafeAllow []string `toml:"unsafe_allow"`
+}
+
+// Rule is one effective entry with its provenance, for `policy ls/test` and
+// the run-start disclosure.
+type Rule struct {
+	Entry  string `json:"entry"`  // canonical form ("Bash(git push:*)")
+	Tier   string `json:"tier"`   // "deny" | "ask" | "allow" | "lift"
+	Source string `json:"source"` // "floor" | "global" | "project"
+}
+
+// Effective is the merged policy for one project.
+type Effective struct {
+	Deny  []Rule `json:"deny"`
+	Ask   []Rule `json:"ask"`
+	Allow []Rule `json:"allow"`
+	// Lifts are floor entries REMOVED by unsafe_allow -- the disclosure
+	// payload: enforcement callers print these at run start.
+	Lifts []Rule `json:"lifts"`
+}
+
+// GlobalPath is the hand-editable global policy file.
+func GlobalPath() string { return support.Path("policy.toml") }
+
+// LoadGlobal reads policy.toml (absent file = empty policy, never an error --
+// the zero policy is the shipped default behavior).
+func LoadGlobal() Policy {
+	var p Policy
+	b, err := os.ReadFile(GlobalPath())
+	if err != nil {
+		return p
+	}
+	_ = toml.Unmarshal(b, &p) // corrupt file: empty policy (fail closed to defaults)
+	return p
+}
+
+// LoadProject reads the [policy] table from the repo's manifest
+// (commandem.toml / legacy polaris.toml). Hand-authored; absent = empty.
+func LoadProject(workingDir string) Policy {
+	if strings.TrimSpace(workingDir) == "" {
+		return Policy{}
+	}
+	var wrap struct {
+		Policy Policy `toml:"policy"`
+	}
+	b, err := os.ReadFile(registry.ManifestPath(workingDir))
+	if err != nil {
+		return Policy{}
+	}
+	_ = toml.Unmarshal(b, &wrap)
+	return wrap.Policy
+}
+
+// NormalizeEntry maps a user pattern to canonical form:
+//
+//	"WebFetch" / "webfetch"        -> "WebFetch"
+//	"Bash(git push:*)"             -> unchanged
+//	"git push" / "gh" / "aws s3"   -> "Bash(git push:*)" etc.
+func NormalizeEntry(s string) string {
+	v := strings.TrimSpace(s)
+	if v == "" {
+		return ""
+	}
+	if strings.EqualFold(v, "WebFetch") {
+		return "WebFetch"
+	}
+	if strings.HasPrefix(v, "Bash(") && strings.HasSuffix(v, ":*)") {
+		return v
+	}
+	return "Bash(" + v + ":*)"
+}
+
+// FriendlyName is the inverse: the human form of a canonical entry.
+func FriendlyName(entry string) string {
+	if strings.HasPrefix(entry, "Bash(") && strings.HasSuffix(entry, ":*)") {
+		return entry[len("Bash(") : len(entry)-len(":*)")]
+	}
+	return entry
+}
+
+// EffectiveFor merges floor + global + project for one project. workingDir may
+// be "" (no project context: global-only).
+func EffectiveFor(workingDir string) Effective {
+	return effective(LoadGlobal(), LoadProject(workingDir))
+}
+
+func effective(global, project Policy) Effective {
+	var eff Effective
+
+	// unsafe_allow lifts: canonical set + provenance.
+	lifted := map[string]string{} // entry -> source
+	for _, s := range global.UnsafeAllow {
+		if e := NormalizeEntry(s); e != "" {
+			lifted[e] = "global"
+		}
+	}
+	for _, s := range project.UnsafeAllow {
+		if e := NormalizeEntry(s); e != "" {
+			lifted[e] = "project"
+		}
+	}
+
+	// Floor minus lifts.
+	seen := map[string]bool{}
+	for _, e := range DefaultFloor() {
+		if src, ok := lifted[e]; ok {
+			eff.Lifts = append(eff.Lifts, Rule{Entry: e, Tier: "lift", Source: src})
+			continue
+		}
+		eff.Deny = append(eff.Deny, Rule{Entry: e, Tier: "deny", Source: "floor"})
+		seen[e] = true
+	}
+	// User deny additions (an unsafe_allow does NOT lift a user deny -- to
+	// un-deny a rule you remove the rule; lifts only reach the shipped floor).
+	addDeny := func(list []string, src string) {
+		for _, s := range list {
+			e := NormalizeEntry(s)
+			if e == "" || seen[e] {
+				continue
+			}
+			eff.Deny = append(eff.Deny, Rule{Entry: e, Tier: "deny", Source: src})
+			seen[e] = true
+		}
+	}
+	addDeny(global.Deny, "global")
+	addDeny(project.Deny, "project")
+
+	// Ask tier (deny wins over ask; an allow for the SAME entry beats ask).
+	allowSet := map[string]string{}
+	for _, s := range global.Allow {
+		if e := NormalizeEntry(s); e != "" {
+			allowSet[e] = "global"
+		}
+	}
+	for _, s := range project.Allow {
+		if e := NormalizeEntry(s); e != "" {
+			allowSet[e] = "project"
+		}
+	}
+	askSeen := map[string]bool{}
+	addAsk := func(list []string, src string) {
+		for _, s := range list {
+			e := NormalizeEntry(s)
+			if e == "" || seen[e] || askSeen[e] {
+				continue
+			}
+			if _, ok := allowSet[e]; ok {
+				continue // explicitly allowed: not ask-gated
+			}
+			eff.Ask = append(eff.Ask, Rule{Entry: e, Tier: "ask", Source: src})
+			askSeen[e] = true
+		}
+	}
+	addAsk(global.Ask, "global")
+	addAsk(project.Ask, "project")
+
+	// Allow entries recorded for ls/test visibility (sorted for stable output).
+	allows := make([]string, 0, len(allowSet))
+	for e := range allowSet {
+		allows = append(allows, e)
+	}
+	sort.Strings(allows)
+	for _, e := range allows {
+		eff.Allow = append(eff.Allow, Rule{Entry: e, Tier: "allow", Source: allowSet[e]})
+	}
+	return eff
+}
+
+// DenyEntries returns the deny tier as plain --disallowedTools entries.
+func (e Effective) DenyEntries() []string {
+	out := make([]string, 0, len(e.Deny))
+	for _, r := range e.Deny {
+		out = append(out, r.Entry)
+	}
+	return out
+}
+
+// UnattendedDenyEntries is the deny set for a run with NO human present:
+// ask-first folds into deny ("ask me first" means "not without me").
+func (e Effective) UnattendedDenyEntries() []string {
+	out := e.DenyEntries()
+	for _, r := range e.Ask {
+		out = append(out, r.Entry)
+	}
+	return out
+}
+
+// DisclosureLines renders the run-start disclosure for any lifts -- the
+// invariant that replaced immutability. Empty when nothing is lifted.
+func (e Effective) DisclosureLines() []string {
+	var out []string
+	for _, l := range e.Lifts {
+		out = append(out, fmt.Sprintf(
+			"policy: floor lifted: %q is PERMITTED by unsafe_allow (%s policy)",
+			FriendlyName(l.Entry), l.Source))
+	}
+	return out
+}
+
+// Test evaluates a raw command line against the effective policy and returns
+// the verdict + the matching rule. verdict is "deny" | "ask" | "allow".
+// Matching mirrors claude's --disallowedTools prefix semantics: the entry's
+// inner command is a token-prefix of the evaluated command; "WebFetch" matches
+// the WebFetch tool name. The most specific (longest) match wins; on a tie the
+// stricter tier wins (deny > ask > allow).
+func (e Effective) Test(command string) (string, Rule) {
+	cmd := strings.ToLower(strings.Join(strings.Fields(command), " "))
+	if cmd == "" {
+		return "allow", Rule{}
+	}
+	best := Rule{}
+	bestLen := -1
+	verdict := "allow"
+	rank := map[string]int{"deny": 3, "ask": 2, "allow": 1}
+	consider := func(r Rule, tier string) {
+		var pat string
+		if r.Entry == "WebFetch" {
+			pat = "webfetch"
+		} else {
+			pat = strings.ToLower(FriendlyName(r.Entry))
+		}
+		if !tokenPrefix(cmd, pat) {
+			return
+		}
+		if len(pat) > bestLen || (len(pat) == bestLen && rank[tier] > rank[verdict]) {
+			best, bestLen, verdict = r, len(pat), tier
+		}
+	}
+	for _, r := range e.Deny {
+		consider(r, "deny")
+	}
+	for _, r := range e.Ask {
+		consider(r, "ask")
+	}
+	for _, r := range e.Allow {
+		consider(r, "allow")
+	}
+	if bestLen < 0 {
+		return "allow", Rule{Entry: "", Tier: "allow", Source: "default"}
+	}
+	return verdict, best
+}
+
+// tokenPrefix reports whether pat is a whole-token prefix of cmd
+// ("git push" prefixes "git push origin main" but not "git pushy").
+func tokenPrefix(cmd, pat string) bool {
+	if !strings.HasPrefix(cmd, pat) {
+		return false
+	}
+	return len(cmd) == len(pat) || cmd[len(pat)] == ' '
+}

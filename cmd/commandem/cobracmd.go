@@ -176,6 +176,7 @@ var verbGroupID = map[string]string{
 	"commit": "agent", "testgap": "agent",
 	"eval": "agent", "eval-codebase": "agent", "route": "agent", "changelog": "agent",
 	"model":    "agent",
+	"policy":   "agent",
 	"analyze":  "agent",
 	"remember": "agent", "recall": "agent", "suggest": "agent", "post-commit": "agent", "issue": "agent",
 	"design": "agent", "verify-visual": "agent",
@@ -1086,6 +1087,11 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("watch", false, "Re-read every 2s (Ctrl-C to exit).")
 			}, cmdPressure),
+		leafCobra("policy [ls|add|rm|test] [args]",
+			"Fleet policy: editable never/ask-first/allowed command rules across every repo + agent. All tiers editable (incl. floor lifts via unsafe-allow); lifts are disclosed, never silent.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdPolicy),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 	}
 }

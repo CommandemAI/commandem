@@ -34,6 +34,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -479,42 +480,7 @@ func executeMode(mode string) string {
 // real sandbox or network isolation, not more name patterns. The denylist
 // raises the floor; it is not an airtight guarantee. For fully-unattended
 // runs where that gap matters, run the agent network-isolated.
-var RiskyToolDenylist = []string{
-	// Git history/remote operations (escape a reviewable local diff).
-	"Bash(git push:*)",
-	"Bash(git reset:*)",
-	"Bash(git rebase:*)",
-	"Bash(git filter-repo:*)",
-	"Bash(git filter-branch:*)",
-	"Bash(git remote:*)",
-	"Bash(git tag:*)",
-	// Network clients: an agent may edit locally but must not move data
-	// outward or open outbound connections.
-	"Bash(gh:*)",
-	"Bash(curl:*)",
-	"Bash(wget:*)",
-	"Bash(rsync:*)",
-	"Bash(scp:*)",
-	"Bash(sftp:*)",
-	"Bash(ssh:*)",
-	"Bash(nc:*)",
-	"Bash(ncat:*)",
-	"Bash(telnet:*)",
-	// Package/artifact publishing (escapes the local repo entirely).
-	"Bash(npm publish:*)",
-	"Bash(pnpm publish:*)",
-	"Bash(yarn publish:*)",
-	"Bash(twine:*)",
-	"Bash(cargo publish:*)",
-	"Bash(gem push:*)",
-	// Cloud CLIs (object stores, deploys, secret stores).
-	"Bash(aws:*)",
-	"Bash(gcloud:*)",
-	"Bash(az:*)",
-	// claude's built-in web tool is a direct exfiltration path (a URL
-	// carries the payload), so it is denied alongside the shell clients.
-	"WebFetch",
-}
+var RiskyToolDenylist = policy.DefaultFloor()
 
 // webFetchTools is the read-the-web subset of the floor that `--allow-web`
 // re-permits for ONE run: claude's WebFetch plus the curl/wget shell clients.
@@ -608,6 +574,14 @@ func matchDenylistEntry(allowValue string) (string, bool) {
 // caller can log the escape hatch HONESTLY (what was lifted, what was refused
 // at the hard floor, what was a typo). Pure + exported for unit testing.
 func EffectiveDenylistWith(allowWeb bool, allow []string) (denylist, lifted, refused, unknown []string) {
+	return effectiveDenylistOver(RiskyToolDenylist, allowWeb, allow)
+}
+
+// effectiveDenylistOver applies the per-run escape hatches (--allow-web /
+// --allow) over an arbitrary BASE deny list -- the fleet-policy layer
+// (internal/policy) computes the base per project, and this keeps the per-run
+// semantics identical regardless of what the base is.
+func effectiveDenylistOver(base []string, allowWeb bool, allow []string) (denylist, lifted, refused, unknown []string) {
 	liftedSet := map[string]bool{}
 	refusedSet := map[string]bool{}
 	for _, a := range allow {
@@ -632,8 +606,8 @@ func EffectiveDenylistWith(allowWeb bool, allow []string) (denylist, lifted, ref
 			lifted = append(lifted, entry)
 		}
 	}
-	denylist = make([]string, 0, len(RiskyToolDenylist))
-	for _, t := range RiskyToolDenylist {
+	denylist = make([]string, 0, len(base))
+	for _, t := range base {
 		if allowWeb && webFetchTools[t] {
 			continue // --allow-web lifts the web-fetch subset
 		}
@@ -716,8 +690,14 @@ func MatchElevatedTool(tool, command string) (friendly string, ok bool) {
 // flags before the positional task (the prompt is the final arg).
 // allow is the per-run `--allow` escape hatch (nil for every non-autopilot/
 // orchestrate/conduct path); EffectiveDenylistWith folds it into the floor.
-func claudeArgs(task, mode, model, effort string, allowWeb bool, allow []string) []string {
-	denylist, _, _, _ := EffectiveDenylistWith(allowWeb, allow)
+func claudeArgs(workingDir, task, mode, model, effort string, allowWeb bool, allow []string) []string {
+	// FLEET POLICY: the deny base is the project's effective policy (default
+	// floor minus explicit unsafe_allow lifts, plus user deny entries), with
+	// the ask tier FOLDED INTO deny -- an unattended run has no human to ask,
+	// and "ask me first" means "not without me". Per-run flags apply last,
+	// unchanged. Lifts are disclosed at spawn (see runClaudeTurnLocked).
+	eff := policy.EffectiveFor(workingDir)
+	denylist, _, _, _ := effectiveDenylistOver(eff.UnattendedDenyEntries(), allowWeb, allow)
 	a := []string{
 		"-p",
 		"--permission-mode", mode,
@@ -959,7 +939,13 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 
 	// Splice --resume <id> before the positional task (claudeArgs puts the
 	// task last; flags must precede it).
-	base := claudeArgs(task, mode, model, effort, allowWeb, allow)
+	// DISCLOSURE (the invariant that replaced floor immutability -- see
+	// internal/policy): any config-lifted floor entry is named on stderr at
+	// every spawn, and never silently.
+	for _, line := range policy.EffectiveFor(workingDir).DisclosureLines() {
+		fmt.Fprintln(os.Stderr, line)
+	}
+	base := claudeArgs(workingDir, task, mode, model, effort, allowWeb, allow)
 	n := len(base)
 	withResume := make([]string, 0, n+2)
 	withResume = append(withResume, base[:n-1]...)
