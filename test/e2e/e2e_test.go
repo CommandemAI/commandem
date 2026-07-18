@@ -1489,3 +1489,49 @@ func TestModelPicker(t *testing.T) {
 		t.Error("setting a model with no reachable server should fail, got exit 0")
 	}
 }
+
+// TestPolicyVerb covers the fleet-policy surface end to end in a hermetic
+// HOME: the shipped floor denies, unsafe-allow lifts WITH the disclosure
+// warning, ask folds to deny for unattended, and rm restores the floor.
+func TestPolicyVerb(t *testing.T) {
+	c := newCLI(t)
+
+	out, _, code := c.run("policy", "test", "git push origin dev")
+	if code != 0 || !strings.Contains(out, "DENY") {
+		t.Fatalf("floor should deny git push:\n%s", out)
+	}
+
+	out, _, code = c.run("policy", "add", "unsafe-allow", "git push")
+	if code != 0 || !strings.Contains(out, "LIFTS") {
+		t.Fatalf("unsafe-allow add must warn about the lift:\n%s", out)
+	}
+	out, _, _ = c.run("policy", "test", "git push origin dev")
+	if !strings.Contains(out, "ALLOW") {
+		t.Fatalf("lifted git push should be allowed:\n%s", out)
+	}
+	// The lift is visible in ls.
+	out, _, _ = c.run("policy")
+	if !strings.Contains(out, "LIFTED") {
+		t.Fatalf("policy ls must surface the lift:\n%s", out)
+	}
+
+	// Ask tier + the unattended fold note.
+	c.run("policy", "add", "ask", "docker push")
+	out, _, _ = c.run("policy", "test", "docker push x")
+	if !strings.Contains(out, "ASK") || !strings.Contains(out, "UNATTENDED") {
+		t.Fatalf("ask verdict must note the unattended deny:\n%s", out)
+	}
+
+	// rm restores the floor.
+	c.run("policy", "rm", "unsafe-allow", "git push")
+	out, _, _ = c.run("policy", "test", "git push origin dev")
+	if !strings.Contains(out, "DENY") {
+		t.Fatalf("rm must restore the floor deny:\n%s", out)
+	}
+
+	// JSON contract: object with verdicts.
+	out, _, code = c.run("policy", "test", "gh pr merge", "--json")
+	if code != 0 || !strings.Contains(out, "\"unattended_verdict\"") {
+		t.Fatalf("policy test --json shape:\n%s", out)
+	}
+}
