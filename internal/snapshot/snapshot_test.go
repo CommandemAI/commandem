@@ -5,11 +5,66 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/cache"
+	"github.com/Scarcrux/commandem/internal/links"
 	"github.com/Scarcrux/commandem/internal/monitor"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
+
+// TestMergeApprovalCounts: a pending approval per project elevates
+// PendingApprovals (an attention-bucketing input), and a project with none
+// stays zero. Previously 0% covered.
+func TestMergeApprovalCounts(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // approvals.Dir() -> temp support dir
+	for _, e := range []approvals.Entry{
+		{ID: "a1", Project: "API"}, {ID: "a2", Project: "API"}, {ID: "b1", Project: "Web"},
+	} {
+		if err := approvals.Write(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	projects := []project.Project{{Name: "API"}, {Name: "Web"}, {Name: "Idle"}}
+	mergeApprovalCounts(projects)
+	if projects[0].PendingApprovals != 2 {
+		t.Errorf("API PendingApprovals = %d, want 2", projects[0].PendingApprovals)
+	}
+	if projects[1].PendingApprovals != 1 {
+		t.Errorf("Web PendingApprovals = %d, want 1", projects[1].PendingApprovals)
+	}
+	if projects[2].PendingApprovals != 0 {
+		t.Errorf("Idle PendingApprovals = %d, want 0", projects[2].PendingApprovals)
+	}
+}
+
+// TestMergeLinksState: a project with a links_check_command surfaces its
+// broken-link state; one configured-but-not-run reads clean; one without the
+// hook stays nil. Previously 0% covered.
+func TestMergeLinksState(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // links.LoadState() -> temp links.json
+	if err := links.SaveState(links.State{Projects: map[string]links.ProjectState{
+		"Broken": {OK: false, BrokenCount: 3},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	configs := []registry.ProjectConfig{
+		{Name: "Broken", LinksCheckCommand: "check-links"},
+		{Name: "Fresh", LinksCheckCommand: "check-links"}, // configured, not run -> clean
+		{Name: "NoLinks"}, // no hook -> nil
+	}
+	projects := []project.Project{{Name: "Broken"}, {Name: "Fresh"}, {Name: "NoLinks"}}
+	mergeLinksState(projects, configs)
+	if projects[0].Links == nil || projects[0].Links.OK || projects[0].Links.BrokenCount != 3 {
+		t.Errorf("Broken.Links = %+v, want OK=false broken=3", projects[0].Links)
+	}
+	if projects[1].Links == nil || !projects[1].Links.OK {
+		t.Errorf("Fresh.Links = %+v, want OK=true (configured, not run)", projects[1].Links)
+	}
+	if projects[2].Links != nil {
+		t.Errorf("NoLinks.Links = %+v, want nil (no hook configured)", projects[2].Links)
+	}
+}
 
 // --- latencyFromHistory ---
 
