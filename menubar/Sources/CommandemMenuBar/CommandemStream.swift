@@ -231,9 +231,13 @@ final class CommandemStream {
                 let chunk = h.availableData
                 if chunk.isEmpty { break }  // EOF
                 buffer.append(chunk)
-                while let nl = buffer.firstIndex(of: 0x0A) {
-                    let lineData = Data(buffer[buffer.startIndex..<nl])
-                    buffer.removeSubrange(buffer.startIndex...nl)
+                // Cursor + one compaction per chunk (NOT removeSubrange per line,
+                // which is an O(remaining) memmove per line -- quadratic; it pinned
+                // a core grinding chat-resume replays. See CommandemChat's reader.)
+                var cursor = buffer.startIndex
+                while let nl = buffer[cursor...].firstIndex(of: 0x0A) {
+                    let lineData = Data(buffer[cursor..<nl])
+                    cursor = buffer.index(after: nl)
                     if lineData.isEmpty { continue }
                     await MainActor.run { [weak self] in
                         guard let self else { return }
@@ -246,6 +250,7 @@ final class CommandemStream {
                         self.handle(line: lineData)
                     }
                 }
+                if cursor > buffer.startIndex { buffer = Data(buffer[cursor...]) }
             }
         }
         await readTask.value
