@@ -196,31 +196,40 @@ func armPairing(name string, ttl time.Duration) (code string, err error) {
 // success the pairing file is deleted (single-use). A mismatch increments the
 // failure count; three failures void the pairing entirely.
 func consumePairing(code string) (suggestedName string, ok bool) {
-	data, err := os.ReadFile(pairingPath())
-	if err != nil {
-		return "", false
-	}
-	var ps pairingState
-	if err := json.Unmarshal(data, &ps); err != nil {
-		_ = os.Remove(pairingPath())
-		return "", false
-	}
-	if time.Now().After(ps.Expires) {
-		_ = os.Remove(pairingPath())
-		return "", false
-	}
-	if subtle.ConstantTimeCompare([]byte(hashToken(code)), []byte(ps.CodeHash)) != 1 {
-		ps.Failures++
-		if ps.Failures >= 3 {
-			_ = os.Remove(pairingPath())
-		} else {
-			d, _ := json.Marshal(ps)
-			_ = store.WriteAtomic(pairingPath(), d, 0o600)
+	// The read-modify-write of the failure counter MUST be atomic. Without the
+	// lock, two concurrent /api/pair requests can both read Failures=N and both
+	// write N+1 (a lost update), so a brute-forcer sending parallel guesses
+	// defeats the 3-strike void -- the same flock primitive the other state RMW
+	// paths use closes that.
+	_ = store.WithLock(pairingPath(), func() error {
+		data, err := os.ReadFile(pairingPath())
+		if err != nil {
+			return nil
 		}
-		return "", false
-	}
-	_ = os.Remove(pairingPath())
-	return ps.Name, true
+		var ps pairingState
+		if err := json.Unmarshal(data, &ps); err != nil {
+			_ = os.Remove(pairingPath())
+			return nil
+		}
+		if time.Now().After(ps.Expires) {
+			_ = os.Remove(pairingPath())
+			return nil
+		}
+		if subtle.ConstantTimeCompare([]byte(hashToken(code)), []byte(ps.CodeHash)) != 1 {
+			ps.Failures++
+			if ps.Failures >= 3 {
+				_ = os.Remove(pairingPath())
+			} else {
+				d, _ := json.Marshal(ps)
+				_ = store.WriteAtomic(pairingPath(), d, 0o600)
+			}
+			return nil
+		}
+		_ = os.Remove(pairingPath())
+		suggestedName, ok = ps.Name, true
+		return nil
+	})
+	return
 }
 
 // mintDeviceToken creates + persists a new device, returning the plaintext
