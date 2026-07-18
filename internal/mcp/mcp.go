@@ -1,0 +1,231 @@
+// Package mcp is the transport half of commandem's Model Context Protocol
+// server: the JSON-RPC 2.0 wire types, the protocol result shapes, protocol
+// negotiation, and the stdio Serve loop. It owns NO commandem capability -- the
+// concrete tools + prompts (which reach registry/monitor/memory/... ) are passed
+// in as Handlers, so the protocol framing lives here and the tool bodies stay
+// thin adapters in cmd. Extracted from cmd/commandem/mcp.go (a ~950-LOC verb
+// file that embedded a full JSON-RPC server), mirroring internal/roadmap.
+//
+// No external MCP SDK: the protocol is a thin JSON-RPC layer against
+// encoding/json.
+package mcp
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+)
+
+// ----- JSON-RPC 2.0 wire types -----------------------------------------
+
+type Request struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"` // number, string, or null
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params,omitempty"`
+}
+
+type Response struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Result  any             `json:"result,omitempty"`
+	Error   *RPCError       `json:"error,omitempty"`
+}
+
+type RPCError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+// ----- MCP protocol types ----------------------------------------------
+
+type ServerInfo struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+type Capabilities struct {
+	Tools   *struct{} `json:"tools,omitempty"`
+	Prompts *struct{} `json:"prompts,omitempty"`
+}
+
+// DefaultProtocolVersion is what we answer when the client requests a version we
+// don't recognize. supportedProtocols are the MCP revisions commandem's
+// read-only surface is compatible with -- we echo the client's requested
+// version when it's one of these.
+const DefaultProtocolVersion = "2024-11-05"
+
+var supportedProtocols = map[string]bool{
+	"2024-11-05": true,
+	"2025-03-26": true,
+	"2025-06-18": true,
+}
+
+// NegotiateProtocol echoes the client's requested protocolVersion when it's one
+// commandem supports, else returns the default.
+func NegotiateProtocol(rawParams json.RawMessage) string {
+	var p struct {
+		ProtocolVersion string `json:"protocolVersion"`
+	}
+	if json.Unmarshal(rawParams, &p) == nil && supportedProtocols[p.ProtocolVersion] {
+		return p.ProtocolVersion
+	}
+	return DefaultProtocolVersion
+}
+
+type InitializeResult struct {
+	ProtocolVersion string       `json:"protocolVersion"`
+	Capabilities    Capabilities `json:"capabilities"`
+	ServerInfo      ServerInfo   `json:"serverInfo"`
+}
+
+type ToolDef struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	InputSchema any    `json:"inputSchema"`
+}
+
+type ToolsListResult struct {
+	Tools []ToolDef `json:"tools"`
+}
+
+type TextContent struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+type ToolResult struct {
+	Content []TextContent `json:"content"`
+	IsError bool          `json:"isError,omitempty"`
+}
+
+type ToolCallParams struct {
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments"`
+}
+
+// ----- MCP prompts primitive -------------------------------------------
+
+type PromptArg struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Required    bool   `json:"required,omitempty"`
+}
+
+type PromptDef struct {
+	Name        string      `json:"name"`
+	Description string      `json:"description,omitempty"`
+	Arguments   []PromptArg `json:"arguments,omitempty"`
+}
+
+type PromptsListResult struct {
+	Prompts []PromptDef `json:"prompts"`
+}
+
+type PromptMessage struct {
+	Role    string      `json:"role"`
+	Content TextContent `json:"content"`
+}
+
+type PromptGetResult struct {
+	Description string          `json:"description,omitempty"`
+	Messages    []PromptMessage `json:"messages"`
+}
+
+type PromptGetParams struct {
+	Name      string            `json:"name"`
+	Arguments map[string]string `json:"arguments"`
+}
+
+// TextResult wraps plain text as a successful tool result.
+func TextResult(text string) ToolResult {
+	return ToolResult{Content: []TextContent{{Type: "text", Text: text}}}
+}
+
+// ErrorResult wraps a message as a tool result flagged isError.
+func ErrorResult(msg string) ToolResult {
+	return ToolResult{Content: []TextContent{{Type: "text", Text: msg}}, IsError: true}
+}
+
+// Handlers supplies the concrete capability surface to Serve. The framing
+// (parse, route, encode) is this package's; the tool/prompt bodies are the
+// caller's (they reach commandem's internal packages).
+type Handlers struct {
+	Name, Version string
+	ListTools     func() []ToolDef
+	ListPrompts   func() []PromptDef
+	CallTool      func(ctx context.Context, name string, args json.RawMessage) ToolResult
+	GetPrompt     func(name string, args map[string]string) (PromptGetResult, *RPCError)
+}
+
+// Serve runs the stdio JSON-RPC loop: one request per line on in, one response
+// per line on out, until in is exhausted. Notifications (no id) are ack'd
+// silently. version resolves the initialize serverInfo. Returns a read/write
+// error, else nil at EOF.
+func Serve(ctx context.Context, in io.Reader, out io.Writer, h Handlers) error {
+	scanner := bufio.NewScanner(in)
+	scanner.Buffer(make([]byte, 0, 1024*1024), 1024*1024)
+	enc := json.NewEncoder(out)
+
+	for scanner.Scan() {
+		line := scanner.Bytes()
+		if len(line) == 0 {
+			continue
+		}
+		var req Request
+		if err := json.Unmarshal(line, &req); err != nil {
+			_ = enc.Encode(Response{
+				JSONRPC: "2.0",
+				ID:      json.RawMessage("null"),
+				Error:   &RPCError{Code: -32700, Message: "parse error"},
+			})
+			continue
+		}
+		// Notifications have no id and need no response.
+		if req.ID == nil || string(req.ID) == "" {
+			continue
+		}
+
+		resp := Response{JSONRPC: "2.0", ID: req.ID}
+		switch req.Method {
+		case "initialize":
+			resp.Result = InitializeResult{
+				ProtocolVersion: NegotiateProtocol(req.Params),
+				Capabilities:    Capabilities{Tools: &struct{}{}, Prompts: &struct{}{}},
+				ServerInfo:      ServerInfo{Name: h.Name, Version: h.Version},
+			}
+		case "tools/list":
+			resp.Result = ToolsListResult{Tools: h.ListTools()}
+		case "prompts/list":
+			resp.Result = PromptsListResult{Prompts: h.ListPrompts()}
+		case "prompts/get":
+			var params PromptGetParams
+			if err := json.Unmarshal(req.Params, &params); err != nil {
+				resp.Error = &RPCError{Code: -32602, Message: fmt.Sprintf("invalid params: %v", err)}
+			} else if result, rerr := h.GetPrompt(params.Name, params.Arguments); rerr != nil {
+				resp.Error = rerr
+			} else {
+				resp.Result = result
+			}
+		case "tools/call":
+			var params ToolCallParams
+			if err := json.Unmarshal(req.Params, &params); err != nil {
+				resp.Error = &RPCError{Code: -32602, Message: fmt.Sprintf("invalid params: %v", err)}
+			} else {
+				resp.Result = h.CallTool(ctx, params.Name, params.Arguments)
+			}
+		default:
+			resp.Error = &RPCError{Code: -32601, Message: fmt.Sprintf("method not found: %s", req.Method)}
+		}
+
+		if err := enc.Encode(resp); err != nil {
+			return fmt.Errorf("mcp write: %w", err)
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("mcp read: %w", err)
+	}
+	return nil
+}
