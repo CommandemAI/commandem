@@ -414,7 +414,17 @@ section above or in `commandem <verb> -h`.
   ask). Enforcement: claude precise via --disallowedTools (the policy base
   feeds agents.claudeArgs; per-run --allow/--allow-web apply last,
   unchanged); codex/gemini stay best-effort sandbox parity. `policy test
-  "<cmd>"` is the inspectable side, like `route`; `review` AI
+  "<cmd>"` is the inspectable side, like `route`. PHASE 2 (shipped): per-
+  project WRITES (`policy add <tier> "<pat>" <project>` edits the manifest's
+  `[policy]` table section-scoped via tomledit -- created BEFORE the managed
+  roadmap block, the corruption class that bit once); the INTERACTIVE ask
+  gate (an ask-tier command ALWAYS prompts at the PreToolUse gate, preempting
+  every autonomy tier's auto-approve; gate-less sessions fold ask into the
+  wall); the chat wall is policy-built too (user deny outranks tier
+  permissiveness even under Full; unsafe_allow lifts reach every wall); and
+  `policy audit` shows gate-decision history (policy_audit.jsonl, written
+  best-effort at each decision). The app Settings policy editor is the
+  remaining phase-2 item; `review` AI
   review of a diff -- also `--pr N` (AI-review a specific GitHub PR via `gh
   pr diff`) or `--range A..B`, with `--post approve|comment|request-changes`
   to submit the findings back as a GitHub review (the AI becomes a peer-
