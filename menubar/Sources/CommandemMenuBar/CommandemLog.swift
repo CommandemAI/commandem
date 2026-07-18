@@ -59,12 +59,16 @@ final class CommandemLog: ObservableObject {
                 let chunk = h.availableData
                 if chunk.isEmpty { break }  // EOF
                 buffer.append(chunk)
-                while let nl = buffer.firstIndex(of: 0x0A) {
-                    let lineData = buffer[buffer.startIndex..<nl]
-                    let s = String(data: Data(lineData), encoding: .utf8) ?? ""
-                    buffer.removeSubrange(buffer.startIndex...nl)
+                // Cursor + one compaction per chunk (NOT removeSubrange per line,
+                // which is an O(remaining) memmove per line -- quadratic; it pinned
+                // a core grinding chat-resume replays. See CommandemChat's reader.)
+                var cursor = buffer.startIndex
+                while let nl = buffer[cursor...].firstIndex(of: 0x0A) {
+                    let s = String(data: Data(buffer[cursor..<nl]), encoding: .utf8) ?? ""
+                    cursor = buffer.index(after: nl)
                     await MainActor.run { [weak self] in self?.append(s) }
                 }
+                if cursor > buffer.startIndex { buffer = Data(buffer[cursor...]) }
             }
             await MainActor.run { [weak self] in self?.running = false }
         }
