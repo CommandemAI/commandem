@@ -251,6 +251,25 @@ final class CommandemChat {
     // SwiftUI body eval + markdown re-parse + scrollTo per token),
     // which under fast streaming could queue layout work faster than
     // the main thread drained it.
+    // Live-event coalescing buffer (investigation finding #1): tool /
+    // tool_result / message events used to mutate the observed `messages`
+    // array at EVENT RATE, each in its own MainActor job -- during an agentic
+    // burst (parallel Bash/Read/Edit) that alone re-evaluated the transcript
+    // 40+x/s, entirely outside the streaming throttle. Live appends now land
+    // here and commit to `messages` on the SAME render tick as streaming
+    // deltas (scheduleRender/flushRender), so a burst costs one transcript
+    // re-eval per tick, not per event. Synchronous consumers of `messages`
+    // (send/stop/advanceQueue/sidecar marks/result) call commitLive() first
+    // so ordering-sensitive flows never see a stale array.
+    @ObservationIgnored private var liveBuf: [ChatMessage] = []
+
+    private func commitLive() {
+        guard !liveBuf.isEmpty else { return }
+        messages.append(contentsOf: liveBuf)
+        liveBuf.removeAll()
+        boundMessages()
+    }
+
     private var streamingBuf = ""
     private var thinkingBuf = ""
     private var renderScheduled = false
@@ -700,6 +719,7 @@ final class CommandemChat {
     }
 
     func send(_ text: String, images: [String] = [], auto: Bool = false) {
+        commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
         // A manual send means the human is participating: refill the
         // auto-continue budget so answering a question doesn't count against
         // the loop, and the loop resumes fresh from the user's new direction.
@@ -806,6 +826,7 @@ final class CommandemChat {
     // in place (found by correlation id). Mutating the value re-renders
     // exactly that row via ChatMessageRow's ==.
     private func markSidecar(_ id: String, answer: String, isError: Bool) {
+        commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
         guard let i = messages.firstIndex(where: {
             $0.role == "sidecar" && $0.sidecarID == id
         }) else { return }
@@ -873,6 +894,7 @@ final class CommandemChat {
 
     private func flushRender() {
         renderScheduled = false
+        commitLive()
         let cleanedStream = Self.cleanChatText(streamingBuf)
         if cleanedStream != streaming { streaming = cleanedStream }
         if thinkingBuf != thinking { thinking = thinkingBuf }
@@ -929,6 +951,7 @@ final class CommandemChat {
     }
 
     func stop() {
+        commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
         // Invalidate any stdout-reader work already dispatched to the main
         // actor: a line split before this cancel can still be mid-hop, and
         // would otherwise mutate state belonging to the next session.
@@ -980,6 +1003,7 @@ final class CommandemChat {
     // (it serializes 1/completion). Mirror that locally: the oldest
     // still-queued message is now the active turn.
     private func advanceQueue() {
+        commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
         if let i = messages.firstIndex(where: { $0.queued }) {
             messages[i].queued = false
             busy = true  // its turn is now in flight
@@ -993,6 +1017,7 @@ final class CommandemChat {
     // wire) and advanceQueue's oldest-first pick. Steering clears when the
     // turn's result/error consumes it (clearSteering below).
     private func markDeliveredMidTurn() {
+        commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
         if let i = messages.firstIndex(where: { $0.queued && !$0.steering }) {
             messages[i].queued = false
             messages[i].steering = true
@@ -1003,6 +1028,7 @@ final class CommandemChat {
     // once a turn ends (the steering message has been consumed by the
     // running turn). Called from the turn-terminal result/error paths.
     private func clearSteering() {
+        commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
         for i in messages.indices where messages[i].steering {
             messages[i].steering = false
         }
@@ -1180,13 +1206,17 @@ final class CommandemChat {
                 // once per switch -- "why do I keep seeing the elevated
                 // approval message". One disclosure stays; repeats drop.
                 if role == "system",
-                   messages.last(where: { $0.role == "system" })?.text == text {
+                   (liveBuf.last(where: { $0.role == "system" })
+                       ?? messages.last(where: { $0.role == "system" }))?.text == text {
                     break
                 }
-                messages.append(ChatMessage(role: role, text: text, timestamp: ts))
-                if role == "assistant" {
-                    streamingBuf = ""; thinkingBuf = ""; flushRender()
-                }
+                liveBuf.append(ChatMessage(role: role, text: text, timestamp: ts))
+                // Message events are 1-2 per turn (never the burst source --
+                // that's tools), so they commit SYNCHRONOUSLY: through the
+                // buffer to preserve ordering after coalesced tool rows, then
+                // an immediate flush so the paint-immediately contract holds.
+                if role == "assistant" { streamingBuf = ""; thinkingBuf = "" }
+                flushRender()
             }
         case "tool":
             guard let tool = ev.tool, !tool.isEmpty else { break }
@@ -1214,13 +1244,28 @@ final class CommandemChat {
                 }
                 return false
             }
-            if !adopt(&historyBuffer) { _ = adopt(&messages) }
+            if !adopt(&historyBuffer), !adopt(&liveBuf) {
+                // NOT adopt(&messages): Swift `inout` on an @Observable tracked
+                // property is a get+SET round-trip, so the probe PUBLISHED
+                // `messages` on every live tool event even when no orphan
+                // matched -- silently defeating the coalescer (RenderWatch
+                // still saw 44x/s burst seconds). Search read-only; mutate the
+                // tracked array only on an actual hit.
+                if !tid.isEmpty, let i = messages.lastIndex(where: {
+                    $0.isOrphanResult && $0.toolID == tid
+                }) {
+                    m.toolResult = messages[i].toolResult
+                    m.toolError = messages[i].toolError
+                    messages.remove(at: i)
+                }
+            }
             if hist {
                 appendHistory(m)  // batched + bounded like other history
             } else {
                 flushHistory()
-                messages.append(m)
-                thinkingBuf = ""; flushRender()
+                liveBuf.append(m)
+                thinkingBuf = ""
+                scheduleRender()  // coalesced: commits on the render tick
             }
         case "tool_result":
             attachToolResult(
@@ -1256,6 +1301,7 @@ final class CommandemChat {
                 pendingPlan = p
             }
         case "result":
+            commitLive()  // the turn is over: settle the transcript before the summary state lands
             if let c = ev.costUSD { costUSD = c }
             if let p = ev.promptTokens { promptTokens = p }
             if let o = ev.outputTokens { outputTokens = o }
@@ -1373,6 +1419,7 @@ final class CommandemChat {
     // ids -> no re-diff, no flicker), else we replace with the fresh replay.
     // Either way the result is cached for the next open.
     private func reconcileHistory() {
+        commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
         if let sid = preloadedSID {
             preloadedSID = nil
             if messagesMatch(messages, historyBuffer) {
@@ -1414,7 +1461,17 @@ final class CommandemChat {
             }
             return false
         }
-        if put(&historyBuffer) || put(&messages) { return }
+        if put(&historyBuffer) || put(&liveBuf) { return }
+        // Read-only search on the tracked array (see the tool case: an inout
+        // probe would publish `messages` per event); mutate only on a hit.
+        if !id.isEmpty, let i = messages.lastIndex(where: {
+            $0.role == "tool" && $0.toolID == id
+                && !$0.isOrphanResult && $0.toolResult == nil
+        }) {
+            messages[i].toolResult = text
+            messages[i].toolError = isError
+            return
+        }
         let orphan = ChatMessage(
             role: "tool", text: "", historical: historical,
             toolID: id, toolName: "result",
@@ -1423,7 +1480,8 @@ final class CommandemChat {
             historyBuffer.append(orphan)
         } else {
             flushHistory()
-            messages.append(orphan)
+            liveBuf.append(orphan)
+            scheduleRender()
         }
     }
 }
