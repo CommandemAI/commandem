@@ -503,3 +503,19 @@ extension CommandemChatTests {
         XCTAssertFalse(c.historyTruncated)
     }
 }
+
+extension CommandemChatTests {
+    // Regression: an "allowed_warning" event that is ALSO drawing on overage must
+    // read as .overage (not .warning), so the full-auto quota backstop halts.
+    func testRateLimitOverageBeatsWarning() {
+        func rl(_ status: String, overage: Bool) -> CommandemChat.RateLimit {
+            CommandemChat.RateLimit(status: status, type: "five_hour", resetsAt: nil, overage: overage)
+        }
+        XCTAssertEqual(rl("allowed_warning", overage: true).severity, .overage,
+                       "overage must take precedence over the soft-warning branch")
+        XCTAssertEqual(rl("allowed_warning", overage: false).severity, .warning)
+        XCTAssertEqual(rl("rejected", overage: true).severity, .blocked, "hard limit still wins")
+        XCTAssertTrue(CommandemChat.autoContinueQuotaHalt(rl("allowed_warning", overage: true).severity),
+                      "the masked-overage case must now halt the loop")
+    }
+}
