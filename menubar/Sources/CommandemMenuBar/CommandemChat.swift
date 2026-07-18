@@ -840,8 +840,27 @@ final class CommandemChat: ObservableObject {
 
     private func scheduleRender() {
         guard !renderScheduled else { return }
-        let nanos = ChatAppearancePrefs.renderNanos(
+        var nanos = ChatAppearancePrefs.renderNanos(
             UserDefaults.standard.string(forKey: ChatAppearancePrefs.speedKey) ?? "Normal")
+        // ADAPTIVE: each streaming publish re-evaluates the WHOLE transcript
+        // (ChatTranscriptView holds @ObservedObject chat, so any @Published
+        // change invalidates it regardless of what its body reads -- a SwiftUI
+        // fundamental). In a HUGE conversation the visible rows are large, so
+        // that re-eval costs more than the publish interval and the main thread
+        // never catches up -> sustained ~100% CPU while a turn streams (the
+        // freeze reported in this dogfooding session, whose transcript is
+        // enormous; a normal chat never hits it). Publishing deltas LESS often
+        // as the transcript grows keeps each re-eval affordable. Streaming text
+        // reads fine at 5Hz; the cap only bites on very large conversations.
+        // The proper fix is isolating the streaming bubble from the history so
+        // a token doesn't re-eval the historical rows at all -- tracked; this
+        // is the safe, localized mitigation.
+        let n = messages.count
+        if n > 200 {
+            nanos = max(nanos, 200_000_000) // ~5Hz
+        } else if n > 80 {
+            nanos = max(nanos, 120_000_000) // ~8Hz
+        }
         if nanos == 0 {
             flushRender()
             return
