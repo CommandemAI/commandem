@@ -530,8 +530,12 @@ struct CommandemWindowView: View {
             Button("") { moveSelection(1) }.keyboardShortcut("]", modifiers: .command)
             // ⌘⇧[ / ⌘⇧]: prev/next detail tab (reaches all 13 tabs, incl. the
             // ones past ⌘9, and gives keyboard tab navigation like Cursor).
-            Button("") { cycleTab(-1) }.keyboardShortcut("[", modifiers: [.command, .shift])
-            Button("") { cycleTab(1) }.keyboardShortcut("]", modifiers: [.command, .shift])
+            // Cmd+Opt+[ / ] (was Cmd+Shift+[ / ]): the shift chord is macOS's
+            // native window-tab cycling (Show Previous/Next Tab), which the
+            // WindowGroup migration enables -- keeping both on one chord made
+            // detail-tab cycling fight project-tab cycling.
+            Button("") { cycleTab(-1) }.keyboardShortcut("[", modifiers: [.command, .option])
+            Button("") { cycleTab(1) }.keyboardShortcut("]", modifiers: [.command, .option])
             // ⌘B: toggle the sidebar. ⌘\: toggle the second pane. Both were
             // title-bar-button-only before (a Cursor user reaches for these).
             Button("") {
@@ -1534,13 +1538,20 @@ struct CommandemWindowView: View {
             if !isSnapshotting {
                 NSApp.dockTile.badgeLabel = nil
             }
-            // Window closed: stop every live chat + terminal so no orphan
-            // `commandem chat` / claude / shell processes outlive the window.
-            // Sessions persist across PROJECT switches (the registries), but
-            // not across an explicit window close -- an invisible background
-            // shell the user can't see would be a surprise.
-            chatRegistry.stopAll()
-            TerminalRegistry.shared.stopAll()
+            // LAST window closed: stop every live chat + terminal so no orphan
+            // `commandem chat` / claude / shell processes outlive the app's UI.
+            // Multi-window rules: closing ONE window while another is open
+            // must NOT kill the shared sessions (both windows render the same
+            // registries), and the tray-minimize path (windows HIDDEN, not
+            // closed) suspends teardown entirely. The check runs a tick later
+            // so the closing window has left the live set either way.
+            DispatchQueue.main.async {
+                let reg = MainWindowRegistry.shared
+                if !reg.trayMinimized && reg.liveWindows().isEmpty {
+                    chatRegistry.stopAll()
+                    TerminalRegistry.shared.stopAll()
+                }
+            }
         }
         .overlay(alignment: .bottom) {
             if let b = model.undoBanner {
