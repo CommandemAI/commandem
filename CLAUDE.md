@@ -941,6 +941,15 @@ action-bar storm, the typing-lag grind, the 199MB queue-parse):**
   Motion.animation (Reduce Motion + storm safety in one gate).
 - A new row/pane gets a probe test (PaneRowBoundaryTests /
   ChatMessageRowTests pattern) the way a new verb gets an e2e case.
+- CommandemChat is @Observable (per-property tracking), NOT ObservableObject:
+  a body READ is a subscription, so pane/transcript bodies must never read
+  token-rate properties (chat.streaming/chat.thinking) -- hot reads live only
+  in the StreamingTail.swift leaves (enforced by RenderStormGuardTests).
+  Live tool/message events COALESCE through liveBuf -> flushRender (they
+  used to mutate `messages` at event rate, the measured 40+x/s burst storm).
+  @Observable FOOTGUN, twice-learned: passing a tracked property `inout`
+  (adopt(&messages)) is a get+SET round-trip that PUBLISHES even when the
+  closure mutates nothing -- search read-only, mutate only on a hit.
 - HONEST CAVEAT: SwiftUI's row-skip can be bytewise (fresh capturing closures
   defeat it; EquatableView's == was observed not being called), so the macro
   defenses are the transcript-level gate + the message clamp + RenderWatch

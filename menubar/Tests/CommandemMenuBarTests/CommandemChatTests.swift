@@ -519,3 +519,52 @@ extension CommandemChatTests {
                       "the masked-overage case must now halt the loop")
     }
 }
+
+// MARK: - Live-event coalescing (the tool-burst storm fix)
+
+extension CommandemChatTests {
+    // A burst of live tool events must NOT mutate `messages` per event (that
+    // re-evaluated the transcript 40+x/s); they buffer and commit on the render
+    // tick / at a sync point. An assistant message commits synchronously.
+    func testLiveToolBurstCoalesces() throws {
+        let c = CommandemChat()
+        for i in 0..<30 {
+            handleJSONHelper(c, """
+            {"event":"tool","tool":"Bash","tool_id":"t\(i)","tool_input":"cmd \(i)"}
+            """)
+        }
+        XCTAssertEqual(c.messages.count, 0,
+            "live tool events must buffer, not mutate messages per event (got \(c.messages.count))")
+        // An assistant message ends the stream -> synchronous commit of the
+        // whole buffer, in order.
+        handleJSONHelper(c, """
+        {"event":"message","role":"assistant","text":"done"}
+        """)
+        XCTAssertEqual(c.messages.count, 31)
+        XCTAssertEqual(c.messages.last?.text, "done")
+        XCTAssertEqual(c.messages.first?.toolID, "t0", "buffered order must be preserved")
+    }
+
+    // A tool_result arriving while its call is still buffered must attach to
+    // the buffered row -- no permanent spinner, no duplicate orphan.
+    func testToolResultAttachesIntoBuffer() throws {
+        let c = CommandemChat()
+        handleJSONHelper(c, """
+        {"event":"tool","tool":"Bash","tool_id":"tx","tool_input":"ls"}
+        """)
+        handleJSONHelper(c, """
+        {"event":"tool_result","tool_id":"tx","text":"ok","tool_error":false}
+        """)
+        handleJSONHelper(c, """
+        {"event":"message","role":"assistant","text":"done"}
+        """)
+        let row = c.messages.first(where: { $0.toolID == "tx" })
+        XCTAssertEqual(row?.toolResult, "ok", "result must fold into the buffered call row")
+        XCTAssertEqual(c.messages.filter { $0.toolID == "tx" }.count, 1, "no orphan duplicate")
+    }
+
+    // (send()-ordering isn't unit-testable headless: send() early-returns
+    // without a live proxy. The commitLive()-first guarantee at each sync
+    // point is covered structurally + by the two coalescing tests above,
+    // which prove buffered order is preserved on commit.)
+}
