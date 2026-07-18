@@ -441,7 +441,11 @@ struct FilesPaneView: View {
                     HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }
                     Spacer()
                 } else if let content = previewContent {
-                    if isImageFile(node.name) {
+                    if isPDFFile(node.name) {
+                        PDFPreview(url: URL(fileURLWithPath: "\(workingDir)/\(node.relativePath)"),
+                                   isDark: colorScheme == .dark)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if isImageFile(node.name) {
                         imagePreview(node)
                     } else if isMarkdownFile(node.name) && !showMarkdownSource {
                         // Render docs (ROADMAP/README/CLAUDE.md/...) as
@@ -506,6 +510,10 @@ struct FilesPaneView: View {
                 .font(.callout).foregroundStyle(.secondary)
                 .padding(Space.sm)
         }
+    }
+
+    private func isPDFFile(_ name: String) -> Bool {
+        (name as NSString).pathExtension.lowercased() == "pdf"
     }
 
     private func isImageFile(_ name: String) -> Bool {
@@ -579,6 +587,12 @@ struct FilesPaneView: View {
         if isImageFile(node.name) {
             previewLoading = false
             previewContent = "(image)"
+            return
+        }
+
+        if isPDFFile(node.name) {
+            previewLoading = false
+            previewContent = "(pdf)"
             return
         }
 
