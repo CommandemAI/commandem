@@ -93,7 +93,7 @@ func cmdVersion(cmd *cobra.Command, _ []string) int {
 		if err != nil {
 			if asJSON {
 				info["check_error"] = err.Error()
-				printJSON(info)
+				emitJSON(info)
 				return 1
 			}
 			fmt.Fprintf(os.Stderr, "commandem: version check failed: %v\n", err)
@@ -105,7 +105,7 @@ func cmdVersion(cmd *cobra.Command, _ []string) int {
 	}
 
 	if asJSON {
-		printJSON(info)
+		emitJSON(info)
 		return 0
 	}
 
@@ -120,12 +120,6 @@ func cmdVersion(cmd *cobra.Command, _ []string) int {
 	}
 	fmt.Println("up to date.")
 	return 0
-}
-
-// printJSON marshals v with indent and prints it to stdout.
-func printJSON(v any) {
-	out, _ := json.MarshalIndent(v, "", "  ")
-	fmt.Println(string(out))
 }
 
 // cmdUpdate self-updates via `go install ...@latest` - explicit, never
