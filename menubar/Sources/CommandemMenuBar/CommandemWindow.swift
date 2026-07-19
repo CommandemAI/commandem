@@ -100,6 +100,11 @@ struct CommandemWindowView: View {
     // were viewing (the tab is restored separately via ProjectViewState's
     // commandem.lastTab). Replaces a plain @State, which reset to nil every launch.
     @SceneStorage("commandem.selectedProject") private var selection: String?
+    // Sidebar click actions (Settings -> Layout). "open" = select only, keep
+    // the project's last-used tab; a tab name jumps there. Doubles default to
+    // Files per the design request.
+    @AppStorage("commandem.sidebarSingleClick") private var sidebarSingleClick = "open"
+    @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "files"
     @State private var dropTargeted = false
     // Secondary pane: when non-nil, the detail area splits horizontally
     // and renders the secondary project alongside the primary. The
@@ -1668,6 +1673,26 @@ struct CommandemWindowView: View {
                 .equatable()
                 .tag(p.name)
                 .contextMenu { rowMenu(p) }
+                // Configurable click actions (Settings -> Layout). BOTH are
+                // .simultaneousGesture so List-native selection, the hover
+                // quick-action Buttons (deeper in the hierarchy, they win
+                // their own clicks), and the right-click context menu are all
+                // untouched -- the investigation's verdict on the macOS
+                // List(selection:) double-click cliff. Single-click rides its
+                // own tap gesture (NOT .onChange(of: selection)) so keyboard
+                // cycling (Cmd+[ / ]) and palette selection never force a tab
+                // switch; on a double-click the single fires on click one and
+                // the double overrides on click two -- net effect the double
+                // action, by construction.
+                .simultaneousGesture(TapGesture(count: 1).onEnded {
+                    SidebarClickAction.apply(sidebarSingleClick, to: p.name)
+                })
+                .simultaneousGesture(TapGesture(count: 2).onEnded {
+                    // Defensive select: the row is selected even if the first
+                    // click landed on a hover button.
+                    selection = p.name
+                    SidebarClickAction.apply(sidebarDoubleClick, to: p.name)
+                })
         }
     }
 
@@ -2367,3 +2392,30 @@ struct ProjectDetailView: View {
 // choice that survives relaunch, falling back to a user-set global
 // default. View preference, not project state - UserDefaults, like
 // the hidden-projects set.
+
+
+// SidebarClickAction maps a click-action pref value to its effect: "open"
+// (select only -- the no-op here; List selection already happened) or a
+// detail-tab jump via the registry-owned per-project view state (the same
+// set-tab-then-navigate pattern as RoadmapView.sendToChat and
+// HomeCommandCenter.sendToProject). Unknown values no-op (forward-compat:
+// an older build reading a newer pref must not crash or misfire).
+@MainActor
+enum SidebarClickAction {
+    static func tab(for action: String) -> ProjectDetailView.Tab? {
+        switch action {
+        case "chat": return .chat
+        case "files": return .files
+        case "diff": return .diff
+        case "shell": return .shell
+        case "actions": return .actions
+        case "roadmap": return .roadmap
+        default: return nil // "open" + forward-compat unknowns
+        }
+    }
+
+    static func apply(_ action: String, to project: String) {
+        guard let tab = tab(for: action) else { return }
+        ChatRegistry.shared.viewState(for: project).tab = tab
+    }
+}

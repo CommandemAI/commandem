@@ -42,6 +42,8 @@ struct SettingsWindowView: View {
     // Layout (mirrors the sidebar/menu live controls -- same key, so no drift).
     @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
     @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = "roadmap"
+    @AppStorage("commandem.sidebarSingleClick") private var sidebarSingleClick = "open"
+    @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "files"
     @AppStorage("commandem.paneSplitVertical") private var paneSplitVertical = false
     @AppStorage("commandem.roadmapCompanionHidden") private var roadmapCompanionHidden = false
     @AppStorage("commandem.sidebarFiles") private var sidebarFiles = false
@@ -172,6 +174,27 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Layout") {
+                Picker("Sidebar single-click", selection: $sidebarSingleClick) {
+                    Text("Open project (keep last tab)").tag("open")
+                    Text("Chat").tag("chat")
+                    Text("Files").tag("files")
+                    Text("Diff").tag("diff")
+                    Text("Shell").tag("shell")
+                    Text("Actions").tag("actions")
+                    Text("Roadmap").tag("roadmap")
+                }
+                Picker("Sidebar double-click", selection: $sidebarDoubleClick) {
+                    Text("Open project (keep last tab)").tag("open")
+                    Text("Chat").tag("chat")
+                    Text("Files").tag("files")
+                    Text("Diff").tag("diff")
+                    Text("Shell").tag("shell")
+                    Text("Actions").tag("actions")
+                    Text("Roadmap").tag("roadmap")
+                }
+                Text("What a click on a sidebar project opens. Keyboard switching (⌘[ / ⌘]) always keeps the last tab.")
+                    .font(.caption).foregroundStyle(.secondary)
+
                 Toggle("Open in dual-pane by default", isOn: $dualPaneDefault)
                 Picker("Default second pane", selection: $defaultSecondPane) {
                     Text("Roadmap").tag("roadmap")
