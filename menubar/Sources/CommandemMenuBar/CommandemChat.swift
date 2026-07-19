@@ -139,7 +139,12 @@ final class CommandemChat {
     // Mirrors nudge.go's defaultNudge: continue, and if blocked, ASK concisely
     // rather than guess -- so the agent stops the loop by asking when it needs
     // a real decision, the graceful stop for an interactive session.
+    // The LEGACY generic prompt, kept as the documented floor + for the Go
+    // nudge parity note (nudge.go's defaultNudge mirrors it). Live auto-
+    // continue now composes state-aware prompts via ContinuationPrompt.
     static let autoContinuePrompt = "Please continue where you left off. If you were blocked or waiting on a decision from me, say concisely what you need to proceed rather than guessing."
+    // The last composed continuation's kind, for the transcript marker.
+    @ObservationIgnored private(set) var lastAutoKind = ContinuationPrompt.Kind.general.rawValue
 
     // Live rate-limit headroom from claude's own rate_limit_event —
     // hard facts (not an estimate). Persists across turns within the
@@ -713,7 +718,15 @@ final class CommandemChat {
             guard let self, self.autoContinue, self.process?.isRunning == true,
                   !self.busy, self.pendingConfirm == nil, self.pendingPlan == nil,
                   self.flaggedTurn == nil else { return }
-            self.send(CommandemChat.autoContinuePrompt, auto: true)
+            // Composed continuation (ContinuationPrompt): the prompt carries
+            // the standing goal + a tail-classified directive (fix failure /
+            // next step / verify+close / continue) instead of the old generic
+            // constant, which re-poked idle agents with zero direction.
+            let (kind, text) = ContinuationPrompt.compose(
+                goal: ContinuationPrompt.goalFrom(self.messages),
+                lastAssistant: ContinuationPrompt.lastAssistantText(self.messages))
+            self.lastAutoKind = kind.rawValue
+            self.send(text, auto: true)
         }
         return true
     }
@@ -740,7 +753,7 @@ final class CommandemChat {
         // budget) instead of dumping the full nudge prompt into the transcript.
         let label: String
         if auto {
-            label = "⟳ auto-continue (\(autoContinueRemaining) left)"
+            label = "⟳ auto-continue: \(lastAutoKind) (\(autoContinueRemaining) left)"
         } else if images.isEmpty {
             label = trimmed
         } else {
