@@ -47,6 +47,10 @@ struct SettingsWindowView: View {
     @AppStorage("commandem.paneSplitVertical") private var paneSplitVertical = false
     @AppStorage("commandem.roadmapCompanionHidden") private var roadmapCompanionHidden = false
     @AppStorage("commandem.sidebarFiles") private var sidebarFiles = false
+    // File browsers show hidden + gitignored files by DEFAULT (power-dev
+    // default: .env / dotfiles / ignored config visible). CommandemFiles +
+    // SidebarFileBrowser read this same key.
+    @AppStorage("commandem.files.showIgnored") private var showHiddenFiles = true
     @AppStorage("commandem.sidebarGroup") private var sidebarGroup = "status"
     @AppStorage("commandem.sortMode") private var sortMode = "name"
     // Pinned / hidden projects (user data, managed here; NOT reset by defaults).
@@ -207,6 +211,9 @@ struct SettingsWindowView: View {
                     get: { !roadmapCompanionHidden },
                     set: { roadmapCompanionHidden = !$0 }))
                 Toggle("Show file browser in sidebar", isOn: $sidebarFiles)
+                Toggle("Show hidden + ignored files", isOn: $showHiddenFiles)
+                Text("Surfaces .env, dotfiles, and gitignored config in the file browsers. Heavy dirs (node_modules, .build) stay collapsed.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Picker("Group projects by", selection: $sidebarGroup) {
                     Text("Status").tag("status")
                     Text("Tags").tag("tags")
@@ -335,6 +342,7 @@ struct SettingsWindowView: View {
         ChatAppearancePrefs.sizeKey, ChatAppearancePrefs.speedKey,
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
         "commandem.roadmapCompanionHidden", "commandem.sidebarFiles",
+        "commandem.files.showIgnored",
         "commandem.sidebarGroup", "commandem.sortMode",
     ]
 

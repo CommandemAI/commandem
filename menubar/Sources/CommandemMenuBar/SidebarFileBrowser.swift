@@ -15,9 +15,9 @@ struct SidebarFileBrowser: View {
 
     @StateObject private var files = CommandemFiles()
     @State private var searchText = ""
-    // Shares the Files-tab toggle key, so hidden/ignored visibility is one
-    // consistent setting across both browsers.
-    @AppStorage("commandem.files.showIgnored") private var showIgnored = false
+    // Shared preference (Settings > Layout), default on: hidden/ignored files
+    // visible across both browsers. Same key as the Files tab -> one setting.
+    @AppStorage("commandem.files.showIgnored") private var showIgnored = true
     @State private var expandedDirs: Set<String> = []
     @State private var watcher: FSEventsWatcher?
 
@@ -78,18 +78,6 @@ struct SidebarFileBrowser: View {
             Text(project).font(.headline).lineLimit(1).truncationMode(.middle)
             Spacer()
             if files.loading { ProgressView().controlSize(.small) }
-            Button {
-                showIgnored.toggle()
-            } label: {
-                Image(systemName: showIgnored ? "eye.fill" : "eye.slash")
-                    .foregroundStyle(showIgnored ? Color.accentColor : .secondary)
-            }
-            .buttonStyle(.borderless)
-            .help(showIgnored
-                  ? "Hiding disabled: showing .env, dotfiles, and ignored config"
-                  : "Show hidden + ignored files (.env, dotfiles, gitignored config)")
-            .accessibilityLabel("Toggle hidden and ignored files")
-            .keyboardShortcut(".", modifiers: [.command, .shift])
             Button {
                 Task { await files.load(workingDir: workingDir, showIgnored: showIgnored) }
             } label: {

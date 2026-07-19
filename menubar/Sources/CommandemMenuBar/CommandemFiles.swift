@@ -266,10 +266,10 @@ struct FilesPaneView: View {
     @ObservedObject var model: CommandemModel
     @StateObject private var files = CommandemFiles()
     @State private var searchText = ""
-    // Persisted: show gitignored + hidden dotfiles (.env, config the tracked/
-    // untracked lists omit). Power devs need these; default off keeps the
-    // first view clean. See CommandemFiles.gitFiles/fsFiles.
-    @AppStorage("commandem.files.showIgnored") private var showIgnored = false
+    // Show gitignored + hidden dotfiles (.env and config the tracked/untracked
+    // lists omit) by DEFAULT -- power devs need these visible. Controlled from
+    // Settings > Layout, not a per-pane toggle. See CommandemFiles.gitFiles.
+    @AppStorage("commandem.files.showIgnored") private var showIgnored = true
     @State private var expandedDirs: Set<String> = []
     @State private var watcher: FSEventsWatcher?
     @State private var previewNode: FileNode?
@@ -336,20 +336,6 @@ struct FilesPaneView: View {
                 if files.loading {
                     ProgressView().controlSize(.small)
                 }
-                Button {
-                    showIgnored.toggle()
-                } label: {
-                    Image(systemName: showIgnored ? "eye.fill" : "eye.slash")
-                        .foregroundStyle(showIgnored ? Color.accentColor : .secondary)
-                }
-                .buttonStyle(.borderless)
-                .help(showIgnored
-                      ? "Hiding disabled: showing .env, dotfiles, and ignored config"
-                      : "Show hidden + ignored files (.env, dotfiles, gitignored config)")
-                .accessibilityLabel("Toggle hidden and ignored files")
-                // Matches Finder's Cmd-Shift-. for "show hidden files".
-                .keyboardShortcut(".", modifiers: [.command, .shift])
-
                 Button {
                     Task { await files.load(workingDir: workingDir, showIgnored: showIgnored) }
                 } label: {
