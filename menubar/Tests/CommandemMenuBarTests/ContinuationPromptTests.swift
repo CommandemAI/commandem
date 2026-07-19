@@ -6,36 +6,41 @@ import XCTest
 // realistic agent-reply TAIL -> the continuation kind it must produce.
 final class ContinuationPromptTests: XCTestCase {
 
-    private let corpus: [(tail: String, want: ContinuationPrompt.Kind)] = [
-        // --- failures ---
-        ("I ran the suite and 3 tests fail in the policy package.", .fixFailure),
-        ("The build fails with a missing symbol in ChatPrefs.", .fixFailure),
-        ("swift build reports the target does not compile yet.", .fixFailure),
-        ("Applied the patch but the check is still failing.", .fixFailure),
-        // failure words in RESOLVED form must NOT classify as failure
-        ("The earlier build failure is fixed and everything now passes.", .verifyDone),
-        ("I fixed the failing test; all green. That completes the migration.", .verifyDone),
-        // --- completion claims ---
-        ("All done -- the feature is shipped and the docs are updated.", .verifyDone),
-        ("The task is complete. Nothing pending on my side.", .verifyDone),
-        ("That completes phase 2; every suite is green.", .verifyDone),
-        // --- plans / next steps ---
-        ("Here is my plan:\n1. extract the model\n2. wire the verb\n3. add tests", .nextStep),
-        ("Remaining: the settings pane and the snapshot case.", .nextStep),
-        ("I'll land the parser first, then I'll wire the enforcement.", .nextStep),
-        ("TODO: hook the gate, update docs.", .nextStep),
-        // --- generic ---
-        ("Looked at the file and refactored the helper for clarity.", .general),
-        ("Interesting -- the trace shows the cache warming earlier than expected.", .general),
-        ("", .general),
-    ]
+    // THE SHARED CONTRACT: contract/continuation_corpus.json is asserted by
+    // this test AND the Go twin (internal/continuation) -- the two classifier
+    // implementations cannot drift apart (the vocab.json lockstep pattern).
+    private struct CorpusCase: Decodable { let tail: String; let kind: String }
+    private func loadCorpus() throws -> [CorpusCase] {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()  // CommandemMenuBarTests
+            .deletingLastPathComponent()  // Tests
+            .deletingLastPathComponent()  // menubar
+            .deletingLastPathComponent()  // repo root
+            .appendingPathComponent("contract/continuation_corpus.json")
+        struct Envelope: Decodable { let cases: [CorpusCase] }
+        return try JSONDecoder().decode(Envelope.self, from: Data(contentsOf: url)).cases
+    }
+    private func kind(fromContract s: String) -> ContinuationPrompt.Kind? {
+        switch s {
+        case "fix_failure": return .fixFailure
+        case "next_step": return .nextStep
+        case "verify_done": return .verifyDone
+        case "general": return .general
+        default: return nil
+        }
+    }
 
-    func testCorpus() {
+    func testSharedCorpus() throws {
+        let cases = try loadCorpus()
+        XCTAssertGreaterThan(cases.count, 9, "corpus suspiciously small")
         var wrong: [String] = []
-        for (tail, want) in corpus {
-            let got = ContinuationPrompt.classify(tail: tail)
+        for c in cases {
+            guard let want = kind(fromContract: c.kind) else {
+                wrong.append("unknown corpus kind \(c.kind)"); continue
+            }
+            let got = ContinuationPrompt.classify(tail: c.tail)
             if got != want {
-                wrong.append("\"\(tail.prefix(50))…\" -> \(got) (want \(want))")
+                wrong.append("\"\(c.tail.prefix(50))…\" -> \(got) (want \(want))")
             }
         }
         XCTAssertTrue(wrong.isEmpty, "misclassified:\n" + wrong.joined(separator: "\n"))
