@@ -13,7 +13,7 @@ final class CommandemFiles: ObservableObject {
     @Published var loading = false
     @Published var lastError: String?
 
-    func load(workingDir: String) async {
+    func load(workingDir: String, showIgnored: Bool = false) async {
         loading = true
         lastError = nil
         defer { loading = false }
@@ -25,8 +25,8 @@ final class CommandemFiles: ObservableObject {
 
         do {
             let (files, statusMap) = isGit
-                ? try await gitFiles(workingDir)
-                : (try fsFiles(workingDir), [:])
+                ? try await gitFiles(workingDir, showIgnored: showIgnored)
+                : (try fsFiles(workingDir, showIgnored: showIgnored), [:])
             root = buildTree(name: (workingDir as NSString).lastPathComponent,
                              files: files, status: statusMap)
         } catch {
@@ -34,7 +34,19 @@ final class CommandemFiles: ObservableObject {
         }
     }
 
-    private func gitFiles(_ wd: String) async throws -> ([String], [String: String]) {
+    // Heavy/regenerable directories never worth surfacing even when showing
+    // ignored files -- a `git ls-files --ignored` without this floods the tree
+    // with node_modules/.build contents. Used as a belt-and-suspenders filter
+    // alongside git's own `--directory` collapsing.
+    private static let heavyDirs: Set<String> = [
+        ".git", ".git.nosync", ".build", ".build.nosync",
+        "node_modules", "__pycache__", ".venv", "venv",
+        ".mypy_cache", ".pytest_cache", ".ruff_cache",
+        "DerivedData", ".swiftpm", ".next", ".turbo", "coverage",
+    ]
+
+    private func gitFiles(_ wd: String, showIgnored: Bool)
+        async throws -> ([String], [String: String]) {
         async let tracked = run("git", args: ["ls-files"], in: wd)
         async let untracked = run("git", args: [
             "ls-files", "--others", "--exclude-standard"], in: wd)
@@ -43,7 +55,30 @@ final class CommandemFiles: ObservableObject {
 
         let t = try await tracked.split(separator: "\n").map(String.init)
         let u = try await untracked.split(separator: "\n").map(String.init)
-        let all = Array(Set(t + u)).sorted()
+        var all = Set(t + u)
+
+        // Show ignored files (.env, other gitignored config the tracked/
+        // untracked-not-ignored lists both omit). `--directory` collapses a
+        // fully-ignored dir (node_modules/) to one trailing-slash entry, which
+        // we then drop -- so individual ignored FILES surface without the
+        // dependency-dir flood. heavyDirs is the second line of defense.
+        if showIgnored {
+            let ignored = try await run("git", args: [
+                "ls-files", "--others", "--ignored", "--exclude-standard",
+                "--directory"], in: wd)
+            let noise: Set<String> = [".DS_Store", "Thumbs.db"]
+            let extra = ignored.split(separator: "\n").map(String.init)
+                .filter { !$0.hasSuffix("/") }
+                .filter { path in
+                    !path.split(separator: "/")
+                        .contains { Self.heavyDirs.contains(String($0)) }
+                }
+                .filter { path in
+                    !noise.contains((path as NSString).lastPathComponent)
+                }
+                .prefix(3000)   // cap: a pathological repo can't wedge the tree
+            all.formUnion(extra)
+        }
 
         var status: [String: String] = [:]
         for line in try await porcelain.split(separator: "\n") {
@@ -53,10 +88,10 @@ final class CommandemFiles: ObservableObject {
             let path = String(s.dropFirst(3))
             status[path] = flag
         }
-        return (all, status)
+        return (all.sorted(), status)
     }
 
-    private func fsFiles(_ wd: String) throws -> [String] {
+    private func fsFiles(_ wd: String, showIgnored: Bool) throws -> [String] {
         let skip: Set<String> = [
             ".git", ".git.nosync", ".build", ".build.nosync",
             "node_modules", "__pycache__", ".venv", "venv",
@@ -79,6 +114,12 @@ final class CommandemFiles: ObservableObject {
             }
             let isDir = (try? url.resourceValues(
                 forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+            // Hide dotfiles/dirs unless the user opted into showing them, so the
+            // toggle behaves consistently across git and non-git projects.
+            if !showIgnored && name.hasPrefix(".") {
+                if isDir { enumerator.skipDescendants() }
+                continue
+            }
             if !isDir {
                 let rel = url.path.replacingOccurrences(
                     of: base.path + "/", with: "")
@@ -229,6 +270,10 @@ struct FilesPaneView: View {
     @ObservedObject var model: CommandemModel
     @StateObject private var files = CommandemFiles()
     @State private var searchText = ""
+    // Persisted: show gitignored + hidden dotfiles (.env, config the tracked/
+    // untracked lists omit). Power devs need these; default off keeps the
+    // first view clean. See CommandemFiles.gitFiles/fsFiles.
+    @AppStorage("commandem.files.showIgnored") private var showIgnored = false
     @State private var expandedDirs: Set<String> = []
     @State private var watcher: FSEventsWatcher?
     @State private var previewNode: FileNode?
@@ -262,13 +307,16 @@ struct FilesPaneView: View {
             }
         }
         .task {
-            await files.load(workingDir: workingDir)
+            await files.load(workingDir: workingDir, showIgnored: showIgnored)
             watcher = FSEventsWatcher(paths: [workingDir], debounce: 1.0) {
                 Task { @MainActor in
-                    await files.load(workingDir: workingDir)
+                    await files.load(workingDir: workingDir, showIgnored: showIgnored)
                 }
             }
             watcher?.start()
+        }
+        .onChange(of: showIgnored) {
+            Task { await files.load(workingDir: workingDir, showIgnored: showIgnored) }
         }
         .onDisappear { watcher?.stop(); watcher = nil }
     }
@@ -293,7 +341,21 @@ struct FilesPaneView: View {
                     ProgressView().controlSize(.small)
                 }
                 Button {
-                    Task { await files.load(workingDir: workingDir) }
+                    showIgnored.toggle()
+                } label: {
+                    Image(systemName: showIgnored ? "eye.fill" : "eye.slash")
+                        .foregroundStyle(showIgnored ? Color.accentColor : .secondary)
+                }
+                .buttonStyle(.borderless)
+                .help(showIgnored
+                      ? "Hiding disabled: showing .env, dotfiles, and ignored config"
+                      : "Show hidden + ignored files (.env, dotfiles, gitignored config)")
+                .accessibilityLabel("Toggle hidden and ignored files")
+                // Matches Finder's Cmd-Shift-. for "show hidden files".
+                .keyboardShortcut(".", modifiers: [.command, .shift])
+
+                Button {
+                    Task { await files.load(workingDir: workingDir, showIgnored: showIgnored) }
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
