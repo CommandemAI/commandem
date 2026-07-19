@@ -117,6 +117,21 @@ struct ComposerField: NSViewRepresentable {
         if let m = context.coordinator.lastMeasure, m.width == width, m.text == string {
             return CGSize(width: width, height: m.height)
         }
+        // Fast path for the "lag toward the end of a long message" case: once the
+        // draft is tall enough to hit maxHeight it scrolls internally, so the
+        // height is CLAMPED to maxHeight regardless of how much more is typed.
+        // Re-running the O(text) boundingRect on every keystroke of a long
+        // message just to re-derive that same cap is the lag. When we were
+        // already at the cap and the text only GREW, it's still capped -- skip
+        // the measure. (NSString.length is O(1) on the text-storage-backed
+        // string; deletion shrinks it and falls through to a real re-measure,
+        // so a message can still shrink back below the cap correctly.)
+        if let m = context.coordinator.lastMeasure, m.width == width,
+           m.height >= ComposerField.maxHeight,
+           (string as NSString).length >= (m.text as NSString).length {
+            context.coordinator.lastMeasure = (string, width, m.height)
+            return CGSize(width: width, height: m.height)
+        }
         // Horizontal: containerInset (4) + lineFragmentPadding (5) per side.
         let textWidth = max(1, width - 2 * (4 + 5))
         let rect = ((string.isEmpty ? " " : string) as NSString).boundingRect(
