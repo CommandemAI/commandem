@@ -66,15 +66,11 @@ final class CommandemFiles: ObservableObject {
             let ignored = try await run("git", args: [
                 "ls-files", "--others", "--ignored", "--exclude-standard",
                 "--directory"], in: wd)
-            let noise: Set<String> = [".DS_Store", "Thumbs.db"]
             let extra = ignored.split(separator: "\n").map(String.init)
                 .filter { !$0.hasSuffix("/") }
                 .filter { path in
                     !path.split(separator: "/")
                         .contains { Self.heavyDirs.contains(String($0)) }
-                }
-                .filter { path in
-                    !noise.contains((path as NSString).lastPathComponent)
                 }
                 .prefix(3000)   // cap: a pathological repo can't wedge the tree
             all.formUnion(extra)
