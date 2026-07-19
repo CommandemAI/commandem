@@ -161,12 +161,21 @@ private struct WindowFrameAutosaver: NSViewRepresentable {
             //    frame instead of cascading.
             if let w = window {
                 MainActor.assumeIsolated {
-                    let firstAlready = MainWindowRegistry.shared.liveWindows().contains { $0 !== w }
+                    let existing = MainWindowRegistry.shared.liveWindows().first { $0 !== w }
                     MainWindowRegistry.shared.add(w)
                     w.tabbingIdentifier = "commandem-main"
                     w.tabbingMode = .preferred
-                    if firstAlready {
-                        return // secondary window: no autosave name, system cascade/tab placement
+                    if let host = existing {
+                        // EXPLICIT tabbing: `.preferred` alone is decided by
+                        // AppKit at window placement, which happens BEFORE this
+                        // hook runs for a SwiftUI-created window -- verified by
+                        // the scripted gesture check (Cmd+N opened a separate
+                        // window despite the mode). addTabbedWindow is
+                        // deterministic: a second window always lands as a
+                        // native tab of the first; drag it out for a real
+                        // separate window (native gesture, still works).
+                        host.addTabbedWindow(w, ordered: .above)
+                        return // secondary: no autosave name either
                     }
                 }
             }
@@ -1058,8 +1067,15 @@ struct CommandemCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New Project…") { run("add") }
+            // Cmd+N is the NEW WINDOW gesture (it lands as a native project
+            // tab under .preferred tabbing). Replacing .newItem had silently
+            // deleted SwiftUI's automatic New Window item, so Cmd+N no-oped
+            // after the WindowGroup migration -- caught by the scripted
+            // gesture verification, not by eye. New Project moves to Cmd+Shift+N.
+            Button("New Window") { openWindow(id: CommandemApp.windowID) }
                 .keyboardShortcut("n", modifiers: .command)
+            Button("New Project…") { run("add") }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
         }
         CommandMenu("Commands") {
             Button("Command Palette…") { run("palette") }
