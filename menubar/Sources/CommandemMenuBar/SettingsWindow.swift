@@ -43,7 +43,7 @@ struct SettingsWindowView: View {
     @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
     @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = "roadmap"
     @AppStorage("commandem.sidebarSingleClick") private var sidebarSingleClick = "open"
-    @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "files"
+    @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "open"
     @AppStorage("commandem.paneSplitVertical") private var paneSplitVertical = false
     @AppStorage("commandem.roadmapCompanionHidden") private var roadmapCompanionHidden = false
     @AppStorage("commandem.sidebarFiles") private var sidebarFiles = false

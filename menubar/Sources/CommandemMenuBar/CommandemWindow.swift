@@ -101,10 +101,11 @@ struct CommandemWindowView: View {
     // commandem.lastTab). Replaces a plain @State, which reset to nil every launch.
     @SceneStorage("commandem.selectedProject") private var selection: String?
     // Sidebar click actions (Settings -> Layout). "open" = select only, keep
-    // the project's last-used tab; a tab name jumps there. Doubles default to
-    // Files per the design request.
+    // the project's last-used tab; a tab name jumps there. Both default to
+    // "open" -- a click just selects; jumping the detail pane to Files on a
+    // double-click surprised the user (read as "a file explorer popped up").
     @AppStorage("commandem.sidebarSingleClick") private var sidebarSingleClick = "open"
-    @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "files"
+    @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "open"
     @State private var dropTargeted = false
     // Secondary pane: when non-nil, the detail area splits horizontally
     // and renders the secondary project alongside the primary. The
@@ -1685,6 +1686,14 @@ struct CommandemWindowView: View {
                 // the double overrides on click two -- net effect the double
                 // action, by construction.
                 .simultaneousGesture(TapGesture(count: 1).onEnded {
+                    // Single-click ALWAYS selects the project -- that's how you
+                    // access it. The configured action ("open" = just select, or
+                    // a tab jump) applies on top. Selecting here (not relying on
+                    // List's native single-click) is required because the
+                    // TapGesture can swallow the click before the List sees it,
+                    // and the default "open" action is a no-op tab-wise -- so
+                    // without this, single-click did nothing at all.
+                    selection = p.name
                     SidebarClickAction.apply(sidebarSingleClick, to: p.name)
                 })
                 .simultaneousGesture(TapGesture(count: 2).onEnded {
