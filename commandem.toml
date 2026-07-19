@@ -33,6 +33,19 @@ check_interval_minutes = 15
 # progress_total = 140
 # queue_file = "results/queue.txt"
 
+# --- Mode C: synthetic HTTP checks -------------------------------
+# The public recipe/plugin registry, self-hosted on AWS Lightsail
+# (instance scarcrux-1) behind a Cloudflare Tunnel -- see
+# deploy/registry/AWS.md. commandem monitor watches it so the next
+# outage surfaces in the attention view, not a vendor billing email
+# (the way the Azure and DO expiries were both discovered).
+[[check]]
+  name = "recipe registry"
+  url = "https://registry.commandem.app/v1/recipes"
+  expect_status = 200
+  expect_body = "recipes"
+  ssl_expiry_days = 14
+
 # >>> commandem roadmap (managed: edit phases in the Commandem app or `commandem roadmap`) >>>
 [[milestone]]
   title = "Ship publicly (v1.0)"

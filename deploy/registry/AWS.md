@@ -33,15 +33,48 @@ during a credit period. Three rules, non-negotiable:
 
 ## Bring-up status (2026-07-19)
 
-Account live: **000000000000** (Paid plan — full catalog, credits apply to
-the bill, no auto-stop; our guardrails replace the Free plan's hard cap),
-IAM user `Scarcrux`, region us-east-1. Done: $10/mo budget with email
-alerts at 80%/100%/forecast (also one of the new-account credit
-activities); key pair `~/.ssh/scarcrux-lightsail.pem`; instance
-**scarcrux-1** = 18.204.214.133 (Ubuntu 24.04, micro_3_0), ports
-22/80/443 open. berkeleybot is prepped on it (see its
-deploy/MIGRATE-LIGHTSAIL.md); the registry container + CF Tunnel are the
-remaining items below.
+**Account correction:** the original 000000000000 turned out to be the
+existing account of record (production SES + primary admin + AWS Org). The
+migration home is a NEW account under Scarcrux LLC: **000000000000** (Paid
+plan), IAM user `Scarcrux`, region us-east-1, CLI profile `scarcrux`. Done
+there: $10/mo budget (email alerts 80/100/forecast); key pair
+`~/.ssh/scarcrux-llc.pem`; instance **scarcrux-1** = **<ELASTIC-IP>**
+(Ubuntu 24.04, micro_3_0), ports 22/80/443 open. berkeleybot is LIVE on it
+(migrated off DigitalOcean); the registry is LIVE too (see next section).
+
+### Registry deploy: NATIVE, not Docker (shipped 2026-07-19)
+
+Deliberate deviation from the Dockerfile path: the box is a 1GB instance
+already running berkeleybot, so a full Go build + Docker there risks OOM.
+Instead the `commandem` binary is **cross-compiled on the Mac**
+(`CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ... ./cmd/commandem`),
+scp'd to the instance, and run **native under systemd** — lighter, and it
+matches how berkeleybot itself is deployed. Concrete setup:
+
+- systemd unit `commandem-registry.service` runs
+  `commandem registry serve --listen 127.0.0.1:8090 --dir
+  /var/lib/commandem-registry --rate 30 --trust-proxy` as a `commandem`
+  system user. Port **8090** (berkeleybot owns 8080).
+- Admin token in `/etc/commandem-registry/env` (0600) as
+  `COMMANDEM_REGISTRY_ADMIN_TOKEN`; a copy is on the Mac at
+  `~/.commandem-registry-admin-token` for moderation
+  (`commandem registry queue/approve/reject --registry
+  https://registry.commandem.app --token-file ...`).
+- Edge: a **remotely-managed Cloudflare Tunnel** `scarcrux-1`
+  (id `94be2d2c-10de-4ffe-b2e1-f297d11f1b53`) via `cloudflared` (systemd),
+  ingress `registry.commandem.app -> http://localhost:8090`, DNS a proxied
+  CNAME to `<id>.cfargotunnel.com`. No inbound port opened for it — the
+  tunnel dials out. `--trust-proxy` reads the real client IP from
+  `CF-Connecting-IP`.
+- Verified live: `https://registry.commandem.app/v1/recipes` -> 200
+  `{"count":0,"recipes":[]}`, and a `[[check]]` in this repo's
+  `commandem.toml` now monitors it.
+
+The old Azure index started fresh here (empty). If the Azure registry held
+anything real (likely only phase-2 test submissions), it's recoverable from
+Azure storage until 2026-10-17.
+
+### Original (superseded) plan below
 
 ## Bring-up checklist (once the AWS account + credits exist)
 
