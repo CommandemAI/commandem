@@ -421,6 +421,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("yes", false, "Skip the confirmation prompt (it resumes + auto-approves under the denylist floor).")
 				fs.Bool("watch", false, "Keep nudging until the agent signals done or a cap is hit (else one turn).")
+				fs.Bool("llm", false, "Generate the continuation with a FREE local/on-device model (composed prompt is the fallback; never spends cloud quota).")
 				fs.Int("max-turns", 6, "With --watch, the hard cap on continuation turns.")
 				fs.Float64("max-budget-usd", 5.0, "Cumulative cost cap across turns (0 = no cap).")
 				fs.String("model", "", "Claude model for the turn (empty = default).")
