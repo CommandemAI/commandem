@@ -145,6 +145,7 @@ struct KeyBindingsView: View {
         ("Detail tab 1–9", "⌘1 … ⌘9"),
         ("Previous / next tab", "⌘⌥[ · ⌘⌥]"),
         ("New window (opens as a tab)", "⌘N"),
+        ("New project", "⌘⇧N"),
         ("Previous / next window tab", "⌘⇧[ · ⌘⇧]"),
         ("Toggle sidebar / second pane", "⌘B · ⌘\\"),
         ("Find in conversation", "⌘F"),
