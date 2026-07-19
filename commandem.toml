@@ -423,6 +423,6 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Multiple windows + native project tabs: switch the single Window scene to WindowGroup -- Cmd+N opens a second window (selection is already per-window @SceneStorage), and macOS native window-tabbing then gives pathem-style PROJECT TABS with zero custom tab chrome (drag to merge; one project per tab/screen). Registry-owned chat/terminal state means two windows on the same project mirror the one live session correctly (post-@Observable). Regression surface to clear one by one: openWindow(id:) call sites must raise-not-duplicate (tray Open), WindowFrameAutosaver needs per-window autosave names, launch/window-first + minimize-to-tray + focus-steal guards all assume one window. SHORTCUT CONFLICT to resolve up front: macOS native window-tabs claim Cmd+Shift+[ / ] (Show Prev/Next Tab), which collides with our detail-tab cycling on the same chord (KeyBindings builtins) -- remap detail-tab cycling (e.g. Cmd+Opt+[ / ]) or suppress the system items BEFORE enabling tabbing. Existing switching shortcuts (Cmd+[ / ] projects, Cmd+1-9 tabs) must keep working per-window."
-  status = "next"
+  status = "done"
   issue = 0
 # <<< commandem roadmap <<<
