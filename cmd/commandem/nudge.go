@@ -10,6 +10,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
+	continuationpkg "github.com/Scarcrux/commandem/internal/continuation"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
@@ -47,6 +48,7 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	yes, _ := cmd.Flags().GetBool("yes")
+	useLLM, _ := cmd.Flags().GetBool("llm")
 	watch, _ := cmd.Flags().GetBool("watch")
 	maxTurns, _ := cmd.Flags().GetInt("max-turns")
 	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
@@ -68,10 +70,49 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 
-	// An explicit message overrides the neutral continuation.
+	// An explicit message overrides the composed continuation.
 	continuation := strings.TrimSpace(strings.Join(args[1:], " "))
+	kindLabel := ""
 	if continuation == "" {
+		// STATE-AWARE continuation (parity with the app's auto-continue): read
+		// the session's tail (seek-read, sessions run 100MB+), carry the
+		// standing goal, classify the agent's last reply. Falls back to the
+		// legacy generic line if the transcript is unreadable.
 		continuation = defaultNudge
+		if p, ok := claude.SessionPath(cfg.WorkingDir, owned); ok {
+			turns := claude.TailTurns(p, 40)
+			goal, lastAssistant := "", ""
+			for i := len(turns) - 1; i >= 0; i-- {
+				tn := turns[i]
+				// The goal is the last REAL human message. Transcripts carry
+				// tool results as user-role turns rendered as "[tool_result]"
+				// placeholders (the live preview surfaced exactly that as the
+				// "standing request"), and auto-continue markers start "⟳" --
+				// skip both.
+				if goal == "" && tn.Role == "user" && !strings.HasPrefix(tn.Text, "⟳") &&
+					!(strings.HasPrefix(tn.Text, "[") && strings.HasSuffix(strings.TrimSpace(tn.Text), "]")) {
+					goal = tn.Text
+				}
+				if lastAssistant == "" && tn.Role == "assistant" {
+					lastAssistant = tn.Text
+				}
+			}
+			if goal != "" || lastAssistant != "" {
+				kind, composed := continuationpkg.Compose(goal, lastAssistant)
+				if useLLM {
+					// Opt-in FREE-ONLY generation (the suggest --reply
+					// doctrine: a per-invocation nicety must never silently
+					// spend cloud quota). The deterministic composition is
+					// both the prompt scaffold and the fallback.
+					if gen := llmContinuation(goal, lastAssistant); gen != "" {
+						composed = gen
+						kind = continuationpkg.Kind("llm")
+					}
+				}
+				continuation = composed
+				kindLabel = " [" + kind.Label() + "]"
+			}
+		}
 	}
 
 	if maxTurns < 1 {
@@ -83,8 +124,8 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 	}
 
 	if !yes {
-		fmt.Printf("Nudge %s (resume session %s)?\n  message: %s\n",
-			cfg.Name, shortID(owned), truncate(continuation, 100))
+		fmt.Printf("Nudge %s (resume session %s)?%s\n  message: %s\n",
+			cfg.Name, shortID(owned), kindLabel, truncate(continuation, 100))
 		if watch {
 			fmt.Printf("  mode: --watch, up to %d turns, budget $%.0f (`commandem kill` stops it)\n",
 				turns, maxBudget)
@@ -143,4 +184,28 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Printf("commandem: nudged %s %d turn(s), cost ~$%.4f.\n", cfg.Name, sent, totalCost)
 	return 0
+}
+
+// llmContinuation asks a FREE provider (on-device apple / local server) for a
+// 1-2 sentence targeted continuation. "" on any failure or when only paid
+// providers are available -- the deterministic composition then stands.
+func llmContinuation(goal, lastAssistant string) string {
+	prov, ok := freeProvider()
+	if !ok {
+		fmt.Fprintln(os.Stderr, "commandem: --llm: no free provider (apple/local) available; using the composed prompt")
+		return ""
+	}
+	tail := continuationpkg.Tail(lastAssistant)
+	prompt := "You write the next instruction for a coding agent mid-task. " +
+		"The user's standing request: " + goal + "\n" +
+		"The agent's last reply (tail): " + tail + "\n" +
+		"Write ONE short instruction (1-2 sentences) telling the agent the most useful next action. " +
+		"Never invent decisions the user must make; if the agent is blocked on the user, tell it to state concisely what it needs. " +
+		"Reply with just the instruction."
+	out, err := prov.Query(prompt, 300) // short instruction; small output cap
+	out = strings.TrimSpace(out)
+	if err != nil || out == "" || len(out) > 600 {
+		return ""
+	}
+	return out
 }

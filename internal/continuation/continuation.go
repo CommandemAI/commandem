@@ -1,0 +1,136 @@
+// Package continuation composes state-aware continuation prompts for
+// re-poking an agent session -- the Go twin of the menubar's
+// ContinuationPrompt (Swift). Both implement the SAME deterministic tail
+// classifier and both assert the shared labeled corpus
+// (contract/continuation_corpus.json), so the two cannot drift apart --
+// the contract/vocab.json lockstep pattern applied to a heuristic.
+//
+// Used by `commandem nudge` (a stalled session gets a goal-carrying,
+// tail-classified continuation instead of the generic line) and available
+// to any future Go caller (runner keep-going, autopilot feedback).
+package continuation
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+type Kind string
+
+const (
+	FixFailure Kind = "fix_failure"
+	NextStep   Kind = "next_step"
+	VerifyDone Kind = "verify_done"
+	General    Kind = "general"
+)
+
+// Label is the short human form (transcript markers, confirm prompts).
+func (k Kind) Label() string {
+	switch k {
+	case FixFailure:
+		return "fix failure"
+	case NextStep:
+		return "next step"
+	case VerifyDone:
+		return "verify + close"
+	default:
+		return "continue"
+	}
+}
+
+const blockedClause = "If you are blocked on a decision only I can make, say concisely what " +
+	"you need rather than guessing -- otherwise do not wait."
+
+var numberedList = regexp.MustCompile(`(?m)^\s*[1-9][.)]\s`)
+
+// Classify reads the TAIL of the agent's last reply (callers pass <=~600
+// chars; Tail() clips) and names the kind of continuing it calls for.
+// MUST stay in lockstep with the Swift classifier -- the shared corpus test
+// enforces it.
+func Classify(tail string) Kind {
+	t := strings.ToLower(tail)
+
+	failureMarkers := []string{"tests fail", "test fails", "build fails", "build failed",
+		"compilation failed", "does not compile", "doesn't compile",
+		"still failing", "--- fail", "exit code 1", "cannot proceed because"}
+	resolvedMarkers := []string{"fixed", "now passes", "now pass", "all green",
+		"no longer fail", "resolved"}
+	if containsAny(t, failureMarkers) && !containsAny(t, resolvedMarkers) {
+		return FixFailure
+	}
+
+	doneMarkers := []string{"all done", "work is complete", "everything is complete",
+		"task is complete", "shipped and", "nothing pending",
+		"nothing left", "all tests pass", "all checks pass",
+		"everything now passes", "everything passes", "all green",
+		"fully implemented",
+		"that completes", "this completes", "is now complete"}
+	if containsAny(t, doneMarkers) {
+		return VerifyDone
+	}
+
+	planMarkers := []string{"next step", "next steps", "remaining:", "then i'll",
+		"then i will", "- [ ]", "todo:", "steps:", "plan:"}
+	if numberedList.MatchString(t) || containsAny(t, planMarkers) {
+		return NextStep
+	}
+	return General
+}
+
+// Compose builds the continuation from the standing goal (the last real user
+// message) and the agent's last reply.
+func Compose(goal, lastAssistant string) (Kind, string) {
+	kind := Classify(Tail(lastAssistant))
+	goalLine := ""
+	if g := strings.TrimSpace(goal); g != "" {
+		goalLine = fmt.Sprintf("The standing request: %q. ", clip(g, 220))
+	}
+	switch kind {
+	case FixFailure:
+		return kind, goalLine +
+			"Something failed in your last turn. Diagnose and FIX the failure above " +
+			"before anything else, re-run the failing check to prove it, then continue. " +
+			blockedClause
+	case NextStep:
+		return kind, goalLine +
+			"Proceed with the next step from the plan you outlined. Work it to " +
+			"completion, verify it, then continue to the following step. " + blockedClause
+	case VerifyDone:
+		return kind, goalLine +
+			"You indicated the work is complete. VERIFY it end to end -- run the " +
+			"relevant checks/tests and exercise what you built -- fix anything that " +
+			"surfaces, and give a final summary. If everything genuinely passes, " +
+			"say so plainly and stop. " + blockedClause
+	default:
+		return kind, goalLine +
+			"Pick the next concrete action toward that and do it now. " + blockedClause
+	}
+}
+
+// Tail clips to the classifier's window (status lives at the end of a reply;
+// whole-message matching false-positives on narration).
+func Tail(s string) string {
+	const n = 600
+	if len(s) <= n {
+		return s
+	}
+	return s[len(s)-n:]
+}
+
+func containsAny(s string, subs []string) bool {
+	for _, x := range subs {
+		if strings.Contains(s, x) {
+			return true
+		}
+	}
+	return false
+}
+
+func clip(s string, n int) string {
+	one := strings.ReplaceAll(s, "\n", " ")
+	if len(one) <= n {
+		return one
+	}
+	return one[:n-1] + "…"
+}

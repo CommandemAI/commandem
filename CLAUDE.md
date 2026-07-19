@@ -379,8 +379,14 @@ section above or in `commandem <verb> -h`.
   unless `--yes`, OFF by default. REFUSES an external (raw-claude/IDE)
   session -- commandem holds no stdin handle across the OS boundary and
   claude won't `--resume` a live-held session, so external is adopt-only
-  (`commandem chat`). Sends your explicit message or a neutral keep-going
-  continuation; it deliberately does NOT fabricate a decision (use
+  (`commandem chat`). Sends your explicit message or a COMPOSED
+  continuation (internal/continuation, the Go twin of the app's
+  ContinuationPrompt: goal-carrying + tail-classified via a seek-read of the
+  session tail, claude.TailTurns; the two classifiers assert the SHARED
+  contract/continuation_corpus.json so they cannot drift). `--llm` opts into
+  generating it with a FREE local/on-device model (composed prompt is the
+  fallback; never spends cloud quota). It deliberately does NOT fabricate a
+  decision (use
   `commandem suggest --reply` to pick a real answer). `autopilot`
   unattended run-to-goal; `orchestrate` bounded parallel fan-out of
   independent sub-tasks (each an isolated autopilot run; deliberate, not

@@ -1,0 +1,21 @@
+{
+  "comment": "Labeled corpus for the auto-continue tail classifier. THE SHARED CONTRACT: the Swift composer (menubar ContinuationPrompt) and the Go composer (internal/continuation) both assert every case, so the two implementations cannot drift apart (the vocab.json pattern). Kinds: fix_failure | next_step | verify_done | general.",
+  "cases": [
+    {"tail": "I ran the suite and 3 tests fail in the policy package.", "kind": "fix_failure"},
+    {"tail": "The build fails with a missing symbol in ChatPrefs.", "kind": "fix_failure"},
+    {"tail": "swift build reports the target does not compile yet.", "kind": "fix_failure"},
+    {"tail": "Applied the patch but the check is still failing.", "kind": "fix_failure"},
+    {"tail": "The earlier build failure is fixed and everything now passes.", "kind": "verify_done"},
+    {"tail": "I fixed the failing test; all green. That completes the migration.", "kind": "verify_done"},
+    {"tail": "All done -- the feature is shipped and the docs are updated.", "kind": "verify_done"},
+    {"tail": "The task is complete. Nothing pending on my side.", "kind": "verify_done"},
+    {"tail": "That completes phase 2; every suite is green.", "kind": "verify_done"},
+    {"tail": "Here is my plan:\n1. extract the model\n2. wire the verb\n3. add tests", "kind": "next_step"},
+    {"tail": "Remaining: the settings pane and the snapshot case.", "kind": "next_step"},
+    {"tail": "I'll land the parser first, then I'll wire the enforcement.", "kind": "next_step"},
+    {"tail": "TODO: hook the gate, update docs.", "kind": "next_step"},
+    {"tail": "Looked at the file and refactored the helper for clarity.", "kind": "general"},
+    {"tail": "Interesting -- the trace shows the cache warming earlier than expected.", "kind": "general"},
+    {"tail": "", "kind": "general"}
+  ]
+}
