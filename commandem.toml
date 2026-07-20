@@ -508,7 +508,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Theme engine + VS Code theme import: promote theming from preset (appearance mode + accent + bubble + status palette) to a FULL-PALETTE Theme model (background/surfaces/foreground/accent/status + the 16-color terminal ANSI palette + editor bg/fg + syntax token colors), and import VS Code themes (.json). Clean maps: VS Code terminal.ansi* <-> SwiftTerm's 16-color palette; editor.background/foreground <-> source editor + chrome; focusBorder/button.background -> accent. Harder (phase 2): tokenColors (TextMate scopes) -> tree-sitter captures for syntax. Power-dev 'make it yours' customization; user brings their own theme .json (attribution/licensing stays theirs)."
-  status = "done"
-  note = "Shipped 2026-07-20: Go importer (colors+tokenColors, JSONC-tolerant) + Swift application (terminal ANSI/bg/fg, editor bg/fg + syntax, accent, colorScheme) + a Settings theme picker (import/activate) + LIVE reload (generation counter, no relaunch). Verified via snapshot (Dracula). REMAINING (deferred, not rushed): full chrome-hue -- applying the theme background to sidebar/pane surfaces is ~84 .background()/material sites across 48 files; needs a theme-aware background TOKEN + a measured per-pane migration (readability/contrast), a dedicated pass, not a tack-on. Today's colorScheme+accent already make the chrome cohesive."
+  status = "now"
+  note = "Theme engine DONE (import + terminal/editor/syntax/accent + picker + live reload). CHROME PASS in progress: Phase A shipped f311237 (Surfaces elevation ladder Go-side + .themedSurface safe modifier + home/settings proof; zero visual change). REMAINING = tiered site migration (~84 sites, snapshot-verified per tier): T1 big surfaces (sidebar/detail/transcript ~10), T2 cards/rows/sections, T3 popovers/sheets/menus, T4 insets/fields. Safe seam: fallback preserves the no-theme look byte-for-byte."
   issue = 0
 # <<< commandem roadmap <<<
