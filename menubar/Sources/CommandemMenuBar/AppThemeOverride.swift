@@ -233,3 +233,24 @@ struct ThemeSettingsSection: View {
         }
     }
 }
+
+// ThemedListBackground themes a List/scroll surface ONLY when a theme is
+// active: it hides the default scroll background and paints the role color.
+// With no theme it's the identity (the system material stays), so the sidebar
+// look is unchanged. The safe seam for scroll-backed surfaces.
+struct ThemedListBackground: ViewModifier {
+    let role: Surface
+    func body(content: Content) -> some View {
+        if let c = role.color {
+            content.scrollContentBackground(.hidden).background(c)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func themedListBackground(_ role: Surface) -> some View {
+        modifier(ThemedListBackground(role: role))
+    }
+}
