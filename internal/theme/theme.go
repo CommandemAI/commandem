@@ -1,0 +1,399 @@
+// Package theme is the FULL-PALETTE theme model + a VS Code theme importer.
+// The app's original theming is a preset (appearance mode + accent + bubble);
+// this adds a swappable palette -- background/foreground/accent, the 16-color
+// terminal ANSI palette, and editor colors -- so a VS Code theme .json can make
+// the terminal + editor + chrome feel like Dracula/Nord/Solarized. The Go side
+// parses + stores; the app reads the active theme and applies it.
+package theme
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+// Theme is commandem's normalized palette (what the app consumes).
+type Theme struct {
+	Name       string   `json:"name"`
+	Appearance string   `json:"appearance"` // "dark" | "light"
+	Background string   `json:"background"`
+	Foreground string   `json:"foreground"`
+	Accent     string   `json:"accent"`
+	EditorBG   string   `json:"editor_background"`
+	EditorFG   string   `json:"editor_foreground"`
+	TermBG     string   `json:"terminal_background"`
+	TermFG     string   `json:"terminal_foreground"`
+	ANSI       []string `json:"ansi"` // exactly 16 hex colors (xterm order)
+	Status     Status   `json:"status"`
+	Syntax     Syntax   `json:"syntax"`           // phase 2: editor token colors
+	Source     string   `json:"source,omitempty"` // "vscode:<original name>"
+}
+
+// Status holds the semantic colors (StatusPalette).
+type Status struct {
+	Good string `json:"good"`
+	Warn string `json:"warn"`
+	Bad  string `json:"bad"`
+	Info string `json:"info"`
+}
+
+// Syntax holds editor token colors, mapped from VS Code tokenColors (TextMate
+// scopes) into the small set of categories our tree-sitter highlighter uses.
+type Syntax struct {
+	Comment  string `json:"comment"`
+	String   string `json:"string"`
+	Keyword  string `json:"keyword"`
+	Number   string `json:"number"`
+	Function string `json:"function"`
+	Type     string `json:"type"`
+	Variable string `json:"variable"`
+	Constant string `json:"constant"`
+}
+
+// standardANSI is the xterm 16-color fallback (used per-slot when a VS Code
+// theme omits a terminal.ansi* key -- most do define them, some don't).
+var standardANSI = []string{
+	"#000000", "#cd0000", "#00cd00", "#cdcd00", "#0000ee", "#cd00cd", "#00cdcd", "#e5e5e5",
+	"#7f7f7f", "#ff0000", "#00ff00", "#ffff00", "#5c5cff", "#ff00ff", "#00ffff", "#ffffff",
+}
+
+// vsAnsiKeys are the VS Code color keys in xterm slot order (0..15).
+var vsAnsiKeys = []string{
+	"terminal.ansiBlack", "terminal.ansiRed", "terminal.ansiGreen", "terminal.ansiYellow",
+	"terminal.ansiBlue", "terminal.ansiMagenta", "terminal.ansiCyan", "terminal.ansiWhite",
+	"terminal.ansiBrightBlack", "terminal.ansiBrightRed", "terminal.ansiBrightGreen", "terminal.ansiBrightYellow",
+	"terminal.ansiBrightBlue", "terminal.ansiBrightMagenta", "terminal.ansiBrightCyan", "terminal.ansiBrightWhite",
+}
+
+// vscodeTheme is the subset of a VS Code color theme we read.
+type vscodeTheme struct {
+	Name        string            `json:"name"`
+	Type        string            `json:"type"` // "dark" | "light" | "hc"
+	Colors      map[string]string `json:"colors"`
+	TokenColors []vscodeToken     `json:"tokenColors"`
+}
+
+// vscodeToken is one tokenColors entry. Scope is a string OR a []string in the
+// wild, so it decodes as json.RawMessage and scopeList normalizes it.
+type vscodeToken struct {
+	Scope    json.RawMessage `json:"scope"`
+	Settings struct {
+		Foreground string `json:"foreground"`
+	} `json:"settings"`
+}
+
+func (t vscodeToken) scopeList() []string {
+	if len(t.Scope) == 0 {
+		return nil
+	}
+	var one string
+	if json.Unmarshal(t.Scope, &one) == nil {
+		// A single scope string can itself be a comma-separated list.
+		return splitScopes(one)
+	}
+	var many []string
+	if json.Unmarshal(t.Scope, &many) == nil {
+		var out []string
+		for _, s := range many {
+			out = append(out, splitScopes(s)...)
+		}
+		return out
+	}
+	return nil
+}
+
+func splitScopes(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// ImportVSCode parses a VS Code color-theme JSON (tolerant of JSONC comments +
+// trailing commas) into a normalized Theme. `name` overrides the theme name
+// when non-empty (else the theme's own name, else "imported").
+func ImportVSCode(data []byte, name string) (Theme, error) {
+	var vt vscodeTheme
+	if err := json.Unmarshal(data, &vt); err != nil {
+		// Retry after stripping JSONC comments + trailing commas (some themes
+		// ship as JSONC, which encoding/json rejects).
+		if err2 := json.Unmarshal(stripJSONC(data), &vt); err2 != nil {
+			return Theme{}, fmt.Errorf("not a valid VS Code theme JSON: %w", err)
+		}
+	}
+	if len(vt.Colors) == 0 {
+		return Theme{}, fmt.Errorf("no \"colors\" map -- not a VS Code color theme (a token-only theme has no palette to import)")
+	}
+
+	c := func(keys ...string) string {
+		for _, k := range keys {
+			if v := normHex(vt.Colors[k]); v != "" {
+				return v
+			}
+		}
+		return ""
+	}
+
+	appearance := "dark"
+	if strings.EqualFold(vt.Type, "light") {
+		appearance = "light"
+	}
+	// Sensible ground colors per appearance when a key is missing.
+	defBG, defFG := "#1e1e1e", "#d4d4d4"
+	if appearance == "light" {
+		defBG, defFG = "#ffffff", "#1e1e1e"
+	}
+
+	th := Theme{
+		Name:       firstNonEmpty(name, vt.Name, "imported"),
+		Appearance: appearance,
+		Background: firstNonEmpty(c("editor.background"), defBG),
+		Foreground: firstNonEmpty(c("editor.foreground"), defFG),
+		// Accent: the color VS Code uses for focus/emphasis, in preference order.
+		Accent: firstNonEmpty(
+			c("focusBorder", "button.background", "activityBarBadge.background",
+				"textLink.foreground", "progressBar.background"),
+			"#0a84ff"),
+		EditorBG: firstNonEmpty(c("editor.background"), defBG),
+		EditorFG: firstNonEmpty(c("editor.foreground"), defFG),
+		TermBG:   firstNonEmpty(c("terminal.background", "editor.background"), defBG),
+		TermFG:   firstNonEmpty(c("terminal.foreground", "editor.foreground"), defFG),
+		Source:   "vscode:" + firstNonEmpty(vt.Name, "unknown"),
+	}
+
+	th.ANSI = make([]string, 16)
+	for i, key := range vsAnsiKeys {
+		th.ANSI[i] = firstNonEmpty(c(key), standardANSI[i])
+	}
+	// Semantic colors: prefer VS Code's own error/warning keys, else derive from
+	// the ANSI palette (green/yellow/red/cyan).
+	th.Status = Status{
+		Good: firstNonEmpty(c("editorGutter.addedBackground", "gitDecoration.addedResourceForeground"), th.ANSI[2]),
+		Warn: firstNonEmpty(c("editorWarning.foreground", "list.warningForeground"), th.ANSI[3]),
+		Bad:  firstNonEmpty(c("editorError.foreground", "errorForeground"), th.ANSI[1]),
+		Info: firstNonEmpty(c("editorInfo.foreground", "textLink.foreground"), th.ANSI[6]),
+	}
+	th.Syntax = mapSyntax(vt.TokenColors, th)
+	return th, nil
+}
+
+// mapSyntax picks a color for each of our token categories from the VS Code
+// tokenColors (TextMate scopes). We resolve a category to the token whose scope
+// is the LONGEST (most specific) prefix match for the category's scope list --
+// TextMate precedence is by specificity. Missing categories fall back to the
+// theme's editor foreground / ANSI so the editor is never uncolored.
+func mapSyntax(tokens []vscodeToken, th Theme) Syntax {
+	// Build scope -> foreground (first definition wins per TextMate order, but
+	// we keep the most specific via the length compare in lookup).
+	type entry struct {
+		scope string
+		fg    string
+	}
+	var entries []entry
+	for _, t := range tokens {
+		fg := normHex(t.Settings.Foreground)
+		if fg == "" {
+			continue
+		}
+		for _, sc := range t.scopeList() {
+			entries = append(entries, entry{scope: sc, fg: fg})
+		}
+	}
+	// lookup: the fg of the entry whose scope is the longest prefix of any of
+	// the wanted category scopes (or vice versa -- a wanted scope prefixing the
+	// entry scope also matches, e.g. "string" matches "string.quoted.double").
+	lookup := func(wanted []string) string {
+		best, bestLen := "", -1
+		for _, w := range wanted {
+			for _, e := range entries {
+				if strings.HasPrefix(e.scope, w) || strings.HasPrefix(w, e.scope) {
+					if len(e.scope) > bestLen {
+						best, bestLen = e.fg, len(e.scope)
+					}
+				}
+			}
+		}
+		return best
+	}
+	fg := th.Foreground
+	return Syntax{
+		Comment:  firstNonEmpty(lookup([]string{"comment"}), th.ANSI[8]),
+		String:   firstNonEmpty(lookup([]string{"string"}), th.ANSI[2]),
+		Keyword:  firstNonEmpty(lookup([]string{"keyword", "storage"}), th.ANSI[5]),
+		Number:   firstNonEmpty(lookup([]string{"constant.numeric", "constant"}), th.ANSI[3]),
+		Function: firstNonEmpty(lookup([]string{"entity.name.function", "support.function"}), th.ANSI[4]),
+		Type:     firstNonEmpty(lookup([]string{"entity.name.type", "support.type", "storage.type"}), th.ANSI[6]),
+		Variable: firstNonEmpty(lookup([]string{"variable"}), fg),
+		Constant: firstNonEmpty(lookup([]string{"constant.language", "support.constant"}), th.ANSI[3]),
+	}
+}
+
+// --- store: themes/<slug>.json under the support dir + an active-name pref ---
+
+// Dir is the themes directory under the support dir.
+func Dir() string { return filepath.Join(support.Dir(), "themes") }
+
+// Path is the file for a theme name (slugified).
+func Path(name string) string { return filepath.Join(Dir(), Slug(name)+".json") }
+
+// Slug normalizes a name to a filename-safe slug.
+func Slug(name string) string {
+	s := strings.ToLower(strings.TrimSpace(name))
+	s = regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(s, "-")
+	return strings.Trim(s, "-")
+}
+
+// Save writes a theme (atomic).
+func Save(t Theme) error {
+	b, err := json.MarshalIndent(t, "", "  ")
+	if err != nil {
+		return err
+	}
+	return store.WriteAtomic(Path(t.Name), b, 0o644)
+}
+
+// Load reads a theme by name.
+func Load(name string) (Theme, error) {
+	b, err := os.ReadFile(Path(name))
+	if err != nil {
+		return Theme{}, err
+	}
+	var t Theme
+	if err := json.Unmarshal(b, &t); err != nil {
+		return Theme{}, fmt.Errorf("corrupt theme %q: %w", name, err)
+	}
+	return t, nil
+}
+
+// activePath holds the slug of the active theme ("" file / absent = none, the
+// preset system applies).
+func activePath() string { return filepath.Join(Dir(), ".active") }
+
+// SetActive marks a theme active (empty name clears it).
+func SetActive(name string) error {
+	if strings.TrimSpace(name) == "" {
+		err := os.Remove(activePath())
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	return store.WriteAtomic(activePath(), []byte(Slug(name)), 0o644)
+}
+
+// Active returns the active theme slug ("" = none).
+func Active() string {
+	b, err := os.ReadFile(activePath())
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+// List returns the installed theme names, sorted.
+func List() []string {
+	entries, err := os.ReadDir(Dir())
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".json") {
+			out = append(out, strings.TrimSuffix(e.Name(), ".json"))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// --- JSONC tolerance ---------------------------------------------------------
+
+var trailingComma = regexp.MustCompile(`,(\s*[}\]])`)
+
+// stripJSONC removes // and /* */ comments (outside strings) and trailing
+// commas, so a JSONC theme file parses. A small state machine, not a full
+// parser -- enough for VS Code theme files.
+func stripJSONC(data []byte) []byte {
+	var out []byte
+	inStr, esc := false, false
+	for i := 0; i < len(data); i++ {
+		ch := data[i]
+		if inStr {
+			out = append(out, ch)
+			if esc {
+				esc = false
+			} else if ch == '\\' {
+				esc = true
+			} else if ch == '"' {
+				inStr = false
+			}
+			continue
+		}
+		if ch == '"' {
+			inStr = true
+			out = append(out, ch)
+			continue
+		}
+		if ch == '/' && i+1 < len(data) {
+			if data[i+1] == '/' { // line comment
+				for i < len(data) && data[i] != '\n' {
+					i++
+				}
+				if i < len(data) {
+					out = append(out, '\n')
+				}
+				continue
+			}
+			if data[i+1] == '*' { // block comment
+				i += 2
+				for i+1 < len(data) && !(data[i] == '*' && data[i+1] == '/') {
+					i++
+				}
+				i++ // skip the closing '/'
+				continue
+			}
+		}
+		out = append(out, ch)
+	}
+	return trailingComma.ReplaceAll(out, []byte("$1"))
+}
+
+// --- helpers -----------------------------------------------------------------
+
+var hexRe = regexp.MustCompile(`^#?[0-9a-fA-F]{3,8}$`)
+
+// normHex validates + normalizes a color to #rrggbb (dropping any alpha and
+// expanding #rgb). Returns "" for an unparseable value (so fallbacks apply).
+func normHex(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" || !hexRe.MatchString(s) {
+		return ""
+	}
+	s = strings.TrimPrefix(s, "#")
+	switch len(s) {
+	case 3: // #rgb -> #rrggbb
+		return "#" + string([]byte{s[0], s[0], s[1], s[1], s[2], s[2]})
+	case 6, 8: // #rrggbb or #rrggbbaa -> drop alpha
+		return "#" + strings.ToLower(s[:6])
+	}
+	return ""
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
+}

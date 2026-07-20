@@ -554,7 +554,13 @@ section above or in `commandem <verb> -h`.
   regulated/FL, balanced, oss, solo; `ls`/`show <name>`/`apply <name>`
   with `--dry-run`/`--yes`); apply is global and sets all three surfaces at
   once (directives, floor, the autonomy pref that seeds
-  COMMANDEM_CHAT_AUTONOMY); `init` scaffold
+  COMMANDEM_CHAT_AUTONOMY); `theme` the full-palette THEME ENGINE --
+  `import <file.json>` a VS Code color theme (parses colors + tokenColors,
+  tolerant of JSONC, into a normalized palette: bg/fg/accent + the 16-color
+  terminal ANSI palette + editor bg/fg + syntax token colors), `ls`/`use
+  <name>`/`show`; the app reads the active theme (themes/<slug>.json + a
+  .active marker) and applies it to the terminal/editor/accent/syntax
+  (internal/theme); `init` scaffold
   polaris.toml; `new` bootstrap a project -- a built-in language scaffold
   (bare|go|python|node|swift) OR a GITHUB TEMPLATE (`new <name> --template
   owner/repo[/subdir][@ref]`, degit-style: the tarball snapshot, no

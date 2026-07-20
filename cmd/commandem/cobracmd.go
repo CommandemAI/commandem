@@ -182,7 +182,7 @@ var verbGroupID = map[string]string{
 	"design": "agent", "verify-visual": "agent",
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
-	"health": "registry", "brief": "registry", "onboard": "registry", "persona": "registry", "init": "registry", "new": "registry", "adopt": "registry",
+	"health": "registry", "brief": "registry", "onboard": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry",
 	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
@@ -276,6 +276,13 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "With apply: skip the confirmation prompt.")
 				fs.Bool("json", false, "Emit machine-readable JSON (ls/show).")
 			}, cmdPersona),
+		leafCobra("theme [import <file> | ls | use <name> | show [<name>]]", "Full-palette theme engine: import a VS Code theme .json; the app applies it.",
+			func(fs *pflag.FlagSet) {
+				fs.String("name", "", "With import: override the theme name.")
+				fs.Bool("use", false, "With import: activate the theme immediately.")
+				fs.Bool("none", false, "With use: clear the active theme (revert to presets).")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdTheme),
 		leafCobra("version", "Print the build-stamped version; --check notifies if newer.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("check", false, "Check GitHub for a newer release (notify only).")
