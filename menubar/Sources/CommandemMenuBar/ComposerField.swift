@@ -134,10 +134,19 @@ struct ComposerField: NSViewRepresentable {
         }
         // Horizontal: containerInset (4) + lineFragmentPadding (5) per side.
         let textWidth = max(1, width - 2 * (4 + 5))
+        let measT0 = CommandemExec.perfEnabled ? Date() : nil
         let rect = ((string.isEmpty ? " " : string) as NSString).boundingRect(
             with: NSSize(width: textWidth, height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading],
             attributes: [.font: font])
+        if let measT0 {
+            // Every SLOW-PATH (boundingRect over the whole draft) measure. Count
+            // per keystroke = how many times SwiftUI re-lays-out the composer; a
+            // burst here is the typing-layout cost.
+            let us = Int(Date().timeIntervalSince(measT0) * 1_000_000)
+            ComposerField.perfMeasures += 1
+            CommandemExec.perfWrite("composer.sizeThatFits boundingRect #\(ComposerField.perfMeasures) \(us)us len=\((string as NSString).length)")
+        }
         // Vertical: containerInset (5) per side; clamp to the legacy band.
         let height = min(max(ceil(rect.height) + 10, ComposerField.minHeight),
                          ComposerField.maxHeight)
@@ -147,6 +156,8 @@ struct ComposerField: NSViewRepresentable {
 
     static let minHeight: CGFloat = 24
     static let maxHeight: CGFloat = 120
+    // POLARIS_PERF slow-path measure counter (see sizeThatFits).
+    nonisolated(unsafe) static var perfMeasures = 0
 
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
@@ -205,6 +216,15 @@ struct ComposerField: NSViewRepresentable {
 
         func textDidChange(_ note: Notification) {
             guard let tv = note.object as? ComposerTextView else { return }
+            let perfT0 = CommandemExec.perfEnabled ? Date() : nil
+            defer {
+                if let perfT0 {
+                    let us = Int(Date().timeIntervalSince(perfT0) * 1_000_000)
+                    // Per-keystroke main-thread handler cost (token detection +
+                    // 2x string→NSString bridge). A burst of these = typing lag.
+                    CommandemExec.perfWrite("composer.textDidChange \(us)us")
+                }
+            }
             // DECOUPLE typing from SwiftUI. NSTextView owns the text natively
             // while the user types; pushing to the @Binding on every keystroke
             // re-evaluated the WHOLE ChatPaneView body per character (the typing

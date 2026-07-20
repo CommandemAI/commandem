@@ -46,7 +46,35 @@ final class CommandemDiff: ObservableObject {
     private var lastDir: String?
     private var lastCommandemPath: String?
 
+    // FSEvents-refresh throttle. A busy working dir (an agent writing files, a
+    // build) fires FSEvents continuously; without a floor the diff re-ran
+    // `git diff` + `git ls-files` every ~3s forever (the measured churn). This
+    // coalesces bursts to at most one refresh per minRefreshInterval, always
+    // running a TRAILING refresh so the final state still lands. Explicit
+    // refreshes (project open, mode change, the refresh button) bypass it.
+    private var lastRefreshAt: Date = .distantPast
+    private var coalesceTask: Task<Void, Never>?
+    private let minRefreshInterval: TimeInterval = 4.0
+
+    func refreshFromWatcher(workingDir: String, commandemPath: String?) {
+        coalesceTask?.cancel()
+        let elapsed = Date().timeIntervalSince(lastRefreshAt)
+        if elapsed >= minRefreshInterval {
+            coalesceTask = Task { [weak self] in
+                await self?.refresh(workingDir: workingDir, commandemPath: commandemPath)
+            }
+        } else {
+            let wait = minRefreshInterval - elapsed
+            coalesceTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                if Task.isCancelled { return }
+                await self?.refresh(workingDir: workingDir, commandemPath: commandemPath)
+            }
+        }
+    }
+
     func refresh(workingDir: String, commandemPath: String? = nil) async {
+        lastRefreshAt = Date()
         lastDir = workingDir
         if let commandemPath { lastCommandemPath = commandemPath }
         guard !workingDir.isEmpty else {
@@ -77,12 +105,12 @@ final class CommandemDiff: ObservableObject {
         // Keep the raw diff for per-hunk patch construction (before masking).
         rawOutput = combined
         // Mask likely secrets (an added .env line, a pasted key) before the
-        // diff is shown -- the Diff tab reads git directly, so it can't inherit
-        // the `commandem diff` masking; pipe through `commandem redact` (one source
-        // of truth in Go, honoring POLARIS_NO_REDACT).
-        if let pp = commandemPath, !combined.isEmpty {
-            let r = await CommandemExec.capture(commandemPath: pp, ["redact"], stdin: combined)
-            if r.ok { combined = r.output }
+        // diff is shown. Done IN-PROCESS (SecretRedact, a byte-identical Swift
+        // port of the Go internal/secrets rules) instead of shelling `commandem
+        // redact` -- the perf trace showed that fork+exec firing every few
+        // seconds on the FSEvents-driven refresh. Zero subprocess now.
+        if !combined.isEmpty {
+            combined = SecretRedact.apply(combined)
         }
         output = combined
 
@@ -440,7 +468,9 @@ struct DiffPaneView: View {
             // refresh is itself cheap (`git diff` is fast).
             watcher?.stop()
             let w = FSEventsWatcher(paths: [workingDir]) {
-                Task { await diff.refresh(workingDir: workingDir, commandemPath: model.commandemPath) }
+                Task { @MainActor in
+                    diff.refreshFromWatcher(workingDir: workingDir, commandemPath: model.commandemPath)
+                }
             }
             w.start()
             watcher = w
