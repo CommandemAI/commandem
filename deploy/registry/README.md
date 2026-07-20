@@ -6,11 +6,13 @@ directory deploys it as a container behind a TLS-terminating edge, so you can
 run a real Phase-2 test **without a custom domain** (you get a free
 `*.fly.dev` HTTPS name).
 
-> The canonical public instance runs on Azure as
-> `scarcrux-polaris-registry.azurewebsites.net` (the resource keeps its
-> original name; the brand rename lives at the domain/UI layer, not the
-> backend hostname). Point a `commandem.app` custom domain in front of it when
-> you want a branded URL -- no resource recreation needed.
+> The canonical public instance runs at `registry.commandem.app`, served by
+> the AWS Lightsail box `scarcrux-1` (native `commandem registry serve` under
+> systemd) behind a permanent Cloudflare Tunnel. See `AWS.md` for the full
+> runbook. (It previously ran on Azure as
+> `scarcrux-polaris-registry.azurewebsites.net`; that subscription was disabled
+> 2026-07-19 and the origin is dead.) The `fly.toml`/`Dockerfile` here remain
+> the tested no-account fallback path.
 
 ## What's here
 
