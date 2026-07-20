@@ -37,6 +37,13 @@ type Preferences struct {
 	// this for a single invocation. See internal/i18n.
 	Lang string `json:"lang,omitempty" toml:"lang,omitempty"`
 
+	// Autonomy is the persistent default agent/chat autonomy tier
+	// (standard|guarded|guarded-web|full). It seeds COMMANDEM_CHAT_AUTONOMY so
+	// the GUI app -- which inherits launchd's env, not your shell's -- gets the
+	// default; an explicit env/--autonomy still wins. Set by `commandem persona
+	// apply` (or `commandem prefs autonomy <tier>`). See ApplyEnv.
+	Autonomy string `json:"autonomy,omitempty" toml:"autonomy,omitempty"`
+
 	// Local-model selection. These live in settings.toml rather than only in the
 	// environment for a load-bearing reason: the menubar app is a GUI process, so
 	// it inherits launchd's environment, NOT your shell's. A COMMANDEM_LOCAL_LLM_MODEL
@@ -218,6 +225,7 @@ func SavePreferences(p Preferences) error {
 	setInt("attention_decay_hours", p.AttentionDecayHours, cur.AttentionDecayHours)
 	setStr("ntfy_topic", p.NtfyTopic, cur.NtfyTopic)
 	setStr("lang", p.Lang, cur.Lang)
+	setStr("autonomy", p.Autonomy, cur.Autonomy)
 	setStr("local_llm_url", p.LocalLLMURL, cur.LocalLLMURL)
 	setStr("local_llm_model", p.LocalLLMModel, cur.LocalLLMModel)
 	setStr("local_llm_tier", p.LocalLLMTier, cur.LocalLLMTier)
@@ -280,4 +288,5 @@ func (p Preferences) ApplyEnv() {
 	setIfUnset("COMMANDEM_LOCAL_LLM_URL", p.LocalLLMURL)
 	setIfUnset("COMMANDEM_LOCAL_LLM_MODEL", p.LocalLLMModel)
 	setIfUnset("COMMANDEM_LOCAL_LLM_TIER", p.LocalLLMTier)
+	setIfUnset("COMMANDEM_CHAT_AUTONOMY", p.Autonomy)
 }
