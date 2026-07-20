@@ -465,4 +465,10 @@ check_interval_minutes = 15
   note = "Roots: docs/roadmap-audit-2026-07-17.md. Make the cross-view the headline, not chat (chat is a proxy, not a differentiator)."
   milestone = "Absorb the vendor surfaces"
   issue = 0
+
+[[phase]]
+  title = "Make roadmap upkeep a REQUIREMENT: a standing directive ('keep the roadmap current') propagated to every project's CLAUDE.md via brief (the rule agents read every session) + a 'roadmap current' health check that fails a roadmap naming no now/next work (the audit that surfaces drift in attention). Hard commit-gate (Layer 3) deferred as opt-in. Root: the agent skipped roadmap updates until prompted 2026-07-20."
+  status = "done"
+  note = "Shipped 2026-07-20. Directive in 41 repos; health check tested. Layer 3 (pre-commit block on feat/fix without a roadmap change) available if wanted."
+  issue = 0
 # <<< commandem roadmap <<<
