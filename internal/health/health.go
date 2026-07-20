@@ -958,6 +958,7 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		// phases into it.
 		checkPolarisManifest(c.WorkingDir),
 		checkRoadmap(c.WorkingDir),
+		checkRoadmapCurrency(c.WorkingDir),
 		checkPreCommitHooks(c.WorkingDir),
 		checkTestDirectory(c.WorkingDir),
 		checkLinterConfigured(c.WorkingDir),
@@ -1029,6 +1030,41 @@ func checkRoadmap(workingDir string) Result {
 		r.Fixable = true
 		r.FixHint = "seed one: `commandem roadmap <p> --add ...` (or health --apply)"
 	}
+	return r
+}
+
+// checkRoadmapCurrency flags a [[phase]] roadmap that names NO current work --
+// no phase in `now` or `next`. A maintained roadmap always points at what's
+// being done and what's next; an all-`done`/`later` (or status-less) roadmap is
+// the signature of one nobody updates as work ships. This is the audit half of
+// "keep the roadmap current" (the CLAUDE.md standing directive is the rule).
+// Deliberately SKIPS a project with no [[phase]] roadmap -- the presence check
+// (checkRoadmap) owns that, and a ROADMAP.md-only project has no machine-
+// readable status to judge. Not auto-fixable: which phase is current is a human
+// call, so the hint points at the one command to run.
+func checkRoadmapCurrency(workingDir string) Result {
+	r := Result{Name: "roadmap_current"}
+	m, err := registry.LoadManifest(workingDir)
+	if err != nil || len(m.Phases) == 0 {
+		r.Status = StatusSkip
+		r.Message = "no [[phase]] roadmap to check currency of"
+		return r
+	}
+	active := 0
+	for _, p := range m.Phases {
+		switch strings.ToLower(strings.TrimSpace(p.Status)) {
+		case "now", "next":
+			active++
+		}
+	}
+	if active > 0 {
+		r.Status = StatusPass
+		r.Message = fmt.Sprintf("roadmap current (%d phase(s) marked now/next)", active)
+		return r
+	}
+	r.Status = StatusFail
+	r.Message = "roadmap names no current work (no phase is now/next) -- update it as you finish and plan phases"
+	r.FixHint = "mark what you're on: `commandem roadmap <p> --set N --status now` (or `--add` the next phase)"
 	return r
 }
 
