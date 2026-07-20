@@ -987,7 +987,7 @@ extension ChatPaneView {
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(.bar)
+        .themedSurface(.surface, fallback: .bar)
     }
 
     // userIndex returns the 1-based position of `message` among the user

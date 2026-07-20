@@ -95,7 +95,7 @@ struct ImagePaneView: View {
                 .buttonStyle(.borderless).help("Close pane")
                 .accessibilityLabel("Close pane")
         }
-        .padding(.horizontal, Space.sm).padding(.vertical, Space.xs).background(.bar)
+        .padding(.horizontal, Space.sm).padding(.vertical, Space.xs).themedSurface(.surface, fallback: .bar)
     }
 
     @ViewBuilder private var preview: some View {
