@@ -484,6 +484,9 @@ check_interval_minutes = 15
   note = "Diagnosed 2026-07-20 from the .hang spindump + a live sample. RenderWatch missed it (no tick in the markdown/platform-view layer) -- add a MarkdownText tick."
   issue = 0
 
+  [[phase.task]]
+    title = "Follow-up: cap the total live messages array too (marathon single session), but carefully -- rewind maps app-array index to claude session position, so trimming mid-session can desync it. Needs a uuid-anchored rewind first, or a high threshold."
+
 [[phase]]
   title = "Skill-effectiveness measurement (quantifiable, not stockpiled): a with/without eval harness for directives + recipes + memory seeds reporting pass-rate delta AND token cost, so commandem's injected context is PROVEN useful and the inert gets pruned. The layer-above MEASURES the context it injects -- a moat no single-agent tool has, and the honest claim 'ours is optimized to actually help, with data'. Splits skills into capability (pass-rate-testable) / convention (private, non-derivable = the winners) / safety (risk, not pass-rate). Root: SWE-Skills-Bench arXiv 2603.15401 -- 39/49 public skills add zero, 3 hurt, token overhead up to 451%; only non-derivable knowledge helped."
   status = "next"
