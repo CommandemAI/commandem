@@ -1686,9 +1686,15 @@ enum ChatTranscriptCache {
 
     static func set(_ sid: String, _ msgs: [CommandemChat.ChatMessage]) {
         guard !sid.isEmpty, !msgs.isEmpty else { return }
+        // Bound what we cache: the last maxRetainedHistory rows, each
+        // text-capped, so holding 24 transcripts can't accumulate GBs when one
+        // session is huge (the same materialization class as the resume freeze).
+        let trimmed = msgs.count > CommandemChat.maxRetainedHistory
+            ? Array(msgs.suffix(CommandemChat.maxRetainedHistory)) : msgs
+        let bounded = trimmed.map(CommandemChat.boundHistorical)
         lock.lock(); defer { lock.unlock() }
         if store[sid] == nil { order.append(sid) }
-        store[sid] = msgs
+        store[sid] = bounded
         if store.count > limit {
             let drop = order.removeFirst()
             store.removeValue(forKey: drop)
