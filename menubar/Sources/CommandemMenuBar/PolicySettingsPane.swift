@@ -139,6 +139,23 @@ struct PolicyEditorSheet: View {
     @State private var newPattern = ""
     // Floor command a "→ Allow" is asking to lift (drives the confirm).
     @State private var liftCandidate: String?
+    // Scope: nil = global (ALL projects); else a specific project name whose
+    // manifest [policy] table is edited. Threaded through every policy command.
+    @State private var scopeProject: String?
+    @State private var projectNames: [String] = []
+
+    // The project-pattern suffix appended to every policy command for the
+    // current scope ([] for global).
+    private var scopeArgs: [String] { scopeProject.map { [$0] } ?? [] }
+
+    // True when EVERY shipped floor command is currently lifted in this scope
+    // (the whole guardrail floor is off). Drives the warning banner.
+    private var floorFullyLifted: Bool {
+        !catalogPatterns.isEmpty
+            && catalogPatterns.allSatisfy { p in
+                eff.lifts.contains { $0.friendly == p } || eff.allow.contains { $0.friendly == p }
+            }
+    }
 
     private let fixture: Bool
     init(commandemPath: String?) { self.commandemPath = commandemPath; self.fixture = false }
@@ -173,6 +190,38 @@ struct PolicyEditorSheet: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal).padding(.bottom, 8)
+
+            // Scope: apply this policy globally (all projects) or to one
+            // project's manifest. Threaded through every mutation + the load.
+            HStack(spacing: 8) {
+                Image(systemName: "scope").foregroundStyle(.secondary).font(.caption)
+                Picker("Scope", selection: $scopeProject) {
+                    Text("All projects (global)").tag(String?.none)
+                    if !projectNames.isEmpty { Divider() }
+                    ForEach(projectNames, id: \.self) { n in
+                        Text(n).tag(String?.some(n))
+                    }
+                }
+                .labelsHidden().fixedSize()
+                Spacer()
+            }
+            .padding(.horizontal).padding(.bottom, 8)
+            .onChange(of: scopeProject) { _, _ in Task { loading = true; await load() } }
+
+            // The whole floor is off in this scope: a loud, persistent
+            // disclosure (the doctrine invariant is disclosure, not friction).
+            if floorFullyLifted {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.shield.fill").foregroundStyle(StatusPalette.bad)
+                    Text("Guardrails OFF for \(scopeProject ?? "ALL projects") — every gated command is permitted in unattended runs.")
+                        .font(.caption.weight(.medium))
+                    Spacer()
+                    Button("Restore floor") { restoreWholeFloor() }
+                        .font(.caption)
+                }
+                .padding(.horizontal, Space.md).padding(.vertical, 6)
+                .background(StatusPalette.bad.opacity(0.12))
+            }
             Divider()
 
             if loading {
@@ -213,6 +262,16 @@ struct PolicyEditorSheet: View {
                     Button("Add (deny)") { addCustom() }
                         .disabled(newPattern.trimmingCharacters(in: .whitespaces).isEmpty)
                     Spacer()
+                    // One-click: lift the ENTIRE floor for this scope (or put it
+                    // back). Immediate (no modal) per the user's low-friction
+                    // ask; the persistent banner above + the stderr disclosure
+                    // at every run spawn are the guardrail.
+                    if floorFullyLifted {
+                        Button("Restore full floor") { restoreWholeFloor() }
+                    } else {
+                        Button("Disable all guardrails", role: .destructive) { disableWholeFloor() }
+                            .help("Lift every gated command for \(scopeProject ?? "all projects") in one click. Stays disclosed at every run start; a banner shows while off.")
+                    }
                     Button("Reset to safe defaults", role: .destructive) { resetAll() }
                         .help("Remove every override — every command back to its default deny.")
                 }
@@ -320,15 +379,17 @@ struct PolicyEditorSheet: View {
         runSeq(seq, then: "Reset — every command back to its default.")
     }
 
-    // runSeq runs policy mutations in order, then reloads once.
+    // runSeq runs policy mutations in order, then reloads once. Every command
+    // is scoped to the current project (or global) by appending scopeArgs.
     private func runSeq(_ cmds: [[String]], then note: String) {
+        let scoped = cmds.map { $0 + scopeArgs }
         Task {
             var failed: String?
-            for args in cmds {
+            for args in scoped {
                 let r = await CommandemExec.capture(commandemPath: commandemPath, args)
                 // `rm` of a non-existent rule is a benign no-op; only surface a
-                // real add/set failure.
-                if !r.ok, args.count > 1, args[1] == "add" {
+                // real add/set/disable/restore failure.
+                if !r.ok, args.count > 1, ["add", "disable-floor", "restore-floor"].contains(args[1]) {
                     failed = r.stderr.isEmpty ? r.output : r.stderr
                     break
                 }
@@ -341,7 +402,16 @@ struct PolicyEditorSheet: View {
 
     private func load() async {
         guard !fixture else { return }
-        let r = await CommandemExec.capture(commandemPath: commandemPath, ["policy", "--json"])
+        // Project names for the scope picker (load once).
+        if projectNames.isEmpty {
+            let pr = await CommandemExec.capture(commandemPath: commandemPath, ["projects", "--json"])
+            if pr.ok, let d = pr.output.data(using: .utf8),
+               let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+               let arr = obj["projects"] as? [[String: Any]] {
+                projectNames = arr.compactMap { $0["Name"] as? String }.sorted()
+            }
+        }
+        let r = await CommandemExec.capture(commandemPath: commandemPath, ["policy", "--json"] + scopeArgs)
         loading = false
         guard r.ok, let data = r.output.data(using: .utf8),
               let env = try? JSONDecoder().decode(PolicyEnvelope.self, from: data) else {
@@ -350,6 +420,17 @@ struct PolicyEditorSheet: View {
             return
         }
         eff = env.effective
+    }
+
+    // One-click floor toggles (the "disable all guardrails" the user asked for).
+    private func disableWholeFloor() {
+        let scope = scopeProject ?? "ALL projects"
+        runSeq([["policy", "disable-floor"]],
+               then: "Guardrails DISABLED for \(scope). Disclosed at every run start.")
+    }
+    private func restoreWholeFloor() {
+        let scope = scopeProject ?? "ALL projects"
+        runSeq([["policy", "restore-floor"]], then: "Full guardrail floor restored for \(scope).")
     }
 }
 
