@@ -1,4 +1,6 @@
 import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
 
 // The active FULL-PALETTE theme, imported from a VS Code theme via
 // `commandem theme import`. The Go side stores themes/<slug>.json + a .active
@@ -36,9 +38,14 @@ struct SyntaxColors: Decodable, Equatable {
 }
 
 enum ThemeStore {
-    // Loaded once at launch (the CLI says "relaunch to apply"); a menu action
-    // can call reload() to re-read without a full relaunch.
+    // Loaded at launch; the picker calls the mutators below to re-read + bump
+    // the generation counter for a LIVE reload (no relaunch).
     private(set) static var active: LoadedTheme? = load()
+
+    // Bumped on every theme change. Theme-dependent views read it via
+    // @AppStorage so a change re-renders them (terminal/editor re-apply,
+    // the app root re-derives accent + colorScheme).
+    static let generationKey = "commandem.themeGeneration"
 
     static var supportDir: URL {
         (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -50,6 +57,51 @@ enum ThemeStore {
     static func reload() -> LoadedTheme? {
         active = load()
         return active
+    }
+
+    private static func bump() {
+        let d = UserDefaults.standard
+        d.set(d.integer(forKey: generationKey) + 1, forKey: generationKey)
+    }
+
+    // --- picker actions (shell the CLI, then reload + bump for live apply) ---
+
+    struct Installed { let names: [String]; let active: String }
+
+    static func installed(commandemPath: String?) async -> Installed {
+        let r = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "ls", "--json"])
+        guard r.ok, let d = r.output.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+        else { return Installed(names: [], active: "") }
+        let names = (obj["themes"] as? [String]) ?? []
+        return Installed(names: names, active: (obj["active"] as? String) ?? "")
+    }
+
+    @discardableResult
+    static func activate(_ name: String, commandemPath: String?) async -> Bool {
+        let r = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "use", name])
+        reload(); bump()
+        return r.ok
+    }
+
+    static func deactivate(commandemPath: String?) async {
+        _ = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "use", "--none"])
+        reload(); bump()
+    }
+
+    // importTheme imports a VS Code theme .json and activates it. Returns the
+    // imported theme name (or nil + an error string on failure).
+    static func importTheme(_ path: String, commandemPath: String?) async -> (name: String?, error: String?) {
+        let r = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "import", path, "--use", "--json"])
+        guard r.ok, let d = r.output.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let th = obj["theme"] as? [String: Any], let name = th["name"] as? String
+        else {
+            reload(); bump()
+            return (nil, r.stderr.isEmpty ? "Not a valid VS Code theme JSON." : r.stderr)
+        }
+        reload(); bump()
+        return (name, nil)
     }
 
     private static func load() -> LoadedTheme? {
@@ -74,5 +126,72 @@ extension NSColor {
         self.init(srgbRed: CGFloat((v >> 16) & 0xff) / 255,
                   green: CGFloat((v >> 8) & 0xff) / 255,
                   blue: CGFloat(v & 0xff) / 255, alpha: 1)
+    }
+}
+
+// ThemeSettingsSection: the GUI theme picker (Settings -> Appearance). Lists
+// imported themes + a presets option, activates one live (no relaunch), and
+// imports a VS Code .json via an open panel. A pure view over the `theme` CLI.
+struct ThemeSettingsSection: View {
+    let commandemPath: String?
+    @State private var themes: [String] = []
+    @State private var active = ""
+    @State private var status = ""
+    @State private var busy = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Theme")
+                if busy { ProgressView().controlSize(.mini) }
+                Spacer()
+                Picker("", selection: Binding(get: { active }, set: { pick($0) })) {
+                    Text("Presets (appearance + accent)").tag("")
+                    if !themes.isEmpty { Divider() }
+                    ForEach(themes, id: \.self) { Text($0).tag($0) }
+                }
+                .labelsHidden().fixedSize().disabled(busy)
+                Button("Import…") { importPanel() }.disabled(busy)
+            }
+            Text("Import a VS Code color theme (.json): it drives the terminal, editor, syntax, and accent. Applies live. \(status)")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .task { await reload() }
+    }
+
+    private func reload() async {
+        let inst = await ThemeStore.installed(commandemPath: commandemPath)
+        themes = inst.names
+        active = inst.active
+    }
+
+    private func pick(_ name: String) {
+        Task {
+            busy = true
+            if name.isEmpty {
+                await ThemeStore.deactivate(commandemPath: commandemPath)
+                status = "Reverted to presets."
+            } else if await ThemeStore.activate(name, commandemPath: commandemPath) {
+                status = "\(name) applied."
+            }
+            await reload()
+            busy = false
+        }
+    }
+
+    private func importPanel() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a VS Code color-theme .json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            busy = true
+            let r = await ThemeStore.importTheme(url.path, commandemPath: commandemPath)
+            status = r.name.map { "Imported \($0) — applied." } ?? (r.error ?? "Import failed.")
+            await reload()
+            busy = false
+        }
     }
 }
