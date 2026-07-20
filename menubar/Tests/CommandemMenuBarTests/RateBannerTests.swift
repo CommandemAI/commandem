@@ -15,16 +15,22 @@ final class RateBannerTests: XCTestCase {
                        "no raw underscores should reach the UI")
     }
 
-    // A reset within the day shows a clock time; further out shows a day count
-    // (a bare clock time for a weekly limit omitted WHICH day -- the confusing
-    // part).
+    // Reset time shows a PRECISE relative amount (days+hours, or hours+minutes
+    // under a day) plus an absolute day/time stamp, so "how close am I" and
+    // "which day" are both unambiguous.
     func testFormatRateResetContextual() {
-        let soon = Date().addingTimeInterval(2 * 3600) // 2h out -> clock time
-        XCTAssertFalse(formatRateReset(soon).contains("day"))
+        // Under a day: relative hours, no day count.
+        let soon = Date().addingTimeInterval(2 * 3600 + 5 * 60) // 2h5m
+        let s = formatRateReset(soon)
+        XCTAssertTrue(s.contains("2h"), "shows relative hours: \(s)")
+        XCTAssertFalse(s.contains("d "), "no day count under a day: \(s)")
 
-        let farOut = Date().addingTimeInterval(6 * 86_400 + 3600) // ~6d out
-        XCTAssertTrue(formatRateReset(farOut).contains("day"))
+        // Days out: relative day count (so "which day" is precise).
+        let farOut = Date().addingTimeInterval(6 * 86_400 + 3600) // ~6d1h
+        XCTAssertTrue(formatRateReset(farOut).contains("6d"),
+                      "shows a day count: \(formatRateReset(farOut))")
 
-        XCTAssertEqual(formatRateReset(Date().addingTimeInterval(-100)), "soon")
+        // Past reset reads as "now".
+        XCTAssertEqual(formatRateReset(Date().addingTimeInterval(-100)), "now")
     }
 }

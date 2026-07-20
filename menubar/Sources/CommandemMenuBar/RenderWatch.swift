@@ -23,7 +23,11 @@ import Foundation
 /// while the UI is wedged. The optional `onStorm` callback (hopped to main)
 /// drives the in-app flash, which naturally shows once the main thread frees.
 enum RenderWatch {
-    static let enabled = ProcessInfo.processInfo.commandemEnv("TRACE_RENDERS") == "1"
+    // On via POLARIS_TRACE_RENDERS=1 OR the perf tracer marker (so a
+    // normally-launched app captures render storms alongside the
+    // subprocess/composer trace, writing to the same ~/.commandem-perf.log).
+    static let enabled: Bool = ProcessInfo.processInfo.commandemEnv("TRACE_RENDERS") == "1"
+        || CommandemExec.perfEnabled
 
     /// Renders/sec above which a view is a "storm". Default 120: a healthy
     /// view re-renders single digits/sec even under active chat streaming
@@ -104,6 +108,9 @@ enum RenderWatch {
 
     private static func log(_ s: String) {
         FileHandle.standardError.write(Data("commandem-renderwatch: \(s)\n".utf8))
+        // Also land in the perf-trace log when the marker is armed, so a
+        // normally-launched app's render storms are analyzable post-hoc.
+        CommandemExec.perfWrite("RENDERWATCH \(s)")
     }
 
     /// notify fires a native macOS notification via `osascript` -- it spawns a

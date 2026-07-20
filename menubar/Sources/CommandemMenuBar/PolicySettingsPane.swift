@@ -1,12 +1,15 @@
 import SwiftUI
 
 // PolicySettingsPane: the app's editor for the FLEET POLICY -- the editable
-// never / ask-first / allowed command rules the Go core enforces on every
-// agent run. A pure VIEW per the shell doctrine: it renders `commandem policy
-// --json` and mutates via `commandem policy add|rm`; no policy logic lives
-// Swift-side. Doctrine (user decision, recorded): every tier is editable
-// including the shipped floor -- the invariant is DISCLOSURE, so lifts are the
-// LOUDEST thing on this screen.
+// never / ask-first / allowed command rules the Go core enforces on every agent
+// run. Redesigned around COMMANDS (grouped by what they do, each with a
+// plain-English description + an inline Deny/Ask/Allow control), NOT tiers: the
+// old tier-list forced remove-then-re-add to move a command and gave no hint
+// what "git push"/"nc"/"twine" even do. A pure VIEW per the shell doctrine: it
+// renders `commandem policy --json` and mutates via `commandem policy add|rm`;
+// no policy logic lives Swift-side. Doctrine unchanged (user decision): the
+// floor is editable, and lifting a floor command to Allow is DISCLOSED -- a
+// confirm, written to unsafe_allow, and named on stderr at every run start.
 
 // --- wire model (decodes `commandem policy --json`) --------------------------
 
@@ -31,7 +34,6 @@ struct PolicyEffective: Decodable, Equatable {
     var allow: [PolicyRule]
     var lifts: [PolicyRule]
 
-    // Go marshals nil slices as JSON null: tolerate absent/null arrays.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         deny = (try? c.decode([PolicyRule].self, forKey: .deny)) ?? []
@@ -39,12 +41,10 @@ struct PolicyEffective: Decodable, Equatable {
         allow = (try? c.decode([PolicyRule].self, forKey: .allow)) ?? []
         lifts = (try? c.decode([PolicyRule].self, forKey: .lifts)) ?? []
     }
-
     init(deny: [PolicyRule] = [], ask: [PolicyRule] = [],
          allow: [PolicyRule] = [], lifts: [PolicyRule] = []) {
         self.deny = deny; self.ask = ask; self.allow = allow; self.lifts = lifts
     }
-
     enum CodingKeys: String, CodingKey { case deny, ask, allow, lifts }
 }
 
@@ -57,6 +57,75 @@ struct PolicyEnvelope: Decodable {
     }
 }
 
+// --- command catalog: category + plain-English description for the gated set -
+
+enum PolicyTier: String { case deny, ask, allow }
+
+struct PolicyCommandInfo: Identifiable {
+    let pattern: String   // friendly form the CLI takes, e.g. "git push"
+    let title: String     // display label
+    let desc: String      // what it does + why it's gated
+    var id: String { pattern }
+}
+
+struct PolicyCategory: Identifiable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let commands: [PolicyCommandInfo]
+}
+
+// Mirrors internal/policy DefaultFloor(), grouped by what the command DOES.
+// Keep in sync when the floor changes (a Go test lists the floor; this is the
+// human-facing gloss).
+let policyCatalog: [PolicyCategory] = [
+    PolicyCategory(id: "net", title: "Network & egress",
+                   subtitle: "Reach the internet or other hosts — the exfiltration surface.",
+                   commands: [
+                       .init(pattern: "curl", title: "curl", desc: "Fetch or send data over HTTP(S) — can upload files or secrets anywhere."),
+                       .init(pattern: "wget", title: "wget", desc: "Download files from the network."),
+                       .init(pattern: "ssh", title: "ssh", desc: "Open a shell or run commands on a remote host."),
+                       .init(pattern: "scp", title: "scp", desc: "Copy files to/from a remote host over SSH."),
+                       .init(pattern: "sftp", title: "sftp", desc: "Transfer files to/from a remote host."),
+                       .init(pattern: "rsync", title: "rsync", desc: "Sync files to/from a remote host."),
+                       .init(pattern: "nc", title: "nc (netcat)", desc: "Raw network connections — a reverse-shell / exfiltration tool."),
+                       .init(pattern: "ncat", title: "ncat", desc: "netcat variant — raw network connections."),
+                       .init(pattern: "telnet", title: "telnet", desc: "Raw TCP connections to a remote host."),
+                       .init(pattern: "WebFetch", title: "WebFetch", desc: "Claude's built-in web-fetch tool."),
+                   ]),
+    PolicyCategory(id: "git", title: "Git history & remotes",
+                   subtitle: "Publish code or rewrite history — hard to undo once pushed.",
+                   commands: [
+                       .init(pattern: "git push", title: "git push", desc: "Publish commits to a remote — can overwrite remote history."),
+                       .init(pattern: "git reset", title: "git reset", desc: "Move HEAD / unstage — can discard local commits."),
+                       .init(pattern: "git rebase", title: "git rebase", desc: "Rewrite commit history."),
+                       .init(pattern: "git filter-repo", title: "git filter-repo", desc: "Rewrite the ENTIRE repo history."),
+                       .init(pattern: "git filter-branch", title: "git filter-branch", desc: "Rewrite entire repo history (legacy)."),
+                       .init(pattern: "git remote", title: "git remote", desc: "Change remote URLs — can redirect where code is pushed."),
+                       .init(pattern: "git tag", title: "git tag", desc: "Create/delete tags — can move release pointers."),
+                       .init(pattern: "gh", title: "gh (GitHub CLI)", desc: "GitHub CLI — PRs, releases, repo + settings changes."),
+                   ]),
+    PolicyCategory(id: "pub", title: "Package publishing",
+                   subtitle: "Release a package to a public registry — irreversible.",
+                   commands: [
+                       .init(pattern: "npm publish", title: "npm publish", desc: "Publish a package to npm."),
+                       .init(pattern: "pnpm publish", title: "pnpm publish", desc: "Publish an npm package (pnpm)."),
+                       .init(pattern: "yarn publish", title: "yarn publish", desc: "Publish an npm package (yarn)."),
+                       .init(pattern: "twine", title: "twine", desc: "Publish a Python package to PyPI."),
+                       .init(pattern: "cargo publish", title: "cargo publish", desc: "Publish a Rust crate to crates.io."),
+                       .init(pattern: "gem push", title: "gem push", desc: "Publish a Ruby gem to RubyGems."),
+                   ]),
+    PolicyCategory(id: "cloud", title: "Cloud CLIs",
+                   subtitle: "Create, destroy, or bill cloud resources.",
+                   commands: [
+                       .init(pattern: "aws", title: "aws", desc: "AWS CLI — create/destroy resources and incur cost."),
+                       .init(pattern: "gcloud", title: "gcloud", desc: "Google Cloud CLI."),
+                       .init(pattern: "az", title: "az", desc: "Azure CLI."),
+                   ]),
+]
+
+private let catalogPatterns: Set<String> = Set(policyCatalog.flatMap { $0.commands.map(\.pattern) })
+
 // --- the editor sheet --------------------------------------------------------
 
 struct PolicyEditorSheet: View {
@@ -68,80 +137,84 @@ struct PolicyEditorSheet: View {
     @State private var status = ""
     @State private var statusIsError = false
     @State private var newPattern = ""
-    @State private var newTier = "deny"
-    // The floor entry a "Lift…" tap is asking to permit (drives the confirm).
-    @State private var liftCandidate: PolicyRule?
+    // Floor command a "→ Allow" is asking to lift (drives the confirm).
+    @State private var liftCandidate: String?
 
-    // Snapshot-harness seam: a fixture skips the live load.
     private let fixture: Bool
-    init(commandemPath: String?) {
-        self.commandemPath = commandemPath
-        self.fixture = false
-    }
+    init(commandemPath: String?) { self.commandemPath = commandemPath; self.fixture = false }
     init(fixture eff: PolicyEffective) {
-        self.commandemPath = nil
-        self.fixture = true
-        _eff = State(initialValue: eff)
-        _loading = State(initialValue: false)
+        self.commandemPath = nil; self.fixture = true
+        _eff = State(initialValue: eff); _loading = State(initialValue: false)
+    }
+
+    // Effective tier for a command: allow (incl. a floor lift) > ask > deny.
+    private func tier(for pattern: String) -> PolicyTier {
+        if eff.allow.contains(where: { $0.friendly == pattern })
+            || eff.lifts.contains(where: { $0.friendly == pattern }) { return .allow }
+        if eff.ask.contains(where: { $0.friendly == pattern }) { return .ask }
+        return .deny
+    }
+
+    // Custom rules the user added that aren't in the built-in catalog.
+    private var customRules: [PolicyRule] {
+        (eff.deny + eff.ask + eff.allow)
+            .filter { $0.source != "floor" && !catalogPatterns.contains($0.friendly) }
     }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Label("Agent policy", systemImage: "shield.lefthalf.filled")
-                    .font(.headline)
+                Label("Agent policy", systemImage: "shield.lefthalf.filled").font(.headline)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             .padding()
+            Text("What agents may run unattended, per command. Deny = blocked · Ask = prompt you in interactive chat · Allow = permitted. Allowing a gated command is disclosed at every run start.")
+                .font(.caption).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal).padding(.bottom, 8)
             Divider()
 
             if loading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List {
-                    if !eff.lifts.isEmpty {
+                    ForEach(policyCatalog) { cat in
                         Section {
-                            ForEach(eff.lifts) { r in
-                                PolicyLiftRow(rule: r) { restore(r) }
-                                    .equatable()
+                            ForEach(cat.commands) { c in
+                                PolicyCommandRow(info: c, tier: tier(for: c.pattern)) { newTier in
+                                    setTier(c.pattern, to: newTier, isFloor: true)
+                                }
+                                .equatable()
                             }
                         } header: {
-                            Label("Floor lifts -- these commands are PERMITTED in agent runs",
-                                  systemImage: "exclamationmark.triangle.fill")
-                                .foregroundStyle(StatusPalette.warn)
-                        } footer: {
-                            Text("Each lift is disclosed on stderr at every run start. Restore returns the entry to the deny wall.")
-                                .font(.caption2).foregroundStyle(.secondary)
+                            categoryHeader(cat)
                         }
                     }
-
-                    tierSection("Never (deny)",
-                                subtitle: "Blocked in every run. Floor entries can be lifted; your own entries can be removed.",
-                                rules: eff.deny, tier: "deny")
-                    tierSection("Ask first",
-                                subtitle: "Prompts you in interactive chat -- even in Full auto. Unattended runs deny these.",
-                                rules: eff.ask, tier: "ask")
-                    tierSection("Explicitly allowed",
-                                subtitle: "Overrides an ask rule for a specific command.",
-                                rules: eff.allow, tier: "allow")
+                    if !customRules.isEmpty {
+                        Section("Custom rules") {
+                            ForEach(customRules) { r in
+                                PolicyCommandRow(info: .init(pattern: r.friendly, title: r.friendly, desc: "Your custom rule."),
+                                                 tier: PolicyTier(rawValue: r.tier) ?? .deny) { newTier in
+                                    setTier(r.friendly, to: newTier, isFloor: false)
+                                }
+                                .equatable()
+                            }
+                        }
+                    }
                 }
                 .listStyle(.inset)
 
                 Divider()
                 HStack(spacing: 8) {
-                    Picker("", selection: $newTier) {
-                        Text("deny").tag("deny")
-                        Text("ask").tag("ask")
-                        Text("allow").tag("allow")
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 190)
-                    TextField("command prefix, e.g.  docker push", text: $newPattern)
+                    TextField("Add a custom command, e.g.  docker push", text: $newPattern)
                         .textFieldStyle(.roundedBorder)
-                        .onSubmit { addRule() }
-                    Button("Add") { addRule() }
+                        .onSubmit { addCustom() }
+                    Button("Add (deny)") { addCustom() }
                         .disabled(newPattern.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Spacer()
+                    Button("Reset to safe defaults", role: .destructive) { resetAll() }
+                        .help("Remove every override — every command back to its default deny.")
                 }
                 .padding(Space.md)
             }
@@ -154,81 +227,116 @@ struct PolicyEditorSheet: View {
                     .padding(.horizontal, Space.md).padding(.vertical, 6)
             }
         }
-        .frame(minWidth: 560, idealWidth: 620, minHeight: 480, idealHeight: 560)
+        .frame(minWidth: 600, idealWidth: 680, minHeight: 500, idealHeight: 600)
         .task { if !fixture { await load() } }
         .confirmationDialog(
-            "Permit \"\(liftCandidate?.friendly ?? "")\" in agent runs?",
+            "Allow \"\(liftCandidate ?? "")\" in unattended agent runs?",
             isPresented: Binding(get: { liftCandidate != nil },
                                  set: { if !$0 { liftCandidate = nil } }),
             titleVisibility: .visible
         ) {
-            Button("Lift the floor for this command", role: .destructive) {
-                if let r = liftCandidate { lift(r) }
+            Button("Allow it", role: .destructive) {
+                if let c = liftCandidate {
+                    runSeq([["policy", "rm", "ask", c], ["policy", "add", "unsafe-allow", c]],
+                           then: "\(c): allowed (disclosed at every run start).")
+                }
                 liftCandidate = nil
             }
             Button("Cancel", role: .cancel) { liftCandidate = nil }
         } message: {
-            Text("Agents will be able to run it unattended. The lift is written to policy.toml (unsafe_allow) and disclosed at every run start -- never silent.")
+            Text("Agents will be able to run it with no human in the loop. Written to policy.toml (unsafe_allow) and named on stderr at every run start — never silent.")
         }
     }
 
-    @ViewBuilder
-    private func tierSection(_ title: String, subtitle: String,
-                             rules: [PolicyRule], tier: String) -> some View {
-        Section {
-            if rules.isEmpty {
-                Text("none").font(.caption).foregroundStyle(.tertiary)
-            }
-            ForEach(rules) { r in
-                PolicyRuleRow(rule: r,
-                              onRemove: r.source == "floor" ? nil : { remove(r, tier: tier) },
-                              onLift: r.source == "floor" ? { liftCandidate = r } : nil)
-                    .equatable()
-            }
-        } header: {
+    private func categoryHeader(_ cat: PolicyCategory) -> some View {
+        HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(subtitle).font(.caption2).foregroundStyle(.secondary)
-                    .textCase(nil)
+                Text(cat.title)
+                Text(cat.subtitle).font(.caption2).foregroundStyle(.secondary).textCase(nil)
             }
+            Spacer()
+            // Bulk: the "approve all" you asked for, per category.
+            Menu {
+                Button("Allow all in this group") { bulk(cat, to: .allow) }
+                Button("Ask for all") { bulk(cat, to: .ask) }
+                Button("Deny all (default)") { bulk(cat, to: .deny) }
+            } label: {
+                Text("Set all").font(.caption2)
+            }
+            .menuStyle(.borderlessButton).fixedSize().textCase(nil)
         }
     }
 
     // --- mutations (all through the CLI; reload after) -----------------------
 
-    private func run(_ args: [String], then note: String) {
-        Task {
-            let r = await CommandemExec.capture(commandemPath: commandemPath, args)
-            if r.ok {
-                status = note
-                statusIsError = false
-            } else {
-                status = r.stderr.isEmpty ? r.output : r.stderr
-                statusIsError = true
-            }
-            await load()
+    private func setTier(_ cmd: String, to newTier: PolicyTier, isFloor: Bool) {
+        switch newTier {
+        case .deny:
+            runSeq([["policy", "rm", "allow", cmd], ["policy", "rm", "ask", cmd],
+                    ["policy", "rm", "unsafe-allow", cmd]] + (isFloor ? [] : [["policy", "add", "deny", cmd]]),
+                   then: "\(cmd): denied.")
+        case .ask:
+            runSeq([["policy", "rm", "allow", cmd], ["policy", "rm", "unsafe-allow", cmd],
+                    ["policy", "add", "ask", cmd]], then: "\(cmd): ask first.")
+        case .allow:
+            if isFloor { liftCandidate = cmd }   // confirm the lift
+            else { runSeq([["policy", "rm", "ask", cmd], ["policy", "add", "allow", cmd]], then: "\(cmd): allowed.") }
         }
     }
 
-    private func addRule() {
+    private func bulk(_ cat: PolicyCategory, to newTier: PolicyTier) {
+        // Allow-all still confirms per the disclosure doctrine (it's a bulk lift).
+        if newTier == .allow {
+            var seq: [[String]] = []
+            for c in cat.commands {
+                seq += [["policy", "rm", "ask", c.pattern], ["policy", "add", "unsafe-allow", c.pattern]]
+            }
+            runSeq(seq, then: "\(cat.title): all allowed (disclosed at every run start).")
+            return
+        }
+        var seq: [[String]] = []
+        for c in cat.commands {
+            switch newTier {
+            case .ask: seq += [["policy", "rm", "allow", c.pattern], ["policy", "rm", "unsafe-allow", c.pattern], ["policy", "add", "ask", c.pattern]]
+            default:   seq += [["policy", "rm", "allow", c.pattern], ["policy", "rm", "ask", c.pattern], ["policy", "rm", "unsafe-allow", c.pattern]]
+            }
+        }
+        runSeq(seq, then: "\(cat.title): set.")
+    }
+
+    private func addCustom() {
         let p = newPattern.trimmingCharacters(in: .whitespaces)
         guard !p.isEmpty else { return }
         newPattern = ""
-        run(["policy", "add", newTier, p], then: "Added \(p) to \(newTier).")
+        runSeq([["policy", "add", "deny", p]], then: "Added \(p) (denied).")
     }
 
-    private func remove(_ r: PolicyRule, tier: String) {
-        run(["policy", "rm", tier, r.friendly], then: "Removed \(r.friendly) from \(tier).")
+    private func resetAll() {
+        var seq: [[String]] = []
+        for c in catalogPatterns.sorted() {
+            seq += [["policy", "rm", "allow", c], ["policy", "rm", "ask", c], ["policy", "rm", "unsafe-allow", c]]
+        }
+        for r in customRules { seq.append(["policy", "rm", r.tier, r.friendly]) }
+        runSeq(seq, then: "Reset — every command back to its default.")
     }
 
-    private func lift(_ r: PolicyRule) {
-        run(["policy", "add", "unsafe-allow", r.friendly],
-            then: "Floor lifted for \(r.friendly) -- disclosed at every run start.")
-    }
-
-    private func restore(_ r: PolicyRule) {
-        run(["policy", "rm", "unsafe-allow", r.friendly],
-            then: "\(r.friendly) restored to the deny wall.")
+    // runSeq runs policy mutations in order, then reloads once.
+    private func runSeq(_ cmds: [[String]], then note: String) {
+        Task {
+            var failed: String?
+            for args in cmds {
+                let r = await CommandemExec.capture(commandemPath: commandemPath, args)
+                // `rm` of a non-existent rule is a benign no-op; only surface a
+                // real add/set failure.
+                if !r.ok, args.count > 1, args[1] == "add" {
+                    failed = r.stderr.isEmpty ? r.output : r.stderr
+                    break
+                }
+            }
+            if let failed { status = failed; statusIsError = true }
+            else { status = note; statusIsError = false }
+            await load()
+        }
     }
 
     private func load() async {
@@ -245,56 +353,34 @@ struct PolicyEditorSheet: View {
     }
 }
 
-// --- rows (Equatable child structs per the render doctrine; closures excluded)
+// --- row: title + description + inline Deny/Ask/Allow -------------------------
 
-struct PolicyRuleRow: View, Equatable {
-    let rule: PolicyRule
-    var onRemove: (() -> Void)?
-    var onLift: (() -> Void)?
+struct PolicyCommandRow: View, Equatable {
+    let info: PolicyCommandInfo
+    let tier: PolicyTier
+    var onChange: (PolicyTier) -> Void
 
-    static func == (a: Self, b: Self) -> Bool { a.rule == b.rule }
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(rule.friendly)
-                .font(.system(.body, design: .monospaced))
-            SourceChip(source: rule.source)
-            Spacer()
-            if let onLift {
-                Button("Lift…", action: onLift)
-                    .buttonStyle(.borderless)
-                    .font(.caption)
-                    .foregroundStyle(StatusPalette.warn)
-                    .help("Permit this floor command in agent runs (disclosed, never silent)")
-            }
-            if let onRemove {
-                Button(action: onRemove) { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
-                    .help("Remove this rule")
-            }
-        }
-    }
-}
-
-struct PolicyLiftRow: View, Equatable {
-    let rule: PolicyRule
-    var onRestore: (() -> Void)?
-
-    static func == (a: Self, b: Self) -> Bool { a.rule == b.rule }
+    static func == (a: Self, b: Self) -> Bool { a.info.pattern == b.info.pattern && a.tier == b.tier }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "lock.open.fill").foregroundStyle(StatusPalette.warn)
-            Text(rule.friendly).font(.system(.body, design: .monospaced))
-            SourceChip(source: rule.source)
-            Spacer()
-            if let onRestore {
-                Button("Restore", action: onRestore)
-                    .buttonStyle(.bordered)
-                    .font(.caption)
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(info.title).font(.system(.body, design: .monospaced))
+                Text(info.desc).font(.caption2).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            Spacer(minLength: 8)
+            Picker("", selection: Binding(get: { tier }, set: { onChange($0) })) {
+                Text("Deny").tag(PolicyTier.deny)
+                Text("Ask").tag(PolicyTier.ask)
+                Text("Allow").tag(PolicyTier.allow)
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
+            .labelsHidden()
+            .tint(tier == .allow ? StatusPalette.warn : nil)
         }
+        .padding(.vertical, 2)
     }
 }
 

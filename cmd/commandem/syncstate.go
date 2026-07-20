@@ -29,6 +29,7 @@ var syncableFiles = []string{
 	"notes/",
 	"history.jsonl",
 	"agents.json",
+	"policy.toml", // fleet guardrail policy: edited on one machine, applies on all
 	// DELIBERATELY EXCLUDED: nodes.json (fleet node bearer tokens) and
 	// devices.json (paired-device token hashes) are secrets that must not be
 	// copied into iCloud. This is an allowlist, so they're excluded by default;

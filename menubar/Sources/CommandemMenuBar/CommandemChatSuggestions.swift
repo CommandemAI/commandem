@@ -37,6 +37,9 @@ struct ChatSuggestionBar: View {
     // silently on a user action).
     var onNotice: (String) -> Void = { _ in }
 
+    // Opt out entirely (Settings > Chat). Off = the bar never shows and NO
+    // `commandem suggest` subprocess ever runs.
+    @AppStorage("commandem.chatSuggestions") private var suggestionsEnabled = true
     @State private var suggestions: [ChatSuggestion] = []
     @State private var generating = false
     @State private var debounce: Task<Void, Never>?
@@ -60,7 +63,7 @@ struct ChatSuggestionBar: View {
     // type you know what you're writing -- draft-aware chips were low-value AND
     // the reload subprocess contended with keystroke handling (a measured typing
     // stutter). Empty-only means ZERO suggestion work happens during typing.
-    private var shouldShow: Bool { active && query.isEmpty }
+    private var shouldShow: Bool { suggestionsEnabled && active && query.isEmpty }
 
     var body: some View {
         Group {

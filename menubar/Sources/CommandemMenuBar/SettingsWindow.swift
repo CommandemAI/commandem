@@ -36,6 +36,7 @@ struct SettingsWindowView: View {
     @AppStorage(CustomMessages.replyingLabelKey) private var replyingLabel = ""
     // Chat behavior (previously reachable only from the composer bar).
     @AppStorage("commandem.chatModelNudge") private var modelNudge = true
+    @AppStorage("commandem.chatSuggestions") private var chatSuggestions = true
     @AppStorage("commandem.switchModelOnFlag") private var switchOnFlag = false
     @AppStorage("commandem.flagFallbackModel") private var flagFallbackModel = "opus"
     @AppStorage(ChatAutoContinuePrefs.restartModeKey) private var fullAutoRestartMode = "all"
@@ -79,6 +80,7 @@ struct SettingsWindowView: View {
                 Text("New chats start with these; each project can override them in its composer bar. \"Claude's default\" sends no model/effort flag, so Claude uses your account's own current default (Commandem doesn't pin a specific one).")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Suggest a cheaper model for simple tasks", isOn: $modelNudge)
+                Toggle("Show chat suggestion chips", isOn: $chatSuggestions)
                 Toggle("Fall back to another model when rate-limited", isOn: $switchOnFlag)
                 Picker("Fallback model", selection: $flagFallbackModel) {
                     ForEach(ChatModelPrefs.all, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
