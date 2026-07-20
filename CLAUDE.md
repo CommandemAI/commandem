@@ -545,7 +545,10 @@ section above or in `commandem <verb> -h`.
   `status` per entry is ok|warn|skip|missing (`--json`; the `ok` bool
   stays for back-compat));
   `health` engineering-hygiene audit; `brief` write standing directives
-  into CLAUDE.md (+ `--mirrors` for AGENTS.md/GEMINI.md); `init` scaffold
+  into CLAUDE.md (+ `--mirrors` for AGENTS.md/GEMINI.md); `onboard`
+  configure the standard directive MODULES (privacy/secrets/finish/commit
+  -- opt-in, parameterized fleet rules brief renders above your
+  directives.md prose; `--enable/--disable/--set/--preview`); `init` scaffold
   polaris.toml; `new` bootstrap a project -- a built-in language scaffold
   (bare|go|python|node|swift) OR a GITHUB TEMPLATE (`new <name> --template
   owner/repo[/subdir][@ref]`, degit-style: the tarball snapshot, no

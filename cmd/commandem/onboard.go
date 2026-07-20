@@ -1,0 +1,132 @@
+package main
+
+// `commandem onboard` configures the STANDARD directive modules -- the opt-in,
+// parameterized fleet rules (privacy / secrets / finish-honestly / commit
+// hygiene) that render above your directives.md prose and propagate through
+// `commandem brief` into every project's CLAUDE.md. It edits the machine-managed
+// module config; run `commandem brief` afterward to preview + propagate.
+//
+//	commandem onboard                       list modules + state
+//	commandem onboard --enable finish       turn a module on
+//	commandem onboard --disable commit      turn a module off
+//	commandem onboard --set privacy.pseudonym=Scarcrux
+//	commandem onboard --set finish.tests=remote
+//	commandem onboard --preview             show the rendered directive text
+//	commandem onboard --json                machine-readable state
+
+import (
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/commandem/internal/brief"
+)
+
+func cmdOnboard(cmd *cobra.Command, _ []string) int {
+	enable, _ := cmd.Flags().GetString("enable")
+	disable, _ := cmd.Flags().GetString("disable")
+	setKV, _ := cmd.Flags().GetString("set")
+	preview, _ := cmd.Flags().GetBool("preview")
+	jsonOut, _ := cmd.Flags().GetBool("json")
+
+	cfg := brief.LoadModuleConfig()
+
+	// Mutations (any of --enable/--disable/--set) persist, then fall through
+	// to the listing so the user sees the new state.
+	mutated := false
+	if enable != "" {
+		if err := cfg.SetEnabled(strings.ToLower(enable), true); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 2
+		}
+		mutated = true
+	}
+	if disable != "" {
+		if err := cfg.SetEnabled(strings.ToLower(disable), false); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 2
+		}
+		mutated = true
+	}
+	if setKV != "" {
+		id, key, val, err := parseModuleSet(setKV)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 2
+		}
+		if err := cfg.SetParam(id, key, val); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 2
+		}
+		mutated = true
+	}
+	if mutated {
+		if err := brief.SaveModuleConfig(cfg); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: save module config: %v\n", err)
+			return 1
+		}
+	}
+
+	if preview {
+		txt := cfg.Render()
+		if strings.TrimSpace(txt) == "" {
+			fmt.Println("(no modules enabled -- brief propagates only your directives.md prose)")
+			return 0
+		}
+		fmt.Println(txt)
+		return 0
+	}
+
+	if jsonOut {
+		return emitJSON(map[string]any{
+			"modules": cfg.States(),
+			"path":    brief.ModuleConfigPath(),
+		})
+	}
+
+	// Human listing.
+	fmt.Println("Standard directive modules (propagated by `commandem brief`):")
+	fmt.Println()
+	for _, s := range cfg.States() {
+		mark := "[ ]"
+		if s.Enabled {
+			mark = "[x]"
+		}
+		line := fmt.Sprintf("  %s %-8s %s", mark, s.ID, s.Title)
+		if len(s.Params) > 0 {
+			var ps []string
+			for k, v := range s.Params {
+				if strings.TrimSpace(v) == "" {
+					v = "(unset)"
+				}
+				ps = append(ps, k+"="+v)
+			}
+			line += "  (" + strings.Join(ps, ", ") + ")"
+		}
+		fmt.Println(line)
+	}
+	fmt.Println()
+	fmt.Println("  Toggle:  commandem onboard --enable|--disable <id>")
+	fmt.Println("  Params:  commandem onboard --set privacy.pseudonym=<name>  |  --set finish.tests=local|remote")
+	fmt.Println("  Preview: commandem onboard --preview")
+	if mutated {
+		fmt.Println("\n  Saved. Run `commandem brief` to preview, then `commandem brief --apply` to propagate.")
+	}
+	return 0
+}
+
+// parseModuleSet splits "privacy.pseudonym=Scarcrux" into (id, key, val).
+func parseModuleSet(s string) (id, key, val string, err error) {
+	eq := strings.IndexByte(s, '=')
+	if eq < 0 {
+		return "", "", "", fmt.Errorf("--set wants <module>.<param>=<value>, got %q", s)
+	}
+	lhs, val := s[:eq], s[eq+1:]
+	dot := strings.IndexByte(lhs, '.')
+	if dot < 0 {
+		return "", "", "", fmt.Errorf("--set wants <module>.<param>=<value>, got %q", s)
+	}
+	return strings.ToLower(lhs[:dot]), strings.ToLower(lhs[dot+1:]), val, nil
+}

@@ -1,0 +1,211 @@
+package brief
+
+// Standard directive MODULES: the opt-in, configurable fleet rules that render
+// ABOVE the user's hand-written directives.md prose and propagate through
+// `commandem brief` into every project's CLAUDE.md. Unlike directives.md (free
+// user prose), these are toggles with parameters -- "use a pseudonym or not",
+// "test locally or on remote CI", "enforce commit conventions or not" -- because
+// those are per-user/per-fleet CHOICES, not universal truths. Configured via
+// `commandem onboard`; stored as machine-managed TOML beside the other state.
+
+import (
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+// ModuleConfigPath is the machine-managed config for the standard modules.
+// Separate from directives.md (which stays pure user prose) so `onboard` can
+// rewrite it cleanly without comment-preserving surgery.
+func ModuleConfigPath() string { return support.Path("directives-config.toml") }
+
+// ModuleConfig is the enabled/parameterized state of every standard module.
+type ModuleConfig struct {
+	Privacy        PrivacyModule `toml:"privacy"`
+	Secrets        Toggle        `toml:"secrets"`
+	FinishHonestly FinishModule  `toml:"finish_honestly"`
+	CommitHygiene  Toggle        `toml:"commit_hygiene"`
+}
+
+// Toggle is a plain on/off module.
+type Toggle struct {
+	Enabled bool `toml:"enabled"`
+}
+
+// PrivacyModule: don't leak personal identifying info; OPTIONALLY require a
+// pseudonym (empty Pseudonym = the author is free to use their real name).
+type PrivacyModule struct {
+	Enabled   bool   `toml:"enabled"`
+	Pseudonym string `toml:"pseudonym"` // "" = no pseudonym requirement
+}
+
+// FinishModule: verify before claiming done. Tests run "local" (default; the
+// user cares about burning CI minutes) or "remote" (CI, for those who don't).
+type FinishModule struct {
+	Enabled bool   `toml:"enabled"`
+	Tests   string `toml:"tests"` // "local" | "remote"
+}
+
+// DefaultModuleConfig reflects the sensible fleet default: the two pure-safety
+// modules on, finish-honestly on with LOCAL tests, commit-hygiene off (opt-in,
+// since it feels heavy in throwaway/course repos). Every choice is editable.
+func DefaultModuleConfig() ModuleConfig {
+	return ModuleConfig{
+		Privacy:        PrivacyModule{Enabled: true, Pseudonym: ""},
+		Secrets:        Toggle{Enabled: true},
+		FinishHonestly: FinishModule{Enabled: true, Tests: "local"},
+		CommitHygiene:  Toggle{Enabled: false},
+	}
+}
+
+// LoadModuleConfig reads the config, returning the default set when absent so a
+// fresh install has sane modules. A corrupt file falls back to defaults (never
+// blocks brief); the raw bytes are quarantined for recovery.
+func LoadModuleConfig() ModuleConfig {
+	p := ModuleConfigPath()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return DefaultModuleConfig()
+	}
+	c := DefaultModuleConfig()
+	if _, err := toml.Decode(string(b), &c); err != nil {
+		_, _ = store.QuarantineCorrupt(p)
+		return DefaultModuleConfig()
+	}
+	return c
+}
+
+// SaveModuleConfig persists the config atomically.
+func SaveModuleConfig(c ModuleConfig) error {
+	var sb strings.Builder
+	sb.WriteString("# commandem standard directive modules -- edit via `commandem onboard`.\n")
+	sb.WriteString("# Rendered ABOVE your directives.md prose and propagated by `commandem brief`.\n\n")
+	if err := toml.NewEncoder(&sb).Encode(c); err != nil {
+		return fmt.Errorf("encode module config: %w", err)
+	}
+	return store.WriteAtomic(ModuleConfigPath(), []byte(sb.String()), 0o644)
+}
+
+// Render assembles the markdown for every ENABLED module, in a stable order.
+// Empty when nothing is enabled (brief then propagates only the user's prose).
+func (c ModuleConfig) Render() string {
+	var parts []string
+
+	if c.Privacy.Enabled {
+		b := "Never put personal identifying information -- a real full name, a personal " +
+			"email address, home address, or phone number -- into code identifiers, commit " +
+			"authorship, filenames, or any committed or published artifact. This holds in " +
+			"every repo, public or private."
+		if p := strings.TrimSpace(c.Privacy.Pseudonym); p != "" {
+			b += fmt.Sprintf(" Author commits as %q with a GitHub noreply email (never a personal one).", p)
+		}
+		parts = append(parts, "## Identity & privacy\n\n"+b)
+	}
+
+	if c.Secrets.Enabled {
+		parts = append(parts, "## Secrets hygiene\n\n"+
+			"Never commit API keys, tokens, or credentials. Keep them in gitignored env "+
+			"files (0600 for local state files) and never echo a secret value into logs "+
+			"or chat. If a secret is exposed in history, treat it as compromised and rotate it.")
+	}
+
+	if c.FinishHonestly.Enabled {
+		verify := "Run the project's tests / build LOCALLY before claiming done"
+		if strings.EqualFold(strings.TrimSpace(c.FinishHonestly.Tests), "remote") {
+			verify = "Push and let CI run the tests; wait for the run to go green before claiming done"
+		}
+		parts = append(parts, "## Finish the work honestly\n\n"+
+			"Don't report a task done without verifying it. "+verify+". If tests fail, say "+
+			"so with the output; if a step was skipped, say that. For a UI change, verify with "+
+			"a scripted check or screenshot -- don't ask the user to click through it.")
+	}
+
+	if c.CommitHygiene.Enabled {
+		parts = append(parts, "## Commit hygiene\n\n"+
+			"Conventional Commits (type(scope): subject). Small, atomic commits over "+
+			"mega-commits. Trunk-based: commit to the default branch; branch only for "+
+			"speculative work. Never bypass a failing pre-commit hook -- fix the issue and "+
+			"commit again.")
+	}
+
+	return strings.Join(parts, "\n\n")
+}
+
+// --- generic accessors for the `onboard` verb (list/enable/disable/set) ------
+
+// ModuleIDs are the stable identifiers the CLI accepts, in display order.
+var ModuleIDs = []string{"privacy", "secrets", "finish", "commit"}
+
+// ModuleState is one module's UI-facing state (for `onboard --list [--json]`).
+type ModuleState struct {
+	ID      string            `json:"id"`
+	Title   string            `json:"title"`
+	Enabled bool              `json:"enabled"`
+	Params  map[string]string `json:"params,omitempty"`
+}
+
+// States returns every module's current state for display.
+func (c ModuleConfig) States() []ModuleState {
+	return []ModuleState{
+		{ID: "privacy", Title: "Identity & privacy", Enabled: c.Privacy.Enabled,
+			Params: map[string]string{"pseudonym": c.Privacy.Pseudonym}},
+		{ID: "secrets", Title: "Secrets hygiene", Enabled: c.Secrets.Enabled},
+		{ID: "finish", Title: "Finish the work honestly", Enabled: c.FinishHonestly.Enabled,
+			Params: map[string]string{"tests": defaultStr(c.FinishHonestly.Tests, "local")}},
+		{ID: "commit", Title: "Commit hygiene", Enabled: c.CommitHygiene.Enabled},
+	}
+}
+
+func defaultStr(v, def string) string {
+	if strings.TrimSpace(v) == "" {
+		return def
+	}
+	return v
+}
+
+// SetEnabled toggles a module by id. Returns an error for an unknown id.
+func (c *ModuleConfig) SetEnabled(id string, on bool) error {
+	switch id {
+	case "privacy":
+		c.Privacy.Enabled = on
+	case "secrets":
+		c.Secrets.Enabled = on
+	case "finish":
+		c.FinishHonestly.Enabled = on
+	case "commit":
+		c.CommitHygiene.Enabled = on
+	default:
+		return fmt.Errorf("unknown module %q (one of: %s)", id, strings.Join(ModuleIDs, ", "))
+	}
+	return nil
+}
+
+// SetParam sets a module parameter ("privacy.pseudonym", "finish.tests").
+func (c *ModuleConfig) SetParam(id, key, val string) error {
+	switch id + "." + key {
+	case "privacy.pseudonym":
+		c.Privacy.Pseudonym = strings.TrimSpace(val)
+	case "finish.tests":
+		v := strings.ToLower(strings.TrimSpace(val))
+		if v != "local" && v != "remote" {
+			return fmt.Errorf("finish.tests must be \"local\" or \"remote\", got %q", val)
+		}
+		c.FinishHonestly.Tests = v
+	default:
+		return fmt.Errorf("unknown parameter %q.%q (privacy.pseudonym | finish.tests)", id, key)
+	}
+	return nil
+}
+
+// knownParamKeys lists settable params (for onboard help + validation).
+func knownParamKeys() []string {
+	keys := []string{"privacy.pseudonym", "finish.tests"}
+	sort.Strings(keys)
+	return keys
+}

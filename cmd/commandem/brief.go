@@ -70,6 +70,17 @@ func cmdBrief(cmd *cobra.Command, _ []string) int {
 		fmt.Println("commandem: edit it, then re-run `commandem brief` to preview.")
 	}
 
+	// Prepend the config-driven standard modules (privacy/secrets/finish/
+	// commit), configured via `commandem onboard`. Enabled modules render
+	// ABOVE the user's hand-written directives.md prose.
+	if std := brief.LoadModuleConfig().Render(); std != "" {
+		if strings.TrimSpace(directives) == "" {
+			directives = std + "\n"
+		} else {
+			directives = std + "\n\n" + strings.TrimSpace(directives) + "\n"
+		}
+	}
+
 	configs, err := registry.Load()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: load registry: %v\n", err)

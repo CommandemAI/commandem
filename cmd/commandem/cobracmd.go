@@ -182,7 +182,7 @@ var verbGroupID = map[string]string{
 	"design": "agent", "verify-visual": "agent",
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
-	"health": "registry", "brief": "registry", "init": "registry", "new": "registry", "adopt": "registry",
+	"health": "registry", "brief": "registry", "onboard": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry",
 	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
@@ -262,6 +262,14 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Scope to one group's projects, and append that group's directives.")
 				fs.Bool("mirrors", false, "Also write AGENTS.md + GEMINI.md mirrors (non-claude models load the same directives).")
 			}, cmdBrief),
+		leafCobra("onboard", "Configure the standard directive modules (privacy/secrets/finish/commit) that `brief` propagates.",
+			func(fs *pflag.FlagSet) {
+				fs.String("enable", "", "Enable a module by id (privacy|secrets|finish|commit).")
+				fs.String("disable", "", "Disable a module by id.")
+				fs.String("set", "", "Set a param: <module>.<param>=<value> (privacy.pseudonym=..., finish.tests=local|remote).")
+				fs.Bool("preview", false, "Print the rendered directive text for the enabled modules.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdOnboard),
 		leafCobra("version", "Print the build-stamped version; --check notifies if newer.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("check", false, "Check GitHub for a newer release (notify only).")

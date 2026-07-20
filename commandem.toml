@@ -471,4 +471,10 @@ check_interval_minutes = 15
   status = "done"
   note = "Shipped 2026-07-20. Directive in 41 repos; health check tested. Layer 3 (pre-commit block on feat/fix without a roadmap change) available if wanted."
   issue = 0
+
+[[phase]]
+  title = "Configurable directive modules + onboarding: the standard fleet rules (privacy/secrets/finish-honestly/commit-hygiene) become OPT-IN, parameterized modules (pseudonym optional, tests local-vs-remote-CI, commit-conventions optional) instead of hardcoded prose. commandem onboard configures them (--enable/--disable/--set/--preview); brief renders enabled modules above directives.md. Root: user feedback that these are per-user CHOICES, not universal truths, and want a menu to set them."
+  status = "now"
+  note = "CLI backend shipped 2026-07-20 (internal/brief modules + onboard verb, tested). NEXT: an app Settings 'Standing directives' pane as the visual menu."
+  issue = 0
 # <<< commandem roadmap <<<
