@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 // ---- gitignoreCovers ----------------------------------------------------
@@ -1076,6 +1078,35 @@ func TestCheckPolarisManifestAndRoadmap(t *testing.T) {
 	}
 	if r := checkRoadmap(dir); r.Status != StatusPass {
 		t.Errorf("roadmap should pass after seeding a phase: %+v", r)
+	}
+}
+
+func TestCheckRoadmapCurrency(t *testing.T) {
+	writeManifest := func(dir, body string) {
+		if err := os.WriteFile(filepath.Join(dir, registry.ManifestName), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// No [[phase]] roadmap at all -> the presence check owns it; currency skips.
+	bare := t.TempDir()
+	if r := checkRoadmapCurrency(bare); r.Status != StatusSkip {
+		t.Errorf("no roadmap: currency = %+v, want skip", r)
+	}
+
+	// A roadmap where every phase is done (or status-less) names no current
+	// work -> FAIL (the "nobody updated it" signal).
+	stale := t.TempDir()
+	writeManifest(stale, "name = \"p\"\n\n[[phase]]\ntitle = \"Ship it\"\nstatus = \"done\"\n\n[[phase]]\ntitle = \"Old idea\"\nstatus = \"later\"\n")
+	if r := checkRoadmapCurrency(stale); r.Status != StatusFail {
+		t.Errorf("all-done roadmap: currency = %+v, want fail", r)
+	}
+
+	// At least one now/next phase -> current -> PASS.
+	current := t.TempDir()
+	writeManifest(current, "name = \"p\"\n\n[[phase]]\ntitle = \"Done thing\"\nstatus = \"done\"\n\n[[phase]]\ntitle = \"Working on\"\nstatus = \"now\"\n")
+	if r := checkRoadmapCurrency(current); r.Status != StatusPass {
+		t.Errorf("now-phase roadmap: currency = %+v, want pass", r)
 	}
 }
 
