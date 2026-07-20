@@ -16,6 +16,14 @@ private func stColor(_ r: Int, _ g: Int, _ b: Int) -> SwiftTerm.Color {
     SwiftTerm.Color(red: UInt16(r * 257), green: UInt16(g * 257), blue: UInt16(b * 257))
 }
 
+// NSColor -> SwiftTerm.Color, for an imported theme's ANSI hex colors.
+private func stColor(_ ns: NSColor) -> SwiftTerm.Color {
+    let c = ns.usingColorSpace(.sRGB) ?? ns
+    return stColor(Int((c.redComponent * 255).rounded()),
+                   Int((c.greenComponent * 255).rounded()),
+                   Int((c.blueComponent * 255).rounded()))
+}
+
 // ansiPalette returns the 16 ANSI colors. The CB-safe variant swaps the
 // red/green pair -- the red-green-confusion problem in test/diff/`ls` output
 // -- for the Okabe-Ito vermilion / bluish-green, which stay distinguishable
@@ -140,11 +148,20 @@ struct CommandemTerminal: NSViewRepresentable {
 
     private func applyTheme(to tv: LocalProcessTerminalView) {
         tv.font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
-        tv.nativeBackgroundColor = isDark ? NSColor(white: 0.11, alpha: 1) : NSColor(white: 0.99, alpha: 1)
-        tv.nativeForegroundColor = isDark ? NSColor(white: 0.90, alpha: 1) : NSColor(white: 0.15, alpha: 1)
+        // An imported VS Code theme drives the terminal's bg/fg + full 16-color
+        // ANSI palette (a perfect match: terminal.ansi* <-> xterm slots). With
+        // no theme active, the appearance-based defaults + CB-safe palette apply.
+        if let t = ThemeStore.active {
+            tv.nativeBackgroundColor = NSColor(hex: t.terminalBackground) ?? NSColor(white: 0.11, alpha: 1)
+            tv.nativeForegroundColor = NSColor(hex: t.terminalForeground) ?? NSColor(white: 0.90, alpha: 1)
+            tv.installColors(t.ansi.map { NSColor(hex: $0).map(stColor) ?? stColor(NSColor(white: 0.5, alpha: 1)) })
+        } else {
+            tv.nativeBackgroundColor = isDark ? NSColor(white: 0.11, alpha: 1) : NSColor(white: 0.99, alpha: 1)
+            tv.nativeForegroundColor = isDark ? NSColor(white: 0.90, alpha: 1) : NSColor(white: 0.15, alpha: 1)
+            tv.installColors(ansiPalette(cbSafe: cbSafe))
+        }
         tv.caretColor = accent
         tv.selectedTextBackgroundColor = accent.withAlphaComponent(0.30)
-        tv.installColors(ansiPalette(cbSafe: cbSafe))
     }
 }
 

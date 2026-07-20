@@ -439,10 +439,15 @@ struct CommandemApp: App {
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
 
     private var themeColorScheme: ColorScheme? {
-        AppearanceMode(rawValue: appearanceMode)?.colorScheme
+        // An imported theme carries its own light/dark; honor it so the chrome
+        // matches the terminal/editor. Else follow the appearance-mode pref.
+        if let t = ThemeStore.active { return t.isDark ? .dark : .light }
+        return AppearanceMode(rawValue: appearanceMode)?.colorScheme
     }
     private var themeAccent: Color? {
-        AccentChoice(rawValue: accentName)?.color
+        // An imported theme's accent wins; else the accent pref.
+        if let t = ThemeStore.active { return Color(hex: t.accent) }
+        return AccentChoice(rawValue: accentName)?.color
     }
 
     var body: some Scene {
