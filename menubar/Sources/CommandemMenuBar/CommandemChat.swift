@@ -30,6 +30,50 @@ import SwiftUI
 final class CommandemChat {
     // Finalized turns, oldest first.
     var messages: [ChatMessage] = []
+
+    // TouchedFile: one file a tool touched this session, for the "files
+    // mentioned in chat" surface (the gap VS Code's Claude chat handles
+    // poorly). `edited` distinguishes an edit-class tool (Edit/Write/
+    // NotebookEdit/MultiEdit) from a read-only Read.
+    struct TouchedFile: Identifiable, Hashable {
+        var path: String
+        var edited: Bool
+        var id: String { path }
+        var name: String { (path as NSString).lastPathComponent }
+    }
+    // Files touched this session, MOST RECENT FIRST, deduped by path.
+    // Maintained INCREMENTALLY (recordTouchedFile) as tool events arrive,
+    // never scanned per render -- so the pane can read it storm-safely
+    // (@Observable: this changes only when a new file is touched).
+    private(set) var filesTouched: [TouchedFile] = []
+
+    // Tools that MODIFY a file (vs Read, which only views it).
+    private static let editingTools: Set<String> =
+        ["Edit", "Write", "NotebookEdit", "MultiEdit"]
+
+    // recordTouchedFile folds one tool's file path into filesTouched: moves an
+    // existing path to the front (OR-ing in `edited`), else prepends it.
+    func recordTouchedFile(_ path: String, tool: String) {
+        guard !path.isEmpty else { return }
+        let edited = Self.editingTools.contains(tool)
+        if let i = filesTouched.firstIndex(where: { $0.path == path }) {
+            let wasEdited = filesTouched[i].edited
+            filesTouched.remove(at: i)
+            filesTouched.insert(TouchedFile(path: path, edited: wasEdited || edited), at: 0)
+        } else {
+            filesTouched.insert(TouchedFile(path: path, edited: edited), at: 0)
+        }
+    }
+
+    // rebuildFilesTouched recomputes the list from a message array (used when a
+    // whole transcript is restored from cache -- a one-off scan, not per render).
+    // Walks oldest->newest and records each, so the final order is most-recent-first.
+    func rebuildFilesTouched(from msgs: [ChatMessage]) {
+        filesTouched = []
+        for m in msgs where m.role == "tool" && !m.filePath.isEmpty {
+            recordTouchedFile(m.filePath, tool: m.toolName)
+        }
+    }
     // The in-progress assistant message assembled from token deltas;
     // shown live, then committed to `messages` on the final message.
     var streaming: String = ""
@@ -367,6 +411,11 @@ final class CommandemChat {
         var toolID = ""
         var toolName = ""
         var toolInput = ""
+        // filePath: the absolute path a file tool (Read/Edit/Write/...) touched,
+        // extracted structurally Go-side. Drives click-to-open on the tool row
+        // and the "files touched this session" collection. Empty for non-file
+        // tools. A stored value, so ChatMessageRow's == picks up a change.
+        var filePath = ""
         var toolResult: String? = nil
         var toolError = false
         // A standalone result row created because its tool call hadn't
@@ -449,6 +498,7 @@ final class CommandemChat {
             ChatTranscriptCache.set(sid, messages)
         }
         messages.removeAll()
+        filesTouched = []  // rebuilt below if a cached transcript is restored
         streaming = ""
         lastError = nil
         notice = nil
@@ -465,6 +515,7 @@ final class CommandemChat {
         preloadedSID = nil
         if let resume, !resume.isEmpty, !fork, let cached = ChatTranscriptCache.get(resume) {
             messages = cached
+            rebuildFilesTouched(from: cached)  // keep the files list in sync with a restored transcript
             preloadedSID = resume
         }
 
@@ -1240,7 +1291,11 @@ final class CommandemChat {
             let tid = ev.toolID ?? ""
             var m = ChatMessage(
                 role: "tool", text: "", historical: hist,
-                toolID: tid, toolName: tool, toolInput: ev.toolInput ?? "")
+                toolID: tid, toolName: tool, toolInput: ev.toolInput ?? "",
+                filePath: ev.filePath ?? "")
+            // Maintain the "files touched this session" list incrementally (not
+            // scanned per render) so reading it in the pane is storm-safe.
+            if !m.filePath.isEmpty { recordTouchedFile(m.filePath, tool: tool) }
             // Out-of-order safety: a standalone orphan result for this
             // id may already sit in EITHER list (a live result before
             // the historical replay of its own call, or vice versa).
@@ -1535,6 +1590,7 @@ struct ChatEvent: Decodable {
     let historical: Bool?
     let confirmID: String?   // confirm: gated-tool request id
     let toolInput: String?   // tool/confirm: input preview
+    let filePath: String?    // tool: absolute path a file tool touched (click-to-open)
     let diff: String?        // confirm: bounded -/+ edit preview
     let elevated: Bool?      // confirm: a normally-denied tool, elevated to a human prompt
     let elevatedNote: String? // confirm: friendly label of the elevated tool ("git push")
@@ -1565,6 +1621,7 @@ struct ChatEvent: Decodable {
         case schemaVersion = "schema_version"
         case confirmID = "confirm_id"
         case toolInput = "tool_input"
+        case filePath = "file_path"
         case toolID = "tool_id"
         case toolError = "tool_error"
         case rateStatus = "rate_status"

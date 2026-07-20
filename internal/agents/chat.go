@@ -211,6 +211,13 @@ type ChatEvent struct {
 	// on the proxy stdin. See chatperm.go.
 	ConfirmID string `json:"confirm_id,omitempty"`
 	ToolInput string `json:"tool_input,omitempty"` // tool/confirm: input preview
+	// FilePath is the absolute path a file tool (Read/Edit/Write/NotebookEdit/
+	// MultiEdit) touched, extracted structurally from the tool input so the
+	// window can make it click-to-open and collect a "files touched this
+	// session" list -- without re-parsing the lossy ToolInput preview. Empty
+	// for non-file tools. Additive optional field (an old client ignores it;
+	// no schema bump). This is the "view files mentioned in chat" surface.
+	FilePath string `json:"file_path,omitempty"`
 	// Diff is a bounded -/+ preview of an Edit/Write/MultiEdit's proposed
 	// change, so an approval card shows WHAT changes, not just the path.
 	// confirm-only; empty for Bash and non-edit tools.
@@ -958,6 +965,7 @@ func mapClaudeEvent(raw []byte, now time.Time) []ChatEvent {
 							Event: "tool", Ts: ts, Tool: c.Name,
 							ToolID:    c.ID,
 							ToolInput: previewToolInput(c.Name, c.Input),
+							FilePath:  toolFilePath(c.Name, c.Input),
 						})
 					}
 				case "tool_result":
