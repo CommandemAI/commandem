@@ -22,6 +22,7 @@ struct CommandemSourceEditor: View {
 
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
+    @AppStorage(ThemeStore.generationKey) private var themeGen = 0  // live theme reload
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
 
     @State private var editorState = SourceEditorState()
@@ -52,7 +53,8 @@ struct CommandemSourceEditor: View {
     }
 
     var body: some View {
-        SourceEditor(
+        let _ = themeGen  // re-render when a theme is imported/activated
+        return SourceEditor(
             $text,
             language: language,
             configuration: SourceEditorConfiguration(

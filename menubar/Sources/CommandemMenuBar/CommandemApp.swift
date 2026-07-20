@@ -437,8 +437,10 @@ struct CommandemApp: App {
     // the whole app live.
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
+    @AppStorage(ThemeStore.generationKey) private var themeGen = 0  // live theme reload
 
     private var themeColorScheme: ColorScheme? {
+        _ = themeGen  // re-derive accent/scheme when a theme is imported/activated
         // An imported theme carries its own light/dark; honor it so the chrome
         // matches the terminal/editor. Else follow the appearance-mode pref.
         if let t = ThemeStore.active { return t.isDark ? .dark : .light }

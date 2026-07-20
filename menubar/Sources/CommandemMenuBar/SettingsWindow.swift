@@ -136,6 +136,7 @@ struct SettingsWindowView: View {
                 Picker("Status colors", selection: $statusStyle) {
                     ForEach(StatusPaletteStyle.allCases) { Text($0.label).tag($0.rawValue) }
                 }
+                ThemeSettingsSection(commandemPath: model.commandemPath)
             }
             Section("Chat appearance") {
                 Picker("Bubble color", selection: $bubbleColor) {

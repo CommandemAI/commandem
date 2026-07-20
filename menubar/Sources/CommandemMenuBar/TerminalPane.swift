@@ -140,9 +140,10 @@ struct CommandemTerminal: NSViewRepresentable {
     }
 
     func updateNSView(_ tv: LocalProcessTerminalView, context: Context) {
-        // Re-apply on any theme change (mode/accent/cbSafe/font). The process
-        // is NOT respawned here -- only the registry spawns, so a theme tweak
-        // recolors the live shell in place.
+        // Re-apply on any theme change (mode/accent/cbSafe/font/imported theme).
+        // The process is NOT respawned here -- only the registry spawns, so a
+        // theme tweak recolors the live shell in place. (Re-created by
+        // TerminalTabView, which observes the theme generation.)
         applyTheme(to: tv)
     }
 
@@ -176,6 +177,8 @@ struct TerminalTabView: View {
 
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
+    // Bumped on a theme change so the terminal re-applies without a relaunch.
+    @AppStorage(ThemeStore.generationKey) private var themeGen = 0
     // Observe the status-scheme key; the terminal's CVD ANSI palette is on only
     // for the color-blind scheme (stoplight/standard use the normal 16 colors).
     @AppStorage(StatusPalette.styleKey) private var statusStyle = StatusPalette.style.rawValue
@@ -200,7 +203,8 @@ struct TerminalTabView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let _ = themeGen  // re-render (recreating CommandemTerminal) on a theme change
+        return VStack(alignment: .leading, spacing: 6) {
             sessionBar
             if let sel = selected {
                 CommandemTerminal(project: project, sessionID: sel, isDark: isDark,
