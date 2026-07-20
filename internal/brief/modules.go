@@ -38,11 +38,14 @@ type Toggle struct {
 	Enabled bool `toml:"enabled"`
 }
 
-// PrivacyModule: don't leak personal identifying info; OPTIONALLY require a
-// pseudonym (empty Pseudonym = the author is free to use their real name).
+// PrivacyModule: don't leak personal identifying info. Two INDEPENDENT knobs:
+// a pseudonym (empty = free to use a real name) and hide_email (use a GitHub
+// noreply address in commits). You can hide your email without adopting a
+// pseudonym, and vice versa.
 type PrivacyModule struct {
 	Enabled   bool   `toml:"enabled"`
-	Pseudonym string `toml:"pseudonym"` // "" = no pseudonym requirement
+	Pseudonym string `toml:"pseudonym"`  // "" = no pseudonym requirement
+	HideEmail bool   `toml:"hide_email"` // commit with a GitHub noreply email
 }
 
 // FinishModule: verify before claiming done. Tests run "local" (default; the
@@ -102,8 +105,18 @@ func (c ModuleConfig) Render() string {
 			"email address, home address, or phone number -- into code identifiers, commit " +
 			"authorship, filenames, or any committed or published artifact. This holds in " +
 			"every repo, public or private."
-		if p := strings.TrimSpace(c.Privacy.Pseudonym); p != "" {
-			b += fmt.Sprintf(" Author commits as %q with a GitHub noreply email (never a personal one).", p)
+		p := strings.TrimSpace(c.Privacy.Pseudonym)
+		switch {
+		case p != "" && c.Privacy.HideEmail:
+			b += fmt.Sprintf(" Author commits as %q with a GitHub noreply email, never a "+
+				"personal address (enable GitHub's \"Keep my email private\" and set git "+
+				"user.email to your <id>@users.noreply.github.com).", p)
+		case p != "":
+			b += fmt.Sprintf(" Author commits as %q.", p)
+		case c.Privacy.HideEmail:
+			b += " Commit with a GitHub noreply email, never a personal address (enable " +
+				"GitHub's \"Keep my email private\" and set git user.email to your " +
+				"<id>@users.noreply.github.com)."
 		}
 		parts = append(parts, "## Identity & privacy\n\n"+b)
 	}
@@ -154,7 +167,10 @@ type ModuleState struct {
 func (c ModuleConfig) States() []ModuleState {
 	return []ModuleState{
 		{ID: "privacy", Title: "Identity & privacy", Enabled: c.Privacy.Enabled,
-			Params: map[string]string{"pseudonym": c.Privacy.Pseudonym}},
+			Params: map[string]string{
+				"pseudonym":  c.Privacy.Pseudonym,
+				"hide_email": boolStr(c.Privacy.HideEmail),
+			}},
 		{ID: "secrets", Title: "Secrets hygiene", Enabled: c.Secrets.Enabled},
 		{ID: "finish", Title: "Finish the work honestly", Enabled: c.FinishHonestly.Enabled,
 			Params: map[string]string{"tests": defaultStr(c.FinishHonestly.Tests, "local")}},
@@ -191,6 +207,12 @@ func (c *ModuleConfig) SetParam(id, key, val string) error {
 	switch id + "." + key {
 	case "privacy.pseudonym":
 		c.Privacy.Pseudonym = strings.TrimSpace(val)
+	case "privacy.hide_email":
+		on, err := parseBoolParam(val)
+		if err != nil {
+			return err
+		}
+		c.Privacy.HideEmail = on
 	case "finish.tests":
 		v := strings.ToLower(strings.TrimSpace(val))
 		if v != "local" && v != "remote" {
@@ -198,14 +220,32 @@ func (c *ModuleConfig) SetParam(id, key, val string) error {
 		}
 		c.FinishHonestly.Tests = v
 	default:
-		return fmt.Errorf("unknown parameter %q.%q (privacy.pseudonym | finish.tests)", id, key)
+		return fmt.Errorf("unknown parameter %q.%q (privacy.pseudonym | privacy.hide_email | finish.tests)", id, key)
 	}
 	return nil
 }
 
+// parseBoolParam accepts the common truthy/falsy spellings for a bool param.
+func parseBoolParam(v string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "true", "yes", "on", "1":
+		return true, nil
+	case "false", "no", "off", "0":
+		return false, nil
+	}
+	return false, fmt.Errorf("expected true/false (got %q)", v)
+}
+
+func boolStr(b bool) string {
+	if b {
+		return "true"
+	}
+	return "false"
+}
+
 // knownParamKeys lists settable params (for onboard help + validation).
 func knownParamKeys() []string {
-	keys := []string{"privacy.pseudonym", "finish.tests"}
+	keys := []string{"privacy.pseudonym", "privacy.hide_email", "finish.tests"}
 	sort.Strings(keys)
 	return keys
 }

@@ -41,6 +41,33 @@ func TestPseudonymOptional(t *testing.T) {
 	}
 }
 
+func TestHideEmailIndependentOfPseudonym(t *testing.T) {
+	c := DefaultModuleConfig()
+	// hide_email on, no pseudonym -> email clause, no "commits as".
+	if err := c.SetParam("privacy", "hide_email", "true"); err != nil {
+		t.Fatal(err)
+	}
+	out := c.Render()
+	if !strings.Contains(out, "GitHub noreply email") {
+		t.Errorf("hide_email set but no noreply-email clause:\n%s", out)
+	}
+	if strings.Contains(out, "commits as") {
+		t.Errorf("no pseudonym set, but a pseudonym clause rendered:\n%s", out)
+	}
+	// Both -> combined clause.
+	if err := c.SetParam("privacy", "pseudonym", "Scarcrux"); err != nil {
+		t.Fatal(err)
+	}
+	out = c.Render()
+	if !strings.Contains(out, `commits as "Scarcrux"`) || !strings.Contains(out, "noreply email") {
+		t.Errorf("both set should combine pseudonym + email:\n%s", out)
+	}
+	// Bad bool rejected.
+	if err := c.SetParam("privacy", "hide_email", "maybe"); err == nil {
+		t.Errorf("hide_email should reject a non-bool value")
+	}
+}
+
 func TestFinishTestsLocalVsRemote(t *testing.T) {
 	c := DefaultModuleConfig()
 	if !strings.Contains(c.Render(), "LOCALLY") {
