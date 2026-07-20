@@ -128,6 +128,28 @@ func cmdPolicy(cmd *cobra.Command, args []string) int {
 			return policyEditGlobal(tier, pattern, true)
 		}
 		return policyEditGlobal(tier, pattern, false)
+	case "disable-floor", "restore-floor":
+		// One-click bulk lift/restore of the ENTIRE shipped floor (all
+		// DefaultFloor entries) in one atomic write -- the backend for the
+		// app's "disable all guardrails" toggle. Scoped GLOBAL (default) or
+		// per-project via a trailing pattern, exactly like add/rm. User
+		// decision 2026-07-20: convenience over friction; the disclosure
+		// invariant is preserved (the lift is visible in policy ls/test and
+		// disclosed on stderr at every run spawn -- it never escalates
+		// silently). Non-floor unsafe_allow entries are left untouched.
+		disable := args[0] == "disable-floor"
+		projPat := ""
+		if len(args) > 1 {
+			projPat = args[1]
+		}
+		if projPat != "" {
+			wd, name, code := resolve(projPat)
+			if code != 0 {
+				return code
+			}
+			return policyFloorProject(wd, name, disable)
+		}
+		return policyFloorGlobal(disable)
 	default:
 		// Not an action: treat it as a project pattern for ls (the common
 		// "show me this project's policy" shorthand).
@@ -381,6 +403,124 @@ func policyEditProject(tier, pattern, workingDir, projectName string, add bool) 
 	}
 	liftInertNote(tier, norm)
 	return 0
+}
+
+// applyFloorLift returns `existing` unsafe_allow with the ENTIRE shipped floor
+// either added (disable=true -> union in every DefaultFloor entry) or removed
+// (disable=false -> drop every entry whose normalized form is a floor entry).
+// Non-floor entries the user added are always preserved. Existing order is
+// kept; newly-added floor entries append in DefaultFloor order.
+func applyFloorLift(existing []string, disable bool) []string {
+	floor := policy.DefaultFloor()
+	floorSet := make(map[string]bool, len(floor))
+	for _, e := range floor {
+		floorSet[e] = true // DefaultFloor entries are already canonical
+	}
+	have := make(map[string]bool, len(existing))
+	out := make([]string, 0, len(existing)+len(floor))
+	for _, e := range existing {
+		n := policy.NormalizeEntry(e)
+		have[n] = true
+		if !disable && floorSet[n] {
+			continue // restore: drop floor entries
+		}
+		out = append(out, e)
+	}
+	if disable {
+		for _, e := range floor {
+			if !have[e] {
+				out = append(out, e)
+			}
+		}
+	}
+	return out
+}
+
+// writeUnsafeAllow rewrites just the unsafe_allow key of a policy file
+// (global: no section; project: the [policy] section) comment-preservingly.
+func writeUnsafeAllow(lines []string, list []string, section, managed string) []string {
+	remove := func(l []string) []string {
+		if section == "" {
+			return tomledit.RemoveKey(l, "unsafe_allow")
+		}
+		return tomledit.RemoveKeyInSection(l, section, "unsafe_allow", managed)
+	}
+	if len(list) == 0 {
+		return remove(lines)
+	}
+	enc := make([]string, 0, len(list))
+	for _, e := range list {
+		enc = append(enc, tomledit.EncString(e))
+	}
+	val := "[" + strings.Join(enc, ", ") + "]"
+	if section == "" {
+		return tomledit.SetKey(lines, "unsafe_allow", val)
+	}
+	return tomledit.SetKeyInSection(lines, section, "unsafe_allow", val, managed)
+}
+
+// policyFloorGlobal disables (disable=true) or restores the entire shipped
+// floor in the global policy.toml, in ONE atomic write.
+func policyFloorGlobal(disable bool) int {
+	path := policy.GlobalPath()
+	raw, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if len(raw) == 0 {
+		if !disable {
+			fmt.Println("commandem: the floor is already fully in effect (no global policy.toml).")
+			return 0
+		}
+		raw = []byte("# commandem fleet policy -- edit by hand or via `commandem policy add|rm`.\n" +
+			"# Tiers: deny (never), ask (interactive approval; denied unattended),\n" +
+			"# allow (overrides ask), unsafe_allow (LIFTS a shipped floor entry --\n" +
+			"# explicit + disclosed at every run start).\n\n")
+	}
+	cur := policy.LoadGlobal()
+	cur.UnsafeAllow = applyFloorLift(cur.UnsafeAllow, disable)
+	lines := writeUnsafeAllow(strings.Split(string(raw), "\n"), cur.UnsafeAllow, "", "")
+	if err := store.WriteAtomic(path, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	printFloorResult(disable, "all projects", path)
+	return 0
+}
+
+// policyFloorProject does the same for one project's manifest [policy] table.
+func policyFloorProject(workingDir, projectName string, disable bool) int {
+	mp := registry.ManifestPath(workingDir)
+	raw, err := os.ReadFile(mp)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %s has no manifest (%v).\n  Run `commandem init` in %s first.\n",
+			projectName, err, workingDir)
+		return 1
+	}
+	cur := policy.LoadProject(workingDir)
+	cur.UnsafeAllow = applyFloorLift(cur.UnsafeAllow, disable)
+	const managed = "# >>>"
+	lines := writeUnsafeAllow(strings.Split(string(raw), "\n"), cur.UnsafeAllow, "policy", managed)
+	if err := store.WriteAtomic(mp, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	printFloorResult(disable, projectName, mp)
+	return 0
+}
+
+// printFloorResult prints the disclosure-preserving confirmation.
+func printFloorResult(disable bool, scope, path string) {
+	if disable {
+		fmt.Printf("commandem: GUARDRAIL FLOOR DISABLED for %s (%s).\n", scope, path)
+		fmt.Println("  Every shipped floor entry (git push, ssh, aws, curl, publishers, WebFetch, ...)")
+		fmt.Println("  is now PERMITTED in agent runs. This is disclosed on stderr at every run spawn")
+		fmt.Println("  and shown by `commandem policy ls` / `policy test`. Re-enable with `commandem policy restore-floor`.")
+		return
+	}
+	fmt.Printf("commandem: guardrail floor RESTORED for %s (%s).\n", scope, path)
+	fmt.Println("  The full deny floor is back in effect (any non-floor unsafe_allow entries were kept).")
 }
 
 // policyAudit shows the most recent gate decisions from policy_audit.jsonl --
