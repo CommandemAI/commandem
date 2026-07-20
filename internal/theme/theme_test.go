@@ -61,6 +61,44 @@ func TestImportVSCode(t *testing.T) {
 	}
 }
 
+func TestSurfaceLadder(t *testing.T) {
+	// Imports sideBar.background (present) but derives the rest.
+	src := `{"type":"dark","colors":{"editor.background":"#282A36","editor.foreground":"#F8F8F2","sideBar.background":"#21222C"}}`
+	th, err := ImportVSCode([]byte(src), "T")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := th.Surfaces
+	if s.Base != "#282a36" {
+		t.Errorf("base = %q, want the editor background", s.Base)
+	}
+	if s.Sidebar != "#21222c" {
+		t.Errorf("sidebar = %q, want the IMPORTED sideBar.background #21222c", s.Sidebar)
+	}
+	// Derived surfaces must differ from base (a real elevation step) and be
+	// valid hex.
+	for name, v := range map[string]string{"surface": s.Surface, "elevated": s.Elevated, "inset": s.Inset} {
+		if v == "" || v[0] != '#' || len(v) != 7 {
+			t.Errorf("%s = %q is not a #rrggbb color", name, v)
+		}
+		if v == s.Base {
+			t.Errorf("%s should be an elevation step off base, not equal to it", name)
+		}
+	}
+}
+
+func TestBlendHex(t *testing.T) {
+	if got := blendHex("#000000", "#ffffff", 0.5); got != "#808080" {
+		t.Errorf("blend black->white 0.5 = %q, want ~#808080", got)
+	}
+	if got := blendHex("#282a36", "#ffffff", 0.0); got != "#282a36" {
+		t.Errorf("blend t=0 should be a: %q", got)
+	}
+	if got := blendHex("zzz", "#fff", 0.5); got != "zzz" {
+		t.Errorf("invalid input should return a: %q", got)
+	}
+}
+
 func TestImportRejectsNonTheme(t *testing.T) {
 	if _, err := ImportVSCode([]byte(`{"name":"x"}`), ""); err == nil {
 		t.Errorf("a theme with no colors map should be rejected")

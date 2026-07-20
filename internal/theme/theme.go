@@ -33,7 +33,20 @@ type Theme struct {
 	ANSI       []string `json:"ansi"` // exactly 16 hex colors (xterm order)
 	Status     Status   `json:"status"`
 	Syntax     Syntax   `json:"syntax"`           // phase 2: editor token colors
+	Surfaces   Surfaces `json:"surfaces"`         // chrome pass: elevation ladder
 	Source     string   `json:"source,omitempty"` // "vscode:<original name>"
+}
+
+// Surfaces is the chrome elevation ladder: the handful of background roles the
+// whole app renders through (base window -> panes -> popovers), imported from
+// the VS Code surface keys when present, else DERIVED from the theme's own
+// bg/fg so a theme that omits them never leaves a role uncolored.
+type Surfaces struct {
+	Base     string `json:"base"`     // window / root
+	Surface  string `json:"surface"`  // panes, cards, rows
+	Elevated string `json:"elevated"` // popovers, sheets, menus
+	Sidebar  string `json:"sidebar"`  // the sidebar
+	Inset    string `json:"inset"`    // fields, wells, code blocks (deeper)
 }
 
 // Status holds the semantic colors (StatusPalette).
@@ -184,7 +197,48 @@ func ImportVSCode(data []byte, name string) (Theme, error) {
 		Info: firstNonEmpty(c("editorInfo.foreground", "textLink.foreground"), th.ANSI[6]),
 	}
 	th.Syntax = mapSyntax(vt.TokenColors, th)
+	// Chrome elevation ladder: prefer the VS Code surface keys, else derive
+	// from base<->fg (a lighter step per elevation) and base<->black for inset.
+	base := th.Background
+	th.Surfaces = Surfaces{
+		Base:     base,
+		Surface:  firstNonEmpty(c("panel.background", "sideBarSectionHeader.background"), blendHex(base, th.Foreground, 0.06)),
+		Elevated: firstNonEmpty(c("editorWidget.background", "menu.background", "dropdown.background"), blendHex(base, th.Foreground, 0.12)),
+		Sidebar:  firstNonEmpty(c("sideBar.background", "activityBar.background"), blendHex(base, th.Foreground, 0.03)),
+		Inset:    firstNonEmpty(c("input.background", "textCodeBlock.background"), blendHex(base, "#000000", 0.06)),
+	}
 	return th, nil
+}
+
+// blendHex linearly interpolates two #rrggbb colors by t in [0,1]. Invalid
+// inputs return `a` (or "" if a is empty). Used to derive the surface ladder.
+func blendHex(a, b string, t float64) string {
+	ar, ag, ab, ok := rgb(a)
+	br, bg, bb, ok2 := rgb(b)
+	if !ok || !ok2 {
+		return a
+	}
+	lerp := func(x, y int) int {
+		v := float64(x) + (float64(y)-float64(x))*t
+		if v < 0 {
+			v = 0
+		} else if v > 255 {
+			v = 255
+		}
+		return int(v + 0.5)
+	}
+	return fmt.Sprintf("#%02x%02x%02x", lerp(ar, br), lerp(ag, bg), lerp(ab, bb))
+}
+
+func rgb(hex string) (r, g, b int, ok bool) {
+	h := normHex(hex)
+	if h == "" {
+		return 0, 0, 0, false
+	}
+	h = strings.TrimPrefix(h, "#")
+	var v int64
+	fmt.Sscanf(h, "%06x", &v)
+	return int(v>>16) & 0xff, int(v>>8) & 0xff, int(v) & 0xff, true
 }
 
 // mapSyntax picks a color for each of our token categories from the VS Code

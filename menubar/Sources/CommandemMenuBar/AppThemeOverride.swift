@@ -21,9 +21,10 @@ struct LoadedTheme: Decodable, Equatable {
     let terminalForeground: String
     let ansi: [String]            // 16 hex colors, xterm order
     let syntax: SyntaxColors
+    let surfaces: ThemeSurfaces?  // optional: old theme files predate it
 
     enum CodingKeys: String, CodingKey {
-        case name, appearance, background, foreground, accent, ansi, syntax
+        case name, appearance, background, foreground, accent, ansi, syntax, surfaces
         case editorBackground = "editor_background"
         case editorForeground = "editor_foreground"
         case terminalBackground = "terminal_background"
@@ -35,6 +36,43 @@ struct LoadedTheme: Decodable, Equatable {
 
 struct SyntaxColors: Decodable, Equatable {
     let comment, string, keyword, number, function, type, variable, constant: String
+}
+
+struct ThemeSurfaces: Decodable, Equatable {
+    let base, surface, elevated, sidebar, inset: String
+}
+
+// Surface is the theme-aware chrome background role a call site renders through.
+// `.color` is nil when no theme is active (or an old theme lacks surfaces), so
+// the caller falls back to its original material/color -- the no-theme look is
+// unchanged and each site migrates independently + safely.
+enum Surface {
+    case base, surface, elevated, sidebar, inset
+    var color: Color? {
+        guard let s = ThemeStore.active?.surfaces else { return nil }
+        switch self {
+        case .base:     return Color(hex: s.base)
+        case .surface:  return Color(hex: s.surface)
+        case .elevated: return Color(hex: s.elevated)
+        case .sidebar:  return Color(hex: s.sidebar)
+        case .inset:    return Color(hex: s.inset)
+        }
+    }
+}
+
+extension View {
+    /// Theme surface background with a fallback to the site's original style
+    /// (a Material or Color) when no theme is active. The safe migration seam.
+    @ViewBuilder
+    func themedSurface<F: ShapeStyle>(_ role: Surface, fallback: F) -> some View {
+        if let c = role.color { background(c) } else { background(fallback) }
+    }
+
+    /// Shape variant, for sites that fill a RoundedRectangle/Capsule.
+    @ViewBuilder
+    func themedSurface<F: ShapeStyle, S: Shape>(_ role: Surface, fallback: F, in shape: S) -> some View {
+        if let c = role.color { background(c, in: shape) } else { background(fallback, in: shape) }
+    }
 }
 
 enum ThemeStore {

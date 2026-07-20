@@ -777,7 +777,7 @@ struct CommandemWindowView: View {
             })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.regularMaterial)
+        .themedSurface(.surface, fallback: .regularMaterial)
         .overlay(alignment: .leading) {
             // A hairline + soft shadow at the sidebar seam, so the pane reads as
             // lifted above the panes rather than flush detail content.
@@ -813,7 +813,7 @@ struct CommandemWindowView: View {
                 .frame(maxWidth: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.regularMaterial)
+        .themedSurface(.surface, fallback: .regularMaterial)
         .overlay(alignment: .leading) {
             Rectangle().fill(.black.opacity(0.12)).frame(width: 0.5)
         }
