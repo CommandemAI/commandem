@@ -42,6 +42,11 @@ struct ChatRowActions {
     let retry: () -> Void
     let regenerate: () -> Void
     let toggleTool: (UUID) -> Void
+    // openFile opens a file a tool call touched (Read/Edit/Write/...) in the
+    // editor. Excluded from the row's == like the other closures; the path is
+    // read live at tap time. This is the click-to-open half of "view files
+    // mentioned in chat" -- the thing VS Code's Claude chat does poorly.
+    let openFile: (String) -> Void
 }
 
 // ChatMessageRow renders ONE transcript row -- a user/assistant/system
@@ -234,7 +239,28 @@ struct ChatMessageRow: View, Equatable {
                         .font(.caption).foregroundStyle(.secondary)
                     Text(message.toolName)
                         .font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
-                    if !message.toolInput.isEmpty {
+                    if !message.filePath.isEmpty {
+                        // A file tool touched a real path: show the basename as a
+                        // click-to-open link (opens the file in the editor)
+                        // instead of a dead preview string. The parent Button
+                        // still toggles the row; this inner button takes the tap
+                        // for the path only (.borderless keeps them independent).
+                        Button {
+                            actions.openFile(message.filePath)
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: "arrow.up.forward.square")
+                                    .font(.system(size: 9))
+                                Text((message.filePath as NSString).lastPathComponent)
+                                    .lineLimit(1).truncationMode(.middle)
+                            }
+                            .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
+                            .foregroundStyle(Color.accentColor)
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Open \(message.filePath) in your editor")
+                        .accessibilityLabel("Open file \((message.filePath as NSString).lastPathComponent)")
+                    } else if !message.toolInput.isEmpty {
                         Text(message.toolInput)
                             .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
                             .foregroundStyle(.secondary)
@@ -859,6 +885,9 @@ extension ChatPaneView {
             toggleTool: { id in
                 if expandedTools.contains(id) { expandedTools.remove(id) }
                 else { expandedTools.insert(id) }
+            },
+            openFile: { path in
+                openFileInVSCode(path, onError: { model.flash($0) })
             })
     }
 

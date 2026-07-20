@@ -23,7 +23,8 @@ final class ChatMessageRowTests: XCTestCase {
             resend: { _ in _ = tag },
             retry: { _ = tag },
             regenerate: { _ = tag },
-            toggleTool: { _ in _ = tag })
+            toggleTool: { _ in _ = tag },
+            openFile: { _ in _ = tag })
     }
 
     private func row(message: CommandemChat.ChatMessage,

@@ -329,6 +329,7 @@ func TestPreviewToolInput(t *testing.T) {
 		tool, raw, want string
 	}{
 		{"Bash", `{"command":"ls -la","description":"list"}`, "ls -la"},
+		{"Read", `{"file_path":"/tmp/r.go"}`, "/tmp/r.go"}, // Read now shows a clean path, not raw JSON
 		{"Edit", `{"file_path":"/tmp/x.go"}`, "/tmp/x.go"},
 		{"Write", `{"file_path":"a.txt"}`, "a.txt"},
 		{"NotebookEdit", `{"notebook_path":"nb.ipynb"}`, "nb.ipynb"},
@@ -344,6 +345,28 @@ func TestPreviewToolInput(t *testing.T) {
 	long := `{"command":"` + strings.Repeat("x", 500) + `"}`
 	if got := previewToolInput("Bash", json.RawMessage(long)); len([]rune(got)) != 203 {
 		t.Errorf("expected 200 chars + '...', got %d runes", len([]rune(got)))
+	}
+}
+
+func TestToolFilePath(t *testing.T) {
+	tests := []struct {
+		tool, raw, want string
+	}{
+		{"Read", `{"file_path":"/abs/r.go"}`, "/abs/r.go"},
+		{"Edit", `{"file_path":"/abs/x.go","old_string":"a"}`, "/abs/x.go"},
+		{"Write", `{"file_path":"/abs/w.txt"}`, "/abs/w.txt"},
+		{"NotebookEdit", `{"notebook_path":"/abs/nb.ipynb"}`, "/abs/nb.ipynb"},
+		{"MultiEdit", `{"file_path":"/abs/m.go"}`, "/abs/m.go"},
+		{"Bash", `{"command":"ls"}`, ""},            // not a file tool
+		{"Grep", `{"pattern":"x","path":"/p"}`, ""}, // Grep excluded even with a path key
+		{"Read", `{}`, ""},                  // no path key
+		{"Read", `not json`, ""},            // malformed
+		{"Read", `{"file_path":"   "}`, ""}, // whitespace-only trimmed to empty
+	}
+	for _, tc := range tests {
+		if got := toolFilePath(tc.tool, json.RawMessage(tc.raw)); got != tc.want {
+			t.Errorf("toolFilePath(%s,%s) = %q want %q", tc.tool, tc.raw, got, tc.want)
+		}
 	}
 }
 

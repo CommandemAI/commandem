@@ -685,7 +685,7 @@ enum Snapshot {
             let noop = ChatRowActions(
                 copy: { _ in }, reply: { _ in }, editRewind: { _ in },
                 copyToComposer: { _ in }, resend: { _ in }, retry: {},
-                regenerate: {}, toggleTool: { _ in })
+                regenerate: {}, toggleTool: { _ in }, openFile: { _ in })
             let steering: CommandemChat.ChatMessage = {
                 var m = CommandemChat.ChatMessage(role: "user", text: "actually, focus on the parser first")
                 m.steering = true
@@ -730,7 +730,7 @@ enum Snapshot {
             let noop = ChatRowActions(
                 copy: { _ in }, reply: { _ in }, editRewind: { _ in },
                 copyToComposer: { _ in }, resend: { _ in }, retry: {},
-                regenerate: {}, toggleTool: { _ in })
+                regenerate: {}, toggleTool: { _ in }, openFile: { _ in })
             let userLong = CommandemChat.ChatMessage(
                 role: "user",
                 text: "also the chat in the left pane is misaligned and the bubble runs off the right edge")
@@ -890,7 +890,7 @@ enum Snapshot {
         let noop = ChatRowActions(
             copy: { _ in }, reply: { _ in }, editRewind: { _ in },
             copyToComposer: { _ in }, resend: { _ in }, retry: {},
-            regenerate: {}, toggleTool: { _ in })
+            regenerate: {}, toggleTool: { _ in }, openFile: { _ in })
         let msgs: [CommandemChat.ChatMessage] = [
             CommandemChat.ChatMessage(role: "user", text: "can we set a chat background?"),
             CommandemChat.ChatMessage(role: "assistant",
