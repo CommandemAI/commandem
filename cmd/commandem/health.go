@@ -263,6 +263,7 @@ func checkLabel(c health.Result) string {
 	labels := map[string]string{
 		"polaris_manifest":  "polaris.toml",
 		"roadmap":           "roadmap",
+		"roadmap_current":   "roadmap current",
 		"pre_commit_hooks":  "pre-commit hooks",
 		"test_files":        "test files",
 		"linter_configured": "linter configured",
