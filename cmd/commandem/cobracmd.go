@@ -182,7 +182,7 @@ var verbGroupID = map[string]string{
 	"design": "agent", "verify-visual": "agent",
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
-	"health": "registry", "brief": "registry", "onboard": "registry", "init": "registry", "new": "registry", "adopt": "registry",
+	"health": "registry", "brief": "registry", "onboard": "registry", "persona": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
 	"archive": "registry", "notes": "registry", "bisect": "registry",
 	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
@@ -270,6 +270,12 @@ func subcommands() []*cobra.Command {
 				fs.Bool("preview", false, "Print the rendered directive text for the enabled modules.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdOnboard),
+		leafCobra("persona [ls | show <name> | apply <name>]", "Security personas: bundle directives + policy floor + autonomy into one posture.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("dry-run", false, "With apply: preview the changes, write nothing.")
+				fs.Bool("yes", false, "With apply: skip the confirmation prompt.")
+				fs.Bool("json", false, "Emit machine-readable JSON (ls/show).")
+			}, cmdPersona),
 		leafCobra("version", "Print the build-stamped version; --check notifies if newer.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("check", false, "Check GitHub for a newer release (notify only).")

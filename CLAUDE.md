@@ -548,7 +548,13 @@ section above or in `commandem <verb> -h`.
   into CLAUDE.md (+ `--mirrors` for AGENTS.md/GEMINI.md); `onboard`
   configure the standard directive MODULES (privacy/secrets/finish/commit
   -- opt-in, parameterized fleet rules brief renders above your
-  directives.md prose; `--enable/--disable/--set/--preview`); `init` scaffold
+  directives.md prose; `--enable/--disable/--set/--preview`); `persona`
+  SECURITY PERSONAS -- named postures bundling the directive modules + the
+  policy floor + the autonomy tier into one "security level" (built-ins:
+  regulated/FL, balanced, oss, solo; `ls`/`show <name>`/`apply <name>`
+  with `--dry-run`/`--yes`); apply is global and sets all three surfaces at
+  once (directives, floor, the autonomy pref that seeds
+  COMMANDEM_CHAT_AUTONOMY); `init` scaffold
   polaris.toml; `new` bootstrap a project -- a built-in language scaffold
   (bare|go|python|node|swift) OR a GITHUB TEMPLATE (`new <name> --template
   owner/repo[/subdir][@ref]`, degit-style: the tarball snapshot, no

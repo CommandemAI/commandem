@@ -45,6 +45,11 @@ var knownPrefs = []struct {
 		Desc:  "preferred UI locale (overridden by COMMANDEM_LANG env; default: detect from LC_ALL/LANG)",
 		Valid: i18n.Locales(),
 	},
+	{
+		Key:   "autonomy",
+		Desc:  "default agent/chat autonomy tier (seeds COMMANDEM_CHAT_AUTONOMY; set by `persona apply`)",
+		Valid: []string{"standard", "guarded", "guarded-web", "full"},
+	},
 }
 
 // cmdPrefs is the global preference get/set surface.
@@ -166,6 +171,8 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return prefs.NtfyTopic
 	case "lang":
 		return prefs.Lang
+	case "autonomy":
+		return prefs.Autonomy
 	}
 	return ""
 }
@@ -209,6 +216,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.NtfyTopic = value
 	case "lang":
 		prefs.Lang = value
+	case "autonomy":
+		prefs.Autonomy = value
 	}
 	return support.SavePreferences(*prefs)
 }
@@ -225,6 +234,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.NtfyTopic = ""
 	case "lang":
 		prefs.Lang = ""
+	case "autonomy":
+		prefs.Autonomy = ""
 	}
 	return support.SavePreferences(*prefs)
 }

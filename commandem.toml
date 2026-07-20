@@ -501,8 +501,8 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Security personas: named postures that bundle a coherent set of choices across the THREE guardrail surfaces (standing-directive modules + the policy floor/tiers + the autonomy tier), so onboarding can ask 'what security level do you need?' and apply one, and power users switch posture per-project or globally instead of tuning ~15 knobs. Built-in set + custom personas (like recipes). Maps the compliance/federated-learning buyer directly onto the guardrails-as-product moat."
-  status = "next"
-  note = "User idea 2026-07-20. Build ON the onboard/modules substrate AFTER the in-flight review fixes land (it edits those files). Draft personas: Regulated/FL (floor intact + extra ask-denies, guarded autonomy, all safety directives, egress locked) / Balanced (defaults) / Solo-Trusted (floor lifted, full autonomy, lean directives) / OSS-Maintainer (privacy+hide-email+commit-conventions for public repos)."
+  status = "now"
+  note = "CLI backend shipped 2026-07-20: internal/persona + commandem persona ls/show/apply, 4 built-ins (regulated/FL, balanced, oss, solo), sets directives+floor+autonomy(new prefs.autonomy seeding COMMANDEM_CHAT_AUTONOMY). NEXT: a persona picker atop the app's Standing-directives menu; custom personas."
   milestone = "Prove the cross-project moat"
   issue = 0
 # <<< commandem roadmap <<<
