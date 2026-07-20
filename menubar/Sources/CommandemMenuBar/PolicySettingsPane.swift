@@ -137,8 +137,12 @@ struct PolicyEditorSheet: View {
     @State private var status = ""
     @State private var statusIsError = false
     @State private var newPattern = ""
-    // Floor command a "→ Allow" is asking to lift (drives the confirm).
-    @State private var liftCandidate: String?
+    // Floor command a "→ Allow" or "→ Ask" is asking to lift (drives the
+    // confirm). Ask-gating a floor command ALSO lifts the deny (else Go's
+    // floor-deny wins and the ask is inert), so both routes confirm the lift;
+    // `ask` distinguishes them.
+    @State private var liftCandidate: LiftReq?
+    struct LiftReq: Equatable { let cmd: String; let ask: Bool }
     // Scope: nil = global (ALL projects); else a specific project name whose
     // manifest [policy] table is edited. Threaded through every policy command.
     @State private var scopeProject: String?
@@ -172,9 +176,14 @@ struct PolicyEditorSheet: View {
 
     // Effective tier for a command: allow (incl. a floor lift) > ask > deny.
     private func tier(for pattern: String) -> PolicyTier {
+        // Ask WINS over a lift for display: a floor command that is lifted AND
+        // ask-ruled is effectively ask-gated (Go routes it to eff.ask, since a
+        // lift removes it from the deny floor and `unsafe_allow` != the allow
+        // tier), not allowed. Checking lifts first (the old order) misreported
+        // every lift+ask as Allow.
+        if eff.ask.contains(where: { $0.friendly == pattern }) { return .ask }
         if eff.allow.contains(where: { $0.friendly == pattern })
             || eff.lifts.contains(where: { $0.friendly == pattern }) { return .allow }
-        if eff.ask.contains(where: { $0.friendly == pattern }) { return .ask }
         return .deny
     }
 
@@ -304,21 +313,34 @@ struct PolicyEditorSheet: View {
         .frame(minWidth: 600, idealWidth: 680, minHeight: 500, idealHeight: 600)
         .task { if !fixture { await load() } }
         .confirmationDialog(
-            "Allow \"\(liftCandidate ?? "")\" in unattended agent runs?",
+            liftCandidate?.ask == true
+                ? "Ask-first for \"\(liftCandidate?.cmd ?? "")\"? (lifts the floor deny)"
+                : "Allow \"\(liftCandidate?.cmd ?? "")\" in unattended agent runs?",
             isPresented: Binding(get: { liftCandidate != nil },
                                  set: { if !$0 { liftCandidate = nil } }),
             titleVisibility: .visible
         ) {
-            Button("Allow it", role: .destructive) {
-                if let c = liftCandidate {
-                    runSeq([["policy", "rm", "ask", c], ["policy", "add", "unsafe-allow", c]],
-                           then: "\(c): allowed (disclosed at every run start).")
+            if let req = liftCandidate {
+                if req.ask {
+                    Button("Ask-first", role: .destructive) {
+                        runSeq([["policy", "rm", "allow", req.cmd], ["policy", "add", "unsafe-allow", req.cmd],
+                                ["policy", "add", "ask", req.cmd]],
+                               then: "\(req.cmd): ask first (interactive; denied unattended).")
+                        liftCandidate = nil
+                    }
+                } else {
+                    Button("Allow it", role: .destructive) {
+                        runSeq([["policy", "rm", "ask", req.cmd], ["policy", "add", "unsafe-allow", req.cmd]],
+                               then: "\(req.cmd): allowed (disclosed at every run start).")
+                        liftCandidate = nil
+                    }
                 }
-                liftCandidate = nil
             }
             Button("Cancel", role: .cancel) { liftCandidate = nil }
         } message: {
-            Text("Agents will be able to run it with no human in the loop. Written to policy.toml (unsafe_allow) and named on stderr at every run start — never silent.")
+            Text(liftCandidate?.ask == true
+                 ? "Lifts the floor deny and routes it to an interactive Allow/Deny prompt. Unattended agents still DENY it. Written to policy.toml (unsafe_allow + ask) and disclosed at every run start."
+                 : "Agents will be able to run it with no human in the loop. Written to policy.toml (unsafe_allow) and named on stderr at every run start — never silent.")
         }
         .sheet(isPresented: $showGlobalDisableConfirm) { globalDisableConfirmSheet }
     }
@@ -387,32 +409,57 @@ struct PolicyEditorSheet: View {
                     ["policy", "rm", "unsafe-allow", cmd]] + (isFloor ? [] : [["policy", "add", "deny", cmd]]),
                    then: "\(cmd): denied.")
         case .ask:
-            runSeq([["policy", "rm", "allow", cmd], ["policy", "rm", "unsafe-allow", cmd],
-                    ["policy", "add", "ask", cmd]], then: "\(cmd): ask first.")
+            if isFloor {
+                // A floor command is deny-by-default; "ask" must LIFT the floor
+                // deny AND add the ask rule (else Go's floor-deny wins and the
+                // ask is inert). It's a disclosed lift, so confirm it.
+                liftCandidate = LiftReq(cmd: cmd, ask: true)
+            } else {
+                // A custom command is created via `add deny`, so it ALWAYS carries
+                // an explicit deny -- rm it, else deny-wins keeps it denied and the
+                // ask is silently lost.
+                runSeq([["policy", "rm", "allow", cmd], ["policy", "rm", "unsafe-allow", cmd],
+                        ["policy", "rm", "deny", cmd], ["policy", "add", "ask", cmd]],
+                       then: "\(cmd): ask first.")
+            }
         case .allow:
-            if isFloor { liftCandidate = cmd }   // confirm the lift
-            else { runSeq([["policy", "rm", "ask", cmd], ["policy", "add", "allow", cmd]], then: "\(cmd): allowed.") }
+            if isFloor {
+                liftCandidate = LiftReq(cmd: cmd, ask: false)   // confirm the lift
+            } else {
+                // rm deny too (see above) -- else the command stays DENIED while
+                // the UI shows Allow, and it renders as a duplicate deny+allow row.
+                runSeq([["policy", "rm", "ask", cmd], ["policy", "rm", "unsafe-allow", cmd],
+                        ["policy", "rm", "deny", cmd], ["policy", "add", "allow", cmd]],
+                       then: "\(cmd): allowed.")
+            }
         }
     }
 
+    // Bulk over a whole (floor) category. Allow/Ask both lift (a floor command
+    // needs the lift for either to take effect); no per-item confirm -- the
+    // category action IS the intent, and it's disclosed at run start.
     private func bulk(_ cat: PolicyCategory, to newTier: PolicyTier) {
-        // Allow-all still confirms per the disclosure doctrine (it's a bulk lift).
-        if newTier == .allow {
-            var seq: [[String]] = []
-            for c in cat.commands {
-                seq += [["policy", "rm", "ask", c.pattern], ["policy", "add", "unsafe-allow", c.pattern]]
-            }
-            runSeq(seq, then: "\(cat.title): all allowed (disclosed at every run start).")
-            return
-        }
         var seq: [[String]] = []
         for c in cat.commands {
+            let cmd = c.pattern
             switch newTier {
-            case .ask: seq += [["policy", "rm", "allow", c.pattern], ["policy", "rm", "unsafe-allow", c.pattern], ["policy", "add", "ask", c.pattern]]
-            default:   seq += [["policy", "rm", "allow", c.pattern], ["policy", "rm", "ask", c.pattern], ["policy", "rm", "unsafe-allow", c.pattern]]
+            case .allow:
+                seq += [["policy", "rm", "ask", cmd], ["policy", "add", "unsafe-allow", cmd]]
+            case .ask:
+                seq += [["policy", "rm", "allow", cmd], ["policy", "add", "unsafe-allow", cmd],
+                        ["policy", "add", "ask", cmd]]
+            case .deny:
+                seq += [["policy", "rm", "allow", cmd], ["policy", "rm", "ask", cmd],
+                        ["policy", "rm", "unsafe-allow", cmd]]
             }
         }
-        runSeq(seq, then: "\(cat.title): set.")
+        let note: String
+        switch newTier {
+        case .allow: note = "\(cat.title): all allowed (disclosed at every run start)."
+        case .ask:   note = "\(cat.title): all ask-first (interactive; denied unattended)."
+        case .deny:  note = "\(cat.title): all denied."
+        }
+        runSeq(seq, then: note)
     }
 
     private func addCustom() {
@@ -423,9 +470,12 @@ struct PolicyEditorSheet: View {
     }
 
     private func resetAll() {
-        var seq: [[String]] = []
+        // restore-floor lifts the WHOLE shipped floor back to deny in one atomic
+        // write -- robust even if the Go floor grows past this catalog. Then clear
+        // any ask/allow rules on catalog commands + every custom rule.
+        var seq: [[String]] = [["policy", "restore-floor"]]
         for c in catalogPatterns.sorted() {
-            seq += [["policy", "rm", "allow", c], ["policy", "rm", "ask", c], ["policy", "rm", "unsafe-allow", c]]
+            seq += [["policy", "rm", "allow", c], ["policy", "rm", "ask", c]]
         }
         for r in customRules { seq.append(["policy", "rm", r.tier, r.friendly]) }
         runSeq(seq, then: "Reset — every command back to its default.")

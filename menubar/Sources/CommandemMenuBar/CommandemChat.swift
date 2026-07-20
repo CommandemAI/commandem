@@ -518,6 +518,14 @@ final class CommandemChat {
         }
         messages.removeAll()
         filesTouched = []  // rebuilt below if a cached transcript is restored
+        // Reset the replay buffers + the truncation flag on (re)start. Without
+        // this: (a) historyTruncated stayed sticky across restarts, so a fresh
+        // fully-loaded session falsely showed the "older messages not loaded"
+        // banner; (b) a stop() mid-replay left rows in historyBuffer/liveBuf
+        // that a later flush would materialize into the NEW session.
+        historyTruncated = false
+        historyBuffer.removeAll()
+        liveBuf.removeAll()
         streaming = ""
         lastError = nil
         notice = nil
@@ -1319,9 +1327,15 @@ final class CommandemChat {
                 role: "tool", text: "", historical: hist,
                 toolID: tid, toolName: tool, toolInput: ev.toolInput ?? "",
                 filePath: ev.filePath ?? "")
-            // Maintain the "files touched this session" list incrementally (not
-            // scanned per render) so reading it in the pane is storm-safe.
-            if !m.filePath.isEmpty { recordTouchedFile(m.filePath, tool: tool) }
+            // Maintain the "files touched this session" list. Record LIVE tool
+            // events incrementally (cheap, one file per turn, storm-safe). For
+            // HISTORICAL replay, do NOT record per-event: that published
+            // filesTouched on nearly every replayed event (re-storming the exact
+            // replay this fix de-storms) AND grew unbounded past the 500-row
+            // clamp. Historical rows are folded in ONCE via rebuildFilesTouched
+            // after the replay settles (flushHistory / reconcileHistory), so the
+            // list stays bounded + identical regardless of cache-vs-replay path.
+            if !hist, !m.filePath.isEmpty { recordTouchedFile(m.filePath, tool: tool) }
             // Out-of-order safety: a standalone orphan result for this
             // id may already sit in EITHER list (a live result before
             // the historical replay of its own call, or vice versa).
@@ -1492,6 +1506,12 @@ final class CommandemChat {
         messages.append(contentsOf: historyBuffer)
         historyBuffer.removeAll()
         boundMessages()
+        // Recompute the files list ONCE from the final bounded transcript, so it
+        // matches the ≤500-row window (not the unbounded per-event replay) and is
+        // identical whether the session opened via cache-preload or fresh replay.
+        // A no-op during live streaming (historyBuffer is empty then), so live
+        // incremental records aren't clobbered.
+        rebuildFilesTouched(from: messages)
     }
 
     // boundMessages caps the retained transcript to the same rolling window as
