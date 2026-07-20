@@ -118,6 +118,7 @@ Registry & hygiene:
   migrate                Import beacon's project registry into polaris's.
   new                    Bootstrap a new project: a built-in language scaffold, a curated GitHub starter, or any GitHub template repo.
   notes                  Per-project scratchpad: append, show, or clear timestamped notes.
+  onboard                Configure the standard directive modules (privacy/secrets/finish/commit) that `brief` propagates.
   recipe                 Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.
   redact                 Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.
   registry               Run the self-hostable artifact registry (serve) or moderate submissions (queue/approve/reject/rekey).
