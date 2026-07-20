@@ -74,6 +74,13 @@ const (
 	// with hundreds of sessions must not stall an interactive suggest call.
 	maxHarvestSessions = 40
 	maxPrompts         = 400
+	// maxTurnsPerSession bounds the PER-SESSION read: HarvestPrompts used to
+	// parse each whole transcript (claude.Transcript(path, 0)), which turned a
+	// 200MB+ session into a 2-3.5s stall (measured). TailTurns seek-reads only
+	// the last ~256KB, and since suggestions rank by recency/relevance the tail
+	// is exactly the useful slice -- for a normal-size session it IS the whole
+	// file, so nothing is lost there.
+	maxTurnsPerSession = 200
 	// minPromptLen drops trivially short turns ("ok", "go on") that carry no
 	// reusable intent.
 	minPromptLen = 10
@@ -95,10 +102,9 @@ func HarvestPrompts(workingDir string) ([]Prompt, error) {
 		if i >= maxHarvestSessions || len(out) >= maxPrompts {
 			break
 		}
-		turns, terr := claude.Transcript(s.Path, 0) // 0 == all turns
-		if terr != nil {
-			continue
-		}
+		// Bounded seek-read of the session TAIL (not the whole transcript) --
+		// see maxTurnsPerSession. Returns nil (skipped) on a read error.
+		turns := claude.TailTurns(s.Path, maxTurnsPerSession)
 		for _, t := range turns {
 			if t.Role != "user" {
 				continue

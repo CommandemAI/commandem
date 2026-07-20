@@ -14,6 +14,14 @@ private let chatShortTimeFmt: DateFormatter = {
     return f
 }()
 
+// Day + time for the reset ABSOLUTE stamp ("Sun 8:00 AM") so "which day"
+// is never ambiguous on a multi-day weekly window.
+private let chatResetDateTimeFmt: DateFormatter = {
+    let f = DateFormatter()
+    f.setLocalizedDateFormatFromTemplate("EEE h:mm a")
+    return f
+}()
+
 enum ChatModePrefs {
     // The CURATED set the UI offers, in escalating-autonomy order. claude has
     // six --permission-mode values, but two overlap confusingly: "dontAsk" is
@@ -444,10 +452,22 @@ func humanRateWindow(_ type: String) -> String {
 // leaves out WHICH day, which was the confusing part.
 func formatRateReset(_ date: Date) -> String {
     let s = date.timeIntervalSinceNow
-    if s <= 0 { return "soon" }
-    if s < 86_400 { return chatShortTimeFmt.string(from: date) }
-    let days = Int((s / 86_400).rounded())
-    return "in \(days) day" + (days == 1 ? "" : "s")
+    if s <= 0 { return "now" }
+    // Precise relative time (days+hours, or hours+minutes when under a day)...
+    let rel: String
+    if s >= 86_400 {
+        let d = Int(s / 86_400)
+        let h = Int(s.truncatingRemainder(dividingBy: 86_400) / 3_600)
+        rel = h > 0 ? "\(d)d \(h)h" : "\(d)d"
+    } else if s >= 3_600 {
+        let h = Int(s / 3_600)
+        let m = Int(s.truncatingRemainder(dividingBy: 3_600) / 60)
+        rel = m > 0 ? "\(h)h \(m)m" : "\(h)h"
+    } else {
+        rel = "\(max(1, Int(s / 60)))m"
+    }
+    // ...plus the absolute stamp so "which day/time" is unambiguous.
+    return "in \(rel) (\(chatResetDateTimeFmt.string(from: date)))"
 }
 
 // ChatTabPrefs persists which detail TAB a (project, pane) was last on, keyed by
