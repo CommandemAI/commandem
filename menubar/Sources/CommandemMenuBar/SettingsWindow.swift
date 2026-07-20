@@ -9,6 +9,7 @@ import SwiftUI
 // the same @AppStorage keys, so there is no drift surface.
 struct SettingsWindowView: View {
     @State private var showPolicyEditor = false
+    @State private var showDirectivesEditor = false
     // A plain (non-observed) reference: Settings only needs the resolved
     // commandem path to shell `prefs --json`; it must not re-render on the
     // stream's ticks.
@@ -288,6 +289,18 @@ struct SettingsWindowView: View {
                 Text("The recipe registry that Discover browses and `recipe search/install` use. Run your own with `commandem registry serve`.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section("Standing directives") {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Agent rules (fleet-wide)")
+                        Text("Opt-in directives (privacy, secrets, testing, commits) propagated into every project's CLAUDE.md. Configure + push here.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    Button("Configure…") { showDirectivesEditor = true }
+                }
+            }
             Section {
                 Button("Reset appearance & behavior to defaults", role: .destructive) {
                     confirmReset = true
@@ -307,6 +320,7 @@ struct SettingsWindowView: View {
         .sheet(isPresented: $showKeys) { KeyBindingsView() }
         .sheet(isPresented: $showFileEditor) { SettingsFileEditor(commandemPath: model.commandemPath) }
         .sheet(isPresented: $showPolicyEditor) { PolicyEditorSheet(commandemPath: model.commandemPath) }
+        .sheet(isPresented: $showDirectivesEditor) { DirectivesEditorSheet(commandemPath: model.commandemPath) }
         .onAppear { refreshDesktopStatus() }
         .confirmationDialog("Reset preferences to defaults?",
                             isPresented: $confirmReset, titleVisibility: .visible) {
