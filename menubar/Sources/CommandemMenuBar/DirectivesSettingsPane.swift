@@ -35,6 +35,7 @@ struct DirectivesEditorSheet: View {
     @State private var showPreview = false
     @State private var confirmPropagate = false
     @State private var pseudonymDraft = ""
+    @FocusState private var pseudonymFocused: Bool
 
     private let fixture: Bool
     init(commandemPath: String?) { self.commandemPath = commandemPath; self.fixture = false }
@@ -129,7 +130,14 @@ struct DirectivesEditorSheet: View {
                         TextField("optional — blank = use your real name", text: $pseudonymDraft)
                             .textFieldStyle(.roundedBorder)
                             .font(.caption)
-                            .onSubmit { setParam("privacy.pseudonym", pseudonymDraft) }
+                            .focused($pseudonymFocused)
+                            // Commit on Enter AND on focus loss (clicking any
+                            // other control blurs the field first), so an edit
+                            // isn't lost when the next reload resets the draft.
+                            .onSubmit { commitPseudonym() }
+                            .onChange(of: pseudonymFocused) { _, focused in
+                                if !focused { commitPseudonym() }
+                            }
                     }
                 case "finish":
                     Picker("Tests", selection: Binding(
@@ -152,6 +160,13 @@ struct DirectivesEditorSheet: View {
     private func setEnabled(_ id: String, _ on: Bool) { run([on ? "--enable" : "--disable", id]) }
     private func setParam(_ kv: String, _ val: String) { run(["--set", "\(kv)=\(val)"]) }
 
+    // commitPseudonym persists the draft only when it actually differs from the
+    // saved value (so a blur with no change doesn't fire a needless subprocess).
+    private func commitPseudonym() {
+        let saved = module("privacy")?.param("pseudonym") ?? ""
+        if pseudonymDraft != saved { setParam("privacy.pseudonym", pseudonymDraft) }
+    }
+
     private func run(_ flags: [String]) {
         Task {
             let r = await CommandemExec.capture(commandemPath: commandemPath, ["onboard"] + flags)
@@ -164,6 +179,14 @@ struct DirectivesEditorSheet: View {
 
     private func propagate() {
         Task {
+            // Commit a pending pseudonym edit FIRST (focus-loss usually handles
+            // it, but be robust if Propagate is clicked with the field dirty),
+            // else brief would propagate the stale pseudonym.
+            let saved = module("privacy")?.param("pseudonym") ?? ""
+            if pseudonymDraft != saved {
+                _ = await CommandemExec.capture(commandemPath: commandemPath,
+                    ["onboard", "--set", "privacy.pseudonym=\(pseudonymDraft)"])
+            }
             status = "Propagating to your projects…"; statusIsError = false
             let r = await CommandemExec.capture(commandemPath: commandemPath, ["brief", "--apply"])
             status = r.ok ? "Propagated to every project's CLAUDE.md." : (r.stderr.isEmpty ? r.output : r.stderr)
@@ -182,7 +205,12 @@ struct DirectivesEditorSheet: View {
             return
         }
         modules = env.modules
-        pseudonymDraft = module("privacy")?.param("pseudonym") ?? ""
+        // Don't clobber an in-progress edit: only sync the draft from disk when
+        // the field isn't focused (a reload fired by another control's mutation
+        // must not wipe what the user is typing).
+        if !pseudonymFocused {
+            pseudonymDraft = module("privacy")?.param("pseudonym") ?? ""
+        }
     }
 
     private func loadPreview() {
