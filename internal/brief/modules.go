@@ -220,7 +220,7 @@ func (c *ModuleConfig) SetParam(id, key, val string) error {
 		}
 		c.FinishHonestly.Tests = v
 	default:
-		return fmt.Errorf("unknown parameter %q.%q (privacy.pseudonym | privacy.hide_email | finish.tests)", id, key)
+		return fmt.Errorf("unknown parameter %q.%q (one of: %s)", id, key, strings.Join(knownParamKeys(), " | "))
 	}
 	return nil
 }
