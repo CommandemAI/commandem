@@ -122,12 +122,9 @@ func cmdPolicy(cmd *cobra.Command, args []string) int {
 			if code != 0 {
 				return code
 			}
-			return policyEditProject(tier, pattern, wd, name, args[0] == "add")
+			return withPolicyLock(func() int { return policyEditProject(tier, pattern, wd, name, args[0] == "add") })
 		}
-		if args[0] == "add" {
-			return policyEditGlobal(tier, pattern, true)
-		}
-		return policyEditGlobal(tier, pattern, false)
+		return withPolicyLock(func() int { return policyEditGlobal(tier, pattern, args[0] == "add") })
 	case "disable-floor", "restore-floor":
 		// One-click bulk lift/restore of the ENTIRE shipped floor (all
 		// DefaultFloor entries) in one atomic write -- the backend for the
@@ -147,9 +144,9 @@ func cmdPolicy(cmd *cobra.Command, args []string) int {
 			if code != 0 {
 				return code
 			}
-			return policyFloorProject(wd, name, disable)
+			return withPolicyLock(func() int { return policyFloorProject(wd, name, disable) })
 		}
-		return policyFloorGlobal(disable)
+		return withPolicyLock(func() int { return policyFloorGlobal(disable) })
 	default:
 		// Not an action: treat it as a project pattern for ls (the common
 		// "show me this project's policy" shorthand).
@@ -231,6 +228,25 @@ func policyTest(command, workingDir, projectName string, jsonOut bool) int {
 		}
 	}
 	return 0
+}
+
+// withPolicyLock serializes a policy MUTATION across processes. Every policy
+// add/rm/disable-floor/restore-floor does a read-modify-write on policy.toml (or
+// a project manifest), and the app fires each toggle as an independent
+// subprocess -- so two rapid edits could interleave two read-modify-writes and
+// lose an update (last writer wins). A single cross-process flock around the
+// whole edit serializes them. Coarse (one lock for all policy edits) on purpose:
+// contention only happens during concurrent edits, which is exactly the race.
+func withPolicyLock(fn func() int) int {
+	code := 0
+	if err := store.WithLock(support.Path("policy.lock"), func() error {
+		code = fn()
+		return nil
+	}); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: policy lock: %v\n", err)
+		return 1
+	}
+	return code
 }
 
 // policyEditGlobal adds/removes one pattern in a tier of the global
@@ -485,7 +501,7 @@ func policyFloorGlobal(disable bool) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	printFloorResult(disable, "all projects", path)
+	printFloorResult(disable, "all projects", path, policy.EffectiveFor(""))
 	return 0
 }
 
@@ -506,12 +522,16 @@ func policyFloorProject(workingDir, projectName string, disable bool) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	printFloorResult(disable, projectName, mp)
+	printFloorResult(disable, projectName, mp, policy.EffectiveFor(workingDir))
 	return 0
 }
 
-// printFloorResult prints the disclosure-preserving confirmation.
-func printFloorResult(disable bool, scope, path string) {
+// printFloorResult prints the disclosure-preserving confirmation. `eff` is the
+// effective policy AFTER the write, so restore can tell the truth: a project
+// restore-floor cannot clear a GLOBAL lift, so we only claim "fully restored"
+// when no lifts remain from ANY scope -- otherwise we name the survivors
+// instead of falsely announcing the floor is back.
+func printFloorResult(disable bool, scope, path string, eff policy.Effective) {
 	if disable {
 		fmt.Printf("commandem: GUARDRAIL FLOOR DISABLED for %s (%s).\n", scope, path)
 		fmt.Println("  Every shipped floor entry (git push, ssh, aws, curl, publishers, WebFetch, ...)")
@@ -519,8 +539,18 @@ func printFloorResult(disable bool, scope, path string) {
 		fmt.Println("  and shown by `commandem policy ls` / `policy test`. Re-enable with `commandem policy restore-floor`.")
 		return
 	}
-	fmt.Printf("commandem: guardrail floor RESTORED for %s (%s).\n", scope, path)
-	fmt.Println("  The full deny floor is back in effect (any non-floor unsafe_allow entries were kept).")
+	if len(eff.Lifts) == 0 {
+		fmt.Printf("commandem: guardrail floor RESTORED for %s (%s).\n", scope, path)
+		fmt.Println("  The full deny floor is back in effect (any non-floor unsafe_allow entries were kept).")
+		return
+	}
+	// Floor entries cleared at THIS scope, but lifts remain from another scope.
+	fmt.Printf("commandem: floor entries cleared for %s (%s), but %d lift(s) REMAIN from another scope:\n",
+		scope, path, len(eff.Lifts))
+	for _, l := range eff.Lifts {
+		fmt.Printf("    %-24s (%s policy)\n", policy.FriendlyName(l.Entry), l.Source)
+	}
+	fmt.Println("  Those commands are STILL PERMITTED. Run `commandem policy restore-floor` at that scope to fully re-deny.")
 }
 
 // policyAudit shows the most recent gate decisions from policy_audit.jsonl --
