@@ -432,7 +432,14 @@ check_interval_minutes = 15
 [[phase]]
   title = "Fleet policy: an editable never/ask-first/allowed command policy applied across every repo and agent CLI (claude precise via --disallowedTools + the PreToolUse ask-gate; codex/gemini best-effort sandbox mapping, labeled). Three editable tiers: default floor (ships as DEFAULT policy, fully editable incl. unsafe_allow lifts -- per user decision the invariant is DISCLOSURE not immutability: lifts are explicit in config, disclosed at run start, stamped into receipts), user policy (global policy.toml + per-project [policy]), per-run flags. Surfaces: commandem policy ls/add/rm/test (test = inspectable like route), app Settings editor, denial audit into attention. No orchestrator on the market has fleet policy; passes the power-user test on the PLURAL + UNATTENDED axes."
   status = "next"
+  note = "Approval fatigue is a top validated pain: Anthropic's own data says users approve 93% of CC prompts; issues #32973 (no persistent allow), #34106 (heuristics override allowlist), #11380 (re-asks after 'always allow'). A deterministic per-command deny/ask/allow policy synced across machines is the answer CC users hand-roll. Full research: memory project_competitor_painpoints_2026_07."
   issue = 0
+
+  [[phase.task]]
+    title = "One-click DISABLE ALL guardrails (lift the full floor at once), scoped GLOBAL or per-project (user decision 2026-07-20: convenience over friction). Disclosure kept -- a visible 'guardrails off' banner in the editor + stderr at every run spawn + policy ls/test still show every lift."
+
+  [[phase.task]]
+    title = "commandem policy disable-floor / restore-floor [--project <pat>] verbs: one atomic write of all unsafe_allow entries (vs 27 subprocess add calls from the app), the backend for the one-click toggle."
 
 [[phase]]
   title = "Multiple windows + native project tabs: switch the single Window scene to WindowGroup -- Cmd+N opens a second window (selection is already per-window @SceneStorage), and macOS native window-tabbing then gives pathem-style PROJECT TABS with zero custom tab chrome (drag to merge; one project per tab/screen). Registry-owned chat/terminal state means two windows on the same project mirror the one live session correctly (post-@Observable). Regression surface to clear one by one: openWindow(id:) call sites must raise-not-duplicate (tray Open), WindowFrameAutosaver needs per-window autosave names, launch/window-first + minimize-to-tray + focus-steal guards all assume one window. SHORTCUT CONFLICT to resolve up front: macOS native window-tabs claim Cmd+Shift+[ / ] (Show Prev/Next Tab), which collides with our detail-tab cycling on the same chord (KeyBindings builtins) -- remap detail-tab cycling (e.g. Cmd+Opt+[ / ]) or suppress the system items BEFORE enabling tabbing. Existing switching shortcuts (Cmd+[ / ] projects, Cmd+1-9 tabs) must keep working per-window."
@@ -442,5 +449,18 @@ check_interval_minutes = 15
 [[phase]]
   title = "LLM tier for the app's auto-continue prompts (PARKED by decision 2026-07-19): generate the continuation with a FREE local model for next-step specificity. Design on record: app pipes goal+tail to a hidden Go helper (no Swift LLM logic, no transcript re-read), free-only routing like nudge --llm, ~6s timeout falling back to the deterministic composer, never-fabricate clause appended MECHANICALLY (never entrusted to the model), stripThink + generous budget (the grading-harness lesson), Settings toggle default OFF. UN-PARK TRIGGER: full-auto receipts/audit showing continuations that led to no-work halts (= templates falling short in practice). Costs that parked it: 2-5s latency per boundary; no deterministic eval (violates scored-evals doctrine as vibes); marginal gain over the corpus-tested composer."
   status = "later"
+  issue = 0
+
+[[phase]]
+  title = "Chat file navigation: click-to-open file paths in tool rows + a 'Files touched this session' index (read/edit), the VS-Code-Claude-chat gap validated by GitHub issues #12534/#46278/#16328. Go emits a structured file_path on tool events; the pane linkifies each + a header popover lists them, maintained incrementally (storm-safe)."
+  status = "done"
+  note = "Shipped 2026-07-20 (607ece7). Tests: toolFilePath/Read-preview (Go) + decode/ordering/rebuild (Swift)."
+  issue = 0
+
+[[phase]]
+  title = "ExecutionSurface interface: generalize the fleet from Outpost nodes to ALL execution surfaces (local runs, Outpost, vendor Cowork/Cursor tasks) folded into ONE queue + ONE attention view, namespaced. CLAUDE.md names this THE centerpiece moat pattern; Jul-2026 competitor research confirms the SINGLE-REPO CEILING is the #1 unmet market gap -- Cursor cloud agents + Cline are single-repo, users beg for cross-repo (forum 146972/149618/152970, cline #8978). Nobody neutral spans repos+agents; that is the cross-view product."
+  status = "next"
+  note = "Roots: docs/roadmap-audit-2026-07-17.md. Make the cross-view the headline, not chat (chat is a proxy, not a differentiator)."
+  milestone = "Absorb the vendor surfaces"
   issue = 0
 # <<< commandem roadmap <<<
