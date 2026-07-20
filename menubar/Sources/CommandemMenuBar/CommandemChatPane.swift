@@ -292,14 +292,31 @@ struct ChatPaneView: View {
                 let resetStr: String = rl.resetsAt.map {
                     " · resets \(formatRateReset($0))"
                 } ?? ""
+                // Real % for THIS exact window from `commandem statusline`
+                // (Claude's own /usage), when harvested -- the concrete "how
+                // close am I" number, not just "approaching".
+                let pct: Int? = {
+                    let up: Double?
+                    switch rl.type {
+                    case "five_hour": up = usage?.real?.fiveHour?.usedPercentage
+                    case "seven_day": up = usage?.real?.sevenDay?.usedPercentage
+                    case "seven_day_opus", "seven_day_oauth_opus": up = usage?.real?.sevenDayOpus?.usedPercentage
+                    case "seven_day_sonnet": up = usage?.real?.sevenDaySonnet?.usedPercentage
+                    default: up = usage?.real?.sevenDay?.usedPercentage
+                    }
+                    return up.map { Int($0.rounded()) }
+                }()
+                let pctPrefix = pct.map { "\($0)% of " } ?? ""
                 let (icon, label, color): (String, String, Color) = {
                     switch rl.severity {
                     case .blocked:
-                        return ("exclamationmark.triangle.fill", "rate limited\(resetStr)", .red)
+                        return ("exclamationmark.triangle.fill", "rate limited · \(pctPrefix)\(window)\(resetStr)", .red)
                     case .warning:
-                        return ("exclamationmark.circle", "approaching \(window)\(resetStr)", .orange)
+                        // "76% of weekly limit · resets in 1d 4h (Sun 8:00 AM)"
+                        let base = pct != nil ? "\(pctPrefix)\(window)" : "approaching \(window)"
+                        return ("exclamationmark.circle", "\(base)\(resetStr)", .orange)
                     default: // .overage
-                        return ("bolt.fill", "on overage · \(window)\(resetStr)", .orange)
+                        return ("bolt.fill", "on overage · \(pctPrefix)\(window)\(resetStr)", .orange)
                     }
                 }()
                 HStack(spacing: 6) {
