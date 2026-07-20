@@ -812,7 +812,15 @@ enum Snapshot {
                 DirectiveModule(id: "finish", title: "Finish the work honestly", enabled: true,
                                 params: ["tests": "local"]),
                 DirectiveModule(id: "commit", title: "Commit hygiene", enabled: false, params: nil),
-            ])
+            ], fixturePersonas: [
+                PersonaOption(id: "regulated", title: "Regulated / Federated learning",
+                              description: "Compliance & sensitive data: full floor, guarded autonomy, all safety directives on.",
+                              floorLifted: false, autonomy: "guarded"),
+                PersonaOption(id: "balanced", title: "Balanced (default)",
+                              description: "The shipped defaults.", floorLifted: false, autonomy: "standard"),
+                PersonaOption(id: "solo", title: "Solo / Trusted",
+                              description: "Lean directives, full autonomy, floor intact.", floorLifted: false, autonomy: "full"),
+            ], fixtureActive: "balanced")
         }
 
         // PDF viewing (new): a .pdf in the Files tab used to dead-end at

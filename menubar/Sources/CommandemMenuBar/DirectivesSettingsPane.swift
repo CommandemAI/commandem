@@ -23,6 +23,25 @@ struct DirectiveModulesEnvelope: Decodable {
     let path: String?
 }
 
+// Decodes `commandem persona --json` (Go field names are capitalized -- no json
+// tags on the Persona struct).
+struct PersonaOption: Decodable, Identifiable, Equatable {
+    let id: String
+    let title: String
+    let description: String
+    let floorLifted: Bool
+    let autonomy: String
+    enum CodingKeys: String, CodingKey {
+        case id = "ID", title = "Title", description = "Description"
+        case floorLifted = "FloorLifted", autonomy = "Autonomy"
+    }
+}
+
+struct PersonaEnvelope: Decodable {
+    let personas: [PersonaOption]
+    let active: String  // "" = custom (matches no preset)
+}
+
 struct DirectivesEditorSheet: View {
     let commandemPath: String?
     @Environment(\.dismiss) private var dismiss
@@ -36,12 +55,17 @@ struct DirectivesEditorSheet: View {
     @State private var confirmPropagate = false
     @State private var pseudonymDraft = ""
     @FocusState private var pseudonymFocused: Bool
+    // Security personas: the posture picker atop the pane.
+    @State private var personas: [PersonaOption] = []
+    @State private var activePersona = ""      // "" = custom (no preset matches)
+    @State private var pendingPersona: PersonaOption?  // drives the apply confirm
 
     private let fixture: Bool
     init(commandemPath: String?) { self.commandemPath = commandemPath; self.fixture = false }
-    init(fixtureModules: [DirectiveModule]) {
+    init(fixtureModules: [DirectiveModule], fixturePersonas: [PersonaOption] = [], fixtureActive: String = "") {
         self.commandemPath = nil; self.fixture = true
         _modules = State(initialValue: fixtureModules); _loading = State(initialValue: false)
+        _personas = State(initialValue: fixturePersonas); _activePersona = State(initialValue: fixtureActive)
     }
 
     private func module(_ id: String) -> DirectiveModule? { modules.first { $0.id == id } }
@@ -64,6 +88,29 @@ struct DirectivesEditorSheet: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List {
+                    if !personas.isEmpty {
+                        Section("Security posture") {
+                            HStack {
+                                Menu {
+                                    ForEach(personas) { p in
+                                        Button { pendingPersona = p } label: {
+                                            Text(p.title + (p.id == activePersona ? "  ✓" : ""))
+                                        }
+                                    }
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text(activePersonaTitle)
+                                        Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                                    }
+                                }
+                                .fixedSize()
+                                Spacer()
+                            }
+                            Text(activePersonaBlurb)
+                                .font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                     Section {
                         ForEach(modules) { m in moduleRow(m) }
                     } footer: {
@@ -110,6 +157,44 @@ struct DirectivesEditorSheet: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Runs `commandem brief --apply`. Only the managed directives block changes; your own prose in each CLAUDE.md is preserved byte-for-byte.")
+        }
+        .confirmationDialog(
+            "Apply the \"\(pendingPersona?.title ?? "")\" posture?",
+            isPresented: Binding(get: { pendingPersona != nil },
+                                 set: { if !$0 { pendingPersona = nil } }),
+            titleVisibility: .visible
+        ) {
+            if let p = pendingPersona {
+                Button("Apply") { applyPersona(p) }
+            }
+            Button("Cancel", role: .cancel) { pendingPersona = nil }
+        } message: {
+            if let p = pendingPersona {
+                Text("Sets your directives, guardrail floor (\(p.floorLifted ? "lifted" : "intact")), and autonomy default (\(p.autonomy)) GLOBALLY. Then propagate to push the directives into your projects.")
+            }
+        }
+    }
+
+    // --- persona helpers -----------------------------------------------------
+
+    private var activePersonaTitle: String {
+        personas.first(where: { $0.id == activePersona })?.title ?? "Custom"
+    }
+    private var activePersonaBlurb: String {
+        if let p = personas.first(where: { $0.id == activePersona }) {
+            return p.description
+        }
+        return "Your posture is custom (matches no preset). Pick one to set directives + floor + autonomy in one move."
+    }
+
+    private func applyPersona(_ p: PersonaOption) {
+        pendingPersona = nil
+        Task {
+            status = "Applying \(p.title)…"; statusIsError = false
+            let r = await CommandemExec.capture(commandemPath: commandemPath, ["persona", "apply", p.id, "--yes"])
+            if !r.ok { status = r.stderr.isEmpty ? r.output : r.stderr; statusIsError = true }
+            else { status = "Applied \(p.title). Propagate to push directives; relaunch for the autonomy change." }
+            await load()
         }
     }
 
@@ -211,6 +296,17 @@ struct DirectivesEditorSheet: View {
         if !pseudonymFocused {
             pseudonymDraft = module("privacy")?.param("pseudonym") ?? ""
         }
+        await loadPersonas()
+    }
+
+    private func loadPersonas() async {
+        let r = await CommandemExec.capture(commandemPath: commandemPath, ["persona", "--json"])
+        guard r.ok, let d = r.output.data(using: .utf8),
+              let env = try? JSONDecoder().decode(PersonaEnvelope.self, from: d) else {
+            return // personas are a nicety; a failure just hides the section
+        }
+        personas = env.personas
+        activePersona = env.active
     }
 
     private func loadPreview() {
