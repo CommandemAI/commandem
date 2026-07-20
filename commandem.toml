@@ -505,4 +505,10 @@ check_interval_minutes = 15
   note = "Shipped 2026-07-20: CLI (persona ls/show/apply + autonomy pref) + app persona picker atop the Standing-directives Settings pane (posture dropdown -> confirm -> apply all three surfaces). Per-project personas + custom personas remain future work."
   milestone = "Prove the cross-project moat"
   issue = 0
+
+[[phase]]
+  title = "Theme engine + VS Code theme import: promote theming from preset (appearance mode + accent + bubble + status palette) to a FULL-PALETTE Theme model (background/surfaces/foreground/accent/status + the 16-color terminal ANSI palette + editor bg/fg + syntax token colors), and import VS Code themes (.json). Clean maps: VS Code terminal.ansi* <-> SwiftTerm's 16-color palette; editor.background/foreground <-> source editor + chrome; focusBorder/button.background -> accent. Harder (phase 2): tokenColors (TextMate scopes) -> tree-sitter captures for syntax. Power-dev 'make it yours' customization; user brings their own theme .json (attribution/licensing stays theirs)."
+  status = "done"
+  note = "Shipped 2026-07-20. Phase 1 (chrome accent + colorScheme, terminal bg/fg + 16-color ANSI, editor bg/fg) + Phase 2 (syntax token colors mapped VS Code tokenColors -> tree-sitter categories). Verified via snapshot: editor + terminal render an imported theme (Dracula). Future: live reload without relaunch; a theme picker in Settings; chrome surface backgrounds beyond accent/colorScheme."
+  issue = 0
 # <<< commandem roadmap <<<

@@ -57,8 +57,9 @@ struct CommandemSourceEditor: View {
             language: language,
             configuration: SourceEditorConfiguration(
                 appearance: .init(
-                    theme: isDark ? CommandemEditorTheme.dark(accent: accentNS)
-                        : CommandemEditorTheme.light(accent: accentNS),
+                    theme: ThemeStore.active.map { CommandemEditorTheme.fromTheme($0, accent: accentNS) }
+                        ?? (isDark ? CommandemEditorTheme.dark(accent: accentNS)
+                            : CommandemEditorTheme.light(accent: accentNS)),
                     font: .monospacedSystemFont(ofSize: fontSize, weight: .regular),
                     wrapLines: true
                 ),
@@ -121,6 +122,37 @@ enum CommandemEditorTheme {
             strings: a("0A3069"),
             characters: a("0A3069"),
             comments: a("6E7781", italic: true)
+        )
+    }
+
+    // fromTheme builds an EditorTheme from an imported VS Code theme -- editor
+    // bg/fg (phase 1) + the syntax token colors mapped Go-side (phase 2). Any
+    // missing color falls back to the theme foreground so the editor is never
+    // uncolored. lineHighlight is the background nudged 8% toward the text.
+    static func fromTheme(_ th: LoadedTheme, accent: NSColor) -> EditorTheme {
+        let bg = NSColor(hex: th.editorBackground) ?? c("1E2127")
+        let fg = NSColor(hex: th.editorForeground) ?? c("ABB2BF")
+        let s = th.syntax
+        func at(_ hex: String, bold: Bool = false, italic: Bool = false) -> EditorTheme.Attribute {
+            EditorTheme.Attribute(color: NSColor(hex: hex) ?? fg, bold: bold, italic: italic)
+        }
+        return EditorTheme(
+            text: EditorTheme.Attribute(color: fg),
+            insertionPoint: accent,
+            invisibles: EditorTheme.Attribute(color: NSColor(hex: s.comment) ?? fg),
+            background: bg,
+            lineHighlight: bg.blended(withFraction: 0.08, of: fg) ?? bg,
+            selection: accent.withAlphaComponent(0.30),
+            keywords: at(s.keyword, bold: true),
+            commands: at(s.function),
+            types: at(s.type),
+            attributes: at(s.constant),
+            variables: at(s.variable),
+            values: at(s.constant),
+            numbers: at(s.number),
+            strings: at(s.string),
+            characters: at(s.string),
+            comments: at(s.comment, italic: true)
         )
     }
 }
