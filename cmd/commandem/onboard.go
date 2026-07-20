@@ -17,6 +17,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -96,8 +97,14 @@ func cmdOnboard(cmd *cobra.Command, _ []string) int {
 		}
 		line := fmt.Sprintf("  %s %-8s %s", mark, s.ID, s.Title)
 		if len(s.Params) > 0 {
+			keys := make([]string, 0, len(s.Params))
+			for k := range s.Params {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys) // deterministic order (a map range is randomized)
 			var ps []string
-			for k, v := range s.Params {
+			for _, k := range keys {
+				v := s.Params[k]
 				if strings.TrimSpace(v) == "" {
 					v = "(unset)"
 				}
