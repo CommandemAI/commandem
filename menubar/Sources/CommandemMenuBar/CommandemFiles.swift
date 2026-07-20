@@ -155,6 +155,18 @@ final class CommandemFiles: ObservableObject {
     }
 }
 
+extension Color {
+    /// Distinct tint for hidden dotfiles in the file tree -- a muted violet
+    /// that reads as "hidden/config" (a different COLOR, not the dimmed look of
+    /// .secondary). Theme-aware: a touch lighter in dark mode.
+    static let hiddenFile = Color(nsColor: NSColor(name: nil) { appearance in
+        let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        return dark
+            ? NSColor(calibratedHue: 0.74, saturation: 0.42, brightness: 0.82, alpha: 1)
+            : NSColor(calibratedHue: 0.74, saturation: 0.55, brightness: 0.55, alpha: 1)
+    })
+}
+
 struct FileNode: Identifiable {
     // id is the STABLE relativePath, not a per-build UUID: the tree is rebuilt
     // on every FSEvents change (constant during a live chat, as claude touches
@@ -168,6 +180,11 @@ struct FileNode: Identifiable {
     let relativePath: String
     var children: [FileNode]?
     var gitStatus: String?
+
+    // A dotfile / dot-directory (.git, .env, .claude). Shown in a distinct
+    // color when the tree includes hidden entries, so they read as "hidden"
+    // at a glance.
+    var isHidden: Bool { name.hasPrefix(".") }
 
     var icon: String {
         if isDirectory { return "folder.fill" }
@@ -716,9 +733,10 @@ struct FilesPaneView: View {
                     .frame(width: 12)
                 Image(systemName: expanded ? "folder.fill" : "folder")
                     .font(.caption)
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(node.isHidden ? Color.hiddenFile : Color.accentColor)
                 Text(node.name)
                     .font(.callout)
+                    .foregroundStyle(node.isHidden ? Color.hiddenFile : .primary)
                     .lineLimit(1)
                 if let children = node.children {
                     Text("\(children.count)")
@@ -752,10 +770,11 @@ struct FilesPaneView: View {
                 Color.clear.frame(width: 12)
                 Image(systemName: node.icon)
                     .font(.caption)
-                    .foregroundStyle(node.iconColor)
+                    .foregroundStyle(node.isHidden ? Color.hiddenFile : node.iconColor)
                     .accessibilityHidden(true)
                 Text(node.name)
                     .font(.callout)
+                    .foregroundStyle(node.isHidden ? Color.hiddenFile : .primary)
                     .lineLimit(1)
                 if let sc = node.statusColor {
                     Circle().fill(sc).frame(width: 6, height: 6)
