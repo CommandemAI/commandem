@@ -44,10 +44,53 @@ enum CommandemExec {
     // deadlock on a full pipe buffer.
     // `stdin`, when non-nil, is written to the child's stdin then closed --
     // for verbs that read a patch (e.g. `manifest --write`).
+    // Perf tracing: times every subprocess this chokepoint runs (which
+    // `commandem`/git verb, how long, on which thread) so a "what's causing
+    // the delay" question is answered with measurements, not guesses. Enabled
+    // by EITHER POLARIS_PERF=1 in the env OR a marker file at
+    // ~/.commandem-perf-on -- the marker path lets a NORMALLY-launched app
+    // (no custom env, no --stderr) still trace, writing to a fixed log the
+    // reader tails. Free when off (the Date() reads + writes are all gated).
+    static let perfLogPath = (NSHomeDirectory() as NSString)
+        .appendingPathComponent(".commandem-perf.log")
+    static let perfEnabled: Bool = {
+        if ProcessInfo.processInfo.environment["POLARIS_PERF"] != nil { return true }
+        let marker = (NSHomeDirectory() as NSString).appendingPathComponent(".commandem-perf-on")
+        return FileManager.default.fileExists(atPath: marker)
+    }()
+    private static let perfQueue = DispatchQueue(label: "commandem.perf")
+    // perfWrite serializes appends off the caller's thread, so tracing never
+    // adds cost to the main thread it's measuring.
+    static func perfWrite(_ s: String) {
+        guard perfEnabled else { return }
+        perfQueue.async {
+            let line = (s.hasSuffix("\n") ? s : s + "\n")
+            guard let data = line.data(using: .utf8) else { return }
+            if let h = FileHandle(forWritingAtPath: perfLogPath) {
+                h.seekToEndOfFile(); h.write(data); try? h.close()
+            } else {
+                try? data.write(to: URL(fileURLWithPath: perfLogPath))
+            }
+        }
+    }
+
     static func captureRaw(binary: String, args: [String], cwd: String?,
                            stdin: String? = nil) async -> Result {
-        await withCheckedContinuation { cont in
+        let perfT0 = perfEnabled ? Date() : nil
+        let perfLabel = perfEnabled
+            ? "\((binary as NSString).lastPathComponent) \(args.prefix(3).joined(separator: " "))"
+            : ""
+        let onMain = perfEnabled && Thread.isMainThread
+        return await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
+                if let perfT0 {
+                    // spawn latency: time from call to just-before p.run()
+                    let spawnDelay = Int(Date().timeIntervalSince(perfT0) * 1000)
+                    if spawnDelay > 4 || onMain {
+                        perfWrite("enqueue+spawn \(spawnDelay)ms\(onMain ? " CALLED-ON-MAIN" : "") -- \(perfLabel)")
+                    }
+                }
+                let runT0 = perfT0 != nil ? Date() : nil
                 let p = Process()
                 p.executableURL = URL(fileURLWithPath: binary)
                 p.arguments = args
@@ -93,6 +136,10 @@ enum CommandemExec {
                 outHandle.closeFile()
                 errQueue.sync {}  // join the stderr drain
                 p.waitUntilExit()
+                if let runT0 {
+                    let runMs = Int(Date().timeIntervalSince(runT0) * 1000)
+                    perfWrite("SUBPROC \(runMs)ms -- \(perfLabel)")
+                }
                 let out = String(data: outData, encoding: .utf8)?
                     .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let err = String(data: errData, encoding: .utf8)?

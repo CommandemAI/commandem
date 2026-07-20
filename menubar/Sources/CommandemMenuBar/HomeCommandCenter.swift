@@ -379,9 +379,17 @@ struct HomeFleetFeed: View {
                 loaded = true; return
             }
             await refreshGit() // expensive (git across every repo): once on open
+            await refreshReceipts() // once on open; then only on the slow tick
+            var tick = 0
             while !Task.isCancelled {
                 await pollFast()
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                tick += 1
+                // Receipts (finished-run history) change only when a run ends,
+                // so they don't need the live cadence -- refresh every ~20s
+                // instead of every poll (measured: was 1/3 of the home's
+                // subprocess churn for near-static data).
+                if tick % 4 == 0 { await refreshReceipts() }
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
             }
         }
     }
@@ -500,12 +508,15 @@ struct HomeFleetFeed: View {
     private func pollFast() async {
         async let r = fetch(["queue", "--json"], as: [AgentRunJSON].self)
         async let a = fetch(["approvals", "--json"], as: [ApprovalEntryJSON].self)
-        async let rec = fetchReceipts()
-        let (nr, na, nrec) = await (r, a, rec)
+        let (nr, na) = await (r, a)
         if let nr, nr != runs { runs = nr }
         if let na, na != approvals { approvals = na }
-        if let nrec, nrec != receipts { receipts = nrec }
         loaded = true
+    }
+    // Receipts on the slow tick (see the poll loop): near-static data, so it
+    // doesn't ride the fast queue/approvals cadence.
+    private func refreshReceipts() async {
+        if let nrec = await fetchReceipts(), nrec != receipts { receipts = nrec }
     }
     private func refreshGit() async {
         if let g = await fetchGit(), g != git { git = g }
