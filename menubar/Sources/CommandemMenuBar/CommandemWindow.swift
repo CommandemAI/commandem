@@ -949,7 +949,7 @@ struct CommandemWindowView: View {
         }
         .buttonStyle(.borderless).font(.body)
         .padding(.horizontal, Space.sm).frame(height: 38).frame(maxWidth: .infinity)
-        .background(WindowDragArea().background(.bar))
+        .background(WindowDragArea().themedSurface(.surface, fallback: .bar))
     }
 
     // titlebarLeadingButtons / titlebarTrailingButtons are the former panesMenu
@@ -1136,6 +1136,7 @@ struct CommandemWindowView: View {
             // The sidebar's own menu (controls + filter field) at the top of its
             // column.
             .safeAreaInset(edge: .top, spacing: 0) { sidebarMenu }
+            .themedListBackground(.sidebar)
             .safeAreaInset(edge: .bottom) {
                 if selectMode { bulkBar }
             }
@@ -1150,7 +1151,7 @@ struct CommandemWindowView: View {
                     Spacer()
                 }
                 .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(.bar)
+                .themedSurface(.surface, fallback: .bar)
             }
             } // end else (project list)
             } // end Group (project list vs file browser)
@@ -1379,6 +1380,7 @@ struct CommandemWindowView: View {
             // HERE (the detail column) so it floats over the dual panes while the
             // sidebar stays visible.
             detailPanes
+                .themedSurface(.base, fallback: Color.clear)
                 .overlay {
                     if homeActive { homeSuperPane }
                 }
@@ -1807,7 +1809,7 @@ struct CommandemWindowView: View {
             .controlSize(.small)
         }
         .padding(Space.sm)
-        .background(.bar)
+        .themedSurface(.surface, fallback: .bar)
     }
 
     // rowDetail keeps the sidebar scannable: the colored dot already

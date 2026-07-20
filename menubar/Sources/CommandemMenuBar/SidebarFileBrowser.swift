@@ -89,7 +89,7 @@ struct SidebarFileBrowser: View {
             .keyboardShortcut("r", modifiers: .command)
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(.bar)
+        .themedSurface(.surface, fallback: .bar)
     }
 
     private var searchField: some View {
@@ -265,7 +265,7 @@ struct FilePaneView: View {
             Button(action: onClose) { Image(systemName: "xmark.circle.fill") }
                 .buttonStyle(.borderless).help("Close file pane").accessibilityLabel("Close file pane")
         }
-        .padding(.horizontal, Space.sm).padding(.vertical, 5).background(.bar)
+        .padding(.horizontal, Space.sm).padding(.vertical, 5).themedSurface(.surface, fallback: .bar)
     }
 
     @ViewBuilder
