@@ -801,6 +801,20 @@ enum Snapshot {
                 lifts: [PolicyRule(entry: "Bash(git push:*)", tier: "lift", source: "global")]))
         }
 
+        // Standing-directives onboarding menu: the module toggles + params
+        // (privacy with hide-email on, finish set to local tests, commit off).
+        trace("37-directives")
+        shot("37-directives", into: dir, size: CGSize(width: 620, height: 560)) {
+            DirectivesEditorSheet(fixtureModules: [
+                DirectiveModule(id: "privacy", title: "Identity & privacy", enabled: true,
+                                params: ["pseudonym": "", "hide_email": "true"]),
+                DirectiveModule(id: "secrets", title: "Secrets hygiene", enabled: true, params: nil),
+                DirectiveModule(id: "finish", title: "Finish the work honestly", enabled: true,
+                                params: ["tests": "local"]),
+                DirectiveModule(id: "commit", title: "Commit hygiene", enabled: false, params: nil),
+            ])
+        }
+
         // PDF viewing (new): a .pdf in the Files tab used to dead-end at
         // "Unable to read file"; PDFPreview (PDFKit) renders it. Fixture PDF is
         // generated in-harness so no binary lives in the repo.

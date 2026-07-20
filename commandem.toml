@@ -469,7 +469,7 @@ check_interval_minutes = 15
 [[phase]]
   title = "Make roadmap upkeep a REQUIREMENT: a standing directive ('keep the roadmap current') propagated to every project's CLAUDE.md via brief (the rule agents read every session) + a 'roadmap current' health check that fails a roadmap naming no now/next work (the audit that surfaces drift in attention). Hard commit-gate (Layer 3) deferred as opt-in. Root: the agent skipped roadmap updates until prompted 2026-07-20."
   status = "done"
-  note = "Shipped 2026-07-20. Directive in 41 repos; health check tested. Layer 3 (pre-commit block on feat/fix without a roadmap change) available if wanted."
+  note = "Shipped 2026-07-20: CLI (onboard) + app Settings 'Standing directives' pane (toggles, pseudonym/hide-email/test-mode controls, live preview, propagate button). hide_email decoupled from pseudonym per user."
   issue = 0
 
 [[phase]]
