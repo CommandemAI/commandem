@@ -403,7 +403,9 @@ func previewToolInput(tool string, raw json.RawMessage) string {
 	switch tool {
 	case "Bash":
 		s = pick("command")
-	case "Edit", "Write", "NotebookEdit", "MultiEdit":
+	case "Read", "Edit", "Write", "NotebookEdit", "MultiEdit":
+		// Read was previously unlisted, so its preview showed the raw JSON
+		// blob; picking the path gives a clean, click-to-open preview.
 		s = pick("file_path", "notebook_path", "path")
 	}
 	if s == "" {
@@ -416,6 +418,32 @@ func previewToolInput(tool string, raw json.RawMessage) string {
 		s = string(rs[:max]) + "..."
 	}
 	return s
+}
+
+// toolFilePath returns the absolute file path a file tool touched
+// (Read/Edit/Write/NotebookEdit/MultiEdit), extracted structurally from the
+// tool input. Empty for a non-file tool (Bash/Grep/Glob/...) or when no path
+// key is present. This is the structured companion to previewToolInput: the
+// window uses it for click-to-open and the "files touched this session" list,
+// rather than re-parsing the lossy, truncated preview string.
+func toolFilePath(tool string, raw json.RawMessage) string {
+	switch tool {
+	case "Read", "Edit", "Write", "NotebookEdit", "MultiEdit":
+	default:
+		return ""
+	}
+	var m map[string]any
+	if json.Unmarshal(raw, &m) != nil {
+		return ""
+	}
+	for _, k := range []string{"file_path", "notebook_path", "path"} {
+		if v, ok := m[k].(string); ok {
+			if v = strings.TrimSpace(v); v != "" {
+				return v
+			}
+		}
+	}
+	return ""
 }
 
 // diffForTool renders a bounded "-/+" preview of a proposed edit so an

@@ -63,6 +63,9 @@ struct ChatPaneView: View {
     // ScrollViewReader so navigation re-centers the match).
     @State var showFind = false
     @State var findQuery = ""
+    // "Files touched this session" popover (the differentiator vs VS Code's
+    // weak file navigation from chat).
+    @State var showFiles = false
     @State var findIndex = 0
     @State var findScrollTarget: UUID?
     // Tracks the project this view's @State was loaded for. With the
@@ -229,6 +232,22 @@ struct ChatPaneView: View {
                 if chat.costUSD > 0 {
                     Text(String(format: "$%.4f", chat.costUSD))
                         .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                // Files touched this session: a one-click index of every file
+                // Claude read or edited, opening each in the editor. This is
+                // the "view files mentioned in chat" surface -- what VS Code's
+                // Claude chat does poorly. Hidden until a file is touched.
+                if !chat.filesTouched.isEmpty {
+                    Button {
+                        showFiles.toggle()
+                    } label: {
+                        Label("\(chat.filesTouched.count)", systemImage: "doc.text.magnifyingglass")
+                            .font(.caption)
+                    }
+                    .help("Files touched this session — click to open")
+                    .popover(isPresented: $showFiles, arrowEdge: .bottom) {
+                        filesTouchedPopover
+                    }
                 }
                 Button {
                     showFind.toggle()
@@ -660,6 +679,55 @@ struct ChatPaneView: View {
     // Banner shown when the safety system flags/declines a turn. Offers a
     // one-click retry on the fallback model (hidden when already on it).
     @ViewBuilder
+    // filesTouchedPopover lists every file the session read or edited, newest
+    // first, each a click-to-open row. An edited file (pencil) is visually
+    // distinct from a read-only one (eye), and edited files sort implicitly
+    // higher only by recency -- the list is the session's file footprint at a
+    // glance, the thing you can't get from VS Code's Claude chat.
+    private var filesTouchedPopover: some View {
+        let files = chat.filesTouched
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Files this session")
+                    .font(.caption.weight(.semibold))
+                Spacer()
+                Text("\(files.count)")
+                    .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, Space.sm).padding(.vertical, 6)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(files) { f in
+                        Button {
+                            openFileInVSCode(f.path, onError: { model.flash($0) })
+                            showFiles = false
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: f.edited ? "pencil" : "eye")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(f.edited ? Color.accentColor : .secondary)
+                                    .frame(width: 14)
+                                Text(f.name)
+                                    .font(.caption)
+                                    .lineLimit(1).truncationMode(.middle)
+                                Spacer(minLength: 8)
+                                Image(systemName: "arrow.up.forward.square")
+                                    .font(.system(size: 9)).foregroundStyle(.tertiary)
+                            }
+                            .contentShape(Rectangle())
+                            .padding(.horizontal, Space.sm).padding(.vertical, 5)
+                        }
+                        .buttonStyle(.plain)
+                        .help(f.path)
+                    }
+                }
+            }
+            .frame(maxHeight: 280)
+        }
+        .frame(width: 300)
+    }
+
     private func flaggedBanner(_ flagged: CommandemChat.FlaggedTurn) -> some View {
         HStack(spacing: Space.sm) {
             Image(systemName: "exclamationmark.shield.fill").foregroundStyle(.orange)

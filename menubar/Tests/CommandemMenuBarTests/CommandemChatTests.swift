@@ -567,4 +567,51 @@ extension CommandemChatTests {
     // without a live proxy. The commitLive()-first guarantee at each sync
     // point is covered structurally + by the two coalescing tests above,
     // which prove buffered order is preserved on commit.)
+
+    // A tool event carries a structured file_path (the "view files in chat"
+    // surface): it decodes onto the message AND folds into filesTouched.
+    func testToolEventFilePathDecodesAndCollects() throws {
+        let json = """
+        {"event":"tool","tool":"Edit","tool_id":"t1","file_path":"/a/y.go"}
+        """.data(using: .utf8)!
+        let e = try JSONDecoder().decode(ChatEvent.self, from: json)
+        XCTAssertEqual(e.filePath, "/a/y.go", "file_path must decode")
+
+        let c = CommandemChat()
+        handleJSONHelper(c, #"{"event":"tool","tool":"Edit","tool_id":"t1","file_path":"/a/y.go"}"#)
+        // filesTouched updates synchronously at handle time (storm-safe).
+        XCTAssertEqual(c.filesTouched.first?.path, "/a/y.go")
+        XCTAssertTrue(c.filesTouched.first?.edited ?? false, "Edit is an editing tool")
+        // The tool row buffers in liveBuf; a following message flushes it to
+        // `messages` (the same commit path the coalescing tests use).
+        handleJSONHelper(c, #"{"event":"message","role":"assistant","text":"done"}"#)
+        let row = c.messages.first(where: { $0.toolID == "t1" })
+        XCTAssertEqual(row?.filePath, "/a/y.go", "filePath rides on the tool message")
+    }
+
+    // filesTouched: most-recent-first, deduped; a re-touch moves the file to
+    // the front and OR-s in `edited`; a read never downgrades a prior edit.
+    func testFilesTouchedOrderingAndEditFlag() {
+        let c = CommandemChat()
+        c.recordTouchedFile("/a/x.go", tool: "Read")   // [x(read)]
+        c.recordTouchedFile("/a/y.go", tool: "Edit")   // [y(edit), x(read)]
+        c.recordTouchedFile("/a/x.go", tool: "Read")   // [x(read), y(edit)]
+        c.recordTouchedFile("/a/y.go", tool: "Write")  // [y(edit), x(read)]
+
+        XCTAssertEqual(c.filesTouched.map(\.path), ["/a/y.go", "/a/x.go"],
+                       "most-recent-first, deduped")
+        XCTAssertEqual(c.filesTouched.first(where: { $0.path == "/a/y.go" })?.edited, true)
+        XCTAssertEqual(c.filesTouched.first(where: { $0.path == "/a/x.go" })?.edited, false,
+                       "a read-only file stays not-edited")
+
+        // rebuild from a message array (the cached-restore path) reproduces it.
+        var msgs: [CommandemChat.ChatMessage] = []
+        for (tool, path) in [("Read", "/a/x.go"), ("Edit", "/a/y.go")] {
+            var m = CommandemChat.ChatMessage(role: "tool", text: "")
+            m.toolName = tool; m.filePath = path
+            msgs.append(m)
+        }
+        c.rebuildFilesTouched(from: msgs)
+        XCTAssertEqual(c.filesTouched.map(\.path), ["/a/y.go", "/a/x.go"])
+    }
 }
