@@ -357,13 +357,32 @@ final class CommandemChat {
     // the exact trap the pipe-reader fix just escaped).
     private static let historyTrimSlack = 256
     private(set) var historyTruncated = false
+
+    // Cap the STORED text of a replayed/historical message. The 500-message
+    // count clamp bounds HOW MANY rows we keep, but not how BIG each is -- a
+    // single giant row (a multi-MB tool dump or pasted file, common in a large
+    // resumed session) still materialized in full, and SwiftUI resolves the
+    // whole AttributedString (incl. accessibility) on layout. A 220MB session
+    // did this across enough rows to hit 27GB RSS and wedge the render loop.
+    // Bound each historical row's text; the FULL content stays on disk
+    // (`commandem sessions --view`), and the model keeps full context
+    // server-side, so this is display-only. 16000 > the 6000 fold threshold,
+    // so a folded preview still renders normally.
+    static let historicalTextCap = 16000
+    static func boundHistorical(_ m: ChatMessage) -> ChatMessage {
+        guard m.text.count > historicalTextCap else { return m }
+        var out = m
+        out.text = String(m.text.prefix(historicalTextCap)) +
+            "\n\n… (truncated; full text via `commandem sessions --view`)"
+        return out
+    }
     // Set in start() when we optimistically pre-populated `messages` from the
     // transcript cache; the `ready` replay reconciles against it.
     private var preloadedSID: String?
 
     // appendHistory buffers a replayed message under the retention bound.
     private func appendHistory(_ m: ChatMessage) {
-        historyBuffer.append(m)
+        historyBuffer.append(Self.boundHistorical(m))
         if historyBuffer.count > Self.maxRetainedHistory + Self.historyTrimSlack {
             historyBuffer.removeFirst(historyBuffer.count - Self.maxRetainedHistory)
             historyTruncated = true
@@ -400,7 +419,7 @@ final class CommandemChat {
     struct ChatMessage: Identifiable, Hashable {
         let id = UUID()
         let role: String  // "user" | "assistant" | "system" | "tool" | "sidecar"
-        let text: String
+        var text: String  // var so boundHistorical can cap a giant replayed row
         var timestamp = Date()  // event ts (replay = original) or now
         var historical = false  // replayed from a resumed session
         var queued = false      // sent while a turn was in flight; the
@@ -514,8 +533,15 @@ final class CommandemChat {
         // if identical -> no flicker, replaced if the session changed).
         preloadedSID = nil
         if let resume, !resume.isEmpty, !fork, let cached = ChatTranscriptCache.get(resume) {
-            messages = cached
-            rebuildFilesTouched(from: cached)  // keep the files list in sync with a restored transcript
+            // Bound the restored transcript the same way replay is bounded: the
+            // last maxRetainedHistory rows, each text-capped, so restoring a big
+            // cached session can't re-trigger the materialization blow-up.
+            let trimmed = cached.count > Self.maxRetainedHistory
+                ? Array(cached.suffix(Self.maxRetainedHistory)) : cached
+            let bounded = trimmed.map(Self.boundHistorical)
+            messages = bounded
+            if bounded.count < cached.count { historyTruncated = true }
+            rebuildFilesTouched(from: bounded)  // keep the files list in sync with a restored transcript
             preloadedSID = resume
         }
 

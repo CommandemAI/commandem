@@ -568,6 +568,20 @@ extension CommandemChatTests {
     // point is covered structurally + by the two coalescing tests above,
     // which prove buffered order is preserved on commit.)
 
+    // A giant historical/replayed message has its STORED text capped so a big
+    // resumed session can't blow up materialization (the 220MB->27GB freeze).
+    func testHistoricalTextCapBoundsGiantMessage() {
+        let big = CommandemChat.ChatMessage(role: "assistant",
+                                            text: String(repeating: "x", count: 500_000))
+        let bounded = CommandemChat.boundHistorical(big)
+        XCTAssertLessThan(bounded.text.count, CommandemChat.historicalTextCap + 120,
+                          "giant historical text must be capped near the cap")
+        XCTAssertTrue(bounded.text.contains("truncated"), "shows a truncation marker")
+        // A normal-size message is returned untouched (identity).
+        let small = CommandemChat.ChatMessage(role: "assistant", text: "hello")
+        XCTAssertEqual(CommandemChat.boundHistorical(small).text, "hello")
+    }
+
     // A tool event carries a structured file_path (the "view files in chat"
     // surface): it decodes onto the message AND folds into filesTouched.
     func testToolEventFilePathDecodesAndCollects() throws {

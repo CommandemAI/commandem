@@ -23,7 +23,12 @@ struct MarkdownText: View {
     var scale: CGFloat = 1
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
+        // Named so a render storm in the markdown/AttributedString layer is
+        // identified next time -- the 2026-07-20 big-session freeze churned
+        // here + in platform-view AX resolution but RenderWatch had no tick to
+        // name it (the storm was invisible until a manual spindump).
+        let _ = RenderWatch.tick("MarkdownText")
+        return VStack(alignment: .leading, spacing: Space.sm) {
             ForEach(Array(Self.cachedBlocks(text).enumerated()), id: \.offset) { _, blk in
                 switch blk {
                 case .prose(let s):

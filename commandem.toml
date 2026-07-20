@@ -477,4 +477,22 @@ check_interval_minutes = 15
   status = "now"
   note = "CLI backend shipped 2026-07-20 (internal/brief modules + onboard verb, tested). NEXT: an app Settings 'Standing directives' pane as the visual menu."
   issue = 0
+
+[[phase]]
+  title = "Fix the big-session freeze: bound transcript MATERIALIZATION, not just painting. Resuming a 220MB session inflated to 27GB RSS + an unbounded SwiftUI AttributeGraph loop (Picker/PopUp accessibility-label resolution via uncached CFBundle scans), OOM-jetsammed the machine. Cap replayed history at ingest (keep last K messages, drop older to a banner) + cap per-historical-message stored text. Also harden the Settings-pane Binding(set:) mutation footgun. Root: same class as claude-code#21022."
+  status = "done"
+  note = "Diagnosed 2026-07-20 from the .hang spindump + a live sample. RenderWatch missed it (no tick in the markdown/platform-view layer) -- add a MarkdownText tick."
+  issue = 0
+
+[[phase]]
+  title = "Skill-effectiveness measurement (quantifiable, not stockpiled): a with/without eval harness for directives + recipes + memory seeds reporting pass-rate delta AND token cost, so commandem's injected context is PROVEN useful and the inert gets pruned. The layer-above MEASURES the context it injects -- a moat no single-agent tool has, and the honest claim 'ours is optimized to actually help, with data'. Splits skills into capability (pass-rate-testable) / convention (private, non-derivable = the winners) / safety (risk, not pass-rate). Root: SWE-Skills-Bench arXiv 2603.15401 -- 39/49 public skills add zero, 3 hurt, token overhead up to 451%; only non-derivable knowledge helped."
+  status = "next"
+  milestone = "Prove the cross-project moat"
+  issue = 0
+
+[[phase]]
+  title = "Directive + recipe audit (the manual precursor to the measurement harness): go through every standing directive, recipe/blueprint, and default memory seed and mark keep/prune/demote through the SWE-Skills-Bench lens -- capability skills face the pass-rate bar (prune the generic a frontier model already does, e.g. 'finish honestly'), convention skills (your private non-derivable rules) are the keepers, safety/guardrail skills are kept on a risk axis not pass-rate. Also surface the token cost each adds to every session."
+  status = "next"
+  milestone = "Prove the cross-project moat"
+  issue = 0
 # <<< commandem roadmap <<<
