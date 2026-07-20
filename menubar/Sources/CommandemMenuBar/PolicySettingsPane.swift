@@ -143,6 +143,12 @@ struct PolicyEditorSheet: View {
     // manifest [policy] table is edited. Threaded through every policy command.
     @State private var scopeProject: String?
     @State private var projectNames: [String] = []
+    // Type-to-confirm ONLY the GLOBAL "disable all guardrails" (the big blast
+    // radius: every repo at once). Per-project + per-command stay one click.
+    @State private var showGlobalDisableConfirm = false
+    @State private var confirmDisableText = ""
+    // The phrase the user must type to arm the global floor disable.
+    private static let disablePhrase = "disable all"
 
     // The project-pattern suffix appended to every policy command for the
     // current scope ([] for global).
@@ -269,8 +275,17 @@ struct PolicyEditorSheet: View {
                     if floorFullyLifted {
                         Button("Restore full floor") { restoreWholeFloor() }
                     } else {
-                        Button("Disable all guardrails", role: .destructive) { disableWholeFloor() }
-                            .help("Lift every gated command for \(scopeProject ?? "all projects") in one click. Stays disclosed at every run start; a banner shows while off.")
+                        Button("Disable all guardrails", role: .destructive) {
+                            // Global = every repo at once: gate it behind a
+                            // type-to-confirm. A single project is one click.
+                            if scopeProject == nil {
+                                confirmDisableText = ""
+                                showGlobalDisableConfirm = true
+                            } else {
+                                disableWholeFloor()
+                            }
+                        }
+                        .help("Lift every gated command for \(scopeProject ?? "all projects"). Global requires typing to confirm; a single project is one click. Stays disclosed at every run start; a banner shows while off.")
                     }
                     Button("Reset to safe defaults", role: .destructive) { resetAll() }
                         .help("Remove every override — every command back to its default deny.")
@@ -305,6 +320,43 @@ struct PolicyEditorSheet: View {
         } message: {
             Text("Agents will be able to run it with no human in the loop. Written to policy.toml (unsafe_allow) and named on stderr at every run start — never silent.")
         }
+        .sheet(isPresented: $showGlobalDisableConfirm) { globalDisableConfirmSheet }
+    }
+
+    // globalDisableConfirmSheet: the type-to-confirm gate for lifting the whole
+    // floor GLOBALLY (all repos). Deliberately higher friction than any other
+    // action here — a stray click must not disarm every project's guardrails.
+    private var globalDisableConfirmSheet: some View {
+        let armed = confirmDisableText.trimmingCharacters(in: .whitespaces).lowercased() == Self.disablePhrase
+        return VStack(alignment: .leading, spacing: Space.md) {
+            Label("Disable ALL guardrails, for ALL projects?", systemImage: "exclamationmark.shield.fill")
+                .font(.headline).foregroundStyle(StatusPalette.bad)
+            Text("Every gated command (git push, ssh, aws, curl, publishers, WebFetch, …) will be PERMITTED in unattended agent runs across every registered repo. It stays disclosed — a banner while off + stderr at every run start — but nothing will block an agent from running these.")
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Type \(Text("“\(Self.disablePhrase)”").bold()) to confirm:")
+                    .font(.caption)
+                TextField(Self.disablePhrase, text: $confirmDisableText)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { if armed { confirmGlobalDisable() } }
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { showGlobalDisableConfirm = false }
+                    .keyboardShortcut(.cancelAction)
+                Button("Disable all guardrails", role: .destructive) { confirmGlobalDisable() }
+                    .disabled(!armed)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(Space.lg)
+        .frame(width: 460)
+    }
+
+    private func confirmGlobalDisable() {
+        showGlobalDisableConfirm = false
+        disableWholeFloor()
     }
 
     private func categoryHeader(_ cat: PolicyCategory) -> some View {
