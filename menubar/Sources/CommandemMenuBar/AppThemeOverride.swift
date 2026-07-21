@@ -190,8 +190,9 @@ struct ThemeSettingsSection: View {
                 }
                 .labelsHidden().fixedSize().disabled(busy)
                 Button("Import…") { importPanel() }.disabled(busy)
+                Button("Import all from VS Code") { importAll() }.disabled(busy)
             }
-            Text("Import a VS Code color theme (.json): it drives the terminal, editor, syntax, and accent. Applies live. \(status)")
+            Text("Import a VS Code color theme (.json), or pull in every theme installed in VS Code/Cursor. Drives the terminal, editor, syntax, and accent. Applies live. \(status)")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -212,6 +213,22 @@ struct ThemeSettingsSection: View {
                 status = "Reverted to presets."
             } else if await ThemeStore.activate(name, commandemPath: commandemPath) {
                 status = "\(name) applied."
+            }
+            await reload()
+            busy = false
+        }
+    }
+
+    private func importAll() {
+        Task {
+            busy = true
+            let r = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "import", "--all", "--json"])
+            if r.ok, let d = r.output.data(using: .utf8),
+               let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+               let n = obj["imported"] as? Int {
+                status = "Imported \(n) themes from your editors — pick one above."
+            } else {
+                status = r.stderr.isEmpty ? "No VS Code themes found." : r.stderr
             }
             await reload()
             busy = false
