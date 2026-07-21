@@ -85,12 +85,30 @@ var vsAnsiKeys = []string{
 	"terminal.ansiBrightBlue", "terminal.ansiBrightMagenta", "terminal.ansiBrightCyan", "terminal.ansiBrightWhite",
 }
 
-// vscodeTheme is the subset of a VS Code color theme we read.
+// vscodeTheme is the subset of a VS Code color theme we read. Colors values are
+// json.RawMessage, not string: a VALID theme (e.g. GitHub's) can carry a
+// non-string value like a color-scale array under some keys, and a strict
+// map[string]string would reject the whole file. colorStr extracts a string
+// value and skips anything else.
 type vscodeTheme struct {
-	Name        string            `json:"name"`
-	Type        string            `json:"type"` // "dark" | "light" | "hc"
-	Colors      map[string]string `json:"colors"`
-	TokenColors []vscodeToken     `json:"tokenColors"`
+	Name        string                     `json:"name"`
+	Type        string                     `json:"type"` // "dark" | "light" | "hc"
+	Colors      map[string]json.RawMessage `json:"colors"`
+	TokenColors []vscodeToken              `json:"tokenColors"`
+}
+
+// colorStr returns the string value of a colors key, or "" for a missing key
+// or a non-string value (an array/object/number).
+func (vt vscodeTheme) colorStr(key string) string {
+	raw, ok := vt.Colors[key]
+	if !ok {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		return ""
+	}
+	return s
 }
 
 // vscodeToken is one tokenColors entry. Scope is a string OR a []string in the
@@ -150,16 +168,28 @@ func ImportVSCode(data []byte, name string) (Theme, error) {
 
 	c := func(keys ...string) string {
 		for _, k := range keys {
-			if v := normHex(vt.Colors[k]); v != "" {
+			if v := normHex(vt.colorStr(k)); v != "" {
 				return v
 			}
 		}
 		return ""
 	}
 
+	// Appearance: some themes declare light/dark only in the extension's
+	// package.json (uiTheme), NOT the theme JSON's `type` -- so trust the actual
+	// background luminance when present (the ground truth), falling back to
+	// `type` when there's no background. Getting this wrong sets the app's
+	// colorScheme wrong and breaks text contrast.
 	appearance := "dark"
 	if strings.EqualFold(vt.Type, "light") {
 		appearance = "light"
+	}
+	if bg := normHex(vt.colorStr("editor.background")); bg != "" {
+		if luminance(bg) > 0.5 {
+			appearance = "light"
+		} else {
+			appearance = "dark"
+		}
 	}
 	// Sensible ground colors per appearance when a key is missing.
 	defBG, defFG := "#1e1e1e", "#d4d4d4"
@@ -228,6 +258,15 @@ func blendHex(a, b string, t float64) string {
 		return int(v + 0.5)
 	}
 	return fmt.Sprintf("#%02x%02x%02x", lerp(ar, br), lerp(ag, bg), lerp(ab, bb))
+}
+
+// luminance is perceptual brightness in [0,1] (Rec. 601). >0.5 = a light color.
+func luminance(hex string) float64 {
+	r, g, b, ok := rgb(hex)
+	if !ok {
+		return 0
+	}
+	return (0.299*float64(r) + 0.587*float64(g) + 0.114*float64(b)) / 255
 }
 
 func rgb(hex string) (r, g, b int, ok bool) {
@@ -327,6 +366,40 @@ func Load(name string) (Theme, error) {
 		return Theme{}, fmt.Errorf("corrupt theme %q: %w", name, err)
 	}
 	return t, nil
+}
+
+// DiscoverVSCode finds VS Code color-theme JSON files installed on this
+// machine: the built-in themes inside the VS Code / Cursor / VSCodium /
+// Insiders app bundles, plus every installed theme extension under the user's
+// extension dirs. Returns absolute paths, deduped + sorted. Not every match is
+// a COLOR theme (icon themes live in the same dir); ImportVSCode rejects those.
+func DiscoverVSCode() []string {
+	home, _ := os.UserHomeDir()
+	var patterns []string
+	for _, app := range []string{
+		"/Applications/Visual Studio Code.app",
+		"/Applications/Visual Studio Code - Insiders.app",
+		"/Applications/VSCodium.app",
+		"/Applications/Cursor.app",
+	} {
+		patterns = append(patterns, filepath.Join(app, "Contents/Resources/app/extensions/*/themes/*.json"))
+	}
+	for _, dir := range []string{".vscode", ".vscode-insiders", ".vscodium", ".cursor"} {
+		patterns = append(patterns, filepath.Join(home, dir, "extensions/*/themes/*.json"))
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, p := range patterns {
+		matches, _ := filepath.Glob(p)
+		for _, m := range matches {
+			if !seen[m] {
+				seen[m] = true
+				out = append(out, m)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // activePath holds the slug of the active theme ("" file / absent = none, the

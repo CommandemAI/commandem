@@ -28,8 +28,11 @@ func cmdTheme(cmd *cobra.Command, args []string) int {
 	}
 	switch args[0] {
 	case "import":
+		if all, _ := cmd.Flags().GetBool("all"); all {
+			return themeImportAll(jsonOut)
+		}
 		if len(args) < 2 {
-			fmt.Fprintln(os.Stderr, "commandem: `theme import` needs a .json file, e.g. `commandem theme import dracula.json`.")
+			fmt.Fprintln(os.Stderr, "commandem: `theme import` needs a .json file (or --all to import every installed VS Code theme).")
 			return 2
 		}
 		name, _ := cmd.Flags().GetString("name")
@@ -100,6 +103,41 @@ func themeImport(path, name string, use, jsonOut bool) int {
 	} else {
 		fmt.Printf("\nActivate it: `commandem theme use %q`\n", t.Name)
 	}
+	return 0
+}
+
+// themeImportAll discovers + imports every installed VS Code color theme.
+func themeImportAll(jsonOut bool) int {
+	paths := theme.DiscoverVSCode()
+	imported, skipped := 0, 0
+	var names []string
+	for _, p := range paths {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			skipped++
+			continue
+		}
+		t, err := theme.ImportVSCode(data, "")
+		if err != nil {
+			skipped++ // icon theme / token-only / include-only (no colors) -- expected
+			continue
+		}
+		if theme.Save(t) != nil {
+			skipped++
+			continue
+		}
+		imported++
+		names = append(names, t.Name)
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"imported": imported, "skipped": skipped, "names": names})
+	}
+	if len(paths) == 0 {
+		fmt.Println("No VS Code themes found (looked in VS Code / Cursor / VSCodium app bundles + ~/.vscode/extensions etc.).")
+		return 0
+	}
+	fmt.Printf("Imported %d theme(s) from your editors (%d skipped: icon/token-only/unparseable).\n", imported, skipped)
+	fmt.Println("Pick one in Settings -> Appearance -> Theme, or `commandem theme use \"<name>\"`.")
 	return 0
 }
 
