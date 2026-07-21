@@ -23,5 +23,31 @@ enum PrefsMigration {
                 defaults.set(value, forKey: newKey)
             }
         }
+        reconcileWindowFrames(defaults)
+    }
+
+    // reconcileWindowFrames clears the STALE window-frame autosave keys ONCE.
+    // The main window historically had two competing keys -- SwiftUI's
+    // WindowGroup(id: "commandem-main") autosave and a manual autosaver under
+    // "CommandemMainWindow" -- plus leftover "Polaris*"/"polaris-main" keys from
+    // the rename. They diverged, so the window opened at whichever the manual
+    // restore forced (a stale off-position frame) instead of where the user left
+    // it. The autosaver now shares SwiftUI's "commandem-main" name, so a single
+    // key remains; this drops the OTHERS so a stale far-off frame can't win.
+    //
+    // GUARDED by a one-shot flag: it must NOT run every launch, or it would wipe
+    // the user's real saved frame each time and nothing would ever persist. The
+    // live "commandem-main" key is intentionally KEPT (it's the single source of
+    // truth going forward).
+    static func reconcileWindowFrames(_ defaults: UserDefaults = .standard) {
+        let flag = "commandem.windowFrameReconciled.v1"
+        guard !defaults.bool(forKey: flag) else { return }
+        defaults.set(true, forKey: flag)
+        for key in defaults.dictionaryRepresentation().keys
+            where (key.hasPrefix("NSWindow Frame ") || key.hasPrefix("NSSplitView Subview Frames "))
+                && (key.contains("Polaris") || key.contains("polaris-main")
+                    || key.contains("CommandemMainWindow")) {
+            defaults.removeObject(forKey: key)
+        }
     }
 }
