@@ -37,8 +37,9 @@ launch/
 man/
 polaris.1
 
-# Visual snapshot harness render output (make snapshots)
+# Visual snapshot harness render output (make snapshots / make live-snapshots)
 menubar/.snapshots/
+menubar/.live-snapshots/
 
 # SwiftPM build dir for the iOS logic-test harness (ios/Package.swift)
 ios/.build/

@@ -1390,6 +1390,7 @@ struct CommandemWindowView: View {
         }
         .onAppear {
             model.refreshThemes() // populate the menu-bar Theme switcher
+            LiveSnapshot.run(model: model) // COMMANDEM_LIVE_SNAPSHOT: drive + capture the real window, then quit
             // Full Dock app: ensure the Dock icon + menu bar are present
             // (idempotent; also restores them if a "Minimize to Tray" had
             // dropped to .accessory). Inert under the snapshot harness.
