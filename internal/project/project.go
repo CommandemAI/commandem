@@ -148,6 +148,10 @@ type GitStatus struct {
 	// require_recent_commit). Zero when git log fails or the repo has
 	// no commits.
 	LastCommitTime time.Time `json:"last_commit_time,omitempty"`
+	// LastCommitSubject is the subject line of the most recent commit,
+	// surfaced as the sidebar's "last action" status ("committed <subject>").
+	// Empty when git log fails or the repo has no commits.
+	LastCommitSubject string `json:"last_commit_subject,omitempty"`
 	// DirtyFileCount is the number of uncommitted files (modified,
 	// staged, untracked) when Dirty is true. Used by the
 	// max_uncommitted_files custom attention rule. Zero when clean.

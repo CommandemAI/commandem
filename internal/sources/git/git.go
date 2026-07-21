@@ -99,11 +99,12 @@ func inspect(ctx context.Context, dir string) (project.GitStatus, error) {
 	gs := ParseStatus(out)
 	gs.FetchedAt = time.Now()
 
-	// Fetch the most recent commit's author timestamp for custom
-	// attention rules (stale_branch_days, require_recent_commit) and the
-	// ack hash. Memoized so the always-on stream doesn't re-spawn
-	// `git log` for every repo on every tick.
-	gs.LastCommitTime = cachedLastCommitTime(ctx, dir)
+	// Fetch the most recent commit's author timestamp AND subject: the time
+	// for custom attention rules (stale_branch_days, require_recent_commit)
+	// and the ack hash; the subject for the sidebar's "last action" status
+	// line ("committed <subject>"). Both come from ONE `git log -1`, memoized
+	// so the always-on stream doesn't re-spawn it for every repo on every tick.
+	gs.LastCommitTime, gs.LastCommitSubject = cachedLastCommitInfo(ctx, dir)
 
 	return gs, nil
 }
@@ -147,6 +148,7 @@ func ParseStatus(out []byte) project.GitStatus {
 type commitMemo struct {
 	reflogMtime time.Time
 	value       time.Time
+	subject     string
 }
 
 var (
@@ -162,27 +164,27 @@ var (
 // `git log` per tick for a value that only changes on commit. If the
 // reflog can't be located (no reflog, unreadable gitdir), fall back to
 // spawning each call -- correctness over the optimization.
-func cachedLastCommitTime(ctx context.Context, dir string) time.Time {
+func cachedLastCommitInfo(ctx context.Context, dir string) (time.Time, string) {
 	rp := reflogPath(dir)
 	if rp == "" {
-		return lastCommitTime(ctx, dir)
+		return lastCommitInfo(ctx, dir)
 	}
 	fi, err := os.Stat(rp)
 	if err != nil {
-		return lastCommitTime(ctx, dir)
+		return lastCommitInfo(ctx, dir)
 	}
 	mtime := fi.ModTime()
 	commitMemoMu.Lock()
 	m, ok := commitMemos[dir]
 	commitMemoMu.Unlock()
 	if ok && m.reflogMtime.Equal(mtime) {
-		return m.value
+		return m.value, m.subject
 	}
-	v := lastCommitTime(ctx, dir)
+	v, subj := lastCommitInfo(ctx, dir)
 	commitMemoMu.Lock()
-	commitMemos[dir] = commitMemo{reflogMtime: mtime, value: v}
+	commitMemos[dir] = commitMemo{reflogMtime: mtime, value: v, subject: subj}
 	commitMemoMu.Unlock()
-	return v
+	return v, subj
 }
 
 // reflogPath resolves <dir>/.git/logs/HEAD, handling the case where
@@ -215,26 +217,32 @@ func reflogPath(dir string) string {
 	return filepath.Join(gd, "logs", "HEAD")
 }
 
-// lastCommitTime returns the author timestamp of the most recent
-// commit in dir, or the zero time if unavailable.
-func lastCommitTime(ctx context.Context, dir string) time.Time {
+// lastCommitInfo returns the author timestamp AND subject of the most recent
+// commit in dir (zero time + "" if unavailable). Both fields come from ONE
+// `git log -1`, unit-separator (0x1f) delimited so the subject can contain
+// anything -- the same encoding internal/activity uses.
+func lastCommitInfo(ctx context.Context, dir string) (time.Time, string) {
 	cctx, cancel := context.WithTimeout(ctx, gitStatusTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, "git",
-		"-C", dir, "log", "-1", "--format=%aI")
+		"-C", dir, "log", "-1", "--format=%aI%x1f%s")
 	out, err := cmd.Output()
 	if err != nil {
-		return time.Time{}
+		return time.Time{}, ""
 	}
-	s := strings.TrimSpace(string(out))
-	if s == "" {
-		return time.Time{}
+	parts := strings.SplitN(strings.TrimRight(string(out), "\n"), "\x1f", 2)
+	if len(parts) == 0 || strings.TrimSpace(parts[0]) == "" {
+		return time.Time{}, ""
 	}
-	t, err := time.Parse(time.RFC3339, s)
+	t, err := time.Parse(time.RFC3339, strings.TrimSpace(parts[0]))
 	if err != nil {
-		return time.Time{}
+		return time.Time{}, ""
 	}
-	return t
+	subject := ""
+	if len(parts) == 2 {
+		subject = strings.TrimSpace(parts[1])
+	}
+	return t, subject
 }
 
 func parseAB(s string) int {
