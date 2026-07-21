@@ -511,4 +511,10 @@ check_interval_minutes = 15
   status = "now"
   note = "Theme engine DONE. Chrome pass: Phase A foundation (f311237) + Tier 1 structural surfaces (bb53507: sidebar/detail/overlays/7 bars, safe conditional seam) SHIPPED. REMAINING T2-T4 = ~40 translucent-tint sites (cards/rows/popovers/insets) needing per-site judgment (translucent overlays stay translucent; opaque cards->surface; fields->inset) + LIVE-window verification the snapshot harness can't give for window-level surfaces. Recommend: verify Tier 1 live + tune the surface ladder elevation steps if needed BEFORE grinding T2-4."
   issue = 0
+
+[[phase]]
+  title = "VS Code-style activity bar + collapsible side panel: replace the single project-list sidebar with (1) a CONDENSED mode -- a narrow rail of project avatars + status dots only (no names), the 'status icon + project icon only' ask; and (2) an ACTIVITY BAR -- a slim icon rail (Projects / Files explorer / Search / Git-diff / Agents) where clicking an icon expands its panel and clicking again collapses to just the rail (VS Code behavior). The file explorer becomes an activity-bar panel (today it's the sidebarFiles toggle that swaps the whole sidebar). Core main-window layout change -> deserves a focused effort, staged: P1 condensed icons-only project list (tractable), P2 the activity-bar+panel restructure (bigger)."
+  status = "next"
+  note = "User idea 2026-07-20. Current: NavigationSplitView with a project-list sidebar + a sidebarFiles toggle that swaps it to a file tree. High regression surface (window layout, focus/launch guards); build fresh, snapshot-verified, not at the tail of a long session."
+  issue = 0
 # <<< commandem roadmap <<<
