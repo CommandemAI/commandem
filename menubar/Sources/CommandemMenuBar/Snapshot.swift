@@ -171,10 +171,16 @@ enum Snapshot {
            "claude":{"session_count":3,"last_activity":"2026-05-16T11:00:00Z"}},
           {"name":"Auth Service","working_dir":"/Users/dev/auth-service",
            "is_periodic":true,"check_ok":true,"bucket":"quiet",
-           "icon_color":"#3fae9c","monogram":"AS"},
+           "icon_color":"#3fae9c","monogram":"AS",
+           "git":{"branch":"main","dirty":false,"ahead":0,"behind":0,
+             "last_commit_time":"2026-05-16T09:00:00Z",
+             "last_commit_subject":"fix(auth): rotate the session signing key"}},
           {"name":"Marketing Site","working_dir":"/Users/dev/marketing-site",
            "is_periodic":true,"check_ok":true,"bucket":"quiet",
-           "icon_color":"#e08a3c","monogram":"MS"}
+           "icon_color":"#e08a3c","monogram":"MS",
+           "git":{"branch":"main","dirty":true,"ahead":1,"behind":0,
+             "last_commit_time":"2026-05-16T08:00:00Z",
+             "last_commit_subject":"feat: add the pricing page hero section"}}
         ]
         """
         let m = CommandemModel()
@@ -1005,8 +1011,8 @@ enum Snapshot {
                 ForEach(ps) { p in
                     ProjectRow(
                         name: p.name,
-                        detail: sidebarDetail(p, attention: isAttn,
-                                              active: isActive),
+                        detail: sidebarRowDetail(p, statusMode: "action",
+                                                 attention: isAttn, active: isActive),
                         dotColor: color,
                         avatar: ProjectAvatar(p))
                 }
