@@ -89,6 +89,14 @@ struct ActivityFeedView: View {
                         onStartComment: { commentingOn = e.id },
                         onCancelComment: { if commentingOn == e.id { commentingOn = nil } },
                         onSubmitComment: { text in Task { await submit(eventID: e.id, text: text) } })
+                        // .equatable() makes SwiftUI actually CALL the row's ==
+                        // (which excludes the closures) -- without it the fresh
+                        // per-parent-render closures defeat the default diff and
+                        // every row re-renders on every parent pass. The live
+                        // harness caught this as a 120x/s ActivityEventRow storm
+                        // under real data (60 events); the fixture set was too
+                        // small to trip it.
+                        .equatable()
                 }
                 // Fold routine updates away by default; let the user expand them.
                 if curating, hiddenCount > 0 {
