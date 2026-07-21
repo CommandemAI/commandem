@@ -14,7 +14,7 @@ import SwiftUI
 // roadmapCompanion wiring).
 struct RoadmapView: View {
     let project: String
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     // Optional close handler -- the second-pane companion passes one (its header
     // shows an ×); the full Tab does not.
     var onClose: (() -> Void)? = nil

@@ -157,7 +157,7 @@ final class CommandemShell: ObservableObject {
 struct ShellPaneView: View {
     let project: String
     let workingDir: String
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @StateObject private var shell: CommandemShell
 
     @State private var input: String = ""

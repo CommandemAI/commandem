@@ -287,7 +287,7 @@ struct TerminalTabView: View {
 struct ShellTab: View {
     let project: String
     let workingDir: String
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @AppStorage("commandem.shellMode") private var mode = "terminal"
 
     var body: some View {

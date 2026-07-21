@@ -5,7 +5,7 @@ import SwiftUI
 // cross-project activity timeline that ActivityPaneView (per-project)
 // doesn't cover.
 struct GlobalActivityView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
 
     @State private var entries: [CommandemHistory.Entry] = []

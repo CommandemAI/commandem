@@ -994,6 +994,21 @@ action-bar storm, the typing-lag grind, the 199MB queue-parse):**
   @Observable FOOTGUN, twice-learned: passing a tracked property `inout`
   (adopt(&messages)) is a get+SET round-trip that PUBLISHES even when the
   closure mutates nothing -- search read-only, mutate only on a hit.
+- CommandemModel is ALSO @Observable now (migrated 2026-07-21), for the same
+  reason and with a bigger blast radius: as an ObservableObject its ~14
+  @Published properties fired objectWillChange for the WHOLE object, so ANY
+  change (a project's runningElapsed string, a claude transcript mtime, a
+  last_action_summary landing) re-rendered all 52 `@ObservedObject var model`
+  views -- including CommandemWindow, which reads model.projects 24x while
+  holding 6 Pickers + 7 Menus. That coarse invalidation was the ROOT of the
+  "generally sluggish" feel, and the amplifier behind the Picker storms: a
+  SwiftUI `Menu` builds content EAGERLY and every `Picker` is an
+  AppKitPopUpAdaptor doing UNCACHED CFBundle localized/AX-label lookups (the
+  cost every sample bottomed out in). Call sites are now plain `let model:
+  CommandemModel`; internal Tasks are @ObservationIgnored. Measured A/B on the
+  live harness: 42.3% -> 34.6% avg CPU. COROLLARY: the app has ~69 Pickers /
+  ~53 Menus, so a re-render is never cheap -- keep expensive AppKit-backed
+  leaves out of any view that subscribes to frequently-changing state.
 - HONEST CAVEAT: SwiftUI's row-skip can be bytewise (fresh capturing closures
   defeat it; EquatableView's == was observed not being called), so the macro
   defenses are the transcript-level gate + the message clamp + RenderWatch

@@ -8,7 +8,7 @@ import SwiftUI
 // never clutters the home. Polls on a slow cadence in .task (dies with the view)
 // and assigns state only on change, per the render doctrine.
 struct HomeRemindersPanel: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @State private var reminders: [PReminder] = []
     @State private var disabling: String?
 

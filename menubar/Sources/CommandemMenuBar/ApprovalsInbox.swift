@@ -7,7 +7,7 @@ import SwiftUI
 // `approvals` event, and Allow/Deny shell out to `commandem approve-tool`,
 // which routes the decision to the owning proxy.
 struct ApprovalsInboxView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -66,7 +66,7 @@ struct ApprovalsInboxView: View {
 }
 
 private struct ApprovalCard: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     let item: ApprovalItem
 
     var body: some View {

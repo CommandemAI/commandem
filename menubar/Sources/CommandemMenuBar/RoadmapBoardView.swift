@@ -7,7 +7,7 @@ import SwiftUI
 // comment-preserving `roadmap --set` writer. Single-user PM authoring over the
 // roadmap -- see the scope-evolution note in CLAUDE.md.
 struct RoadmapBoardView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
     // embedded = rendered inside the command center (no Done/dismiss, no fixed
     // min-width, bounded height so it lives in the home scroll). Standalone (the

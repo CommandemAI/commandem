@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct AddProjectView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
 
     @State private var dir = ""

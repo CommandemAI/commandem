@@ -13,7 +13,7 @@ import SwiftUI
 // MARK: - Command inlet
 
 struct HomeCommandBar: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     let onSelect: (String) -> Void
 
     enum Mode: String, CaseIterable, Identifiable {
@@ -339,7 +339,7 @@ struct HomeFleetFixture {
 }
 
 struct HomeFleetFeed: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
 
     @State private var runs: [AgentRunJSON] = []
     @State private var approvals: [ApprovalEntryJSON] = []

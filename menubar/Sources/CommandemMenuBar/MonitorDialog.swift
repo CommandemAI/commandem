@@ -5,7 +5,7 @@ import SwiftUI
 // toolbar antenna icon; surfaces up/down status, latency, and error
 // details per endpoint.
 struct MonitorView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
 
     @State private var report: CommandemMonitor.Report?

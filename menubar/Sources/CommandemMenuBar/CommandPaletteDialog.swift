@@ -15,7 +15,7 @@ struct PaletteCommand: Identifiable {
 // selected - that project's files (jump-to-open in VS Code). Enter runs the top
 // match, click runs any. macOS-13-friendly key handling; pure dispatch, no logic.
 struct CommandPaletteView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Binding var selection: String?
     var appCommands: [PaletteCommand] = []
     @Environment(\.dismiss) private var dismiss

@@ -8,7 +8,7 @@ import SwiftUI
 // RoadmapBoardView embed that used to live here; the live drag surface is one
 // tap away via onBoard.
 struct HomeRoadmapSummary: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     let onBoard: () -> Void
 
     @State private var cards: [CommandemRoadmapBoard.Card] = []

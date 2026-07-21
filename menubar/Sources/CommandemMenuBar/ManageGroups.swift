@@ -26,7 +26,7 @@ enum CommandemGroups {
 // emoji/description, and delete each group (create/add live elsewhere).
 // It fetches the full group list on appear and after each edit.
 struct ManageGroupsView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
 
     @State private var groups: [GroupInfo] = []

@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 
 struct ChatPaneView: View {
     let project: String
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     // chat is owned by ProjectDetailView (persists across tab
     // switches); the view is recreated on every tab toggle but the
     // session + transcript are not.
