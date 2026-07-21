@@ -1083,19 +1083,77 @@ struct CommandemCommands: Commands {
                 .keyboardShortcut("n", modifiers: .command)
             Button("New Project…") { run("add") }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("New Project (Guided)…") { run("guidedNew") }
         }
-        CommandMenu("Commands") {
+        // A real menu bar: the ~25 dialogs + tab switching + project dispatch
+        // that were only reachable via the tray / palette / shortcuts now have
+        // discoverable top menus. Each dispatches through pendingWindowCommand
+        // (the window has the selection/tab @State a Commands block can't reach).
+        CommandMenu("View") {
             Button("Command Palette…") { run("palette") }
                 .keyboardShortcut("k", modifiers: .command)
-            Button("All-Projects Session Graph…") { run("allGraph") }
             Divider()
-            Button("Usage") { run("usage") }
-            Button("Health") { run("health") }
-            Button("Activity") { run("activity") }
+            Group {
+                Button("Chat") { run("tab:Chat") }
+                Button("Files") { run("tab:Files") }
+                Button("Diff") { run("tab:Diff") }
+                Button("Shell") { run("tab:Shell") }
+                Button("Roadmap") { run("tab:Roadmap") }
+                Button("Search") { run("tab:Search") }
+                Button("Activity") { run("tab:Activity") }
+                Button("History") { run("tab:History") }
+                Button("Config") { run("tab:Config") }
+                Button("Stats") { run("tab:Stats") }
+            }
+            Divider()
+            Button("Settings…") { run("settings") }
+        }
+        CommandMenu("Project") {
+            Button("Open in Claude") { run("openClaude") }
+            Button("Open in VS Code") { run("openCode") }
+            Button("Open in Terminal") { run("openTerminal") }
+            Divider()
+            Button("Previous Project") { run("prevProject") }
+            Button("Next Project") { run("nextProject") }
+        }
+        CommandMenu("Agents") {
+            Group {
+                Button("Agent Runs…") { run("agents") }
+                Button("Queue Runner…") { run("runner") }
+                Button("Run Monitor…") { run("runMonitor") }
+                Button("Receipts…") { run("receipts") }
+                Button("Command Center…") { run("commandCenter") }
+            }
+            Divider()
             Button("Approvals") { run("approvals") }
+            Button("Peer Reviews…") { run("reviews") }
+            Button("Branch Review…") { run("reviewMerge") }
+        }
+        CommandMenu("Tools") {
+            Group {
+                Button("Usage") { run("usage") }
+                Button("Health") { run("health") }
+                Button("Monitor") { run("monitor") }
+                Button("Activity") { run("activity") }
+                Button("Git Rollup…") { run("gitRollup") }
+            }
             Divider()
+            Group {
+                Button("Session Graph…") { run("allGraph") }
+                Button("Insights…") { run("insights") }
+                Button("Roadmap Board…") { run("roadmapBoard") }
+                Button("Discover Recipes / Plugins…") { run("discover") }
+                Button("Standing Directives…") { run("brief") }
+                Button("Manage Groups…") { run("manageGroups") }
+            }
+        }
+        CommandGroup(after: .windowArrangement) {
             Button("Minimize to Tray") { CommandemAppControl.minimizeToTray() }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
+        }
+        CommandGroup(replacing: .help) {
+            Button("Keyboard Shortcuts…") { run("shortcuts") }
+            Button("Commandem Help…") { run("help") }
         }
     }
 

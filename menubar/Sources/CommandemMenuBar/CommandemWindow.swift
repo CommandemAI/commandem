@@ -1516,16 +1516,46 @@ struct CommandemWindowView: View {
             guard let cmd else { return }
             model.pendingWindowCommand = nil
             switch cmd {
+            // Dialogs / overlays.
             case "palette": showPalette = true
             case "add": showingAdd = true
+            case "guidedNew": showGuidedNew = true
             case "allGraph": showAllGraph = true
             case "usage": showUsage = true
             case "health": showHealth = true
+            case "monitor": showMonitor = true
             case "activity": showActivity = true
             case "approvals": showApprovals = true
+            case "reviews": showReviews = true
             case "reviewMerge": showBranchReview = true
+            case "gitRollup": showGitRollup = true
+            case "agents": showAgents = true
+            case "runner": showRunner = true
+            case "runMonitor": showRunMonitor = true
+            case "receipts": showReceipts = true
+            case "commandCenter": showCommandCenter = true
+            case "brief": showBrief = true
+            case "discover": showDiscover = true
+            case "insights": showInsights = true
+            case "roadmapBoard": showRoadmapBoard = true
+            case "manageGroups": showManageGroups = true
+            case "shortcuts": showShortcuts = true
+            case "help": showHelp = true
+            case "settings": settingsActive = true
             case "missionControl": homeActive = true
-            default: break
+            // Navigation.
+            case "nextProject": moveSelection(1)
+            case "prevProject": moveSelection(-1)
+            // Dispatch on the selected project.
+            case "openClaude": if let s = selection { CommandemDispatch.open(commandemPath: model.commandemPath, project: s) }
+            case "openCode": if let s = selection { CommandemDispatch.openCode(commandemPath: model.commandemPath, project: s) }
+            case "openTerminal": if let s = selection { CommandemDispatch.openTerminal(commandemPath: model.commandemPath, project: s) }
+            default:
+                // "tab:<RawValue>" switches the selected project's detail tab.
+                if cmd.hasPrefix("tab:"), let s = selection,
+                   let t = ProjectDetailView.Tab(rawValue: String(cmd.dropFirst(4))) {
+                    chatRegistry.viewState(for: s).tab = t
+                }
             }
         }
         .onChange(of: model.attentionProjects.count) { n in
