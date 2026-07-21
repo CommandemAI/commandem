@@ -270,8 +270,10 @@ func TestAnswerChipsYesNoProposal(t *testing.T) {
 		if len(got) != 3 {
 			t.Fatalf("%q: want 3 chips, got %d: %+v", msg, len(got), got)
 		}
-		if got[0].Text != "Yes" || got[1].Text != "No" {
-			t.Errorf("%q: want Yes/No first, got %q/%q", msg, got[0].Text, got[1].Text)
+		// The affirmative starts with "Yes" but may REFERENCE the proposed
+		// action ("Yes, add a test ...") -- the specificity fix. "No" is exact.
+		if !strings.HasPrefix(got[0].Text, "Yes") || got[1].Text != "No" {
+			t.Errorf("%q: want Yes*/No first, got %q/%q", msg, got[0].Text, got[1].Text)
 		}
 		if got[2].Insert != "Yes, but " {
 			t.Errorf("%q: want draft Insert %q, got %q", msg, "Yes, but ", got[2].Insert)
@@ -280,6 +282,30 @@ func TestAnswerChipsYesNoProposal(t *testing.T) {
 			if c.Source != "answer" {
 				t.Errorf("%q: want source answer, got %q", msg, c.Source)
 			}
+		}
+	}
+}
+
+// The affirmative chip REFERENCES the proposed action so it answers THIS
+// question specifically ("Yes, run the probe") instead of a canned "Yes" -- the
+// fix for "the reply bar just gives generic Yes/Maybe/No".
+func TestYesNoChipsReferenceAction(t *testing.T) {
+	cases := []struct{ msg, wantYes string }{
+		{"Want me to do that probe?", "Yes, do that probe"},
+		{"Should I run the tests now?", "Yes, run the tests now"},
+		{"Want me to refactor the parser and add tests?", "Yes, refactor the parser and add tests"},
+		// A soft-confirm cue with no extractable verb phrase -> bare "Yes".
+		{"I'll bump the timeout to 30s. Sound good?", "Yes"},
+		// A long tail proposal (the real-world example) still extracts cleanly.
+		{"My recommendation: run the quick hand-tune probe first — it's cheap. Want me to do that probe?", "Yes, do that probe"},
+	}
+	for _, c := range cases {
+		got := YesNoChips(c.msg, 3)
+		if len(got) == 0 {
+			t.Fatalf("%q: want chips, got none", c.msg)
+		}
+		if got[0].Text != c.wantYes {
+			t.Errorf("%q: want affirmative %q, got %q", c.msg, c.wantYes, got[0].Text)
 		}
 	}
 }
@@ -375,8 +401,8 @@ func TestMenuChipsVsYesNoChipsSplit(t *testing.T) {
 	if len(yn) == 0 {
 		t.Fatal("YesNoChips should answer a yes/no proposal")
 	}
-	if yn[0].Text != "Yes" {
-		t.Errorf("YesNoChips[0] = %q, want Yes", yn[0].Text)
+	if !strings.HasPrefix(yn[0].Text, "Yes") {
+		t.Errorf("YesNoChips[0] = %q, want a Yes* affirmative", yn[0].Text)
 	}
 
 	menu := "Which would you prefer?\n- Commit it now\n- Add more tests first\n"
