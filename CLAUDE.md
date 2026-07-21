@@ -275,21 +275,39 @@ Prints `commandem-chat-timing: <ms> <phase>` lines to stderr at each
 boundary (acquire-lock / spawn-claude / replay-N / hello / ready /
 first-byte / flush). Cheap when off (one env lookup at start).
 
-Diagnostic env var: **POLARIS_TRACE_RENDERS=1** turns on the menubar's
-SwiftUI render-storm watchdog (`RenderWatch`). A release build inlines
-view bodies, so a sample of a 100%-CPU freeze shows only AttributeGraph
-internals and never *which* view is churning -- the blindness that made
-the recurring freeze take hours to root-cause. This names the culprit:
-key container views (`PolarisWindow` / `ChatPaneView` / `RoadmapView` /
-`RoadmapBoard`) `tick()` on every body eval; a BACKGROUND sampler (off
-the main thread on purpose -- a storm pegs main, so a main-thread timer
-or an in-app banner would itself be frozen) wakes each second and, when
-a view exceeds the storm threshold (`120`/s default, override with
-POLARIS_RENDER_STORM_THRESHOLD), fires a macOS notification naming the
-view + rate AND logs `commandem-renderwatch: STORM <view> re-rendered
-<n>x in 1s` to stderr. The notification lands even while the UI is
-wedged (it spawns `osascript`); the in-app `flash` echoes it once main
-frees. Cheap when off (one env lookup; `tick()` returns immediately).
+The menubar's SwiftUI render-storm watchdog (`RenderWatch`) is **ON BY
+DEFAULT** (since 2026-07-21; opt out with **COMMANDEM_TRACE_RENDERS=0**).
+A release build inlines view bodies, so a sample of a 100%-CPU freeze shows
+only AttributeGraph internals and never *which* view is churning -- the
+blindness that made the recurring freeze take hours to root-cause. It
+shipped opt-in, and that was the mistake: THREE storms shipped in one day,
+each found only after the user reported lag and someone sampled the process
+by hand. Always-on means a storm names itself the moment it starts.
+
+How it works: ~23 instrumented views `tick()` on every body eval (a locked
+dict bump, ~20-50ns -- negligible against the render it measures); a
+BACKGROUND sampler (off the main thread on purpose -- a storm pegs main, so
+a main-thread timer or an in-app banner would itself be frozen) wakes each
+second and classifies each view into three tiers:
+
+- **STORM** -- at/over the threshold (`120`/s, POLARIS_RENDER_STORM_THRESHOLD)
+  for **stormConsecutive seconds IN A ROW** (`2`, COMMANDEM_RENDER_STORM_SECONDS).
+  Logs, persists, and fires a macOS notification naming the view + rate.
+- **burst** -- over threshold for a single window. Logged only, never
+  alerted or persisted. This tier EXISTS because the very first always-on
+  probe cried wolf: painting a 60-row feed evaluates ~120 bodies in the
+  first second, which is layout, not pathology. A real storm sustains; an
+  initial paint does not. Without the sustain requirement an always-on
+  watch is one you learn to ignore.
+- **warn** -- at/over `30`/s (COMMANDEM_RENDER_WARN_THRESHOLD, 0 disables).
+  Logged only: wasted work that isn't a freeze, caught before a user feels it.
+
+Storms also append to a size-capped durable log,
+`<support>/render_storms.log`, so a storm at 2am is still readable in the
+morning -- stderr only helps if someone happens to be watching Console. The
+notification lands even while the UI is wedged (it spawns `osascript`);
+the in-app `flash` echoes it once main frees. COMMANDEM_RENDER_NO_NOTIFY=1
+keeps the logging but suppresses alerts (use it when probing).
 
 ## Project layout (current)
 

@@ -23,11 +23,19 @@ import Foundation
 /// while the UI is wedged. The optional `onStorm` callback (hopped to main)
 /// drives the in-app flash, which naturally shows once the main thread frees.
 enum RenderWatch {
-    // On via POLARIS_TRACE_RENDERS=1 OR the perf tracer marker (so a
-    // normally-launched app captures render storms alongside the
-    // subprocess/composer trace, writing to the same ~/.commandem-perf.log).
-    static let enabled: Bool = ProcessInfo.processInfo.commandemEnv("TRACE_RENDERS") == "1"
-        || CommandemExec.perfEnabled
+    // ON BY DEFAULT (2026-07-21). Opt out with COMMANDEM_TRACE_RENDERS=0.
+    //
+    // It shipped opt-in, and that was the mistake: a release build inlines view
+    // bodies, so a storm is invisible until a human FEELS it and someone samples
+    // the process by hand. Three storms shipped that way in one day, each found
+    // only after the user reported lag. Always-on detection means a storm names
+    // itself the moment it starts. The cost is one locked dict bump per
+    // instrumented body eval (~20-50ns) -- negligible against the render it is
+    // measuring, and vanishing next to the storm it catches.
+    static let enabled: Bool = {
+        if let v = ProcessInfo.processInfo.commandemEnv("TRACE_RENDERS") { return v != "0" }
+        return true
+    }() || CommandemExec.perfEnabled
 
     /// Renders/sec above which a view is a "storm". Default 120: a healthy
     /// view re-renders single digits/sec even under active chat streaming
@@ -39,12 +47,38 @@ enum RenderWatch {
         return 120
     }()
 
+    /// Below `threshold` but at/above this, LOG only (no notification): moderate
+    /// churn that isn't a freeze but is still wasted work -- the band where a
+    /// regression is cheap to fix, before a user ever feels it. Now that the
+    /// watch is always on, this is the tier that earns its keep day to day.
+    /// Override with COMMANDEM_RENDER_WARN_THRESHOLD; 0 disables the tier.
+    private static let warnThreshold: Int = {
+        if let s = ProcessInfo.processInfo.commandemEnv("RENDER_WARN_THRESHOLD"),
+           let n = Int(s), n >= 0 { return n }
+        return 30
+    }()
+
     /// Don't re-notify for the same view more than once per cooldown.
     private static let notifyCooldown: TimeInterval = 30
+
+    /// Consecutive 1s windows a view must stay over threshold before it counts
+    /// as a storm. 1 would fire on legitimate one-off BURSTS -- painting a
+    /// 60-row feed evaluates ~120 bodies in the first second, which is layout,
+    /// not pathology. A real storm sustains for many seconds; an initial paint
+    /// does not. This is what keeps an always-on watch trustworthy instead of
+    /// crying wolf on every launch (observed on the very first probe run).
+    /// Override with COMMANDEM_RENDER_STORM_SECONDS.
+    private static let stormConsecutive: Int = {
+        if let s = ProcessInfo.processInfo.commandemEnv("RENDER_STORM_SECONDS"),
+           let n = Int(s), n > 0 { return n }
+        return 2
+    }()
 
     private static let lock = NSLock()
     private static var counts: [String: Int] = [:]
     private static var lastNotified: [String: Date] = [:]
+    /// Per-view run of consecutive over-threshold windows; reset when it drops.
+    private static var streak: [String: Int] = [:]
     private static var started = false
     private static var onStorm: (@MainActor (String, Int) -> Void)?
 
@@ -83,10 +117,38 @@ enum RenderWatch {
         counts.removeAll(keepingCapacity: true)
         lock.unlock()
 
-        var worst: (view: String, rate: Int)?
+        // Update per-view streaks first: a view only earns "STORM" once it has
+        // stayed over threshold for stormConsecutive windows in a row.
+        var runs: [String: Int] = [:]
+        lock.lock()
         for (view, n) in snapshot where n >= threshold {
-            log("STORM \(view) re-rendered \(n)x in 1s")
-            if worst == nil || n > worst!.rate { worst = (view, n) }
+            streak[view, default: 0] += 1
+            runs[view] = streak[view]
+        }
+        // Any instrumented view that did NOT breach this window resets.
+        for view in streak.keys where (snapshot[view] ?? 0) < threshold {
+            streak[view] = 0
+        }
+        lock.unlock()
+
+        var worst: (view: String, rate: Int)?
+        for (view, n) in snapshot {
+            if n >= threshold {
+                let run = runs[view] ?? 1
+                if run >= stormConsecutive {
+                    log("STORM \(view) re-rendered \(n)x in 1s (\(run)s sustained)")
+                    persist("STORM \(view) \(n)/s (\(run)s)")
+                    if worst == nil || n > worst!.rate { worst = (view, n) }
+                } else {
+                    // One-off burst (initial paint / a big list appearing).
+                    // Logged for context, never alerted or persisted.
+                    log("burst \(view) \(n)x in 1s (not yet sustained)")
+                }
+            } else if warnThreshold > 0 && n >= warnThreshold {
+                // Log-only: visible in Console, no alert. Not persisted -- the
+                // durable log is for sustained pathology, not routine churn.
+                log("warn \(view) re-rendered \(n)x in 1s")
+            }
         }
         guard let w = worst else { return }
 
@@ -111,6 +173,34 @@ enum RenderWatch {
         // Also land in the perf-trace log when the marker is armed, so a
         // normally-launched app's render storms are analyzable post-hoc.
         CommandemExec.perfWrite("RENDERWATCH \(s)")
+    }
+
+    /// persist appends to a DURABLE log under the support dir. stderr only helps
+    /// if someone happens to be watching Console; this is what makes an
+    /// always-on watch actually useful -- a storm that happened at 2am is still
+    /// there to read. Size-capped so it can never grow without bound.
+    private static let stormLog: URL = ThemeStore.supportDir
+        .appendingPathComponent("render_storms.log")
+    private static let stormLogMaxBytes = 256 * 1024
+
+    private static func persist(_ line: String) {
+        let stamp = ISO8601DateFormatter().string(from: Date())
+        guard let data = "\(stamp) \(line)\n".data(using: .utf8) else { return }
+        let fm = FileManager.default
+        try? fm.createDirectory(at: ThemeStore.supportDir, withIntermediateDirectories: true)
+        // Rotate by truncation when oversized -- a diagnostic log, not an audit
+        // trail; the recent tail is what matters.
+        if let attrs = try? fm.attributesOfItem(atPath: stormLog.path),
+           let size = attrs[.size] as? Int, size > stormLogMaxBytes {
+            try? fm.removeItem(at: stormLog)
+        }
+        if let h = try? FileHandle(forWritingTo: stormLog) {
+            defer { try? h.close() }
+            h.seekToEndOfFile()
+            h.write(data)
+        } else {
+            try? data.write(to: stormLog)
+        }
     }
 
     /// notify fires a native macOS notification via `osascript` -- it spawns a
