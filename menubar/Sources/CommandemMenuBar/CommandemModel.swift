@@ -256,6 +256,15 @@ struct CommandemProject: Codable, Identifiable, Hashable {
     // call sites don't need it; nil/false = healthy.
     var dirMissing: Bool? = nil
 
+    // The project's most recent PERFORMED action (Go-computed: freshest of last
+    // commit / finished agent run, already prefix-stripped) + its time, plus an
+    // optional on-device NL summary (V2b). Drive the sidebar status line + the
+    // Activity sort. All optional (older Go binary -> nil; fall back to the git
+    // commit subject).
+    var lastAction: String? = nil
+    var lastActionTime: String? = nil
+    var lastActionSummary: String? = nil
+
     var id: String { name }
 
     enum CodingKeys: String, CodingKey {
@@ -274,6 +283,9 @@ struct CommandemProject: Codable, Identifiable, Hashable {
         case iconEmoji = "icon_emoji"
         case iconImage = "icon_image"
         case iconColor = "icon_color"
+        case lastAction = "last_action"
+        case lastActionTime = "last_action_time"
+        case lastActionSummary = "last_action_summary"
     }
 }
 
