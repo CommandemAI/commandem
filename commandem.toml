@@ -517,4 +517,9 @@ check_interval_minutes = 15
   status = "next"
   note = "User idea 2026-07-20. Current: NavigationSplitView with a project-list sidebar + a sidebarFiles toggle that swaps it to a file tree. High regression surface (window layout, focus/launch guards); build fresh, snapshot-verified, not at the tail of a long session."
   issue = 0
+
+[[phase]]
+  title = "Live assembled-window visual verification (make live-snapshots): the app drives + captures its OWN on-screen window across states (sidebar+detail split, super-pane overlays, Settings tab filtering) that the off-screen Snapshot.swift harness structurally cannot render (NavigationSplitView asserts off-screen). Closes the blind spot where every unverified UI regression shipped. Composited capture (CGWindowListCreateImage, needs Screen Recording) with a cacheDisplay fallback. First run verified the Settings tab filter AND caught a live ActivityEventRow render storm (120x/s, fixed via .equatable). Root: repeated pattern of build-verified-but-not-behavior-verified SwiftUI shipping broken."
+  status = "done"
+  issue = 0
 # <<< commandem roadmap <<<
