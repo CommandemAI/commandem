@@ -1106,6 +1106,24 @@ struct CommandemCommands: Commands {
                 Button("Stats") { run("tab:Stats") }
             }
             Divider()
+            Menu("Theme") {
+                Button("Presets (no theme)") {
+                    Task { await ThemeStore.deactivate(commandemPath: model.commandemPath); model.refreshThemes() }
+                }
+                if !model.themeNames.isEmpty { Divider() }
+                ForEach(model.themeNames, id: \.self) { name in
+                    Button {
+                        Task { _ = await ThemeStore.activate(name, commandemPath: model.commandemPath); model.refreshThemes() }
+                    } label: {
+                        if name == model.activeThemeName { Label(name, systemImage: "checkmark") }
+                        else { Text(name) }
+                    }
+                }
+                Divider()
+                Button("Import all from VS Code") {
+                    Task { _ = await ThemeStore.importAllVSCode(commandemPath: model.commandemPath); model.refreshThemes() }
+                }
+            }
             Button("Settings…") { run("settings") }
         }
         CommandMenu("Project") {

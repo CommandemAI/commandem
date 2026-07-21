@@ -44,6 +44,18 @@ final class CommandemModel: ObservableObject {
     // runs the named action (palette/add/allGraph/usage/health/activity/
     // approvals). Auto-cleared once the window dispatches it.
     @Published var pendingWindowCommand: String? = nil
+    // Installed themes + the active one, for the menu-bar Theme switcher. Loaded
+    // at launch and refreshed after any theme change (import/activate).
+    @Published var themeNames: [String] = []
+    @Published var activeThemeName: String = ""
+
+    func refreshThemes() {
+        Task { @MainActor in
+            let inst = await ThemeStore.installed(commandemPath: commandemPath)
+            themeNames = inst.names
+            activeThemeName = inst.active
+        }
+    }
     // Set by the menu-bar dropdown's "Monitor" item: the window opens and
     // auto-presents the Monitor pane. Auto-clears once the window acts on it.
     @Published var pendingMonitor = false

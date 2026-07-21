@@ -66,10 +66,11 @@ struct SettingsWindowView: View {
     @State private var desktopBusy = false
     @AppStorage("commandem.recipeRegistry") private var recipeRegistry = ""
 
-    // Left-side jump navigation: the long settings page stays one scroll, but a
-    // sidebar of logical sections jumps to each (the "tabs to jump to sections"
-    // ask) instead of forcing a hunt through a single long list.
-    @State private var jumpTarget: String?
+    // Left-side section tabs: the sidebar SELECTS which section-group shows on
+    // the right (a deterministic filter -- scrollTo-into-a-Form is flaky on
+    // macOS, which is why the earlier jump version didn't work).
+    @State private var selectedTab = "chat-defaults"
+    private func showsTab(_ t: String) -> Bool { selectedTab == t }
     private let settingsSections: [(id: String, title: String, icon: String)] = [
         ("chat-defaults", "Chat", "bubble.left.and.bubble.right"),
         ("agents", "Agents", "shield.lefthalf.filled"),
@@ -81,18 +82,17 @@ struct SettingsWindowView: View {
     ]
 
     var body: some View {
-        ScrollViewReader { proxy in
         HStack(spacing: 0) {
-            List(selection: $jumpTarget) {
+            List(selection: $selectedTab) {
                 ForEach(settingsSections, id: \.id) { s in
-                    Label(s.title, systemImage: s.icon).tag(Optional(s.id))
+                    Label(s.title, systemImage: s.icon).tag(s.id)
                 }
             }
             .listStyle(.sidebar)
             .frame(width: 168)
             Divider()
             Form {
-            Section("Chat defaults") {
+            if showsTab("chat-defaults") { Section("Chat defaults") {
                 Picker("Default model", selection: $defaultModel) {
                     ForEach(ChatModelPrefs.all, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
                 }
@@ -112,8 +112,8 @@ struct SettingsWindowView: View {
                 }
                 .disabled(!switchOnFlag)
             }
-            .id("chat-defaults")
-            Section("Chat security") {
+            }
+            if showsTab("agents") { Section("Chat security") {
                 // Fleet policy: the editable never/ask-first/allowed rules the
                 // Go core enforces on every agent run. The editor is a SHEET
                 // (a pure view over `commandem policy --json` + add/rm).
@@ -151,8 +151,8 @@ struct SettingsWindowView: View {
                     .font(.caption)
                     .foregroundStyle(fullAutoRestartMode == "all" ? .orange : .secondary)
             }
-            .id("agents")
-            Section("Appearance") {
+            }
+            if showsTab("appearance") { Section("Appearance") {
                 Picker("Appearance", selection: $appearanceMode) {
                     ForEach(AppearanceMode.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
                 }
@@ -164,8 +164,8 @@ struct SettingsWindowView: View {
                 }
                 ThemeSettingsSection(commandemPath: model.commandemPath)
             }
-            .id("appearance")
-            Section("Chat appearance") {
+            }
+            if showsTab("chat-defaults") { Section("Chat appearance") {
                 Picker("Bubble color", selection: $bubbleColor) {
                     ForEach(ChatAppearancePrefs.bubbleColors, id: \.self) { Text($0).tag($0) }
                 }
@@ -182,7 +182,8 @@ struct SettingsWindowView: View {
                     ForEach(ChatAppearancePrefs.animationSpeeds, id: \.self) { Text($0).tag($0) }
                 }
             }
-            Section("Chat messages") {
+            }
+            if showsTab("chat-defaults") { Section("Chat messages") {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text("\"Thinking\" words")
@@ -208,7 +209,8 @@ struct SettingsWindowView: View {
                 Text("The idle label under the composer. Blank uses \"\(CustomMessages.defaultReplyingLabel)\".")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Layout") {
+            }
+            if showsTab("layout") { Section("Layout") {
                 Picker("Sidebar single-click", selection: $sidebarSingleClick) {
                     Text("Open project (keep last tab)").tag("open")
                     Text("Chat").tag("chat")
@@ -255,8 +257,8 @@ struct SettingsWindowView: View {
                     Text("Recently active").tag("recent")
                 }
             }
-            .id("layout")
-            Section("Projects") {
+            }
+            if showsTab("projects") { Section("Projects") {
                 if pinnedList.isEmpty && hiddenList.isEmpty {
                     Text("No pinned or hidden projects. Pin or hide from a project's sidebar context menu; manage them here.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -278,14 +280,14 @@ struct SettingsWindowView: View {
                     }
                 }
             }
-            .id("projects")
-            Section("Keyboard") {
+            }
+            if showsTab("keyboard") { Section("Keyboard") {
                 Button("Configure shortcuts…") { showKeys = true }
                 Text("Rebind open / ack / snooze and see the full shortcut list.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            .id("keyboard")
-            Section("System") {
+            }
+            if showsTab("system") { Section("System") {
                 Toggle("Launch at Login", isOn: Binding(
                     get: { LoginItem.isEnabled },
                     set: { want in
@@ -298,13 +300,14 @@ struct SettingsWindowView: View {
                 Text("On-device AI: \(FoundationModelSupport.status().reason)")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            .id("system")
-            Section("Settings file") {
+            }
+            if showsTab("system") { Section("Settings file") {
                 Button("Open Settings File…") { showFileEditor = true }
                 Text("settings.toml is the hand-editable source of truth the CLI reads. Edit it here, or from a terminal with `commandem prefs --edit`.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Integrations") {
+            }
+            if showsTab("system") { Section("Integrations") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Claude Desktop")
@@ -321,7 +324,8 @@ struct SettingsWindowView: View {
                 Text("The recipe registry that Discover browses and `recipe search/install` use. Run your own with `commandem registry serve`.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Standing directives") {
+            }
+            if showsTab("agents") { Section("Standing directives") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Agent rules (fleet-wide)")
@@ -333,7 +337,8 @@ struct SettingsWindowView: View {
                     Button("Configure…") { showDirectivesEditor = true }
                 }
             }
-            Section {
+            }
+            if showsTab("system") { Section {
                 Button("Reset appearance & behavior to defaults", role: .destructive) {
                     confirmReset = true
                 }
@@ -341,11 +346,8 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             }
+            }
             .formStyle(.grouped)
-        }
-        .onChange(of: jumpTarget) { _, id in
-            if let id { withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .top) } }
-        }
         }
         // NO fixedSize(vertical:) -- it forced the whole Form to its full
         // intrinsic height with no scrolling, so in the in-window Settings pane
