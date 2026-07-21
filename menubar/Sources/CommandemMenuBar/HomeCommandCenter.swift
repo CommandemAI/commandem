@@ -54,6 +54,7 @@ struct HomeCommandBar: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("HomeCommandBar")
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: 6) {
                 Image(systemName: "wave.3.forward").foregroundStyle(StatusPalette.info)
@@ -366,6 +367,7 @@ struct HomeFleetFeed: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("HomeFleetFeed")
         VStack(alignment: .leading, spacing: Space.md) {
             atAGlance          // always visible -> reads as a command center even when idle
             fleetSection
