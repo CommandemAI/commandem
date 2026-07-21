@@ -522,4 +522,9 @@ check_interval_minutes = 15
   title = "Live assembled-window visual verification (make live-snapshots): the app drives + captures its OWN on-screen window across states (sidebar+detail split, super-pane overlays, Settings tab filtering) that the off-screen Snapshot.swift harness structurally cannot render (NavigationSplitView asserts off-screen). Closes the blind spot where every unverified UI regression shipped. Composited capture (CGWindowListCreateImage, needs Screen Recording) with a cacheDisplay fallback. First run verified the Settings tab filter AND caught a live ActivityEventRow render storm (120x/s, fixed via .equatable). Root: repeated pattern of build-verified-but-not-behavior-verified SwiftUI shipping broken."
   status = "done"
   issue = 0
+
+[[phase]]
+  title = "Sidebar row = status/notification line (last action + recency), customizable + activity-sorted. Idle rows showed only raw git (ahead/behind/dirty) or blank; now read '3h ago · committed <subject>' (recency-first, conventional-prefix stripped). Row status USER-CUSTOMIZABLE (Last action/Recency/Git/Branch); 'Activity' sort keyed on freshest of commit+claude (not claude-only). Backbone: git source carries last_commit_subject (one git log). V2: NL-summarize the action via on-device NLP (cached per sha) + fold in agent runs/deploys/checks. Root: user wants the sidebar to read like a prime-screen notification area."
+  status = "now"
+  issue = 0
 # <<< commandem roadmap <<<
