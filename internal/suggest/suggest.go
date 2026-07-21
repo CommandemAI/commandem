@@ -487,6 +487,36 @@ var choiceCueRE = regexp.MustCompile(`(?i)\b(which (one|option|approach|do you)|
 // ("what do you think?") falls through to the LLM instead of getting Yes/No.
 var proposalOpenerRE = regexp.MustCompile(`(?i)\b(should i|should we|shall i|shall we|do you want me to|want me to|would you like me to|would you like me|can i go ahead|should i go ahead|go ahead and|ok(ay)? to|is it ok|does (that|this) (work|sound good)|sound good|shall i proceed|proceed\?|want me to proceed)\b`)
 
+// proposalActionRE captures the proposed ACTION after a proposal opener, up to
+// the question mark, so the affirmative chip can REFERENCE it ("Yes, run the
+// probe") instead of a canned bare "Yes" -- the whole point of the reply bar is
+// to answer THIS question. Non-greedy so it stops at the first "?".
+var proposalActionRE = regexp.MustCompile(`(?i)(?:should|shall|do you want me to|want me to|would you like me to|can i|may i)\s+(?:i\s+|we\s+)?(.{2,70}?)\s*\?`)
+
+// actionFillerRE strips a leading filler word so the extracted action reads as
+// a clean imperative ("go ahead and run X" -> "run X").
+var actionFillerRE = regexp.MustCompile(`(?i)^(go ahead and|go ahead|please|just|now|maybe|also)\s+`)
+
+// proposalAction extracts + tidies the proposed action from a proposal tail, or
+// returns "" when nothing clean extracts (the caller then uses a bare "Yes").
+func proposalAction(tail string) string {
+	m := proposalActionRE.FindStringSubmatch(tail)
+	if len(m) < 2 {
+		return ""
+	}
+	act := strings.TrimSpace(actionFillerRE.ReplaceAllString(strings.TrimSpace(m[1]), ""))
+	// First clause only keeps the chip terse.
+	if i := strings.IndexAny(act, ",;"); i > 0 {
+		act = strings.TrimSpace(act[:i])
+	}
+	act = strings.TrimRight(act, " .")
+	// Too long to be a tap chip, or collapsed to nothing -> bare "Yes" is cleaner.
+	if act == "" || len([]rune(act)) > 44 {
+		return ""
+	}
+	return act
+}
+
 // replyPreambleRE catches a leaked meta line a small model sometimes prepends
 // instead of just replying ("Here are three replies the developer might tap...",
 // "Sure, here you go"). Such a line is never a real tap-reply, so drop it.
@@ -634,8 +664,15 @@ func yesNoChips(msg string, n int) []Suggestion {
 	if !strings.Contains(tail, "?") && !softConfirmCue(tail) {
 		return nil
 	}
+	// Reference the proposed action so the affirmative is SPECIFIC ("Yes, run
+	// the probe") not a canned bare "Yes". Falls back to "Yes" when no clean
+	// action extracts (a soft-confirm cue with no verb phrase).
+	yes := "Yes"
+	if act := proposalAction(tail); act != "" {
+		yes = "Yes, " + act
+	}
 	chips := []Suggestion{
-		{Text: "Yes", Source: "answer"},
+		{Text: yes, Source: "answer"},
 		{Text: "No", Source: "answer"},
 		{Text: "Yes, but ...", Insert: "Yes, but ", Source: "answer"},
 	}
