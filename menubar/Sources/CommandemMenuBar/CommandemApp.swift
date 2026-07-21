@@ -145,53 +145,41 @@ final class MainWindowRegistry {
     func first() -> NSWindow? { liveWindows().first }
 }
 
+// WindowConfigurator does the multi-window TABBING/registry setup only. It does
+// NOT touch the window frame: SwiftUI's WindowGroup(id:) already persists +
+// restores the frame natively under its PER-INSTANCE "<id>-AppWindow-N" key
+// (which correctly tracks the user's resizes). An earlier manual
+// setFrameAutosaveName/setFrameUsingName("commandem-main") FOUGHT that -- it
+// restored a stale bare "commandem-main" (stuck at the default size) AFTER
+// SwiftUI had restored the real frame, shrinking the window to the default on
+// every relaunch (the "tiny window" bug). Removed; SwiftUI owns the frame.
 private struct WindowFrameAutosaver: NSViewRepresentable {
-    let name: String
-    func makeNSView(context: Context) -> NSView { AutosaverView(name: name) }
+    func makeNSView(context: Context) -> NSView { AutosaverView() }
     func updateNSView(_ nsView: NSView, context: Context) {}
 
     private final class AutosaverView: NSView {
-        let name: String
-        private var restored = false
-        init(name: String) { self.name = name; super.init(frame: .zero) }
-        required init?(coder: NSCoder) { fatalError("init(coder:) not used") }
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             // Multi-window configuration, once per window:
             //  - register with the lifecycle registry (weak);
             //  - opt into native tabbing, scoped so ONLY Commandem main
             //    windows merge together (.preferred = Cmd+N lands as a tab,
-            //    the pathem model; drag out for a separate window);
-            //  - frame autosave applies to the FIRST window only -- with one
-            //    shared name, every new window/tab would snap onto the saved
-            //    frame instead of cascading.
-            if let w = window {
-                MainActor.assumeIsolated {
-                    let existing = MainWindowRegistry.shared.liveWindows().first { $0 !== w }
-                    MainWindowRegistry.shared.add(w)
-                    w.tabbingIdentifier = "commandem-main"
-                    w.tabbingMode = .preferred
-                    if let host = existing {
-                        // EXPLICIT tabbing: `.preferred` alone is decided by
-                        // AppKit at window placement, which happens BEFORE this
-                        // hook runs for a SwiftUI-created window -- verified by
-                        // the scripted gesture check (Cmd+N opened a separate
-                        // window despite the mode). addTabbedWindow is
-                        // deterministic: a second window always lands as a
-                        // native tab of the first; drag it out for a real
-                        // separate window (native gesture, still works).
-                        host.addTabbedWindow(w, ordered: .above)
-                        return // secondary: no autosave name either
-                    }
+            //    the pathem model; drag out for a separate window).
+            guard let w = window else { return }
+            MainActor.assumeIsolated {
+                let existing = MainWindowRegistry.shared.liveWindows().first { $0 !== w }
+                MainWindowRegistry.shared.add(w)
+                w.tabbingIdentifier = "commandem-main"
+                w.tabbingMode = .preferred
+                if let host = existing {
+                    // EXPLICIT tabbing: `.preferred` alone is decided by AppKit
+                    // at window placement, which happens BEFORE this hook runs
+                    // for a SwiftUI-created window. addTabbedWindow is
+                    // deterministic: a second window always lands as a native
+                    // tab of the first; drag it out for a real separate window.
+                    host.addTabbedWindow(w, ordered: .above)
                 }
             }
-            guard !restored, let win = window else { return }
-            restored = true
-            // Register future autosaves, then restore the saved frame in place
-            // without animation so it doesn't visibly grow/move into position.
-            win.setFrameAutosaveName(name)
-            win.animationBehavior = .none
-            win.setFrameUsingName(name)
         }
     }
 }
@@ -481,16 +469,11 @@ struct CommandemApp: App {
                 .onOpenURL { url in
                     handleCommandemURL(url)
                 }
-                // Persist + restore the window's size and position across
-                // launches. The autosave name MUST match the WindowGroup's id
-                // (CommandemApp.windowID) -- SwiftUI derives its OWN frame
-                // autosave key from that id, so a DIFFERENT name here creates a
-                // SECOND, competing key: SwiftUI reclaims the window's
-                // frameAutosaveName after this hook, so moves save under the id
-                // key while the manual restore forced the stale other key --
-                // the "window won't remember where I put it" bug. One name, one
-                // source of truth.
-                .background(WindowFrameAutosaver(name: CommandemApp.windowID))
+                // Multi-window tabbing/registry setup. The window FRAME is
+                // persisted + restored by SwiftUI's WindowGroup(id:) natively
+                // (per-instance "<id>-AppWindow-N" key) -- no manual autosave
+                // here (it caused the stale-frame "tiny window" regression).
+                .background(WindowFrameAutosaver())
         }
         .defaultSize(width: 1080, height: 680)
         // The real macOS app menu bar (top of screen) -- the command palette and
