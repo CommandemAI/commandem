@@ -99,6 +99,25 @@ func TestBlendHex(t *testing.T) {
 	}
 }
 
+func TestAppearanceAndTolerance(t *testing.T) {
+	// No `type` (declared in package.json in the wild) + a light bg -> light.
+	th, err := ImportVSCode([]byte(`{"colors":{"editor.background":"#ffffff","editor.foreground":"#1e1e1e"}}`), "L")
+	if err != nil || th.Appearance != "light" {
+		t.Errorf("light bg should infer light, got %q (err %v)", th.Appearance, err)
+	}
+	// Dark bg -> dark.
+	d, _ := ImportVSCode([]byte(`{"colors":{"editor.background":"#101010","editor.foreground":"#eee"}}`), "D")
+	if d.Appearance != "dark" {
+		t.Errorf("dark bg should infer dark, got %q", d.Appearance)
+	}
+	// A NON-STRING colors value (GitHub's color-scale array) must be tolerated,
+	// not fail the whole import.
+	arr := `{"colors":{"editor.background":"#101010","symbolIcon.constantForeground":["#aff5b4","#7ee787"]}}`
+	if _, err := ImportVSCode([]byte(arr), "A"); err != nil {
+		t.Errorf("a non-string colors value should be tolerated, got %v", err)
+	}
+}
+
 func TestImportRejectsNonTheme(t *testing.T) {
 	if _, err := ImportVSCode([]byte(`{"name":"x"}`), ""); err == nil {
 		t.Errorf("a theme with no colors map should be rejected")

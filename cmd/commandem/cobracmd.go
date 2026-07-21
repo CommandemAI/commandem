@@ -280,6 +280,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("name", "", "With import: override the theme name.")
 				fs.Bool("use", false, "With import: activate the theme immediately.")
+				fs.Bool("all", false, "With import: import EVERY installed VS Code theme (built-ins + extensions).")
 				fs.Bool("none", false, "With use: clear the active theme (revert to presets).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdTheme),
