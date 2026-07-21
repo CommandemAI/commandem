@@ -127,6 +127,17 @@ enum ThemeStore {
         reload(); bump()
     }
 
+    // importAllVSCode imports every installed VS Code theme; returns the count.
+    @discardableResult
+    static func importAllVSCode(commandemPath: String?) async -> Int {
+        let r = await CommandemExec.capture(commandemPath: commandemPath, ["theme", "import", "--all", "--json"])
+        reload(); bump()
+        if r.ok, let d = r.output.data(using: .utf8),
+           let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+           let n = obj["imported"] as? Int { return n }
+        return 0
+    }
+
     // importTheme imports a VS Code theme .json and activates it. Returns the
     // imported theme name (or nil + an error string on failure).
     static func importTheme(_ path: String, commandemPath: String?) async -> (name: String?, error: String?) {
