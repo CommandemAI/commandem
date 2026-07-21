@@ -256,6 +256,10 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	// wholesale, so an upstream stamp would be clobbered.
 	mergeStallInputs(snap.Projects)
 
+	// Stamp the "last performed action" (commit / finished agent run) for the
+	// sidebar status line + Activity sort. POST-merge (needs the merged Git).
+	mergeLastAction(snap.Projects)
+
 	// Warm the cache so subsequent callers within the TTL skip the full
 	// fan-out. Only the merged Projects are stored; the per-source maps
 	// are reconstructible from them (sourceMapsFromProjects). Write

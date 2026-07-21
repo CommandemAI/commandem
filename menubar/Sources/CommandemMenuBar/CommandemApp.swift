@@ -1001,7 +1001,10 @@ func sidebarDetail(_ p: CommandemProject, attention: Bool, active: Bool) -> Stri
 // chatted in still floats up).
 func activityDate(_ p: CommandemProject) -> Date? {
     var best: Date?
-    for iso in [p.git?.lastCommitTime, p.claude?.lastActivity] {
+    // lastActionTime already merges commit + finished agent run (Go-side); pair
+    // it with Claude session recency. (git.lastCommitTime is a fallback for an
+    // older Go binary that doesn't emit lastActionTime.)
+    for iso in [p.lastActionTime, p.git?.lastCommitTime, p.claude?.lastActivity] {
         guard let iso, !iso.isEmpty else { continue }
         let stripped = iso.replacingOccurrences(
             of: "\\.[0-9]+", with: "", options: .regularExpression)
@@ -1028,13 +1031,23 @@ func lastActionLine(_ p: CommandemProject, active: Bool) -> String {
         let s = summary(of: p)
         if !s.isEmpty { return s }
     }
-    guard let subj = p.git?.lastCommitSubject, !subj.isEmpty else {
-        return recencyText(p) // no commit info -> recency alone (may be "")
+    // Prefer the on-device NL summary (V2b, already clean), else the Go-computed
+    // multi-source action (commit OR finished agent run, already prefix-
+    // stripped), else fall back to the git commit subject (older Go binary).
+    var action = ""
+    if let s = p.lastActionSummary, !s.isEmpty {
+        action = clipText(s, 44)
+    } else if let a = p.lastAction, !a.isEmpty {
+        action = clipText(a, 44)
+    } else if let subj = p.git?.lastCommitSubject, !subj.isEmpty {
+        action = "committed " + clipText(stripConventionalPrefix(subj), 40)
+    }
+    guard !action.isEmpty else {
+        return recencyText(p) // nothing to show -> recency alone (may be "")
     }
     // Recency FIRST: it's short and the most glanceable bit, so in a narrow
-    // sidebar row the one-line truncation eats the commit subject's tail, never
-    // the "3h ago". "3h ago · committed <subject>".
-    let action = "committed " + clipText(stripConventionalPrefix(subj), 40)
+    // sidebar row the one-line truncation eats the action's tail, never the
+    // "3h ago". "3h ago · committed <subject>".
     let recency = recencyText(p)
     return recency.isEmpty ? action : "\(recency) · \(action)"
 }
