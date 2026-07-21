@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal test test-race e2e menubar-test ios-test ios-test-sim vet fmt lint coverage vulncheck hooks man recipes-index gallery
+.PHONY: build install universal test test-race e2e menubar-test ios-test ios-test-sim vet fmt lint coverage vulncheck hooks man recipes-index gallery snapshots live-snapshots
 
 # Fast native single-arch build for local iteration.
 build:
@@ -105,6 +105,21 @@ snapshots:
 	@COMMANDEM_SNAPSHOT=$(abspath $(SNAPDIR)) menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1 & \
 	pid=$$!; for i in $$(seq 1 60); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; kill $$pid 2>/dev/null || true
 	@echo "commandem: rendered $$(ls -1 $(SNAPDIR)/*.png 2>/dev/null | wc -l | tr -d ' ') view(s) to $(SNAPDIR)"
+# `make live-snapshots` -- the OTHER visual harness: it launches the REAL
+# assembled app (window on screen, real registry) and captures the composite
+# window across driven states (sidebar+detail split, Settings tab filtering,
+# overlays) that the off-screen `snapshots` harness structurally cannot render
+# (NavigationSplitView assertion-fails off-screen). This is the surface where
+# every unverified UI bug has lived. It briefly opens a window then self-quits.
+# See LiveSnapshot.swift + "tested visually" in CLAUDE.md.
+LIVEDIR ?= menubar/.live-snapshots
+live-snapshots:
+	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all swift build -c debug
+	mkdir -p $(LIVEDIR)
+	rm -f $(LIVEDIR)/*.png
+	@COMMANDEM_LIVE_SNAPSHOT=$(abspath $(LIVEDIR)) menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1 & \
+	pid=$$!; for i in $$(seq 1 45); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; kill $$pid 2>/dev/null || true
+	@echo "commandem: captured $$(ls -1 $(LIVEDIR)/*.png 2>/dev/null | wc -l | tr -d ' ') live window state(s) to $(LIVEDIR)"
 vet:
 	go vet ./...
 fmt:

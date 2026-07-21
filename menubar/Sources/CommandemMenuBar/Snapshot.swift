@@ -39,6 +39,13 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             NSApp.setActivationPolicy(.accessory)
             return
         }
+        // LIVE_SNAPSHOT drives the REAL on-screen window (LiveSnapshot.swift) and
+        // must run ALONGSIDE a live Commandem.app, so it skips the ui.lock
+        // singleton -- but unlike SNAPSHOT it does NOT go .accessory: the window
+        // has to actually render for cacheDisplay to capture it.
+        if ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT") != nil {
+            return
+        }
         let support = (
             NSSearchPathForDirectoriesInDomains(.applicationSupportDirectory, .userDomainMask, true).first
             ?? NSHomeDirectory() + "/Library/Application Support"

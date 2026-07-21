@@ -1,0 +1,160 @@
+import AppKit
+import SwiftUI
+
+// LiveSnapshot captures the app's OWN on-screen window across a scripted
+// sequence of states, then quits. It exists because the off-screen harness
+// (Snapshot.swift) fundamentally CANNOT render the assembled window --
+// NavigationSplitView assertion-fails under a borderless off-screen
+// NSHostingView (see Snapshot.swift's "03-detail" note), so it only covers
+// individual panes. Every UI bug this project shipped unverified lived in that
+// blind spot: the sidebar+detail split, Settings tab filtering, the super-pane
+// overlays, and themed window chrome. This harness closes it.
+//
+// HOW it captures without a Screen-Recording entitlement: it does NOT
+// screenshot the display. It renders the app's OWN on-screen NSView hierarchy
+// via `cacheDisplay(in:to:)` -- the same bitmap path Snapshot.swift uses, but
+// on the REAL laid-out window instead of an off-screen host. A view drawing
+// itself needs no capture permission; NavigationSplitView renders correctly
+// because it is in a genuine on-screen window.
+//
+// USAGE (a `make live-snapshots` target wraps this):
+//   COMMANDEM_LIVE_SNAPSHOT=~/Pictures/commandem-live \
+//     ./menubar/.build/release/CommandemMenuBar
+// The app launches NORMALLY (window opens, real registry data), the window's
+// .onAppear calls LiveSnapshot.run(model:), the script drives each state,
+// captures a PNG, and terminates. Unlike POLARIS_SNAPSHOT this does NOT set
+// isSnapshotting -- the window must be real + on screen.
+enum LiveSnapshot {
+    static var dir: String? {
+        ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT").flatMap { $0.isEmpty ? nil : $0 }
+    }
+    static var enabled: Bool { dir != nil }
+
+    private static var hasRun = false
+
+    private static func log(_ s: String) {
+        FileHandle.standardError.write("commandem-livesnapshot: \(s)\n".data(using: .utf8) ?? Data())
+    }
+
+    // The main Commandem document window (the wide split-view window, not a
+    // menu-bar popover / panel / dialog sheet).
+    private static func mainWindow() -> NSWindow? {
+        NSApp.windows.first { w in
+            w.isVisible && !(w is NSPanel)
+                && (w.contentView?.bounds.width ?? 0) > 500
+                && (w.contentView?.bounds.height ?? 0) > 300
+        }
+    }
+
+    // Render the main window to <dir>/<name>.png.
+    //
+    // Two capture paths, best-first:
+    //  1) CGWindowListCreateImage of the window -- captures the COMPOSITED
+    //     window exactly as shown, INCLUDING layer-hosted content the next path
+    //     misses (the NavigationSplitView sidebar). Needs the Screen Recording
+    //     permission; returns nil/blank without it, so it's guarded by a
+    //     content check + falls back.
+    //  2) cacheDisplay on the content view -- no permission needed, renders the
+    //     laid-out NSView hierarchy, but scroll/table split panes (the sidebar)
+    //     come out blank. Always available; the reliable floor.
+    @MainActor
+    static func capture(_ name: String) {
+        guard let dir, let win = mainWindow(), let cv = win.contentView else {
+            log("no window yet for \(name)")
+            return
+        }
+        let out = URL(fileURLWithPath: dir)
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let dst = out.appendingPathComponent("\(name).png")
+
+        if let png = compositedWindowPNG(win) {
+            try? png.write(to: dst)
+            log("wrote \(name).png (composited)")
+            return
+        }
+        // Fallback: cacheDisplay (no Screen Recording permission).
+        let b = cv.bounds
+        guard b.width > 1, b.height > 1,
+              let rep = cv.bitmapImageRepForCachingDisplay(in: b) else {
+            log("no bitmap rep for \(name)")
+            return
+        }
+        rep.size = b.size
+        cv.cacheDisplay(in: b, to: rep)
+        guard let png = rep.representation(using: .png, properties: [:]) else {
+            log("png encode failed for \(name)")
+            return
+        }
+        do {
+            try png.write(to: dst)
+            log("wrote \(name).png (cacheDisplay; grant Screen Recording for a full-fidelity sidebar)")
+        } catch {
+            log("write failed for \(name): \(error)")
+        }
+    }
+
+    // compositedWindowPNG grabs the fully-composited window via the window
+    // server. Returns nil when Screen Recording permission is absent (the image
+    // is nil or all-transparent), so the caller falls back to cacheDisplay.
+    @MainActor
+    private static func compositedWindowPNG(_ win: NSWindow) -> Data? {
+        let wid = CGWindowID(win.windowNumber)
+        guard wid != 0,
+              let cg = CGWindowListCreateImage(.null, .optionIncludingWindow, wid,
+                                               [.boundsIgnoreFraming, .bestResolution]),
+              cg.width > 1, cg.height > 1 else { return nil }
+        let rep = NSBitmapImageRep(cgImage: cg)
+        // Permission-denied yields a blank/transparent image; sniff a few pixels.
+        guard imageHasContent(rep) else { return nil }
+        return rep.representation(using: .png, properties: [:])
+    }
+
+    private static func imageHasContent(_ rep: NSBitmapImageRep) -> Bool {
+        let xs = [rep.pixelsWide / 4, rep.pixelsWide / 2, rep.pixelsWide * 3 / 4]
+        let ys = [rep.pixelsHigh / 4, rep.pixelsHigh / 2, rep.pixelsHigh * 3 / 4]
+        for x in xs { for y in ys {
+            if let c = rep.colorAt(x: x, y: y), c.alphaComponent > 0.01 { return true }
+        } }
+        return false
+    }
+
+    // Drive the window through states, capturing each. Called from the window's
+    // onAppear; the hasRun guard makes the re-firing onAppear a no-op.
+    @MainActor
+    static func run(model: CommandemModel) {
+        guard enabled, !hasRun else { return }
+        hasRun = true
+        Task { @MainActor in
+            func settle(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+
+            await settle(2.6) // window up + first stream snapshot loaded
+
+            // Select the first project so the detail pane is populated (not the
+            // empty overview) -- the composite we most need to eyeball.
+            model.pendingWindowCommand = "nextProject"
+            await settle(0.8)
+            capture("live-01-window-default")
+
+            // Settings super-pane + each tab. Cycling the persisted tab key and
+            // re-capturing is the direct verification of the filter that shipped
+            // broken (scrollTo-in-Form): each capture must show a DIFFERENT
+            // section group, proving the sidebar selection swaps content.
+            model.pendingWindowCommand = "settings"
+            await settle(0.8)
+            for (i, tab) in ["chat-defaults", "agents", "appearance", "layout", "system"].enumerated() {
+                UserDefaults.standard.set(tab, forKey: "commandem.settingsTab")
+                await settle(0.5)
+                capture(String(format: "live-%02d-settings-%@", i + 2, tab))
+            }
+
+            // Command-center super-pane (renders under settings; settings closes
+            // are not command-driven, so capture home LAST is not possible while
+            // settings is up -- instead we already have it: reopen fresh is
+            // overkill for a v1 audit). Home is captured via a clean relaunch if
+            // needed; the default + settings tabs are the high-value set.
+
+            log("done")
+            NSApp.terminate(nil)
+        }
+    }
+}
