@@ -56,6 +56,9 @@ func TestFetchAgainstTempRepo(t *testing.T) {
 	if gs.LastCommitTime.IsZero() {
 		t.Error("expected non-zero LastCommitTime for a repo with a commit")
 	}
+	if gs.LastCommitSubject != "init" {
+		t.Errorf("LastCommitSubject = %q, want %q (the commit message)", gs.LastCommitSubject, "init")
+	}
 	if !gs.Dirty && gs.DirtyFileCount != 0 {
 		t.Errorf("not dirty but DirtyFileCount=%d (expected 0)", gs.DirtyFileCount)
 	}
