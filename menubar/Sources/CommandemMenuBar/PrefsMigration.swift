@@ -40,14 +40,24 @@ enum PrefsMigration {
     // live "commandem-main" key is intentionally KEPT (it's the single source of
     // truth going forward).
     static func reconcileWindowFrames(_ defaults: UserDefaults = .standard) {
-        let flag = "commandem.windowFrameReconciled.v1"
+        let flag = "commandem.windowFrameReconciled.v2"
         guard !defaults.bool(forKey: flag) else { return }
         defaults.set(true, forKey: flag)
-        for key in defaults.dictionaryRepresentation().keys
-            where (key.hasPrefix("NSWindow Frame ") || key.hasPrefix("NSSplitView Subview Frames "))
-                && (key.contains("Polaris") || key.contains("polaris-main")
-                    || key.contains("CommandemMainWindow")) {
-            defaults.removeObject(forKey: key)
+        for key in defaults.dictionaryRepresentation().keys {
+            let isFrameKey = key.hasPrefix("NSWindow Frame ")
+                || key.hasPrefix("NSSplitView Subview Frames ")
+            guard isFrameKey else { continue }
+            // Drop the Polaris-era + the old manual-autosaver keys entirely...
+            let stale = key.contains("Polaris") || key.contains("polaris-main")
+                || key.contains("CommandemMainWindow")
+            // ...AND the STALE BARE "commandem-main" frame the manual autosaver
+            // wrote (stuck at the default size, it shrank the window on every
+            // relaunch). Keep SwiftUI's real per-instance "...-AppWindow-N" key.
+            let staleBare = key == "NSWindow Frame commandem-main"
+                || key == "NSSplitView Subview Frames commandem-main, SidebarNavigationSplitView"
+            if stale || staleBare {
+                defaults.removeObject(forKey: key)
+            }
         }
     }
 }
