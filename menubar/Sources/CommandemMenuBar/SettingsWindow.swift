@@ -69,7 +69,10 @@ struct SettingsWindowView: View {
     // Left-side section tabs: the sidebar SELECTS which section-group shows on
     // the right (a deterministic filter -- scrollTo-into-a-Form is flaky on
     // macOS, which is why the earlier jump version didn't work).
-    @State private var selectedTab = "chat-defaults"
+    // @AppStorage (not @State): persists your last section across opens AND is
+    // externally settable, so the live-snapshot harness can drive it to verify
+    // each tab actually filters (the class of bug that shipped unverified).
+    @AppStorage("commandem.settingsTab") private var selectedTab = "chat-defaults"
     private func showsTab(_ t: String) -> Bool { selectedTab == t }
     private let settingsSections: [(id: String, title: String, icon: String)] = [
         ("chat-defaults", "Chat", "bubble.left.and.bubble.right"),

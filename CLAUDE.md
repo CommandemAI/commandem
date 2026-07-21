@@ -913,7 +913,8 @@ menubar/
 │   ├── CommandemHealth.swift / CommandemMonitor.swift - health + monitor pane models
 │   ├── CommandemStreamTestShim.swift                - test-support stream shim
 │   ├── FSEventsWatcher.swift / LoginItem.swift    - fs watcher + launch-at-login
-│   └── Snapshot.swift                             - visual snapshot harness (25 views; `make snapshots`)
+│   ├── Snapshot.swift                             - off-screen per-view snapshot harness (25 views; `make snapshots`)
+│   └── LiveSnapshot.swift                         - live assembled-window capture harness (`make live-snapshots`)
 └── Tests/CommandemMenuBarTests/                    - ~340 tests, 33 test files
 ```
 
@@ -2164,6 +2165,51 @@ useful:
   (or an agent) runs, not part of the hermetic Go/Swift unit suites. Keep
   the harness itself hermetic otherwise: fixture data only, no network, no
   real registry, no focus steal.
+
+## How the ASSEMBLED window is tested visually (`make live-snapshots`)
+
+The off-screen harness above has one STRUCTURAL blind spot, and it is
+exactly where every unverified UI regression has shipped: it renders each
+view as a standalone off-screen `NSHostingView`, which CANNOT render the
+composed window -- `NavigationSplitView` assertion-fails under a borderless
+off-screen host (see the `03-detail` note in `Snapshot.swift`). So the
+sidebar+detail SPLIT, the super-pane OVERLAYS (home / Settings), `Form`
+scroll/tab behavior, and any LIVE render-storm are all invisible to it.
+Those are precisely the surfaces where "it compiles + looks right in code"
+kept being wrong (the Settings tab filter that shipped broken; the theme
+being hard to reach). **The lesson, written after that pattern repeated:
+static reasoning is least trustworthy on the assembled, layer-hosted,
+runtime-driven window -- so verify it with a real one, don't ship on faith.**
+
+`menubar/Sources/CommandemMenuBar/LiveSnapshot.swift` closes it. Gated by
+`COMMANDEM_LIVE_SNAPSHOT=<dir>`, the app launches NORMALLY (real window on
+screen, real registry data -- it is NOT `isSnapshotting`, and it bypasses
+BOTH singleton locks so it runs alongside a live `Commandem.app`; `NSApp.windows`
+is per-process, so it captures its OWN window), the window's `onAppear` calls
+`LiveSnapshot.run`, which SCRIPTS the window through states (select a project;
+open Settings and cycle each tab via the persisted `commandem.settingsTab`
+key; ...), captures each, and quits. Run with **`make live-snapshots`**
+(debug build, briefly opens a window, self-quits, writes to
+`menubar/.live-snapshots/`).
+
+Two capture paths, best-first: (1) `CGWindowListCreateImage` of the window --
+the fully-COMPOSITED window including the layer-hosted sidebar, but needs the
+Screen Recording permission (grant the binary once); (2) `cacheDisplay` on the
+content view -- no permission, renders the laid-out hierarchy, but the
+`NavigationSplitView` sidebar column comes out BLANK (its table layer isn't
+traversed). It auto-selects: composite when permitted, else the reliable
+`cacheDisplay` floor. The blank-sidebar case is fine because the sidebar IS
+covered in isolation by the off-screen `07-sidebar` -- the two harnesses are
+COMPLEMENTARY: off-screen = each pane's pixels; live = the assembly, the
+overlays, the tab filtering, and any active `RenderWatch` storm. (Its first
+real run immediately surfaced a live `ActivityEventRow` render storm the
+off-screen set could never show.)
+
+Doctrine: a change to WINDOW-LEVEL structure (the split, an overlay/super-pane,
+Settings tab filtering, themed chrome) gets driven + eyeballed here before
+shipping -- "the off-screen snapshot looks right" is NOT evidence the assembled
+window does. Add a scripted state to `LiveSnapshot.run` the same way a new pane
+gets an off-screen case. Dev-only, macOS-only, never in `go test`.
 
 ## Beacon-source retirement (EXECUTED 2026-05)
 
