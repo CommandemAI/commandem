@@ -482,8 +482,15 @@ struct CommandemApp: App {
                     handleCommandemURL(url)
                 }
                 // Persist + restore the window's size and position across
-                // launches (the user's "restore window state").
-                .background(WindowFrameAutosaver(name: "CommandemMainWindow"))
+                // launches. The autosave name MUST match the WindowGroup's id
+                // (CommandemApp.windowID) -- SwiftUI derives its OWN frame
+                // autosave key from that id, so a DIFFERENT name here creates a
+                // SECOND, competing key: SwiftUI reclaims the window's
+                // frameAutosaveName after this hook, so moves save under the id
+                // key while the manual restore forced the stale other key --
+                // the "window won't remember where I put it" bug. One name, one
+                // source of truth.
+                .background(WindowFrameAutosaver(name: CommandemApp.windowID))
         }
         .defaultSize(width: 1080, height: 680)
         // The real macOS app menu bar (top of screen) -- the command palette and
