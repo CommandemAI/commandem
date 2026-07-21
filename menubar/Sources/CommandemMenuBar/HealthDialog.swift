@@ -6,7 +6,7 @@ import SwiftUI
 // trunk-based dev, git cleanliness, CLAUDE.md brief, and gitignore
 // coverage per project.
 struct HealthView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
 
     @State private var report: CommandemHealth.Report?

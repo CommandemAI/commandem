@@ -90,7 +90,7 @@ func groupProjectsByGroup(
 }
 
 struct CommandemWindowView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     // App-lifetime singleton so a live chat survives project switches
     // AND so app-termination (AppDelegate) can stop every chat. Not
     // observed (it isn't @Published; views observe their CommandemChat).
@@ -2153,7 +2153,7 @@ enum ObserveBannerDismissals {
 
 struct ProjectDetailView: View {
     let project: CommandemProject
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
 
     enum Tab: String, CaseIterable {
         case chat = "Chat", files = "Files", search = "Search",

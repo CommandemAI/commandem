@@ -4,7 +4,7 @@ import SwiftUI
 // ahead/behind origin, or carry extra branches -- situational awareness across
 // every project at once. Pure transport over `commandem repos --json`.
 struct GitRollupView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
 
     @State private var repos: [RepoState] = []

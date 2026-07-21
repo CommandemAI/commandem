@@ -5,9 +5,10 @@ import SwiftUI
 // events update it on the main actor; bucketing logic mirrors the Go
 // CLI's attentionBucket in cmd/commandem/main.go so the menubar stays in
 // lockstep with `commandem status`.
+@Observable
 @MainActor
-final class CommandemModel: ObservableObject {
-    @Published var projects: [CommandemProject] = [] {
+final class CommandemModel {
+    var projects: [CommandemProject] = [] {
         didSet {
             reconcileGroupOverrides()
             recomputeBuckets()
@@ -33,21 +34,21 @@ final class CommandemModel: ObservableObject {
         attentionNames = att
         activeNames = act
     }
-    @Published var streamConnected: Bool = false
-    @Published var lastError: String? = nil
-    @Published var commandemPath: String? = nil
-    @Published var lastUpdated: Date? = nil
+    var streamConnected: Bool = false
+    var lastError: String? = nil
+    var commandemPath: String? = nil
+    var lastUpdated: Date? = nil
     // Transient, auto-clearing status line for fire-and-forget actions.
-    @Published var toast: String? = nil
-    @Published var pendingNavigation: String? = nil
+    var toast: String? = nil
+    var pendingNavigation: String? = nil
     // Set by the macOS app menu bar (the Commands menu): the window opens and
     // runs the named action (palette/add/allGraph/usage/health/activity/
     // approvals). Auto-cleared once the window dispatches it.
-    @Published var pendingWindowCommand: String? = nil
+    var pendingWindowCommand: String? = nil
     // Installed themes + the active one, for the menu-bar Theme switcher. Loaded
     // at launch and refreshed after any theme change (import/activate).
-    @Published var themeNames: [String] = []
-    @Published var activeThemeName: String = ""
+    var themeNames: [String] = []
+    var activeThemeName: String = ""
 
     func refreshThemes() {
         Task { @MainActor in
@@ -58,17 +59,17 @@ final class CommandemModel: ObservableObject {
     }
     // Set by the menu-bar dropdown's "Monitor" item: the window opens and
     // auto-presents the Monitor pane. Auto-clears once the window acts on it.
-    @Published var pendingMonitor = false
+    var pendingMonitor = false
     // Cross-project approval inbox: pending tool approvals from every
     // live chat, fed by the stream's `approvals` event (replaced
     // wholesale each time it changes).
-    @Published var pendingApprovals: [ApprovalItem] = []
+    var pendingApprovals: [ApprovalItem] = []
 
     // An undoable action just ran (a bulk dismiss/snooze/group change):
     // shows an "… · Undo" banner that reverses it. Auto-clears after a
     // few seconds. The closure captures whatever's needed to undo.
-    @Published var undoBanner: UndoBanner? = nil
-    private var undoClearTask: Task<Void, Never>?
+    var undoBanner: UndoBanner? = nil
+    @ObservationIgnored private var undoClearTask: Task<Void, Never>?
 
     struct UndoBanner: Identifiable {
         let id = UUID()
@@ -96,7 +97,7 @@ final class CommandemModel: ObservableObject {
     // instantly while the CLI runs and the stream catches up. Keyed by
     // project name; value is the group name, or "" for "ungrouped".
     // Reconciled (and dropped) once a snapshot's real group matches.
-    @Published var groupOverrides: [String: String] = [:]
+    var groupOverrides: [String: String] = [:]
 
     // effectiveGroup is a project's group with the optimistic override
     // applied; "" / nil means ungrouped. Use this everywhere the sidebar
@@ -122,7 +123,7 @@ final class CommandemModel: ObservableObject {
         }
     }
 
-    private var toastClear: Task<Void, Never>?
+    @ObservationIgnored private var toastClear: Task<Void, Never>?
 
     // flash shows a brief status message. Optimistic — dispatch is
     // fire-and-forget, so this confirms the action was *sent*, not its

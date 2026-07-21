@@ -10,7 +10,7 @@ import SwiftUI
 // analog of the CLI's show-everything-then-confirm.
 struct DiscoverView: View {
     let commandemPath: String?
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
     @AppStorage("commandem.recipeRegistry") private var registry = ""
 
@@ -290,7 +290,7 @@ struct DiscoverView: View {
 // accepted implicitly.
 struct PluginReviewSheet: View {
     let commandemPath: String?
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     let registry: String
     let slug: String
     var onInstalled: () -> Void

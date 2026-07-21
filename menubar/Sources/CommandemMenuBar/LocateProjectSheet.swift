@@ -10,7 +10,7 @@ import SwiftUI
 struct LocateProjectSheet: View {
     let projectName: String
     let oldPath: String
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     var onDone: () -> Void
 
     @State private var path = ""

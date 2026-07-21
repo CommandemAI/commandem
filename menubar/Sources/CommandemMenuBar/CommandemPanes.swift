@@ -90,7 +90,7 @@ func formatShortTime(_ ts: String) -> String {
 
 struct ActivityPaneView: View {
     let project: String
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
 
     @State private var entries: [CommandemHistory.Entry] = []
     @State private var loading = true
@@ -212,7 +212,7 @@ struct ActivityPaneView: View {
 
 struct LogPaneView: View {
     let project: String
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
 
     @StateObject private var log = CommandemLog()
     @State private var follow = false
@@ -295,7 +295,7 @@ struct LogPaneView: View {
 
 struct StatsPaneView: View {
     let project: String
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
 
     @State private var stats: CommandemStats.Stats?
     @State private var loading = true
@@ -408,7 +408,7 @@ struct StatsPaneView: View {
 struct ConfigPaneView: View {
     let project: String
     let workingDir: String
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
 
     @State private var entries: [CommandemConfig.Entry] = []
     @State private var selected: CommandemConfig.Entry?
@@ -622,7 +622,7 @@ struct ConfigPaneView: View {
 
 struct HistoryPaneView: View {
     let project: String
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     let onResume: (String) -> Void
 
     @State private var sessions: [CommandemSessions.SessionInfo] = []
@@ -822,7 +822,7 @@ struct ActionsPaneView: View {
     let project: String
     let workingDir: String
     let agent: AgentStatus?
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     // Bumped after setup/register so the manifest check re-evaluates.
     @State private var refresh = 0
     @State private var confirmingRemove = false
