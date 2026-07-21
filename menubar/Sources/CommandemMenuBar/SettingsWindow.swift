@@ -66,8 +66,32 @@ struct SettingsWindowView: View {
     @State private var desktopBusy = false
     @AppStorage("commandem.recipeRegistry") private var recipeRegistry = ""
 
+    // Left-side jump navigation: the long settings page stays one scroll, but a
+    // sidebar of logical sections jumps to each (the "tabs to jump to sections"
+    // ask) instead of forcing a hunt through a single long list.
+    @State private var jumpTarget: String?
+    private let settingsSections: [(id: String, title: String, icon: String)] = [
+        ("chat-defaults", "Chat", "bubble.left.and.bubble.right"),
+        ("agents", "Agents", "shield.lefthalf.filled"),
+        ("appearance", "Appearance", "paintbrush"),
+        ("layout", "Layout", "rectangle.split.3x1"),
+        ("projects", "Projects", "folder"),
+        ("keyboard", "Keyboard", "keyboard"),
+        ("system", "System", "gearshape"),
+    ]
+
     var body: some View {
-        Form {
+        ScrollViewReader { proxy in
+        HStack(spacing: 0) {
+            List(selection: $jumpTarget) {
+                ForEach(settingsSections, id: \.id) { s in
+                    Label(s.title, systemImage: s.icon).tag(Optional(s.id))
+                }
+            }
+            .listStyle(.sidebar)
+            .frame(width: 168)
+            Divider()
+            Form {
             Section("Chat defaults") {
                 Picker("Default model", selection: $defaultModel) {
                     ForEach(ChatModelPrefs.all, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
@@ -88,6 +112,7 @@ struct SettingsWindowView: View {
                 }
                 .disabled(!switchOnFlag)
             }
+            .id("chat-defaults")
             Section("Chat security") {
                 // Fleet policy: the editable never/ask-first/allowed rules the
                 // Go core enforces on every agent run. The editor is a SHEET
@@ -126,6 +151,7 @@ struct SettingsWindowView: View {
                     .font(.caption)
                     .foregroundStyle(fullAutoRestartMode == "all" ? .orange : .secondary)
             }
+            .id("agents")
             Section("Appearance") {
                 Picker("Appearance", selection: $appearanceMode) {
                     ForEach(AppearanceMode.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
@@ -138,6 +164,7 @@ struct SettingsWindowView: View {
                 }
                 ThemeSettingsSection(commandemPath: model.commandemPath)
             }
+            .id("appearance")
             Section("Chat appearance") {
                 Picker("Bubble color", selection: $bubbleColor) {
                     ForEach(ChatAppearancePrefs.bubbleColors, id: \.self) { Text($0).tag($0) }
@@ -228,6 +255,7 @@ struct SettingsWindowView: View {
                     Text("Recently active").tag("recent")
                 }
             }
+            .id("layout")
             Section("Projects") {
                 if pinnedList.isEmpty && hiddenList.isEmpty {
                     Text("No pinned or hidden projects. Pin or hide from a project's sidebar context menu; manage them here.")
@@ -250,11 +278,13 @@ struct SettingsWindowView: View {
                     }
                 }
             }
+            .id("projects")
             Section("Keyboard") {
                 Button("Configure shortcuts…") { showKeys = true }
                 Text("Rebind open / ack / snooze and see the full shortcut list.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            .id("keyboard")
             Section("System") {
                 Toggle("Launch at Login", isOn: Binding(
                     get: { LoginItem.isEnabled },
@@ -268,6 +298,7 @@ struct SettingsWindowView: View {
                 Text("On-device AI: \(FoundationModelSupport.status().reason)")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            .id("system")
             Section("Settings file") {
                 Button("Open Settings File…") { showFileEditor = true }
                 Text("settings.toml is the hand-editable source of truth the CLI reads. Edit it here, or from a terminal with `commandem prefs --edit`.")
@@ -309,8 +340,13 @@ struct SettingsWindowView: View {
                 Text("Resets the chat/appearance/layout preferences above. Pinned/hidden projects, shortcuts, and Launch at Login are left alone.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            }
+            .formStyle(.grouped)
         }
-        .formStyle(.grouped)
+        .onChange(of: jumpTarget) { _, id in
+            if let id { withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .top) } }
+        }
+        }
         // NO fixedSize(vertical:) -- it forced the whole Form to its full
         // intrinsic height with no scrolling, so in the in-window Settings pane
         // (bounded height) the lower sections were CLIPPED and unreachable. A
