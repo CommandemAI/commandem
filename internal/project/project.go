@@ -63,6 +63,19 @@ type Project struct {
 	// omitempty keeps the JSON unchanged when no groups are defined.
 	Group string `json:"group,omitempty"`
 
+	// LastAction / LastActionTime are the project's most recent PERFORMED
+	// action, the freshest of its last git commit and last finished agent run,
+	// formatted as a terse status ("committed <subject>" / "agent finished
+	// <task>"). Backs the sidebar's status/notification line (recency + action)
+	// and the Activity sort. Computed cheaply (reuses the fetched git commit +
+	// one agent-store read; no new subprocess). Additive/omitempty.
+	LastAction     string    `json:"last_action,omitempty"`
+	LastActionTime time.Time `json:"last_action_time,omitempty"`
+	// LastActionSummary is an on-device NL summary of LastAction (V2b), filled
+	// lazily + cached; empty until summarized (the sidebar falls back to a
+	// cleaned LastAction). Never spends cloud quota (free provider only).
+	LastActionSummary string `json:"last_action_summary,omitempty"`
+
 	// --- augmentation source data (nil when unavailable) ---
 	Git    *GitStatus    `json:"git,omitempty"`
 	GH     *GHStatus     `json:"gh,omitempty"`
