@@ -311,6 +311,17 @@ struct GitStatus: Codable, Hashable {
     let dirty: Bool?
     let ahead: Int?
     let behind: Int?
+    // The most recent commit's ISO-8601 author time + subject, from the Go git
+    // source (memoized on the reflog). Drive the sidebar's "last action" status
+    // ("committed <subject>") + the Activity sort. Optional: nil from an older
+    // Go binary or a repo with no commits.
+    let lastCommitTime: String?
+    let lastCommitSubject: String?
+    enum CodingKeys: String, CodingKey {
+        case branch, dirty, ahead, behind
+        case lastCommitTime = "last_commit_time"
+        case lastCommitSubject = "last_commit_subject"
+    }
 }
 
 struct ClaudeStatus: Codable, Hashable {

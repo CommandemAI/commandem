@@ -216,6 +216,10 @@ struct CommandemWindowView: View {
     @AppStorage("commandem.lastProject") private var lastProject = ""
     @AppStorage("commandem.pinnedProjects") private var pinnedRaw = ""
     @AppStorage("commandem.sortMode") private var sortRaw = "name"
+    // What the sidebar row's status line shows: "action" (last performed
+    // action + recency), "recency", "git" (the legacy ahead/behind/dirty), or
+    // "branch". User-chosen via Sidebar options -> Row status.
+    @AppStorage("commandem.sidebarStatus") private var sidebarStatusRaw = "action"
     @AppStorage("commandem.sidebarGroup") private var sidebarGroup = "status"
     // File-browser mode: when on, the sidebar shows the selected project's file
     // tree (SidebarFileBrowser) instead of the project list. Toggled by the
@@ -365,9 +369,12 @@ struct CommandemWindowView: View {
                          dropPinned: Bool) -> [CommandemProject] {
         var out = dropPinned ? ps.filter { !pinned.contains($0.name) } : ps
         if sortRaw == "recent" {
-            out.sort {
-                ($0.claude?.lastActivity ?? "") > ($1.claude?.lastActivity ?? "")
-            }
+            // Sort by ACTIVITY: the freshest of last commit / last Claude
+            // session (activityDate), not just Claude mtime -- so a project you
+            // committed to floats up even with no recent chat. Key computed once
+            // per project (not per comparison) to keep the sort cheap.
+            let keyed = out.map { (p: $0, d: activityDate($0) ?? .distantPast) }
+            out = keyed.sorted { $0.d > $1.d }.map { $0.p }
         } else {
             out.sort {
                 $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
@@ -921,7 +928,13 @@ struct CommandemWindowView: View {
                 }
                 Picker("Sort", selection: $sortRaw) {
                     Text("Name").tag("name")
-                    Text("Recently active").tag("recent")
+                    Text("Activity").tag("recent")
+                }
+                Picker("Row status", selection: $sidebarStatusRaw) {
+                    Text("Last action").tag("action")
+                    Text("Recency").tag("recency")
+                    Text("Git state").tag("git")
+                    Text("Branch").tag("branch")
                 }
                 if !availableGroups.isEmpty {
                     Picker("Focus group", selection: $focusGroup) {
@@ -1850,17 +1863,13 @@ struct CommandemWindowView: View {
     // there is one; attention/active rows show the full summary
     // (which is genuinely informative there).
     private func rowDetail(_ p: CommandemProject) -> String {
-        let isAttention = model.attentionProjects.contains { $0.name == p.name }
-        // For an attention project, show the actionable reason (rules.Suggest,
-        // carried in the stream) so the row says WHAT needs attention -- e.g.
-        // "review the agent plan, then approve" -- not just its raw git/check
-        // state. This is the fix for "needs attention (2)" with no visible why.
-        if isAttention, let s = p.suggest, !s.isEmpty {
-            return s
-        }
-        return sidebarDetail(
-            p,
-            attention: isAttention,
+        // The row's status line is USER-CHOSEN (Sidebar options -> Row status).
+        // sidebarRowDetail is the single source of truth shared with the
+        // snapshot harness (attention -> actionable reason; else the chosen
+        // field: last action + recency / recency / git / branch).
+        sidebarRowDetail(
+            p, statusMode: sidebarStatusRaw,
+            attention: model.attentionProjects.contains { $0.name == p.name },
             active: model.activeProjects.contains { $0.name == p.name })
     }
 
