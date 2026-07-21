@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/lastaction"
 	"github.com/Scarcrux/commandem/internal/project"
 )
 
@@ -62,6 +63,10 @@ func mergeLastAction(projects []project.Project) {
 		if bestText != "" {
 			p.LastAction = bestText
 			p.LastActionTime = bestTS
+			// On-device NL summary (cached; filled in the background only by a
+			// long-lived opt-in process). Empty until summarized -> the sidebar
+			// shows the deterministic action.
+			p.LastActionSummary = lastaction.Summary(bestText)
 		}
 	}
 }

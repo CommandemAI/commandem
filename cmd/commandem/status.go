@@ -21,6 +21,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/cache"
 	"github.com/Scarcrux/commandem/internal/checks"
 	"github.com/Scarcrux/commandem/internal/i18n"
+	"github.com/Scarcrux/commandem/internal/lastaction"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -728,6 +729,11 @@ func cmdStream(cmd *cobra.Command, _ []string) int {
 			"commandem: --interval below 250ms is too aggressive for the source fan-out; clamping to 250ms.")
 		interval = 250 * time.Millisecond
 	}
+
+	// The stream is long-lived, so it (and only it) fills the on-device NL
+	// summary cache for the sidebar's last-action line in the background. A
+	// one-shot `status` never opts in -> it stays fast + spends no model call.
+	lastaction.EnableBackground()
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
