@@ -994,6 +994,92 @@ func sidebarDetail(_ p: CommandemProject, attention: Bool, active: Bool) -> Stri
     return bits.joined(separator: ", ")
 }
 
+// activityDate is a project's most recent activity time: the freshest of its
+// last git commit and its last Claude session. Nil when neither is known. Backs
+// the Activity sort AND the recency status text -- a broader signal than the
+// old Claude-only "recently active" (a project you committed to but never
+// chatted in still floats up).
+func activityDate(_ p: CommandemProject) -> Date? {
+    var best: Date?
+    for iso in [p.git?.lastCommitTime, p.claude?.lastActivity] {
+        guard let iso, !iso.isEmpty else { continue }
+        let stripped = iso.replacingOccurrences(
+            of: "\\.[0-9]+", with: "", options: .regularExpression)
+        guard let d = commandemRFC3339.date(from: stripped) else { continue }
+        if best == nil || d > best! { best = d }
+    }
+    return best
+}
+
+// recencyText is a compact "3h ago" for the project's most recent activity, or
+// "" when unknown.
+func recencyText(_ p: CommandemProject) -> String {
+    guard let d = activityDate(p) else { return "" }
+    return compactAgo(Date().timeIntervalSince(d)) + " ago"
+}
+
+// lastActionLine is the sidebar's "last performed action" status: a live
+// project shows its running summary (that IS the current action); otherwise the
+// last git commit rendered as a plain action ("committed <subject>") plus
+// recency. V2 will NL-summarize the subject via local NLP and fold in agent
+// runs / deploys / check transitions.
+func lastActionLine(_ p: CommandemProject, active: Bool) -> String {
+    if active {
+        let s = summary(of: p)
+        if !s.isEmpty { return s }
+    }
+    guard let subj = p.git?.lastCommitSubject, !subj.isEmpty else {
+        return recencyText(p) // no commit info -> recency alone (may be "")
+    }
+    // Recency FIRST: it's short and the most glanceable bit, so in a narrow
+    // sidebar row the one-line truncation eats the commit subject's tail, never
+    // the "3h ago". "3h ago · committed <subject>".
+    let action = "committed " + clipText(stripConventionalPrefix(subj), 40)
+    let recency = recencyText(p)
+    return recency.isEmpty ? action : "\(recency) · \(action)"
+}
+
+// stripConventionalPrefix drops a Conventional Commits "type(scope): " prefix so
+// the status reads as the action itself, not the commit grammar
+// ("smart-reply chips..." not "feat(cli): smart-reply chips...").
+func stripConventionalPrefix(_ s: String) -> String {
+    if let r = s.range(of: #"^[a-zA-Z]+(\([^)]*\))?!?:\s+"#, options: .regularExpression) {
+        return String(s[r.upperBound...])
+    }
+    return s
+}
+
+// clipText truncates to n characters with a trailing ellipsis, trimmed.
+func clipText(_ s: String, _ n: Int) -> String {
+    guard s.count > n else { return s }
+    return String(s.prefix(max(1, n - 1))).trimmingCharacters(in: .whitespaces) + "…"
+}
+
+// sidebarRowDetail is the sidebar row's status line for the user-chosen status
+// field. Single source of truth shared by the live sidebar (rowDetail) AND the
+// snapshot harness, so the visual audit stays faithful. Attention rows always
+// lead with their actionable reason; a live/running project leads with its
+// summary (that IS its current action) for the action/recency/branch fields.
+func sidebarRowDetail(_ p: CommandemProject, statusMode: String,
+                      attention: Bool, active: Bool) -> String {
+    if attention {
+        if let s = p.suggest, !s.isEmpty { return s }
+        return summary(of: p)
+    }
+    switch statusMode {
+    case "recency":
+        if active { let s = summary(of: p); if !s.isEmpty { return s } }
+        return recencyText(p)
+    case "git":
+        return sidebarDetail(p, attention: false, active: active)
+    case "branch":
+        if active { let s = summary(of: p); if !s.isEmpty { return s } }
+        return p.git?.branch ?? ""
+    default: // "action" -- last performed action + recency
+        return lastActionLine(p, active: active)
+    }
+}
+
 // Lenient RFC3339(Nano) parser: the Go side emits time.RFC3339Nano
 // (up to 9 fractional digits + numeric offset), which ISO8601DateFormatter
 // won't reliably parse. Strip the fractional seconds and parse the
