@@ -112,6 +112,38 @@ final class RenderStormGuardTests: XCTestCase {
             """)
     }
 
+    // Storm class 5 (measured at 98% CPU with several live chats): the COMPOSER
+    // body reading `chat.messages`. Under @Observable that subscribes the whole
+    // composer to every streamed flush -- and the composer's `commandMenu` holds
+    // four Pickers, whose content SwiftUI builds EAGERLY, each doing uncached
+    // CFBundle localized/AX-label lookups (AppKitPopUpAdaptor.updateNSView). So
+    // one array read rebuilt 4 AppKit pop-ups at flush rate, per open chat.
+    // Views that only need a FACT about the transcript read the cheap derived
+    // flags (chat.hasMessages / chat.lastVisibleRole), which flip at turn
+    // boundaries. Reads inside a tap-time func are fine -- they don't subscribe --
+    // so this bans only the body-shaped uses.
+    func testComposerBodyDoesNotSubscribeToMessages() throws {
+        let bannedPatterns = [
+            ".disabled(chat.messages",   // body modifier
+            "guard chat.messages.isEmpty",
+            "chat.messages.last(where: { !$0.historical",
+        ]
+        var offenders: [String] = []
+        for (name, lines) in try sourceFiles() where name == "ChatComposerViews.swift" {
+            for (i, line) in lines.enumerated()
+            where isCode(line) && bannedPatterns.contains(where: { line.contains($0) }) {
+                offenders.append("\(name):\(i + 1)")
+            }
+        }
+        XCTAssertTrue(offenders.isEmpty, """
+            The composer body read `chat.messages`: under @Observable that \
+            subscribes it to every streamed flush, rebuilding the command \
+            Menu's Pickers (expensive AppKit pop-up AX resolution) at flush \
+            rate. Use chat.hasMessages / chat.lastVisibleRole. \
+            Offenders: \(offenders.joined(separator: ", "))
+            """)
+    }
+
     func testSourceEditorNeverUnderFloorOnlyFlexFrame() throws {
         // A `.frame(minHeight:` within a few lines after a CommandemSourceEditor
         // call must carry `maxHeight: .infinity` (greedy) or be a fixed

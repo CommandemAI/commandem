@@ -29,7 +29,35 @@ import SwiftUI
 @MainActor
 final class CommandemChat {
     // Finalized turns, oldest first.
-    var messages: [ChatMessage] = []
+    var messages: [ChatMessage] = [] {
+        didSet { syncMessageDerived() }
+    }
+
+    // Cheap, SEPARATELY-tracked derivations of `messages`, for views that need a
+    // fact ABOUT the transcript but must not subscribe to the whole array.
+    //
+    // WHY (a measured 98%-CPU storm): CommandemChat is @Observable, so reading
+    // `chat.messages` in a body subscribes that body to EVERY streamed flush.
+    // The composer's `commandMenu` did exactly that (`chat.messages.isEmpty`),
+    // and a SwiftUI `Menu` builds its content EAGERLY -- so all four Pickers
+    // (AppKitPopUpAdaptor, each doing uncached CFBundle localized/AX-label
+    // lookups) were rebuilt at flush rate, times every live chat pane. These
+    // flags flip only at turn boundaries, so reading them is nearly free.
+    private(set) var hasMessages = false
+    private(set) var lastVisibleRole = "" // role of the newest non-historical, non-system message
+
+    private func syncMessageDerived() {
+        let has = !messages.isEmpty
+        if hasMessages != has { hasMessages = has }
+        // Reverse scan, but the match is virtually always the last element, so
+        // this is O(1) in practice -- cheap enough for every mutation.
+        var role = ""
+        for m in messages.reversed() where !m.historical && m.role != "system" {
+            role = m.role
+            break
+        }
+        if lastVisibleRole != role { lastVisibleRole = role }
+    }
 
     // TouchedFile: one file a tool touched this session, for the "files
     // mentioned in chat" surface (the gap VS Code's Claude chat handles
