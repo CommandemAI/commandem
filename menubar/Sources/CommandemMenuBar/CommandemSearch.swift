@@ -203,7 +203,7 @@ final class CommandemSearch: ObservableObject {
 struct SearchPaneView: View {
     let project: String
     let workingDir: String
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @StateObject private var searcher = CommandemSearch()
     @State private var query = ""
     @State private var ext = ""

@@ -6,7 +6,7 @@ import SwiftUI
 // comment / merge. It mirrors AgentsDialog's shape (a polling sheet over a
 // commandem --json feed) and shells the `reviews`/`review --pr`/`pr` verbs.
 struct ReviewsDialog: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
     // Injected fixture PRs for the snapshot harness (skips the async load).
     var previewPRs: [CommandemReviews.PR]? = nil
@@ -82,7 +82,7 @@ struct ReviewsDialog: View {
 // diff, an on-demand AI review, and a comment box.
 private struct PRRow: View {
     let pr: CommandemReviews.PR
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     let isExpanded: Bool
     @Binding var working: Bool
     let onToggle: () -> Void

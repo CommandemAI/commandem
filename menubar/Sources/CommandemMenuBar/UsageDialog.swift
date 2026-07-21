@@ -53,7 +53,7 @@ struct RealUsageBars: View {
 // projects + a per-project breakdown. Reached from the toolbar; the
 // honest "total usage" (consumption, not subscription headroom).
 struct UsageView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
     @State private var report: CommandemUsage.Report?
     @State private var loading = true

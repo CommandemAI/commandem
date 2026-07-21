@@ -280,7 +280,7 @@ func sortTree(_ node: inout FileNode) {
 struct FilesPaneView: View {
     let project: String
     let workingDir: String
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @StateObject private var files = CommandemFiles()
     @State private var searchText = ""
     // Show gitignored + hidden dotfiles (.env and config the tracked/untracked

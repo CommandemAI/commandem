@@ -16,7 +16,7 @@ import UniformTypeIdentifiers
 // Storm-safety (the RenderWatch lesson): no shared hover state, no
 // cross-row .animation; step transitions are plain state swaps.
 struct GuidedNewView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
 
     enum Step: Int { case type = 1, describe = 2, review = 3 }
@@ -51,7 +51,7 @@ struct GuidedNewView: View {
     private let isFixture: Bool
 
     init(model: CommandemModel, fixtureBlueprints: [GuidedBlueprint]? = nil) {
-        _model = ObservedObject(wrappedValue: model)
+        self.model = model
         isFixture = fixtureBlueprints != nil
         if let f = fixtureBlueprints {
             _blueprints = State(initialValue: f)

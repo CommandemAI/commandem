@@ -3,7 +3,7 @@ import SwiftUI
 // BriefEditorView edits the standing directives file that
 // `commandem brief --apply` propagates into every project's CLAUDE.md.
 struct BriefEditorView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
     @State private var content = ""
     @State private var loaded = false

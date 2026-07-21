@@ -6,7 +6,7 @@ import SwiftUI
 // does the selection, parallel fan-out, redaction, and guardrails; this view is
 // the clickable surface for the command-center aspect.
 struct CommandCenterView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
 
     enum Scope: String, CaseIterable, Identifiable {

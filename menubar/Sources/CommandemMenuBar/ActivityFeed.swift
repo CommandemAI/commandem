@@ -12,7 +12,7 @@ import SwiftUI
 // status stripe -- so the feed scans as a colorful timeline, not a wall of
 // gray text. Events are grouped under day separators (Today / Yesterday / date).
 struct ActivityFeedView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @State private var events: [CommandemActivity.Event] = []
     @State private var loading = true
     // Exactly one event's inline composer is open at a time (feed-level state),

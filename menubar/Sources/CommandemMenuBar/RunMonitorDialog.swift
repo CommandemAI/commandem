@@ -6,7 +6,7 @@ import SwiftUI
 // tokens), with a per-run kill and a stop-all. Pure transport: the Go core owns
 // the run state; this renders it and reports a kill.
 struct RunMonitorView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
 
     @State private var runs: [AgentRunJSON] = []

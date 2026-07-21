@@ -6,7 +6,7 @@ import SwiftUI
 // to review when the run was isolated in a worktree. Calls
 // `commandem queue --receipts --json` which emits {"receipts": [...]}.
 struct ReceiptsView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
 
     @State private var receipts: [ReceiptJSON] = []

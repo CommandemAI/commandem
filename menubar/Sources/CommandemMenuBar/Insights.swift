@@ -30,7 +30,7 @@ enum CommandemInsights {
 // InsightsView is a native Swift Charts view of cross-project activity:
 // commits or hours per project over a window, top 15 by the metric.
 struct InsightsView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
 
     @State private var period = "7d"

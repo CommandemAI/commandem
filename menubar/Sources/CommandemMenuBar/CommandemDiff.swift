@@ -337,7 +337,7 @@ final class CommandemDiff: ObservableObject {
 struct DiffPaneView: View {
     let project: String
     let workingDir: String
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @StateObject private var diff = CommandemDiff()
     // Filesystem watcher: any change under the project's working_dir
     // (debounced 400ms to coalesce atomic-save flurries) triggers an

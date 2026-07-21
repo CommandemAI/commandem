@@ -3,7 +3,7 @@ import SwiftUI
 // RunnerPanelView is the runner daemon control surface.
 // Start/stop the runner, view its status, configure options.
 struct RunnerPanelView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
     @State private var status = ""
     @State private var loading = false

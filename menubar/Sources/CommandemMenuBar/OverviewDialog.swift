@@ -6,7 +6,7 @@ import SwiftUI
 // instead of a bare "select a project" placeholder. Shown when no
 // project is selected or via the Home toolbar button.
 struct OverviewView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @ObservedObject var chatRegistry: ChatRegistry
     let connection: String
     let onSelect: (String) -> Void

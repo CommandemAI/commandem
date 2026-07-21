@@ -5,7 +5,7 @@ import SwiftUI
 // applies optimistic group overrides so the picked projects regroup in
 // the sidebar instantly, then shells out to create + add in one go.
 struct CreateGroupView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     var preselected: Set<String> = []
     @Environment(\.dismiss) private var dismiss
 

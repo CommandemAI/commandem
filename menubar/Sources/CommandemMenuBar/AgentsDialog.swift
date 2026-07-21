@@ -11,7 +11,7 @@ import SwiftUI
 // (cheap; reads agents.json), so completed runs appear and approved
 // ones transition without manual refresh.
 struct AgentsView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
     @State private var runs: [CommandemAgentRuns.Run] = []
     @State private var loading = true

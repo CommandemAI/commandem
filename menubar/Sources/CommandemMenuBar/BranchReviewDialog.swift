@@ -8,7 +8,7 @@ import SwiftUI
 // `commandem queue --receipts --json`, drives git via the same side-channel the
 // Diff pane uses.
 struct BranchReviewView: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.dismiss) private var dismiss
 
     struct BranchRow: Identifiable {

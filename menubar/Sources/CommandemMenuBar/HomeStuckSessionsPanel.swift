@@ -10,7 +10,7 @@ import SwiftUI
 // can't inject into a process it didn't spawn. Hidden when nothing is stuck.
 // Mirrors HomeRemindersPanel: slow .task poll, assign-on-change, per-row spinner.
 struct HomeStuckSessionsPanel: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     let onSelect: (String) -> Void
     @State private var stuck: [StuckSession] = []
     @State private var acting: String?

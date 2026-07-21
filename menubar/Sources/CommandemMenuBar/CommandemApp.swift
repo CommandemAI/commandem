@@ -628,7 +628,7 @@ struct CommandemApp: App {
 // background attention/badge change refreshes THIS view alone and never
 // re-asserts the Window scene to the front.
 private struct MenuBarLabel: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     var body: some View {
         Label { Text(badgeText(model)) } icon: { menubarIcon }
             // Drive the live Dock icon from the same mood. This view already
@@ -678,7 +678,7 @@ private struct MenuBarLabel: View {
 }
 
 struct MenuContent: View {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.openWindow) private var openWindow
     @State private var loginItemError: String?
     @AppStorage(ChatModePrefs.defaultKey) private var defaultMode = "default"
@@ -1164,7 +1164,7 @@ func summary(of p: CommandemProject) -> String {
 // it to run an action via model.pendingWindowCommand -- the same indirection the
 // menubar dropdown uses, because Commands can't reach the window's @State.
 struct CommandemCommands: Commands {
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {

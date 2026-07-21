@@ -32,7 +32,7 @@ struct ManifestFields: Codable, Equatable {
 
 struct CommandemManifestForm: View {
     let project: String
-    @ObservedObject var model: CommandemModel
+    let model: CommandemModel
 
     @State private var fields = ManifestFields()
     @State private var original = ManifestFields()
