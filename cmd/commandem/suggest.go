@@ -199,10 +199,23 @@ func suggestReplies(cfg *registry.ProjectConfig, model string, n int, jsonOut bo
 		return emitReplies(cfg, chips, jsonOut)
 	}
 
-	// Prefer a CONTEXTUAL LLM reply (on-device / local, free) over the generic
-	// yes/no heuristic -- "Yes / No / Yes, but ..." reads as canned, and the
-	// on-device model gives real answers ("Commit it", "Add tests first") at no
-	// cloud spend. The heuristic is kept only as the no-model fallback.
+	// A yes/no PROPOSAL ("Want me to run the probe?") gets deterministic,
+	// ACTION-REFERENCING chips ("Yes, run the probe" / "No" / "Yes, but ...") on
+	// the default free path. These are instant AND more specific than a small
+	// on-device model, which tends to answer a proposal with a canned
+	// "Yes / Maybe / No". An OPEN question ("what do you think?") returns nil
+	// here and falls through to the model. An explicit --model (opted-in spend)
+	// skips this so a capable model can also give a specific NEGATIVE.
+	if model == "" || strings.EqualFold(model, "auto") {
+		if chips := suggest.YesNoChips(msg, n); len(chips) > 0 {
+			return emitReplies(cfg, chips, jsonOut)
+		}
+	}
+
+	// Otherwise route to a CONTEXTUAL LLM reply (on-device / local free, or an
+	// explicit paid --model): the on-device model gives real answers to open
+	// questions ("Commit it", "Add tests first") at no cloud spend. The yes/no
+	// heuristic is the no-model fallback below.
 	var prov llm.Provider
 	if model != "" && !strings.EqualFold(model, "auto") {
 		p, rerr := llm.Resolve(model) // explicit --model: paid spend is a choice
