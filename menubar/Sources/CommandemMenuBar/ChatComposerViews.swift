@@ -54,7 +54,10 @@ extension ChatPaneView {
         // task), and a mid-session switch restarts + replays the transcript.
         // Nudging every draft was the "keeps pushing haiku on every message"
         // failure; per-message routing is claude's own job mid-session.
-        guard chat.messages.isEmpty else {
+        // hasMessages, not `messages`: this runs in a body-evaluated path, and
+        // subscribing to the array would re-render the composer (and rebuild the
+        // command Menu's Pickers) on every streamed flush.
+        guard !chat.hasMessages else {
             modelNudge = nil; return
         }
         let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -211,7 +214,7 @@ extension ChatPaneView {
             .padding(.horizontal, Space.md)
             .padding(.vertical, 5)
         } else if !chat.busy, let ex = lastUserExchange(),
-                  chat.messages.last(where: { !$0.historical && $0.role != "system" })?.role == "assistant" {
+                  chat.lastVisibleRole == "assistant" {
             HStack(spacing: 10) {
                 Button {
                     editAndRewind(text: ex.text, beforeUserIndex: ex.index)
@@ -313,7 +316,7 @@ extension ChatPaneView {
                 Button { exportConversation() } label: {
                     Label("Export conversation…", systemImage: "square.and.arrow.up")
                 }
-                .disabled(chat.messages.isEmpty)
+                .disabled(!chat.hasMessages)
                 // Disconnect the claude proxy for this project. Niche -- the
                 // session also tears down on window/app close -- so it lives
                 // here rather than crowding the header. NOT the same as Stop
