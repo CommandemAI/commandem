@@ -49,6 +49,16 @@ struct ChatSuggestionBar: View {
     // shared backing store, so an in-flight load sees the current value.
     @State private var loadSeq = 0
 
+    // Session cache of the empty-composer STARTER chips per project. The
+    // retrieval that produces them (`commandem suggest <project> --json`)
+    // measured ~1.3s AND fired on EVERY send (the composer clearing reloads the
+    // starters) -- a direct submit-lag contributor for chips that barely change
+    // between messages. Cache them briefly; a just-sent prompt showing up in
+    // "recent" a beat late is invisible, a 1.3s subprocess per send is not.
+    // Static so it survives the view being torn down + rebuilt on project switch.
+    nonisolated(unsafe) private static var starterCache: [String: (chips: [ChatSuggestion], at: Date)] = [:]
+    private static let starterTTL: TimeInterval = 180
+
     private static let queryMaxLen = 80
     // 1.1s: draft-aware suggestions reload only on a REAL "stopped to think"
     // pause, never between words. Each reload shells a `commandem suggest`
@@ -165,6 +175,16 @@ struct ChatSuggestionBar: View {
         // Skip a redundant retrieval reload when the query is unchanged and we
         // already have chips (generate always runs -- it's an explicit tap).
         if !generate && q == loadedQuery && !suggestions.isEmpty { return }
+        // Starter chips (empty query, retrieval): serve from the per-project
+        // cache when fresh, so a SEND doesn't trigger a ~1.3s retrieval for
+        // near-static chips.
+        if !generate && q.isEmpty,
+           let c = Self.starterCache[project],
+           Date().timeIntervalSince(c.at) < Self.starterTTL {
+            suggestions = c.chips
+            loadedQuery = ""
+            return
+        }
         loadSeq += 1
         let seq = loadSeq
         if generate { generating = true }
@@ -187,7 +207,11 @@ struct ChatSuggestionBar: View {
             return
         }
         suggestions = env.suggestions
-        if !generate { loadedQuery = q }
+        if !generate {
+            loadedQuery = q
+            // Cache the starter (empty-query) result so the next send reuses it.
+            if q.isEmpty { Self.starterCache[project] = (env.suggestions, Date()) }
+        }
     }
 
     private struct SuggestEnvelope: Decodable { let suggestions: [ChatSuggestion] }
