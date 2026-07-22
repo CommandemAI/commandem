@@ -1867,10 +1867,17 @@ struct CommandemWindowView: View {
         // sidebarRowDetail is the single source of truth shared with the
         // snapshot harness (attention -> actionable reason; else the chosen
         // field: last action + recency / recency / git / branch).
+        // O(1) set lookups (precomputed in CommandemModel.projects.didSet), the
+        // same pattern statusColor/statusText use. attentionProjects/
+        // activeProjects are COMPUTED FILTERS -- calling them per row re-filters
+        // and re-allocates the whole project array twice for every row, i.e.
+        // O(N^2) plus 2N array allocations per sidebar render. That is exactly
+        // the regression attentionNames/activeNames were introduced to kill, and
+        // this row path had quietly reintroduced it.
         sidebarRowDetail(
             p, statusMode: sidebarStatusRaw,
-            attention: model.attentionProjects.contains { $0.name == p.name },
-            active: model.activeProjects.contains { $0.name == p.name })
+            attention: model.attentionNames.contains(p.name),
+            active: model.activeNames.contains(p.name))
     }
 
     // rowMenu is the per-project right-click menu - the same verbs the
