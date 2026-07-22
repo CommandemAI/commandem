@@ -74,6 +74,27 @@ enum RenderWatch {
         return 2
     }()
 
+    /// Seconds the main thread may go unanswered before it counts as a HANG.
+    ///
+    /// This is the blind spot the body-counting tiers above structurally cannot
+    /// see, and it is not hypothetical: on 2026-07-22 the app sat at 99.6% CPU
+    /// with main pinned inside StackLayout.placeChildren/sizeThatFits -- stuck
+    /// INSIDE one layout pass, evaluating no bodies at all. Every tier above
+    /// stayed silent and the perf log flatlined mid-pass, so the freeze was only
+    /// found by sampling the process by hand. Counting renders answers "is a
+    /// view churning?"; this answers "is main still answering at all?", which
+    /// catches ANY wedge -- runaway layout, a synchronous subprocess, a
+    /// deadlock -- including causes we have not seen yet.
+    ///
+    /// 5s is far past any legitimate stall (even a heavy pane paint is ms) but
+    /// short enough to name the freeze while it is still happening.
+    /// Override with COMMANDEM_HANG_THRESHOLD_SECONDS; 0 disables the tier.
+    private static let hangThreshold: TimeInterval = {
+        if let s = ProcessInfo.processInfo.commandemEnv("HANG_THRESHOLD_SECONDS"),
+           let n = TimeInterval(s), n >= 0 { return n }
+        return 5
+    }()
+
     private static let lock = NSLock()
     private static var counts: [String: Int] = [:]
     private static var lastNotified: [String: Date] = [:]
@@ -81,6 +102,28 @@ enum RenderWatch {
     private static var streak: [String: Int] = [:]
     private static var started = false
     private static var onStorm: (@MainActor (String, Int) -> Void)?
+
+    /// When the CURRENTLY-OUTSTANDING heartbeat was enqueued, or nil when main
+    /// has serviced everything (i.e. it is responsive).
+    ///
+    /// This must be measured from ENQUEUE, not from "when main last answered".
+    /// The first cut of this tracked the latter and produced a textbook false
+    /// positive: heartbeats are only posted once per 1s sampler tick, so the
+    /// gap since the last serviced beat grows to ~1s even when main answers in
+    /// a millisecond -- which reported a "1.1s hang, recovered after 1.1s"
+    /// every single second against a perfectly healthy app. A pending beat is
+    /// the only honest evidence of a wedge; no pending beat means no stall.
+    private static var beatSentAt: Date?
+    /// True once the CURRENT hang episode has been reported (report once per
+    /// episode, then again on recovery -- not every second for a 10-minute freeze).
+    private static var hangReported = false
+
+    /// shouldReportHang is the pure decision behind the heartbeat, split out so
+    /// the policy is unit-testable without dispatch or wall-clock timing.
+    static func shouldReportHang(since: TimeInterval, threshold: TimeInterval,
+                                 alreadyReported: Bool) -> Bool {
+        threshold > 0 && since >= threshold && !alreadyReported
+    }
 
     /// tick records one body evaluation of `view`. Cheap (a locked dict bump);
     /// a no-op when disabled.
@@ -100,7 +143,11 @@ enum RenderWatch {
         started = true
         self.onStorm = onStorm
         lock.unlock()
-        log("on (storm threshold \(threshold)/s)")
+        // Format the hang threshold rather than truncating to Int: a sub-second
+        // probe value (0.2) printed as "0s", which reads as DISABLED and is the
+        // opposite of the truth.
+        let ht = hangThreshold > 0 ? "\(hangThreshold)s" : "off"
+        log("on (storm threshold \(threshold)/s, hang threshold \(ht))")
         schedule(on: DispatchQueue(label: "commandem.renderwatch", qos: .utility))
     }
 
@@ -112,6 +159,10 @@ enum RenderWatch {
     }
 
     private static func sample() {
+        // Heartbeat first: it must run even in the windows where no view ticked
+        // at all -- which is exactly what a layout wedge looks like.
+        checkMainThread()
+
         lock.lock()
         let snapshot = counts
         counts.removeAll(keepingCapacity: true)
@@ -168,6 +219,58 @@ enum RenderWatch {
         if let cb { Task { @MainActor in cb(w.view, w.rate) } }
     }
 
+    /// checkMainThread posts a heartbeat to the main queue and reports when it
+    /// goes unserviced past `hangThreshold`.
+    ///
+    /// Exactly ONE heartbeat is ever outstanding: while main is wedged the
+    /// queued block stays pending, so we never pile up hundreds of blocks that
+    /// would all fire (and thrash) the instant it frees. Recovery is reported
+    /// from the block itself, which by definition runs the moment main is free
+    /// again -- giving the true wedge duration.
+    private static func checkMainThread() {
+        guard hangThreshold > 0 else { return }
+        let now = Date()
+
+        lock.lock()
+        // A stall exists only while a beat is still outstanding. No pending
+        // beat => main serviced the last one => zero stall.
+        let since = beatSentAt.map { now.timeIntervalSince($0) } ?? 0
+        let report = shouldReportHang(since: since, threshold: hangThreshold,
+                                      alreadyReported: hangReported)
+        if report { hangReported = true }
+        let arm = beatSentAt == nil
+        if arm { beatSentAt = now }
+        lock.unlock()
+
+        if report {
+            let s = String(format: "%.1f", since)
+            log("HANG main thread unresponsive for \(s)s (no body evals => a layout/blocking wedge, not a render storm)")
+            persist("HANG main unresponsive \(s)s")
+            if ProcessInfo.processInfo.commandemEnv("RENDER_NO_NOTIFY") != "1" {
+                postNotification(
+                    title: "Commandem: app frozen",
+                    body: "Main thread unresponsive for \(s)s. Sample or restart the app.")
+            }
+        }
+
+        guard arm else { return }
+        DispatchQueue.main.async {
+            let t = Date()
+            lock.lock()
+            // True wedge duration: enqueue -> service.
+            let stalled = beatSentAt.map { t.timeIntervalSince($0) } ?? 0
+            let wasReported = hangReported
+            beatSentAt = nil
+            hangReported = false
+            lock.unlock()
+            if wasReported {
+                let s = String(format: "%.1f", stalled)
+                log("main thread recovered after \(s)s")
+                persist("HANG recovered after \(s)s")
+            }
+        }
+    }
+
     private static func log(_ s: String) {
         FileHandle.standardError.write(Data("commandem-renderwatch: \(s)\n".utf8))
         // Also land in the perf-trace log when the marker is armed, so a
@@ -208,11 +311,18 @@ enum RenderWatch {
     /// the storm (a UNUserNotificationCenter call would need to run on main).
     /// Mirrors notifyAttention in CommandemStream.
     private static func notify(view: String, rate: Int) {
-        let body = "\(view) render storm (\(rate)x/s). Sample or restart the app."
-        let escaped = body
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-        let script = "display notification \"\(escaped)\" with title \"Commandem: render storm\""
+        postNotification(
+            title: "Commandem: render storm",
+            body: "\(view) render storm (\(rate)x/s). Sample or restart the app.")
+    }
+
+    /// postNotification is the shared alert path for both tiers (storm + hang).
+    private static func postNotification(title: String, body: String) {
+        func esc(_ s: String) -> String {
+            s.replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"")
+        }
+        let script = "display notification \"\(esc(body))\" with title \"\(esc(title))\""
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         p.arguments = ["-e", script]
