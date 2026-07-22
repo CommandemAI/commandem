@@ -23,7 +23,12 @@ final class RateBannerTests: XCTestCase {
         let soon = Date().addingTimeInterval(2 * 3600 + 5 * 60) // 2h5m
         let s = formatRateReset(soon)
         XCTAssertTrue(s.contains("2h"), "shows relative hours: \(s)")
-        XCTAssertFalse(s.contains("d "), "no day count under a day: \(s)")
+        // Match a day COUNT ("6d"), not the substring "d " -- the absolute
+        // stamp carries a weekday, and "Wed 1:55 AM" contains "d ". That made
+        // this fail every Tuesday night (any reset landing on a Wednesday):
+        // a test whose result depends on the day of the week is a broken test.
+        XCTAssertNil(s.range(of: #"\d+d\b"#, options: .regularExpression),
+                     "no day count under a day: \(s)")
 
         // Days out: relative day count (so "which day" is precise).
         let farOut = Date().addingTimeInterval(6 * 86_400 + 3600) // ~6d1h
