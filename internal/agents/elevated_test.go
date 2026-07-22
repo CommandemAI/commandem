@@ -82,6 +82,10 @@ func TestMatchElevatedTool(t *testing.T) {
 // full floor (git push denied); on drops the liftable remainder but keeps the
 // hard floor (ssh still denied).
 func TestChatArgsElevatedDisallowedTools(t *testing.T) {
+	// Isolate HOME so policy.EffectiveFor yields the SHIPPED DEFAULT floor
+	// rather than the developer's real policy.toml (which may lift floor
+	// entries via unsafe_allow). See TestClaudeArgs for the full note.
+	t.Setenv("HOME", t.TempDir())
 	find := func(a []string) string {
 		for i, s := range a {
 			if s == "--disallowedTools" && i+1 < len(a) {

@@ -22,6 +22,10 @@ import (
 // a long-lived chat process truncates real conversations and is notional
 // on a flat subscription; capability safety is mode + denylist.
 func TestChatArgsSafetyFloor(t *testing.T) {
+	// Isolate HOME so policy.EffectiveFor reads an empty policy and the SHIPPED
+	// DEFAULT floor applies -- not the developer's real policy.toml, which may
+	// lift floor entries via unsafe_allow. See TestClaudeArgs for the full note.
+	t.Setenv("HOME", t.TempDir())
 	args := chatArgs(policy.EffectiveFor(""), "bypassPermissions", "", false, "", "", "", false, AutonomyStandard)
 
 	joined := strings.Join(args, " ")
