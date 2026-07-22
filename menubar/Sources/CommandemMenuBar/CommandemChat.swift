@@ -1041,16 +1041,14 @@ final class CommandemChat {
     private func scheduleSmartReplies() {
         // Bump first so a prior in-flight fetch is invalidated even if we bail.
         replySeq &+= 1
-        // GATED by the suggestion toggle (Settings > Chat > "Show chat suggestion
-        // chips"). This shells the on-device model (`suggest --reply`), measured
-        // ~2.5s PER TURN -- heavy neural-engine work that runs right as you read
-        // the reply and type the next message, so it must honour the off switch.
-        // It previously ignored the toggle entirely (the toggle only hid the
-        // BAR, the subprocess still ran). Default on: key unset => true.
-        let d = UserDefaults.standard
-        let suggestionsOn = d.object(forKey: "commandem.chatSuggestions") == nil
-            || d.bool(forKey: "commandem.chatSuggestions")
-        guard suggestionsOn else {
+        // OFF BY DEFAULT. This shells the on-device model (`suggest --reply`),
+        // measured ~1.2-2.5s PER TURN -- heavy neural-engine work that saturates
+        // the machine right as you read the reply and type the next message, so
+        // it stuttered chat input. A per-turn on-device model call for tap-reply
+        // chips is a bad default; make it explicit opt-in (Settings > Chat >
+        // "Smart replies"). Unset => false, so OFF by default with no special
+        // casing. The lighter, cached starter-chip suggestions stay on.
+        guard UserDefaults.standard.bool(forKey: "commandem.chatSmartReplies") else {
             if !smartReplies.isEmpty { smartReplies = [] }
             return
         }
