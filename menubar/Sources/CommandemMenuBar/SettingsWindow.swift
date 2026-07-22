@@ -38,6 +38,7 @@ struct SettingsWindowView: View {
     // Chat behavior (previously reachable only from the composer bar).
     @AppStorage("commandem.chatModelNudge") private var modelNudge = true
     @AppStorage("commandem.chatSuggestions") private var chatSuggestions = true
+    @AppStorage("commandem.chatSmartReplies") private var smartReplies = false
     @AppStorage("commandem.switchModelOnFlag") private var switchOnFlag = false
     @AppStorage("commandem.flagFallbackModel") private var flagFallbackModel = "opus"
     @AppStorage(ChatAutoContinuePrefs.restartModeKey) private var fullAutoRestartMode = "all"
@@ -110,6 +111,10 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Suggest a cheaper model for simple tasks", isOn: $modelNudge)
                 Toggle("Show chat suggestion chips", isOn: $chatSuggestions)
+                Toggle("Smart replies (on-device, per turn)", isOn: $smartReplies)
+                Text("Generates tap-to-send replies after each turn using the on-device model. Off by default: it runs ~1-2s of neural-engine work per turn, which can stutter chat input.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Toggle("Fall back to another model when rate-limited", isOn: $switchOnFlag)
                 Picker("Fallback model", selection: $flagFallbackModel) {
                     ForEach(ChatModelPrefs.all, id: \.self) { Text(ChatModelPrefs.label($0)).tag($0) }
