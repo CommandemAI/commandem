@@ -192,13 +192,22 @@ struct ActivityFeedView: View {
         return "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
     }
 
+    // Two STATIC formatters (constructing a DateFormatter per call is the
+    // ~22ms/frame antipattern the render doctrine forbids -- and dayLabel runs
+    // per day-boundary per feed render).
+    private static let mmmd: DateFormatter = {
+        let f = DateFormatter(); f.setLocalizedDateFormatFromTemplate("MMMd"); return f
+    }()
+    private static let mmmdyyyy: DateFormatter = {
+        let f = DateFormatter(); f.setLocalizedDateFormatFromTemplate("MMMdyyyy"); return f
+    }()
+
     static func dayLabel(_ iso: String) -> String {
         guard let d = parseISO(iso) else { return String(iso.prefix(10)) }
         let cal = Calendar.current
         if cal.isDateInToday(d) { return "Today" }
         if cal.isDateInYesterday(d) { return "Yesterday" }
-        let f = DateFormatter()
-        f.setLocalizedDateFormatFromTemplate(cal.isDate(d, equalTo: Date(), toGranularity: .year) ? "MMMd" : "MMMdyyyy")
+        let f = cal.isDate(d, equalTo: Date(), toGranularity: .year) ? mmmd : mmmdyyyy
         return f.string(from: d)
     }
 
