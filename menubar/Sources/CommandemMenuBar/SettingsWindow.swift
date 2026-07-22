@@ -73,6 +73,7 @@ struct SettingsWindowView: View {
     // externally settable, so the live-snapshot harness can drive it to verify
     // each tab actually filters (the class of bug that shipped unverified).
     @AppStorage("commandem.settingsTab") private var selectedTab = "chat-defaults"
+    @AppStorage("commandem.trayIconSize") private var trayIconSize: Int = 20
     private func showsTab(_ t: String) -> Bool { selectedTab == t }
     private let settingsSections: [(id: String, title: String, icon: String)] = [
         ("chat-defaults", "Chat", "bubble.left.and.bubble.right"),
@@ -165,6 +166,15 @@ struct SettingsWindowView: View {
                 Picker("Status colors", selection: $statusStyle) {
                     ForEach(StatusPaletteStyle.allCases) { Text($0.label).tag($0.rawValue) }
                 }
+                Picker("Menu bar icon", selection: $trayIconSize) {
+                    Text("Small").tag(16)
+                    Text("Medium").tag(18)
+                    Text("Large").tag(20)
+                    Text("Extra large").tag(22)
+                }
+                Text("Size of the mascot glyph in the menu bar. 22pt is the tallest the menu bar fits.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 ThemeSettingsSection(commandemPath: model.commandemPath)
             }
             }
