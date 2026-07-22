@@ -544,4 +544,11 @@ check_interval_minutes = 15
   status = "done"
   note = "last action + recency), customizable + activity-sorted. Idle rows showed only raw git (ahead/behind/dirty) or blank; now read '3h ago · committed <subject>' (recency-first, conventional-prefix stripped). Row status USER-CUSTOMIZABLE (Last action/Recency/Git/Branch); 'Activity' sort keyed on freshest of commit+claude (not claude-only). Backbone: git source carries last_commit_subject (one git log). V2: NL-summarize the action via on-device NLP (cached per sha) + fold in agent runs/deploys/checks. Root: user wants the sidebar to read like a prime-screen notification area."
   issue = 0
+
+[[phase]]
+  title = "Token analytics"
+  status = "now"
+  note = "Cross-fleet token/cost observability the single-agent tools can't produce (spend across all repos/tasks/models in one view). Shipped: `commandem tokens` (by project/session-task/model, cache-aware per-model cost, cache-hit rate; --by-session/--by-model/-n/--period/--json) on internal/tokens; `cost` unified onto the same engine so its dollar figures are correct (was flat-Sonnet on cache-folded input; cache reads are ~97% of tokens). Follow-up: a --trend/--by-day time series, and a menubar Usage & cost panel over tokens --json."
+  milestone = "Prove the cross-project moat"
+  issue = 0
 # <<< commandem roadmap <<<
