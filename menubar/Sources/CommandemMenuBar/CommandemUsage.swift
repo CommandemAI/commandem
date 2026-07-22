@@ -158,7 +158,12 @@ enum CommandemUsage {
     // sites. A short TTL cache makes rapid switching free; `force` (a rate-limit
     // delta, when usage actually changed) bypasses it. On a fetch failure we
     // fall back to the last cached value rather than blanking the ring.
-    private static let cache = CommandemCache<Report>(freshWindow: 30)
+    // 60s (was 30): usage is GLOBAL yet re-fetched on every PROJECT switch via
+    // the chat pane's .task(id: project). The ring is a seed ESTIMATE -- the
+    // live escalation comes from chat.rateLimit (a forced, cache-bypassing
+    // refresh) -- so a slightly staler estimate is fine, and a longer window
+    // makes a switch a cache hit instead of a ~1.3s spawn.
+    private static let cache = CommandemCache<Report>(freshWindow: 60)
 
     static func fetch(commandemPath: String?, force: Bool = false) async -> Report? {
         if !force, let hit = cache.cached(""), hit.fresh { return hit.value }

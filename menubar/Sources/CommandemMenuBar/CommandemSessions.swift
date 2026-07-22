@@ -38,14 +38,25 @@ enum CommandemSessions {
         let ts: String
     }
 
+    // Per-project TTL cache. The list is loaded EAGERLY on every project switch
+    // (the chat pane's .task(id: project)) but is only ever SHOWN in the session
+    // picker menu. `commandem sessions --json` measured ~1s under load (0.00s
+    // idle -- it's the saturation tax, not the scan), so re-spawning it on every
+    // switch back to an already-opened project was a direct switch-lag cost.
+    // 60s freshness: a just-created session appearing in the picker a minute
+    // late is invisible; a 1s subprocess per switch is not.
+    private static let cache = CommandemCache<[SessionInfo]>(freshWindow: 60)
+
     // nil = the command failed (vs an empty array for "no sessions yet").
     static func list(commandemPath: String?, project: String) async -> [SessionInfo]? {
+        if let hit = cache.cached(project), hit.fresh { return hit.value }
         let r = await CommandemExec.capture(commandemPath: commandemPath,
                                           ["sessions", "--json", project])
         guard r.ok,
               let data = r.output.data(using: .utf8),
               let sessions = try? JSONDecoder().decode([SessionInfo].self, from: data)
-        else { return nil }
+        else { return cache.cached(project)?.value } // serve stale on failure
+        cache.set(project, sessions)
         return sessions
     }
 
