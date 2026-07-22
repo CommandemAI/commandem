@@ -534,6 +534,14 @@ struct CommandemApp: App {
                     RenderWatch.start { view, rate in
                         model.flash("\u{26A0} \(view) render storm (\(rate)x/s). See Console.")
                     }
+                    // Staleness watch: a rebuild landing under a long-running
+                    // process used to be invisible (nine hours of it, once).
+                    // The menu gains a persistent "Relaunch to update" item;
+                    // the flash is the one-time announcement.
+                    AppUpdateWatch.start {
+                        model.updateAvailable = true
+                        model.flash("\u{2191} New build installed. Relaunch to update.")
+                    }
                     // Honor the initial opt-in; re-point the login item if the
                     // bundle moved (e.g. into /Applications). Never re-enables a
                     // user who turned it off.
@@ -726,6 +734,20 @@ struct MenuContent: View {
             Text(err)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+        }
+
+        // Stale-build banner. Sits directly under the status row because it
+        // reports the same class of fact ("what you're looking at isn't what
+        // you think"), and it is PERSISTENT on purpose: the post-commit
+        // notification that preceded it was transient, and a missed banner is
+        // how this process once ran nine hours behind the installed build.
+        if model.updateAvailable {
+            Divider()
+            Button {
+                AppUpdateWatch.relaunch()
+            } label: {
+                Label("Relaunch to update", systemImage: "arrow.clockwise.circle")
+            }
         }
 
         // Primary action sits right after the status row, not buried
