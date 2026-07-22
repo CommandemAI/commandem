@@ -288,7 +288,8 @@ How it works: ~23 instrumented views `tick()` on every body eval (a locked
 dict bump, ~20-50ns -- negligible against the render it measures); a
 BACKGROUND sampler (off the main thread on purpose -- a storm pegs main, so
 a main-thread timer or an in-app banner would itself be frozen) wakes each
-second and classifies each view into three tiers:
+second and classifies each view into three render tiers (plus a HANG tier
+that watches the main thread itself, below):
 
 - **STORM** -- at/over the threshold (`120`/s, POLARIS_RENDER_STORM_THRESHOLD)
   for **stormConsecutive seconds IN A ROW** (`2`, COMMANDEM_RENDER_STORM_SECONDS).
@@ -308,6 +309,44 @@ morning -- stderr only helps if someone happens to be watching Console. The
 notification lands even while the UI is wedged (it spawns `osascript`);
 the in-app `flash` echoes it once main frees. COMMANDEM_RENDER_NO_NOTIFY=1
 keeps the logging but suppresses alerts (use it when probing).
+
+- **HANG** -- the fourth tier, and the one the three above structurally
+  CANNOT see. They count BODY evaluations; a freeze inside a single layout
+  pass evaluates no bodies at all. On 2026-07-22 the app sat at 99.6% CPU
+  with main pinned in `StackLayout.placeChildren`/`sizeThatFits`: every
+  render tier stayed silent, the perf log FLATLINED mid-pass (that flat log
+  was the only clue), and the freeze was found by sampling the process by
+  hand. So this tier asks the complementary question -- "is main answering
+  at all?" -- via a heartbeat posted to the main queue from the same
+  background sampler, catching ANY wedge (runaway layout, a synchronous
+  subprocess, a deadlock), including causes not yet seen. Reports once per
+  episode plus a recovery line with the true duration;
+  COMMANDEM_HANG_THRESHOLD_SECONDS (default `5`, 0 disables). Exactly ONE
+  heartbeat is ever outstanding, so a long freeze can't pile up blocks that
+  all fire when main frees. CRITICAL detail, learned the hard way: the stall
+  is measured from when the outstanding beat was **ENQUEUED**, never from
+  "when main last answered" -- beats post once per 1s tick, so the latter
+  reaches ~1s even when main answers in a millisecond, which reported a
+  "1.1s hang" every second against a HEALTHY app (51 in 45s). A responsive
+  main has no outstanding beat and therefore a stall of zero.
+
+**Stale-build detection (`AppUpdateWatch`)** is the sibling diagnostic, from
+the same incident: the app binary was rebuilt at 13:11 while the running
+process had started at 03:47, so for nine hours the window on screen ran
+pre-fix code and the only symptom was "commandem is not responding". The
+post-commit hook DELIBERATELY does not kill the app to force a relaunch
+(with parallel agent sessions committing here, that shot the user's app down
+mid-session on every menubar commit -- see the NO-KILL staged install in
+build.sh); it notifies, but a transient banner is missable, which is exactly
+how the nine hours went unnoticed. So the app polls the installed
+executable's mtime against its own launch time (one stat every 30s, stopping
+at the first hit) and, when it falls behind, flashes once and adds a
+PERSISTENT "Relaunch to update" item to the menubar menu. The user still
+chooses when -- never killed mid-thought -- but can no longer be silently
+stale. It reads the bundle PATH, not the open handle, so it sees through
+build.sh's atomic swap. **When debugging "I fixed it but it's still
+broken", check this first:** compare the running process's start time
+against the bundle mtime before re-diagnosing the bug.
 
 ## Project layout (current)
 
