@@ -239,6 +239,9 @@ final class CommandemChat {
     // draft is non-empty. Cleared on the next send()/stop(). Logic stays
     // Go-side; this holds the rendered strings only.
     var smartReplies: [ChatReply] = []
+    // True while an on-demand "Suggest replies" fetch is in flight -- drives the
+    // button spinner. Reset only by the latest request's completion.
+    var generatingReplies = false
     // Monotonic token so a slow reply fetch from turn N can't overwrite the
     // chips for turn N+1 (a fresh turn started while we awaited the subprocess).
     private var replySeq = 0
@@ -1038,20 +1041,34 @@ final class CommandemChat {
     // suggest --reply`) owns generation + routing (FREE-ONLY, so no per-turn
     // cloud spend) + parsing. Silent on any failure -- an ambient nicety, never
     // an error surface.
+    // AUTO path (turn completion). OFF BY DEFAULT: this shells the on-device
+    // model (`suggest --reply`), ~1.2-2.5s PER TURN -- heavy neural-engine work
+    // that saturated the machine right as you read the reply and typed the next
+    // message. A per-turn model call for tap-reply chips is a bad default; it's
+    // now opt-in (Settings > Chat > "Smart replies"). Unset => false. The
+    // lighter, cached starter-chip suggestions stay on.
     private func scheduleSmartReplies() {
-        // Bump first so a prior in-flight fetch is invalidated even if we bail.
-        replySeq &+= 1
-        // OFF BY DEFAULT. This shells the on-device model (`suggest --reply`),
-        // measured ~1.2-2.5s PER TURN -- heavy neural-engine work that saturates
-        // the machine right as you read the reply and type the next message, so
-        // it stuttered chat input. A per-turn on-device model call for tap-reply
-        // chips is a bad default; make it explicit opt-in (Settings > Chat >
-        // "Smart replies"). Unset => false, so OFF by default with no special
-        // casing. The lighter, cached starter-chip suggestions stay on.
+        replySeq &+= 1 // invalidate any prior fetch even if we bail
         guard UserDefaults.standard.bool(forKey: "commandem.chatSmartReplies") else {
             if !smartReplies.isEmpty { smartReplies = [] }
             return
         }
+        generateSmartReplies()
+    }
+
+    // ON-DEMAND path: the composer's "Suggest replies" button. An explicit tap
+    // is a FAIR place to pay the ~1-2s on-device cost (the user asked for it),
+    // so it bypasses the default-off gate and flips generatingReplies for a
+    // spinner. Distinct from the auto path only in the gate.
+    func requestSmartReplies() {
+        replySeq &+= 1
+        generateSmartReplies()
+    }
+
+    // Shared generation. Sets smartReplies (or leaves them) on the latest
+    // request; generatingReplies drives the button spinner and is reset only by
+    // the LATEST request's completion (a stale one must not clear a live one).
+    private func generateSmartReplies() {
         let seq = replySeq
         guard let assistant = messages.last(where: { $0.role == "assistant" })?.text,
               !assistant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -1061,14 +1078,17 @@ final class CommandemChat {
         }
         let project = startedProject
         guard !project.isEmpty else { return }
+        generatingReplies = true
         Task { [weak self] in
             let r = await CommandemExec.capture(
                 commandemPath: path,
                 ["suggest", project, "--reply", "--json", "-n", "3"],
                 stdin: assistant)
             guard let self else { return }
-            // A newer turn started while we awaited -> this result is stale.
+            // A newer request started while we awaited -> this result is stale;
+            // leave the spinner to the newer one.
             guard seq == self.replySeq else { return }
+            defer { self.generatingReplies = false }
             guard r.ok, let data = r.output.data(using: .utf8),
                   let env = try? JSONDecoder().decode(ReplyEnvelope.self, from: data)
             else { return }
