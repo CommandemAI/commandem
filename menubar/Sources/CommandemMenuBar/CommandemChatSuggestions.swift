@@ -85,6 +85,11 @@ struct ChatSuggestionBar: View {
         // appearance, and the initial load would otherwise fail silently and the
         // starter chips would never appear.
         .task(id: "\(project)\u{1}\(commandemPath ?? "")") {
+            // Respect the off switch: without this guard the starter retrieval
+            // (~1.1s `suggest --json`) fired on every project switch / composer
+            // appearance EVEN WITH suggestions disabled -- contradicting the
+            // "NO subprocess ever runs" contract above.
+            guard suggestionsEnabled else { return }
             loadedQuery = "\u{0}"
             await load(query: "", generate: false)
         }

@@ -23,6 +23,10 @@ struct ComposerField: NSViewRepresentable {
     // Called when Up is pressed in an EMPTY composer: the shell/Cursor idiom
     // for "recall my last message to edit". nil disables it.
     var onRecall: (() -> Void)? = nil
+    // Auto-focus key: whenever this CHANGES (e.g. the selected project), the
+    // field takes keyboard focus -- so clicking a project drops you straight
+    // into the composer, the VS Code behaviour. "" disables auto-focus.
+    var focusKey: String = ""
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
@@ -87,6 +91,17 @@ struct ComposerField: NSViewRepresentable {
         if tv.isEditable != isEnabled { tv.isEditable = isEnabled }
         context.coordinator.slashCommands = slashCommands
         context.coordinator.reloadFiles(workingDir)
+        // Auto-focus on a focusKey change (project switch / first appearance):
+        // clicking a project lands the caret in the composer, VS Code-style.
+        // Deferred to the next tick so the window/first-responder chain is
+        // settled (the field may still be attaching on a fresh switch).
+        if isEnabled, !focusKey.isEmpty, context.coordinator.lastFocusKey != focusKey {
+            context.coordinator.lastFocusKey = focusKey
+            DispatchQueue.main.async { [weak tv] in
+                guard let tv, let win = tv.window, win.firstResponder !== tv else { return }
+                win.makeFirstResponder(tv)
+            }
+        }
     }
 
     // Deterministic size answer for SwiftUI layout. Without this override,
@@ -171,6 +186,9 @@ struct ComposerField: NSViewRepresentable {
         // against it so our own debounced push doesn't echo back and clobber the
         // live field. See textDidChange for why the push is debounced.
         var lastPushed: String
+        // The focusKey last acted on, so auto-focus fires once per change
+        // (project switch), not on every updateNSView (which runs per render).
+        var lastFocusKey: String?
         // Memoized (text, width) -> height for sizeThatFits (see above): the
         // layout engine probes the same width many times per pass.
         var lastMeasure: (text: String, width: CGFloat, height: CGFloat)?
