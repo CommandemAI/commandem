@@ -343,6 +343,42 @@ func CompactSince(d time.Duration) string {
 	}
 }
 
+// Urgency ranks an attention project by the SAME reason chain Suggest walks,
+// so the attention view can answer "which needs me MOST" instead of listing in
+// registry order. Higher = more urgent; the scale mirrors Suggest's if-order
+// exactly (a blocked-on-approval chat is the top, a finished run to review the
+// floor). A non-attention project scores 0. Keep this in lockstep with Suggest:
+// a new reason added there gets a rank here.
+func Urgency(p project.Project) int {
+	now := time.Now()
+	switch {
+	case p.PendingApprovals > 0:
+		return 100 // blocked mid-turn on your Allow/Deny -- most urgent
+	case stalledSession(p, now):
+		return 90 // mid-work, needs a push
+	case monitorDown(p):
+		return 80 // a service is down
+	case linksBroken(p):
+		return 75
+	case phaseIs(p, agents.Planned, agents.AwaitingApproval):
+		return 70 // an agent plan awaiting your approval
+	case phaseIs(p, agents.Killed):
+		return 65 // a killed run to review
+	case reviewRequested(p):
+		return 60 // a PR requesting your review
+	case p.Error != "":
+		return 55
+	case failingChecks(p):
+		return 50
+	case p.LastCompletion != "" && p.RunningPID == nil:
+		return 45 // a finished run to review
+	case customAttention(p):
+		return 30
+	default:
+		return 10 // attention for some reason, no specific rank
+	}
+}
+
 // Bucket is the attention policy. "active" is deliberately
 // presence-inclusive (a conscious broadening from purely-operational):
 // a project you're working on RIGHT NOW - open in VS Code or recent
