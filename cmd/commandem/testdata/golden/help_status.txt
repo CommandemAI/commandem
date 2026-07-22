@@ -10,3 +10,4 @@ Flags:
       --json             Emit machine-readable JSON.
       --since duration   Show what CHANGED in this lookback window (e.g. 24h) instead of the current snapshot.
       --tag string       Filter to projects with this tag.
+      --top int          Show only the N most-urgent attention items (0 = all).

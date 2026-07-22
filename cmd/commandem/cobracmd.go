@@ -210,6 +210,7 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Filter to projects in this group.")
 				fs.Bool("by-group", false, "Section the output by project group.")
 				fs.Duration("since", 0, "Show what CHANGED in this lookback window (e.g. 24h) instead of the current snapshot.")
+				fs.Int("top", 0, "Show only the N most-urgent attention items (0 = all).")
 			}, cmdStatus),
 		withProjectCompletion(leafCobra("open [flags] <pattern>", "Open a project in a coding agent (claude default), VS Code, or Terminal.",
 			func(fs *pflag.FlagSet) {

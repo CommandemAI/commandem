@@ -848,7 +848,14 @@ audit-trail patterns. See "Migration trigger status" below.
    is strictly AMBIENT: it only promotes idle->active and adds the
    `rules.FocusTag` "working ..." annotation; it never produces
    attention and never notifies. `rules.Suggest` returns the one
-   opinionated next-step string; `rules.Hash` backs ack
+   opinionated next-step string; `rules.Urgency` ranks an attention
+   project by the SAME reason chain Suggest walks (approvals >
+   stalled > monitor-down > links > agent-plan > killed > review >
+   error > failing-checks > finished-run), so the attention bucket
+   is sorted most-urgent-first (stable by name within a tier) in
+   both `commandem status` and the menubar (which reads the
+   Go-computed `urgency` field, additive/omitempty). `status --top N`
+   shows only the N most-urgent items. `rules.Hash` backs ack
    auto-invalidation (Focus is excluded, so acks don't thrash as
    editors open/close); `rules.Tags` the per-source annotations.
 3. `--json` nests under `{"sources": {"<name>": [...]}}` so sources
