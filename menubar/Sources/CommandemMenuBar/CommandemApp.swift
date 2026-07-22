@@ -629,6 +629,11 @@ struct CommandemApp: App {
 // re-asserts the Window scene to the front.
 private struct MenuBarLabel: View {
     let model: CommandemModel
+    // Tray glyph size in points. The macOS menu bar gives ~22pt of usable
+    // height, so that is the ceiling; 18 (the old fixed value) left it reading
+    // small against neighbouring apps' icons. Adjustable because "big enough"
+    // is a per-display, per-eyesight judgement, not something to hard-code.
+    @AppStorage("commandem.trayIconSize") private var trayIconSize: Int = 20
     var body: some View {
         Label { Text(badgeText(model)) } icon: { menubarIcon }
             // Drive the live Dock icon from the same mood. This view already
@@ -648,7 +653,13 @@ private struct MenuBarLabel: View {
         // APP's scheme, not the menu bar's, so only the un-tinted template
         // adapts correctly. Setting the tray also drives the live Dock icon.
         let mood = bearMood(model)
-        let face = Image(nsImage: MascotFace.image(MascotExpr.from(mood), form: .tray, px: 18))
+        // Clamped to the menu bar's usable height: the drawing is fully
+        // proportional (tray form zooms 1.72x around the content center, antenna
+        // tip lands at ~1004 of 1024), so a larger canvas scales cleanly and
+        // never clips -- but a glyph taller than the bar would be scaled down or
+        // cropped by AppKit, so 22 is the ceiling.
+        let px = CGFloat(min(max(trayIconSize, 14), 22))
+        let face = Image(nsImage: MascotFace.image(MascotExpr.from(mood), form: .tray, px: px))
             .renderingMode(.template)
         switch mood {
         case .quiet, .working, .proud:
