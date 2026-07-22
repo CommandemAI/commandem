@@ -192,7 +192,15 @@ final class CommandemModel {
     // binary / non-stream decode) falls into quiet. The three groups
     // partition the project list exactly.
     var attentionProjects: [CommandemProject] {
+        // Ranked most-urgent-first (rules.Urgency, Go-computed), stable by name
+        // within a tier -- so the "what needs me" list reads top-down, matching
+        // `commandem status`.
         projects.filter { $0.bucket == AttentionBucket.attention.rawValue }
+            .sorted {
+                let a = $0.urgency ?? 0, b = $1.urgency ?? 0
+                if a != b { return a > b }
+                return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            }
     }
 
     var activeProjects: [CommandemProject] {
@@ -239,6 +247,9 @@ struct CommandemProject: Codable, Identifiable, Hashable {
     // (e.g. "review the agent plan, then `commandem approve`"), not just the count.
     // Present only for attention projects; nil otherwise / from an older binary.
     let suggest: String?
+    // rules.Urgency (Go-computed): higher = more urgent. Ranks the attention
+    // list most-urgent-first. nil/0 for non-attention or an older Go binary.
+    var urgency: Int? = nil
     // Cached link-check result (from links.json, merged Go-side). Present
     // only when the project declares links_check_command. Broken links also
     // drive the bucket; this carries the detail (count) for the UI.
@@ -269,7 +280,7 @@ struct CommandemProject: Codable, Identifiable, Hashable {
     var id: String { name }
 
     enum CodingKeys: String, CodingKey {
-        case name, error, git, gh, agent, claude, tags, group, bucket, links, suggest, monogram
+        case name, error, git, gh, agent, claude, tags, group, bucket, links, suggest, urgency, monogram
         case vscodeOpen = "vscode_open"
         case workingDir = "working_dir"
         case dirMissing = "dir_missing"

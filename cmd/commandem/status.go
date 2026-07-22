@@ -258,15 +258,28 @@ func cmdStatus(cmd *cobra.Command, _ []string) int {
 		}
 	}
 
+	// --top N: the "just the N things that need me most" view. Attention is
+	// already urgency-sorted, so this is a clean truncation.
+	topN, _ := cmd.Flags().GetInt("top")
+	shownAttention := attention
+	hiddenAttention := 0
+	if topN > 0 && len(attention) > topN {
+		shownAttention = attention[:topN]
+		hiddenAttention = len(attention) - topN
+	}
+
 	fmt.Println(paint(i18n.T("status.attention_header", len(attention)), ansiBold, ansiRed))
-	if len(attention) > 0 {
-		for _, p := range attention {
+	if len(shownAttention) > 0 {
+		for _, p := range shownAttention {
 			// Pad-then-paint: %-28s must see the bare name, or the ANSI bytes
 			// would count toward the width and break the column.
 			fmt.Printf("  %s  %s%s%s\n",
 				paint(fmt.Sprintf("%-28s", p.Name), ansiBold),
 				colorizeStateSummary(projectStateSummary(p)), rules.Tags(p), groupTag(p))
 			fmt.Printf("  %-28s  -> %s\n", "", paint(rules.Suggest(p), ansiYellow))
+		}
+		if hiddenAttention > 0 {
+			fmt.Printf("  %s\n", paint(fmt.Sprintf("... and %d more (drop --top to see all)", hiddenAttention), ansiBold))
 		}
 	} else {
 		fmt.Println("  (none)")
@@ -666,6 +679,16 @@ func bucket(projects []project.Project, state *State, now time.Time) (
 			quiet = append(quiet, p)
 		}
 	}
+	// Rank the attention bucket most-urgent-first, so "which of my N projects
+	// needs me?" reads top-down instead of in registry order. Stable + by name
+	// within a tier, so equal-urgency rows don't shuffle between ticks.
+	sort.SliceStable(attention, func(i, j int) bool {
+		ui, uj := rules.Urgency(attention[i]), rules.Urgency(attention[j])
+		if ui != uj {
+			return ui > uj
+		}
+		return attention[i].Name < attention[j].Name
+	})
 	return
 }
 
@@ -956,6 +979,10 @@ type projectWithBucket struct {
 	// attention -- not just that the count is N. Additive field (omitempty),
 	// no schema bump (consumers ignore unknown keys).
 	Suggest string `json:"suggest,omitempty"`
+	// Urgency is rules.Urgency for an attention project (higher = more urgent),
+	// so the menubar can rank attention rows most-urgent-first without
+	// re-implementing the heuristic. Additive/omitempty; 0 for non-attention.
+	Urgency int `json:"urgency,omitempty"`
 }
 
 // marshalProjectsWithBucket marshals the snapshot project list with each
@@ -969,6 +996,7 @@ func marshalProjectsWithBucket(projects []project.Project) []byte {
 		wb := projectWithBucket{Project: p, Bucket: b}
 		if b == rules.BucketAttention {
 			wb.Suggest = rules.Suggest(p)
+			wb.Urgency = rules.Urgency(p)
 		}
 		wrapped[i] = wb
 	}
