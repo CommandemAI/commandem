@@ -27,7 +27,11 @@ func cmdApprovals(cmd *cobra.Command, _ []string) int {
 		if list == nil {
 			list = []approvals.Entry{} // emit [] not null
 		}
-		out, _ := json.MarshalIndent(list, "", "  ")
+		out, err := json.MarshalIndent(list, "", "  ")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
 		fmt.Println(string(out))
 		return 0
 	}

@@ -439,8 +439,14 @@ func printSessionTranscript(projectName string, s claude.Session, tr []claude.Tu
 // printSessionsList renders the session listing (table or JSON).
 func printSessionsList(projectName, pattern string, sessions []claude.Session, n int, jsonOut bool) {
 	if jsonOut {
+		// Object with a named key, never a bare array (the --json contract) --
+		// keeps a future additive field non-breaking. The menubar decoder is
+		// tolerant of both shapes, so this migration needs no lockstep release.
+		if sessions == nil {
+			sessions = []claude.Session{}
+		}
 		enc := json.NewEncoder(os.Stdout)
-		_ = enc.Encode(sessions)
+		_ = enc.Encode(map[string]any{"sessions": sessions})
 		return
 	}
 	limit := len(sessions)
