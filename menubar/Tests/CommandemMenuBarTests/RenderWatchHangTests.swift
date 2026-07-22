@@ -1,0 +1,60 @@
+import XCTest
+@testable import CommandemMenuBar
+
+// Main-thread hang-detection policy.
+//
+// Incident that motivated this (2026-07-22): the app sat at 99.6% CPU with its
+// main thread pinned inside StackLayout.placeChildren / sizeThatFits -- wedged
+// INSIDE a single layout pass. RenderWatch's storm/burst/warn tiers count BODY
+// evaluations, and a layout wedge evaluates no bodies, so every tier stayed
+// silent and the perf log flatlined mid-pass. The freeze was found only by
+// sampling the process by hand.
+//
+// The heartbeat closes that from the other side ("is main answering at all?").
+// These pin the reporting policy: it must fire once the threshold is crossed,
+// must NOT re-fire every second for the rest of a long freeze, and must stay
+// disable-able (threshold 0) so a debugging session can silence it.
+final class RenderWatchHangTests: XCTestCase {
+
+    func testReportsOnceThresholdCrossed() {
+        XCTAssertTrue(RenderWatch.shouldReportHang(since: 5, threshold: 5, alreadyReported: false),
+                      "a stall at the threshold must report")
+        XCTAssertTrue(RenderWatch.shouldReportHang(since: 42, threshold: 5, alreadyReported: false),
+                      "a stall well past the threshold must report")
+    }
+
+    func testDoesNotReportBelowThreshold() {
+        XCTAssertFalse(RenderWatch.shouldReportHang(since: 1, threshold: 5, alreadyReported: false),
+                       "a 1s stall is routine (a big paint), not a hang")
+        XCTAssertFalse(RenderWatch.shouldReportHang(since: 4.9, threshold: 5, alreadyReported: false))
+    }
+
+    // A 10-minute freeze must produce ONE alert, not 600. The episode flag is
+    // what makes an always-on watchdog trustworthy rather than ignorable --
+    // the same lesson the storm tier learned from its sustain requirement.
+    func testDoesNotRepeatWithinAnEpisode() {
+        XCTAssertFalse(RenderWatch.shouldReportHang(since: 600, threshold: 5, alreadyReported: true),
+                       "an already-reported hang episode must not re-alert every tick")
+    }
+
+    // Threshold 0 is the documented off switch (COMMANDEM_HANG_THRESHOLD_SECONDS=0).
+    func testZeroThresholdDisablesTheTier() {
+        XCTAssertFalse(RenderWatch.shouldReportHang(since: 9_999, threshold: 0, alreadyReported: false),
+                       "threshold 0 must disable hang detection entirely")
+    }
+
+    // REGRESSION (caught by live probe, not by unit tests): the first cut
+    // measured "time since main last ANSWERED" instead of "time since the
+    // outstanding beat was ENQUEUED". Because beats are posted once per 1s
+    // sampler tick, that gap reaches ~1s even when main answers in a
+    // millisecond -- reporting "1.1s hang, recovered after 1.1s" every second
+    // against a HEALTHY app. A responsive main has no outstanding beat, so its
+    // stall is 0 and must never report at any threshold.
+    func testResponsiveMainHasZeroStallAndNeverReports() {
+        // since == 0 is what a serviced (non-pending) heartbeat yields.
+        XCTAssertFalse(RenderWatch.shouldReportHang(since: 0, threshold: 1, alreadyReported: false),
+                       "a responsive main thread must never be reported as hung")
+        XCTAssertFalse(RenderWatch.shouldReportHang(since: 0, threshold: 0.2, alreadyReported: false),
+                       "even a sub-second threshold must not fire on a responsive main")
+    }
+}
