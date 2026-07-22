@@ -365,7 +365,16 @@ section above or in `commandem <verb> -h`.
   surfaces the branches an orchestrate broadcast left behind; `stash` git
   stashes; `reviews` PRs awaiting review;
   `deps` inter-project dependencies; `time` est. time from commits;
-  `digest` weekly work summary; `cost` est. Claude cost; `projects` list
+  `digest` weekly work summary; `cost` est. Claude cost (per-project
+  dollar rollup); `tokens` token usage + CACHE-AWARE, PER-MODEL cost
+  broken down by project, session (task), and model family
+  (Opus/Sonnet/Haiku) -- `--by-session`/`--by-model`, `-n`, `--period`,
+  `--json`; the correct-numbers analysis home the flat-Sonnet `cost`
+  estimate lacked (Opus ~1.7x Sonnet; a cache read is ~0.1x fresh input,
+  and reads are ~97% of tokens, so the flat rate both understated
+  Opus-heavy work and overstated cache-heavy work). On a flat-rate plan
+  the dollar figure is an estimate vs list pricing, not an invoice --
+  the value is the relative analysis. `internal/tokens`; `projects` list
   the registry; `screenshots` list recent screenshots / `--watch` for new
   ones to analyze.
 - **Dispatch:** `open` open in a coding agent (claude default; `--agent

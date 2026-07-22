@@ -27,7 +27,7 @@ Status & observation:
   complexity             Score a task's difficulty (free, deterministic) + suggest a lighter claude model/effort for simple work.
   config                 List or show a project's claude config files.
   context                Semantic retrieval over ONE project's code/docs (relevance-ranked; vs `search`'s exact grep).
-  cost                   Estimated Claude cost per project from transcript token counts.
+  cost                   Estimated Claude cost per project from transcript token counts (see `tokens` for the by-task/by-model breakdown).
   deps                   Show which registered projects depend on each other.
   diff                   Show uncommitted changes across all (or one) registered project(s).
   digest                 Weekly work summary across all registered projects.
@@ -48,6 +48,7 @@ Status & observation:
   status                 Cross-project status (sources: registry + git + gh + claude). --since shows what changed.
   stream                 Long-lived NDJSON stream of status snapshots + attention deltas.
   time                   Estimated time per project from git commit clustering.
+  tokens                 Token usage + cache-aware cost by project, session (task), and model (see `cost` for the per-project dollar rollup).
   trace                  Replay what an agent did in a session: prompts + tool calls (key arg, errors, latency).
   ui                     Interactive terminal UI (SSH-friendly); live status + dispatch.
   usage                  Aggregate Claude usage across projects.
