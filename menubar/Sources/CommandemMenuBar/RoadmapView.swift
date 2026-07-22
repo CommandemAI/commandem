@@ -218,6 +218,10 @@ struct RoadmapView: View {
                 } label: { statusBadge(m.status ?? "next") }
                 .menuStyle(.borderlessButton).fixedSize()
 
+                // Stable milestone NUMBER (stored index) so phases reference it
+                // compactly as "M2" instead of repeating the full title.
+                Text("M\(mi + 1)").font(.caption.monospacedDigit().weight(.bold))
+                    .foregroundStyle(Color.accentColor)
                 Text(m.title).font(.callout.weight(.semibold)).lineLimit(1)
                 Spacer(minLength: 4)
                 if total > 0 {
@@ -457,15 +461,19 @@ struct RoadmapView: View {
                     }
                 }
             } label: {
-                Text(current.isEmpty ? "unaligned" : current)
-                    .font(.caption2).lineLimit(1)
+                // COMPACT: show the milestone NUMBER ("M2"), not the full title
+                // -- the full title in a per-phase capsule was what broke the row
+                // formatting. The name is in the tooltip + the milestones section.
+                let num = milestones.firstIndex { $0.title == current }.map { $0 + 1 }
+                Text(current.isEmpty ? "—" : (num.map { "M\($0)" } ?? "M?"))
+                    .font(.caption2.monospacedDigit().weight(.semibold)).lineLimit(1)
                     .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(current.isEmpty ? Color.orange.opacity(0.14) : Color.secondary.opacity(0.14),
+                    .background(current.isEmpty ? Color.orange.opacity(0.14) : Color.accentColor.opacity(0.14),
                                 in: Capsule())
-                    .foregroundStyle(current.isEmpty ? .orange : .secondary)
+                    .foregroundStyle(current.isEmpty ? .orange : Color.accentColor)
             }
             .menuStyle(.borderlessButton).fixedSize()
-            .help("Which milestone this phase supports")
+            .help(current.isEmpty ? "Not aligned to a milestone" : "Supports milestone: \(current)")
         }
     }
 
