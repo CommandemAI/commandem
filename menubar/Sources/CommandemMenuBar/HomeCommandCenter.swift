@@ -343,15 +343,31 @@ struct HomeFleetFeed: View {
     let model: CommandemModel
 
     @State private var runs: [AgentRunJSON] = []
-    @State private var approvals: [ApprovalEntryJSON] = []
     @State private var receipts: [AgentReceipt] = []
     @State private var git: ReposSummary? = nil
     @State private var loaded = false
+    // Optimistically hidden after the user answers, until the stream drops it.
+    @State private var answeredApprovals: Set<String> = []
+    // Snapshot-harness override only (nil in the real app).
+    @State private var fixtureApprovals: [ApprovalEntryJSON]? = nil
 
     var fixture: HomeFleetFixture? = nil
 
     private var running: [AgentRunJSON] { runs.filter { $0.isInFlight } }
     private var queued: [AgentRunJSON] { runs.filter { $0.isPending } }
+
+    // Approvals ride the STREAM (model.pendingApprovals), NOT a subprocess poll.
+    // The app already receives approvals as a stream event app-wide, so shelling
+    // `commandem approvals --json` here every 5s was pure redundancy -- measured
+    // at ~9,000 spawns, nearly half the home's total subprocess churn, for data
+    // already in hand. ApprovalItem is a superset of ApprovalEntryJSON.
+    private var approvals: [ApprovalEntryJSON] {
+        if let fixtureApprovals { return fixtureApprovals }
+        return model.pendingApprovals
+            .filter { !answeredApprovals.contains($0.id) }
+            .map { ApprovalEntryJSON(id: $0.id, project: $0.project,
+                                     tool: $0.tool, preview: $0.preview) }
+    }
 
     // Latest receipt per (project, branch) -- the branches an agent run left to
     // review (the same dedup the Review & Merge cockpit uses).
@@ -377,7 +393,7 @@ struct HomeFleetFeed: View {
         }
         .task {
             if let f = fixture {
-                runs = f.runs; approvals = f.approvals; receipts = f.receipts; git = f.git
+                runs = f.runs; fixtureApprovals = f.approvals; receipts = f.receipts; git = f.git
                 loaded = true; return
             }
             await refreshGit() // expensive (git across every repo): once on open
@@ -386,12 +402,14 @@ struct HomeFleetFeed: View {
             while !Task.isCancelled {
                 await pollFast()
                 tick += 1
-                // Receipts (finished-run history) change only when a run ends,
-                // so they don't need the live cadence -- refresh every ~20s
-                // instead of every poll (measured: was 1/3 of the home's
-                // subprocess churn for near-static data).
+                // ADAPTIVE cadence: a fast 5s poll only while the fleet is LIVE
+                // (something running or queued). At rest -- the common case, no
+                // agents in flight -- back off to 20s. Fleet work is the
+                // exception, so this alone cuts the queue poll ~75% at idle. The
+                // receipts (finished-run history) refresh on the slow multiple.
+                let live = !running.isEmpty || !queued.isEmpty
                 if tick % 4 == 0 { await refreshReceipts() }
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                try? await Task.sleep(nanoseconds: live ? 5_000_000_000 : 20_000_000_000)
             }
         }
     }
@@ -448,7 +466,10 @@ struct HomeFleetFeed: View {
             ForEach(approvals.prefix(6)) { a in
                 MissionApprovalRow(approval: a, onDecide: { allow in
                     CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: a.id, allow: allow)
-                    approvals.removeAll { $0.id == a.id }
+                    // Optimistic hide (approvals is now stream-derived + not
+                    // directly mutable); the stream drops it within a tick and
+                    // pollFast prunes the id.
+                    answeredApprovals.insert(a.id)
                     model.flash("\(allow ? "Allowed" : "Denied") \(a.tool) in \(a.project)")
                 }).equatable()
             }
@@ -508,11 +529,14 @@ struct HomeFleetFeed: View {
     // MARK: data
 
     private func pollFast() async {
-        async let r = fetch(["queue", "--json"], as: [AgentRunJSON].self)
-        async let a = fetch(["approvals", "--json"], as: [ApprovalEntryJSON].self)
-        let (nr, na) = await (r, a)
+        // Only the queue is polled now; approvals come from the stream.
+        let nr = await fetch(["queue", "--json"], as: [AgentRunJSON].self)
         if let nr, nr != runs { runs = nr }
-        if let na, na != approvals { approvals = na }
+        // Prune optimistic-dismiss ids the stream has already dropped, so the
+        // set can't grow unbounded.
+        if !answeredApprovals.isEmpty {
+            answeredApprovals.formIntersection(Set(model.pendingApprovals.map(\.id)))
+        }
         loaded = true
     }
     // Receipts on the slow tick (see the poll loop): near-static data, so it
