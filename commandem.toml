@@ -551,4 +551,11 @@ check_interval_minutes = 15
   note = "Cross-fleet token/cost observability the single-agent tools can't produce (spend across all repos/tasks/models in one view). Shipped: `commandem tokens` (by project/session-task/model, cache-aware per-model cost, cache-hit rate; --by-session/--by-model/-n/--period/--json) on internal/tokens; `cost` unified onto the same engine so its dollar figures are correct (was flat-Sonnet on cache-folded input; cache reads are ~97% of tokens). Follow-up: a --trend/--by-day time series, and a menubar Usage & cost panel over tokens --json."
   milestone = "Prove the cross-project moat"
   issue = 0
+
+[[phase]]
+  title = "Freeze + staleness diagnostics"
+  status = "done"
+  note = "Closed two blind spots exposed by the 2026-07-22 freeze. (1) RenderWatch HANG tier: the storm/burst/warn tiers count body evals and cannot see a wedge inside a single layout pass (main was pinned in StackLayout.placeChildren at 99.6% CPU; every tier silent, perf log flatlined). A main-queue heartbeat on the existing background sampler now catches ANY wedge; measured from beat ENQUEUE, not last-answered (the latter false-positived 51x/45s on a healthy app -- caught by live probe, not unit tests). (2) AppUpdateWatch: the running process had been 9h behind the installed build; the app now detects its own staleness and offers a persistent Relaunch, without the hook killing it mid-session."
+  milestone = "Prove the cross-project moat"
+  issue = 0
 # <<< commandem roadmap <<<
