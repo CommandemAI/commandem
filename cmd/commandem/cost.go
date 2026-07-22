@@ -7,17 +7,23 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/sources"
-	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/tokens"
 )
 
-// costRow is one project's estimated cost, derived from Claude
-// transcript token counts. Cost estimation uses Anthropic's published
-// per-token pricing as a proxy; actual subscription spend may differ
-// (Max plans are usage-based with an included allowance).
+// costRow is one project's estimated cost, derived from Claude transcript
+// token counts. The dollar figure is CACHE-AWARE and PER-MODEL (via
+// internal/tokens): Opus is priced ~1.7x Sonnet, and a cache read is ~0.1x
+// fresh input, so a flat rate both understated Opus-heavy work and overstated
+// cache-heavy work. On a Max (flat-rate) plan actual spend differs -- treat it
+// as a relative ranking, not an invoice. See `tokens` for the full by-task /
+// by-model breakdown behind this rollup.
+//
+// The JSON shape is FROZEN (the menubar + user scripts parse it). input_tokens
+// deliberately folds cache-create + cache-read into the input figure (the
+// "context billed" reading it has always carried); only est_cost_usd changed
+// meaning, becoming correct.
 type costRow struct {
 	Name         string  `json:"name"`
 	Sessions     int     `json:"sessions"`
@@ -33,17 +39,18 @@ type costReport struct {
 	Total    costRow   `json:"total"`
 }
 
-// Sonnet pricing (the most common model for commandem chat/ask). These
-// are rough estimates for directional "which project costs the most"
-// ranking, not invoicing. Updated when Anthropic publishes new rates.
-const (
-	inputPricePer1M  = 3.0  // USD per 1M input tokens (Sonnet 4)
-	outputPricePer1M = 15.0 // USD per 1M output tokens (Sonnet 4)
-)
-
-func estimateCost(inputTokens, outputTokens int64) float64 {
-	return float64(inputTokens)/1e6*inputPricePer1M +
-		float64(outputTokens)/1e6*outputPricePer1M
+// rowFromTokens maps a tokens engine row into the frozen costRow shape.
+// input_tokens folds cache (total minus output) to preserve the field's
+// long-standing "context billed" meaning; est_cost_usd is the cache-aware,
+// per-model cost.
+func rowFromTokens(r tokens.Row) costRow {
+	return costRow{
+		Name:         r.Label,
+		Sessions:     r.Sessions,
+		InputTokens:  r.Usage.Total() - r.Usage.Output,
+		OutputTokens: r.Usage.Output,
+		EstCostUSD:   r.CostUSD,
+	}
 }
 
 func cmdCost(cmd *cobra.Command, args []string) int {
@@ -68,40 +75,31 @@ func cmdCost(cmd *cobra.Command, args []string) int {
 
 	// Single project mode.
 	if len(args) == 1 {
-		return cmdCostSingle(args[0], configs, since, period, jsonOut)
+		return cmdCostSingle(args[0], since, period, jsonOut)
 	}
 	if len(args) > 1 {
 		fmt.Fprintln(os.Stderr, "commandem: `commandem cost` accepts zero or one project pattern.")
 		return 2
 	}
 
-	// All projects mode.
+	// All projects mode -- one shared scan, mapped to the frozen shape.
+	projects := make([]tokens.Project, 0, len(configs))
+	for _, c := range configs {
+		projects = append(projects, tokens.Project{Name: c.Name, WorkingDir: c.WorkingDir})
+	}
+	tr := tokens.Build(projects, since)
+
 	var rep costReport
 	if period != "" {
 		rep.Period = period
 		rep.Since = since
 	}
-
-	// Parse each project's transcripts concurrently (bounded); merge serially.
-	rows := make([]costRow, len(configs))
-	var g errgroup.Group
-	g.SetLimit(sources.FanoutLimit)
-	for i, c := range configs {
-		i, c := i, c
-		g.Go(func() error { rows[i] = buildCostRow(c.Name, c.WorkingDir, since); return nil })
+	for _, r := range tr.ByProject {
+		rep.Projects = append(rep.Projects, rowFromTokens(r))
 	}
-	_ = g.Wait()
-	for _, row := range rows {
-		if row.Sessions > 0 {
-			rep.Projects = append(rep.Projects, row)
-		}
-		rep.Total.Sessions += row.Sessions
-		rep.Total.InputTokens += row.InputTokens
-		rep.Total.OutputTokens += row.OutputTokens
-		rep.Total.EstCostUSD += row.EstCostUSD
-	}
+	rep.Total = rowFromTokens(tr.Total)
+	rep.Total.Name = "" // total row carries no project name
 
-	// Sort by estimated cost descending.
 	sort.Slice(rep.Projects, func(i, j int) bool {
 		return rep.Projects[i].EstCostUSD > rep.Projects[j].EstCostUSD
 	})
@@ -126,17 +124,19 @@ func cmdCost(cmd *cobra.Command, args []string) int {
 	fmt.Println()
 	fmt.Printf("  Total: $%.2f across %d sessions\n", rep.Total.EstCostUSD, rep.Total.Sessions)
 	fmt.Println()
-	fmt.Println("  (estimate based on published Sonnet per-token pricing;")
-	fmt.Println("   actual subscription spend may differ)")
+	fmt.Println("  (cache-aware, per-model estimate vs published list pricing;")
+	fmt.Println("   actual subscription spend differs. See `tokens` for the breakdown.)")
 	return 0
 }
 
-func cmdCostSingle(pattern string, configs []registry.ProjectConfig, since time.Time, period string, jsonOut bool) int {
+func cmdCostSingle(pattern string, since time.Time, period string, jsonOut bool) int {
 	p, code := resolveProject(pattern)
 	if p == nil {
 		return code
 	}
-	row := buildCostRow(p.Name, p.WorkingDir, since)
+	tr := tokens.Build([]tokens.Project{{Name: p.Name, WorkingDir: p.WorkingDir}}, since)
+	row := rowFromTokens(tr.Total)
+	row.Name = p.Name
 
 	if jsonOut {
 		return emitJSON(row)
@@ -153,31 +153,7 @@ func cmdCostSingle(pattern string, configs []registry.ProjectConfig, since time.
 	fmt.Printf("  output tokens   %s\n", commifyInt64(row.OutputTokens))
 	fmt.Printf("  est. cost       $%.2f\n", row.EstCostUSD)
 	fmt.Println()
-	fmt.Println("  (estimate based on published Sonnet per-token pricing;")
-	fmt.Println("   actual subscription spend may differ)")
+	fmt.Println("  (cache-aware, per-model estimate vs published list pricing;")
+	fmt.Println("   actual subscription spend differs. See `tokens` for the breakdown.)")
 	return 0
-}
-
-func buildCostRow(name, workingDir string, since time.Time) costRow {
-	var st claude.Stats
-	if since.IsZero() {
-		var err error
-		st, err = claude.Aggregate(workingDir)
-		if err != nil {
-			return costRow{Name: name}
-		}
-	} else {
-		_, window, err := claude.AggregateWindowRange(workingDir, since, time.Time{})
-		if err != nil {
-			return costRow{Name: name}
-		}
-		st = window
-	}
-	return costRow{
-		Name:         name,
-		Sessions:     st.Sessions,
-		InputTokens:  st.InputTokens,
-		OutputTokens: st.OutputTokens,
-		EstCostUSD:   estimateCost(st.InputTokens, st.OutputTokens),
-	}
 }

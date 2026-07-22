@@ -1,35 +1,36 @@
 package main
 
 import (
-	"math"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/tokens"
 )
 
-func TestEstimateCost(t *testing.T) {
-	// Zero tokens = zero cost.
-	if got := estimateCost(0, 0); got != 0 {
-		t.Errorf("estimateCost(0, 0) = %f, want 0", got)
+// rowFromTokens maps the tokens engine row into the frozen costRow shape.
+// input_tokens must fold cache (total minus output) to preserve the field's
+// long-standing "context billed" meaning; est_cost_usd carries through the
+// cache-aware cost. (Pricing correctness itself is covered by
+// internal/tokens/tokens_test.go.)
+func TestRowFromTokens(t *testing.T) {
+	r := tokens.Row{
+		Label:    "demo",
+		Sessions: 2,
+		Usage:    tokens.Usage{Input: 1000, Output: 300, CacheCreate: 200, CacheRead: 5000},
+		CostUSD:  1.23,
 	}
-
-	// 1M input tokens at $3/M + 1M output tokens at $15/M = $18.
-	got := estimateCost(1_000_000, 1_000_000)
-	want := 18.0
-	if math.Abs(got-want) > 0.01 {
-		t.Errorf("estimateCost(1M, 1M) = %.2f, want %.2f", got, want)
+	got := rowFromTokens(r)
+	if got.Name != "demo" || got.Sessions != 2 {
+		t.Errorf("name/sessions = %q/%d, want demo/2", got.Name, got.Sessions)
 	}
-
-	// Output-heavy: 0 input + 500K output = $7.50.
-	got = estimateCost(0, 500_000)
-	want = 7.50
-	if math.Abs(got-want) > 0.01 {
-		t.Errorf("estimateCost(0, 500K) = %.2f, want %.2f", got, want)
+	// input_tokens folds cache: total(6500) - output(300) = 6200.
+	if got.InputTokens != 6200 {
+		t.Errorf("InputTokens = %d, want 6200 (folds cache)", got.InputTokens)
 	}
-
-	// Input-heavy: 2M input + 0 output = $6.
-	got = estimateCost(2_000_000, 0)
-	want = 6.0
-	if math.Abs(got-want) > 0.01 {
-		t.Errorf("estimateCost(2M, 0) = %.2f, want %.2f", got, want)
+	if got.OutputTokens != 300 {
+		t.Errorf("OutputTokens = %d, want 300", got.OutputTokens)
+	}
+	if got.EstCostUSD != 1.23 {
+		t.Errorf("EstCostUSD = %v, want 1.23", got.EstCostUSD)
 	}
 }
 
