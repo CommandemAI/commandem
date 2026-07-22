@@ -30,9 +30,45 @@ extension ChatPaneView {
                                onDismiss: dismissNudge)
         } else if showReplyBar {
             replyBar
+        } else if canRequestReplies {
+            // The agent just replied and the composer is empty: offer to
+            // GENERATE tap-reply chips on demand. The on-device model (~1-2s) is
+            // fair to run on an explicit tap, vs the per-turn tax that made it
+            // off-by-default. Once generated, showReplyBar takes over.
+            suggestRepliesButton
         } else {
             suggestionBar
         }
+    }
+
+    // Shown when a reply is possible but not yet generated: composer empty, the
+    // last visible turn is the assistant's, no chips yet, idle.
+    private var canRequestReplies: Bool {
+        rewindBeforeIndex == nil
+            && chat.smartReplies.isEmpty
+            && chat.lastVisibleRole == "assistant"
+            && !chat.busy
+            && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var suggestRepliesButton: some View {
+        Button { chat.requestSmartReplies() } label: {
+            HStack(spacing: 5) {
+                if chat.generatingReplies {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: "sparkles").font(.caption2)
+                }
+                Text(chat.generatingReplies ? "Suggesting replies…" : "Suggest replies")
+                    .font(.caption)
+            }
+            .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.borderless)
+        .disabled(chat.generatingReplies)
+        .padding(.horizontal, Space.md)
+        .padding(.bottom, 3)
+        .help("Generate quick tap-to-send replies to the agent's last message (on-device model, ~1-2s).")
     }
 
     // scheduleNudge debounces draft edits into ONE `commandem complexity`
