@@ -218,28 +218,33 @@ check_interval_minutes = 15
   issue = 0
 
 [[phase]]
-  title = "Design->code pipeline v1: design intake (Figma remote MCP + claude.ai artifact import + mockup staging)"
+  title = "Design->code pipeline v1"
   status = "done"
+  note = "design intake (Figma remote MCP + claude.ai artifact import + mockup staging)"
   issue = 0
 
 [[phase]]
-  title = "Guided mode for non-power users: wizard shell over design/conduct/queue (drop a design, get a reviewable branch)"
+  title = "Guided mode for non-power users"
   status = "done"
+  note = "wizard shell over design/conduct/queue (drop a design, get a reviewable branch)"
   issue = 0
 
 [[phase]]
-  title = "Blueprint battle-testing: conduct a fleet over all 8 starters, grade outputs, refine prompts from evidence"
+  title = "Blueprint battle-testing"
   status = "done"
+  note = "conduct a fleet over all 8 starters, grade outputs, refine prompts from evidence"
   issue = 0
 
 [[phase]]
-  title = "Visual-verify loop: auto dev-server screenshot + analyze --against + gap-fix task staging (autopilot --verify, visual)"
+  title = "Visual-verify loop"
   status = "done"
+  note = "auto dev-server screenshot + analyze --against + gap-fix task staging (autopilot --verify, visual)"
   issue = 0
 
 [[phase]]
-  title = "Chat steering: mid-turn message injection (send-while-busy becomes steering, not queueing)"
+  title = "Chat steering"
   status = "done"
+  note = "mid-turn message injection (send-while-busy becomes steering, not queueing)"
   issue = 0
 
   [[phase.task]]
@@ -255,8 +260,9 @@ check_interval_minutes = 15
     done = true
 
 [[phase]]
-  title = "Sidecar replies: answer on the side while the main turn runs (no fork of the live session)"
+  title = "Sidecar replies"
   status = "done"
+  note = "answer on the side while the main turn runs (no fork of the live session)"
   issue = 0
 
   [[phase.task]]
@@ -272,9 +278,9 @@ check_interval_minutes = 15
     done = true
 
 [[phase]]
-  title = "Compaction-boundary re-seeding: restore dropped facts on-device after auto-compact"
+  title = "Compaction-boundary re-seeding"
   status = "done"
-  note = "detect compact_boundary (already parsed, chat.go:740), distill ONLY the dropped window (compactMetadata.preservedMessages.uuids tells us exactly what claude kept) via a cost-first on-device model, re-inject a verbatim facts ledger into the next turn. Zero cloud quota, trigger-driven, inspectable. Reuses buildMemorySeed prepend + importExtract/parseImportEntries + coderag.Search."
+  note = "restore dropped facts on-device after auto-compact -- detect compact_boundary (already parsed, chat.go:740), distill ONLY the dropped window (compactMetadata.preservedMessages.uuids tells us exactly what claude kept) via a cost-first on-device model, re-inject a verbatim facts ledger into the next turn. Zero cloud quota, trigger-driven, inspectable. Reuses buildMemorySeed prepend + importExtract/parseImportEntries + coderag.Search."
   issue = 0
 
   [[phase.task]]
@@ -294,23 +300,25 @@ check_interval_minutes = 15
     done = true
 
 [[phase]]
-  title = "Recipe gallery: recipes as a searchable public database -- +++ TOML +++ frontmatter facets (tags/stack/level) + recipe export versioned index SHIPPED; build the static searchable gallery site next (site-docs blueprint + client-side search over dist/recipes.json)"
+  title = "Recipe gallery"
   status = "done"
+  note = "recipes as a searchable public database -- +++ TOML +++ frontmatter facets (tags/stack/level) + recipe export versioned index SHIPPED; build the static searchable gallery site next (site-docs blueprint + client-side search over dist/recipes.json)"
   issue = 0
 
   [[phase.task]]
     title = "PRF interchange format (recipe export/import round-trip, versioned + self-identifying) SHIPPED"
 
 [[phase]]
-  title = "Expose recipes as MCP prompts: wire recipe.Load into polaris mcp's prompts/list + prompts/get (the unused MCP primitive), mapping {{placeholders}} to prompt arguments -- every recipe becomes a native slash command in any MCP client, rendered with real project context. The highest-leverage interop (adopt Anthropic's standard vs invent one); the differentiator is project-context-aware prompts (fabric/dotprompt are context-free)."
+  title = "Expose recipes as MCP prompts"
   status = "done"
+  note = "wire recipe.Load into polaris mcp's prompts/list + prompts/get (the unused MCP primitive), mapping {{placeholders}} to prompt arguments -- every recipe becomes a native slash command in any MCP client, rendered with real project context. The highest-leverage interop (adopt Anthropic's standard vs invent one); the differentiator is project-context-aware prompts (fabric/dotprompt are context-free)."
   milestone = "Absorb the vendor surfaces"
   issue = 0
 
 [[phase]]
-  title = "Multi-agent chat proxy: codex + gemini as first-class chat agents"
+  title = "Multi-agent chat proxy"
   status = "now"
-  note = "Engineering complete (codex verified end-to-end; gemini verified to the API boundary: routing, key preflight, spawn, mapping, all unit-tested). Re-ran the live canary 2026-07-16: claude/openai/apple OK, gemini still HTTP 429 (depleted AI Studio prepaid credits). The one open task is a USER billing top-up + a single live gemini turn to confirm assistant/result mapping -- not project work."
+  note = "codex + gemini as first-class chat agents -- Engineering complete (codex verified end-to-end; gemini verified to the API boundary: routing, key preflight, spawn, mapping, all unit-tested). Re-ran the live canary 2026-07-16: claude/openai/apple OK, gemini still HTTP 429 (depleted AI Studio prepaid credits). The one open task is a USER billing top-up + a single live gemini turn to confirm assistant/result mapping -- not project work."
   milestone = "Absorb the vendor surfaces"
   issue = 0
 
@@ -346,9 +354,9 @@ check_interval_minutes = 15
     done = true
 
 [[phase]]
-  title = "Post-audit hardening: cross-agent guardrails + env trust + registry OAuth identity"
+  title = "Post-audit hardening"
   status = "done"
-  note = "The three post-audit follow-ons, all shipped + tested."
+  note = "cross-agent guardrails + env trust + registry OAuth identity -- The three post-audit follow-ons, all shipped + tested."
   issue = 0
 
   [[phase.task]]
@@ -364,15 +372,15 @@ check_interval_minutes = 15
     done = true
 
 [[phase]]
-  title = "GitHub templates for `new`: scaffold a project from any open-source GitHub template (degit-style tarball, tar-slip safe) + curated starters"
+  title = "GitHub templates for `new`"
   status = "done"
-  note = "internal/scaffold; new --template owner/repo[/subdir][@ref]; verified end to end."
+  note = "scaffold a project from any open-source GitHub template (degit-style tarball, tar-slip safe) + curated starters -- internal/scaffold; new --template owner/repo[/subdir][@ref]; verified end to end."
   issue = 0
 
 [[phase]]
-  title = "Full auto redefined by reversibility: auto-approve everything reversible (incl. interactive web reads), PROMPT only irreversible/outward actions (push, publish, history rewrite) via PreToolUse gate in bypassPermissions; exfiltration-capable reads (curl/WebFetch) user-configurable"
+  title = "Full auto redefined by reversibility"
   status = "done"
-  note = "Shipped 2026-07-16: AutonomyTier (standard/guarded/guarded-web/full) in internal/agents/autonomy.go; PreToolUse hook verified in bypass mode; gate classifies reversible=auto / liftable outward=prompt / hard floor=walled; full=nothing walled (disclosed opt-in). CLI --autonomy + COMMANDEM_CHAT_AUTONOMY env; Settings picker with per-tier disclosure. Tests: autonomy_test.go (safety invariant: hard floor never routed to prompt)."
+  note = "auto-approve everything reversible (incl. interactive web reads), PROMPT only irreversible/outward actions (push, publish, history rewrite) via PreToolUse gate in bypassPermissions; exfiltration-capable reads (curl/WebFetch) user-configurable -- Shipped 2026-07-16: AutonomyTier (standard/guarded/guarded-web/full) in internal/agents/autonomy.go; PreToolUse hook verified in bypass mode; gate classifies reversible=auto / liftable outward=prompt / hard floor=walled; full=nothing walled (disclosed opt-in). CLI --autonomy + COMMANDEM_CHAT_AUTONOMY env; Settings picker with per-tier disclosure. Tests: autonomy_test.go (safety invariant: hard floor never routed to prompt)."
   milestone = "Prove the cross-project moat"
   issue = 0
 
@@ -380,9 +388,9 @@ check_interval_minutes = 15
     title = "Autonomy contract is USER-SET per project: (1) Full auto = auto-approve reversible, prompt irreversible/outward (default); (2) web reads toggle; (3) TRUE full auto = approve EVERYTHING incl. push/publish -- explicit opt-in, disclosed once, every irreversible action logged (escape hatch doctrine: named, logged, never silent)"
 
 [[phase]]
-  title = "Perf audit execution (2026-07-15 audit): pane persistence + verb latency + tick efficiency"
+  title = "Perf audit execution (2026-07-15 audit)"
   status = "done"
-  note = "Done 2026-07-16: switch CPU 30-35%->13.8% measured. Disk transcript cache (sessions .9s->0, usage 1.3s->0, stats 1.3s->.07); LastTurnFrom tick memo; board column + manifest-stat caches. Pane .id() refactor CLOSED by measurement (no pane hot post-cache); approvals gate + isGitRepo removal rejected as non-issues."
+  note = "pane persistence + verb latency + tick efficiency -- Done 2026-07-16: switch CPU 30-35%->13.8% measured. Disk transcript cache (sessions .9s->0, usage 1.3s->0, stats 1.3s->.07); LastTurnFrom tick memo; board column + manifest-stat caches. Pane .id() refactor CLOSED by measurement (no pane hot post-cache); approvals gate + isGitRepo removal rejected as non-issues."
   milestone = "Ship publicly (v1.0)"
   issue = 0
 
@@ -407,32 +415,35 @@ check_interval_minutes = 15
     done = true
 
 [[phase]]
-  title = "Task states beyond the checkbox: done / ask-me (? flag = a queued/autopilot run STOPS on this task and prompts for action) / skip (agent passes over it). Additive TOML (keep done bool, add state field); app checkboxes cycle states; runner/autopilot honor ask-me as a pause-for-approval gate"
+  title = "Task states beyond the checkbox"
   status = "done"
-  note = "Shipped 2026-07-16: PhaseTask.State (additive, back-compat with Done); TaskState/NextTaskState/SetTaskState helpers + tests; CLI --cycle-task + --task-state M=state; app 4-state cycling checkbox (todo/done/ask?/skip) with tinted glyphs; phasePrompt now tells the agent to STOP+ask on ask-me tasks and SKIP skip tasks. Runtime pause-gate via prompt guidance (not a hard stdin gate)."
+  note = "done / ask-me (? flag = a queued/autopilot run STOPS on this task and prompts for action) / skip (agent passes over it). Additive TOML (keep done bool, add state field); app checkboxes cycle states; runner/autopilot honor ask-me as a pause-for-approval gate -- Shipped 2026-07-16: PhaseTask.State (additive, back-compat with Done); TaskState/NextTaskState/SetTaskState helpers + tests; CLI --cycle-task + --task-state M=state; app 4-state cycling checkbox (todo/done/ask?/skip) with tinted glyphs; phasePrompt now tells the agent to STOP+ask on ask-me tasks and SKIP skip tasks. Runtime pause-gate via prompt guidance (not a hard stdin gate)."
   milestone = "Prove the cross-project moat"
   issue = 0
 
 [[phase]]
-  title = "Persistent suggest service (warm daemon over the stream socket) instead of per-request subprocess spawns -- the LSP pattern; kills suggestion latency without debounce hacks"
+  title = "Persistent suggest service"
   status = "later"
+  note = "warm daemon over the stream socket) instead of per-request subprocess spawns -- the LSP pattern; kills suggestion latency without debounce hacks"
   issue = 0
 
 [[phase]]
-  title = "Fold fleet execution-surface runs into the one attention view (Outpost nodes -> commandem status)"
+  title = "Fold fleet runs into the attention view"
   status = "done"
+  note = "Outpost nodes -> commandem status"
   milestone = "Absorb the vendor surfaces"
   issue = 0
 
 [[phase]]
-  title = "Machine pressure awareness: fold compute saturation into the attention view. Commandem watches load/core count, per-project heavy processes (training jobs, builds, agent fleets), and its own rebuild bursts; when the machine is saturated it says WHAT is eating it (process, project, CPU) in status/attention + the app home -- the cross-project attention thesis extended from repo state to compute. Roots: the 2026-07-17 lag investigation (cfr-train-neural + parallel hook rebuilds + 5-pane cold restore, load 11/16, diagnosed by hand)."
+  title = "Machine pressure awareness"
   status = "now"
+  note = "fold compute saturation into the attention view. Commandem watches load/core count, per-project heavy processes (training jobs, builds, agent fleets), and its own rebuild bursts; when the machine is saturated it says WHAT is eating it (process, project, CPU) in status/attention + the app home -- the cross-project attention thesis extended from repo state to compute. Roots: the 2026-07-17 lag investigation (cfr-train-neural + parallel hook rebuilds + 5-pane cold restore, load 11/16, diagnosed by hand)."
   issue = 0
 
 [[phase]]
-  title = "Fleet policy: an editable never/ask-first/allowed command policy applied across every repo and agent CLI (claude precise via --disallowedTools + the PreToolUse ask-gate; codex/gemini best-effort sandbox mapping, labeled). Three editable tiers: default floor (ships as DEFAULT policy, fully editable incl. unsafe_allow lifts -- per user decision the invariant is DISCLOSURE not immutability: lifts are explicit in config, disclosed at run start, stamped into receipts), user policy (global policy.toml + per-project [policy]), per-run flags. Surfaces: commandem policy ls/add/rm/test (test = inspectable like route), app Settings editor, denial audit into attention. No orchestrator on the market has fleet policy; passes the power-user test on the PLURAL + UNATTENDED axes."
+  title = "Fleet policy"
   status = "next"
-  note = "Approval fatigue is a top validated pain: Anthropic's own data says users approve 93% of CC prompts; issues #32973 (no persistent allow), #34106 (heuristics override allowlist), #11380 (re-asks after 'always allow'). A deterministic per-command deny/ask/allow policy synced across machines is the answer CC users hand-roll. Full research: memory project_competitor_painpoints_2026_07."
+  note = "an editable never/ask-first/allowed command policy applied across every repo and agent CLI (claude precise via --disallowedTools + the PreToolUse ask-gate; codex/gemini best-effort sandbox mapping, labeled). Three editable tiers: default floor (ships as DEFAULT policy, fully editable incl. unsafe_allow lifts -- per user decision the invariant is DISCLOSURE not immutability: lifts are explicit in config, disclosed at run start, stamped into receipts), user policy (global policy.toml + per-project [policy]), per-run flags. Surfaces: commandem policy ls/add/rm/test (test = inspectable like route), app Settings editor, denial audit into attention. No orchestrator on the market has fleet policy; passes the power-user test on the PLURAL + UNATTENDED axes. -- Approval fatigue is a top validated pain: Anthropic's own data says users approve 93% of CC prompts; issues #32973 (no persistent allow), #34106 (heuristics override allowlist), #11380 (re-asks after 'always allow'). A deterministic per-command deny/ask/allow policy synced across machines is the answer CC users hand-roll. Full research: memory project_competitor_painpoints_2026_07."
   issue = 0
 
   [[phase.task]]
@@ -444,87 +455,93 @@ check_interval_minutes = 15
     done = true
 
 [[phase]]
-  title = "Multiple windows + native project tabs: switch the single Window scene to WindowGroup -- Cmd+N opens a second window (selection is already per-window @SceneStorage), and macOS native window-tabbing then gives pathem-style PROJECT TABS with zero custom tab chrome (drag to merge; one project per tab/screen). Registry-owned chat/terminal state means two windows on the same project mirror the one live session correctly (post-@Observable). Regression surface to clear one by one: openWindow(id:) call sites must raise-not-duplicate (tray Open), WindowFrameAutosaver needs per-window autosave names, launch/window-first + minimize-to-tray + focus-steal guards all assume one window. SHORTCUT CONFLICT to resolve up front: macOS native window-tabs claim Cmd+Shift+[ / ] (Show Prev/Next Tab), which collides with our detail-tab cycling on the same chord (KeyBindings builtins) -- remap detail-tab cycling (e.g. Cmd+Opt+[ / ]) or suppress the system items BEFORE enabling tabbing. Existing switching shortcuts (Cmd+[ / ] projects, Cmd+1-9 tabs) must keep working per-window."
+  title = "Multiple windows + native project tabs"
   status = "done"
+  note = "switch the single Window scene to WindowGroup -- Cmd+N opens a second window (selection is already per-window @SceneStorage), and macOS native window-tabbing then gives pathem-style PROJECT TABS with zero custom tab chrome (drag to merge; one project per tab/screen). Registry-owned chat/terminal state means two windows on the same project mirror the one live session correctly (post-@Observable). Regression surface to clear one by one: openWindow(id:) call sites must raise-not-duplicate (tray Open), WindowFrameAutosaver needs per-window autosave names, launch/window-first + minimize-to-tray + focus-steal guards all assume one window. SHORTCUT CONFLICT to resolve up front: macOS native window-tabs claim Cmd+Shift+[ / ] (Show Prev/Next Tab), which collides with our detail-tab cycling on the same chord (KeyBindings builtins) -- remap detail-tab cycling (e.g. Cmd+Opt+[ / ]) or suppress the system items BEFORE enabling tabbing. Existing switching shortcuts (Cmd+[ / ] projects, Cmd+1-9 tabs) must keep working per-window."
   issue = 0
 
 [[phase]]
-  title = "LLM tier for the app's auto-continue prompts (PARKED by decision 2026-07-19): generate the continuation with a FREE local model for next-step specificity. Design on record: app pipes goal+tail to a hidden Go helper (no Swift LLM logic, no transcript re-read), free-only routing like nudge --llm, ~6s timeout falling back to the deterministic composer, never-fabricate clause appended MECHANICALLY (never entrusted to the model), stripThink + generous budget (the grading-harness lesson), Settings toggle default OFF. UN-PARK TRIGGER: full-auto receipts/audit showing continuations that led to no-work halts (= templates falling short in practice). Costs that parked it: 2-5s latency per boundary; no deterministic eval (violates scored-evals doctrine as vibes); marginal gain over the corpus-tested composer."
+  title = "LLM tier for the app's auto-continue prompts"
   status = "later"
+  note = "PARKED by decision 2026-07-19): generate the continuation with a FREE local model for next-step specificity. Design on record: app pipes goal+tail to a hidden Go helper (no Swift LLM logic, no transcript re-read), free-only routing like nudge --llm, ~6s timeout falling back to the deterministic composer, never-fabricate clause appended MECHANICALLY (never entrusted to the model), stripThink + generous budget (the grading-harness lesson), Settings toggle default OFF. UN-PARK TRIGGER: full-auto receipts/audit showing continuations that led to no-work halts (= templates falling short in practice). Costs that parked it: 2-5s latency per boundary; no deterministic eval (violates scored-evals doctrine as vibes); marginal gain over the corpus-tested composer."
   issue = 0
 
 [[phase]]
-  title = "Chat file navigation: click-to-open file paths in tool rows + a 'Files touched this session' index (read/edit), the VS-Code-Claude-chat gap validated by GitHub issues #12534/#46278/#16328. Go emits a structured file_path on tool events; the pane linkifies each + a header popover lists them, maintained incrementally (storm-safe)."
+  title = "Chat file navigation"
   status = "done"
-  note = "Shipped 2026-07-20 (607ece7). Tests: toolFilePath/Read-preview (Go) + decode/ordering/rebuild (Swift)."
+  note = "click-to-open file paths in tool rows + a 'Files touched this session' index (read/edit), the VS-Code-Claude-chat gap validated by GitHub issues #12534/#46278/#16328. Go emits a structured file_path on tool events; the pane linkifies each + a header popover lists them, maintained incrementally (storm-safe). -- Shipped 2026-07-20 (607ece7). Tests: toolFilePath/Read-preview (Go) + decode/ordering/rebuild (Swift)."
   issue = 0
 
 [[phase]]
-  title = "ExecutionSurface interface: generalize the fleet from Outpost nodes to ALL execution surfaces (local runs, Outpost, vendor Cowork/Cursor tasks) folded into ONE queue + ONE attention view, namespaced. CLAUDE.md names this THE centerpiece moat pattern; Jul-2026 competitor research confirms the SINGLE-REPO CEILING is the #1 unmet market gap -- Cursor cloud agents + Cline are single-repo, users beg for cross-repo (forum 146972/149618/152970, cline #8978). Nobody neutral spans repos+agents; that is the cross-view product."
+  title = "ExecutionSurface interface"
   status = "next"
-  note = "Roots: docs/roadmap-audit-2026-07-17.md. Make the cross-view the headline, not chat (chat is a proxy, not a differentiator)."
+  note = "generalize the fleet from Outpost nodes to ALL execution surfaces (local runs, Outpost, vendor Cowork/Cursor tasks) folded into ONE queue + ONE attention view, namespaced. CLAUDE.md names this THE centerpiece moat pattern; Jul-2026 competitor research confirms the SINGLE-REPO CEILING is the #1 unmet market gap -- Cursor cloud agents + Cline are single-repo, users beg for cross-repo (forum 146972/149618/152970, cline #8978). Nobody neutral spans repos+agents; that is the cross-view product. -- Roots: docs/roadmap-audit-2026-07-17.md. Make the cross-view the headline, not chat (chat is a proxy, not a differentiator)."
   milestone = "Absorb the vendor surfaces"
   issue = 0
 
 [[phase]]
-  title = "Make roadmap upkeep a REQUIREMENT: a standing directive ('keep the roadmap current') propagated to every project's CLAUDE.md via brief (the rule agents read every session) + a 'roadmap current' health check that fails a roadmap naming no now/next work (the audit that surfaces drift in attention). Hard commit-gate (Layer 3) deferred as opt-in. Root: the agent skipped roadmap updates until prompted 2026-07-20."
+  title = "Make roadmap upkeep a REQUIREMENT"
   status = "done"
-  note = "Shipped 2026-07-20: CLI (onboard) + app Settings 'Standing directives' pane (toggles, pseudonym/hide-email/test-mode controls, live preview, propagate button). hide_email decoupled from pseudonym per user."
+  note = "a standing directive ('keep the roadmap current') propagated to every project's CLAUDE.md via brief (the rule agents read every session) + a 'roadmap current' health check that fails a roadmap naming no now/next work (the audit that surfaces drift in attention). Hard commit-gate (Layer 3) deferred as opt-in. Root: the agent skipped roadmap updates until prompted 2026-07-20. -- Shipped 2026-07-20: CLI (onboard) + app Settings 'Standing directives' pane (toggles, pseudonym/hide-email/test-mode controls, live preview, propagate button). hide_email decoupled from pseudonym per user."
   issue = 0
 
 [[phase]]
-  title = "Configurable directive modules + onboarding: the standard fleet rules (privacy/secrets/finish-honestly/commit-hygiene) become OPT-IN, parameterized modules (pseudonym optional, tests local-vs-remote-CI, commit-conventions optional) instead of hardcoded prose. commandem onboard configures them (--enable/--disable/--set/--preview); brief renders enabled modules above directives.md. Root: user feedback that these are per-user CHOICES, not universal truths, and want a menu to set them."
+  title = "Configurable directive modules + onboarding"
   status = "now"
-  note = "CLI backend shipped 2026-07-20 (internal/brief modules + onboard verb, tested). NEXT: an app Settings 'Standing directives' pane as the visual menu."
+  note = "the standard fleet rules (privacy/secrets/finish-honestly/commit-hygiene) become OPT-IN, parameterized modules (pseudonym optional, tests local-vs-remote-CI, commit-conventions optional) instead of hardcoded prose. commandem onboard configures them (--enable/--disable/--set/--preview); brief renders enabled modules above directives.md. Root: user feedback that these are per-user CHOICES, not universal truths, and want a menu to set them. -- CLI backend shipped 2026-07-20 (internal/brief modules + onboard verb, tested). NEXT: an app Settings 'Standing directives' pane as the visual menu."
   issue = 0
 
 [[phase]]
-  title = "Fix the big-session freeze: bound transcript MATERIALIZATION, not just painting. Resuming a 220MB session inflated to 27GB RSS + an unbounded SwiftUI AttributeGraph loop (Picker/PopUp accessibility-label resolution via uncached CFBundle scans), OOM-jetsammed the machine. Cap replayed history at ingest (keep last K messages, drop older to a banner) + cap per-historical-message stored text. Also harden the Settings-pane Binding(set:) mutation footgun. Root: same class as claude-code#21022."
+  title = "Fix the big-session freeze"
   status = "done"
-  note = "Diagnosed 2026-07-20 from the .hang spindump + a live sample. RenderWatch missed it (no tick in the markdown/platform-view layer) -- add a MarkdownText tick."
+  note = "bound transcript MATERIALIZATION, not just painting. Resuming a 220MB session inflated to 27GB RSS + an unbounded SwiftUI AttributeGraph loop (Picker/PopUp accessibility-label resolution via uncached CFBundle scans), OOM-jetsammed the machine. Cap replayed history at ingest (keep last K messages, drop older to a banner) + cap per-historical-message stored text. Also harden the Settings-pane Binding(set:) mutation footgun. Root: same class as claude-code#21022. -- Diagnosed 2026-07-20 from the .hang spindump + a live sample. RenderWatch missed it (no tick in the markdown/platform-view layer) -- add a MarkdownText tick."
   issue = 0
 
   [[phase.task]]
     title = "Follow-up: cap the total live messages array too (marathon single session), but carefully -- rewind maps app-array index to claude session position, so trimming mid-session can desync it. Needs a uuid-anchored rewind first, or a high threshold."
 
 [[phase]]
-  title = "Skill-effectiveness measurement (quantifiable, not stockpiled): a with/without eval harness for directives + recipes + memory seeds reporting pass-rate delta AND token cost, so commandem's injected context is PROVEN useful and the inert gets pruned. The layer-above MEASURES the context it injects -- a moat no single-agent tool has, and the honest claim 'ours is optimized to actually help, with data'. Splits skills into capability (pass-rate-testable) / convention (private, non-derivable = the winners) / safety (risk, not pass-rate). Root: SWE-Skills-Bench arXiv 2603.15401 -- 39/49 public skills add zero, 3 hurt, token overhead up to 451%; only non-derivable knowledge helped."
+  title = "Skill-effectiveness measurement"
   status = "next"
+  note = "quantifiable, not stockpiled -- a with/without eval harness for directives + recipes + memory seeds reporting pass-rate delta AND token cost, so commandem's injected context is PROVEN useful and the inert gets pruned. The layer-above MEASURES the context it injects -- a moat no single-agent tool has, and the honest claim 'ours is optimized to actually help, with data'. Splits skills into capability (pass-rate-testable) / convention (private, non-derivable = the winners) / safety (risk, not pass-rate). Root: SWE-Skills-Bench arXiv 2603.15401 -- 39/49 public skills add zero, 3 hurt, token overhead up to 451%; only non-derivable knowledge helped."
   milestone = "Prove the cross-project moat"
   issue = 0
 
 [[phase]]
-  title = "Directive + recipe audit (the manual precursor to the measurement harness): go through every standing directive, recipe/blueprint, and default memory seed and mark keep/prune/demote through the SWE-Skills-Bench lens -- capability skills face the pass-rate bar (prune the generic a frontier model already does, e.g. 'finish honestly'), convention skills (your private non-derivable rules) are the keepers, safety/guardrail skills are kept on a risk axis not pass-rate. Also surface the token cost each adds to every session."
+  title = "Directive + recipe audit"
   status = "next"
+  note = "the manual precursor to the measurement harness): go through every standing directive, recipe/blueprint, and default memory seed and mark keep/prune/demote through the SWE-Skills-Bench lens -- capability skills face the pass-rate bar (prune the generic a frontier model already does, e.g. 'finish honestly'), convention skills (your private non-derivable rules) are the keepers, safety/guardrail skills are kept on a risk axis not pass-rate. Also surface the token cost each adds to every session."
   milestone = "Prove the cross-project moat"
   issue = 0
 
 [[phase]]
-  title = "Security personas: named postures that bundle a coherent set of choices across the THREE guardrail surfaces (standing-directive modules + the policy floor/tiers + the autonomy tier), so onboarding can ask 'what security level do you need?' and apply one, and power users switch posture per-project or globally instead of tuning ~15 knobs. Built-in set + custom personas (like recipes). Maps the compliance/federated-learning buyer directly onto the guardrails-as-product moat."
+  title = "Security personas"
   status = "done"
-  note = "Shipped 2026-07-20: CLI (persona ls/show/apply + autonomy pref) + app persona picker atop the Standing-directives Settings pane (posture dropdown -> confirm -> apply all three surfaces). Per-project personas + custom personas remain future work."
+  note = "named postures that bundle a coherent set of choices across the THREE guardrail surfaces (standing-directive modules + the policy floor/tiers + the autonomy tier), so onboarding can ask 'what security level do you need?' and apply one, and power users switch posture per-project or globally instead of tuning ~15 knobs. Built-in set + custom personas (like recipes). Maps the compliance/federated-learning buyer directly onto the guardrails-as-product moat. -- Shipped 2026-07-20: CLI (persona ls/show/apply + autonomy pref) + app persona picker atop the Standing-directives Settings pane (posture dropdown -> confirm -> apply all three surfaces). Per-project personas + custom personas remain future work."
   milestone = "Prove the cross-project moat"
   issue = 0
 
 [[phase]]
-  title = "Theme engine + VS Code theme import: promote theming from preset (appearance mode + accent + bubble + status palette) to a FULL-PALETTE Theme model (background/surfaces/foreground/accent/status + the 16-color terminal ANSI palette + editor bg/fg + syntax token colors), and import VS Code themes (.json). Clean maps: VS Code terminal.ansi* <-> SwiftTerm's 16-color palette; editor.background/foreground <-> source editor + chrome; focusBorder/button.background -> accent. Harder (phase 2): tokenColors (TextMate scopes) -> tree-sitter captures for syntax. Power-dev 'make it yours' customization; user brings their own theme .json (attribution/licensing stays theirs)."
+  title = "Theme engine + VS Code theme import"
   status = "now"
-  note = "Theme engine DONE. Chrome pass: Phase A foundation (f311237) + Tier 1 structural surfaces (bb53507: sidebar/detail/overlays/7 bars, safe conditional seam) SHIPPED. REMAINING T2-T4 = ~40 translucent-tint sites (cards/rows/popovers/insets) needing per-site judgment (translucent overlays stay translucent; opaque cards->surface; fields->inset) + LIVE-window verification the snapshot harness can't give for window-level surfaces. Recommend: verify Tier 1 live + tune the surface ladder elevation steps if needed BEFORE grinding T2-4."
+  note = "promote theming from preset (appearance mode + accent + bubble + status palette) to a FULL-PALETTE Theme model (background/surfaces/foreground/accent/status + the 16-color terminal ANSI palette + editor bg/fg + syntax token colors), and import VS Code themes (.json). Clean maps: VS Code terminal.ansi* <-> SwiftTerm's 16-color palette; editor.background/foreground <-> source editor + chrome; focusBorder/button.background -> accent. Harder (phase 2): tokenColors (TextMate scopes) -> tree-sitter captures for syntax. Power-dev 'make it yours' customization; user brings their own theme .json (attribution/licensing stays theirs). -- Theme engine DONE. Chrome pass: Phase A foundation (f311237) + Tier 1 structural surfaces (bb53507: sidebar/detail/overlays/7 bars, safe conditional seam) SHIPPED. REMAINING T2-T4 = ~40 translucent-tint sites (cards/rows/popovers/insets) needing per-site judgment (translucent overlays stay translucent; opaque cards->surface; fields->inset) + LIVE-window verification the snapshot harness can't give for window-level surfaces. Recommend: verify Tier 1 live + tune the surface ladder elevation steps if needed BEFORE grinding T2-4."
   issue = 0
 
 [[phase]]
-  title = "VS Code-style activity bar + collapsible side panel: replace the single project-list sidebar with (1) a CONDENSED mode -- a narrow rail of project avatars + status dots only (no names), the 'status icon + project icon only' ask; and (2) an ACTIVITY BAR -- a slim icon rail (Projects / Files explorer / Search / Git-diff / Agents) where clicking an icon expands its panel and clicking again collapses to just the rail (VS Code behavior). The file explorer becomes an activity-bar panel (today it's the sidebarFiles toggle that swaps the whole sidebar). Core main-window layout change -> deserves a focused effort, staged: P1 condensed icons-only project list (tractable), P2 the activity-bar+panel restructure (bigger)."
+  title = "VS Code-style activity bar + collapsible side panel"
   status = "next"
-  note = "User idea 2026-07-20. Current: NavigationSplitView with a project-list sidebar + a sidebarFiles toggle that swaps it to a file tree. High regression surface (window layout, focus/launch guards); build fresh, snapshot-verified, not at the tail of a long session."
+  note = "replace the single project-list sidebar with (1) a CONDENSED mode -- a narrow rail of project avatars + status dots only (no names), the 'status icon + project icon only' ask; and (2) an ACTIVITY BAR -- a slim icon rail (Projects / Files explorer / Search / Git-diff / Agents) where clicking an icon expands its panel and clicking again collapses to just the rail (VS Code behavior). The file explorer becomes an activity-bar panel (today it's the sidebarFiles toggle that swaps the whole sidebar). Core main-window layout change -> deserves a focused effort, staged: P1 condensed icons-only project list (tractable), P2 the activity-bar+panel restructure (bigger). -- User idea 2026-07-20. Current: NavigationSplitView with a project-list sidebar + a sidebarFiles toggle that swaps it to a file tree. High regression surface (window layout, focus/launch guards); build fresh, snapshot-verified, not at the tail of a long session."
   issue = 0
 
 [[phase]]
-  title = "Live assembled-window visual verification (make live-snapshots): the app drives + captures its OWN on-screen window across states (sidebar+detail split, super-pane overlays, Settings tab filtering) that the off-screen Snapshot.swift harness structurally cannot render (NavigationSplitView asserts off-screen). Closes the blind spot where every unverified UI regression shipped. Composited capture (CGWindowListCreateImage, needs Screen Recording) with a cacheDisplay fallback. First run verified the Settings tab filter AND caught a live ActivityEventRow render storm (120x/s, fixed via .equatable). Root: repeated pattern of build-verified-but-not-behavior-verified SwiftUI shipping broken."
+  title = "Live assembled-window visual verification"
   status = "done"
+  note = "make live-snapshots -- the app drives + captures its OWN on-screen window across states (sidebar+detail split, super-pane overlays, Settings tab filtering) that the off-screen Snapshot.swift harness structurally cannot render (NavigationSplitView asserts off-screen). Closes the blind spot where every unverified UI regression shipped. Composited capture (CGWindowListCreateImage, needs Screen Recording) with a cacheDisplay fallback. First run verified the Settings tab filter AND caught a live ActivityEventRow render storm (120x/s, fixed via .equatable). Root: repeated pattern of build-verified-but-not-behavior-verified SwiftUI shipping broken."
   issue = 0
 
 [[phase]]
-  title = "Sidebar row = status/notification line (last action + recency), customizable + activity-sorted. Idle rows showed only raw git (ahead/behind/dirty) or blank; now read '3h ago · committed <subject>' (recency-first, conventional-prefix stripped). Row status USER-CUSTOMIZABLE (Last action/Recency/Git/Branch); 'Activity' sort keyed on freshest of commit+claude (not claude-only). Backbone: git source carries last_commit_subject (one git log). V2: NL-summarize the action via on-device NLP (cached per sha) + fold in agent runs/deploys/checks. Root: user wants the sidebar to read like a prime-screen notification area."
+  title = "Sidebar row = status/notification line"
   status = "done"
+  note = "last action + recency), customizable + activity-sorted. Idle rows showed only raw git (ahead/behind/dirty) or blank; now read '3h ago · committed <subject>' (recency-first, conventional-prefix stripped). Row status USER-CUSTOMIZABLE (Last action/Recency/Git/Branch); 'Activity' sort keyed on freshest of commit+claude (not claude-only). Backbone: git source carries last_commit_subject (one git log). V2: NL-summarize the action via on-device NLP (cached per sha) + fold in agent runs/deploys/checks. Root: user wants the sidebar to read like a prime-screen notification area."
   issue = 0
 # <<< commandem roadmap <<<
