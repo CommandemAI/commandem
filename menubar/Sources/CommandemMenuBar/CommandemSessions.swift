@@ -52,10 +52,22 @@ enum CommandemSessions {
         if let hit = cache.cached(project), hit.fresh { return hit.value }
         let r = await CommandemExec.capture(commandemPath: commandemPath,
                                           ["sessions", "--json", project])
-        guard r.ok,
-              let data = r.output.data(using: .utf8),
-              let sessions = try? JSONDecoder().decode([SessionInfo].self, from: data)
-        else { return cache.cached(project)?.value } // serve stale on failure
+        guard r.ok, let data = r.output.data(using: .utf8) else {
+            return cache.cached(project)?.value // serve stale on failure
+        }
+        // Tolerant of BOTH the object shape {"sessions":[...]} (the contract) and
+        // the legacy bare array [...] -- so the Go side can migrate to the
+        // object without a lockstep release (the app execs whatever ~/go/bin
+        // binary is installed).
+        struct Wrapped: Decodable { let sessions: [SessionInfo] }
+        let sessions: [SessionInfo]
+        if let w = try? JSONDecoder().decode(Wrapped.self, from: data) {
+            sessions = w.sessions
+        } else if let bare = try? JSONDecoder().decode([SessionInfo].self, from: data) {
+            sessions = bare
+        } else {
+            return cache.cached(project)?.value
+        }
         cache.set(project, sessions)
         return sessions
     }

@@ -58,13 +58,23 @@ func loadCacheLocked() {
 // commits), drop the cache and let it refill lazily rather than grow forever.
 const maxCacheEntries = 2000
 
-func saveCacheLocked() {
+// maxQueue bounds pending summarizations so a stalled worker can't let the
+// queue grow without bound.
+const maxQueue = 1000
+
+// marshalCacheLocked bounds + serializes the cache to bytes while holding mu.
+// The caller writes those bytes to disk AFTER releasing the lock -- WriteAtomic
+// does fsync + parent-dir fsync, which must NOT block the Summary() hot-path
+// reads for the write duration.
+func marshalCacheLocked() []byte {
 	if len(cache) > maxCacheEntries {
 		cache = map[string]string{}
 	}
-	if data, err := json.Marshal(cache); err == nil {
-		_ = store.WriteAtomic(cachePath(), data, 0o644)
+	data, err := json.Marshal(cache)
+	if err != nil {
+		return nil
 	}
+	return data
 }
 
 // EnableBackground opts this process into summarizing uncached actions. Call it
@@ -90,7 +100,10 @@ func Summary(action string) string {
 	if s, ok := cache[actionKey(action)]; ok {
 		return s
 	}
-	if background {
+	if background && len(queue) < maxQueue {
+		// Bounded: if the worker stalls (a provider timeout) while callers keep
+		// enqueuing, the queue must not grow without bound. Overflow drops the
+		// enqueue -- the action stays raw and is re-offered on the next render.
 		queue[action] = struct{}{}
 		ensureWorkerLocked()
 	}
@@ -130,8 +143,13 @@ func worker(prov llm.Provider) {
 		if s := summarize(prov, action); s != "" {
 			mu.Lock()
 			cache[actionKey(action)] = s
-			saveCacheLocked()
+			data := marshalCacheLocked()
 			mu.Unlock()
+			// Write OUTSIDE the lock: WriteAtomic's fsyncs must not stall
+			// concurrent Summary() reads.
+			if data != nil {
+				_ = store.WriteAtomic(cachePath(), data, 0o644)
+			}
 		}
 		time.Sleep(400 * time.Millisecond) // gentle pacing; on-device is local
 	}

@@ -81,9 +81,20 @@ func load() (*nodeStore, error) {
 	return &ns, nil
 }
 
+// nodeSchemaVersion is this binary's nodes.json schema. Bump on a breaking
+// change; the write ceiling below refuses to rewrite a newer file.
+const nodeSchemaVersion = 1
+
 func save(ns *nodeStore) error {
+	// Write-back ceiling (state-file evolution doctrine, matching state/monitor/
+	// health.json): refuse to rewrite a file a NEWER binary wrote, so an older
+	// binary's read-modify-write can't silently strip fields it doesn't know.
+	if ns.SchemaVersion > nodeSchemaVersion {
+		return fmt.Errorf("fleet: refusing to write nodes.json: on-disk schema v%d is newer than this binary (v%d)",
+			ns.SchemaVersion, nodeSchemaVersion)
+	}
 	if ns.SchemaVersion == 0 {
-		ns.SchemaVersion = 1
+		ns.SchemaVersion = nodeSchemaVersion
 	}
 	data, err := json.MarshalIndent(ns, "", "  ")
 	if err != nil {

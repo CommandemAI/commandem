@@ -294,19 +294,6 @@ private struct LiveChatCard: View {
     var chat: CommandemChat
     let onSelect: () -> Void
 
-    private var previewText: String {
-        if !chat.streaming.isEmpty { return chat.streaming }
-        if !chat.thinking.isEmpty { return chat.thinking }
-        if let last = chat.messages.last(where: { $0.role == "assistant" }) {
-            return last.text
-        }
-        return chat.busy ? "Working…" : "Connected"
-    }
-
-    private var isThinking: Bool {
-        chat.streaming.isEmpty && !chat.thinking.isEmpty
-    }
-
     var body: some View {
         Button(action: onSelect) {
             VStack(alignment: .leading, spacing: 6) {
@@ -326,11 +313,11 @@ private struct LiveChatCard: View {
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 }
-                Text(tailLines(previewText, count: 4))
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(isThinking ? .secondary : .primary)
-                    .lineLimit(4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                // Token-rate reads (chat.streaming/thinking) live ONLY in this
+                // leaf, so a streamed flush re-renders the preview, not the whole
+                // card (the StreamingTail pattern; a card body reading them
+                // re-subscribed the card to every ~120Hz flush).
+                LiveCardPreview(chat: chat)
             }
             .padding(10)
             .background(Color.secondary.opacity(0.06),
@@ -345,11 +332,32 @@ private struct LiveChatCard: View {
         .buttonStyle(.plain)
     }
 
-    private func tailLines(_ text: String, count: Int) -> String {
-        let lines = text.components(separatedBy: .newlines)
-            .filter { !$0.isEmpty }
-        let tail = lines.suffix(count)
-        return tail.joined(separator: "\n")
+}
+
+// LiveCardPreview is the ONLY view that reads chat.streaming/thinking (the
+// token-rate props). Isolating it means a streamed flush re-renders this leaf,
+// not the whole LiveChatCard -- the StreamingTail pattern the render doctrine
+// mandates for hot reads.
+private struct LiveCardPreview: View {
+    var chat: CommandemChat
+    var body: some View {
+        let isThinking = chat.streaming.isEmpty && !chat.thinking.isEmpty
+        let preview: String = {
+            if !chat.streaming.isEmpty { return chat.streaming }
+            if !chat.thinking.isEmpty { return chat.thinking }
+            if let last = chat.messages.last(where: { $0.role == "assistant" }) { return last.text }
+            return chat.busy ? "Working…" : "Connected"
+        }()
+        return Text(Self.tailLines(preview, count: 4))
+            .font(.system(.caption, design: .monospaced))
+            .foregroundStyle(isThinking ? .secondary : .primary)
+            .lineLimit(4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    static func tailLines(_ text: String, count: Int) -> String {
+        let lines = text.components(separatedBy: .newlines).filter { !$0.isEmpty }
+        return lines.suffix(count).joined(separator: "\n")
     }
 }
 
