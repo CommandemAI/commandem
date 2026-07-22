@@ -40,6 +40,11 @@ final class CommandemModel {
     var lastUpdated: Date? = nil
     // Transient, auto-clearing status line for fire-and-forget actions.
     var toast: String? = nil
+
+    /// A newer build is installed than the one running (see AppUpdateWatch).
+    /// Flips false -> true at most once per process, so observing it costs
+    /// nothing in steady state.
+    var updateAvailable = false
     var pendingNavigation: String? = nil
     // Set by the macOS app menu bar (the Commands menu): the window opens and
     // runs the named action (palette/add/allGraph/usage/health/activity/
