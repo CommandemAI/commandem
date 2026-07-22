@@ -152,7 +152,8 @@ extension ChatPaneView {
                           slashCommands: chat.slashCommands,
                           workingDir: projectWorkingDir,
                           onSend: submit,
-                          onRecall: recallLastUserMessage)
+                          onRecall: recallLastUserMessage,
+                          focusKey: project) // auto-focus on project switch (VS Code-style)
                 // No flex frame here: ComposerField now sizes itself
                 // deterministically (sizeThatFits, clamped 24...120). Wrapping
                 // it in .frame(minHeight:maxHeight:) re-adds the flex-frame
