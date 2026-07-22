@@ -620,6 +620,14 @@ func TestEffectiveDenylistWith(t *testing.T) {
 }
 
 func TestClaudeArgs(t *testing.T) {
+	// Isolate HOME so the floor comes from policy.DefaultFloor(), not the
+	// developer's real ~/.../commandem/policy.toml. The fleet-policy refactor
+	// made the denylist config-driven (policy.EffectiveFor), so a machine
+	// whose policy.toml lifts floor entries via unsafe_allow would otherwise
+	// fail here -- this test asserts the SHIPPED DEFAULT floor, not whatever
+	// the current user has configured. (Same HOME-isolation footgun CLAUDE.md
+	// flags for EffectiveLocalTier's grade cache.)
+	t.Setenv("HOME", t.TempDir())
 	args := claudeArgs("", "fix the failing test", "bypassPermissions", "", "", false, nil)
 
 	// Prompt must be the final positional arg.
