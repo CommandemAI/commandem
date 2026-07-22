@@ -162,7 +162,7 @@ var verbGroupID = map[string]string{
 	"history":    "status", "search": "status", "context": "status", "monitor": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
 	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status",
 	"stash": "status", "reviews": "status", "deps": "status", "time": "status", "pr": "agent",
-	"digest": "status", "cost": "status", "projects": "status",
+	"digest": "status", "cost": "status", "tokens": "status", "projects": "status",
 	// Dispatch
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
 	"run": "dispatch", "stop": "dispatch", "exec": "dispatch", "next": "dispatch", "ask": "dispatch",
@@ -889,11 +889,20 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "With --plugin approve: skip the confirmation prompt.")
 			}, cmdRegistry),
 		leafCobra("cost [flags] [<pattern>]",
-			"Estimated Claude cost per project from transcript token counts.",
+			"Estimated Claude cost per project from transcript token counts (see `tokens` for the by-task/by-model breakdown).",
 			func(fs *pflag.FlagSet) {
 				fs.String("period", "", "Lookback period (e.g. 7d, 30d, 168h). Empty = all time.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdCost),
+		withProjectCompletion(leafCobra("tokens [flags] [<pattern>]",
+			"Token usage + cache-aware cost by project, session (task), and model (see `cost` for the per-project dollar rollup).",
+			func(fs *pflag.FlagSet) {
+				fs.String("period", "", "Lookback period (e.g. 7d, 30d, 168h). Empty = all time.")
+				fs.Bool("by-session", false, "Break down by session (task); the default for a single project.")
+				fs.Bool("by-model", false, "Break down by model family (Opus/Sonnet/Haiku).")
+				fs.IntP("top", "n", 0, "Limit the by-session view to the top N (default 20).")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdTokens)),
 		leafCobra("webhook", "Receive GitHub webhook POSTs and invalidate project cache on events.",
 			func(fs *pflag.FlagSet) {
 				fs.String("secret-file", "", "Path to a file containing the GitHub webhook shared secret.")
