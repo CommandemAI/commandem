@@ -51,10 +51,24 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 				ok = "x  "
 			}
 		}
+		title := e.Title
+		// When the event has a web view (a GitHub commit page), wrap the title
+		// in an OSC-8 hyperlink so a modern terminal makes it clickable -- the
+		// "link to view the commit" without widening the line. Terminals that
+		// don't support OSC-8 just show the title (the escape is invisible).
+		if e.URL != "" {
+			title = osc8(e.URL, e.Title)
+		}
 		fmt.Printf("%-4s  %-14s  %-7s %s%s\n",
-			relTime(e.TS), clip(e.Project, 14), e.Kind, ok, e.Title)
+			relTime(e.TS), clip(e.Project, 14), e.Kind, ok, title)
 	}
 	return 0
+}
+
+// osc8 wraps text in an OSC-8 terminal hyperlink escape. Supported by iTerm2,
+// modern Terminal.app, VS Code's terminal, WezTerm, etc.; ignored elsewhere.
+func osc8(url, text string) string {
+	return "\x1b]8;;" + url + "\x1b\\" + text + "\x1b]8;;\x1b\\"
 }
 
 // relTime renders an age like "2m" / "3h" / "5d" for the feed.

@@ -954,15 +954,16 @@ enum Snapshot {
             .init(id: "commit:Commandem:648d030", kind: "commit", project: "Commandem",
                   ts: "2026-07-08T16:30:00Z", title: "feat(cli): cross-project activity feed",
                   detail: "648d030", ok: nil,
+                  url: "https://github.com/Scarcrux/commandem/commit/648d030",
                   comments: [CommandemActivity.Comment(id: "c1", text: "ship it once the UI lands",
                                                      project: "Commandem", ts: "2026-07-08T16:35:00Z")]),
             .init(id: "run:leakcheck:x", kind: "run", project: "leakcheck",
                   ts: "2026-07-08T15:00:00Z", title: "autopilot done",
-                  detail: "fix the flaky etl test", ok: true, comments: nil),
+                  detail: "fix the flaky etl test", ok: true, url: nil, comments: nil),
             .init(id: "check:beacon:y", kind: "check", project: "beacon",
-                  ts: "2026-07-08T14:10:00Z", title: "check failed", detail: nil, ok: false, comments: nil),
+                  ts: "2026-07-08T14:10:00Z", title: "check failed", detail: nil, ok: false, url: nil, comments: nil),
             .init(id: "deploy:claimer:z", kind: "deploy", project: "claimer",
-                  ts: "2026-07-08T12:00:00Z", title: "deployed v0.3.1", detail: nil, ok: true, comments: nil),
+                  ts: "2026-07-08T12:00:00Z", title: "deployed v0.3.1", detail: nil, ok: true, url: nil, comments: nil),
         ]
         // Fixture avatars: a color + monogram per project so the snapshot shows
         // the feed's colorful identity rail.

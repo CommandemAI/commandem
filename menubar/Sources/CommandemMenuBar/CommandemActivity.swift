@@ -21,6 +21,7 @@ enum CommandemActivity {
         let title: String
         let detail: String?
         let ok: Bool?
+        let url: String?      // web view (GitHub commit page) when derivable
         let comments: [Comment]?
     }
 

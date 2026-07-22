@@ -331,6 +331,18 @@ struct ActivityEventRow: View, Equatable {
                         Text(event.title).font(.caption).foregroundStyle(.secondary)
                             .lineLimit(2).truncationMode(.tail)
                             .fixedSize(horizontal: false, vertical: true)
+                        // "View on GitHub" for a commit whose repo has a GitHub
+                        // remote (event.url set Go-side). A real Link so it
+                        // opens the browser; kept small + secondary so the row
+                        // still reads as a feed line, not a button.
+                        if let s = event.url, let url = URL(string: s) {
+                            Link(destination: url) {
+                                Label("View commit", systemImage: "arrow.up.forward.square")
+                                    .font(.caption2)
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(accent)
+                        }
                     }
                 }
                 // Tap the item to see its detail (a commit's changed files + diff).

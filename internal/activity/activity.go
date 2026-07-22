@@ -20,6 +20,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/checks"
+	"github.com/Scarcrux/commandem/internal/ghurl"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sources"
 	"github.com/Scarcrux/commandem/internal/store"
@@ -43,6 +44,10 @@ type Event struct {
 	Title   string    `json:"title"`
 	Detail  string    `json:"detail,omitempty"`
 	OK      *bool     `json:"ok,omitempty"` // success where it applies (run/check/deploy)
+	// URL is a web link to view the event (a GitHub commit page today), when
+	// derivable from the repo's remote. Empty for non-GitHub repos or events
+	// with no web view -- consumers show a link only when it's present.
+	URL string `json:"url,omitempty"`
 	// Comments are the local notes attached to this event (oldest-first).
 	Comments []Comment `json:"comments,omitempty"`
 }
@@ -86,7 +91,11 @@ func commitEvents(configs []registry.ProjectConfig, perProject int) []Event {
 			continue
 		}
 		g.Go(func() error {
-			results[i] = commitsForProject(c.Name, wd, perProject)
+			// One `git remote get-url origin` per project (bounded by the same
+			// fanout, off the per-commit path) turns each commit into a GitHub
+			// URL. Empty/non-GitHub remote -> no link, feed unchanged.
+			slug := ghurl.Slug(gitRemoteOrigin(wd))
+			results[i] = commitsForProject(c.Name, wd, perProject, slug)
 			return nil // one bad repo must not fail the whole feed
 		})
 	}
@@ -98,8 +107,20 @@ func commitEvents(configs []registry.ProjectConfig, perProject int) []Event {
 	return out
 }
 
-// commitsForProject reads the last perProject commits from one repo.
-func commitsForProject(name, wd string, perProject int) []Event {
+// gitRemoteOrigin returns `git remote get-url origin` for dir, or "" on error.
+func gitRemoteOrigin(dir string) string {
+	cmd := exec.Command("git", "-C", dir, "remote", "get-url", "origin")
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// commitsForProject reads the last perProject commits from one repo. slug is
+// the repo's "owner/repo" (empty for a non-GitHub remote), used to build each
+// commit's web URL.
+func commitsForProject(name, wd string, perProject int, slug string) []Event {
 	// Unit-separator (0x1f) delimited so a subject can contain anything.
 	cmd := exec.Command("git", "-C", wd, "log",
 		fmt.Sprintf("--max-count=%d", perProject),
@@ -118,9 +139,14 @@ func commitsForProject(name, wd string, perProject int) []Event {
 		if err != nil {
 			continue
 		}
-		short := parts[0]
+		full := parts[0]
+		short := full
 		if len(short) > 8 {
 			short = short[:8]
+		}
+		url := ""
+		if slug != "" {
+			url = "https://github.com/" + slug + "/commit/" + full
 		}
 		out = append(out, Event{
 			ID:      "commit:" + name + ":" + short,
@@ -129,6 +155,7 @@ func commitsForProject(name, wd string, perProject int) []Event {
 			TS:      ts,
 			Title:   parts[2],
 			Detail:  short,
+			URL:     url,
 		})
 	}
 	return out

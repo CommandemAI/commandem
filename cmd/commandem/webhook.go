@@ -33,6 +33,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/cache"
+	"github.com/Scarcrux/commandem/internal/ghurl"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
@@ -135,25 +136,11 @@ func gitRemoteOrigin(dir string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// extractRepoSlug extracts "owner/repo" from a git remote URL.
-// Handles SSH (git@github.com:O/R.git) and HTTPS (https://github.com/O/R).
+// extractRepoSlug extracts "owner/repo" from a git remote URL (SSH or HTTPS).
+// Thin wrapper over the shared ghurl.Slug so the activity feed's commit links
+// and the webhook's slug map derive it identically.
 func extractRepoSlug(url string) string {
-	// HTTPS: https://github.com/Owner/Repo.git
-	for _, prefix := range []string{"https://github.com/", "http://github.com/"} {
-		if strings.HasPrefix(url, prefix) {
-			slug := url[len(prefix):]
-			slug = strings.TrimSuffix(slug, ".git")
-			slug = strings.TrimSuffix(slug, "/")
-			return slug
-		}
-	}
-	// SSH: git@github.com:Owner/Repo.git
-	if i := strings.Index(url, ":"); i >= 0 && !strings.Contains(url[:i], "/") {
-		slug := url[i+1:]
-		slug = strings.TrimSuffix(slug, ".git")
-		return slug
-	}
-	return ""
+	return ghurl.Slug(url)
 }
 
 // webhookHandler returns an http.HandlerFunc that verifies the GitHub

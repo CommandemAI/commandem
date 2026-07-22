@@ -104,7 +104,7 @@ final class PaneRowBoundaryTests: XCTestCase {
         func ev(comments: [CommandemActivity.Comment]? = nil) -> CommandemActivity.Event {
             CommandemActivity.Event(id: "commit:demo:abc", kind: "commit", project: "demo",
                                   ts: "2026-07-08T10:00:00Z", title: "feat: thing",
-                                  detail: "abc", ok: nil, comments: comments)
+                                  detail: "abc", ok: nil, url: nil, comments: comments)
         }
         let e = ev()
         let av = AvatarFields(emoji: nil, colorHex: "3B6EF5", monogram: "D")
