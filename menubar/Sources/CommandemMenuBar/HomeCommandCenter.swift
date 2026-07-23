@@ -409,7 +409,15 @@ struct HomeFleetFeed: View {
                 // receipts (finished-run history) refresh on the slow multiple.
                 let live = !running.isEmpty || !queued.isEmpty
                 if tick % 4 == 0 { await refreshReceipts() }
-                try? await Task.sleep(nanoseconds: live ? 5_000_000_000 : 20_000_000_000)
+                // PRESSURE-AWARE: when the machine is CPU-saturated (the "laggy
+                // with multiple agents" case), a live poll every 5s just steals
+                // cores from the agents AND each spawn is slow under load. Back
+                // off to 12s while saturated -- the fleet view goes slightly
+                // staler exactly when the user is watching agents work, which is
+                // the right trade vs adding fork/exec pressure to a pegged CPU.
+                let liveInterval: UInt64 = SystemLoad.saturated()
+                    ? 12_000_000_000 : 5_000_000_000
+                try? await Task.sleep(nanoseconds: live ? liveInterval : 20_000_000_000)
             }
         }
     }
