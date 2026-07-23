@@ -35,12 +35,23 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     /// and registers as the delegate so notifications also show while Commandem
     /// is the foreground app.
     func bootstrap() {
-        guard Self.usable else { return }
+        guard Self.usable else {
+            Self.log("skipped (not a usable app bundle)")
+            return
+        }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        center.requestAuthorization(options: [.alert, .sound]) { [weak self] granted, _ in
-            self?.authorized = granted
+        center.getNotificationSettings { s in
+            Self.log("current auth status=\(s.authorizationStatus.rawValue) (0=notDetermined 1=denied 2=authorized)")
         }
+        center.requestAuthorization(options: [.alert, .sound]) { [weak self] granted, err in
+            self?.authorized = granted
+            Self.log("requestAuthorization granted=\(granted) err=\(err.map { String(describing: $0) } ?? "nil")")
+        }
+    }
+
+    private static func log(_ s: String) {
+        FileHandle.standardError.write(Data("commandem-notify: \(s)\n".utf8))
     }
 
     /// Post a notification. Uses UNUserNotificationCenter when available +
