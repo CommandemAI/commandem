@@ -90,6 +90,14 @@ struct ChatSuggestionBar: View {
             // appearance EVEN WITH suggestions disabled -- contradicting the
             // "NO subprocess ever runs" contract above.
             guard suggestionsEnabled else { return }
+            // Debounce the switch. SwiftUI cancels this .task the instant the
+            // project id changes, so sleeping BEFORE the spawn means a rapid
+            // switch-through never reaches `suggest --json` -- only the settled
+            // selection pays for it. Under multi-agent CPU load that spawn
+            // balloons from ~1s to ~2.4s, so a burst of switches used to pile up
+            // that many slow forks; now at most one runs.
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            if Task.isCancelled { return }
             loadedQuery = "\u{0}"
             await load(query: "", generate: false)
         }
