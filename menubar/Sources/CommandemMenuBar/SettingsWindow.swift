@@ -87,7 +87,8 @@ struct SettingsWindowView: View {
     ]
 
     var body: some View {
-        HStack(spacing: 0) {
+        let _ = RenderWatch.mark("settings:\(selectedTab)")
+        return HStack(spacing: 0) {
             List(selection: $selectedTab) {
                 ForEach(settingsSections, id: \.id) { s in
                     Label(s.title, systemImage: s.icon).tag(s.id)

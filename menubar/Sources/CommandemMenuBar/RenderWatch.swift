@@ -103,6 +103,27 @@ enum RenderWatch {
     private static var started = false
     private static var onStorm: (@MainActor (String, Int) -> Void)?
 
+    /// The last top-level pane whose body evaluated -- the "you are here"
+    /// breadcrumb captured in a HANG report. A release build inlines our view
+    /// bodies, so the auto-captured `sample` names the SwiftUI layout machinery
+    /// (GeometryReader / List / StackLayout) but NOT which of OUR panes was
+    /// laying out. A freeze happens DURING a pane's layout, just after its body
+    /// ran, so the last-marked pane is the one that wedged. `mark` is a single
+    /// locked string write -- the same cost class as `tick` -- so a handful of
+    /// top-level containers can call it from their body for free.
+    private static var lastContext = "?"
+
+    /// mark records the currently-rendering top-level pane. Call from a pane
+    /// body via `let _ = RenderWatch.mark("chat")`. No-op when disabled.
+    @discardableResult
+    static func mark(_ context: String) -> Int {
+        guard enabled else { return 0 }
+        lock.lock()
+        lastContext = context
+        lock.unlock()
+        return 0
+    }
+
     /// When the CURRENTLY-OUTSTANDING heartbeat was enqueued, or nil when main
     /// has serviced everything (i.e. it is responsive).
     ///
@@ -244,8 +265,9 @@ enum RenderWatch {
 
         if report {
             let s = String(format: "%.1f", since)
-            log("HANG main thread unresponsive for \(s)s (no body evals => a layout/blocking wedge, not a render storm)")
-            persist("HANG main unresponsive \(s)s")
+            lock.lock(); let ctx = lastContext; lock.unlock()
+            log("HANG main thread unresponsive for \(s)s in pane '\(ctx)' (no body evals => a layout/blocking wedge, not a render storm)")
+            persist("HANG main unresponsive \(s)s pane=\(ctx)")
             // Capture the wedged main-thread stack AUTOMATICALLY. The whole
             // reason a layout freeze took hours to diagnose (twice) is that the
             // stack had to be sampled by hand, after the fact, while it happened
@@ -255,7 +277,7 @@ enum RenderWatch {
             // (GeometryReader / StackLayout / _FlexFrameLayout) even in a
             // release build where our own view frames are inlined away. Now the
             // freeze records its own stack the instant it starts.
-            captureSelfSample()
+            captureSelfSample(context: ctx)
             if ProcessInfo.processInfo.commandemEnv("RENDER_NO_NOTIFY") != "1" {
                 postNotification(
                     title: "Commandem: app frozen",
@@ -330,16 +352,21 @@ enum RenderWatch {
     /// Opt out with COMMANDEM_HANG_NO_SAMPLE=1 (the stderr/persist log still
     /// fires). Best-effort throughout: a missing `sample` binary or a spawn
     /// failure must never itself wedge or crash the watchdog.
-    private static func captureSelfSample() {
+    private static func captureSelfSample(context: String) {
         guard ProcessInfo.processInfo.commandemEnv("HANG_NO_SAMPLE") != "1" else { return }
         guard FileManager.default.isExecutableFile(atPath: "/usr/bin/sample") else { return }
         let fm = FileManager.default
         try? fm.createDirectory(at: hangSampleDir, withIntermediateDirectories: true)
         pruneHangSamples(fm)
 
+        // Fold the breadcrumb into the filename so the capture is self-labeling
+        // ("hang_<time>_chat.txt"). Sanitize to keep it path-safe.
+        let safeCtx = context.replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: " ", with: "_")
+            .prefix(24)
         let stamp = ISO8601DateFormatter().string(from: Date())
             .replacingOccurrences(of: ":", with: "-")
-        let out = hangSampleDir.appendingPathComponent("hang_\(stamp).txt")
+        let out = hangSampleDir.appendingPathComponent("hang_\(stamp)_\(safeCtx).txt")
         let pid = ProcessInfo.processInfo.processIdentifier
 
         let p = Process()
