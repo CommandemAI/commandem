@@ -558,4 +558,11 @@ check_interval_minutes = 15
   note = "Closed two blind spots exposed by the 2026-07-22 freeze. (1) RenderWatch HANG tier: the storm/burst/warn tiers count body evals and cannot see a wedge inside a single layout pass (main was pinned in StackLayout.placeChildren at 99.6% CPU; every tier silent, perf log flatlined). A main-queue heartbeat on the existing background sampler now catches ANY wedge; measured from beat ENQUEUE, not last-answered (the latter false-positived 51x/45s on a healthy app -- caught by live probe, not unit tests). (2) AppUpdateWatch: the running process had been 9h behind the installed build; the app now detects its own staleness and offers a persistent Relaunch, without the hook killing it mid-session."
   milestone = "Prove the cross-project moat"
   issue = 0
+
+[[phase]]
+  title = "Notification attribution + freeze self-capture"
+  status = "done"
+  note = "Fixed: clicking a macOS notification opened a broken Script Editor doc instead of Commandem -- root cause was an unsigned bundle (Info.plist not bound) that UNUserNotificationCenter refuses to register, so every notification fell back to osascript (Script-Editor-attributed). build.sh now ad-hoc codesigns the bundle (moving SwiftPM resource bundles to Contents/Resources so codesign accepts them); verified requestAuthorization granted=true. Watchdog alerts also route through NotificationManager now. Added: on a HANG, auto-spawn sample to hang_samples/ so the freeze records its own stack. STILL OPEN: the layout-loop freeze itself (GeometryReader -> nested flex/frame -> Text, ~8h into a session) has no root cause yet -- no repro; auto-sample will capture the next one."
+  milestone = "Prove the cross-project moat"
+  issue = 0
 # <<< commandem roadmap <<<

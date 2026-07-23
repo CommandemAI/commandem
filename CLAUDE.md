@@ -323,7 +323,21 @@ keeps the logging but suppresses alerts (use it when probing).
   episode plus a recovery line with the true duration;
   COMMANDEM_HANG_THRESHOLD_SECONDS (default `5`, 0 disables). Exactly ONE
   heartbeat is ever outstanding, so a long freeze can't pile up blocks that
-  all fire when main frees. CRITICAL detail, learned the hard way: the stall
+  all fire when main frees. On detection it ALSO spawns `/usr/bin/sample
+  <ourpid>` to `<support>/hang_samples/` (`captureSelfSample`): `sample` runs
+  out of process reading our threads, so it works precisely BECAUSE main is
+  wedged, and it names the SwiftUI layout machinery even in a release build
+  where our own frames inline away -- so a freeze records its own stack the
+  instant it starts, instead of needing a by-hand `sample` while it happens
+  to still be up. Capped at 5 files; COMMANDEM_HANG_NO_SAMPLE=1 opts out.
+  KNOWN OPEN (2026-07-22): the two freezes captured so far are a SUSTAINED
+  layout loop -- `GeometryReader` -> `StackLayout.placeChildren` -> ~26 nested
+  `_FlexFrameLayout`/`_FrameLayout` `sizeThatFits` -> `Text` -- not a body
+  storm and not any of the 5 GeometryReaders (all fixed-`height: 8`
+  proportional bars that can't feed geo.size back). Root cause NOT yet found
+  (no reproduction; both incidents surfaced ~8h into a session). The
+  auto-sample now captures it fully whenever it recurs -- next freeze, read
+  the newest file in `hang_samples/`. CRITICAL detail, learned the hard way: the stall
   is measured from when the outstanding beat was **ENQUEUED**, never from
   "when main last answered" -- beats post once per 1s tick, so the latter
   reaches ~1s even when main answers in a millisecond, which reported a
@@ -992,6 +1006,28 @@ menubar/
 ```
 
 Build: `./menubar/build.sh release` → produces `menubar/.build/Commandem.app` (run with `open menubar/.build/Commandem.app`). For daily use, `./menubar/build.sh release install` also copies it to `/Applications/Commandem.app` — the durable location, so the Launch-at-Login registration and Dock icon survive rebuilds (the `.build/` dir is wiped each build). `LoginItem` self-heals: if the bundle moves, it re-points the SMAppService registration on next launch.
+
+**build.sh ad-hoc CODESIGNS the assembled bundle (`codesign --force --deep
+--sign -`), and this is load-bearing, not cosmetic.** `swift build` only
+LINKER-signs the executable, which leaves the wrapped `.app` with
+`Info.plist=not bound` + `Sealed Resources=none` — an incoherent identity that
+`UNUserNotificationCenter` refuses to register. The symptom is specific and was
+mis-diagnosed for months: notifications fell back to `osascript display
+notification`, which macOS attributes to Script Editor, so CLICKING a
+notification opened a broken Script Editor document instead of Commandem
+(`NotificationManager` posts via UN when authorized, else osascript — and it was
+ALWAYS the fallback because the unsigned app could never get authorized). Signing
+binds the Info.plist, and `getNotificationSettings`/`requestAuthorization` then
+report authorized. Ad-hoc is sufficient (no Developer account). CONSTRAINT this
+imposes: SwiftPM resource bundles (SwiftTerm, CodeEditLanguages) must live in
+`Contents/Resources`, NOT `Contents/MacOS` or the `.app` root — codesign rejects
+a bundle-shaped dir in either of those ("bundle format unrecognized" / "unsealed
+contents in the bundle root"). The generated resource accessor resolves them from
+`Bundle.main.bundleURL/<name>.bundle` (the unsealed root, which we can't ship)
+and falls back to the absolute `.build` path, so on the dev machine loading is
+via `.build` regardless — the sealed `Contents/Resources` copy is there for
+correctness/future distribution, and the old `Contents/MacOS` copy was never
+actually resolved.
 
 The shell is deliberately a separate target from the Go binary: distinct toolchains, distinct languages. The primary contact surface is the `commandem stream` subprocess (one direction) and `commandem <verb>` subprocess calls (the other direction). There are a few sanctioned non-commandem side-channels too, all dispatch/render conveniences that carry no business logic: it spawns `git` (read-only file/diff reads, plus `git add/restore/reset` for the staging pane), `/bin/zsh` (the Shell tab's quick-command runner), `osascript` (notifications), and `code --goto` (open-in-VS-Code). No claude-protocol, attention policy, or safety-policy knowledge lives Swift-side: the attention `bucket` is computed Go-side (rules.Bucket) and emitted in the stream snapshot, so the shell renders the grouping rather than re-deriving it. This means a Swift refresh, an alternative shell (Raycast plugin, web view), or a complete swap doesn't affect the Go core at all.
 
