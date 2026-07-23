@@ -2209,7 +2209,11 @@ struct ProjectDetailView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // Breadcrumb for the hang capture: if a freeze fires while this pane is
+        // laying out, the report names the active tab (detail:chat / detail:diff
+        // / ...) instead of just SwiftUI internals.
+        let _ = RenderWatch.mark("detail:\(state.tab.rawValue)")
+        return VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading) {
                     Text(project.name).font(.title2).bold()

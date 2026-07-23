@@ -21,7 +21,8 @@ struct OverviewView: View {
     private var usage: CommandemUsage.Totals? { usageReport?.total }
 
     var body: some View {
-        ScrollView {
+        let _ = RenderWatch.mark("home")
+        return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 10) {
                     // The mascot is the brand face; its expression reflects live
