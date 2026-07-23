@@ -31,18 +31,41 @@ echo "Wrapping in ${APP}..."
 rm -rf "${APP}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
 cp ".build/${CONFIG}/CommandemMenuBar" "${APP}/Contents/MacOS/Commandem"
-# Copy SwiftPM per-target resource bundles (e.g. CodeEditLanguages' tree-sitter
-# grammars + highlight queries) next to the executable, where Bundle.module
-# resolves them at runtime. Without this the code editor loads no grammars and
-# highlights nothing -- the bundles live beside the binary in .build, not inside
-# the hand-wrapped .app.
+# Copy SwiftPM per-target resource bundles (CodeEditLanguages' tree-sitter
+# grammars, SwiftTerm's) into Contents/Resources -- the Apple-standard home for
+# resource bundles, and the only in-.app location codesign will SEAL (a bundle
+# in Contents/MacOS or at the .app root makes `codesign` reject the whole app
+# with "bundle format unrecognized" / "unsealed contents in the bundle root",
+# which left the app unsigned -> unable to register for notifications; see the
+# codesign step below). NB: the SwiftPM-generated accessor actually resolves
+# these from `Bundle.main.bundleURL/<name>.bundle` (the .app root, which we
+# can't seal) and then FALLS BACK to the absolute .build path -- so on this
+# dev machine the copy here is belt-and-suspenders and the real load is from
+# .build. Keeping the copy in the sealed Resources dir means the day that
+# accessor (or a distribution build) needs an in-.app bundle, it's already
+# there and signed.
 for b in .build/"${CONFIG}"/*.bundle; do
-  [ -e "$b" ] && cp -R "$b" "${APP}/Contents/MacOS/"
+  [ -e "$b" ] && cp -R "$b" "${APP}/Contents/Resources/"
 done
 cp Resources/Info.plist "${APP}/Contents/Info.plist"
 # App/Dock icon (generate with: swift Tools/iconGen.swift). The menu
 # bar uses an SF Symbol directly in SwiftUI — no bundled image.
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "${APP}/Contents/Resources/AppIcon.icns"
+
+# Ad-hoc codesign the ASSEMBLED bundle. `swift build` only linker-signs the
+# executable, which leaves the bundle with `Info.plist=not bound` and no sealed
+# resources -- an incoherent identity. UNUserNotificationCenter refuses to
+# register such an app, so it never appears in Notification settings,
+# `requestAuthorization` never prompts, and EVERY notification falls back to the
+# `osascript` path -- which macOS attributes to Script Editor, so clicking one
+# opens a broken Script Editor document instead of Commandem. Signing the whole
+# bundle (ad-hoc, `-s -`) binds the Info.plist + seals resources, giving the
+# stable identity notification registration requires. --deep covers the
+# embedded SwiftPM dylibs/frameworks. No Developer account needed; ad-hoc is
+# enough for a locally-built app to register + own its notifications.
+echo "Codesigning ${APP} (ad-hoc)..."
+codesign --force --deep --sign - "${APP}" 2>/dev/null \
+  || echo "warning: codesign failed; notifications may fall back to Script Editor."
 
 RUN_APP="${APP}"
 if [ "${DO_INSTALL}" = "install" ]; then
