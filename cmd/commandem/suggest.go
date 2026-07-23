@@ -261,7 +261,12 @@ func readReplyTarget(workingDir string) string {
 	if len(sess) == 0 {
 		return ""
 	}
-	turns, _ := claude.Transcript(sess[0].Path, 0)
+	// We only need the LAST assistant turn, which is at the END of the
+	// transcript -- so seek-read the tail, never the whole file. Reading all
+	// turns (Transcript(path, 0)) turned a long (200MB+) session into a ~1s+
+	// stall on the reply path; TailTurns reads just the last few. 16 turns is
+	// ample slack for a trailing tool/user exchange after the assistant reply.
+	turns := claude.TailTurns(sess[0].Path, 16)
 	for i := len(turns) - 1; i >= 0; i-- {
 		if turns[i].Role == "assistant" {
 			if c := strings.TrimSpace(turns[i].Text); c != "" {
