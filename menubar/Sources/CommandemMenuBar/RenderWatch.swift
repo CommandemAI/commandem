@@ -246,10 +246,20 @@ enum RenderWatch {
             let s = String(format: "%.1f", since)
             log("HANG main thread unresponsive for \(s)s (no body evals => a layout/blocking wedge, not a render storm)")
             persist("HANG main unresponsive \(s)s")
+            // Capture the wedged main-thread stack AUTOMATICALLY. The whole
+            // reason a layout freeze took hours to diagnose (twice) is that the
+            // stack had to be sampled by hand, after the fact, while it happened
+            // to still be frozen. `sample` runs in a SEPARATE process reading
+            // OUR threads, so it works precisely because our main thread is
+            // wedged -- and it names the SwiftUI layout machinery
+            // (GeometryReader / StackLayout / _FlexFrameLayout) even in a
+            // release build where our own view frames are inlined away. Now the
+            // freeze records its own stack the instant it starts.
+            captureSelfSample()
             if ProcessInfo.processInfo.commandemEnv("RENDER_NO_NOTIFY") != "1" {
                 postNotification(
                     title: "Commandem: app frozen",
-                    body: "Main thread unresponsive for \(s)s. Sample or restart the app.")
+                    body: "Main thread unresponsive for \(s)s. Stack captured to hang_samples/.")
             }
         }
 
@@ -306,10 +316,59 @@ enum RenderWatch {
         }
     }
 
-    /// notify fires a native macOS notification via `osascript` -- it spawns a
-    /// subprocess, so it lands even while the app's MAIN thread is pegged by
-    /// the storm (a UNUserNotificationCenter call would need to run on main).
-    /// Mirrors notifyAttention in CommandemStream.
+    /// Directory holding auto-captured freeze stacks. Kept small: only the most
+    /// recent few matter, and each `sample` is tens of KB.
+    private static let hangSampleDir: URL = ThemeStore.supportDir
+        .appendingPathComponent("hang_samples", isDirectory: true)
+    private static let hangSampleKeep = 5
+
+    /// captureSelfSample spawns `/usr/bin/sample <ourpid>` to record the current
+    /// main-thread stack to a timestamped file. It runs detached and reads our
+    /// OWN process (no root needed), so it succeeds even while main is pegged --
+    /// the one moment we most need the stack and cannot get it from inside.
+    ///
+    /// Opt out with COMMANDEM_HANG_NO_SAMPLE=1 (the stderr/persist log still
+    /// fires). Best-effort throughout: a missing `sample` binary or a spawn
+    /// failure must never itself wedge or crash the watchdog.
+    private static func captureSelfSample() {
+        guard ProcessInfo.processInfo.commandemEnv("HANG_NO_SAMPLE") != "1" else { return }
+        guard FileManager.default.isExecutableFile(atPath: "/usr/bin/sample") else { return }
+        let fm = FileManager.default
+        try? fm.createDirectory(at: hangSampleDir, withIntermediateDirectories: true)
+        pruneHangSamples(fm)
+
+        let stamp = ISO8601DateFormatter().string(from: Date())
+            .replacingOccurrences(of: ":", with: "-")
+        let out = hangSampleDir.appendingPathComponent("hang_\(stamp).txt")
+        let pid = ProcessInfo.processInfo.processIdentifier
+
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+        // 2s of samples at the default interval -- enough to show the wedge
+        // stack, short enough to land while it's still frozen.
+        p.arguments = ["\(pid)", "2", "-file", out.path]
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        p.terminationHandler = { _ in
+            log("captured freeze stack to \(out.lastPathComponent)")
+        }
+        try? p.run()
+    }
+
+    /// pruneHangSamples keeps only the newest `hangSampleKeep` capture files.
+    private static func pruneHangSamples(_ fm: FileManager) {
+        guard let files = try? fm.contentsOfDirectory(
+            at: hangSampleDir, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+        let sorted = files.filter { $0.pathExtension == "txt" }.sorted {
+            let a = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            return a > b
+        }
+        for stale in sorted.dropFirst(hangSampleKeep - 1) {
+            try? fm.removeItem(at: stale)
+        }
+    }
+
     private static func notify(view: String, rate: Int) {
         postNotification(
             title: "Commandem: render storm",
@@ -317,18 +376,15 @@ enum RenderWatch {
     }
 
     /// postNotification is the shared alert path for both tiers (storm + hang).
+    ///
+    /// Routed through NotificationManager so a CLICK activates Commandem instead
+    /// of opening a broken Script Editor document -- the same fix the attention
+    /// notifications got. `UNUserNotificationCenter.add` is delivered by
+    /// usernotificationd out of process, so it does NOT need the main thread and
+    /// works fine from this background sampler even while main is wedged. When
+    /// the app isn't authorized (or isn't a real bundle) NotificationManager
+    /// falls back to osascript on its own, so we never go silent.
     private static func postNotification(title: String, body: String) {
-        func esc(_ s: String) -> String {
-            s.replacingOccurrences(of: "\\", with: "\\\\")
-                .replacingOccurrences(of: "\"", with: "\\\"")
-        }
-        let script = "display notification \"\(esc(body))\" with title \"\(esc(title))\""
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        p.arguments = ["-e", script]
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        p.terminationHandler = { _ in }
-        try? p.run()
+        NotificationManager.shared.post(title: title, body: body)
     }
 }
