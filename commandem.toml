@@ -565,4 +565,11 @@ check_interval_minutes = 15
   note = "Fixed: clicking a macOS notification opened a broken Script Editor doc instead of Commandem -- root cause was an unsigned bundle (Info.plist not bound) that UNUserNotificationCenter refuses to register, so every notification fell back to osascript (Script-Editor-attributed). build.sh now ad-hoc codesigns the bundle (moving SwiftPM resource bundles to Contents/Resources so codesign accepts them); verified requestAuthorization granted=true. Watchdog alerts also route through NotificationManager now. Added: on a HANG, auto-spawn sample to hang_samples/ so the freeze records its own stack. STILL OPEN: the layout-loop freeze itself (GeometryReader -> nested flex/frame -> Text, ~8h into a session) has no root cause yet -- no repro; auto-sample will capture the next one."
   milestone = "Prove the cross-project moat"
   issue = 0
+
+[[phase]]
+  title = "Freeze pane-breadcrumb diagnostics"
+  status = "done"
+  note = "Investigation (option-1 chase): ruled OUT all size-feedback loops (none exist) + the obvious lineLimit-bounded row suspects; signature is an exponential sizeThatFits blowup in a deeply-nested flexible List row (not an infinite loop). Root view still unidentified (no repro). Shipped the diagnostic that names it next time: RenderWatch.mark breadcrumb from top-level pane bodies (detail:<tab>/home/settings:<tab>), folded into the HANG log line (pane=home) and the self-labeling sample filename (hang_<time>_home.txt). Verified live."
+  milestone = "Prove the cross-project moat"
+  issue = 0
 # <<< commandem roadmap <<<

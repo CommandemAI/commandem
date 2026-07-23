@@ -330,14 +330,26 @@ keeps the logging but suppresses alerts (use it when probing).
   where our own frames inline away -- so a freeze records its own stack the
   instant it starts, instead of needing a by-hand `sample` while it happens
   to still be up. Capped at 5 files; COMMANDEM_HANG_NO_SAMPLE=1 opts out.
-  KNOWN OPEN (2026-07-22): the two freezes captured so far are a SUSTAINED
-  layout loop -- `GeometryReader` -> `StackLayout.placeChildren` -> ~26 nested
-  `_FlexFrameLayout`/`_FrameLayout` `sizeThatFits` -> `Text` -- not a body
-  storm and not any of the 5 GeometryReaders (all fixed-`height: 8`
-  proportional bars that can't feed geo.size back). Root cause NOT yet found
-  (no reproduction; both incidents surfaced ~8h into a session). The
-  auto-sample now captures it fully whenever it recurs -- next freeze, read
-  the newest file in `hang_samples/`. CRITICAL detail, learned the hard way: the stall
+  KNOWN OPEN (2026-07-22): the freezes captured so far are a SUSTAINED
+  layout wedge -- `GeometryReader` -> `List`(NSTableView-backed) ->
+  `StackLayout.placeChildren` -> ~26 nested `_FlexFrameLayout`/`_FrameLayout`
+  `sizeThatFits` -> `Text`. Static investigation (2026-07-23) RULED OUT the
+  infinite-feedback class entirely: there is NO size-measurement feedback in
+  the codebase (no `.background`/`.overlay(GeometryReader)`, no
+  `PreferenceKey`/`onGeometryChange` writing a size into `@State`), and the 5
+  explicit GeometryReaders are all fixed-`height: 8` proportional bars that
+  can't feed `geo.size` back. The obvious row suspects are all
+  `lineLimit`-bounded (MarkdownText flattens; LiveCardPreview/ProjectRow/
+  session-list rows). So the signature is an EXPONENTIAL `sizeThatFits`
+  blowup (SwiftUI probes ~3 proposals per level, so 3^depth) in a deeply-
+  nested flexible `List` row wrapping an expensive `Text`, NOT an infinite
+  loop -- root view still unidentified (no reproduction; incidents surface
+  ~8h in). The auto-sample captures the full stack, and the HANG report now
+  also NAMES the pane (`RenderWatch.mark` breadcrumb from the top-level pane
+  bodies: `detail:<tab>` / `home` / `settings:<tab>`), folded into both the
+  log line (`pane=home`) and the sample filename (`hang_<time>_home.txt`).
+  Next recurrence: read the newest `hang_samples/` file AND its pane label,
+  then fix that specific view. CRITICAL detail, learned the hard way: the stall
   is measured from when the outstanding beat was **ENQUEUED**, never from
   "when main last answered" -- beats post once per 1s tick, so the latter
   reaches ~1s even when main answers in a millisecond, which reported a
