@@ -32,6 +32,7 @@ struct RoadmapView: View {
     @State private var newTitle = ""
     @State private var busy = false
     @State private var taskDrafts: [Int: String] = [:]   // per-phase "add task" drafts
+    @State private var expandedNotes: Set<Int> = []      // phases whose full note is shown
 
     @State private var health: HealthSummary?
     @State private var suggestion: String?
@@ -423,7 +424,23 @@ struct RoadmapView: View {
                     .font(.callout)
                     .onSubmit { Task { await commitTitle(idx) } }
                 if let note = phases[idx].note, !note.isEmpty {
+                    // Clamp the description: a phase note is often a paragraph
+                    // of decision history (some run 1000+ chars), which turned
+                    // the roadmap into a wall of text and buried the title +
+                    // checklist. Show one line by default; tap to expand, full
+                    // text on hover. The note DATA is preserved untouched --
+                    // this is display-only. (User feedback: title + checklist
+                    // good, the lengthy description was the noise.)
                     Text(note).font(.caption2).foregroundStyle(.secondary)
+                        .lineLimit(expandedNotes.contains(idx) ? nil : 1)
+                        .truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: expandedNotes.contains(idx))
+                        .help(note)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            if expandedNotes.contains(idx) { expandedNotes.remove(idx) }
+                            else { expandedNotes.insert(idx) }
+                        }
                 }
             }
             Spacer(minLength: 4)
