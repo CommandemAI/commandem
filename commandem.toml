@@ -582,8 +582,8 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Auto-resume the last chat session reliably"
-  status = "next"
-  note = "Reported: trouble auto-resuming the last used session. Root: @latest is gated to <=25MB + skips sessions written in the last 90s (foreignHotWindow) to avoid resuming a live/held session (claude refuses those). Correct in principle, but if the user's genuine last chat has grown past 25MB it is SKIPPED and an older session (or fresh) is resumed instead -- reads as 'won't resume my last session'. Design tension: big last session = slow reload (the cap's reason) vs resuming the right one. Options to decide: (a) raise/relax the cap; (b) prefer the recorded last_chat even if big, but show largeSessionNotice so the cost is visible instead of silently picking an old one; (c) verify last_chat_session is actually recorded on menubar chats. Needs a product call on the tradeoff."
+  status = "done"
+  note = "DONE: split the resume caps by intent -- the recorded last chat (explicit) resumes up to 150MB (was gated at the 25MB on-disk-guess cap, which skipped a normal long session for an older one); the on-disk guess keeps 25MB; largeSessionNotice discloses the slower reload; resume-peek retry still degrades a held session to fresh. Also this session: fixed the worktree-teardown race (wtMu now covers Discard/Remove) + memwatch pid-reuse guard + process-group signal, and made the approval diff preview lazy+capped. All committee-audit findings addressed."
   milestone = "Prove the cross-project moat"
   issue = 0
 # <<< commandem roadmap <<<
