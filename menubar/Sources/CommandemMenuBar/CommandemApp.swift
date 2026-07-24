@@ -1214,7 +1214,13 @@ struct CommandemCommands: Commands {
         // that were only reachable via the tray / palette / shortcuts now have
         // discoverable top menus. Each dispatches through pendingWindowCommand
         // (the window has the selection/tab @State a Commands block can't reach).
-        CommandMenu("View") {
+        // Add to the EXISTING (macOS-provided) View menu rather than declaring
+        // our own CommandMenu("View") -- a second CommandMenu with the same name
+        // produced TWO "View" menus in the menu bar. CommandGroup(after: .sidebar)
+        // folds these items into the system View menu (after its sidebar/toolbar
+        // toggles), so there's one.
+        CommandGroup(after: .sidebar) {
+            Divider()
             Button("Command Palette…") { run("palette") }
                 .keyboardShortcut("k", modifiers: .command)
             Divider()
