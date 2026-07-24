@@ -207,6 +207,12 @@ func suggestReplies(cfg *registry.ProjectConfig, model string, n int, jsonOut bo
 		return emitReplies(cfg, chips, jsonOut)
 	}
 
+	// An inline ENUMERATED choice ("... (a) ... (b) ... or (c) ...") whose
+	// options are long clauses: answer with the letters + "All of the above".
+	if chips := suggest.LetterChoiceChips(msg, n); len(chips) > 0 {
+		return emitReplies(cfg, chips, jsonOut)
+	}
+
 	// A yes/no PROPOSAL ("Want me to run the probe?") gets deterministic,
 	// ACTION-REFERENCING chips ("Yes, run the probe" / "No" / "Yes, but ...") on
 	// the default free path. These are instant AND more specific than a small
