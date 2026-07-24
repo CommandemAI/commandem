@@ -572,4 +572,18 @@ check_interval_minutes = 15
   note = "Investigation (option-1 chase): ruled OUT all size-feedback loops (none exist) + the obvious lineLimit-bounded row suspects; signature is an exponential sizeThatFits blowup in a deeply-nested flexible List row (not an infinite loop). Root view still unidentified (no repro). Shipped the diagnostic that names it next time: RenderWatch.mark breadcrumb from top-level pane bodies (detail:<tab>/home/settings:<tab>), folded into the HANG log line (pane=home) and the self-labeling sample filename (hang_<time>_home.txt). Verified live."
   milestone = "Prove the cross-project moat"
   issue = 0
+
+[[phase]]
+  title = "Session-load perf + committee audit hardening"
+  status = "done"
+  note = "Session listing was ~1s/call (summarize re-scanned the 245MB active transcript every time; incremental append-fold now 0.007s, ~30x). Fixed a real cross-boundary break the audit found: 3 menubar sites shelled --n (post-cobra CLI rejects it) so the History pane + Sessions transcript view rendered EMPTY -> switched to --limit. Freeze-class hardening: RoadmapBoardView board column made LazyVStack (unbounded 'done' column, same class as the phaseList freeze). SECURITY: the hard floor (ssh/aws/git-reset/publishers) was liftable via a repo's own commandem.toml unsafe_allow -- an unattended agent could write that + self-escalate; policy.HardFloor() now refuses it in lockstep with agents.denylistHardFloor. 4-agent read-only committee audit (correctness/perf/security/CLI) otherwise found the codebase solid (go vet + -race clean)."
+  milestone = "Prove the cross-project moat"
+  issue = 0
+
+[[phase]]
+  title = "Auto-resume the last chat session reliably"
+  status = "next"
+  note = "Reported: trouble auto-resuming the last used session. Root: @latest is gated to <=25MB + skips sessions written in the last 90s (foreignHotWindow) to avoid resuming a live/held session (claude refuses those). Correct in principle, but if the user's genuine last chat has grown past 25MB it is SKIPPED and an older session (or fresh) is resumed instead -- reads as 'won't resume my last session'. Design tension: big last session = slow reload (the cap's reason) vs resuming the right one. Options to decide: (a) raise/relax the cap; (b) prefer the recorded last_chat even if big, but show largeSessionNotice so the cost is visible instead of silently picking an old one; (c) verify last_chat_session is actually recorded on menubar chats. Needs a product call on the tradeoff."
+  milestone = "Prove the cross-project moat"
+  issue = 0
 # <<< commandem roadmap <<<
