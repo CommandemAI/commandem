@@ -43,6 +43,23 @@ final class RenderWatchHangTests: XCTestCase {
                        "threshold 0 must disable hang detection entirely")
     }
 
+    // Auto-recovery escalates a LONG wedge into a restart, so a frozen app
+    // doesn't lock the user out. It must fire only past the (larger) recover
+    // threshold, only once per wedge, and be disable-able with 0.
+    func testAutoRecoveryPolicy() {
+        // Past the recover threshold, not yet recovering -> restart.
+        XCTAssertTrue(RenderWatch.shouldRecover(since: 30, threshold: 30, alreadyRecovering: false))
+        XCTAssertTrue(RenderWatch.shouldRecover(since: 120, threshold: 30, alreadyRecovering: false))
+        // A reported-but-short hang (past report, before recover) must NOT restart.
+        XCTAssertFalse(RenderWatch.shouldRecover(since: 6, threshold: 30, alreadyRecovering: false),
+                       "a 6s hang reports but must not trigger an auto-restart")
+        // Fire once: a second tick during the same wedge must not double-spawn.
+        XCTAssertFalse(RenderWatch.shouldRecover(since: 60, threshold: 30, alreadyRecovering: true))
+        // 0 disables auto-restart (report-only).
+        XCTAssertFalse(RenderWatch.shouldRecover(since: 9_999, threshold: 0, alreadyRecovering: false),
+                       "recover threshold 0 must disable auto-restart")
+    }
+
     // REGRESSION (caught by live probe, not by unit tests): the first cut
     // measured "time since main last ANSWERED" instead of "time since the
     // outstanding beat was ENQUEUED". Because beats are posted once per 1s
