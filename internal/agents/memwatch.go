@@ -44,7 +44,7 @@ const (
 // called just before the SIGTERM; the caller can use it for logging or
 // cleanup. limitMB <= 0 is a no-op (no monitoring).
 func WatchMemory(ctx context.Context, pid int, limitMB int, onExceed func(rssMB int)) {
-	watchMemory(ctx, pid, limitMB, onExceed, MemPollInterval, ReadRSSKB, syscall.Kill)
+	watchMemory(ctx, pid, limitMB, onExceed, MemPollInterval, ReadRSSKB, syscall.Kill, ProcLstart)
 }
 
 // watchMemory is the injectable core (poll interval + RSS reader +
@@ -52,13 +52,29 @@ func WatchMemory(ctx context.Context, pid int, limitMB int, onExceed func(rssMB 
 // ps/kill or 5s waits.
 func watchMemory(ctx context.Context, pid, limitMB int, onExceed func(rssMB int),
 	interval time.Duration, readRSS func(int) (int64, error),
-	kill func(int, syscall.Signal) error,
+	kill func(int, syscall.Signal) error, lstart func(int) string,
 ) {
 	if limitMB <= 0 {
 		return
 	}
 	limitKB := int64(limitMB) * 1024
 	consecutive := 0
+
+	// Pin the watched process's identity. Before ever signaling, we re-check
+	// this so a pid the OS reused (original worker exited, an unrelated process
+	// took its pid) is never killed -- the same pid-reuse hardening lock.go
+	// applies. killGroup then targets -pid, the worker's PROCESS GROUP (spawned
+	// Setpgid), so MCP/tool grandchildren are killed too rather than orphaned.
+	wantLstart := lstart(pid)
+	killGroup := func(sig syscall.Signal) bool {
+		if wantLstart != "" && lstart(pid) != wantLstart {
+			fmt.Fprintf(os.Stderr,
+				"commandem: worker pid %d is no longer the watched process (pid reused); not signaling\n", pid)
+			return false
+		}
+		_ = kill(-pid, sig)
+		return true
+	}
 
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -89,8 +105,10 @@ func watchMemory(ctx context.Context, pid, limitMB int, onExceed func(rssMB int)
 				fmt.Fprintf(os.Stderr,
 					"commandem: killing worker pid %d (RSS %d MB exceeded %d MB for %d consecutive checks)\n",
 					pid, rssMB, limitMB, MemExceedThreshold)
-				_ = kill(pid, syscall.SIGTERM)
-				escalateKill(ctx, pid, ticker, readRSS, kill)
+				if !killGroup(syscall.SIGTERM) {
+					return // pid reused -- the original worker is already gone
+				}
+				escalateKill(ctx, pid, ticker, readRSS, killGroup)
 				return
 			}
 		} else {
@@ -104,7 +122,7 @@ func watchMemory(ctx context.Context, pid, limitMB int, onExceed func(rssMB int)
 // grace, it SIGKILLs. Returns early on ctx cancel or once the process is
 // gone (readRSS errors).
 func escalateKill(ctx context.Context, pid int, ticker *time.Ticker,
-	readRSS func(int) (int64, error), kill func(int, syscall.Signal) error,
+	readRSS func(int) (int64, error), killGroup func(syscall.Signal) bool,
 ) {
 	for i := 0; i < MemKillGracePolls; i++ {
 		select {
@@ -118,7 +136,7 @@ func escalateKill(ctx context.Context, pid int, ticker *time.Ticker,
 	}
 	fmt.Fprintf(os.Stderr,
 		"commandem: worker pid %d still alive after SIGTERM; sending SIGKILL\n", pid)
-	_ = kill(pid, syscall.SIGKILL)
+	killGroup(syscall.SIGKILL)
 }
 
 // ReadRSSKB reads a process's resident set size in kilobytes via ps.
