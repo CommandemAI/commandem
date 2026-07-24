@@ -95,6 +95,27 @@ enum RenderWatch {
         return 5
     }()
 
+    /// Seconds of CONTINUOUS main-thread wedge after which the app auto-restarts
+    /// itself onto the current build, instead of leaving you staring at a frozen
+    /// window with no way to act.
+    ///
+    /// A frozen Commandem locks you out entirely -- the menu, every button, the
+    /// relaunch item all live on the wedged main thread -- so the escape today
+    /// is to leave for VS Code / kill it from a terminal. This closes that: at
+    /// 30s (6x the report threshold, far past any legitimate main-thread work,
+    /// which is milliseconds) the wedge is unambiguously a hang, and a restart
+    /// is strictly better than a permanent lockout. Durable state (registry,
+    /// settings) survives; the only loss is the in-flight chat stream, which the
+    /// freeze already took. The recovery runs from the BACKGROUND sampler and
+    /// hard-exits (main can't be asked to terminate cleanly -- it's wedged),
+    /// after spawning a detached relauncher. COMMANDEM_HANG_RECOVER_SECONDS
+    /// overrides; 0 disables (report-only, the old behavior).
+    private static let recoverThreshold: TimeInterval = {
+        if let s = ProcessInfo.processInfo.commandemEnv("HANG_RECOVER_SECONDS"),
+           let n = TimeInterval(s), n >= 0 { return n }
+        return 30
+    }()
+
     private static let lock = NSLock()
     private static var counts: [String: Int] = [:]
     private static var lastNotified: [String: Date] = [:]
@@ -138,12 +159,43 @@ enum RenderWatch {
     /// True once the CURRENT hang episode has been reported (report once per
     /// episode, then again on recovery -- not every second for a 10-minute freeze).
     private static var hangReported = false
+    /// True once auto-recovery has fired for the current wedge (fire once; the
+    /// process is exiting anyway, but this guards a double-spawn if two sampler
+    /// ticks race the threshold).
+    private static var recovering = false
+    /// Set at start() when this launch followed a recent auto-restart -- the
+    /// loop-breaker that turns auto-restart off for a session that keeps freezing.
+    private static var recoveryDisabledThisSession = false
+
+    /// The window within which a fresh launch is treated as "just auto-restarted"
+    /// (so a freeze recurring inside it disables further auto-restarts).
+    private static let loopGuardWindow: TimeInterval = 90
+    private static let restartMarker: URL = ThemeStore.supportDir
+        .appendingPathComponent("last_auto_restart")
+
+    /// recentlyAutoRestarted reports whether an auto-restart wrote its marker
+    /// within loopGuardWindow -- i.e. we are likely in a freeze/restart loop.
+    private static func recentlyAutoRestarted() -> Bool {
+        guard let raw = try? String(contentsOf: restartMarker, encoding: .utf8),
+              let secs = TimeInterval(raw.trimmingCharacters(in: .whitespacesAndNewlines))
+        else { return false }
+        let age = Date().timeIntervalSince1970 - secs
+        return age >= 0 && age < loopGuardWindow
+    }
 
     /// shouldReportHang is the pure decision behind the heartbeat, split out so
     /// the policy is unit-testable without dispatch or wall-clock timing.
     static func shouldReportHang(since: TimeInterval, threshold: TimeInterval,
                                  alreadyReported: Bool) -> Bool {
         threshold > 0 && since >= threshold && !alreadyReported
+    }
+
+    /// shouldRecover is the escalation decision: a wedge outstanding past the
+    /// (larger) recover threshold triggers an auto-restart, once. Pure, so the
+    /// policy is unit-testable without a real freeze.
+    static func shouldRecover(since: TimeInterval, threshold: TimeInterval,
+                              alreadyRecovering: Bool) -> Bool {
+        threshold > 0 && since >= threshold && !alreadyRecovering
     }
 
     /// tick records one body evaluation of `view`. Cheap (a locked dict bump);
@@ -168,9 +220,42 @@ enum RenderWatch {
         // probe value (0.2) printed as "0s", which reads as DISABLED and is the
         // opposite of the truth.
         let ht = hangThreshold > 0 ? "\(hangThreshold)s" : "off"
-        log("on (storm threshold \(threshold)/s, hang threshold \(ht))")
+        var rt = recoverThreshold > 0 ? "\(recoverThreshold)s" : "off"
+        // Loop-breaker: if THIS launch came right after an auto-restart, a freeze
+        // is happening at/near launch and restarting again would loop forever.
+        // Disable auto-restart for this session (report-only) so a genuinely
+        // broken build fails loudly instead of thrashing. AppUpdateWatch's
+        // "Relaunch to update" still lets the user move to a fixed build.
+        if recoverThreshold > 0, recentlyAutoRestarted() {
+            recoveryDisabledThisSession = true
+            rt = "off (loop guard: restarted <\(Int(loopGuardWindow))s ago)"
+            if ProcessInfo.processInfo.commandemEnv("RENDER_NO_NOTIFY") != "1" {
+                postNotification(title: "Commandem: auto-restart paused",
+                                 body: "A freeze recurred right after restarting. Auto-restart is off this session.")
+            }
+        }
+        log("on (storm threshold \(threshold)/s, hang threshold \(ht), auto-restart \(rt))")
         schedule(on: DispatchQueue(label: "commandem.renderwatch", qos: .utility))
+        #if DEBUG
+        debugFreezeIfRequested()
+        #endif
     }
+
+    #if DEBUG
+    /// TEST-ONLY (never compiled into a release build): when
+    /// COMMANDEM_DEBUG_FREEZE_MS is set, wedge the MAIN thread once, a few
+    /// seconds after launch, so the hang tier + auto-recovery can be verified
+    /// end to end without waiting for a real freeze. Debug-gated so a deliberate
+    /// main-thread block can never ship.
+    private static func debugFreezeIfRequested() {
+        guard let s = ProcessInfo.processInfo.commandemEnv("DEBUG_FREEZE_MS"),
+              let ms = Int(s), ms > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+            FileHandle.standardError.write(Data("commandem-renderwatch: DEBUG freezing main for \(ms)ms\n".utf8))
+            Thread.sleep(forTimeInterval: Double(ms) / 1000.0)
+        }
+    }
+    #endif
 
     private static func schedule(on q: DispatchQueue) {
         q.asyncAfter(deadline: .now() + 1) {
@@ -259,6 +344,11 @@ enum RenderWatch {
         let report = shouldReportHang(since: since, threshold: hangThreshold,
                                       alreadyReported: hangReported)
         if report { hangReported = true }
+        let recover = !recoveryDisabledThisSession &&
+            shouldRecover(since: since, threshold: recoverThreshold,
+                          alreadyRecovering: recovering)
+        if recover { recovering = true }
+        let ctxForRecover = lastContext
         let arm = beatSentAt == nil
         if arm { beatSentAt = now }
         lock.unlock()
@@ -285,6 +375,14 @@ enum RenderWatch {
             }
         }
 
+        // Escalation: a wedge this long is unrecoverable-in-place, so restart
+        // rather than leave the user locked out. Runs on THIS background thread
+        // (main is wedged) and does not return -- it hard-exits.
+        if recover {
+            recoverFromFreeze(since: since, context: ctxForRecover)
+            return
+        }
+
         guard arm else { return }
         DispatchQueue.main.async {
             let t = Date()
@@ -294,6 +392,7 @@ enum RenderWatch {
             let wasReported = hangReported
             beatSentAt = nil
             hangReported = false
+            recovering = false
             lock.unlock()
             if wasReported {
                 let s = String(format: "%.1f", stalled)
@@ -301,6 +400,36 @@ enum RenderWatch {
                 persist("HANG recovered after \(s)s")
             }
         }
+    }
+
+    /// recoverFromFreeze restarts the app after an unrecoverable main-thread
+    /// wedge. It MUST run off-main (it's called from the sampler) and cannot ask
+    /// main to terminate cleanly -- main is the thing that's stuck -- so it
+    /// spawns a detached relauncher and hard-exits this process. `open` after a
+    /// 1s sleep relaunches once we're gone (avoiding the singleton-lock reject).
+    /// The bundle path is an argv element ($1), never script text, so a path
+    /// with shell metacharacters can't execute.
+    private static func recoverFromFreeze(since: TimeInterval, context: String) {
+        let s = String(format: "%.0f", since)
+        log("RECOVER main wedged \(s)s in pane '\(context)' -- auto-restarting the app")
+        persist("HANG auto-restart after \(s)s pane=\(context)")
+        if ProcessInfo.processInfo.commandemEnv("RENDER_NO_NOTIFY") != "1" {
+            postNotification(title: "Commandem was frozen",
+                             body: "Unresponsive \(s)s -- restarting to recover.")
+        }
+        // Drop a marker so the NEXT launch can detect a freeze/restart loop and
+        // stop auto-restarting (recentlyAutoRestarted / the start() loop guard).
+        try? String(Date().timeIntervalSince1970).write(to: restartMarker, atomically: true, encoding: .utf8)
+        let bundle = Bundle.main.bundleURL.path
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "sleep 1; open \"$1\"", "sh", bundle]
+        try? p.run()
+        // Give the log/notify subprocesses a beat to flush, then hard-exit.
+        // exit() from a background thread tears the whole process down even
+        // though main is wedged -- a clean NSApp.terminate would need main.
+        Thread.sleep(forTimeInterval: 0.3)
+        exit(EXIT_SUCCESS)
     }
 
     private static func log(_ s: String) {
