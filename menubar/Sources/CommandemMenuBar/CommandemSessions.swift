@@ -75,7 +75,7 @@ enum CommandemSessions {
     static func turns(commandemPath: String?, project: String,
                       session: String, n: Int) async -> [Turn] {
         // --session targets the selected session, not just the most recent.
-        var args = ["sessions", "--view", "--json", "--n", String(n)]
+        var args = ["sessions", "--view", "--json", "--limit", String(n)]
         if !session.isEmpty { args += ["--session", session] }
         args.append(project)
         let r = await CommandemExec.capture(commandemPath: commandemPath, args)

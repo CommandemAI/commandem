@@ -299,7 +299,12 @@ private struct BoardColumn: View {
                 Spacer()
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: Space.sm) {
+                // LazyVStack: the "done" column accumulates every completed phase
+                // across the whole fleet and grows without bound -- the same
+                // unbounded-list-in-a-ScrollView shape that froze the RoadmapView
+                // phase list (a plain VStack built + measured every card up front).
+                // Materialize only the visible cards.
+                LazyVStack(alignment: .leading, spacing: Space.sm) {
                     ForEach(cards) { card in
                         BoardCard(card: card, tasks: tasks[card.id] ?? [],
                                   onToggleTask: { t in onToggleTask(card, t) })
