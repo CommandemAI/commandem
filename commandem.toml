@@ -586,4 +586,11 @@ check_interval_minutes = 15
   note = "DONE: split the resume caps by intent -- the recorded last chat (explicit) resumes up to 150MB (was gated at the 25MB on-disk-guess cap, which skipped a normal long session for an older one); the on-disk guess keeps 25MB; largeSessionNotice discloses the slower reload; resume-peek retry still degrades a held session to fresh. Also this session: fixed the worktree-teardown race (wtMu now covers Discard/Remove) + memwatch pid-reuse guard + process-group signal, and made the approval diff preview lazy+capped. All committee-audit findings addressed."
   milestone = "Prove the cross-project moat"
   issue = 0
+
+[[phase]]
+  title = "Live perf audit: Files-pane hang fix"
+  status = "done"
+  note = "Live monitoring (auto-sample on CPU spike + hang breadcrumb) caught a 6.4s main-thread HANG named pane=detail:Files: the Files tree used a recursive AnyView(ForEach) that a LazyVStack can't virtualize into, so expanding a big/deep dir laid out every descendant. Fixed with flatVisibleRows -> a flat ForEach the LazyVStack virtualizes (O(visible)). Note: the user had been on a STALE build missing prior perf fixes, which is why lag persisted; now on current. The diagnostic pairing (hang detector + pane breadcrumb + auto-sample) turned this from a multi-hour hunt into an instant named capture."
+  milestone = "Prove the cross-project moat"
+  issue = 0
 # <<< commandem roadmap <<<
