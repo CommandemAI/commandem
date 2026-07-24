@@ -230,6 +230,13 @@ struct ChatMessageRow: View, Equatable {
     private var toolRow: some View {
         let expanded = toolExpanded
         let hasResult = message.toolResult != nil
+        // AskUserQuestion is auto-declined under Full-auto (no human to answer),
+        // which returns an is_error tool_result. That's EXPECTED, not a failure,
+        // so don't paint it alarm-red: treat a declined question as a neutral
+        // "asked a question" (the agent just carried on). A question that WAS
+        // answered (interactive) isn't an error and stays green.
+        let declinedQuestion = message.toolName == "AskUserQuestion" && message.toolError
+        let showError = message.toolError && !declinedQuestion
         return VStack(alignment: .leading, spacing: Space.xs) {
             Button {
                 actions.toggleTool(message.id)
@@ -268,11 +275,13 @@ struct ChatMessageRow: View, Equatable {
                     }
                     Spacer()
                     if hasResult {
-                        Image(systemName: message.toolError
-                              ? "xmark.circle.fill" : "checkmark.circle")
-                            .foregroundStyle(message.toolError ? .red : .green)
+                        Image(systemName: declinedQuestion ? "questionmark.circle"
+                              : (showError ? "xmark.circle.fill" : "checkmark.circle"))
+                            .foregroundStyle(declinedQuestion ? Color.secondary
+                                             : (showError ? .red : .green))
                             .font(.caption)
-                            .accessibilityLabel(message.toolError ? "Tool failed" : "Tool succeeded")
+                            .accessibilityLabel(declinedQuestion ? "Asked a question (auto-continued)"
+                                                : (showError ? "Tool failed" : "Tool succeeded"))
                     } else {
                         ProgressView().controlSize(.mini)
                             .accessibilityLabel("Tool running")
@@ -284,7 +293,7 @@ struct ChatMessageRow: View, Equatable {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Tool: \(message.toolName), \(hasResult ? (message.toolError ? "failed" : "succeeded") : "running")")
+            .accessibilityLabel("Tool: \(message.toolName), \(hasResult ? (declinedQuestion ? "asked a question" : (showError ? "failed" : "succeeded")) : "running")")
             .accessibilityHint(expanded ? "Collapse to hide output" : "Expand to show output")
             if expanded, let r = message.toolResult {
                 ScrollView {
@@ -301,7 +310,7 @@ struct ChatMessageRow: View, Equatable {
         }
         .padding(Space.sm)
         .background(
-            (message.toolError ? Color.red.opacity(0.06)
+            (showError ? Color.red.opacity(0.06)
                 : Color.secondary.opacity(0.05)),
             in: RoundedRectangle(cornerRadius: Radius.md))
         .opacity(message.historical ? 0.85 : 1)
