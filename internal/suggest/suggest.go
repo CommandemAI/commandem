@@ -554,6 +554,10 @@ func AnswerChips(assistantMsg string, n int) []Suggestion {
 	if chips := orChoiceChips(msg, n); chips != nil {
 		return chips
 	}
+	// An inline enumerated "(a)...(b)...(c)" choice is answered with the letters.
+	if chips := LetterChoiceChips(msg, n); chips != nil {
+		return chips
+	}
 	return yesNoChips(msg, n)
 }
 
@@ -652,6 +656,71 @@ func optionMenuChips(msg string, n int) []Suggestion {
 		res = append(res, Suggestion{Text: "Something else ...", Insert: "Actually, ", Source: "answer"})
 	}
 	return res
+}
+
+// enumMarkerRE finds an INLINE enumerated option marker -- "(a)"/"a)"/"a." or
+// "(1)"/"1)"/"1." -- anywhere in the prose (not line-anchored, unlike a bulleted
+// menu). Group 1 is the label char. Requires a trailing space so a bare "(b)."
+// mid-sentence ("I'd lean (b).") doesn't count.
+var enumMarkerRE = regexp.MustCompile(`(?i)(?:^|[\s(])([a-h1-9])[.)]\s`)
+
+// LetterChoiceChips answers an INLINE enumerated choice -- "... (a) ... (b) ...
+// or (c) ..." -- with the option LABELS ("a", "b", "c") plus "All of the above",
+// rather than the option text. It's the companion to optionMenuChips (which
+// needs a line-per-option list and emits the full text): inline options are
+// usually long clauses, so the letter is the tap-able answer. Returns nil unless
+// the markers form a real leading sequence (a,b[,c...] or 1,2[,3...]) AND the
+// message is a question -- precision over recall, so a stray "(a)"/"(b)" in
+// prose doesn't fabricate a menu.
+func LetterChoiceChips(msg string, n int) []Suggestion {
+	if n <= 0 {
+		n = 3
+	}
+	m := cleanForAnswer(msg)
+	if !strings.Contains(m, "?") {
+		return nil
+	}
+	var labels []string
+	for _, mm := range enumMarkerRE.FindAllStringSubmatch(m, -1) {
+		labels = append(labels, strings.ToLower(mm[1]))
+	}
+	seq := leadingChoiceSequence(labels)
+	if len(seq) < 2 {
+		return nil
+	}
+	var res []Suggestion
+	for _, l := range seq {
+		res = append(res, Suggestion{Text: l, Source: "answer"})
+	}
+	res = append(res, Suggestion{Text: "All of the above", Source: "answer"})
+	return res
+}
+
+// leadingChoiceSequence returns the longest leading run of labels that forms a
+// consecutive enumeration -- a,b,c... (from the first label if it's "a"/"1") --
+// so "a b c b" (a trailing "I'd lean (b)") yields [a,b,c], and a non-sequence
+// ("a c") yields nothing.
+func leadingChoiceSequence(labels []string) []string {
+	if len(labels) < 2 {
+		return nil
+	}
+	first := labels[0]
+	if first != "a" && first != "1" {
+		return nil // a real enumeration starts at a / 1
+	}
+	want := rune(first[0])
+	var seq []string
+	for _, l := range labels {
+		if len(l) == 1 && rune(l[0]) == want {
+			seq = append(seq, l)
+			want++
+		} else if len(seq) >= 2 {
+			break // sequence ended; a later stray marker is fine
+		} else {
+			return nil
+		}
+	}
+	return seq
 }
 
 // OrChoiceChips returns one chip per alternative when the assistant's last
