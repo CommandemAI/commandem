@@ -52,10 +52,12 @@ func TestPickResumableSkipsHugeSessions(t *testing.T) {
 	}
 }
 
-// TestResumableLastChatGate covers the @latest step-1 gate: a recorded
-// last-chat session that has grown past the cap must NOT be auto-resumed
-// (it would wedge on a 100MB+ reload); resolution falls through to the
-// gated on-disk pick instead.
+// TestResumableLastChatGate covers the @latest step-1 gate: the RECORDED
+// last-chat is your explicit last session, so it resumes up to the high
+// maxLastChatResumeBytes ceiling (a normal long session that exceeded the low
+// 25MB guess cap now resumes -- the "won't resume my last session" fix). Only a
+// genuinely pathological transcript past 150MB is skipped, falling through to
+// the gated on-disk pick.
 func TestResumableLastChatGate(t *testing.T) {
 	const id = "sess-1"
 	cases := []struct {
@@ -65,9 +67,12 @@ func TestResumableLastChatGate(t *testing.T) {
 		size   int64
 		want   string
 	}{
-		{"within cap resumes", id, true, 5 << 20, id},
-		{"at cap resumes (boundary)", id, true, maxResumableBytes, id},
-		{"over cap skipped", id, true, 106 << 20, ""},
+		{"small resumes", id, true, 5 << 20, id},
+		// A 106MB last session -- over the 25MB GUESS cap but the user's real
+		// last session -- now RESUMES (it used to be skipped for an older one).
+		{"over-25MB-guess-cap still resumes (explicit last chat)", id, true, 106 << 20, id},
+		{"at last-chat ceiling resumes (boundary)", id, true, maxLastChatResumeBytes, id},
+		{"past 150MB ceiling skipped", id, true, 200 << 20, ""},
 		{"missing file skipped", id, false, 1 << 10, ""},
 		{"empty id skipped", "", true, 1 << 10, ""},
 	}

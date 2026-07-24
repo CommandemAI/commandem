@@ -76,12 +76,21 @@ const toolResultCap = 8000
 // blocking chat startup on a full session-list scan.
 const ResumeLatest = "@latest"
 
-// maxResumableBytes caps the transcript size @latest will auto-resume. A
-// session past this (e.g. a 68MB / 12k-turn monster) takes claude minutes to
-// reload and wedges the single-flight lock in the meantime; @latest walks past
-// it to the next smaller session rather than hanging. An EXPLICIT session pick
-// is never size-gated -- you can still open a huge session deliberately.
+// maxResumableBytes caps the transcript size @latest will auto-resume from the
+// ON-DISK newest-session GUESS (step 2). A session past this takes claude a
+// while to reload and wedges the single-flight lock meanwhile, so when we're
+// GUESSING we walk past it to the next smaller session rather than hang.
 const maxResumableBytes = 25 << 20 // 25 MB
+
+// maxLastChatResumeBytes is the (much higher) ceiling for the RECORDED last-chat
+// (step 1) -- the session you EXPLICITLY used last, not a guess. 25MB was too
+// aggressive there: a normal long chat exceeds it, so @latest skipped your real
+// last session and silently resumed an older one ("trouble resuming the last
+// used session"). Honor the recorded session up to this ceiling (it fires the
+// largeSessionNotice above 25MB, so the slower reload is disclosed); only a
+// genuinely pathological transcript past 150MB is skipped, where a multi-minute
+// reload + lock-wedge is a worse experience than the notice + a fresh start.
+const maxLastChatResumeBytes = 150 << 20 // 150 MB
 
 // statSize is the byte size of path, or 0 if it can't be stat'd (an unstat-able
 // session is treated as small -- never skipped on a stat error).
@@ -98,19 +107,21 @@ func statSize(path string) int64 {
 // surface as a phantom "an agent is already running". "" if none qualify (the
 // caller then opens a fresh session). sizeOf is injected so the gate is
 // unit-testable without real files.
-// resumableLastChat gates the @latest step-1 pick (the session commandem
-// recorded as this project's last chat) by the SAME size ceiling
-// pickResumable applies to the on-disk pick. A recorded last-chat session can
-// grow into a 100MB+ monster claude takes minutes to reload -- wedging the
-// single-flight lock and surfacing as a phantom "an agent is already running"
-// / a hung chat. Without this gate on step 1, @latest would auto-resume the
-// monster before step 2's gate ever runs. Returns id when it exists and is
-// within the cap, else "" so the caller falls through to the gated on-disk
-// pick (or a fresh session). An EXPLICIT session pick still bypasses the gate
-// -- you can deliberately open a huge session, it just isn't the auto default.
-// Pure (injected exists + size) so the gate is unit-testable.
+// resumableLastChat resolves the @latest step-1 pick: the session commandem
+// recorded as this project's EXPLICIT last chat. Unlike the on-disk guess (step
+// 2), this is the session you actually used last, so it's honored up to the
+// high maxLastChatResumeBytes ceiling -- not the low 25MB guess cap. That low
+// cap made @latest skip a normal-sized last session and silently resume an
+// older one (the reported "won't resume my last session"); the fix is to prefer
+// your real session, disclosing the slower reload via largeSessionNotice for
+// anything over 25MB. Only a genuinely pathological transcript (past the 150MB
+// ceiling, e.g. a marathon session) is skipped -- there, a fresh start beats a
+// multi-minute reload that wedges the single-flight lock. A held/live session
+// that claude then refuses is caught by the resume-peek retry (degrades to
+// fresh). Returns "" (fall through to the on-disk pick) when absent or past the
+// ceiling. Pure (injected exists + size) so the gate is unit-testable.
 func resumableLastChat(id string, exists bool, size int64) string {
-	if id == "" || !exists || size > maxResumableBytes {
+	if id == "" || !exists || size > maxLastChatResumeBytes {
 		return ""
 	}
 	return id
