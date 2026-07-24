@@ -210,11 +210,13 @@ struct SidebarFileBrowser: View {
     }
 }
 
-// FilePaneView previews a single file inside a pane (PaneContent.file), so the
-// sidebar file browser can show code/docs/images next to a chat or diff. It's a
-// trimmed, standalone version of the Files tab's preview panel: image, rendered
-// markdown (with a raw-source toggle), or syntax-highlighted text. Static (no
-// streaming), so it adds no layout-cascade pressure to the split.
+// FilePaneView shows a single file inside a pane (PaneContent.file) so you can
+// view -- and EDIT -- a file next to a chat or diff, or edit two files from two
+// projects side by side (one per split pane). A text file opens in the same
+// editable editor + Save (Cmd-S) as the Files tab; markdown renders by default
+// with an "edit source" toggle; images render; binary/oversize stay read-only
+// with a VS Code handoff. Static (no streaming), so it adds no layout-cascade
+// pressure to the split.
 struct FilePaneView: View {
     let project: String
     let workingDir: String
@@ -222,18 +224,32 @@ struct FilePaneView: View {
     var commandemPath: String?
     var onClose: () -> Void
 
-    @State private var content: String?
+    @State private var editBuffer = ""
+    @State private var editOriginal = ""
     @State private var loading = true
+    // The file loaded into an EDITABLE buffer (whole file, not truncated).
+    @State private var editable = false
+    // Text but too large to edit inline -> read-only preview + VS Code.
+    @State private var oversize = false
+    @State private var isBinary = false
     @State private var showMarkdownSource = false
+    @State private var editError = ""
+
+    // The whole file is loaded when editing (a truncated buffer would DELETE
+    // everything past the cap on save); mirrors the Files tab's inlineEditCap.
+    private static let inlineEditCap = 2 * 1024 * 1024
 
     private var fullPath: String { "\(workingDir)/\(relativePath)" }
     private var fileName: String { (relativePath as NSString).lastPathComponent }
+    private var dirty: Bool { editable && editBuffer != editOriginal }
+    // Markdown shows rendered unless the source toggle is on.
+    private var showingEditor: Bool { editable && !(fileIsMarkdown(fileName) && !showMarkdownSource) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
-            body(for: relativePath)
+            content
         }
     }
 
@@ -242,17 +258,29 @@ struct FilePaneView: View {
             Image(systemName: fileIconForExtension(fileName))
                 .font(.caption).foregroundStyle(fileColorForExtension(fileName))
             Text(relativePath).font(.callout).lineLimit(1).truncationMode(.middle)
+            if dirty {
+                Circle().fill(StatusPalette.warn).frame(width: 7, height: 7)
+                    .help("Unsaved changes")
+            }
             Spacer()
-            if fileIsMarkdown(fileName) {
+            if showingEditor {
+                Button { save() } label: { Image(systemName: "checkmark") }
+                    .buttonStyle(.borderless)
+                    .keyboardShortcut("s", modifiers: .command)
+                    .help("Save (Cmd-S)").accessibilityLabel("Save")
+                if dirty {
+                    Button { editBuffer = editOriginal; editError = "" } label: { Text("Revert") }
+                        .buttonStyle(.borderless).help("Discard unsaved changes")
+                }
+            }
+            if fileIsMarkdown(fileName) && editable {
                 Button { showMarkdownSource.toggle() } label: {
-                    Image(systemName: showMarkdownSource ? "doc.richtext" : "chevron.left.forwardslash.chevron.right")
+                    Image(systemName: showMarkdownSource ? "doc.richtext" : "pencil")
                 }
                 .buttonStyle(.borderless)
-                .help(showMarkdownSource ? "Show rendered markdown" : "Show raw source")
+                .help(showMarkdownSource ? "Show rendered markdown" : "Edit source")
             }
-            Button {
-                openFileInVSCode(fullPath)
-            } label: {
+            Button { openFileInVSCode(fullPath) } label: {
                 Image(systemName: "arrow.up.right.square")
             }
             .buttonStyle(.borderless).help("Open in VS Code").accessibilityLabel("Open in VS Code")
@@ -269,36 +297,55 @@ struct FilePaneView: View {
     }
 
     @ViewBuilder
-    private func body(for _: String) -> some View {
+    private var content: some View {
         if loading {
             ProgressView().controlSize(.small)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .task(id: relativePath) { await load() }
         } else if fileIsImage(fileName) {
             imagePreview
-        } else if let content {
-            if fileIsMarkdown(fileName) && !showMarkdownSource {
-                ScrollView {
-                    MarkdownText(text: content,
-                                 baseURL: URL(fileURLWithPath: fullPath).deletingLastPathComponent())
-                        .padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
+        } else if isBinary {
+            unreadable("Binary file (not editable)")
+        } else if showingEditor {
+            if !editError.isEmpty {
+                Text(editError).font(.caption).foregroundStyle(.red)
+                    .padding(.horizontal, Space.md).padding(.top, 6)
+            }
+            CommandemSourceEditor(text: $editBuffer,
+                                  fileURL: URL(fileURLWithPath: fullPath))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if fileIsMarkdown(fileName), !showMarkdownSource {
+            ScrollView {
+                MarkdownText(text: editBuffer,
+                             baseURL: URL(fileURLWithPath: fullPath).deletingLastPathComponent())
+                    .padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else if !editBuffer.isEmpty || oversize {
+            VStack(spacing: 0) {
+                if oversize {
+                    Text("Large file - read only. Open in VS Code to edit.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, Space.sm).padding(.top, 4)
                 }
-            } else {
                 ScrollView([.horizontal, .vertical]) {
-                    Text(SyntaxHighlight.highlight(code: content, language: fileLanguage(fileName)))
+                    Text(SyntaxHighlight.highlight(code: editBuffer, language: fileLanguage(fileName)))
                         .font(.system(.caption, design: .monospaced))
                         .textSelection(.enabled)
                         .padding(Space.sm).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         } else {
-            VStack(spacing: 6) {
-                Image(systemName: "doc.questionmark").font(.largeTitle).foregroundStyle(.tertiary)
-                Text(fileIsBinary(fileName) ? "Binary file (not previewable)" : "Unable to read file")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            unreadable("Unable to read file")
         }
+    }
+
+    private func unreadable(_ msg: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: "doc.questionmark").font(.largeTitle).foregroundStyle(.tertiary)
+            Text(msg).font(.callout).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     @ViewBuilder
@@ -315,17 +362,37 @@ struct FilePaneView: View {
 
     private func load() async {
         loading = true
-        if fileIsImage(fileName) { content = "(image)"; loading = false; return }
-        if fileIsBinary(fileName) { content = nil; loading = false; return }
+        editable = false; oversize = false; isBinary = false; editError = ""
+        if fileIsImage(fileName) { loading = false; return }
+        if fileIsBinary(fileName) { isBinary = true; loading = false; return }
         let path = fullPath
-        let text: String? = await Task.detached(priority: .userInitiated) {
-            guard let fh = FileHandle(forReadingAtPath: path) else { return nil }
+        let cap = Self.inlineEditCap
+        // Load the WHOLE file (up to the cap) so an edit+save can't truncate it.
+        let result: (text: String?, size: Int) = await Task.detached(priority: .userInitiated) {
+            let size = ((try? FileManager.default.attributesOfItem(atPath: path)[.size]) as? Int) ?? 0
+            guard let fh = FileHandle(forReadingAtPath: path) else { return (nil, size) }
             defer { try? fh.close() }
-            let data = fh.readData(ofLength: 256 * 1024)
-            return String(data: data, encoding: .utf8)
+            let data = fh.readData(ofLength: cap + 1)
+            return (String(data: data, encoding: .utf8), size)
         }.value
-        content = text
+        if let text = result.text {
+            editBuffer = text
+            editOriginal = text
+            // Editable only if it fits the cap; otherwise read-only preview.
+            editable = result.size <= cap
+            oversize = result.size > cap
+        }
         loading = false
+    }
+
+    private func save() {
+        do {
+            try editBuffer.write(toFile: fullPath, atomically: true, encoding: .utf8)
+            editOriginal = editBuffer
+            editError = ""
+        } catch {
+            editError = "Save failed: \(error.localizedDescription)"
+        }
     }
 }
 
