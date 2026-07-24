@@ -344,7 +344,16 @@ struct RoadmapView: View {
     // MARK: phases
 
     private var phaseList: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
+        // LAZY, not a plain VStack. This pane FROZE the app (main pegged at 100%,
+        // caught by the HANG watchdog as pane=detail:Roadmap): a plain VStack
+        // builds AND measures every row up front, and under a ScrollView's
+        // unbounded height proposal, 61 phases x a nested HStack>VStack>HStack
+        // row (each carrying a Menu) turned sizeThatFits into an exponential
+        // blowup -- the captured stack was ~684 sizeThatFits / 621 StackLayout
+        // frames deep. LazyVStack materializes only the visible rows, so the
+        // cost scales with the viewport instead of with roadmap size (which
+        // grows without bound as phases are recorded).
+        LazyVStack(alignment: .leading, spacing: Space.sm) {
             Text("Phases").font(.headline)
             if phases.isEmpty {
                 Text("No phases yet — add the first one below.")
