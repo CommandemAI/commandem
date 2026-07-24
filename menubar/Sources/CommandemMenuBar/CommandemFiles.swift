@@ -933,6 +933,33 @@ func fileColorForExtension(_ path: String) -> Color {
 // the main thread for callers that can show it (model.flash). `/usr/bin/env`
 // launches fine even when `code` is missing, so the failure shows up as a
 // non-zero exit in the termination handler.
+// openDirsInVSCode opens several project folders in ONE VS Code window -- a
+// multi-root workspace -- so you can edit files across projects in the tool
+// built for it. `code -n dir1 dir2 ...` adds every folder to a new window.
+func openDirsInVSCode(_ dirs: [String], onError: ((String) -> Void)? = nil) {
+    let real = dirs.filter { !$0.isEmpty }
+    guard !real.isEmpty else { return }
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    p.arguments = ["code", "-n"] + real
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    p.terminationHandler = { proc in
+        guard proc.terminationStatus != 0 else { return }
+        NSLog("commandem: 'Open in VS Code' (multi-root) failed (status %d)", proc.terminationStatus)
+        if let onError {
+            DispatchQueue.main.async {
+                onError("Couldn't open in VS Code — install the `code` command (VS Code → Shell Command: Install 'code' in PATH).")
+            }
+        }
+    }
+    do {
+        try p.run()
+    } catch {
+        onError?("Couldn't launch VS Code (`code` not on PATH).")
+    }
+}
+
 func openFileInVSCode(_ path: String, onError: ((String) -> Void)? = nil) {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
