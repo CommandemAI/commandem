@@ -190,7 +190,7 @@ struct ActivityPaneView: View {
         loading = true
         lastError = nil
         let r = await CommandemExec.capture(commandemPath: model.commandemPath,
-            ["history", "--json", "--n", "200"])
+            ["history", "--json", "--limit", "200"])
         if !r.ok {
             lastError = r.combined.isEmpty ? "history command failed" : r.combined
             entries = []

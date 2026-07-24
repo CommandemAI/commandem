@@ -27,7 +27,7 @@ enum CommandemHistory {
     static func recent(commandemPath: String?, project: String?,
                        limit: Int = 200) async -> [Entry]? {
         let r = await CommandemExec.capture(commandemPath: commandemPath,
-            ["history", "--json", "--n", String(limit)])
+            ["history", "--json", "--limit", String(limit)])
         guard r.ok else { return nil }
         var out: [Entry] = []
         for line in r.output.split(separator: "\n") {
