@@ -429,6 +429,44 @@ func TestMenuChipsVsYesNoChipsSplit(t *testing.T) {
 	}
 }
 
+// TestLetterChoiceChips: an inline enumerated "(a)...(b)...(c)" choice with long
+// option clauses is answered with the LETTERS + "All of the above", and
+// non-enumerations are declined.
+func TestLetterChoiceChips(t *testing.T) {
+	pathem := "Where do you want the focus next? My suggestion: (a) keep going on the " +
+		"god-object; (b) do Track F item 4 for Sublime Text only; or (c) pick one " +
+		"torrent-parity feature. I'd lean (b)."
+	got := LetterChoiceChips(pathem, 4)
+	want := []string{"a", "b", "c", "All of the above"}
+	if len(got) != len(want) {
+		t.Fatalf("got %d chips %+v, want %v", len(got), got, want)
+	}
+	for i, w := range want {
+		if got[i].Text != w {
+			t.Errorf("chip %d = %q, want %q", i, got[i].Text, w)
+		}
+	}
+	// Numbered inline enumeration also works.
+	num := "Which approach? 1) rewrite the parser 2) patch it 3) leave it. Your call?"
+	g2 := LetterChoiceChips(num, 4)
+	if len(g2) != 4 || g2[0].Text != "1" || g2[2].Text != "3" || g2[3].Text != "All of the above" {
+		t.Errorf("numbered enumeration = %+v", g2)
+	}
+
+	// DECLINE: no question mark, a non-sequence, a single marker, and a bulleted
+	// list (that's optionMenuChips' job, with full text).
+	for _, msg := range []string{
+		"See figure (a) and note (b) for the details.", // no '?'
+		"Look at (a) then jump to (c)?",                // not a leading sequence
+		"Consider option (a) carefully?",               // single marker
+		"",
+	} {
+		if got := LetterChoiceChips(msg, 4); got != nil {
+			t.Errorf("%q: want nil (defer), got %+v", msg, got)
+		}
+	}
+}
+
 // TestOrChoiceChips pins the inline-choice extractor: it answers a clean
 // either/or with the named options, and DECLINES anything messy or open so the
 // LLM handles it (precision over recall -- a wrong chip is worse than none).
