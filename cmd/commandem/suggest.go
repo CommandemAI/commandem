@@ -199,6 +199,14 @@ func suggestReplies(cfg *registry.ProjectConfig, model string, n int, jsonOut bo
 		return emitReplies(cfg, chips, jsonOut)
 	}
 
+	// An inline "A or B?" choice is the same idea without a bulleted list: the
+	// right reply is one of the named options, so emit them as chips directly.
+	// Deterministic + exact, so it beats a small model that would paraphrase the
+	// options or answer the choice with a canned "Yes".
+	if chips := suggest.OrChoiceChips(msg, n); len(chips) > 0 {
+		return emitReplies(cfg, chips, jsonOut)
+	}
+
 	// A yes/no PROPOSAL ("Want me to run the probe?") gets deterministic,
 	// ACTION-REFERENCING chips ("Yes, run the probe" / "No" / "Yes, but ...") on
 	// the default free path. These are instant AND more specific than a small

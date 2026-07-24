@@ -550,6 +550,10 @@ func AnswerChips(assistantMsg string, n int) []Suggestion {
 	if chips := optionMenuChips(msg, n); chips != nil {
 		return chips
 	}
+	// An inline "A or B?" is answered with the options, not Yes/No.
+	if chips := orChoiceChips(msg, n); chips != nil {
+		return chips
+	}
 	return yesNoChips(msg, n)
 }
 
@@ -650,6 +654,125 @@ func optionMenuChips(msg string, n int) []Suggestion {
 	return res
 }
 
+// OrChoiceChips returns one chip per alternative when the assistant's last
+// message ends in an inline "A or B?" (or "A, B, or C?") choice -- the class of
+// question whose right answer is one of the options offered, NOT a Yes/No. It's
+// deterministic (no model), so the chip is EXACTLY one of the options the agent
+// named -- the most-relevant possible reply, and reliable even with no on-device
+// model. Returns nil for anything that isn't cleanly a short either/or, so a
+// messy or open question falls through to the LLM.
+func OrChoiceChips(msg string, n int) []Suggestion {
+	if n <= 0 {
+		n = 3
+	}
+	return orChoiceChips(cleanForAnswer(msg), n)
+}
+
+// lastQuestionClause returns the final "?"-terminated sentence of s (the ask
+// usually sits last), or "" if the message doesn't end in a question.
+func lastQuestionClause(s string) string {
+	s = strings.TrimRight(s, " \t\r\n)]*`\"'")
+	if !strings.HasSuffix(s, "?") {
+		return ""
+	}
+	// Back up to the previous sentence boundary so a preceding statement
+	// ("The parser is done. A or B?") doesn't get folded into the choice.
+	body := strings.TrimSuffix(s, "?")
+	if i := strings.LastIndexAny(body, ".!?\n"); i >= 0 {
+		body = body[i+1:]
+	}
+	return strings.TrimSpace(body)
+}
+
+// choiceStemWordRE strips leading question-stem/function words from an
+// alternative so "should I use Postgres" -> "Postgres". Applied repeatedly.
+var choiceStemWordRE = regexp.MustCompile(`(?i)^(?:should|shall|do|does|would|could|can|will|want|me|to|i|we|you|use|using|go|with|pick|prefer|rather|like|which|one|option|the|a|an|just)\b[\s,]*`)
+
+// altSplitRE splits a choice body into alternatives on ", or " / " or " / ", ".
+var altSplitRE = regexp.MustCompile(`(?i)\s*,?\s+or\s+|\s*,\s*`)
+
+// clauseMarkerRE flags a fragment that is a CLAUSE, not a tap-able option (it
+// still contains a subject/verb like "you want" or a stray "?"). Such a split
+// means the either/or wasn't clean, so we bail to the LLM rather than emit junk.
+var clauseMarkerRE = regexp.MustCompile(`(?i)\b(i|we|you|it|that|this)\s+(want|think|should|could|would|need|prefer|do|are|is)\b|\b(and|but|hope|maybe)\b|\?`)
+
+// orChoiceChips is the impl. Precision-first: any implausible alternative aborts
+// the whole extraction (nil), so a bad guess never reaches the reply bar.
+// residualStemRE flags a stem word left in a supposed option -- a sign the
+// lead-in didn't fully strip ("store should we use: Postgres"). Such a label is
+// junk, so the whole extraction is abandoned to the LLM.
+var residualStemRE = regexp.MustCompile(`(?i)\b(should|shall|which|want|would you|do you|use\b.*:|:)\b`)
+
+func orChoiceChips(msg string, n int) []Suggestion {
+	q := lastQuestionClause(msg)
+	if q == "" || !strings.Contains(strings.ToLower(q), " or ") {
+		return nil
+	}
+	// Strip a "lead-in: A or B" preamble (e.g. "Which store should we use: X or
+	// Y") down to the option list after the colon, when that still holds the
+	// choice. Handles the common "question: A or B?" shape the word-level stem
+	// strip alone can't.
+	if i := strings.Index(q, ":"); i >= 0 {
+		if after := strings.TrimSpace(q[i+1:]); strings.Contains(strings.ToLower(after), " or ") {
+			q = after
+		}
+	}
+	parts := altSplitRE.Split(q, -1)
+	if len(parts) < 2 {
+		return nil
+	}
+	var res []Suggestion
+	seen := map[string]bool{}
+	for _, p := range parts {
+		// Strip leading stem words repeatedly ("should i use" -> "").
+		label := strings.TrimSpace(p)
+		for {
+			stripped := choiceStemWordRE.ReplaceAllString(label, "")
+			if stripped == label {
+				break
+			}
+			label = stripped
+		}
+		label = optionLabel(label)
+		// Reject anything that isn't a clean, short, tap-able option -- and when
+		// one part is bad, abandon the whole choice (defer to the LLM).
+		r := []rune(label)
+		if len(r) < 2 || len(r) > 30 || !hasLetter(label) ||
+			clauseMarkerRE.MatchString(label) || residualStemRE.MatchString(label) {
+			return nil
+		}
+		key := normalize(label)
+		// A bare negation alternative ("... or not?", "... or don't?") means the
+		// message is really yes/no framed -- let yesNoChips handle it.
+		switch key {
+		case "not", "no", "nope", "dont":
+			return nil
+		}
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		res = append(res, Suggestion{Text: label, Source: "answer"})
+	}
+	if len(res) < 2 || len(res) > 4 {
+		return nil // not a clean 2-4 way choice
+	}
+	// A redirect draft starter, so the developer isn't boxed into the offered set.
+	if len(res) < 5 {
+		res = append(res, Suggestion{Text: "Something else ...", Insert: "Actually, ", Source: "answer"})
+	}
+	return res
+}
+
+func hasLetter(s string) bool {
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+			return true
+		}
+	}
+	return false
+}
+
 // yesNoChips returns Yes / No / "Yes, but ..." when msg reads as a yes/no
 // proposal, else nil. A proposal is an opener match with a question mark or a
 // soft confirm cue nearby (checked on the tail, where the ask usually sits).
@@ -659,6 +782,11 @@ func yesNoChips(msg string, n int) []Suggestion {
 		tail = string(r[len(r)-280:])
 	}
 	if !proposalOpenerRE.MatchString(tail) {
+		return nil
+	}
+	// A "Should I use A or B?" is a CHOICE, not a yes/no -- let OrChoiceChips (or
+	// the LLM) answer it instead of offering a nonsensical "Yes, use A or B".
+	if orChoiceChips(msg, 3) != nil {
 		return nil
 	}
 	if !strings.Contains(tail, "?") && !softConfirmCue(tail) {
@@ -746,19 +874,27 @@ func SmartReplies(ctx context.Context, q Querier, assistantMsg, projectName stri
 // a long assistant turn can't overflow a small context window.
 func buildReplyPrompt(assistantMsg, projectName string, n int) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "A developer is pair-programming with an AI coding assistant on the %q project.\n", projectName)
-	b.WriteString("The assistant just said:\n\"\"\"\n")
+	fmt.Fprintf(&b, "A developer is pair-programming with an AI coding assistant on the %q project.\n\n", projectName)
+	// A COMPLETE worked example (message -> replies), not just style strings. A
+	// small on-device model parrots bare examples regardless of the real
+	// message; a full input->output pair instead teaches "answer THIS message".
+	// The example deliberately shows a QUESTION being ANSWERED (the reported
+	// failure: replies that ignore what the agent actually asked).
+	b.WriteString("EXAMPLE (a different conversation):\n")
+	b.WriteString("Assistant said: \"The parser works. I can add tests now, or refactor the tokenizer first. Which do you want?\"\n")
+	b.WriteString("Good replies:\nAdd tests now\nRefactor first\nRefactor, then tests\n\n")
+	b.WriteString("Now the REAL conversation. The assistant just said:\n\"\"\"\n")
 	b.WriteString(clip(assistantMsg, 1200))
 	b.WriteString("\n\"\"\"\n\n")
-	fmt.Fprintf(&b, "Write %d replies the DEVELOPER might tap to send back -- like the smart-reply chips on a phone.\n", n)
+	fmt.Fprintf(&b, "Write %d replies the DEVELOPER might tap to send back.\n", n)
 	b.WriteString("Rules:\n")
+	// The load-bearing rule for the reported problem: actually RESPOND to it.
+	b.WriteString("- ANSWER the message. If it asked a question, answer THAT question; if it offered options, pick one; if it proposed a plan, say go-ahead or give a correction.\n")
 	b.WriteString("- The developer's voice, talking TO the assistant.\n")
 	b.WriteString("- TERSE: 2 to 6 words. Sound like texting. No filler, no trailing punctuation.\n")
-	b.WriteString("- Specific to the message above, and distinct from each other.\n")
-	b.WriteString("- Real replies, never category labels.\n\n")
-	b.WriteString("Example replies to a DIFFERENT message (for STYLE only -- do not copy these):\n")
-	b.WriteString("Ship it\nAdd a test first\nShow me the diff\nWhat broke?\n\n")
-	fmt.Fprintf(&b, "Now output ONLY %d reply lines for the message above -- nothing else. No greeting, no preamble, no sign-off, no explanation, no numbers, bullets, quotes, or labels. Just the replies, one per line.\n", n)
+	b.WriteString("- Specific to THIS message, and distinct from each other.\n")
+	b.WriteString("- Never restate the question, and never a category label like \"approve\" or \"redirect\".\n\n")
+	fmt.Fprintf(&b, "Output ONLY %d reply lines for the real message above -- nothing else. No greeting, no preamble, no sign-off, no explanation, no numbers, bullets, quotes, or labels. Just the replies, one per line.\n", n)
 	return b.String()
 }
 
