@@ -75,13 +75,25 @@ func TestPolicyTierWallOverlay(t *testing.T) {
 		// it: presence expected.
 		_ = full
 	}
+	// unsafe_allow of a HARD-FLOOR command (ssh) is REFUSED -- ssh stays walled.
+	// (This reversed a prior assertion that ssh WAS liftable: an in-repo
+	// commandem.toml is agent-writable, so lifting ssh/aws/git-reset from it was
+	// a self-escalation hole. The liftable remainder -- git push / gh / the web
+	// clients -- still lifts; the hard floor never does. See policy.HardFloor.)
 	effLift := effWith(t, policy.Policy{UnsafeAllow: []string{"ssh"}})
 	guarded := strings.Join(policyTierWall(effLift, AutonomyGuarded, true), " ")
-	if strings.Contains(guarded, "Bash(ssh:*)") {
-		t.Fatal("an unsafe_allow lift must reach the Guarded hard-floor wall")
+	if !strings.Contains(guarded, "Bash(ssh:*)") {
+		t.Fatal("unsafe_allow of ssh (hard floor) must be REFUSED -- ssh stays walled")
 	}
 	if !strings.Contains(guarded, "Bash(rsync:*)") {
 		t.Fatal("unlifted hard floor stays walled under Guarded")
+	}
+	// The liftable remainder (git push) still lifts -- the hard-floor refusal is
+	// surgical, not a blanket ban on unsafe_allow.
+	effPush := effWith(t, policy.Policy{UnsafeAllow: []string{"git push"}})
+	gPush := strings.Join(policyTierWall(effPush, AutonomyGuarded, true), " ")
+	if strings.Contains(gPush, "Bash(git push:*)") {
+		t.Fatal("unsafe_allow of git push (liftable remainder) must still lift")
 	}
 }
 

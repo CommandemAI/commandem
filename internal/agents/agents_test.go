@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/policy"
 )
 
 // ---------------------------------------------------------------------------
@@ -508,6 +510,28 @@ func TestDenylistPartition(t *testing.T) {
 	if len(denylistHardFloor)+len(wantLiftable) != len(RiskyToolDenylist) {
 		t.Errorf("hard-floor(%d) + liftable(%d) != RiskyToolDenylist(%d)",
 			len(denylistHardFloor), len(wantLiftable), len(RiskyToolDenylist))
+	}
+	// LOCKSTEP: policy.HardFloor() (the never-liftable set the policy layer
+	// enforces against unsafe_allow) must equal denylistHardFloor (the set the
+	// per-run --allow escape hatch refuses). If either drifts, the "hard floor
+	// is never lifted, here or anywhere" claim silently becomes false on one
+	// path. This is why both exist -- to be identical.
+	polHard := map[string]bool{}
+	for _, e := range policy.HardFloor() {
+		polHard[e] = true
+	}
+	if len(polHard) != len(denylistHardFloor) {
+		t.Errorf("policy.HardFloor(%d) != denylistHardFloor(%d)", len(polHard), len(denylistHardFloor))
+	}
+	for e := range denylistHardFloor {
+		if !polHard[e] {
+			t.Errorf("denylistHardFloor entry %q missing from policy.HardFloor()", e)
+		}
+	}
+	for e := range polHard {
+		if !denylistHardFloor[e] {
+			t.Errorf("policy.HardFloor() entry %q missing from denylistHardFloor", e)
+		}
 	}
 }
 

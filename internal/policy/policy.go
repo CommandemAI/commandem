@@ -78,6 +78,41 @@ func DefaultFloor() []string {
 	}
 }
 
+// HardFloor is the subset of DefaultFloor that `unsafe_allow` can NEVER lift,
+// from ANY source -- irreversible or maximum-exfiltration commands: git history
+// rewrite (reset/rebase/filter/remote/tag), remote shells + bulk copy
+// (ssh/scp/sftp/rsync/nc/ncat/telnet), package publishers, and cloud CLIs. The
+// LIFTABLE remainder is git push / gh / curl / wget / WebFetch (a power user
+// pushing to their own remote is the legit case).
+//
+// This mirrors agents.denylistHardFloor (the per-run `--allow` escape hatch
+// already refuses this set); a lockstep test in internal/agents keeps them
+// identical. Enforcing it HERE closes a self-escalation: a repo's own
+// commandem.toml is read every turn AND is writable by an unattended agent, so
+// honoring its unsafe_allow of ssh/aws/git-reset let a multi-turn agent lift the
+// floor on itself with only a stderr disclosure nobody reads -- a silent
+// escalation, which violates the floor's own "no silent escalation" invariant.
+// With this, "the hard floor is never lifted, here or anywhere" is true.
+func HardFloor() []string {
+	return []string{
+		"Bash(git reset:*)", "Bash(git rebase:*)", "Bash(git filter-repo:*)",
+		"Bash(git filter-branch:*)", "Bash(git remote:*)", "Bash(git tag:*)",
+		"Bash(ssh:*)", "Bash(scp:*)", "Bash(sftp:*)", "Bash(rsync:*)",
+		"Bash(nc:*)", "Bash(ncat:*)", "Bash(telnet:*)",
+		"Bash(npm publish:*)", "Bash(pnpm publish:*)", "Bash(yarn publish:*)",
+		"Bash(twine:*)", "Bash(cargo publish:*)", "Bash(gem push:*)",
+		"Bash(aws:*)", "Bash(gcloud:*)", "Bash(az:*)",
+	}
+}
+
+func hardFloorSet() map[string]bool {
+	m := make(map[string]bool, 24)
+	for _, e := range HardFloor() {
+		m[e] = true
+	}
+	return m
+}
+
 // Policy is one tier's user-authored rules, as written in TOML. Entries are
 // FRIENDLY command prefixes ("git push", "gh", "WebFetch") or full canonical
 // forms ("Bash(git push:*)"); NormalizeEntry maps between them.
@@ -104,6 +139,10 @@ type Effective struct {
 	// Lifts are floor entries REMOVED by unsafe_allow -- the disclosure
 	// payload: enforcement callers print these at run start.
 	Lifts []Rule `json:"lifts"`
+	// RefusedLifts are unsafe_allow entries that named a HARD-FLOOR command:
+	// the request is IGNORED (the entry stays denied) and recorded here so the
+	// attempt is visible in `policy ls/test` rather than silently dropped.
+	RefusedLifts []Rule `json:"refused_lifts,omitempty"`
 }
 
 // GlobalPath is the hand-editable global policy file.
@@ -193,9 +232,18 @@ func effective(global, project Policy) Effective {
 	}
 
 	// Floor minus lifts.
+	hard := hardFloorSet()
 	seen := map[string]bool{}
 	for _, e := range DefaultFloor() {
 		if src, ok := lifted[e]; ok {
+			// The hard floor is NEVER liftable, by any source. Record the
+			// refused attempt for disclosure, but keep the entry denied.
+			if hard[e] {
+				eff.RefusedLifts = append(eff.RefusedLifts, Rule{Entry: e, Tier: "deny", Source: src})
+				eff.Deny = append(eff.Deny, Rule{Entry: e, Tier: "deny", Source: "floor"})
+				seen[e] = true
+				continue
+			}
 			eff.Lifts = append(eff.Lifts, Rule{Entry: e, Tier: "lift", Source: src})
 			continue
 		}
@@ -285,6 +333,11 @@ func (e Effective) DisclosureLines() []string {
 		out = append(out, fmt.Sprintf(
 			"policy: floor lifted: %q is PERMITTED by unsafe_allow (%s policy)",
 			FriendlyName(l.Entry), l.Source))
+	}
+	for _, r := range e.RefusedLifts {
+		out = append(out, fmt.Sprintf(
+			"policy: unsafe_allow of %q IGNORED -- hard floor, never liftable (%s policy)",
+			FriendlyName(r.Entry), r.Source))
 	}
 	return out
 }
