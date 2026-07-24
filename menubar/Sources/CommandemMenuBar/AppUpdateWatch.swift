@@ -101,11 +101,21 @@ enum AppUpdateWatch {
     /// The reopen is handed to a detached `sh` so it outlives our termination;
     /// `open` then starts the NEW bundle at that path.
     static func relaunch() {
-        let path = Bundle.main.bundleURL.path.replacingOccurrences(of: "\"", with: "\\\"")
+        // Detached "quit, then relaunch": the child sleeps a beat so THIS
+        // instance has fully exited before `open` fires (else `open` just
+        // re-activates the dying process or the singleton lock rejects the new
+        // one). The bundle path is passed as an ARGV element ($1), never
+        // interpolated into the script text, so a path containing shell
+        // metacharacters ($(), backticks, ...) can't be executed.
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", "sleep 1; open \"\(path)\""]
-        try? p.run()
-        NSApp.terminate(nil)
+        p.arguments = ["-c", "sleep 1; open \"$1\"", "sh", Bundle.main.bundleURL.path]
+        do {
+            try p.run()
+            NSApp.terminate(nil)
+        } catch {
+            // Couldn't spawn the relauncher -- stay alive rather than quit into
+            // nothing. The persistent "Relaunch to update" item lets the user retry.
+        }
     }
 }

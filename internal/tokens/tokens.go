@@ -21,6 +21,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sources"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
@@ -334,7 +335,12 @@ func scanSession(path string, since time.Time) ([]turnRec, error) {
 // from the opening message) when present, else a short session-id stub.
 func sessionLabel(s claude.Session) string {
 	if t := strings.TrimSpace(s.Title); t != "" {
-		return t
+		// The title is the opening user message -- redact it like every other
+		// transcript-reading surface (log/diff/search), so a secret pasted into
+		// a first prompt can't surface in a by-session row. Honors
+		// COMMANDEM_NO_REDACT via secrets.Redact.
+		r, _ := secrets.Redact(t)
+		return r
 	}
 	if len(s.ID) > 8 {
 		return s.ID[:8]

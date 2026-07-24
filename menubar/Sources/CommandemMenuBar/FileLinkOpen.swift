@@ -37,11 +37,25 @@ enum FileLinkOpen {
     }
 
     /// relativePath strips a working-dir prefix, or nil if abs isn't under dir.
+    ///
+    /// Both paths are standardized first (resolving `.`/`..`) so a crafted path
+    /// like "/repo/../../etc/passwd" collapses to "/etc/passwd" and fails the
+    /// containment check -> nil -> the caller falls back to VS Code, never
+    /// previewing a file outside the repo. The source is the agent's tool
+    /// stream, so a compromised/prompt-injected transcript can't use a file
+    /// chip to read an arbitrary path through the in-app preview pane.
     static func relativePath(_ abs: String, under dir: String) -> String? {
-        let d = dir.hasSuffix("/") ? dir : dir + "/"
-        guard abs.hasPrefix(d) else { return nil }
-        let rel = String(abs.dropFirst(d.count))
-        return rel.isEmpty ? nil : rel
+        let absStd = URL(fileURLWithPath: abs).standardizedFileURL.path
+        let dirStd = URL(fileURLWithPath: dir).standardizedFileURL.path
+        let d = dirStd.hasSuffix("/") ? dirStd : dirStd + "/"
+        guard absStd.hasPrefix(d) else { return nil }
+        let rel = String(absStd.dropFirst(d.count))
+        // Belt-and-suspenders: standardization already removed "..", so a
+        // remaining ".." component would be anomalous -- refuse it.
+        if rel.isEmpty || rel.split(separator: "/").contains("..") {
+            return nil
+        }
+        return rel
     }
 }
 
