@@ -1801,6 +1801,31 @@ struct CommandemWindowView: View {
         model.flash("Opening \(bulkSelected.count)")
     }
 
+    // One-action "edit two projects' files side by side": put the current
+    // project's Files tab in the first pane and project p's Files tab in the
+    // second, so you can edit a file from each -- skipping the pin-then-flip-
+    // tabs dance. The file panes are editable (see FilePaneView / the Files tab).
+    private func editFilesSideBySide(with p: CommandemProject) {
+        let primary = selection ?? p.name
+        if selection == nil { selection = p.name }
+        chatRegistry.viewState(for: primary).tab = .files
+        secondaryContent = .project(p.name)
+        chatRegistry.viewState(for: p.name, secondary: true).tab = .files
+        model.flash("Files side-by-side: \(primary) · \(p.name)")
+    }
+
+    // Open the selected projects as ONE multi-root VS Code window (vs bulkOpen
+    // .code, which opens a separate window per project) -- the "edit files
+    // across N projects in one place" workflow, routed to the tool built for it.
+    private func bulkOpenCodeTogether() {
+        let dirs = bulkSelected.compactMap { name in
+            model.projects.first(where: { $0.name == name })?.workingDir
+        }.filter { !$0.isEmpty }
+        guard !dirs.isEmpty else { return }
+        openDirsInVSCode(dirs, onError: { model.flash($0) })
+        model.flash("Opening \(dirs.count) in one VS Code window")
+    }
+
     private func bulkAddToGroup(_ g: String) {
         let names = Array(bulkSelected)
         // Capture each project's prior group so the move is undoable.
@@ -1850,6 +1875,7 @@ struct CommandemWindowView: View {
                 Menu {
                     Button("In claude") { bulkOpen(.claude) }
                     Button("In VS Code") { bulkOpen(.code) }
+                    Button("In VS Code (one window)") { bulkOpenCodeTogether() }
                     Button("In Terminal") { bulkOpen(.terminal) }
                 } label: { Label("Open", systemImage: "arrow.up.forward.app") }
                 Menu {
@@ -1910,6 +1936,11 @@ struct CommandemWindowView: View {
         Button("Open Terminal") {
             CommandemDispatch.openTerminal(commandemPath: model.commandemPath, project: p.name)
         }
+        Divider()
+        Button("Edit files side-by-side") {
+            editFilesSideBySide(with: p)
+        }
+        .help("Put this project's Files tab in the second pane (and the current project's in the first), so you can edit a file from each")
         Divider()
         Button("Dismiss") {
             CommandemDispatch.ack(commandemPath: model.commandemPath, project: p.name)
