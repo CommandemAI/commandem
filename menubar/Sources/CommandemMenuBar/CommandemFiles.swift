@@ -396,7 +396,21 @@ struct FilesPaneView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         if searchText.isEmpty {
-                            treeRows(root.children ?? [], depth: 0)
+                            // FLATTENED rows, not a recursive AnyView(ForEach) tree.
+                            // A LazyVStack only virtualizes a DIRECT ForEach; the old
+                            // treeRows nested a ForEach per expanded folder inside an
+                            // AnyView, which SwiftUI can't virtualize into -- so
+                            // expanding a big/deep dir laid out every descendant up
+                            // front (a measured 6.4s hang, pane=detail:Files, 491 List
+                            // / 320 sizeThatFits frames). A flat ForEach lets the
+                            // LazyVStack build only the on-screen rows.
+                            ForEach(flatVisibleRows(root.children ?? [], depth: 0)) { row in
+                                if row.node.isDirectory {
+                                    dirRow(row.node, depth: row.depth)
+                                } else {
+                                    fileRow(row.node, depth: row.depth)
+                                }
+                            }
                         } else {
                             filteredRows(root)
                         }
@@ -700,17 +714,28 @@ struct FilesPaneView: View {
         }
     }
 
-    private func treeRows(_ nodes: [FileNode], depth: Int) -> AnyView {
-        AnyView(ForEach(nodes) { node in
-            if node.isDirectory {
-                dirRow(node, depth: depth)
-                if expandedDirs.contains(node.id) {
-                    treeRows(node.children ?? [], depth: depth + 1)
-                }
-            } else {
-                fileRow(node, depth: depth)
+    // FlatFileRow is one visible tree node tagged with its indentation depth.
+    private struct FlatFileRow: Identifiable {
+        let node: FileNode
+        let depth: Int
+        var id: String { node.id }
+    }
+
+    // flatVisibleRows walks the tree in display order and returns the CURRENTLY
+    // VISIBLE nodes as a flat array -- a folder contributes its children only
+    // when expanded. Building the array is cheap (structs, no views); the
+    // LazyVStack then materializes views for on-screen rows only, so a huge
+    // expanded tree no longer lays out every descendant at once. Replaces the
+    // recursive AnyView(ForEach) treeRows that defeated LazyVStack virtualization.
+    private func flatVisibleRows(_ nodes: [FileNode], depth: Int) -> [FlatFileRow] {
+        var out: [FlatFileRow] = []
+        for node in nodes {
+            out.append(FlatFileRow(node: node, depth: depth))
+            if node.isDirectory, expandedDirs.contains(node.id) {
+                out.append(contentsOf: flatVisibleRows(node.children ?? [], depth: depth + 1))
             }
-        })
+        }
+        return out
     }
 
     private func dirRow(_ node: FileNode, depth: Int) -> some View {
