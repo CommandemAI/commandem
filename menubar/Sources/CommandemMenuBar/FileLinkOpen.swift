@@ -1,0 +1,53 @@
+import Foundation
+
+/// FileLinkOpen decides where a tapped file link opens: the in-app preview pane
+/// or VS Code. The chat's file chips (files the agent touched) historically
+/// always shelled `code --goto`; this makes it a preference and lets them open
+/// INTERNALLY (PaneContent.file, the same read-only preview the sidebar file
+/// browser uses) so you don't have to leave the window to glance at a change.
+///
+/// The pane is owned by CommandemWindow, so the "open internally" path can't set
+/// it directly from a deeply-nested (and persistent) chat view. Instead it posts
+/// a request on the shared model, which the window consumes -- a small bus that
+/// avoids threading a closure through the Equatable transcript boundary.
+enum FileLinkOpen {
+    /// "pane" (in-app preview) | "vscode" (external editor). Default pane.
+    static let prefKey = "commandem.openFilesIn"
+
+    static func mode() -> String {
+        UserDefaults.standard.string(forKey: prefKey) ?? "pane"
+    }
+
+    /// open routes an ABSOLUTE file path (what a file tool reports) either to the
+    /// in-app pane or to VS Code. Falls back to VS Code when the pane can't show
+    /// it (unknown project, or the file is outside the repo, so there's no
+    /// repo-relative path the preview pane can resolve).
+    @MainActor
+    static func open(absPath: String, project: String, model: CommandemModel) {
+        if mode() == "vscode" {
+            openFileInVSCode(absPath, onError: { model.flash($0) })
+            return
+        }
+        guard let wd = model.projects.first(where: { $0.name == project })?.workingDir,
+              !wd.isEmpty, let rel = relativePath(absPath, under: wd) else {
+            openFileInVSCode(absPath, onError: { model.flash($0) })
+            return
+        }
+        model.openFileRequest = FileOpenRequest(project: project, relativePath: rel)
+    }
+
+    /// relativePath strips a working-dir prefix, or nil if abs isn't under dir.
+    static func relativePath(_ abs: String, under dir: String) -> String? {
+        let d = dir.hasSuffix("/") ? dir : dir + "/"
+        guard abs.hasPrefix(d) else { return nil }
+        let rel = String(abs.dropFirst(d.count))
+        return rel.isEmpty ? nil : rel
+    }
+}
+
+/// A pending "open this file in the detail's second pane" request, set by a file
+/// tap and consumed (then cleared) by CommandemWindow.
+struct FileOpenRequest: Equatable {
+    let project: String
+    let relativePath: String
+}

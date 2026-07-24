@@ -700,7 +700,7 @@ struct ChatPaneView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(files) { f in
                         Button {
-                            openFileInVSCode(f.path, onError: { model.flash($0) })
+                            FileLinkOpen.open(absPath: f.path, project: project, model: model)
                             showFiles = false
                         } label: {
                             HStack(spacing: 6) {

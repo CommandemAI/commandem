@@ -45,6 +45,12 @@ final class CommandemModel {
     /// Flips false -> true at most once per process, so observing it costs
     /// nothing in steady state.
     var updateAvailable = false
+
+    /// A pending request to open a file in the detail's second pane (set by a
+    /// file-link tap via FileLinkOpen, consumed + cleared by CommandemWindow).
+    /// The bus that lets a deeply-nested chat view open a file in-app without
+    /// threading a closure down to it.
+    var openFileRequest: FileOpenRequest? = nil
     var pendingNavigation: String? = nil
     // Set by the macOS app menu bar (the Commands menu): the window opens and
     // runs the named action (palette/add/allGraph/usage/health/activity/

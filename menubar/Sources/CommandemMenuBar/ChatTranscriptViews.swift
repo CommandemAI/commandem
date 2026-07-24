@@ -887,7 +887,7 @@ extension ChatPaneView {
                 else { expandedTools.insert(id) }
             },
             openFile: { path in
-                openFileInVSCode(path, onError: { model.flash($0) })
+                FileLinkOpen.open(absPath: path, project: project, model: model)
             })
     }
 

@@ -47,6 +47,7 @@ struct SettingsWindowView: View {
     @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = "roadmap"
     @AppStorage("commandem.sidebarSingleClick") private var sidebarSingleClick = "open"
     @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "open"
+    @AppStorage(FileLinkOpen.prefKey) private var openFilesIn = "pane"
     @AppStorage("commandem.paneSplitVertical") private var paneSplitVertical = false
     @AppStorage("commandem.roadmapCompanionHidden") private var roadmapCompanionHidden = false
     @AppStorage("commandem.sidebarFiles") private var sidebarFiles = false
@@ -249,6 +250,13 @@ struct SettingsWindowView: View {
                     Text("Roadmap").tag("roadmap")
                 }
                 Text("What a click on a sidebar project opens. Keyboard switching (⌘[ / ⌘]) always keeps the last tab.")
+                    .font(.caption).foregroundStyle(.secondary)
+
+                Picker("Open file links in", selection: $openFilesIn) {
+                    Text("Commandem (preview pane)").tag("pane")
+                    Text("VS Code").tag("vscode")
+                }
+                Text("Where a file link in the chat opens. The in-app pane is a read-only preview; VS Code is the full editor. Files outside the repo always open in VS Code.")
                     .font(.caption).foregroundStyle(.secondary)
 
                 Toggle("Open in dual-pane by default", isOn: $dualPaneDefault)
