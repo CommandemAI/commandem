@@ -93,7 +93,7 @@ func TestWatchMemoryEscalatesToSIGKILL(t *testing.T) {
 	defer cancel()
 	done := make(chan struct{})
 	go func() {
-		watchMemory(ctx, 1234, 1, nil, time.Millisecond, overLimit, kill)
+		watchMemory(ctx, 1234, 1, nil, time.Millisecond, overLimit, kill, func(int) string { return "s" })
 		close(done)
 	}()
 	select {
@@ -107,6 +107,72 @@ func TestWatchMemoryEscalatesToSIGKILL(t *testing.T) {
 	if len(signals) < 2 || signals[0] != syscall.SIGTERM ||
 		signals[len(signals)-1] != syscall.SIGKILL {
 		t.Fatalf("want SIGTERM then SIGKILL; got %v", signals)
+	}
+}
+
+// The mem-kill must target the process GROUP (-pid), so a worker's MCP/tool
+// grandchildren are killed too rather than orphaned.
+func TestWatchMemorySignalsProcessGroup(t *testing.T) {
+	var mu sync.Mutex
+	var pids []int
+	kill := func(pid int, _ syscall.Signal) error {
+		mu.Lock()
+		pids = append(pids, pid)
+		mu.Unlock()
+		return nil
+	}
+	overLimit := func(int) (int64, error) { return 10 * 1024, nil }
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		watchMemory(ctx, 1234, 1, nil, time.Millisecond, overLimit, kill, func(int) string { return "s" })
+		close(done)
+	}()
+	<-done
+	mu.Lock()
+	defer mu.Unlock()
+	if len(pids) == 0 {
+		t.Fatal("expected a kill signal")
+	}
+	for _, p := range pids {
+		if p != -1234 {
+			t.Errorf("kill target = %d, want -1234 (the process group), else grandchildren orphan", p)
+		}
+	}
+}
+
+// A pid the OS reused (the original worker exited between polls) must NEVER be
+// signaled -- the lstart guard catches it.
+func TestWatchMemoryPidReuseNotSignaled(t *testing.T) {
+	var mu sync.Mutex
+	killed := false
+	kill := func(int, syscall.Signal) error { mu.Lock(); killed = true; mu.Unlock(); return nil }
+	overLimit := func(int) (int64, error) { return 10 * 1024, nil } // always "alive" + over
+	// lstart changes after the first (start-time) read: the watched pid is now a
+	// DIFFERENT process. First call returns the pinned value; later calls differ.
+	var lc int
+	lstart := func(int) string {
+		mu.Lock()
+		defer mu.Unlock()
+		lc++
+		if lc == 1 {
+			return "original"
+		}
+		return "reused"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		watchMemory(ctx, 1234, 1, nil, time.Millisecond, overLimit, kill, lstart)
+		close(done)
+	}()
+	<-done
+	mu.Lock()
+	defer mu.Unlock()
+	if killed {
+		t.Fatal("must NOT signal a pid whose start-time changed (pid reused)")
 	}
 }
 
@@ -137,7 +203,7 @@ func TestWatchMemoryNoSIGKILLWhenTermWorks(t *testing.T) {
 	defer cancel()
 	done := make(chan struct{})
 	go func() {
-		watchMemory(ctx, 1234, 1, nil, time.Millisecond, readRSS, kill)
+		watchMemory(ctx, 1234, 1, nil, time.Millisecond, readRSS, kill, func(int) string { return "s" })
 		close(done)
 	}()
 	<-done

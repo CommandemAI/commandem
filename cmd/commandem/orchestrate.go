@@ -257,7 +257,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			Goal: st.Task, MaxTurns: maxTurns, MaxBudgetUSD: maxBudget,
 		}, turn, hooks)
 
-		branch, stat, note := commitWorktreeQuiet(w)
+		branch, stat, note := commitWorktreeQuiet(w, &wtMu)
 		res := orchestrate.SubResult{
 			Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 			Branch: branch, DiffStat: stat, Note: note,
@@ -328,17 +328,27 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 // ("","",""); a COMMIT FAILURE keeps the populated worktree on disk and returns
 // a note pointing at it, so the agent's work is never silently stranded (the
 // autopilot sibling presentWorktree does the same).
-func commitWorktreeQuiet(w *worktree.Worktree) (string, string, string) {
+func commitWorktreeQuiet(w *worktree.Worktree, wtMu *sync.Mutex) (string, string, string) {
 	changed, err := w.Commit("commandem orchestrate sub-task")
 	if err != nil {
 		return "", "", fmt.Sprintf("commit failed, changes kept in worktree %s: %v", w.Dir, err)
 	}
+	// TEARDOWN (git worktree remove / branch -D) mutates the SHARED repo's
+	// .git/worktrees + refs, so in a same-repo fan-out it races git worktree ADD
+	// (worktree.Create) -- a collision on git's worktree/ref locks that surfaced
+	// as a spurious sub-task "error". Serialize teardown under the SAME mutex
+	// that guards Create. Commit above is per-worktree (its own index) and the
+	// slow part, so it stays outside the lock.
 	if !changed {
+		wtMu.Lock()
 		_ = w.Discard()
+		wtMu.Unlock()
 		return "", "", ""
 	}
 	stat, _ := w.Stat()
+	wtMu.Lock()
 	_ = w.Remove()
+	wtMu.Unlock()
 	return w.Branch, stat, ""
 }
 
@@ -657,7 +667,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				Goal: st.Task, MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
 			}, turn, hooks)
 
-			branch, stat, note := commitWorktreeQuiet(w)
+			branch, stat, note := commitWorktreeQuiet(w, &wtMu)
 			res := orchestrate.SubResult{
 				Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 				Branch: branch, DiffStat: stat, Note: note,
