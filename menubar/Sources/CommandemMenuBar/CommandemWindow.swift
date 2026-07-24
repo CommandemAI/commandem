@@ -1483,6 +1483,14 @@ struct CommandemWindowView: View {
             // the first time -- restore/default the second pane once it is.
             restoreOrDefaultPanes()
         }
+        // A file-link tap in the chat (FileLinkOpen, "open in Commandem" pref)
+        // posts a request here; show it in the second pane, then clear the
+        // request so an identical re-tap fires again.
+        .onChange(of: model.openFileRequest) { req in
+            guard let req else { return }
+            secondaryContent = .file(req.project, req.relativePath)
+            model.openFileRequest = nil
+        }
         // Persist the exact 2nd-pane composition so it restores next launch.
         // A transient image encodes to "" but is NOT an explicit close -- keep
         // the last persistable pane so it still restores; only clear on nil.
