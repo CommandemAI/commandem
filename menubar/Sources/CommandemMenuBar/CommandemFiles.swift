@@ -156,15 +156,13 @@ final class CommandemFiles: ObservableObject {
 }
 
 extension Color {
-    /// Distinct tint for hidden dotfiles in the file tree -- a muted violet
-    /// that reads as "hidden/config" (a different COLOR, not the dimmed look of
-    /// .secondary). Theme-aware: a touch lighter in dark mode.
-    static let hiddenFile = Color(nsColor: NSColor(name: nil) { appearance in
-        let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        return dark
-            ? NSColor(calibratedHue: 0.74, saturation: 0.42, brightness: 0.82, alpha: 1)
-            : NSColor(calibratedHue: 0.74, saturation: 0.55, brightness: 0.55, alpha: 1)
-    })
+    /// Hidden dotfiles use the STANDARD dimmed look (.secondary), the default a
+    /// file browser gives hidden/config files -- NOT a distinct hue. (An earlier
+    /// hardcoded violet was disliked.) `.secondary` derives from the active
+    /// theme's foreground, so a theme that recolors text carries through here
+    /// automatically -- "the default hidden-files color unless the theme changes
+    /// that."
+    static let hiddenFile = Color.secondary
 }
 
 struct FileNode: Identifiable {
