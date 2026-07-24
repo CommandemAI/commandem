@@ -467,6 +467,70 @@ func summarize(path string) Session {
 	return s
 }
 
+// summarizeFrom folds the transcript bytes at/after `from` into `base` -- a
+// summary already computed for the prefix [0, from). It exists because the
+// ACTIVE session's transcript grows every turn (often 100MB+, up to 245MB
+// observed) and the (mtime,size) cache key changes on each append, so
+// summarizeCached would otherwise re-scan the whole file on every `sessions`
+// call -- the reported "sessions load slowly". Transcripts are append-only
+// JSONL, so the summary is incremental: Messages is additive, LastActivity is
+// monotonic, and a Title once set is kept. Result: O(appended bytes), not
+// O(file). Falls back to a full summarize() on any doubt (bad seek, or `from`
+// not on a line boundary) so correctness never depends on the fast path.
+func summarizeFrom(path string, from int64, base Session) Session {
+	if from <= 0 {
+		return summarize(path)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return base
+	}
+	defer f.Close()
+	// `from` is the previous file size; for append-only JSONL that is the byte
+	// just after a '\n'. Verify it, so a mid-write stat can't seek us into the
+	// middle of a line (which would miscount). On any mismatch, full re-scan.
+	var b [1]byte
+	if _, err := f.ReadAt(b[:], from-1); err != nil || b[0] != '\n' {
+		return summarize(path)
+	}
+	if _, err := f.Seek(from, io.SeekStart); err != nil {
+		return summarize(path)
+	}
+	s := base
+	var firstUserSnippet string
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	for sc.Scan() {
+		var tl transcriptLine
+		if json.Unmarshal(sc.Bytes(), &tl) != nil {
+			continue
+		}
+		switch tl.Type {
+		case "ai-title":
+			if tl.Title != "" {
+				s.Title = tl.Title
+			}
+		case "user", "assistant":
+			s.Messages++
+			if s.Title == "" && firstUserSnippet == "" && tl.Type == "user" {
+				if snip := firstUserMessageSnippet(tl.Message); snip != "" {
+					firstUserSnippet = snip
+				}
+			}
+		}
+		if tl.Timestamp != "" {
+			if t, err := time.Parse(time.RFC3339Nano, tl.Timestamp); err == nil && t.After(s.LastActivity) {
+				s.LastActivity = t
+			}
+		}
+	}
+	_ = sc.Err()
+	if s.Title == "" && firstUserSnippet != "" {
+		s.Title = firstUserSnippet
+	}
+	return s
+}
+
 // firstUserMessageSnippet pulls a short rendering of a user-message
 // JSON blob. claude's transcript stores message.content as either a
 // plain string OR an array of typed blocks ({type:"text", text:"..."}
