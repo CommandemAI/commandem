@@ -257,12 +257,12 @@ func TestFreqAndRecencyMonotonic(t *testing.T) {
 }
 
 func TestAnswerChipsYesNoProposal(t *testing.T) {
-	// A yes/no proposal -- including "should I do X or Y?" -- yields Yes / No /
-	// "Yes, but ...", with the last a draft starter (Insert set), never an
-	// option split of X vs Y.
+	// A PURE yes/no proposal (no inline "or") yields Yes / No / "Yes, but ...",
+	// with the last a draft starter (Insert set). An "A or B?" choice is NO
+	// longer forced into yes/no -- it routes to OrChoiceChips (see
+	// TestOrChoiceChips), which answers the actual question with the options.
 	for _, msg := range []string{
 		"I can refactor the parser now. Should I go ahead?",
-		"Should I do this inline or extract a helper?",
 		"Want me to add a test for that edge case?",
 		"I'll bump the timeout to 30s. Sound good?",
 	} {
@@ -393,16 +393,30 @@ func TestAcceptBoostBoundedAndMonotonic(t *testing.T) {
 // the zero-model yes/no fallback. This locks the "prefer contextual LLM over
 // canned yes/no" routing.
 func TestMenuChipsVsYesNoChipsSplit(t *testing.T) {
-	proposal := "I refactored the proxy and tests pass. Should I commit it or add more coverage first?"
-	if got := MenuChips(proposal, 3); got != nil {
-		t.Errorf("MenuChips on an inline (non-list) proposal should be nil, got %v", got)
+	// An inline "A or B?" is a CHOICE, not a yes/no: it must route to
+	// OrChoiceChips (the options), and YesNoChips must DECLINE it -- answering
+	// it "Yes, commit it or add coverage" was the reported "not relevant to the
+	// question" bug.
+	choice := "I refactored the proxy and tests pass. Should I commit it or add more coverage first?"
+	if got := MenuChips(choice, 3); got != nil {
+		t.Errorf("MenuChips on an inline (non-list) choice should be nil, got %v", got)
 	}
+	oc := OrChoiceChips(choice, 3)
+	if len(oc) < 2 || oc[0].Text != "commit it" || oc[1].Text != "add more coverage first" {
+		t.Fatalf("OrChoiceChips should offer the two options, got %+v", oc)
+	}
+	if YesNoChips(choice, 3) != nil {
+		t.Error("YesNoChips should decline an A-or-B choice (let OrChoiceChips answer it)")
+	}
+
+	// A PURE yes/no proposal (no inline "or") still gets the yes/no answer.
+	proposal := "I refactored the proxy and tests pass. Should I commit it now?"
 	yn := YesNoChips(proposal, 3)
-	if len(yn) == 0 {
-		t.Fatal("YesNoChips should answer a yes/no proposal")
+	if len(yn) == 0 || !strings.HasPrefix(yn[0].Text, "Yes") {
+		t.Fatalf("YesNoChips should answer a pure yes/no proposal, got %+v", yn)
 	}
-	if !strings.HasPrefix(yn[0].Text, "Yes") {
-		t.Errorf("YesNoChips[0] = %q, want a Yes* affirmative", yn[0].Text)
+	if OrChoiceChips(proposal, 3) != nil {
+		t.Error("OrChoiceChips should decline a message with no inline choice")
 	}
 
 	menu := "Which would you prefer?\n- Commit it now\n- Add more tests first\n"
@@ -412,5 +426,50 @@ func TestMenuChipsVsYesNoChipsSplit(t *testing.T) {
 	}
 	if YesNoChips(menu, 3) != nil {
 		t.Error("YesNoChips should decline a real option menu (not a yes/no proposal)")
+	}
+}
+
+// TestOrChoiceChips pins the inline-choice extractor: it answers a clean
+// either/or with the named options, and DECLINES anything messy or open so the
+// LLM handles it (precision over recall -- a wrong chip is worse than none).
+func TestOrChoiceChips(t *testing.T) {
+	// Clean choices -> the options, plus a "Something else" redirect.
+	yes := []struct {
+		msg   string
+		want0 string
+		want1 string
+	}{
+		{"Should I use Postgres or SQLite?", "Postgres", "SQLite"},
+		{"Postgres or SQLite?", "Postgres", "SQLite"},
+		{"Do you want the fast path or the safe path?", "fast path", "safe path"},
+		// A "lead-in: A or B" preamble is stripped to the options.
+		{"Which store should we use: Postgres or SQLite?", "Postgres", "SQLite"},
+	}
+	for _, c := range yes {
+		got := OrChoiceChips(c.msg, 3)
+		if len(got) < 2 {
+			t.Fatalf("%q: want option chips, got %+v", c.msg, got)
+		}
+		if got[0].Text != c.want0 || got[1].Text != c.want1 {
+			t.Errorf("%q: got [%q, %q], want [%q, %q]", c.msg, got[0].Text, got[1].Text, c.want0, c.want1)
+		}
+		if got[len(got)-1].Insert == "" {
+			t.Errorf("%q: want a trailing redirect chip, got %+v", c.msg, got)
+		}
+	}
+
+	// Must DECLINE: open questions, "or not" (yes/no), non-questions, and a
+	// clause-y either/or that can't cleanly split into tap options.
+	no := []string{
+		"What do you think we should do?",
+		"Should I add the guard or not?",
+		"Should I commit it?",
+		"Done. Tests pass.",
+		"Do you want me to rewrite the whole thing or should I leave it and hope it holds?",
+	}
+	for _, msg := range no {
+		if got := OrChoiceChips(msg, 3); got != nil {
+			t.Errorf("%q: want nil (defer to LLM/yes-no), got %+v", msg, got)
+		}
 	}
 }
