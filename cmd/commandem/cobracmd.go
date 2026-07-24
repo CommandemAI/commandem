@@ -294,7 +294,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("restart-daemon", false, "Also `launchctl kickstart -k` the commandem daemon.")
 			}, cmdUpdate),
-		leafCobra("man [outfile]", "Generate a groff man page (POLARIS.1) for the command surface.",
+		leafCobra("man [outfile]", "Generate a groff man page (commandem.1) for the command surface.",
 			func(fs *pflag.FlagSet) {}, cmdMan),
 		leafCobra("projects", "List all projects in polaris's registry.",
 			func(fs *pflag.FlagSet) {

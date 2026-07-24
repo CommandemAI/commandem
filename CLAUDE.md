@@ -802,7 +802,7 @@ section above or in `commandem <verb> -h`.
   registry's /v1/plugins; see the plugin-marketplace scope evolution +
   docs/plugin-security.md).
 - **Self-management:** `version`; `update` self-update; `man` generate a
-  groff man page (POLARIS.1) for the whole verb surface from the live cobra
+  groff man page (commandem.1) for the whole verb surface from the live cobra
   tree (dep-free roff, one comprehensive page); `backup`
   export/restore state; `prefs` global preferences -- stored as a
   hand-editable `settings.toml` (TOML, so it takes comments; migrated once
@@ -1258,7 +1258,7 @@ coin on a choice the surface already made:
 - **`--json` is always `--json`** (never `--format`), emits a top-level
   OBJECT with the payload under a named key (never a bare array, so a
   `schema_version`/metadata field stays additive), and on error prints a
-  `polaris:` stderr line + non-zero exit with clean stdout. Existing
+  `commandem:` stderr line + non-zero exit with clean stdout. Existing
   `--json` shapes are FROZEN for back-compat (the menubar + user scripts
   parse them); the object-not-array rule is for NEW verbs.
 - **Shared flag vocabulary:** `--watch` = re-poll a loop (kubectl sense),
