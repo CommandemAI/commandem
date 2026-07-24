@@ -123,15 +123,27 @@ private struct ApprovalCard: View {
 struct DiffPreview: View {
     let diff: String
 
+    // A large tool-approval diff (an agent editing a big file) must not
+    // materialize a selectable Text per line up front: this used to be a plain
+    // VStack, which builds + lays out EVERY line even though the pane is clamped
+    // to ~130pt, and textSelection is not free per view. LazyVStack renders only
+    // visible rows; the line cap bounds the ForEach itself (a LazyVStack still
+    // walks the full ForEach on first layout, per the CommandemDiff doctrine).
+    static let maxLines = 400
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     Text(line.isEmpty ? " " : line)
                         .font(.system(.subheadline, design: .monospaced))
                         .foregroundStyle(color(line))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if truncated {
+                    Text("… diff truncated (\(allLines.count) lines). Review the full change before approving.")
+                        .font(.caption2).foregroundStyle(.secondary).padding(.top, 4)
                 }
             }
             .padding(6)
@@ -140,8 +152,13 @@ struct DiffPreview: View {
         .clipShape(RoundedRectangle(cornerRadius: Radius.sm))
     }
 
-    private var lines: [String] {
+    private var allLines: [String] {
         diff.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    }
+    private var truncated: Bool { allLines.count > Self.maxLines }
+    private var lines: [String] {
+        let a = allLines
+        return a.count > Self.maxLines ? Array(a.prefix(Self.maxLines)) : a
     }
 
     private func color(_ line: String) -> Color {
