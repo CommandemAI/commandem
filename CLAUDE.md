@@ -503,11 +503,22 @@ section above or in `commandem <verb> -h`.
   cross-project approval inbox; `approve-tool` allow/deny one; `policy` the
   FLEET POLICY surface: an editable never/ask-first/allowed command policy
   applied across every repo + agent (`internal/policy`; ls/add/rm/test,
-  `--project` reads a repo's hand-authored `[policy]` manifest table). ALL
-  tiers are editable INCLUDING the shipped default floor (via the explicit
-  `unsafe_allow`) -- the doctrine invariant is DISCLOSURE, not immutability
-  (user decision 2026-07-18): every lift is greppable in policy.toml, shown
-  by `policy ls/test`, and named on stderr at every run spawn. Ask-first
+  `--project` reads a repo's hand-authored `[policy]` manifest table). The
+  LIFTABLE remainder of the floor (git push / gh / curl / wget / WebFetch)
+  is editable via the explicit `unsafe_allow` -- the doctrine invariant for
+  THAT set is DISCLOSURE, not immutability (user decision 2026-07-18): every
+  lift is greppable in policy.toml, shown by `policy ls/test`, and named on
+  stderr at every run spawn. The HARD FLOOR (`policy.HardFloor()` == agents.
+  denylistHardFloor: git history rewrite, ssh/scp/sftp/rsync/nc/ncat/telnet,
+  package publishers, cloud CLIs) is NEVER liftable, by any source -- an
+  `unsafe_allow` naming one is IGNORED and recorded as a refused lift.
+  Enforced in BOTH layers now (the per-run `--allow` hatch AND policy's
+  `unsafe_allow`), kept in lockstep by a test. This closed a committee-audit
+  self-escalation (2026-07-24): a repo's own `commandem.toml` is read every
+  turn AND is writable by an unattended agent, so honoring its `unsafe_allow`
+  of ssh/aws/git-reset let a multi-turn agent lift the hard floor on itself
+  with only a stderr disclosure nobody reads -- a SILENT escalation, which
+  violated the floor's own "no silent escalation" invariant. Ask-first
   gates interactively; UNATTENDED runs fold ask into deny (no human to
   ask). Enforcement: claude precise via --disallowedTools (the policy base
   feeds agents.claudeArgs; per-run --allow/--allow-web apply last,
