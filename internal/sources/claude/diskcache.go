@@ -107,8 +107,21 @@ func summarizeCached(path string, mod time.Time, size int64) Session {
 	}
 	sp := sidecarPath(dir, path, "sum")
 	var c cachedSummary
-	if loadSidecar(sp, &c) && c.ModNano == mod.UnixNano() && c.Size == size {
-		return c.Session
+	if loadSidecar(sp, &c) {
+		if c.ModNano == mod.UnixNano() && c.Size == size {
+			return c.Session // exact hit
+		}
+		// The active session appends every turn, so its size grows and the exact
+		// key misses. Fold ONLY the new bytes into the cached summary instead of
+		// re-scanning the whole (up to 245MB) file -- the "sessions load slowly"
+		// fix. Guarded to a genuine append (size strictly grew from a non-empty
+		// cached prefix); summarizeFrom itself falls back to a full scan if the
+		// offset isn't a clean line boundary.
+		if size > c.Size && c.Size > 0 {
+			s := summarizeFrom(path, c.Size, c.Session)
+			saveSidecar(sp, cachedSummary{ModNano: mod.UnixNano(), Size: size, Session: s})
+			return s
+		}
 	}
 	s := summarize(path)
 	saveSidecar(sp, cachedSummary{ModNano: mod.UnixNano(), Size: size, Session: s})
