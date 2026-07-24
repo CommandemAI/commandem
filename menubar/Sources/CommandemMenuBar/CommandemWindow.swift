@@ -962,7 +962,12 @@ struct CommandemWindowView: View {
         }
         .buttonStyle(.borderless).font(.body)
         .padding(.horizontal, Space.sm).frame(height: 38).frame(maxWidth: .infinity)
-        .background(WindowDragArea().themedSurface(.surface, fallback: .bar))
+        // .sidebar, NOT .surface: this row sits INSIDE the sidebar column (a top
+        // safeAreaInset over the project list), so painting it with the generic
+        // surface token made the theme visibly stop partway down the sidebar.
+        // Same token as the list below it (themedListBackground(.sidebar)), so
+        // the skin now reads as one continuous column.
+        .background(WindowDragArea().themedSurface(.sidebar, fallback: .bar))
     }
 
     // titlebarLeadingButtons / titlebarTrailingButtons are the former panesMenu
@@ -1164,7 +1169,10 @@ struct CommandemWindowView: View {
                     Spacer()
                 }
                 .padding(.horizontal, 10).padding(.vertical, 5)
-                .themedSurface(.surface, fallback: .bar)
+                // .sidebar to match the list + top menu (see sidebarMenu): the
+                // connection strip is the bottom of the SIDEBAR column, so it
+                // takes the sidebar skin, not the generic surface one.
+                .themedSurface(.sidebar, fallback: .bar)
             }
             } // end else (project list)
             } // end Group (project list vs file browser)
