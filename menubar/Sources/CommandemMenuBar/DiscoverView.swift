@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // DiscoverView is the community marketplace dashboard: browse + install
@@ -14,16 +15,36 @@ struct DiscoverView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("commandem.recipeRegistry") private var registry = ""
 
-    enum Kind: String, CaseIterable { case recipes = "Recipes", plugins = "Plugins" }
-    @State private var kind: Kind = .recipes
+    // Library = the recipes you ALREADY HAVE locally (builtins incl. the
+    // blueprints + anything you imported), browsable + runnable with NO
+    // registry -- the gap the registry-only Discover left open. Recipes/Plugins
+    // browse a remote `commandem registry`.
+    enum Kind: String, CaseIterable { case library = "Library", recipes = "Recipes", plugins = "Plugins" }
+    @State private var kind: Kind = .library
     @State private var query = ""
     @State private var results: [DiscoverRecipe] = []
     @State private var pluginResults: [DiscoverPlugin] = []
+    @State private var libraryRecipes: [LocalRecipe] = []
+    @State private var expanded: Set<String> = []
     @State private var loading = false
     @State private var status = ""
     @State private var installing: String?
     @State private var confirmInstall: DiscoverRecipe?
     @State private var reviewPlugin: DiscoverPlugin?
+
+    // LocalRecipe mirrors `commandem recipe ls --json` (builtin + your recipes).
+    struct LocalRecipe: Decodable, Identifiable {
+        let name: String
+        let description: String?
+        let category: String?
+        let builtin: Bool?
+        let tags: [String]?
+        let stack: String?
+        let level: String?
+        let template: String
+        var id: String { name }
+    }
+    private struct LibraryResult: Decodable { let recipes: [LocalRecipe] }
 
     struct DiscoverRecipe: Decodable, Identifiable {
         let slug: String
@@ -73,21 +94,23 @@ struct DiscoverView: View {
                 Picker("", selection: $kind) {
                     ForEach(Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 200)
+                .pickerStyle(.segmented).labelsHidden().frame(width: 280)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             .padding()
             Divider()
-            if registry.isEmpty {
+            if kind == .library {
+                libraryContent
+            } else if registry.isEmpty {
                 needsRegistry
             } else {
                 content
             }
         }
         .frame(minWidth: 560, idealWidth: 660, minHeight: 460, idealHeight: 580)
-        .task { if !registry.isEmpty { await search() } }
-        .onChange(of: kind) { _ in Task { await search() } }
+        .task { await loadForCurrentKind() }
+        .onChange(of: kind) { _ in Task { await loadForCurrentKind() } }
         .confirmationDialog(
             confirmInstall.map { "Install \($0.slug)?" } ?? "",
             isPresented: Binding(get: { confirmInstall != nil },
@@ -161,6 +184,142 @@ struct DiscoverView: View {
         }
     }
 
+    // Library: the recipes you already have, grouped Starters (build a project)
+    // then Analysis (run against one), searchable, each runnable into a
+    // project's chat -- no registry required.
+    private var libraryFiltered: [LocalRecipe] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return libraryRecipes }
+        return libraryRecipes.filter {
+            $0.name.lowercased().contains(q)
+                || ($0.description ?? "").lowercased().contains(q)
+                || ($0.tags ?? []).contains { $0.lowercased().contains(q) }
+        }
+    }
+
+    private var libraryContent: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: Space.sm) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Filter your recipes", text: $query)
+                    .textFieldStyle(.plain)
+                if loading { ProgressView().controlSize(.small) }
+            }
+            .padding(Space.md)
+            Divider()
+            if libraryFiltered.isEmpty && !loading {
+                ContentUnavailableCompat(
+                    title: status.isEmpty ? "No recipes" : "No matches",
+                    systemImage: "book.closed",
+                    description: status.isEmpty
+                        ? "Import one with `commandem recipe import <file>.md`, or browse the registry in the Recipes tab."
+                        : status)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        let starters = libraryFiltered.filter { $0.category == "starter" }
+                        let analysis = libraryFiltered.filter { $0.category != "starter" }
+                        if !starters.isEmpty {
+                            librarySection("Starters — build a new project", starters)
+                        }
+                        if !analysis.isEmpty {
+                            librarySection("Analysis — run against a project", analysis)
+                        }
+                    }
+                    .padding(Space.md)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func librarySection(_ title: String, _ items: [LocalRecipe]) -> some View {
+        Text(title).font(.caption.bold()).foregroundStyle(.secondary)
+            .padding(.top, 4)
+        ForEach(items) { libraryRow($0) }
+    }
+
+    private func libraryRow(_ r: LocalRecipe) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top, spacing: Space.md) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(r.name).font(.callout.bold())
+                        Text(r.builtin == true ? "builtin" : "yours")
+                            .font(.caption2).padding(.horizontal, 6).padding(.vertical, 1)
+                            .background((r.builtin == true ? Color.secondary : Color.accentColor).opacity(0.18), in: Capsule())
+                        if let s = r.stack, !s.isEmpty {
+                            Text(s).font(.caption2).foregroundStyle(.tertiary)
+                        }
+                        if let l = r.level, !l.isEmpty {
+                            Text("· \(l)").font(.caption2).foregroundStyle(.tertiary)
+                        }
+                    }
+                    if let d = r.description, !d.isEmpty {
+                        Text(d).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if let tags = r.tags, !tags.isEmpty {
+                        Text(tags.map { "#\($0)" }.joined(separator: " "))
+                            .font(.caption2).foregroundStyle(.tertiary)
+                    }
+                }
+                Spacer(minLength: 8)
+                HStack(spacing: 6) {
+                    Button {
+                        if expanded.contains(r.name) { expanded.remove(r.name) } else { expanded.insert(r.name) }
+                    } label: {
+                        Image(systemName: expanded.contains(r.name) ? "chevron.up" : "chevron.down")
+                    }
+                    .buttonStyle(.borderless).controlSize(.small)
+                    useMenu(r)
+                }
+            }
+            if expanded.contains(r.name) {
+                Text(r.template)
+                    .font(.system(.caption2, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Space.sm)
+                    .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+            }
+        }
+        .padding(Space.sm)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+    }
+
+    // useMenu: copy the prompt, or render it for a project and drop it into that
+    // project's chat composer (the pendingDraft tee -- the user edits + sends).
+    private func useMenu(_ r: LocalRecipe) -> some View {
+        Menu("Use…") {
+            Button("Copy prompt") { copyToClipboard(r.template) }
+            if !model.projects.isEmpty {
+                Divider()
+                Text("Send to a project's chat")
+                ForEach(model.projects.prefix(40), id: \.name) { p in
+                    Button(p.name) { Task { await sendToChat(r, project: p.name) } }
+                }
+            }
+        }
+        .menuStyle(.borderlessButton).controlSize(.small).fixedSize()
+    }
+
+    private func copyToClipboard(_ s: String) {
+        #if canImport(AppKit)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(s, forType: .string)
+        #endif
+        model.flash("Copied the prompt to the clipboard.")
+    }
+
+    private func sendToChat(_ r: LocalRecipe, project: String) async {
+        // Render server-side (fills {{project}}/{{cwd}} from the real project);
+        // {{input}} stays empty for the user to fill in the composer.
+        let res = await CommandemExec.capture(commandemPath: commandemPath,
+                                            ["recipe", "run", r.name, project])
+        let prompt = res.ok ? res.output.trimmingCharacters(in: .whitespacesAndNewlines) : r.template
+        ChatRegistry.shared.chat(for: project).pendingDraft = prompt
+        model.flash("Queued \(r.name) in \(project)'s chat composer.")
+    }
+
     private func pluginRow(_ p: DiscoverPlugin) -> some View {
         HStack(alignment: .top, spacing: Space.md) {
             VStack(alignment: .leading, spacing: 4) {
@@ -230,6 +389,28 @@ struct DiscoverView: View {
         }
         .padding(Space.sm)
         .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+    }
+
+    private func loadForCurrentKind() async {
+        if kind == .library {
+            await loadLibrary()
+        } else if !registry.isEmpty {
+            await search()
+        }
+    }
+
+    private func loadLibrary() async {
+        loading = true
+        status = ""
+        defer { loading = false }
+        let r = await CommandemExec.capture(commandemPath: commandemPath, ["recipe", "ls", "--json"])
+        guard r.ok, let data = r.output.data(using: .utf8),
+              let res = try? JSONDecoder().decode(LibraryResult.self, from: data) else {
+            libraryRecipes = []
+            status = r.combined.isEmpty ? "Couldn't list local recipes." : firstLine(r.combined)
+            return
+        }
+        libraryRecipes = res.recipes
     }
 
     private func search() async {
