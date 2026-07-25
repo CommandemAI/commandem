@@ -50,7 +50,7 @@ check_interval_minutes = 15
 [[milestone]]
   title = "Ship publicly (v1.0)"
   why = "Reach real users; the #1 blocker per the roadmap"
-  status = "next"
+  status = "now"
 
 [[milestone]]
   title = "Prove the cross-project moat"
@@ -60,7 +60,7 @@ check_interval_minutes = 15
 [[milestone]]
   title = "Absorb the vendor surfaces"
   why = "Route, never rebuild: fold Cowork/Design/nodes into one queue + attention view"
-  status = "now"
+  status = "next"
 
 [[phase]]
   title = "Core CLI: status, dispatch, registry"
@@ -132,10 +132,27 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "v1.0 public release"
-  status = "later"
+  status = "now"
   note = "rotate the live API key, add LICENSE, tag v1.0.0, announce"
   milestone = "Ship publicly (v1.0)"
   issue = 0
+
+  [[phase.task]]
+    title = "Pre-public sweep: secrets/PII/real-name audit of tree + git history (leakcheck-style)"
+
+  [[phase.task]]
+    title = "Verify LICENSE file exists + matches the README's MIT claim"
+
+  [[phase.task]]
+    title = "README + docs/img screenshot accuracy pass against the current app"
+
+  [[phase.task]]
+    title = "Rotate GOOGLE_AI_STUDIO_API_KEY (live key; user action)"
+    state = "ask"
+
+  [[phase.task]]
+    title = "Tag v1.0.0 + announce (user decides the moment)"
+    state = "ask"
 
 [[phase]]
   title = "Post-release intelligence"
@@ -317,7 +334,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Multi-agent chat proxy"
-  status = "now"
+  status = "next"
   note = "codex + gemini as first-class chat agents -- Engineering complete (codex verified end-to-end; gemini verified to the API boundary: routing, key preflight, spawn, mapping, all unit-tested). Re-ran the live canary 2026-07-16: claude/openai/apple OK, gemini still HTTP 429 (depleted AI Studio prepaid credits). The one open task is a USER billing top-up + a single live gemini turn to confirm assistant/result mapping -- not project work."
   milestone = "Absorb the vendor surfaces"
   issue = 0
@@ -436,7 +453,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Machine pressure awareness"
-  status = "now"
+  status = "done"
   note = "fold compute saturation into the attention view. Commandem watches load/core count, per-project heavy processes (training jobs, builds, agent fleets), and its own rebuild bursts; when the machine is saturated it says WHAT is eating it (process, project, CPU) in status/attention + the app home -- the cross-project attention thesis extended from repo state to compute. Roots: the 2026-07-17 lag investigation (cfr-train-neural + parallel hook rebuilds + 5-pane cold restore, load 11/16, diagnosed by hand)."
   issue = 0
 
@@ -487,7 +504,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Configurable directive modules + onboarding"
-  status = "now"
+  status = "done"
   note = "the standard fleet rules (privacy/secrets/finish-honestly/commit-hygiene) become OPT-IN, parameterized modules (pseudonym optional, tests local-vs-remote-CI, commit-conventions optional) instead of hardcoded prose. commandem onboard configures them (--enable/--disable/--set/--preview); brief renders enabled modules above directives.md. Root: user feedback that these are per-user CHOICES, not universal truths, and want a menu to set them. -- CLI backend shipped 2026-07-20 (internal/brief modules + onboard verb, tested). NEXT: an app Settings 'Standing directives' pane as the visual menu."
   issue = 0
 
@@ -523,7 +540,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Theme engine + VS Code theme import"
-  status = "now"
+  status = "next"
   note = "promote theming from preset (appearance mode + accent + bubble + status palette) to a FULL-PALETTE Theme model (background/surfaces/foreground/accent/status + the 16-color terminal ANSI palette + editor bg/fg + syntax token colors), and import VS Code themes (.json). Clean maps: VS Code terminal.ansi* <-> SwiftTerm's 16-color palette; editor.background/foreground <-> source editor + chrome; focusBorder/button.background -> accent. Harder (phase 2): tokenColors (TextMate scopes) -> tree-sitter captures for syntax. Power-dev 'make it yours' customization; user brings their own theme .json (attribution/licensing stays theirs). -- Theme engine DONE. Chrome pass: Phase A foundation (f311237) + Tier 1 structural surfaces (bb53507: sidebar/detail/overlays/7 bars, safe conditional seam) SHIPPED. REMAINING T2-T4 = ~40 translucent-tint sites (cards/rows/popovers/insets) needing per-site judgment (translucent overlays stay translucent; opaque cards->surface; fields->inset) + LIVE-window verification the snapshot harness can't give for window-level surfaces. Recommend: verify Tier 1 live + tune the surface ladder elevation steps if needed BEFORE grinding T2-4."
   issue = 0
 
@@ -547,7 +564,7 @@ check_interval_minutes = 15
 
 [[phase]]
   title = "Token analytics"
-  status = "now"
+  status = "done"
   note = "Cross-fleet token/cost observability the single-agent tools can't produce (spend across all repos/tasks/models in one view). Shipped: `commandem tokens` (by project/session-task/model, cache-aware per-model cost, cache-hit rate; --by-session/--by-model/-n/--period/--json) on internal/tokens; `cost` unified onto the same engine so its dollar figures are correct (was flat-Sonnet on cache-folded input; cache reads are ~97% of tokens). Follow-up: a --trend/--by-day time series, and a menubar Usage & cost panel over tokens --json."
   milestone = "Prove the cross-project moat"
   issue = 0
