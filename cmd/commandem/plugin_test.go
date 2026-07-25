@@ -187,6 +187,48 @@ func TestExecPlugin_ArgsPassThrough(t *testing.T) {
 	}
 }
 
+func TestPluginFleetGate(t *testing.T) {
+	// Non-plugin invocation: the gate is always a no-op, whatever the verb.
+	t.Setenv("COMMANDEM_PLUGIN", "")
+	for _, verb := range []string{"autopilot", "conduct", "status"} {
+		if refused, _ := pluginFleetGate([]string{verb, "--execute"}); refused {
+			t.Errorf("gate refused %q for a NON-plugin invocation", verb)
+		}
+	}
+
+	// Plugin-invoked: the contract is enforced.
+	t.Setenv("COMMANDEM_PLUGIN", "1")
+
+	// Refused outright (unattended execution / server / outward).
+	for _, verb := range []string{"autopilot", "nudge", "runner", "web", "control", "node", "deploy"} {
+		refused, code := pluginFleetGate([]string{verb, "someproj"})
+		if !refused || code != 1 {
+			t.Errorf("plugin gate should refuse %q outright (refused=%v code=%d)", verb, refused, code)
+		}
+	}
+
+	// Refused only WITH --execute; the dry-run preview is allowed.
+	for _, verb := range []string{"conduct", "orchestrate", "recipe"} {
+		if refused, _ := pluginFleetGate([]string{verb, "run", "x", "--all"}); refused {
+			t.Errorf("plugin gate should ALLOW %q dry-run (no --execute)", verb)
+		}
+		if refused, code := pluginFleetGate([]string{verb, "run", "x", "--all", "--execute"}); !refused || code != 1 {
+			t.Errorf("plugin gate should refuse %q --execute (refused=%v code=%d)", verb, refused, code)
+		}
+		// --execute=true form is caught too.
+		if refused, _ := pluginFleetGate([]string{verb, "--all", "--execute=true"}); !refused {
+			t.Errorf("plugin gate missed %q --execute=true", verb)
+		}
+	}
+
+	// Observe + stage-dispatch stay allowed -- the whole point of COMMANDEM_BIN.
+	for _, verb := range []string{"status", "queue", "recall", "search", "enqueue", "open", "ack", "snooze", "health"} {
+		if refused, _ := pluginFleetGate([]string{verb, "someproj"}); refused {
+			t.Errorf("plugin gate should ALLOW the observe/stage verb %q", verb)
+		}
+	}
+}
+
 func TestTryPluginDispatch_NoPlugin(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)

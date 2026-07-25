@@ -44,7 +44,13 @@ func findPlugin(name string) string {
 	return path
 }
 
-// pluginContractEnv is the env commandem guarantees every plugin.
+// pluginContractEnv is the env commandem guarantees every plugin. COMMANDEM_BIN
+// is the fleet-action seam: a plugin can shell `$COMMANDEM_BIN <verb>` to OBSERVE
+// and stage-dispatch the fleet -- which is exactly why a plugin earns its place
+// (it interacts with the fleet). COMMANDEM_PLUGIN=1 is the paired GUARD: a
+// commandem process that sees it in its env knows it was spawned BY a plugin and
+// applies pluginFleetGate, so the interaction is bounded (observe + stage, never
+// command the fleet into autonomous action). See docs/plugin-security.md.
 func pluginContractEnv() []string {
 	return []string{
 		"COMMANDEM_PLUGIN=1",
@@ -52,6 +58,77 @@ func pluginContractEnv() []string {
 		"COMMANDEM_REGISTRY_DIR=" + support.Path("projects"),
 		"COMMANDEM_BIN=" + selfPath(),
 	}
+}
+
+// pluginExecutionVerbs are refused OUTRIGHT for a plugin-invoked commandem
+// (COMMANDEM_PLUGIN=1): each runs code unattended (autopilot/nudge/runner),
+// spawns a long-running server/surface (web/control/node), or performs an
+// outward deploy. None has a safe read-only mode a plugin needs.
+var pluginExecutionVerbs = map[string]bool{
+	"autopilot": true, "nudge": true, "runner": true,
+	"web": true, "control": true, "node": true, "deploy": true,
+}
+
+// pluginExecuteGatedVerbs are the fan-out verbs a plugin may PREVIEW (dry-run,
+// the default) but not DISPATCH: refused only when --execute is present. This
+// keeps recipe rendering + a conduct/orchestrate preview available to plugins
+// (the on-thesis interaction) while denying the dispatch that spends quota and
+// runs agents across the fleet.
+var pluginExecuteGatedVerbs = map[string]bool{
+	"conduct": true, "orchestrate": true, "recipe": true,
+}
+
+// pluginFleetGate enforces the plugin<->fleet contract. When COMMANDEM_PLUGIN=1
+// (set for every plugin subprocess, so a plugin-spawned `$COMMANDEM_BIN`
+// inherits it), it refuses the unattended-execution / outward verbs above --
+// the SAME boundary the MCP server holds (observe + dispatch, never a silent
+// trigger for autopilot/conduct). A plugin gets COMMANDEM_BIN to interact with
+// the fleet, not to command it into autonomous action.
+//
+// Best-effort, in the COMMANDEM_AGENT_RUN honesty class: a plugin could unset the
+// marker before shelling commandem, so this RAISES THE FLOOR, it is not an
+// airtight wall. Documented as such in docs/plugin-security.md. Returns
+// (refused, exitCode); a no-op (false, 0) for a normal, non-plugin invocation.
+func pluginFleetGate(args []string) (bool, int) {
+	if os.Getenv("COMMANDEM_PLUGIN") != "1" {
+		return false, 0
+	}
+	verb := firstPositional(args)
+	if verb == "" {
+		return false, 0
+	}
+	if pluginExecutionVerbs[verb] {
+		fmt.Fprintf(os.Stderr, "commandem: `%s` is refused for a plugin-invoked commandem -- plugins may OBSERVE and stage-dispatch the fleet, not trigger unattended execution or outward actions (see docs/plugin-security.md). Run it yourself.\n", verb)
+		return true, 1
+	}
+	if pluginExecuteGatedVerbs[verb] && argsHaveFlag(args, "execute") {
+		fmt.Fprintf(os.Stderr, "commandem: `%s --execute` is refused for a plugin-invoked commandem -- a plugin may PREVIEW a fan-out but not DISPATCH it. Drop --execute (dry-run is allowed) or run it yourself.\n", verb)
+		return true, 1
+	}
+	return false, 0
+}
+
+// firstPositional returns the first non-flag argument -- the verb, for a
+// `commandem <verb> ...` line (commandem takes no root flags before the verb).
+func firstPositional(args []string) string {
+	for _, a := range args {
+		if a == "" || strings.HasPrefix(a, "-") {
+			continue
+		}
+		return a
+	}
+	return ""
+}
+
+// argsHaveFlag reports whether --name (bare or --name=value) is present.
+func argsHaveFlag(args []string, name string) bool {
+	long := "--" + name
+	for _, a := range args {
+		if a == long || strings.HasPrefix(a, long+"=") {
+			return true
+		}
+	}
+	return false
 }
 
 // envAllowlistBase is what a MARKETPLACE plugin gets beyond the contract vars

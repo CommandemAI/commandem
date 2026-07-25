@@ -1218,6 +1218,12 @@ func execute(args []string) int {
 	}
 	support.AliasCommandemEnv()
 	initLocale()
+	// Plugin<->fleet contract: a plugin-spawned commandem (COMMANDEM_PLUGIN=1)
+	// may observe + stage-dispatch the fleet, but is refused the unattended-
+	// execution / outward verbs -- the same boundary the MCP server holds.
+	if refused, code := pluginFleetGate(args); refused {
+		return code
+	}
 	root := newRootCmd()
 	root.SetArgs(args)
 	err := root.Execute()

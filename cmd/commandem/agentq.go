@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/i18n"
 	"github.com/Scarcrux/commandem/internal/registry"
 	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
@@ -150,9 +151,31 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	}
 
 	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem enqueue [--mode M] <pattern> <task...> (or --tag/--group <task...>)")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem enqueue [--mode M] <pattern> <task...> (or --tag/--group <task...>, or <node>:<project> <task...> for a fleet node)")
 		return 2
 	}
+
+	// FLEET remote-enqueue: a `<node>:<project>` target STAGES the task on a
+	// registered Outpost node over its own gated /api/dispatch, mirroring the
+	// `kill --run <node>:<id>` through-path. It is the safest push-work rung --
+	// enqueue stages a durable run and executes nothing; the node's runner runs
+	// it later under the node's guardrails. We route remote ONLY when the prefix
+	// is a REGISTERED node, so a local project whose name happens to contain ':'
+	// still resolves locally (the colon alone doesn't hijack it).
+	if nodeName, project, ok := fleet.SplitRunID(args[0]); ok {
+		if n, found := fleet.FindNode(nodeName); found {
+			task := strings.Join(args[1:], " ")
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if err := fleet.EnqueueRemote(ctx, n, project, task); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: enqueue on node %q: %v\n", nodeName, err)
+				return 1
+			}
+			fmt.Printf("commandem: staged a task for %q on fleet node %q (its runner will run it; watch with `commandem queue`).\n", project, nodeName)
+			return 0
+		}
+	}
+
 	cfg, code := resolveConfig(args[0])
 	if cfg == nil {
 		return code

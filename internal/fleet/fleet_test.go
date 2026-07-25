@@ -117,7 +117,7 @@ func TestStoreRoundTrip(t *testing.T) {
 func TestFetchRunsAndKill(t *testing.T) {
 	// A fake node exposing /api/queue and /api/dispatch, requiring the bearer.
 	const tok = "node-bearer-token-1234567890abcdef"
-	var killedRun string
+	var killedRun, enqProject, enqTask string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+tok {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -136,16 +136,21 @@ func TestFetchRunsAndKill(t *testing.T) {
 			})
 		case "/api/dispatch":
 			var body struct {
-				Action string            `json:"action"`
-				Flags  map[string]string `json:"flags"`
+				Action  string            `json:"action"`
+				Project string            `json:"project"`
+				Flags   map[string]string `json:"flags"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
-			if body.Action == "kill" {
+			switch body.Action {
+			case "kill":
 				killedRun = body.Flags["run"]
 				w.WriteHeader(http.StatusOK)
-				return
+			case "enqueue":
+				enqProject, enqTask = body.Project, body.Flags["task"]
+				w.WriteHeader(http.StatusOK)
+			default:
+				w.WriteHeader(http.StatusBadRequest)
 			}
-			w.WriteHeader(http.StatusBadRequest)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -197,6 +202,19 @@ func TestFetchRunsAndKill(t *testing.T) {
 	}
 	if killedRun != "1700000000-aaa" {
 		t.Errorf("node received kill for %q, want 1700000000-aaa", killedRun)
+	}
+
+	// EnqueueRemote posts the project + task to /api/dispatch (stage-only).
+	if err := EnqueueRemote(context.Background(), node, "api", "add a health check"); err != nil {
+		t.Fatalf("EnqueueRemote: %v", err)
+	}
+	if enqProject != "api" || enqTask != "add a health check" {
+		t.Errorf("node received enqueue (project=%q task=%q), want (api, add a health check)", enqProject, enqTask)
+	}
+
+	// A wrong token is rejected, not silently accepted.
+	if err := EnqueueRemote(context.Background(), Node{Name: "box", BaseURL: srv.URL, Token: "wrong"}, "api", "x"); err == nil {
+		t.Error("EnqueueRemote with a bad token should error")
 	}
 }
 
