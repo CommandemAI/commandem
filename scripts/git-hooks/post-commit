@@ -28,6 +28,17 @@ if [ -d "$git_dir/rebase-merge" ] || [ -d "$git_dir/rebase-apply" ] || [ -f "$gi
     exit 0
 fi
 
+# Capture this commit into cross-project memory. `commandem post-commit` is FREE
+# and deterministic (it stores the commit subject/body/stat as a memory note --
+# NO LLM call, no cloud spend), so it's safe to run on every commit. This is
+# what makes the memory moat POPULATE BY DEFAULT: the audit found `recall`
+# returned nothing because population waited on the user discovering
+# `remember --import` / `post-commit --install`. Wiring it here (part of
+# `make hooks`) means every commit in a tracked repo silently records a lesson.
+# Best-effort + backgrounded so it never blocks or fails the commit; an
+# untracked repo is a no-op inside the verb.
+command -v commandem >/dev/null 2>&1 && commandem post-commit >/dev/null 2>&1 &
+
 # In a `case`, * spans '/' too, so cmd/* matches cmd/commandem/foo.go and
 # menubar/*.swift matches menubar/Sources/.../Foo.swift.
 go_changed=0
