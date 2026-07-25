@@ -531,30 +531,60 @@ struct FilesPaneView: View {
                         // formatted markdown - tables, code, lists, images -
                         // instead of raw source. Toggle in the header for
                         // source. Local images resolve against the file's dir.
+                        // DISPLAY-SLICED like the code branch: a full CLAUDE.md
+                        // (~120KB) as one MarkdownText re-measures per layout
+                        // proposal -- the same wedge class.
+                        let slice = FilesPaneView.previewSlice(content)
                         ScrollView {
-                            MarkdownText(text: content,
-                                         baseURL: URL(fileURLWithPath: "\(workingDir)/\(node.relativePath)").deletingLastPathComponent())
-                                .padding(Space.md)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 0) {
+                                if slice.truncated {
+                                    previewCapBanner(shown: slice.shown.count, total: content.count)
+                                }
+                                MarkdownText(text: slice.shown,
+                                             baseURL: URL(fileURLWithPath: "\(workingDir)/\(node.relativePath)").deletingLastPathComponent())
+                                    .padding(Space.md)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     } else {
                         let lang = languageForFile(node.name)
+                        // DISPLAY SLICE, the hang fix (2026-07-25 auto-samples,
+                        // 4/5 pane=detail:Files): the read cap (256KB) bounds IO,
+                        // but a 256KB monospaced Text is ~5k lines whose layout
+                        // is re-run on EVERY width proposal -- and this subtree
+                        // sits under DraggableSplit's GeometryReader + HSplitView
+                        // + flexible frames, whose proposal fan-out multiplies
+                        // that cost into a multi-second main-thread wedge
+                        // (GeometryReaderLayout.placeSubviews -> nested
+                        // _FlexFrameLayout sizeThatFits in the samples). Bound
+                        // the RENDERED text and every re-proposal is cheap; the
+                        // editor path (TextKit-hosted, cheap sizeThatFits) still
+                        // opens the full file.
+                        let slice = FilesPaneView.previewSlice(content)
                         ScrollView([.horizontal, .vertical]) {
-                            Text(highlighted ?? AttributedString(content))
-                                .font(.system(.caption, design: .monospaced))
-                                .textSelection(.enabled)
-                                .padding(Space.sm)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 0) {
+                                if slice.truncated {
+                                    previewCapBanner(shown: slice.shown.count, total: content.count)
+                                }
+                                Text(highlighted ?? AttributedString(slice.shown))
+                                    .font(.system(.caption, design: .monospaced))
+                                    .textSelection(.enabled)
+                                    .padding(Space.sm)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         // Highlight off-main; paint plain text until it's ready.
                         // Re-keyed on file + size + appearance so a file switch or
-                        // a dark/light toggle recolors.
+                        // a dark/light toggle recolors. Highlights the SLICE (the
+                        // rendered text), not the full buffer -- the O(file)
+                        // regex work should match what's on screen.
                         .task(id: "\(node.relativePath)|\(content.count)|\(colorScheme == .dark)") {
                             highlighted = nil
                             guard let lang else { return }
                             let dark = colorScheme == .dark
+                            let code = slice.shown
                             let result = await Task.detached(priority: .userInitiated) {
-                                SyntaxHighlight.highlight(code: content, language: lang, isDark: dark)
+                                SyntaxHighlight.highlight(code: code, language: lang, isDark: dark)
                             }.value
                             if !Task.isCancelled { highlighted = result }
                         }
@@ -647,6 +677,41 @@ struct FilesPaneView: View {
     // problem; "Open in VS Code" is the escape hatch), and markdown opens
     // rendered with a source-edit toggle. Binary/image/PDF get their viewers.
     private static let inlineEditCap = 2 * 1024 * 1024
+
+    // previewDisplayCap bounds what the READ-ONLY preview *renders* as a single
+    // SwiftUI Text/MarkdownText. Distinct from the read cap (256KB, bounds IO)
+    // and the edit cap above (bounds the TextKit buffer): SwiftUI can't
+    // virtualize within one Text, and this subtree is re-measured per layout
+    // proposal under two nested splits, so the RENDERED size is the hang
+    // budget (same doctrine as the chat pane's contentFoldThreshold). 48KB of
+    // monospaced code is ~1k lines -- plenty for a preview; the editor opens
+    // the whole file.
+    static let previewDisplayCap = 48 * 1024
+
+    // previewSlice caps content for display, cutting on a line boundary so the
+    // slice never ends mid-line (and never splits a UTF-8 rune -- String
+    // indices guarantee that). Pure; unit-tested.
+    static func previewSlice(_ content: String) -> (shown: String, truncated: Bool) {
+        guard content.count > previewDisplayCap else { return (content, false) }
+        let cut = String(content.prefix(previewDisplayCap))
+        if let nl = cut.lastIndex(of: "\n"), nl > cut.startIndex {
+            return (String(cut[..<nl]), true)
+        }
+        return (cut, true)
+    }
+
+    @ViewBuilder
+    private func previewCapBanner(shown: Int, total: Int) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "scissors")
+            Text("Preview shows the first \(ByteCountFormatter.string(fromByteCount: Int64(shown), countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .file)). Open in the editor or VS Code for the full file.")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, Space.md).padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.08))
+    }
 
     private func loadPreview(_ node: FileNode) {
         // Selecting another file leaves edit mode (unsaved edits are discarded --
