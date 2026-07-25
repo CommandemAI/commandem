@@ -102,6 +102,9 @@ commandem remove <pat>          # un-track a project (registry entry; in-repo to
 
 # Agent runtime (phase 15b full runtime). Guardrails before autonomy.
 commandem enqueue <pat> "<task>"  # queue a cross-project agent task (no run)
+commandem enqueue <node>:<proj> "<task>"  # STAGE a task on a fleet node
+                              #   (fleet.EnqueueRemote; safest push rung --
+                              #   stages a run, the node's runner runs it)
 commandem queue                   # list queued/in-flight/finished runs
 commandem queue --watch           # live run monitor: re-render every 2s
                                 #   (v2 conductor P6) until Ctrl-C
@@ -1572,12 +1575,25 @@ bidirectional state merge.
   menubar/phone attention mirror it without a per-tick network pull) is
   the documented fast-follow.
 
-- **Scope held deliberately.** v1 is READ-ONLY aggregation + the
-  targeted kill-through. Enqueueing work TO a remote node from the Mac
-  is a bigger surface (remote mutation) and is intentionally out --
-  the same "a bearer token must not be a remote shell" caution the web
-  surface already states. Activity-feed folding (the node's receipts,
-  already in its `/api/queue` response) is a documented fast-follow.
+- **Scope extended deliberately (user decision, 2026-07): remote-enqueue
+  is now IN, at the safest rung only.** `commandem enqueue <node>:<project>
+  "<task>"` STAGES a task on a registered node over its OWN gated
+  `/api/dispatch` (`fleet.EnqueueRemote`), mirroring the `kill --run
+  <node>:<id>` through-path -- routed remote ONLY when the prefix is a
+  REGISTERED node, so a local project whose name contains ':' still
+  resolves locally. This does NOT breach "a bearer token must not be a
+  remote shell": the endpoint it hits is the SAME one the phone already
+  uses, `enqueue` STAGES a durable AgentRun (phase queued) and executes
+  NOTHING, and the node's own runner runs it later under the node's
+  guardrails (denylist floor, quota-gating, plan-only unless the node
+  opted into `--auto-execute`). What stays OUT is free-form EXECUTION from
+  the Mac (a remote `exec`, or `conduct --execute` targeting a node) --
+  immediate remote command execution IS the "bearer token as remote shell"
+  line, and it is held. So the Mac now SEES (queue fold-in), STOPS
+  (KillRemote), and PUSHES the safest kind of work (EnqueueRemote) to a
+  node it owns; it does not run arbitrary commands there. Activity-feed
+  folding (the node's receipts, already in its `/api/queue` response) is a
+  documented fast-follow.
 
 ## Positioning (the thesis every feature is tested against)
 
@@ -2115,6 +2131,22 @@ that is recorded rather than denied.
   transparency log, local-go-build compiled tier. The app's Discover dashboard
   gets a Plugins tab whose install goes through a REVIEW SHEET (capabilities +
   lint + full source) -- no blind one-click for executables.
+  PLUGIN<->FLEET CONTRACT (made explicit 2026-07, the on-thesis half): every
+  plugin gets `COMMANDEM_BIN` ON PURPOSE -- interacting with the fleet is WHY a
+  plugin earns its place (a plugin that can't touch the fleet is just a script).
+  The paired guard is the `COMMANDEM_PLUGIN=1` marker: a commandem process that
+  sees it in its env was spawned BY a plugin and applies `pluginFleetGate`,
+  which bounds the interaction to the SAME boundary the MCP server holds --
+  OBSERVE + stage-dispatch, never command the fleet into autonomous action. It
+  refuses the unattended-execution / outward verbs OUTRIGHT (autopilot, nudge,
+  runner, web, control, node, deploy) and the fan-out verbs WITH `--execute`
+  (conduct/orchestrate/recipe -- a plugin may PREVIEW a broadcast, not dispatch
+  it), while leaving status/queue/recall/search/`enqueue`(stage)/open/ack/
+  snooze allowed. Best-effort in the `COMMANDEM_AGENT_RUN` honesty class (a
+  plugin could `env -u COMMANDEM_PLUGIN`); it raises the floor, not an airtight
+  wall (docs/plugin-security.md). Note a `network = false` plugin ALSO can't
+  reach a remote node (the deny-network sandbox blocks the POST), so remote-
+  fleet actions need a declared, moderated `network = true`.
 
 ## Dependencies
 

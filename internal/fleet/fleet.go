@@ -389,3 +389,49 @@ func KillRemote(ctx context.Context, n Node, runID string) error {
 	}
 	return nil
 }
+
+// EnqueueRemote STAGES an agent task on a node over its dispatch surface:
+// POST {node}/api/dispatch {"action":"enqueue","project":P,"flags":{"task":T}}.
+// It is the deliberate, bounded completion of fleet aggregation: the Mac already
+// SEES (queue fold-in) and STOPS (KillRemote) a node's runs; this lets it PUSH
+// new work too -- but ONLY the safest rung. enqueue STAGES a durable AgentRun
+// (phase queued) and executes NOTHING; the node's own runner runs it later,
+// under the node's guardrails (denylist floor, quota-gating, plan-only unless
+// the node opted into --auto-execute). So this is NOT "a bearer token as a
+// remote shell": no free-form command, no immediate execution, same gated
+// endpoint the phone already uses. project + task are validated node-side (the
+// node rejects a "-"-prefixed project/task as argument injection); we send them
+// as-is. The node enforces its own --allow-dispatch gate + token.
+func EnqueueRemote(ctx context.Context, n Node, project, task string) error {
+	cctx, cancel := context.WithTimeout(ctx, nodeTimeout)
+	defer cancel()
+	body, _ := json.Marshal(map[string]any{
+		"action":  "enqueue",
+		"project": project,
+		"flags":   map[string]string{"task": task},
+	})
+	req, err := http.NewRequestWithContext(cctx, http.MethodPost, n.BaseURL+"/api/dispatch", strings.NewReader(string(body)))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+n.Token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return errors.New("unauthorized (check the node token)")
+	}
+	if resp.StatusCode == http.StatusForbidden {
+		return errors.New("node refused dispatch (start it with --allow-dispatch)")
+	}
+	if resp.StatusCode == http.StatusBadRequest {
+		return errors.New("node rejected the enqueue (empty or flag-like project/task)")
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("node returned %s", resp.Status)
+	}
+	return nil
+}

@@ -725,7 +725,7 @@ func TestNodeBootstrap(t *testing.T) {
 func TestFleetLifecycle(t *testing.T) {
 	c := newCLI(t)
 	const tok = "fleet-node-token-abcdefgh"
-	var killed string
+	var killed, enqProject, enqTask string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+tok {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -742,11 +742,17 @@ func TestFleetLifecycle(t *testing.T) {
 			})
 		case "/api/dispatch":
 			var body struct {
-				Action string            `json:"action"`
-				Flags  map[string]string `json:"flags"`
+				Action  string            `json:"action"`
+				Project string            `json:"project"`
+				Flags   map[string]string `json:"flags"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
-			killed = body.Flags["run"]
+			switch body.Action {
+			case "enqueue":
+				enqProject, enqTask = body.Project, body.Flags["task"]
+			default:
+				killed = body.Flags["run"]
+			}
 			w.WriteHeader(http.StatusOK)
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -798,6 +804,16 @@ func TestFleetLifecycle(t *testing.T) {
 	}
 	if killed != "1700000000-aaa" {
 		t.Errorf("node received kill for %q, want the un-namespaced 1700000000-aaa", killed)
+	}
+
+	// enqueue-through: `enqueue <node>:<project> <task>` STAGES on the node's
+	// dispatch (safest push rung), not locally.
+	out, stderr, code = c.run("enqueue", "box:remoteproj", "add a health check")
+	if code != 0 || !strings.Contains(out, "staged a task") {
+		t.Fatalf("enqueue-through exit %d:\n%s\n%s", code, out, stderr)
+	}
+	if enqProject != "remoteproj" || enqTask != "add a health check" {
+		t.Errorf("node received enqueue (project=%q task=%q), want (remoteproj, add a health check)", enqProject, enqTask)
 	}
 
 	// rm -> unregistered.
