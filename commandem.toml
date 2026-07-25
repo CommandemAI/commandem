@@ -628,4 +628,11 @@ check_interval_minutes = 15
   note = "The blueprints (starter recipes) are the community marketplace's highest-value contribution type -- they encode a CONVENTION (build-a-project-type to a quality bar), the enduring/non-commoditizable kind. Established the research-* starter family alongside site-*/app-* (recipe.starterPrefixes, mirrored in build-gallery.py + TestCategory): build-a-new-project blueprints whose bar is REPRODUCIBILITY/provenance, not a11y/Lighthouse -- the research-group-shaped bar. FOUR shipped as COMMUNITY gallery recipes (gallery/community/; make gallery = 15 builtin + 5 community): research-repro (make your work reproducible -- pinned env, seed, datasheet, regenerable results, PII/leak guard), research-ml (experiment rigor -- config-driven runs, tracked metrics, fixed held-out split + leakage guard, model card), research-paper (claim-by-claim reproduction via CLAIMS.md, ACM reproduce-vs-replicate honesty), research-pipeline (a correct re-runnable DAG with validated data boundaries, immutable raw). Each is fleet-broadcastable (recipe run <name> --all) and plugin-stageable under the fleet contract."
   milestone = "Prove the cross-project moat"
   issue = 0
+
+[[phase]]
+  title = "Recipe Library in the app"
+  status = "done"
+  note = "Closed the gap where the app's Discover tab was registry-ONLY: with no registry hosted, it showed an empty 'set a registry' screen and the recipes you already have (builtin blueprints + imported community ones) weren't reachable in the app at all. Added a Library segment (default) that needs no registry -- lists 'commandem recipe ls --json' grouped Starters/Analysis, searchable, builtin/yours badges, expandable template, and a Use menu that copies the prompt OR renders it for a project and tees it into that project's chat composer (pendingDraft). Surfaces the research-* blueprints + every builtin blueprint from the menubar, not just the CLI. Verified compile + data-shape + swift test; the live-snapshot harness can't pixel-capture a modal sheet (its documented blind spot)."
+  milestone = "Absorb the vendor surfaces"
+  issue = 0
 # <<< commandem roadmap <<<
