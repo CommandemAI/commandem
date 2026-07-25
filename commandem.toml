@@ -593,4 +593,11 @@ check_interval_minutes = 15
   note = "Live monitoring (auto-sample on CPU spike + hang breadcrumb) caught a 6.4s main-thread HANG named pane=detail:Files: the Files tree used a recursive AnyView(ForEach) that a LazyVStack can't virtualize into, so expanding a big/deep dir laid out every descendant. Fixed with flatVisibleRows -> a flat ForEach the LazyVStack virtualizes (O(visible)). Note: the user had been on a STALE build missing prior perf fixes, which is why lag persisted; now on current. The diagnostic pairing (hang detector + pane breadcrumb + auto-sample) turned this from a multi-hour hunt into an instant named capture."
   milestone = "Prove the cross-project moat"
   issue = 0
+
+[[phase]]
+  title = "Power-user audit: convert the daily driver"
+  status = "done"
+  note = "Fresh 2-agent power-user audit (daily-driver + moat-vs-commodity). Shipped its top findings: (1) de-noised attention -- parked sessions (agent-spoke-last / WaitingInput) no longer flagged as stalls, only genuinely-stuck (you-spoke-last, agent silent); morning view 3->1 live. (2) cost leads with usage share + tokens, dollar demoted+caveated (was a fake k headline). (3) memory populates by default -- free post-commit capture wired into make hooks (was 4 entries, empty moat). (4) tmux-native open + --print (dispatch lands in your multiplexer, not Terminal.app). (5) queue --json -> object envelope (Swift-tolerant). (6) pruned 4 self-contained commodity verbs (130->126). DEFERRED as deliberate decisions: fleet remote-enqueue (crosses the documented 'bearer token != remote shell' line) and the recipe/plugin marketplace spinout (~5k LOC, irreversible repo split)."
+  milestone = "Prove the cross-project moat"
+  issue = 0
 # <<< commandem roadmap <<<
