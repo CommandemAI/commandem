@@ -553,7 +553,21 @@ section above or in `commandem <verb> -h`.
   session on attention projects;
   `brief-me` AI daily briefing (reads state); `eval-codebase` LLM codebase
   assessment; `route` pick the best available model for a task (the
-  inspectable side of `--model auto`); `model` show/switch the LOCAL model
+  inspectable side of `--model auto`); `measure` the context-effectiveness
+  harness (roadmap phase 51, the "measured, not stockpiled" defensive
+  claim): a with/without A/B over the context commandem INJECTS -- each
+  micro-task runs bare and again with the artifact's REAL text prepended
+  (the shipped brief-module Render(), the builtin recipe, a memory-seed
+  block), scored by DETERMINISTIC checkers (no LLM judge; the `model
+  --grade` doctrine) -- pass-rate delta + token cost per artifact, verdicts
+  HELPS/INERT/HURTS. The seed task is deliberately NON-DERIVABLE (the
+  answer names a flag that exists only in the seed) so it isolates whether
+  the model USES injected memory; an INERT directive on a strong model is
+  a finding (prune it there), not a failure -- the SWE-Skills-Bench result
+  commandem positions against (39/49 public skills add zero). Dry-run free;
+  `--execute` spends (confirm-once); results ACCUMULATE in
+  measurements.jsonl (`--history`); single-turn proxy honesty documented
+  in docs/measurement.md; `model` show/switch the LOCAL model
   the way you'd switch it inside the service that serves it -- it
   AUTO-DISCOVERS the server (ollama / LM Studio / vLLM / llama.cpp on their
   default ports, via the OpenAI-compatible `GET /models` every one of them

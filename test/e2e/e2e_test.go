@@ -1238,6 +1238,67 @@ func TestMemoryRoundTrip(t *testing.T) {
 	}
 }
 
+// TestMeasure covers the context-effectiveness harness's FREE surfaces: the
+// dry-run plan (no provider calls -- hermetic), the empty history state, and
+// the usage contract. --execute is deliberately not driven here (it spends
+// provider tokens; the A/B loop is unit-tested with a fake provider).
+func TestMeasure(t *testing.T) {
+	c := newCLI(t)
+
+	// Dry-run: the battery plan, free, exit 0.
+	out, _, code := c.run("measure")
+	if code != 0 || !strings.Contains(out, "Dry-run (free)") {
+		t.Fatalf("measure dry-run exit %d:\n%s", code, out)
+	}
+	for _, want := range []string{"directive-secrets", "recipe-find-bugs", "seed-nonderivable"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("dry-run plan missing task %s:\n%s", want, out)
+		}
+	}
+
+	// --json: object envelope with the battery + dry_run marker.
+	out, _, code = c.run("measure", "--json")
+	if code != 0 {
+		t.Fatalf("measure --json exit %d:\n%s", code, out)
+	}
+	var plan struct {
+		DryRun  bool `json:"dry_run"`
+		Calls   int  `json:"calls"`
+		Battery []struct {
+			Task          string `json:"task"`
+			ContextTokens int    `json:"context_tokens"`
+		} `json:"battery"`
+	}
+	if err := json.Unmarshal([]byte(out), &plan); err != nil {
+		t.Fatalf("measure --json invalid: %v\n%s", err, out)
+	}
+	if !plan.DryRun || len(plan.Battery) != 5 || plan.Calls != 10 {
+		t.Errorf("plan = dry_run=%v battery=%d calls=%d, want true/5/10", plan.DryRun, len(plan.Battery), plan.Calls)
+	}
+	for _, b := range plan.Battery {
+		if b.ContextTokens <= 0 {
+			t.Errorf("task %s reports no context tokens", b.Task)
+		}
+	}
+
+	// Kind filter narrows the battery; seeds = 1 task = 2 calls.
+	out, _, code = c.run("measure", "seeds", "--json")
+	if code != 0 || !strings.Contains(out, `"calls": 2`) {
+		t.Errorf("measure seeds --json exit %d, want 2 calls:\n%s", code, out)
+	}
+
+	// Empty history is a clean zero state, not an error.
+	out, _, code = c.run("measure", "--history")
+	if code != 0 || !strings.Contains(out, "no measurements yet") {
+		t.Errorf("measure --history (empty) exit %d:\n%s", code, out)
+	}
+
+	// Unknown subject -> usage, exit 2.
+	if _, _, code = c.run("measure", "bogus-kind"); code != 2 {
+		t.Errorf("measure bogus-kind exit = %d, want 2", code)
+	}
+}
+
 func TestObservationVerbs(t *testing.T) {
 	c := newCLI(t)
 	c.gitRepo("alpha")
