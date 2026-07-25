@@ -684,7 +684,19 @@ section above or in `commandem <verb> -h`.
   bar that had been mis-applied to the dashboard/store. The prompt
   collection the guided mode will surface -- `recipe run site-landing
   <proj> "<brief>"` renders the full prompt with the user's brief in
-  {{input}}. Recipes carry an optional `+++ TOML +++` frontmatter block
+  {{input}}. FLEET-BROADCAST (`recipe run <name> --all|--group|--tag
+  [input]`): renders the recipe with EACH project's OWN context and
+  DISPATCHES it across the set as isolated autopilot runs through the
+  SAME guarded fan-out as `orchestrate --all` (`orchestrateAcross`'s
+  `taskFor` seam) -- every guardrail inherited unchanged (dry-run by
+  default, confirm-once, one throwaway worktree per project, the
+  RiskyToolDenylist floor, `commandem kill`, per-project turn/budget
+  caps, a receipt each; `--execute` dispatches, `--fanout`/`--verify`/
+  `--allow`/`--allow-web`/`--model` compose). This is the recipe library
+  meeting the fleet: a templated operation ("audit deps", "add a
+  security header", "write a README") run across many repos at once,
+  each rendered for its own project, not a verbatim broadcast. Recipes
+  carry an optional `+++ TOML +++` frontmatter block
   (tags/stack/level facets), backward-compatible (absent = the original
   body-only contract; malformed = stripped, never leaked into the prompt),
   surfaced in `recipe ls --json`. `recipe export`/`recipe import` are the two

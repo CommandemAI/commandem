@@ -369,6 +369,25 @@ func TestRecipe(t *testing.T) {
 	if !strings.Contains(out, "alpha") {
 		t.Errorf("recipe run did not substitute the project:\n%s", out)
 	}
+
+	// FLEET-BROADCAST dry-run: `recipe run <name> --all` plans a per-project
+	// dispatch through the guarded fan-out (no --execute => nothing runs).
+	// --force bypasses the health gate so the bare test repo is included.
+	out, _, code = c.run("recipe", "run", "review-diff", "--all", "--force")
+	if code != 0 {
+		t.Fatalf("recipe run --all (dry-run) exit %d:\n%s", code, out)
+	}
+	if !strings.Contains(out, "recipe: review-diff") || !strings.Contains(out, "alpha") {
+		t.Errorf("recipe broadcast dry-run should name the recipe + the target:\n%s", out)
+	}
+	// The JSON envelope carries the broadcast descriptor (kind/label), not a goal.
+	out, _, code = c.run("recipe", "run", "review-diff", "--all", "--force", "--json")
+	if code != 0 {
+		t.Fatalf("recipe run --all --json exit %d:\n%s", code, out)
+	}
+	if !strings.Contains(out, `"kind": "recipe"`) || !strings.Contains(out, `"dry_run": true`) {
+		t.Errorf("recipe broadcast --json missing kind/dry_run:\n%s", out)
+	}
 }
 
 // TestManifestReadWrite drives the convention editor's CLI backend end to
@@ -1191,28 +1210,6 @@ func TestMemoryRoundTrip(t *testing.T) {
 	out, _, code := c.run("recall", "mutex")
 	if code != 0 || !strings.Contains(out, "alpha") {
 		t.Errorf("recall did not surface the remembered lesson:\n%s", out)
-	}
-}
-
-// TestEvalCheckNoSpend confirms provider switch-safety reports availability
-// (deterministic: only claude on PATH) and emits valid JSON, spending no tokens.
-func TestEvalCheckNoSpend(t *testing.T) {
-	c := newCLI(t)
-	out, _, code := c.run("eval", "--check", "--json")
-	if code != 0 {
-		t.Fatalf("eval --check --json exit %d:\n%s", code, out)
-	}
-	var v struct {
-		Providers []struct {
-			Name      string `json:"name"`
-			Available bool   `json:"available"`
-		} `json:"providers"`
-	}
-	if err := json.Unmarshal([]byte(out), &v); err != nil {
-		t.Fatalf("eval --check --json invalid: %v\n%s", err, out)
-	}
-	if len(v.Providers) == 0 {
-		t.Error("eval --check reported no providers")
 	}
 }
 

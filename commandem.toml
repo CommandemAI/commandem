@@ -600,4 +600,11 @@ check_interval_minutes = 15
   note = "Fresh 2-agent power-user audit (daily-driver + moat-vs-commodity). Shipped its top findings: (1) de-noised attention -- parked sessions (agent-spoke-last / WaitingInput) no longer flagged as stalls, only genuinely-stuck (you-spoke-last, agent silent); morning view 3->1 live. (2) cost leads with usage share + tokens, dollar demoted+caveated (was a fake k headline). (3) memory populates by default -- free post-commit capture wired into make hooks (was 4 entries, empty moat). (4) tmux-native open + --print (dispatch lands in your multiplexer, not Terminal.app). (5) queue --json -> object envelope (Swift-tolerant). (6) pruned 4 self-contained commodity verbs (130->126). DEFERRED as deliberate decisions: fleet remote-enqueue (crosses the documented 'bearer token != remote shell' line) and the recipe/plugin marketplace spinout (~5k LOC, irreversible repo split)."
   milestone = "Prove the cross-project moat"
   issue = 0
+
+[[phase]]
+  title = "Fleet-broadcast recipes"
+  status = "done"
+  note = "recipe run <name> --all/--group/--tag renders the recipe with EACH project's own context and dispatches it across the set as isolated autopilot runs through the SAME guarded fan-out as orchestrate --all (orchestrateAcross gains a taskFor seam). Every guardrail inherited: dry-run by default, confirm-once, one throwaway worktree per project, the RiskyToolDenylist floor, commandem kill, per-project turn/budget caps, a receipt each. This is the FIRST on-thesis marketplace increment (the reframe: recipes/plugins that modify + interact with the fleet, not a spun-out artifact store) -- the recipe library meeting the fleet: one templated operation run across many repos at once, each rendered for its own project. Flags --execute/--fanout/--verify/--allow/--allow-web/--model compose. e2e-tested (broadcast dry-run + JSON envelope)."
+  milestone = "Prove the cross-project moat"
+  issue = 0
 # <<< commandem roadmap <<<
