@@ -337,7 +337,16 @@ func queueOnce(jsonOut, prune bool) int {
 			}
 			enriched[i] = rj
 		}
-		out, err := json.MarshalIndent(enriched, "", "  ")
+		// Object envelope with a named key (the --json convention + the web
+		// /api/queue shape), replacing the legacy bare array. The menubar decoder
+		// accepts both, so this needs no lockstep release. `runs` is never null:
+		// an empty queue emits [].
+		if enriched == nil {
+			enriched = []runJSON{}
+		}
+		out, err := json.MarshalIndent(map[string]any{
+			"runs": enriched, "schema_version": 1,
+		}, "", "  ")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
