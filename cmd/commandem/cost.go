@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -108,25 +109,87 @@ func cmdCost(cmd *cobra.Command, args []string) int {
 		return emitJSON(rep)
 	}
 
-	hdr := "Claude cost estimate (all time)"
+	span := "all time"
 	if period != "" {
-		hdr = fmt.Sprintf("Claude cost estimate (last %s)", period)
+		span = "last " + period
 	}
-	fmt.Println(hdr)
-	fmt.Println()
+	// LEAD with relative share + tokens, not a dollar headline. On a flat-rate
+	// (Max) plan the dollar figure is an estimate vs LIST pricing, not the user's
+	// bill -- an audit finding was that a "$14k" headline reads as fake and
+	// erodes trust. What actually matters for a quota plan is WHICH project/task
+	// burns the most, i.e. the relative share; the dollar rides along, abbreviated
+	// and clearly caveated.
+	fmt.Printf("Claude usage share (%s)\n\n", span)
 	if len(rep.Projects) == 0 {
 		fmt.Println("  No Claude sessions found.")
 		return 0
 	}
+	total := rep.Total.EstCostUSD
+	maxShare := 0.0
+	if total > 0 {
+		maxShare = rep.Projects[0].EstCostUSD / total * 100 // sorted desc, so [0] is largest
+	}
 	for _, p := range rep.Projects {
-		fmt.Printf("  %-26s $%.2f  (%d sessions)\n", p.Name, p.EstCostUSD, p.Sessions)
+		share := 0.0
+		if total > 0 {
+			share = p.EstCostUSD / total * 100
+		}
+		toks := p.InputTokens + p.OutputTokens
+		fmt.Printf("  %-24s %4.0f%%  %-8s %9s tok   ~%s\n",
+			clip(p.Name, 24), share, shareBar(share, maxShare), humanTokens(toks), abbrevUSD(p.EstCostUSD))
 	}
 	fmt.Println()
-	fmt.Printf("  Total: $%.2f across %d sessions\n", rep.Total.EstCostUSD, rep.Total.Sessions)
+	fmt.Printf("  Total: %s tokens across %d sessions  (~%s vs list)\n",
+		humanTokens(rep.Total.InputTokens+rep.Total.OutputTokens), rep.Total.Sessions, abbrevUSD(total))
 	fmt.Println()
-	fmt.Println("  (cache-aware, per-model estimate vs published list pricing;")
-	fmt.Println("   actual subscription spend differs. See `tokens` for the breakdown.)")
+	fmt.Println("  Share = each project's portion of the burn. On a flat-rate plan the $ is")
+	fmt.Println("  an estimate vs LIST pricing (relative analysis, NOT your bill).")
+	fmt.Println("  `tokens` has the by-session / by-model breakdown.")
 	return 0
+}
+
+// humanTokens abbreviates a token count: 19_640_000_000 -> "19.6B".
+func humanTokens(n int64) string {
+	f := float64(n)
+	switch {
+	case f >= 1e9:
+		return fmt.Sprintf("%.1fB", f/1e9)
+	case f >= 1e6:
+		return fmt.Sprintf("%.1fM", f/1e6)
+	case f >= 1e3:
+		return fmt.Sprintf("%.0fK", f/1e3)
+	default:
+		return fmt.Sprintf("%d", n)
+	}
+}
+
+// abbrevUSD renders a dollar estimate compactly + de-emphasized: $14293 ->
+// "$14.3k", $9.40 -> "$9.40". Deliberately terse so it reads as a rough
+// magnitude, not a precise invoice.
+func abbrevUSD(f float64) string {
+	switch {
+	case f >= 1000:
+		return fmt.Sprintf("$%.1fk", f/1000)
+	case f >= 1:
+		return fmt.Sprintf("$%.0f", f)
+	default:
+		return fmt.Sprintf("$%.2f", f)
+	}
+}
+
+// shareBar is a small proportional bar, scaled so the LARGEST share fills it
+// (relative comparison across the fleet, not an absolute-of-100% bar that would
+// be a sliver when spread over a dozen projects).
+func shareBar(share, maxShare float64) string {
+	const width = 8
+	if maxShare <= 0 {
+		return ""
+	}
+	n := int(share/maxShare*float64(width) + 0.5)
+	if n > width {
+		n = width
+	}
+	return strings.Repeat("█", n)
 }
 
 func cmdCostSingle(pattern string, since time.Time, period string, jsonOut bool) int {
@@ -142,18 +205,17 @@ func cmdCostSingle(pattern string, since time.Time, period string, jsonOut bool)
 		return emitJSON(row)
 	}
 
-	hdr := fmt.Sprintf("Claude cost estimate for %s (all time)", p.Name)
+	span := "all time"
 	if period != "" {
-		hdr = fmt.Sprintf("Claude cost estimate for %s (last %s)", p.Name, period)
+		span = "last " + period
 	}
-	fmt.Println(hdr)
-	fmt.Println()
+	fmt.Printf("Claude usage for %s (%s)\n\n", p.Name, span)
 	fmt.Printf("  sessions        %d\n", row.Sessions)
-	fmt.Printf("  input tokens    %s\n", commifyInt64(row.InputTokens))
-	fmt.Printf("  output tokens   %s\n", commifyInt64(row.OutputTokens))
-	fmt.Printf("  est. cost       $%.2f\n", row.EstCostUSD)
+	fmt.Printf("  tokens          %s  (input incl. cache %s, output %s)\n",
+		humanTokens(row.InputTokens+row.OutputTokens), commifyInt64(row.InputTokens), commifyInt64(row.OutputTokens))
+	fmt.Printf("  est. vs list    ~%s\n", abbrevUSD(row.EstCostUSD))
 	fmt.Println()
-	fmt.Println("  (cache-aware, per-model estimate vs published list pricing;")
-	fmt.Println("   actual subscription spend differs. See `tokens` for the breakdown.)")
+	fmt.Println("  On a flat-rate plan the $ is an estimate vs LIST pricing, not your bill.")
+	fmt.Printf("  `tokens %s` has the by-session / by-model breakdown.\n", p.Name)
 	return 0
 }
