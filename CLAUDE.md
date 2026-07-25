@@ -362,12 +362,17 @@ keeps the logging but suppresses alerts (use it when probing).
 **Stale-build detection (`AppUpdateWatch`)** is the sibling diagnostic, from
 the same incident: the app binary was rebuilt at 13:11 while the running
 process had started at 03:47, so for nine hours the window on screen ran
-pre-fix code and the only symptom was "commandem is not responding". The
-post-commit hook DELIBERATELY does not kill the app to force a relaunch
-(with parallel agent sessions committing here, that shot the user's app down
-mid-session on every menubar commit -- see the NO-KILL staged install in
-build.sh); it notifies, but a transient banner is missable, which is exactly
-how the nine hours went unnoticed. So the app polls the installed
+pre-fix code and the only symptom was "commandem is not responding". NO
+install path -- the post-commit hook OR a manual `build.sh release install`
+-- kills the running app to force a relaunch (with parallel agent sessions
+committing here, and with the maintainer running manual installs to verify
+UI, that shot the user's app down mid-session; a build must NEVER auto-restart
+the app). NO-KILL is now the DEFAULT for every install: when the app is
+running, build.sh atomic-swaps the bundle (APFS keeps the process's unlinked
+files open) and leaves the process alive. The only force-replace is an
+explicit, opt-in `COMMANDEM_INSTALL_KILL=1` (never set by the hook). It
+notifies via the persistent banner, but a transient notification is missable,
+which is exactly how the nine hours went unnoticed. So the app polls the installed
 executable's mtime against its own launch time (one stat every 30s, stopping
 at the first hit) and, when it falls behind, flashes once and adds a
 PERSISTENT "Relaunch to update" item to the menubar menu. The user still

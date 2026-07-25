@@ -71,25 +71,31 @@ RUN_APP="${APP}"
 if [ "${DO_INSTALL}" = "install" ]; then
   DEST="/Applications/Commandem.app"
   echo "Installing to ${DEST}..."
-  if [ -n "${COMMANDEM_INSTALL_NO_KILL:-}" ] && pgrep -f "Commandem.app/Contents/MacOS/Commandem" >/dev/null 2>&1; then
-    # NO-KILL staged install (the post-commit hook sets this): the app is IN
-    # USE, and shooting it mid-session to swap bundles reads as a crash --
-    # with two agent sessions committing to this repo, the user's app was
-    # getting killed on every menubar commit. Atomic-swap the bundle instead:
-    # the running process keeps its old (unlinked) files open -- safe on APFS
-    # -- and a notification tells the user a relaunch picks up the new build.
-    # A manual `build.sh release install` (no env var) still kills+relaunches:
-    # that invocation IS the intent to swap now.
-    OLD="${DEST}.old.$$"
-    mv "${DEST}" "${OLD}" 2>/dev/null || true
-    cp -R "${APP}" "${DEST}"
-    rm -rf "${OLD}"
-    osascript -e 'display notification "New build installed. Relaunch Commandem to pick it up." with title "Commandem updated"' 2>/dev/null || true
-    echo "Installed ${DEST} (running instance left alive; relaunch to pick up)"
+  if pgrep -f "Commandem.app/Contents/MacOS/Commandem" >/dev/null 2>&1; then
+    # NEVER kill a running instance (this is now the DEFAULT for every install,
+    # manual OR the post-commit hook). Shooting the app mid-session to swap
+    # bundles reads as a crash, loses window state, and -- with agent sessions
+    # committing to this repo -- was taking the user's app down under them. So a
+    # build NEVER auto-restarts the app: atomic-swap the bundle instead (APFS
+    # keeps the running process's now-unlinked files open, safe), and the
+    # PERSISTENT "Relaunch to update" menu banner hands the relaunch to the
+    # user, when THEY choose. The ONLY force-replace escape hatch is an explicit
+    # COMMANDEM_INSTALL_KILL=1 (named + opt-in, never the default).
+    if [ -n "${COMMANDEM_INSTALL_KILL:-}" ]; then
+      pkill -f "Commandem.app/Contents/MacOS/Commandem" 2>/dev/null || true
+      sleep 1
+      rm -rf "${DEST}"
+      cp -R "${APP}" "${DEST}"
+    else
+      OLD="${DEST}.old.$$"
+      mv "${DEST}" "${OLD}" 2>/dev/null || true
+      cp -R "${APP}" "${DEST}"
+      rm -rf "${OLD}"
+      osascript -e 'display notification "New build installed. Relaunch Commandem to pick it up." with title "Commandem updated"' 2>/dev/null || true
+      echo "Installed ${DEST} (running instance left alive; relaunch from the menu to pick it up)"
+    fi
   else
-    # Quit a running instance so the bundle isn't replaced under it.
-    pkill -f "Commandem.app/Contents/MacOS/Commandem" 2>/dev/null || true
-    sleep 1
+    # No running instance to preserve -- a plain clean replace.
     rm -rf "${DEST}"
     cp -R "${APP}" "${DEST}"
   fi

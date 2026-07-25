@@ -94,7 +94,10 @@ if [ "$swift_changed" = 1 ]; then
             rc=0
             while [ -e "$pending" ]; do
                 rm -f "$pending"
-                if COMMANDEM_INSTALL_NO_KILL=1 nice -n 19 ./menubar/build.sh release install >"$log" 2>&1; then rc=0; else rc=1; fi
+                # build.sh never kills a running app now (no-kill is the default;
+                # COMMANDEM_INSTALL_KILL=1 is the only force-replace opt-in), so the
+                # hook just installs -- it can't take the user's app down mid-session.
+                if nice -n 19 ./menubar/build.sh release install >"$log" 2>&1; then rc=0; else rc=1; fi
             done
             if [ "$rc" = 0 ]; then
                 osascript -e "display notification \"Commandem.app rebuilt + installed\" with title \"commandem post-commit\"" >/dev/null 2>&1
