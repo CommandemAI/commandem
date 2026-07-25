@@ -129,64 +129,6 @@ func cmdCommit(cmd *cobra.Command, args []string) int {
 	return 0
 }
 
-// cmdTestgap analyzes recent changes for MISSING TESTS using a local-first model:
-// which changed functions/branches/edge cases lack a test, and the concrete tests
-// to add. Reads the uncommitted diff, else the last commit's diff.
-func cmdTestgap(cmd *cobra.Command, args []string) int {
-	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: testgap requires a single <project> pattern.")
-		return 2
-	}
-	cfg, code := resolveConfig(args[0])
-	if cfg == nil {
-		return code
-	}
-	model, _ := cmd.Flags().GetString("model")
-	jsonOut, _ := cmd.Flags().GetBool("json")
-
-	diff := strings.TrimSpace(gitCapture(cfg.WorkingDir, "diff"))
-	scope := "uncommitted changes"
-	if diff == "" {
-		diff = strings.TrimSpace(gitCapture(cfg.WorkingDir, "show", "--format=", "HEAD"))
-		scope = "the last commit"
-	}
-	if diff == "" {
-		fmt.Fprintln(os.Stderr, "commandem: no recent changes to analyze (nothing uncommitted and no commits).")
-		return 1
-	}
-
-	provider, err := resolveLocalFirst(model)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 1
-	}
-	if !provider.Available() {
-		fmt.Fprintf(os.Stderr, "commandem: the %s provider isn't available (configure it, or pass --model).\n", provider.Name())
-		return 1
-	}
-
-	prompt := "Analyze this git diff for TEST COVERAGE GAPS.\n\n" +
-		"For the changed code, identify functions, branches, and edge cases that are NOT " +
-		"covered by a test in the diff. List concrete tests to ADD -- each as a short name " +
-		"plus what it should assert -- prioritized by risk (bug-prone or user-facing first). " +
-		"Be specific to THIS code; skip generic advice. If the diff already adds adequate " +
-		"tests, say so briefly. Output markdown.\n\n" +
-		"Diff:\n" + capDiff(diff, min(16000, llm.InputCharBudget(provider, 1200)))
-
-	out, err := provider.Query(prompt, 1200)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: analysis failed: %v\n", err)
-		return 1
-	}
-	out = strings.TrimSpace(out)
-
-	if jsonOut {
-		return emitJSON(map[string]any{"project": cfg.Name, "provider": provider.Name(), "scope": scope, "analysis": out})
-	}
-	fmt.Printf("Test-gap analysis for %s (%s, via %s):\n\n%s\n", cfg.Name, scope, provider.Name(), out)
-	return 0
-}
-
 // cleanDraft strips the wrappers a model sometimes adds around a commit message
 // (a leading "Here's ..." line, surrounding ``` fences) so the output is ready to
 // paste or pipe to `git commit -F -`.
