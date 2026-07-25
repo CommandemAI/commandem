@@ -386,6 +386,15 @@ type orchestrateAcrossOpts struct {
 	allow            []string
 	yes, force       bool
 	jsonOut          bool
+	// taskFor, when set, computes the PER-PROJECT task instead of broadcasting
+	// `goal` verbatim -- the seam that lets `recipe run --all/--group/--tag`
+	// render a recipe with each project's own context and dispatch it through
+	// the same guarded fan-out (worktree isolation, denylist floor, kill,
+	// receipts). label is the human/JSON descriptor for that mode ("recipe:
+	// <name>"); kind/branchTag name the run in receipts (default orchestrate).
+	taskFor         func(registry.ProjectConfig) string
+	label           string
+	kind, branchTag string
 }
 
 // orchestrateAcross broadcasts ONE goal to a selected set of projects
@@ -397,9 +406,19 @@ type orchestrateAcrossOpts struct {
 // is user-invoked and one-shot -- deliberately NOT an always-on swarm.
 func orchestrateAcross(o orchestrateAcrossOpts) int {
 	goal := strings.TrimSpace(o.goal)
-	if goal == "" {
+	if o.taskFor == nil && goal == "" {
 		fmt.Fprintln(os.Stderr, "commandem: cross-project orchestrate needs --goal \"<goal>\".")
 		return 2
+	}
+	// Display + receipt naming: a verbatim broadcast is "goal: <goal>" under the
+	// orchestrate kind; a taskFor mode (recipe) supplies its own label + kind.
+	label := o.label
+	if label == "" {
+		label = "goal: " + goal
+	}
+	kind, branchTag := o.kind, o.branchTag
+	if kind == "" {
+		kind, branchTag = "orchestrate", "orch"
 	}
 	// JSON mode has no interactive confirm (the prompt would corrupt the
 	// JSON stream) -- require the explicit --yes, same contract as conduct.
@@ -445,8 +464,8 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	// Plan view (human dry-run output). Suppressed in --json mode so stdout
 	// carries only the JSON payload (the menubar parses it).
 	if !o.jsonOut {
-		fmt.Printf("commandem: orchestrate --goal across %d project(s), up to %d concurrent, each isolated in its own worktree:\n", len(targets), fanout)
-		fmt.Printf("  goal: %s\n", goal)
+		fmt.Printf("commandem: %s across %d project(s), up to %d concurrent, each isolated in its own worktree:\n", kind, len(targets), fanout)
+		fmt.Printf("  %s\n", label)
 		for _, p := range targets {
 			fmt.Printf("  - %s (%s)\n", p.Name, p.WorkingDir)
 		}
@@ -467,7 +486,8 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 				names[i] = p.Name
 			}
 			return emitJSON(map[string]any{
-				"goal": goal, "projects": names, "fanout": fanout, "dry_run": true,
+				"goal": goal, "label": label, "kind": kind,
+				"projects": names, "fanout": fanout, "dry_run": true,
 			})
 		}
 		fmt.Println("\ncommandem: dry run. Re-run with --execute to fan out (worktree-isolated, denylist floor).")
@@ -510,16 +530,20 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 
 	assignments := make([]projectAssignment, len(targets))
 	for i, p := range targets {
-		assignments[i] = projectAssignment{proj: p, task: goal}
+		task := goal
+		if o.taskFor != nil {
+			task = o.taskFor(p) // per-project rendered task (recipe mode)
+		}
+		assignments[i] = projectAssignment{proj: p, task: task}
 	}
 
 	if !o.jsonOut {
-		fmt.Printf("\ncommandem: orchestrating %d project(s) (fan-out %d)...\n", len(targets), fanout)
+		fmt.Printf("\ncommandem: %s across %d project(s) (fan-out %d)...\n", kind, len(targets), fanout)
 	}
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
 		fanout: fanout, maxTurns: o.maxTurns, maxBudget: o.maxBudget,
 		model: o.model, effort: o.effort, verifyCmd: o.verifyCmd,
-		allowWeb: o.allowWeb, allow: o.allow, kind: "orchestrate", branchTag: "orch",
+		allowWeb: o.allowWeb, allow: o.allow, kind: kind, branchTag: branchTag,
 	})
 	if rerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", rerr)
@@ -541,11 +565,12 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 			out = append(out, acrossResult{SubResult: r, Project: targets[r.ID-1].Name})
 		}
 		return emitJSON(map[string]any{
-			"goal": goal, "fanout": fanout, "total_cost_usd": totalCost, "results": out,
+			"goal": goal, "label": label, "kind": kind,
+			"fanout": fanout, "total_cost_usd": totalCost, "results": out,
 		})
 	}
 
-	fmt.Printf("\ncommandem: cross-project orchestration complete -- %d project(s), ~$%.2f total.\n", len(results), totalCost)
+	fmt.Printf("\ncommandem: %s complete -- %d project(s), ~$%.2f total.\n", kind, len(results), totalCost)
 	for _, r := range results {
 		p := targets[r.ID-1]
 		fmt.Printf("  %-24s %s\n", p.Name, orchestrateStatus(r))

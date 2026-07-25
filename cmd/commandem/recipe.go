@@ -194,24 +194,13 @@ func recipeShow(args []string, jsonOut bool) int {
 }
 
 func recipeRun(cmd *cobra.Command, args []string) int {
-	if len(args) < 2 {
+	if len(args) < 1 {
 		fmt.Fprintln(os.Stderr, "commandem: `recipe run <name> <project> [input...]` needs a recipe and a project.")
 		return 2
 	}
-	name, pattern := args[0], args[1]
-	input := strings.TrimSpace(strings.Join(args[2:], " "))
+	name := args[0]
 
 	r, err := recipe.Get(name)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 1
-	}
-	configs, err := registry.Load()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 1
-	}
-	cfg, err := checks.MatchConfig(pattern, configs)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -228,6 +217,38 @@ func recipeRun(cmd *cobra.Command, args []string) int {
 		custom[strings.TrimSpace(k)] = v
 	}
 
+	// FLEET-BROADCAST mode: `recipe run <name> --all|--group|--tag [input...]`
+	// renders the recipe with EACH project's own context and dispatches it as
+	// an isolated autopilot run across the set, through the same guarded fan-out
+	// as `orchestrate --all` (worktree isolation, denylist floor, kill,
+	// receipts, dry-run-by-default). No `<project>` positional in this mode --
+	// everything after the name is the {{input}}.
+	all, _ := cmd.Flags().GetBool("all")
+	group, _ := cmd.Flags().GetString("group")
+	tag, _ := cmd.Flags().GetString("tag")
+	if all || group != "" || tag != "" {
+		input := strings.TrimSpace(strings.Join(args[1:], " "))
+		return recipeBroadcast(cmd, r, all, group, tag, input, custom)
+	}
+
+	if len(args) < 2 {
+		fmt.Fprintln(os.Stderr, "commandem: `recipe run <name> <project> [input...]` needs a project (or --all/--group/--tag to broadcast).")
+		return 2
+	}
+	pattern := args[1]
+	input := strings.TrimSpace(strings.Join(args[2:], " "))
+
+	configs, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	cfg, err := checks.MatchConfig(pattern, configs)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+
 	out := recipe.Render(r.Template, recipe.Vars{
 		Project: cfg.Name, CWD: cfg.WorkingDir, Input: input, Custom: custom,
 	})
@@ -236,6 +257,46 @@ func recipeRun(cmd *cobra.Command, args []string) int {
 		fmt.Println()
 	}
 	return 0
+}
+
+// recipeBroadcast renders a recipe per project and dispatches it across the
+// selected set through the shared guarded fan-out. It is the recipe library
+// meeting the fleet: the SAME `orchestrateAcross` machinery `orchestrate --all`
+// uses, so every guardrail is inherited unchanged (dry-run by default,
+// confirm-once, worktree isolation, the RiskyToolDenylist floor, `commandem
+// kill`, per-run turn/budget caps, a receipt per project). The only difference
+// from a verbatim broadcast is `taskFor`, which renders each project's task
+// with its OWN {{project}}/{{cwd}} context.
+func recipeBroadcast(cmd *cobra.Command, r recipe.Recipe, all bool, group, tag, input string, custom map[string]string) int {
+	execute, _ := cmd.Flags().GetBool("execute")
+	fanout, _ := cmd.Flags().GetInt("fanout")
+	maxTurns, _ := cmd.Flags().GetInt("max-turns")
+	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
+	model, _ := cmd.Flags().GetString("model")
+	effort, _ := cmd.Flags().GetString("effort")
+	verifyCmd, _ := cmd.Flags().GetString("verify")
+	allowWeb, _ := cmd.Flags().GetBool("allow-web")
+	allow, _ := cmd.Flags().GetStringArray("allow")
+	yes, _ := cmd.Flags().GetBool("yes")
+	force, _ := cmd.Flags().GetBool("force")
+	jsonOut, _ := cmd.Flags().GetBool("json")
+
+	taskFor := func(p registry.ProjectConfig) string {
+		return recipe.Render(r.Template, recipe.Vars{
+			Project: p.Name, CWD: p.WorkingDir, Input: input, Custom: custom,
+		})
+	}
+
+	return orchestrateAcross(orchestrateAcrossOpts{
+		all: all, group: group, tag: tag,
+		fanout: fanout, execute: execute,
+		maxTurns: maxTurns, maxBudget: maxBudget,
+		model: model, effort: effort, verifyCmd: verifyCmd,
+		allowWeb: allowWeb, allow: allow,
+		yes: yes, force: force, jsonOut: jsonOut,
+		taskFor: taskFor, label: "recipe: " + r.Name,
+		kind: "recipe", branchTag: "rcp",
+	})
 }
 
 func recipeAdd(cmd *cobra.Command, args []string) int {

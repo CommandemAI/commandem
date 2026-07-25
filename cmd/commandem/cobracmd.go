@@ -863,6 +863,21 @@ func subcommands() []*cobra.Command {
 				fs.Bool("anonymous", false, "With publish: skip GitHub sign-in; submit with --submitter (unverified).")
 				fs.Bool("reauth", false, "With publish: force a fresh GitHub device-flow sign-in (ignore the cached token).")
 				fs.Bool("yes", false, "With install: skip the confirmation prompt.")
+				// FLEET-BROADCAST flags (`recipe run <name> --all|--group|--tag`):
+				// render + dispatch the recipe across a set of projects via the
+				// guarded orchestrate fan-out. Mirror the orchestrate knobs.
+				fs.Bool("all", false, "With run: broadcast the recipe across every registered project (isolated worktree runs).")
+				fs.String("group", "", "With run: broadcast across the named group.")
+				fs.String("tag", "", "With run: broadcast across projects carrying the tag.")
+				fs.Bool("execute", false, "With run --all/--group/--tag: actually dispatch (default dry-run).")
+				fs.Int("fanout", 3, "With run --all/--group/--tag: max concurrent project runs.")
+				fs.Int("max-turns", 25, "With run --all/--group/--tag: per-project turn cap.")
+				fs.Float64("max-budget-usd", 10, "With run --all/--group/--tag: per-project budget cap.")
+				fs.String("model", "", "With run --all/--group/--tag: claude model override.")
+				fs.String("effort", "", "With run --all/--group/--tag: claude effort override.")
+				fs.String("verify", "", "With run --all/--group/--tag: gate completion on this check passing.")
+				fs.StringArray("allow", nil, "With run --all/--group/--tag: lift a denylisted tool for the run (repeatable).")
+				fs.Bool("allow-web", false, "With run --all/--group/--tag: allow web fetch (WebFetch/curl/wget) during the run.")
 			}, cmdRecipe)),
 		leafCobra("registry [serve|queue|approve|reject|rekey] ...", "Run the self-hostable artifact registry (serve) or moderate submissions (queue/approve/reject/rekey).",
 			func(fs *pflag.FlagSet) {
