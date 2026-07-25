@@ -684,7 +684,15 @@ section above or in `commandem <verb> -h`.
   Lighthouse + design tokens + static-first, while api/cli get stdlib-first
   perf budgets and the dashboard is honestly a framework app (NOT
   static-first) -- the phase-27 audit corrected the earlier one-size web
-  bar that had been mis-applied to the dashboard/store. The prompt
+  bar that had been mis-applied to the dashboard/store. The starter
+  category is prefix-derived (`recipe.starterPrefixes`, mirrored in
+  build-gallery.py): `site-`/`app-` are the web/service families, and
+  `research-` is the reproducible-research family (whose quality bar is
+  reproducibility/provenance -- pinned env, seed, datasheet, regenerable
+  results, PII/leak guard -- NOT a11y/Lighthouse). The first research
+  blueprint (`research-repro`) ships as a COMMUNITY gallery recipe
+  (gallery/community/), the template contributors copy for the family
+  (research-pipeline/research-ml/paper-reproduction). The prompt
   collection the guided mode will surface -- `recipe run site-landing
   <proj> "<brief>"` renders the full prompt with the user's brief in
   {{input}}. FLEET-BROADCAST (`recipe run <name> --all|--group|--tag
