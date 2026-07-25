@@ -333,26 +333,28 @@ keeps the logging but suppresses alerts (use it when probing).
   where our own frames inline away -- so a freeze records its own stack the
   instant it starts, instead of needing a by-hand `sample` while it happens
   to still be up. Capped at 5 files; COMMANDEM_HANG_NO_SAMPLE=1 opts out.
-  KNOWN OPEN (2026-07-22): the freezes captured so far are a SUSTAINED
-  layout wedge -- `GeometryReader` -> `List`(NSTableView-backed) ->
-  `StackLayout.placeChildren` -> ~26 nested `_FlexFrameLayout`/`_FrameLayout`
-  `sizeThatFits` -> `Text`. Static investigation (2026-07-23) RULED OUT the
-  infinite-feedback class entirely: there is NO size-measurement feedback in
-  the codebase (no `.background`/`.overlay(GeometryReader)`, no
-  `PreferenceKey`/`onGeometryChange` writing a size into `@State`), and the 5
-  explicit GeometryReaders are all fixed-`height: 8` proportional bars that
-  can't feed `geo.size` back. The obvious row suspects are all
-  `lineLimit`-bounded (MarkdownText flattens; LiveCardPreview/ProjectRow/
-  session-list rows). So the signature is an EXPONENTIAL `sizeThatFits`
-  blowup (SwiftUI probes ~3 proposals per level, so 3^depth) in a deeply-
-  nested flexible `List` row wrapping an expensive `Text`, NOT an infinite
-  loop -- root view still unidentified (no reproduction; incidents surface
-  ~8h in). The auto-sample captures the full stack, and the HANG report now
-  also NAMES the pane (`RenderWatch.mark` breadcrumb from the top-level pane
-  bodies: `detail:<tab>` / `home` / `settings:<tab>`), folded into both the
-  log line (`pane=home`) and the sample filename (`hang_<time>_home.txt`).
-  Next recurrence: read the newest `hang_samples/` file AND its pane label,
-  then fix that specific view. CRITICAL detail, learned the hard way: the stall
+  ROOT-CAUSED + FIXED (2026-07-25) -- the pipeline worked exactly as
+  designed: five auto-samples landed, four labeled `pane=detail:Files`, and
+  the newest sample put `GeometryReaderLayout.placeSubviews` at the TOP of
+  the recursion (GeometryReader -> StackLayout.placeChildren -> ~26 nested
+  `_FlexFrameLayout`/`_FrameLayout` sizeThatFits -> ScrollView ->
+  LazyLayout). The GeometryReader is `DraggableSplit`'s (the detail pane's
+  chat/companion split -- NOT one of the 5 fixed-height bars the 2026-07-23
+  static pass audited, which is why that pass missed it), and beneath it the
+  Files tab nests a SECOND split (`HSplitView`) with flexible min/ideal
+  frames. The expensive leaf: the read-only file PREVIEW rendered up to
+  256KB (the READ cap) as ONE monospaced `Text` / full `MarkdownText` --
+  ~5k lines SwiftUI cannot virtualize within, re-measured on EVERY width
+  proposal of the two-split chain, whose fan-out multiplies that O(file)
+  layout into a 5-20s main wedge. THE LESSON, generalized: a read/IO cap is
+  NOT a render cap -- the hang budget is what a single Text LAYS OUT, and
+  every fold threshold in the app (chat's 6KB contentFoldThreshold) exists
+  for layout, not memory. Fix: `FilesPaneView.previewDisplayCap` (48KB,
+  line-boundary slice, banner + open-in-editor escape; highlight runs on
+  the slice too) -- the editor path (TextKit-hosted, cheap sizeThatFits)
+  still opens the full file. Probe-tested (PreviewSliceTests). The
+  playbook for any future HANG stands: read the newest `hang_samples/`
+  file AND its pane label, then fix that specific view. CRITICAL detail, learned the hard way: the stall
   is measured from when the outstanding beat was **ENQUEUED**, never from
   "when main last answered" -- beats post once per 1s tick, so the latter
   reaches ~1s even when main answers in a millisecond, which reported a

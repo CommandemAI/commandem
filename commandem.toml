@@ -635,4 +635,11 @@ check_interval_minutes = 15
   note = "Closed the gap where the app's Discover tab was registry-ONLY: with no registry hosted, it showed an empty 'set a registry' screen and the recipes you already have (builtin blueprints + imported community ones) weren't reachable in the app at all. Added a Library segment (default) that needs no registry -- lists 'commandem recipe ls --json' grouped Starters/Analysis, searchable, builtin/yours badges, expandable template, and a Use menu that copies the prompt OR renders it for a project and tees it into that project's chat composer (pendingDraft). Surfaces the research-* blueprints + every builtin blueprint from the menubar, not just the CLI. Verified compile + data-shape + swift test; the live-snapshot harness can't pixel-capture a modal sheet (its documented blind spot)."
   milestone = "Absorb the vendor surfaces"
   issue = 0
+
+[[phase]]
+  title = "Files-preview hang root-caused + fixed"
+  status = "done"
+  note = "The recurring multi-hour freeze hunt is CLOSED by its own diagnostic pipeline: five auto-samples (hang detector -> pane breadcrumb -> captureSelfSample), four labeled pane=detail:Files, newest sample naming GeometryReaderLayout.placeSubviews at the recursion root. Root cause: DraggableSplit's GeometryReader (the detail split -- not one of the 5 fixed-height bars the earlier static pass audited) + the Files tab's nested HSplitView re-propose the read-only preview on every width change, and the preview rendered up to 256KB (the READ cap) as ONE monospaced Text / full MarkdownText -- ~5k lines SwiftUI can't virtualize within, O(file) layout multiplied by two-split proposal fan-out = 5-20s main wedge. Fix: previewDisplayCap 48KB line-boundary display slice (banner + open-in-editor escape; syntax highlight runs on the slice), editor path untouched. Lesson generalized in CLAUDE.md: a read/IO cap is NOT a render cap -- the hang budget is what a single Text lays out. Probe-tested (PreviewSliceTests, 5 cases); full Swift suite green (479)."
+  milestone = "Prove the cross-project moat"
+  issue = 0
 # <<< commandem roadmap <<<
