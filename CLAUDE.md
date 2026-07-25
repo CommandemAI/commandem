@@ -566,8 +566,18 @@ section above or in `commandem <verb> -h`.
   a finding (prune it there), not a failure -- the SWE-Skills-Bench result
   commandem positions against (39/49 public skills add zero). Dry-run free;
   `--execute` spends (confirm-once); results ACCUMULATE in
-  measurements.jsonl (`--history`); single-turn proxy honesty documented
-  in docs/measurement.md; `model` show/switch the LOCAL model
+  measurements.jsonl (`--history`, grouped PER MODEL -- a verdict is
+  model-relative: ceiling-inert on claude and floor-inert on the on-device
+  apple model are different truths a pooled table would blur); `--costs`
+  is the free context-cost inventory (per-module/prose/managed-block
+  every-session tokens vs per-recipe on-invoke tokens -- the always-on
+  block is the budget to watch, ~1.2k tokens). First accumulated data
+  (claude + apple, small n): directive/recipe artifacts inert at BOTH
+  ends (frontier doesn't need them, tiny can't be rescued) while the
+  NON-DERIVABLE memory seed helps everywhere (+100pt, 6/6 vs 0/6) --
+  'only non-derivable knowledge helps' reproduced; the keep/prune/demote
+  audit that data drives is docs/context-audit.md (phase 52); single-turn
+  proxy honesty documented in docs/measurement.md; `model` show/switch the LOCAL model
   the way you'd switch it inside the service that serves it -- it
   AUTO-DISCOVERS the server (ollama / LM Studio / vLLM / llama.cpp on their
   default ports, via the OpenAI-compatible `GET /models` every one of them

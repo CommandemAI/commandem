@@ -14,12 +14,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/brief"
 	"github.com/Scarcrux/commandem/internal/ctxeval"
 	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/Scarcrux/commandem/internal/recipe"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -52,14 +55,18 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 	model, _ := cmd.Flags().GetString("model")
 	maxTokens, _ := cmd.Flags().GetInt("max-tokens")
 	history, _ := cmd.Flags().GetBool("history")
+	costs, _ := cmd.Flags().GetBool("costs")
 
 	kind, ok := measureKind(args)
 	if !ok {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem measure [all|directives|recipes|seeds] [--execute]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem measure [all|directives|recipes|seeds] [--execute|--costs|--history]")
 		return 2
 	}
 	tasks := ctxeval.FilterKind(ctxeval.Battery(), kind)
 
+	if costs {
+		return measureCosts(jsonOut)
+	}
 	if history {
 		return measureHistory(tasks, jsonOut)
 	}
@@ -183,29 +190,135 @@ func measurePlan(tasks []ctxeval.Task, trials int, model string, jsonOut bool) i
 }
 
 // measureHistory summarizes EVERY accumulated measurement -- the growing
-// evidence base behind the "measured, not stockpiled" claim.
+// evidence base behind the "measured, not stockpiled" claim. Grouped PER
+// MODEL: a verdict is model-relative (the same directive can sit at ceiling on
+// a frontier model and at floor on an on-device one), so a pooled table would
+// average two different truths into a misleading one.
 func measureHistory(tasks []ctxeval.Task, jsonOut bool) int {
 	all := loadMeasurements()
-	sums := ctxeval.Summarize(all, tasks)
-	models := map[string]bool{}
+	byModel := map[string][]ctxeval.Result{}
 	for _, r := range all {
-		if r.Model != "" {
-			models[r.Model] = true
-		}
+		byModel[r.Model] = append(byModel[r.Model], r)
 	}
+	models := make([]string, 0, len(byModel))
+	for m := range byModel {
+		models = append(models, m)
+	}
+	sort.Strings(models)
+
 	if jsonOut {
-		names := make([]string, 0, len(models))
-		for m := range models {
-			names = append(names, m)
+		perModel := map[string]any{}
+		for _, m := range models {
+			perModel[m] = ctxeval.Summarize(byModel[m], tasks)
 		}
-		return emitJSON(map[string]any{"count": len(all), "models": names, "summary": sums})
+		return emitJSON(map[string]any{
+			"count": len(all), "models": models,
+			"by_model": perModel,
+			// pooled summary kept additive for scripts that want one table
+			"summary": ctxeval.Summarize(all, tasks),
+		})
 	}
 	if len(all) == 0 {
 		fmt.Println("commandem: no measurements yet -- run `commandem measure --execute` to start the evidence base.")
 		return 0
 	}
-	fmt.Printf("Accumulated context measurements: %d call(s), %d model(s).\n\n", len(all), len(models))
-	printMeasureSummary(sums)
+	fmt.Printf("Accumulated context measurements: %d call(s), %d model(s).\n", len(all), len(models))
+	for _, m := range models {
+		fmt.Printf("\n%s (%d calls):\n", m, len(byModel[m]))
+		printMeasureSummary(ctxeval.Summarize(byModel[m], tasks))
+	}
+	return 0
+}
+
+// measureCosts is the free context-cost inventory (phase 52's mechanical
+// half): what every context artifact adds, split by WHEN it costs -- the
+// managed CLAUDE.md block is paid on EVERY session of EVERY briefed repo;
+// a recipe costs only when invoked. Deterministic, no provider calls.
+func measureCosts(jsonOut bool) int {
+	type costRow struct {
+		Artifact string `json:"artifact"`
+		Kind     string `json:"kind"`
+		Tokens   int    `json:"tokens"`
+		Enabled  bool   `json:"enabled"`
+		When     string `json:"when"` // "every-session" | "on-invoke"
+	}
+	var rows []costRow
+
+	// Per-module renders (each singly enabled, so the cost is attributable).
+	mc := brief.LoadModuleConfig()
+	mods := []struct {
+		name    string
+		enabled bool
+		render  string
+	}{
+		{"privacy module", mc.Privacy.Enabled, brief.ModuleConfig{Privacy: brief.PrivacyModule{Enabled: true, Pseudonym: mc.Privacy.Pseudonym, HideEmail: mc.Privacy.HideEmail}}.Render()},
+		{"secrets module", mc.Secrets.Enabled, brief.ModuleConfig{Secrets: brief.Toggle{Enabled: true}}.Render()},
+		{"finish-honestly module", mc.FinishHonestly.Enabled, brief.ModuleConfig{FinishHonestly: brief.FinishModule{Enabled: true, Tests: mc.FinishHonestly.Tests}}.Render()},
+		{"commit-hygiene module", mc.CommitHygiene.Enabled, brief.ModuleConfig{CommitHygiene: brief.Toggle{Enabled: true}}.Render()},
+	}
+	for _, m := range mods {
+		rows = append(rows, costRow{Artifact: m.name, Kind: "directive",
+			Tokens: ctxeval.EstTokens(m.render), Enabled: m.enabled, When: "every-session"})
+	}
+
+	// The user's directives.md prose (read directly -- never scaffold from a
+	// read-only inventory).
+	prose := ""
+	if b, err := os.ReadFile(brief.DirectivesPath()); err == nil {
+		prose = string(b)
+	}
+	rows = append(rows, costRow{Artifact: "directives.md prose", Kind: "directive",
+		Tokens: ctxeval.EstTokens(strings.TrimSpace(prose)), Enabled: true, When: "every-session"})
+
+	// The full managed block as `brief --apply` writes it (modules + prose +
+	// the fixed awareness preamble + markers): the real per-session overhead.
+	composed := mc.Render()
+	if p := strings.TrimSpace(prose); p != "" {
+		if composed != "" {
+			composed += "\n\n"
+		}
+		composed += p
+	}
+	block := brief.RenderBlock(composed)
+	blockTokens := ctxeval.EstTokens(block)
+	rows = append(rows, costRow{Artifact: "FULL managed CLAUDE.md block", Kind: "directive",
+		Tokens: blockTokens, Enabled: true, When: "every-session"})
+
+	// Recipes: invoke-time only (a recipe idle in the library costs nothing).
+	if recipes, err := recipe.Load(); err == nil {
+		for _, r := range recipes {
+			rows = append(rows, costRow{Artifact: "recipe: " + r.Name, Kind: "recipe",
+				Tokens: ctxeval.EstTokens(r.Template), Enabled: true, When: "on-invoke"})
+		}
+	}
+
+	if jsonOut {
+		return emitJSON(map[string]any{
+			"costs": rows, "managed_block_tokens": blockTokens,
+			"note": "every-session artifacts are paid in EVERY agent session of EVERY briefed repo; on-invoke only when run",
+		})
+	}
+	fmt.Println("Context cost inventory (chars/4 token estimates; free, no provider calls):")
+	fmt.Println("\nPaid on EVERY session of every briefed repo:")
+	for _, r := range rows {
+		if r.When != "every-session" {
+			continue
+		}
+		state := "on"
+		if !r.Enabled {
+			state = "off"
+		}
+		fmt.Printf("  %-32s %-10s ~%-6d (%s)\n", r.Artifact, r.Kind, r.Tokens, state)
+	}
+	fmt.Println("\nPaid only when invoked:")
+	for _, r := range rows {
+		if r.When != "on-invoke" {
+			continue
+		}
+		fmt.Printf("  %-32s %-10s ~%d\n", r.Artifact, r.Kind, r.Tokens)
+	}
+	fmt.Printf("\nAlways-on overhead: ~%d tokens per session (the managed block). Cross-check\n", blockTokens)
+	fmt.Println("value-per-token against `commandem measure --history`; audit: docs/context-audit.md.")
 	return 0
 }
 
