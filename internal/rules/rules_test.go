@@ -902,22 +902,25 @@ func TestStalledSession_TruthTable(t *testing.T) {
 			false,
 		},
 		{
-			"aged owned wait past the flat window IS stalled",
+			// PARKED: an owned chat waiting for your reply is NOT stalled, no
+			// matter how long (the audit's #1 fix -- parked != needs-you).
+			"aged owned wait is PARKED, NOT stalled",
 			&project.ClaudeStatus{WaitingInput: true, WaitingSince: ago(45 * time.Minute), LastActivity: ago(45 * time.Minute)},
-			true,
+			false,
 		},
 		{
-			"owned wait beyond maxAge drops out (abandoned)",
+			"owned wait beyond maxAge is parked, NOT stalled",
 			&project.ClaudeStatus{WaitingInput: true, WaitingSince: ago(20 * time.Hour), LastActivity: ago(20 * time.Hour)},
 			false,
 		},
 		{
-			"agent spoke last, external, past flat floor IS stalled",
+			// PARKED: the agent spoke last -> ball is in your court -> not stalled.
+			"agent spoke last is PARKED, NOT stalled",
 			&project.ClaudeStatus{LastRole: "assistant", LastTurnAt: ago(40 * time.Minute), LastActivity: ago(40 * time.Minute)},
-			true,
+			false,
 		},
 		{
-			"agent spoke last, under flat floor is NOT stalled",
+			"agent spoke last, recent, also parked (NOT stalled)",
 			&project.ClaudeStatus{LastRole: "assistant", LastTurnAt: ago(20 * time.Minute), LastActivity: ago(20 * time.Minute)},
 			false,
 		},
@@ -969,35 +972,37 @@ func TestStalledSession_InFlightAgentNotStalled(t *testing.T) {
 }
 
 func TestStalled_ElevatesToAttentionBucket(t *testing.T) {
-	// A stalled session must reach the attention bucket (so it rides
-	// notify/triggers), NOT get pre-empted by the WaitingInput->active promotion.
+	// A genuinely STUCK session (YOU spoke last, the agent went silent past its
+	// model window) must reach the attention bucket (so it rides notify/triggers).
+	// A PARKED session (agent spoke last) must NOT -- the audit's de-noise fix.
 	p := claudeProj("p", &project.ClaudeStatus{
-		WaitingInput: true,
-		WaitingSince: time.Now().Add(-45 * time.Minute),
-		LastActivity: time.Now().Add(-45 * time.Minute),
+		LastRole: "user", LastModel: "claude-opus-4-8",
+		LastTurnAt: time.Now().Add(-50 * time.Minute), LastActivity: time.Now().Add(-50 * time.Minute),
 	})
 	if got := Bucket(p); got != BucketAttention {
-		t.Errorf("Bucket = %q, want attention for an aged owned wait", got)
+		t.Errorf("Bucket = %q, want attention for a stuck (user-last) session", got)
 	}
-	// A fresh wait stays ambient (active, never attention).
-	fresh := claudeProj("p", &project.ClaudeStatus{
-		WaitingInput: true, WaitingSince: time.Now().Add(-2 * time.Minute), LastActivity: time.Now().Add(-2 * time.Minute),
+	parked := claudeProj("p", &project.ClaudeStatus{
+		LastRole: "assistant", LastTurnAt: time.Now().Add(-45 * time.Minute), LastActivity: time.Now().Add(-45 * time.Minute),
 	})
-	if got := Bucket(fresh); got == BucketAttention {
-		t.Errorf("Bucket = %q, a fresh wait must NOT be attention", got)
+	if got := Bucket(parked); got == BucketAttention {
+		t.Errorf("Bucket = %q, a parked session must NOT be attention", got)
 	}
 }
 
 func TestStalled_SuggestOwnedVsExternal(t *testing.T) {
+	// A STUCK session (user-last) commandem OWNS suggests a nudge; an external
+	// one suggests adopt. (Both are user-last now that parked isn't stalled.)
 	owned := claudeProj("proj", &project.ClaudeStatus{
-		WaitingInput: true, OwnedSession: "sess1",
-		WaitingSince: time.Now().Add(-45 * time.Minute), LastActivity: time.Now().Add(-45 * time.Minute),
+		LastRole: "user", LastModel: "claude-opus-4-8", OwnedSession: "sess1",
+		LastTurnAt: time.Now().Add(-50 * time.Minute), LastActivity: time.Now().Add(-50 * time.Minute),
 	})
 	if s := Suggest(owned); !strings.Contains(s, "nudge") {
 		t.Errorf("owned suggest = %q, want a nudge hint", s)
 	}
 	external := claudeProj("proj", &project.ClaudeStatus{
-		LastRole: "assistant", LastTurnAt: time.Now().Add(-40 * time.Minute), LastActivity: time.Now().Add(-40 * time.Minute),
+		LastRole: "user", LastModel: "claude-opus-4-8",
+		LastTurnAt: time.Now().Add(-50 * time.Minute), LastActivity: time.Now().Add(-50 * time.Minute),
 	})
 	if s := Suggest(external); !strings.Contains(s, "adopt") {
 		t.Errorf("external suggest = %q, want an adopt hint", s)
@@ -1016,10 +1021,11 @@ func TestStalled_HashStability(t *testing.T) {
 	// A stalled project folds in "stalled" so its hash differs from the same
 	// project not-yet-stalled, and an ack auto-invalidates when it un-stalls.
 	stalled := claudeProj("p", &project.ClaudeStatus{
-		WaitingInput: true, WaitingSince: time.Now().Add(-45 * time.Minute), LastActivity: time.Now().Add(-45 * time.Minute),
+		LastRole: "user", LastModel: "claude-opus-4-8",
+		LastTurnAt: time.Now().Add(-50 * time.Minute), LastActivity: time.Now().Add(-50 * time.Minute),
 	})
-	unstalled := claudeProj("p", &project.ClaudeStatus{
-		WaitingInput: false, LastActivity: time.Now().Add(-45 * time.Minute),
+	unstalled := claudeProj("p", &project.ClaudeStatus{ // parked (agent last) -> not stalled
+		LastRole: "assistant", LastTurnAt: time.Now().Add(-50 * time.Minute), LastActivity: time.Now().Add(-50 * time.Minute),
 	})
 	if Hash(stalled) == Hash(unstalled) {
 		t.Error("stalled and un-stalled hashes must differ (ack auto-invalidation)")
