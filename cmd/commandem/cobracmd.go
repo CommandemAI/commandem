@@ -174,7 +174,7 @@ var verbGroupID = map[string]string{
 	"agents": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
 	"commit":        "agent",
-	"eval-codebase": "agent", "route": "agent",
+	"eval-codebase": "agent", "route": "agent", "measure": "agent",
 	"model":    "agent",
 	"policy":   "agent",
 	"analyze":  "agent",
@@ -1086,6 +1086,23 @@ func subcommands() []*cobra.Command {
 				fs.Int("max-tokens", 1000, "With --run: maximum output tokens.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdRoute),
+		withLong(leafCobra("measure [all|directives|recipes|seeds]",
+			"Measure whether injected context (directives, recipes, memory seeds) changes agent behavior: with/without A/B, deterministic checkers.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("execute", false, "Run the A/B against a provider (spends its tokens/quota; default is a free dry-run plan).")
+				fs.Bool("yes", false, "With --execute: skip the confirmation prompt.")
+				fs.Int("trials", 1, "Trials per (task, arm) this run.")
+				fs.String("model", "auto", "Provider under measurement: claude, gemini, openai, local, apple, or auto (routed quality-first).")
+				fs.Int("max-tokens", 800, "Maximum output tokens per call.")
+				fs.Bool("history", false, "Summarize ALL accumulated measurements (measurements.jsonl).")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+			}, cmdMeasure),
+			"measure A/Bs the context commandem INJECTS -- each micro-task runs bare and\n"+
+				"with the artifact's real text prepended, scored by deterministic checkers\n"+
+				"(no LLM judge). Distinct from `monitor` (HTTP health checks) and `model\n"+
+				"--grade` (grades a local model's capability). Dry-run is free; --execute\n"+
+				"spends provider tokens; results accumulate in measurements.jsonl\n"+
+				"(--history). Methodology + honest limits: docs/measurement.md."),
 		leafCobra("model [flags] [<name>]",
 			"Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persists for the CLI + app).",
 			func(fs *pflag.FlagSet) {

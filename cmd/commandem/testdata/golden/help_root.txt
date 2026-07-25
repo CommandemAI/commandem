@@ -85,6 +85,7 @@ Agent runtime:
   fleet                  Register remote Outpost nodes and see their agent runs in `commandem queue` (fleet aggregation; add/ls/rm).
   issue                  Enqueue a task from a GitHub issue (or failing CI run). Fetches title+body via gh, queues an AgentRun.
   kill                   Hard kill the agent runtime + drop a cross-process stop sentinel.
+  measure                Measure whether injected context (directives, recipes, memory seeds) changes agent behavior: with/without A/B, deterministic checkers.
   model                  Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persists for the CLI + app).
   nudge                  Auto-continue a STALLED session commandem OWNS (bounded + killable). Refuses an external session (adopt via `commandem chat`). See `commandem stalled`.
   orchestrate            Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.
