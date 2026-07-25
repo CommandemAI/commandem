@@ -1,13 +1,17 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/activity"
+	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
@@ -33,6 +37,29 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 	}
 
 	events := activity.Gather(configs, limit)
+
+	// Fold in each fleet node's FINISHED-run receipts (the read-only completion
+	// of "one queue, one attention view": the Mac already SEES a node's live
+	// runs in `queue` -- now its finished work shows in the feed too). Only for
+	// the cross-project view: a node's runs aren't tied to a LOCAL project, so a
+	// `<pattern>`-scoped feed stays local. Offline-tolerant (a dead node is
+	// noted on stderr, never blocks the disk-hot local feed); a no-op with no
+	// nodes registered.
+	if len(args) == 0 {
+		if lim := limit; lim > 0 {
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			defer cancel()
+			remote, unreachable := remoteReceiptEvents(ctx)
+			if len(remote) > 0 {
+				events = append(events, remote...)
+				sort.SliceStable(events, func(i, j int) bool { return events[i].TS.After(events[j].TS) })
+				if len(events) > lim {
+					events = events[:lim]
+				}
+			}
+			noteUnreachableNodes(unreachable)
+		}
+	}
 
 	if jsonOut {
 		return emitJSON(map[string]any{"events": events, "count": len(events)})
@@ -63,6 +90,50 @@ func cmdActivity(cmd *cobra.Command, args []string) int {
 			relTime(e.TS), clip(e.Project, 14), e.Kind, ok, title)
 	}
 	return 0
+}
+
+// remoteReceiptEvents pulls each fleet node's finished-run receipts and turns
+// them into activity events, namespaced <node>:<project> so a remote event is
+// visually distinct and its stable id can't collide with a local one. Remote
+// strings are attacker-influenceable (a compromised node still holds a valid
+// token), so they are control-stripped before they reach a terminal render --
+// the same defense `remoteRunsForQueue` applies. Returns the events plus the
+// names of any unreachable nodes (for a non-fatal stderr note).
+func remoteReceiptEvents(ctx context.Context) ([]activity.Event, []string) {
+	nodes, err := fleet.List()
+	if err != nil || len(nodes) == 0 {
+		return nil, nil
+	}
+	receipts, errs := fleet.FetchReceipts(ctx, nodes)
+	out := make([]activity.Event, 0, len(receipts))
+	for _, rc := range receipts {
+		ok := rc.Reason == "done" // the AUTOPILOT_DONE sentinel; other reasons = incomplete
+		nsProj := rc.Node + ":" + stripControl(rc.Project)
+		out = append(out, activity.Event{
+			ID:      "run:" + nsProj + ":" + rc.FinishedAt.UTC().Format(time.RFC3339Nano),
+			Kind:    activity.KindRun,
+			Project: nsProj,
+			TS:      rc.FinishedAt,
+			Title:   strings.TrimSpace(stripControl(rc.Kind) + " " + stripControl(rc.Reason)),
+			Detail:  clipRunes(stripControl(rc.Task), 100),
+			OK:      &ok,
+		})
+	}
+	var unreachable []string
+	for name := range errs {
+		unreachable = append(unreachable, name)
+	}
+	return out, unreachable
+}
+
+// clipRunes truncates s to at most n runes (rune-safe, so a multibyte task
+// string never splits mid-rune), appending an ellipsis when it cut.
+func clipRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + "…"
 }
 
 // osc8 wraps text in an OSC-8 terminal hyperlink escape. Supported by iTerm2,

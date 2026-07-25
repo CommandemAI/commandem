@@ -614,4 +614,11 @@ check_interval_minutes = 15
   note = "The marketplace made on-thesis: recipes/plugins earn their place by MODIFYING + INTERACTING WITH the fleet, not as a spun-out artifact store (the reframe). Two increments: (1) FLEET REMOTE-ENQUEUE -- 'commandem enqueue <node>:<project> <task>' STAGES work on a registered Outpost node over its own gated /api/dispatch (fleet.EnqueueRemote), mirroring the kill --run <node>:<id> through-path; the Mac now SEES (queue), STOPS (KillRemote), and PUSHES the safest kind of work to a node it owns. Held the line: free-form remote EXECUTION (exec, conduct --execute at a node) stays OUT -- a bearer token must not be a remote shell; enqueue STAGES, the node's runner runs it under the node's guardrails. (2) EXPLICIT PLUGIN<->FLEET CONTRACT -- every plugin gets COMMANDEM_BIN on purpose (fleet interaction is why a plugin earns its place); the paired COMMANDEM_PLUGIN=1 marker makes a plugin-spawned commandem apply pluginFleetGate, bounding it to the MCP boundary (observe + stage-dispatch, never trigger unattended execution): refuses autopilot/nudge/runner/web/control/node/deploy outright + conduct/orchestrate/recipe --execute, allows status/queue/recall/search/enqueue/open. Best-effort floor (COMMANDEM_AGENT_RUN honesty class). Unit + e2e tested; docs/plugin-security.md honest-claims table updated."
   milestone = "Prove the cross-project moat"
   issue = 0
+
+[[phase]]
+  title = "Fleet activity fold-in (finished node runs)"
+  status = "done"
+  note = "The last READ-ONLY piece of 'one queue, one attention view': the Mac already SEES a node's live runs (queue fold-in) and STOPS them (KillRemote); now a node's FINISHED work shows in the activity feed too. fleet.FetchReceipts pulls each node's receipts from the SAME GET /api/queue response (runs + receipts share one round-trip via the refactored fetchQueue), and the activity verb folds them into the cross-project feed as run events namespaced <node>:<project> (control-stripped like the queue fold-in, undated receipts dropped). Menubar home feed reads 'commandem activity --json', so node receipts appear there with ZERO Swift changes. Unscoped cross-project feed only (a <pattern>-scoped feed stays local); offline-tolerant; no-op with no nodes. Unit + e2e tested."
+  milestone = "Absorb the vendor surfaces"
+  issue = 0
 # <<< commandem roadmap <<<

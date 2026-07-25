@@ -1591,9 +1591,22 @@ bidirectional state merge.
   immediate remote command execution IS the "bearer token as remote shell"
   line, and it is held. So the Mac now SEES (queue fold-in), STOPS
   (KillRemote), and PUSHES the safest kind of work (EnqueueRemote) to a
-  node it owns; it does not run arbitrary commands there. Activity-feed
-  folding (the node's receipts, already in its `/api/queue` response) is a
-  documented fast-follow.
+  node it owns; it does not run arbitrary commands there.
+
+- **Activity-feed folding (SHIPPED).** The last read-only piece of "one
+  queue, one attention view": the Mac already SEES a node's LIVE runs in
+  `queue`; now its FINISHED work shows in the feed too. `fleet.FetchReceipts`
+  pulls each node's receipts from the SAME `GET /api/queue` response
+  (runs + receipts share one round-trip via `fetchQueue`), and the
+  `commandem activity` verb folds them into the cross-project feed as
+  `run` events namespaced `<node>:<project>` (control-stripped like the
+  queue fold-in; an undated receipt is dropped). Because the menubar home
+  feed reads `commandem activity --json`, node receipts appear there with
+  ZERO Swift changes -- the same free-fold-in the queue path used. Only
+  the UNSCOPED cross-project feed folds remote in (a `<pattern>`-scoped
+  feed stays local -- a node's runs aren't tied to a local project);
+  offline-tolerant (a dead node is noted on stderr, never blocks the
+  disk-hot local feed); a no-op with no nodes registered.
 
 ## Positioning (the thesis every feature is tested against)
 
