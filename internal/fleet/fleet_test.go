@@ -132,7 +132,12 @@ func TestFetchRunsAndKill(t *testing.T) {
 						"started_at": time.Now().UTC().Format(time.RFC3339), "live": "editing retry.go"},
 					{"run_id": "1700000001-bbb", "project": "web", "task": "add oauth", "phase": "queued"},
 				},
-				"receipts": []any{},
+				"receipts": []map[string]any{
+					{"project": "api", "task": "add health check", "kind": "autopilot",
+						"reason": "done", "cost_usd": 0.42, "branch": "commandem/health",
+						"diff_stat": "2 files changed", "finished_at": time.Now().UTC().Format(time.RFC3339Nano)},
+					{"project": "web", "task": "no timestamp", "kind": "runner", "reason": "max-turns"}, // dropped: no finished_at
+				},
 			})
 		case "/api/dispatch":
 			var body struct {
@@ -215,6 +220,20 @@ func TestFetchRunsAndKill(t *testing.T) {
 	// A wrong token is rejected, not silently accepted.
 	if err := EnqueueRemote(context.Background(), Node{Name: "box", BaseURL: srv.URL, Token: "wrong"}, "api", "x"); err == nil {
 		t.Error("EnqueueRemote with a bad token should error")
+	}
+
+	// FetchReceipts pulls finished-run receipts, node-stamped, dropping the
+	// undated one (a receipt with no finished_at can't sort into the feed).
+	rcs, rerrs := FetchReceipts(context.Background(), []Node{node})
+	if len(rerrs) != 0 {
+		t.Fatalf("FetchReceipts errors: %v", rerrs)
+	}
+	if len(rcs) != 1 {
+		t.Fatalf("got %d receipts, want 1 (the undated one dropped)", len(rcs))
+	}
+	if rcs[0].Node != "box" || rcs[0].Project != "api" || rcs[0].Reason != "done" ||
+		rcs[0].CostUSD != 0.42 || rcs[0].Branch != "commandem/health" || rcs[0].FinishedAt.IsZero() {
+		t.Fatalf("receipt fields wrong: %+v", rcs[0])
 	}
 }
 
