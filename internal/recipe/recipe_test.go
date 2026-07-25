@@ -38,21 +38,24 @@ func TestBuiltinsLoad(t *testing.T) {
 	}
 }
 
-// TestCategory pins the ONE prefix rule that splits the library: site-*/app-*
-// names are starters, everything else is analysis.
+// TestCategory pins the ONE prefix rule that splits the library:
+// site-*/app-*/research-* names are starters, everything else is analysis.
 func TestCategory(t *testing.T) {
 	cases := map[string]string{
-		"site-landing":  CategoryStarter,
-		"site-store":    CategoryStarter,
-		"app-api":       CategoryStarter,
-		"app-cli":       CategoryStarter,
-		"review-diff":   CategoryAnalysis,
-		"commit-msg":    CategoryAnalysis,
-		"find-bugs":     CategoryAnalysis,
-		"my-own-recipe": CategoryAnalysis,
+		"site-landing":   CategoryStarter,
+		"site-store":     CategoryStarter,
+		"app-api":        CategoryStarter,
+		"app-cli":        CategoryStarter,
+		"research-repro": CategoryStarter,
+		"research-ml":    CategoryStarter,
+		"review-diff":    CategoryAnalysis,
+		"commit-msg":     CategoryAnalysis,
+		"find-bugs":      CategoryAnalysis,
+		"my-own-recipe":  CategoryAnalysis,
 		// The prefix must match exactly (dash included).
-		"application-x": CategoryAnalysis,
-		"sitemap":       CategoryAnalysis,
+		"application-x":    CategoryAnalysis,
+		"sitemap":          CategoryAnalysis,
+		"researcher-notes": CategoryAnalysis,
 	}
 	for name, want := range cases {
 		if got := Category(name); got != want {

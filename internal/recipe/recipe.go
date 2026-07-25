@@ -52,12 +52,21 @@ const (
 	CategoryStarter  = "starter"
 )
 
+// starterPrefixes are the build-a-new-project blueprint families: a web/service
+// surface ("site-"/"app-") or a reproducible-research repo ("research-", the
+// research-group-shaped family: research-repro, research-pipeline, research-ml, ...
+// whose quality bar is reproducibility/provenance rather than a11y/Lighthouse).
+// build-gallery.py mirrors this list -- keep them in lockstep.
+var starterPrefixes = []string{"site-", "app-", "research-"}
+
 // Category derives a recipe's category from its name: the starter blueprints
-// carry a "site-"/"app-" prefix by convention; everything else is an analysis
+// carry a starterPrefixes prefix by convention; everything else is an analysis
 // recipe run against an existing project. The ONE place the prefix rule lives.
 func Category(name string) string {
-	if strings.HasPrefix(name, "site-") || strings.HasPrefix(name, "app-") {
-		return CategoryStarter
+	for _, p := range starterPrefixes {
+		if strings.HasPrefix(name, p) {
+			return CategoryStarter
+		}
 	}
 	return CategoryAnalysis
 }
