@@ -1,12 +1,13 @@
-Open a project in a coding agent (claude default), VS Code, or Terminal.
+Open a project in a coding agent (claude default), VS Code, or Terminal. From inside tmux, opens a new tmux window instead of Terminal.app.
 
 Usage:
   commandem open [flags] <pattern>
 
 Flags:
-      --agent agent   Coding agent CLI to launch (claude/codex/gemini/copilot/aider); overrides the project's polaris.toml agent.
-      --claude        Open a claude session in the project working_dir (default).
-      --code          Open the project in VS Code.
-  -h, --help          help for open
-      --list-agents   List the known agent CLIs and whether each is installed, then exit.
-      --terminal      Open a Terminal window in the project working_dir.
+      --agent agent                      Coding agent CLI to launch (claude/codex/gemini/copilot/aider); overrides the project's polaris.toml agent.
+      --claude                           Open a claude session in the project working_dir (default).
+      --code                             Open the project in VS Code.
+  -h, --help                             help for open
+      --list-agents                      List the known agent CLIs and whether each is installed, then exit.
+      --print cd <dir> && exec <agent>   Print the cd <dir> && exec <agent> launch line to stdout and spawn nothing (for your own keybind / tmux binding).
+      --terminal                         Open a Terminal window in the project working_dir.
