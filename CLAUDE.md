@@ -541,11 +541,9 @@ section above or in `commandem <verb> -h`.
   surface (`--number N` + `--diff`/`--view`/`--approve`/`--request-changes`/
   `--comment`/`--merge`, all `gh`-backed, outward-facing actions confirm);
   `commit` draft a Conventional Commits message from the
-  staged diff (local model first; `--commit` applies it); `testgap` find
-  missing tests for recent changes (local model first); `auto-triage` AI
+  staged diff (local model first; `--commit` applies it); `auto-triage` AI
   session on attention projects;
-  `brief-me` AI daily briefing (reads state); `eval` multi-model compare
-  (+ `--check` provider switch-safety); `eval-codebase` LLM codebase
+  `brief-me` AI daily briefing (reads state); `eval-codebase` LLM codebase
   assessment; `route` pick the best available model for a task (the
   inspectable side of `--model auto`); `model` show/switch the LOCAL model
   the way you'd switch it inside the service that serves it -- it
@@ -579,19 +577,14 @@ section above or in `commandem <verb> -h`.
   hatch). Apple's on-device model is NOT swappable by contrast
   (`SystemLanguageModel.default` -- Apple exposes exactly one system model),
   which is why `local` is the customization surface on BOTH macOS and Linux;
-  `changelog` from conventional
-  commits; `analyze` send an image (e.g. a screenshot) to claude for
+  `analyze` send an image (e.g. a screenshot) to claude for
   coding-relevant analysis -- `--against <design>` is the design-VERIFY mode
   (implementation screenshot vs the mockup it was built from: a
   MATCHES/CLOSE/DIVERGES verdict + per-gap severity/fix lines), the third leg
   of the design->code pipeline (intake `design`, implement the agent runtime,
   verify this); `analyze` also accepts a dev-server URL (screenshotted via
   headless Chrome, `internal/webshot`) as the implementation, so it verifies a
-  LIVE render, not just a pre-captured image. `verify-visual` closes that loop
-  in one command (phase 28): launch the project's dev server (run_command),
-  wait for it, screenshot the live render, verify it against `--against
-  <design>`, and with `--enqueue` STAGE the gaps as a plan-only fix task
-  (the runner still executes only when you start it); `remember` record a
+  LIVE render, not just a pre-captured image; `remember` record a
   cross-project lesson
   from a project (or `--import` to mine existing claude sessions via
   LLM extraction); `recall` search memory across every project (the v2
@@ -1746,8 +1739,8 @@ standard `brief` was held to):
   verbs. The Chrome extension (browser-use agent) is a deliberate NON-goal:
   it can't host stdio MCP or shell the binary, and the only bridge is the
   de-scoped `commandem web` surface.
-- **Multi-provider LLM layer (`internal/llm` + `eval` /
-  `eval-codebase`)** — SANCTIONED. commandem can call claude (via CLI),
+- **Multi-provider LLM layer (`internal/llm` + `eval-codebase`, `route`,
+  `--model auto`)** — SANCTIONED. commandem can call claude (via CLI),
   gemini, openai/codex, a **local** model (`local` provider: any
   OpenAI-compatible server -- ollama / LM Studio / llama.cpp / vLLM --
   via `POLARIS_LOCAL_LLM_URL` + `POLARIS_LOCAL_LLM_MODEL`, reusing the

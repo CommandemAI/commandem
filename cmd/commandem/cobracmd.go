@@ -173,13 +173,13 @@ var verbGroupID = map[string]string{
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "nudge": "agent",
 	"agents": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
-	"commit": "agent", "testgap": "agent",
-	"eval": "agent", "eval-codebase": "agent", "route": "agent", "changelog": "agent",
+	"commit":        "agent",
+	"eval-codebase": "agent", "route": "agent",
 	"model":    "agent",
 	"policy":   "agent",
 	"analyze":  "agent",
 	"remember": "agent", "recall": "agent", "suggest": "agent", "post-commit": "agent", "issue": "agent",
-	"design": "agent", "verify-visual": "agent",
+	"design": "agent",
 	// Registry & hygiene
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
@@ -635,17 +635,6 @@ func subcommands() []*cobra.Command {
 				fs.String("against", "", "Design-verify mode: <image|url> is the implementation; compare it against this design/mockup image and report the gaps (the verify leg of the design->code pipeline).")
 				fs.Int("width", 1280, "When <image|url> is a URL: the capture viewport width in px.")
 			}, cmdAnalyze),
-		withProjectCompletion(leafCobra("verify-visual [flags] <pattern>", "Launch the dev server, screenshot the live render, and verify it against a design (--against); --enqueue stages the gaps as a fix task.",
-			func(fs *pflag.FlagSet) {
-				fs.String("against", "", "The design/mockup image to verify the live render against (required).")
-				fs.String("url", "", "The dev-server URL to screenshot (default: the project's health_url, else http://localhost:3000).")
-				fs.String("serve", "", "Command that starts the dev server (default: the project's run_command).")
-				fs.Int("width", 1280, "Capture viewport width in px.")
-				fs.Bool("enqueue", false, "Stage the DIVERGES gaps as a plan-only fix task (review with `commandem queue`).")
-				fs.String("model", "", "Claude model for the verify (default: claude's own).")
-				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
-				fs.Bool("json", false, "Emit machine-readable JSON (verdict + gaps + staged run).")
-			}, cmdVerifyVisual)),
 		leafCobra("screenshots", "List recent screenshots, or --watch for new ones to analyze.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
@@ -1003,13 +992,6 @@ func subcommands() []*cobra.Command {
 				fs.Bool("list", false, "List trusted .env directories.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdEnv),
-		withProjectCompletion(leafCobra("changelog [flags] [<pattern>]",
-			"Generate a changelog from conventional commits.",
-			func(fs *pflag.FlagSet) {
-				fs.String("since", "", "Show commits since this tag.")
-				fs.Bool("unreleased", false, "Show only unreleased commits (since last tag).")
-				fs.Bool("json", false, "Emit machine-readable JSON.")
-			}, cmdChangelog)),
 		leafCobra("brief-me",
 			"Generate an AI daily briefing from your project state (reads state; not `brief`, which writes CLAUDE.md).",
 			func(fs *pflag.FlagSet) {
@@ -1069,22 +1051,6 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Skip the --commit confirmation.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdCommit)),
-		withProjectCompletion(leafCobra("testgap [flags] <pattern>",
-			"Find missing tests for recent changes (local model first).",
-			func(fs *pflag.FlagSet) {
-				fs.String("model", "", "LLM provider (empty = on-device-first: apple > local > gemini > openai > claude).")
-				fs.Bool("json", false, "Emit machine-readable JSON.")
-			}, cmdTestgap)),
-		leafCobra("eval [flags] \"<prompt>\"",
-			"Send a prompt to multiple models and compare outputs (dry-run by default).",
-			func(fs *pflag.FlagSet) {
-				fs.Bool("execute", false, "Actually send to all models (costs tokens).")
-				fs.String("models", "claude,gemini,openai", "Comma-separated models to query.")
-				fs.Int("max-tokens", 1000, "Maximum output tokens per model.")
-				fs.Bool("check", false, "Verify each provider is switch-ready instead of evaluating (no prompt needed).")
-				fs.Bool("live", false, "With --check, send a canary round-trip to each available provider.")
-				fs.Bool("json", false, "With --check, emit the provider statuses as JSON.")
-			}, cmdEval),
 		withProjectCompletion(leafCobra("eval-codebase [flags] [<pattern>]",
 			"Send a codebase summary to an LLM for independent quality assessment (dry-run by default).",
 			func(fs *pflag.FlagSet) {
