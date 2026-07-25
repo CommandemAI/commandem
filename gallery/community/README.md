@@ -27,7 +27,8 @@ Rules:
 
 - `<name>` can't shadow a builtin (the build skips it, on purpose).
 - Keep it a **coding** recipe &mdash; an analysis prompt (run against an existing
-  project) or a build-a-project **starter** (name it `site-*` / `app-*`).
+  project) or a build-a-project **starter** (name it `site-*` / `app-*` for a
+  web/service surface, or `research-*` for a reproducible-research repo).
 - No secrets in the template.
 
 `README.md` (this file) is ignored by the build; every other `*.md` is a recipe.
