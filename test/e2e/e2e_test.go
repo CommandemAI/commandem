@@ -1293,6 +1293,13 @@ func TestMeasure(t *testing.T) {
 		t.Errorf("measure --history (empty) exit %d:\n%s", code, out)
 	}
 
+	// --md on an empty record emits a regeneration hint comment, exit 0 (the
+	// README-table emitter must degrade cleanly on a fresh machine).
+	out, _, code = c.run("measure", "--history", "--md")
+	if code != 0 || !strings.Contains(out, "<!-- no measurements yet") {
+		t.Errorf("measure --history --md (empty) exit %d:\n%s", code, out)
+	}
+
 	// --costs: the free context-cost inventory (no provider calls). The managed
 	// block + builtin recipes must be present with positive token estimates.
 	out, _, code = c.run("measure", "--costs")

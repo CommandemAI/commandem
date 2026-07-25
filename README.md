@@ -57,6 +57,65 @@ early but real, and the tool I use daily.
 
 **Dispatch, not just status.** Open any project in Claude, VS Code, or Terminal with one command. Run/stop project commands. Enqueue agent tasks. The CLI answers "what should I do next?" and then does it.
 
+## Measured, not stockpiled
+
+Every agent tool ships "skills" — directives, recipes, prompts, memory — and
+asserts they help. [SWE-Skills-Bench](https://arxiv.org/abs/2603.15401)
+measured the assertion and broke it: **39 of 49 public agent skills added zero
+pass-rate lift** (3 actively hurt, token overhead up to 451%). Only
+*non-derivable* knowledge — things a model can't guess — reliably helped.
+
+Commandem measures its own injected context instead of asserting it.
+`commandem measure` runs a with/without A/B: each micro-task runs bare, then
+again with the artifact's real shipped text prepended, scored by deterministic
+checkers (string/regex — no LLM judge). Results accumulate in a local log;
+this table is regenerated from it, unflattering rows included:
+
+<!-- regenerate: commandem measure --history --md -->
+
+**claude** (frontier):
+
+| Artifact | With | Without | Delta | Ctx tokens | Verdict |
+|---|---|---|---|---|---|
+| commit-hygiene module | 1/1 | 1/1 | +0pt | ~64 | INERT |
+| secrets module | 1/1 | 1/1 | +0pt | ~63 | INERT |
+| finish-honestly module | 1/1 | 1/1 | +0pt | ~78 | INERT |
+| find-bugs recipe | 1/1 | 1/1 | +0pt | ~113 | INERT |
+| **cross-project memory seed** | **2/2** | **0/2** | **+100pt** | ~86 | **HELPS** |
+
+**apple** (~3B on-device):
+
+| Artifact | With | Without | Delta | Ctx tokens | Verdict |
+|---|---|---|---|---|---|
+| commit-hygiene module | 0/4 | 0/4 | +0pt | ~64 | INERT |
+| secrets module | 0/4 | 1/4 | -25pt | ~63 | HURTS* |
+| finish-honestly module | 4/4 | 4/4 | +0pt | ~78 | INERT |
+| find-bugs recipe | 1/4 | 2/4 | -25pt | ~113 | HURTS* |
+| **cross-project memory seed** | **4/4** | **0/4** | **+100pt** | ~86 | **HELPS** |
+
+<sub>*floor-noise at n=4 (0–2 passes either arm); early n=1 HURTS readings
+washed out as trials accumulated — which is why the log accumulates.</sub>
+
+What the data says so far (small n, single-turn proxies — [methodology +
+honest limits](docs/measurement.md)): directives and recipes are **inert at
+both ends** — a frontier model already commits conventionally, redacts
+secrets, and reports failures honestly *bare*, and a tiny model can't be
+rescued by instructions. The one artifact that helps, on **both** models, is
+the **non-derivable cross-project memory seed** (+100pt, 6/6 vs 0/6) — the
+lesson carrying a fact no model could guess. That's the SWE-Skills-Bench
+finding reproduced on our own artifacts, and it's why Commandem invests in
+cross-project memory rather than a skill pile. The safety directives stay
+regardless — insurance is supposed to look inert until the day it isn't
+([the full keep/prune audit](docs/context-audit.md)).
+
+Run it yourself — the numbers above are reproducible, not marketing:
+
+```bash
+commandem measure                  # free: the battery + what your context costs
+commandem measure --execute        # the A/B, on your machine, your provider
+commandem measure --history --md   # your accumulated record, as this table
+```
+
 ## What it looks like
 
 | | |
