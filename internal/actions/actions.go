@@ -58,25 +58,59 @@ func terminalScript(tag, doCmd string) string {
 end tell`, t, c, t)
 }
 
-// OpenClaude spawns a Terminal tab running `claude` in workingDir,
-// or activates an existing tab if one is already open for this
-// project (matched by custom title "commandem: <name>"). osascript
-// is the reliable cross-shell way to start an interactive command
-// in a new Terminal; it requires the one-time Terminal automation
+// inTmux reports whether commandem was invoked from inside a tmux session.
+func inTmux() bool { return os.Getenv("TMUX") != "" }
+
+// openInTmux opens `bareCmd` in a NEW tmux window (start dir workingDir, named
+// for the project) in the CURRENT session. This is the fix for a tmux-native
+// dev: `commandem open` from inside tmux lands where they actually work instead
+// of a foreign Terminal.app window (the audit's "the act layer doesn't live
+// where I do" gap). Returns the exit code.
+func openInTmux(workingDir, name, bareCmd string) int {
+	win := name
+	if len(win) > 24 {
+		win = win[:24]
+	}
+	out, err := runCombined("tmux", "new-window", "-c", workingDir, "-n", win, bareCmd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: tmux new-window failed: %s\n", strings.TrimSpace(string(out)))
+		return 1
+	}
+	fmt.Printf("commandem: opened %s in a new tmux window (%s).\n", name, workingDir)
+	return 0
+}
+
+// LaunchLine is the shell one-liner that starts a coding agent in workingDir:
+// `cd <dir> && exec <cmd>`. It's the payload for `open --print` (emit it for
+// your own keybind / tmux binding) AND what the Terminal.app path runs, so the
+// printed line and the spawned command never diverge. `bareCmd` is the agent's
+// own launch command ("claude", "codex ...").
+func LaunchLine(workingDir, bareCmd string) string {
+	return fmt.Sprintf("cd %s && exec %s", shellQuote(workingDir), bareCmd)
+}
+
+// OpenClaude opens `claude` in workingDir. Precedence: a tmux window when
+// invoked from tmux (lands in your multiplexer); else Commandem.app when it's
+// running; else a Terminal.app tab (reused/activated by the "commandem: <name>"
+// title). osascript is the reliable cross-shell way to start an interactive
+// command in a new Terminal; it needs the one-time Terminal automation
 // permission.
 func OpenClaude(workingDir, name string) int {
+	if claudebin.Path() == "" {
+		fmt.Fprintln(os.Stderr, "commandem: "+claudebin.NotFoundMsg+". Install Claude Code first.")
+		return 1
+	}
+	if inTmux() {
+		return openInTmux(workingDir, name, "claude")
+	}
 	if polarisAppRunning() {
 		if err := exec.Command("open", "commandem://open/"+name).Run(); err == nil {
 			fmt.Printf("commandem: opened %s in Commandem.app.\n", name)
 			return 0
 		}
 	}
-	if claudebin.Path() == "" {
-		fmt.Fprintln(os.Stderr, "commandem: "+claudebin.NotFoundMsg+". Install Claude Code first.")
-		return 1
-	}
 	tag := "commandem: " + name
-	shellCmd := fmt.Sprintf("cd %s && exec claude", shellQuote(workingDir))
+	shellCmd := LaunchLine(workingDir, "claude")
 	script := terminalScript(tag, shellCmd)
 	out, err := runCombined("osascript", "-e", script)
 	if err != nil {
@@ -106,10 +140,13 @@ func OpenAgent(workingDir, name string, agent agentcli.Agent) int {
 			agent.Label, agent.Bin, agent.Install)
 		return 1
 	}
+	if inTmux() {
+		return openInTmux(workingDir, name, agent.LaunchCommand())
+	}
 	tag := "commandem: " + name
 	// The agent command comes from the trusted built-in registry (not user
 	// input); only workingDir is shell-quoted.
-	shellCmd := fmt.Sprintf("cd %s && exec %s", shellQuote(workingDir), agent.LaunchCommand())
+	shellCmd := LaunchLine(workingDir, agent.LaunchCommand())
 	script := terminalScript(tag, shellCmd)
 	out, err := runCombined("osascript", "-e", script)
 	if err != nil {

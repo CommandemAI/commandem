@@ -124,6 +124,28 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 		return code
 	}
 
+	// --print: emit the shell one-liner (`cd <dir> && exec <agent>`) to stdout
+	// and spawn NOTHING. For a tmux/keyboard-native dev who wants to drive
+	// dispatch from their own binding: `$(commandem open <pat> --print)` or pipe
+	// it into a tmux/split. Applies to the coding-agent target only.
+	if printMode, _ := cmd.Flags().GetBool("print"); printMode {
+		if useCode || useTerminal {
+			fmt.Fprintln(os.Stderr, "commandem: --print applies to the agent target, not --code/--terminal.")
+			return 2
+		}
+		bare := "claude"
+		agent, err := agentcli.Resolve(agentFlag, match.AgentCLI)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 2
+		}
+		if agent.Name != agentcli.DefaultAgent {
+			bare = agent.LaunchCommand()
+		}
+		fmt.Println(actions.LaunchLine(match.WorkingDir, bare))
+		return 0
+	}
+
 	switch {
 	case useCode:
 		return actions.OpenCode(match.WorkingDir, match.Name)

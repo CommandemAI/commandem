@@ -62,7 +62,7 @@ Dispatch:
   deploy                 Run the pre-deploy readiness gate (git clean, tests, health), then the project's deploy_command.
   exec                   Run a shell command across projects in parallel and aggregate the output (the cross-project broadcast console). Or `exec <pattern> "<cmd>"`.
   next                   Dequeue + start the next queue_file entry for a project.
-  open                   Open a project in a coding agent (claude default), VS Code, or Terminal.
+  open                   Open a project in a coding agent (claude default), VS Code, or Terminal. From inside tmux, opens a new tmux window instead of Terminal.app.
   pull                   Run git pull across all (or one) registered project(s).
   rewind                 Branch a chat session rewound to before message N (edit/rewind engine).
   run                    Start a project's run_command (detached, in its own process group; not `runner`, the agent loop).
