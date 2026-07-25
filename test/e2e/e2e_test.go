@@ -738,7 +738,10 @@ func TestFleetLifecycle(t *testing.T) {
 					"run_id": "1700000000-aaa", "project": "remoteproj",
 					"task": "fix the retry race", "phase": "executing", "kind": "autopilot",
 				}},
-				"receipts": []any{},
+				"receipts": []map[string]any{{
+					"project": "remoteproj", "task": "add a health endpoint", "kind": "autopilot",
+					"reason": "done", "finished_at": time.Now().UTC().Format(time.RFC3339Nano),
+				}},
 			})
 		case "/api/dispatch":
 			var body struct {
@@ -795,6 +798,12 @@ func TestFleetLifecycle(t *testing.T) {
 	out, _, code = c.run("queue")
 	if code != 0 || !strings.Contains(out, "box:1700000000-aaa") || !strings.Contains(out, "remoteproj") {
 		t.Fatalf("queue missing folded remote run (exit %d):\n%s", code, out)
+	}
+
+	// activity folds the node's FINISHED-run receipt in, namespaced <node>:<proj>.
+	out, _, code = c.run("activity", "--json")
+	if code != 0 || !strings.Contains(out, "box:remoteproj") || !strings.Contains(out, "add a health endpoint") {
+		t.Fatalf("activity missing folded remote receipt (exit %d):\n%s", code, out)
 	}
 
 	// kill-through: kill --run <node>:<id> hits the node's dispatch, not local.

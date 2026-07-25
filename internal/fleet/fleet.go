@@ -249,8 +249,22 @@ type wireRun struct {
 	Live      string `json:"live"`
 }
 
+// wireReceipt mirrors the node's /api/queue "receipts" entries (agents.Receipt
+// on the node side). Only the fields the Mac's activity feed needs are decoded.
+type wireReceipt struct {
+	Project    string  `json:"project"`
+	Task       string  `json:"task"`
+	Kind       string  `json:"kind"`
+	Reason     string  `json:"reason"`
+	CostUSD    float64 `json:"cost_usd"`
+	Branch     string  `json:"branch"`
+	DiffStat   string  `json:"diff_stat"`
+	FinishedAt string  `json:"finished_at"`
+}
+
 type wireQueue struct {
-	Runs []wireRun `json:"runs"`
+	Runs     []wireRun     `json:"runs"`
+	Receipts []wireReceipt `json:"receipts"`
 }
 
 // RemoteRun is one run pulled from a node, ready to fold into the Mac's queue.
@@ -265,6 +279,21 @@ type RemoteRun struct {
 	Live      string
 	OutTokens int64
 	StartedAt time.Time
+}
+
+// RemoteReceipt is one FINISHED-run receipt pulled from a node, ready to fold
+// into the Mac's activity feed (the read-only "one queue, one attention view"
+// completion: the Mac sees a node's finished work, not just its live runs).
+type RemoteReceipt struct {
+	Node       string
+	Project    string
+	Task       string
+	Kind       string
+	Reason     string
+	CostUSD    float64
+	Branch     string
+	DiffStat   string
+	FinishedAt time.Time
 }
 
 // FanoutLimit bounds concurrent node pulls.
@@ -315,30 +344,40 @@ func FetchRuns(ctx context.Context, nodes []Node) ([]RemoteRun, map[string]error
 
 var httpClient = &http.Client{Timeout: nodeTimeout}
 
-func fetchOne(ctx context.Context, n Node) ([]RemoteRun, error) {
+// fetchQueue pulls + decodes a node's /api/queue once (runs AND receipts live in
+// the SAME response), so FetchRuns and FetchReceipts share one round-trip each.
+func fetchQueue(ctx context.Context, n Node) (wireQueue, error) {
 	cctx, cancel := context.WithTimeout(ctx, nodeTimeout)
 	defer cancel()
+	var q wireQueue
 	req, err := http.NewRequestWithContext(cctx, http.MethodGet, n.BaseURL+"/api/queue", nil)
 	if err != nil {
-		return nil, err
+		return q, err
 	}
 	req.Header.Set("Authorization", "Bearer "+n.Token)
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		return q, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusUnauthorized {
-		return nil, errors.New("unauthorized (check the node token)")
+		return q, errors.New("unauthorized (check the node token)")
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("node returned %s", resp.Status)
+		return q, fmt.Errorf("node returned %s", resp.Status)
 	}
-	var q wireQueue
 	// Cap the body: a node is a remote host we treat as offline-tolerant, so
 	// treat an oversized response as a fault rather than buffering it whole.
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxQueueBytes)).Decode(&q); err != nil {
-		return nil, fmt.Errorf("decode /api/queue: %w", err)
+		return q, fmt.Errorf("decode /api/queue: %w", err)
+	}
+	return q, nil
+}
+
+func fetchOne(ctx context.Context, n Node) ([]RemoteRun, error) {
+	q, err := fetchQueue(ctx, n)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]RemoteRun, 0, len(q.Runs))
 	for _, r := range q.Runs {
@@ -354,6 +393,56 @@ func fetchOne(ctx context.Context, n Node) ([]RemoteRun, error) {
 		out = append(out, rr)
 	}
 	return out, nil
+}
+
+// FetchReceipts pulls each node's FINISHED-run receipts from `GET
+// {node}/api/queue`, concurrently + per-node time-boxed, offline-tolerant (a bad
+// node is reported in the map and contributes nothing) -- the SAME discipline as
+// FetchRuns. The Node field is stamped so the activity fold-in can namespace the
+// event; a receipt with no finished_at is dropped (an undated event can't sort).
+func FetchReceipts(ctx context.Context, nodes []Node) ([]RemoteReceipt, map[string]error) {
+	var (
+		mu   sync.Mutex
+		out  []RemoteReceipt
+		errs = map[string]error{}
+	)
+	if len(nodes) == 0 {
+		return nil, errs
+	}
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(FanoutLimit)
+	for _, n := range nodes {
+		n := n
+		g.Go(func() error {
+			q, err := fetchQueue(gctx, n)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				errs[n.Name] = err
+				return nil // one bad node never fails the group
+			}
+			for _, rc := range q.Receipts {
+				if rc.FinishedAt == "" {
+					continue
+				}
+				t, e := time.Parse(time.RFC3339, rc.FinishedAt)
+				if e != nil {
+					// RFC3339Nano is what receipts serialize with; try it too.
+					if t, e = time.Parse(time.RFC3339Nano, rc.FinishedAt); e != nil {
+						continue
+					}
+				}
+				out = append(out, RemoteReceipt{
+					Node: n.Name, Project: rc.Project, Task: rc.Task, Kind: rc.Kind,
+					Reason: rc.Reason, CostUSD: rc.CostUSD, Branch: rc.Branch,
+					DiffStat: rc.DiffStat, FinishedAt: t,
+				})
+			}
+			return nil
+		})
+	}
+	_ = g.Wait()
+	return out, errs
 }
 
 // KillRemote sends a targeted kill to a node's dispatch surface:
