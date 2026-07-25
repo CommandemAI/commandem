@@ -56,6 +56,7 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 	maxTokens, _ := cmd.Flags().GetInt("max-tokens")
 	history, _ := cmd.Flags().GetBool("history")
 	costs, _ := cmd.Flags().GetBool("costs")
+	md, _ := cmd.Flags().GetBool("md")
 
 	kind, ok := measureKind(args)
 	if !ok {
@@ -68,7 +69,7 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 		return measureCosts(jsonOut)
 	}
 	if history {
-		return measureHistory(tasks, jsonOut)
+		return measureHistory(tasks, jsonOut, md)
 	}
 
 	if !execute {
@@ -194,7 +195,7 @@ func measurePlan(tasks []ctxeval.Task, trials int, model string, jsonOut bool) i
 // MODEL: a verdict is model-relative (the same directive can sit at ceiling on
 // a frontier model and at floor on an on-device one), so a pooled table would
 // average two different truths into a misleading one.
-func measureHistory(tasks []ctxeval.Task, jsonOut bool) int {
+func measureHistory(tasks []ctxeval.Task, jsonOut, md bool) int {
 	all := loadMeasurements()
 	byModel := map[string][]ctxeval.Result{}
 	for _, r := range all {
@@ -205,6 +206,28 @@ func measureHistory(tasks []ctxeval.Task, jsonOut bool) int {
 		models = append(models, m)
 	}
 	sort.Strings(models)
+
+	// --md: the same per-model record as a paste-ready markdown fragment, so
+	// the README's "Measured, not stockpiled" table is REGENERABLE from the
+	// accumulated log with one command instead of hand-maintained numbers.
+	if md && !jsonOut {
+		if len(all) == 0 {
+			fmt.Println("<!-- no measurements yet: run `commandem measure --execute` -->")
+			return 0
+		}
+		fmt.Printf("<!-- regenerate: commandem measure --history --md  (%d calls on file) -->\n", len(all))
+		for _, m := range models {
+			fmt.Printf("\n**%s** (%d calls):\n\n", m, len(byModel[m]))
+			fmt.Println("| Artifact | Kind | With | Without | Delta | Ctx tokens | Verdict |")
+			fmt.Println("|---|---|---|---|---|---|---|")
+			for _, s := range ctxeval.Summarize(byModel[m], tasks) {
+				fmt.Printf("| %s | %s | %d/%d | %d/%d | %+.0fpt | ~%d | %s |\n",
+					s.Artifact, s.Kind, s.WithPass, s.WithN, s.WithoutPass, s.WithoutN,
+					s.Delta, s.ContextTokens, s.Verdict)
+			}
+		}
+		return 0
+	}
 
 	if jsonOut {
 		perModel := map[string]any{}

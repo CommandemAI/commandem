@@ -571,7 +571,10 @@ section above or in `commandem <verb> -h`.
   apple model are different truths a pooled table would blur); `--costs`
   is the free context-cost inventory (per-module/prose/managed-block
   every-session tokens vs per-recipe on-invoke tokens -- the always-on
-  block is the budget to watch, ~1.2k tokens). First accumulated data
+  block is the budget to watch, ~1.2k tokens); `--history --md` emits the
+  paste-ready markdown the README's "Measured, not stockpiled" section
+  regenerates from (the public showcase artifact stays honest because its
+  table is derived from the log, unflattering rows included). First accumulated data
   (claude + apple, small n): directive/recipe artifacts inert at BOTH
   ends (frontier doesn't need them, tiny can't be rescued) while the
   NON-DERIVABLE memory seed helps everywhere (+100pt, 6/6 vs 0/6) --
