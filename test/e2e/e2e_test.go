@@ -1293,6 +1293,32 @@ func TestMeasure(t *testing.T) {
 		t.Errorf("measure --history (empty) exit %d:\n%s", code, out)
 	}
 
+	// --costs: the free context-cost inventory (no provider calls). The managed
+	// block + builtin recipes must be present with positive token estimates.
+	out, _, code = c.run("measure", "--costs")
+	if code != 0 || !strings.Contains(out, "FULL managed CLAUDE.md block") || !strings.Contains(out, "recipe: find-bugs") {
+		t.Fatalf("measure --costs exit %d:\n%s", code, out)
+	}
+	out, _, code = c.run("measure", "--costs", "--json")
+	if code != 0 {
+		t.Fatalf("measure --costs --json exit %d:\n%s", code, out)
+	}
+	var costs struct {
+		ManagedBlockTokens int `json:"managed_block_tokens"`
+		Costs              []struct {
+			Artifact string `json:"artifact"`
+			Tokens   int    `json:"tokens"`
+			When     string `json:"when"`
+		} `json:"costs"`
+	}
+	if err := json.Unmarshal([]byte(out), &costs); err != nil {
+		t.Fatalf("measure --costs --json invalid: %v\n%s", err, out)
+	}
+	if costs.ManagedBlockTokens <= 0 || len(costs.Costs) < 10 {
+		t.Errorf("costs = block %d tokens, %d rows; want positive block + modules+recipes rows",
+			costs.ManagedBlockTokens, len(costs.Costs))
+	}
+
 	// Unknown subject -> usage, exit 2.
 	if _, _, code = c.run("measure", "bogus-kind"); code != 2 {
 		t.Errorf("measure bogus-kind exit = %d, want 2", code)

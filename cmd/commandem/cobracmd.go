@@ -1094,7 +1094,8 @@ func subcommands() []*cobra.Command {
 				fs.Int("trials", 1, "Trials per (task, arm) this run.")
 				fs.String("model", "auto", "Provider under measurement: claude, gemini, openai, local, apple, or auto (routed quality-first).")
 				fs.Int("max-tokens", 800, "Maximum output tokens per call.")
-				fs.Bool("history", false, "Summarize ALL accumulated measurements (measurements.jsonl).")
+				fs.Bool("history", false, "Summarize ALL accumulated measurements (measurements.jsonl), grouped per model.")
+				fs.Bool("costs", false, "Free context-cost inventory: what each artifact adds per session vs per invoke.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdMeasure),
 			"measure A/Bs the context commandem INJECTS -- each micro-task runs bare and\n"+
