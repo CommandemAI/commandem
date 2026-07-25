@@ -36,13 +36,14 @@ func focusWindow() time.Duration {
 	return defaultFocusWindow
 }
 
-// Stall policy. A "stalled" Claude session is one that needs a push: either an
-// owned commandem chat left waiting on you past a flat window, or a
-// recently-quiet session that appears abandoned mid-turn. It rides the existing
-// attention pipeline (Bucket -> notify/triggers) rather than a new event
-// source. defaultStallWindow is >= the focus window on purpose: a normal
-// mid-conversation pause must NOT alarm (that stays ambient-active), only an
-// AGED wait escalates.
+// Stall policy. A "stalled" Claude session is one that is genuinely STUCK -- YOU
+// spoke last and the agent went silent past its window (see stalledSession). A
+// PARKED session (agent finished, waiting on your reply) is deliberately NOT
+// stalled: flagging those flooded the attention view for a heavy Claude user
+// (the audit's #1 finding). It rides the existing attention pipeline (Bucket ->
+// notify/triggers) rather than a new event source. defaultStallWindow is >= the
+// focus window on purpose: a normal mid-conversation pause must NOT alarm (that
+// stays ambient-active), only an aged silence escalates.
 const defaultStallWindow = 30 * time.Minute
 
 // stallMaxAge bounds the stall signal above: a session quiet longer than this
@@ -121,44 +122,45 @@ func stallElapsed(p project.Project, now time.Time) time.Duration {
 	return 0
 }
 
-// stalledSession reports whether a Claude session needs a push. Two cases:
-//   - Owned wait: a commandem chat finished Claude's turn and has waited past the
-//     flat stallWindow (but < stallMaxAge). WaitingSince is the wait clock.
-//   - Abandoned mid-turn: a recently-quiet session (parsed LastRole/LastTurnAt),
-//     not covered by an in-flight run, idle past the window. The window is
-//     model-tiered only when YOU spoke last (the agent should be responding);
-//     when the AGENT spoke last (it's waiting on you), the flat floor applies.
+// stalledSession reports whether a Claude session is genuinely STUCK and needs a
+// push. A session is stalled ONLY when YOU spoke last and the agent -- which
+// should be responding -- has gone silent past the model-tiered window: it may
+// be wedged or crashed, and `commandem nudge` can restart it.
 //
-// A fresh WaitingInput with no aging is deliberately NOT stalled -- that stays
-// ambient-active, never attention. Inputs are stamped by
-// snapshot.mergeStallInputs; the predicate is pure (now injected) for testing.
+// What is DELIBERATELY NOT stalled: a PARKED session, where the turn is complete
+// and the ball is in your court. Two shapes of parked, both excluded:
+//   - WaitingInput: an owned chat proxy that finished a turn and is waiting for
+//     your next message.
+//   - LastRole == "assistant": any session where the agent spoke last.
+//
+// These were the old "owned wait" / flat-floor cases. Flagging them as "needs
+// you" was the audit's #1 finding: a heavy Claude user parks many sessions after
+// reading a reply, so the flagship attention view -- "here are the 3 things that
+// need you" -- was majority false-positive on the morning open (parked sessions
+// even sorted to the TOP at urgency 90). Parked sessions stay fully visible in
+// `sessions` and the sidebar; they simply don't claim urgent attention. (A
+// blocked Allow/Deny gate is a separate, higher-urgency signal: PendingApprovals.)
+//
+// Inputs are stamped by snapshot.mergeStallInputs; the predicate is pure (now
+// injected) for testing.
 func stalledSession(p project.Project, now time.Time) bool {
 	if p.Claude == nil {
 		return false
 	}
-	if p.Claude.WaitingInput {
-		since := p.Claude.WaitingSince
-		if since.IsZero() {
-			since = p.Claude.LastActivity
-		}
-		if since.IsZero() {
-			return false
-		}
-		d := now.Sub(since)
-		return d > stallWindow() && d < stallMaxAge
+	// Parked: waiting for YOUR input, or the agent spoke last. Not stalled.
+	if p.Claude.WaitingInput || p.Claude.LastRole != "user" {
+		return false
 	}
-	if p.Claude.LastRole == "" || p.Claude.LastTurnAt.IsZero() || inFlightAgent(p) {
+	if p.Claude.LastTurnAt.IsZero() || inFlightAgent(p) {
 		return false
 	}
 	d := now.Sub(p.Claude.LastTurnAt)
 	if d < 0 || d >= stallMaxAge {
 		return false
 	}
-	win := stallWindow() // agent spoke last -> waiting on you -> flat floor
-	if p.Claude.LastRole == "user" {
-		win = stallWindowForModel(p.Claude.LastModel) // agent should respond -> tiered
-	}
-	return d > win
+	// You spoke last -> the agent should be responding -> tiered by model (a fast
+	// model's silence is suspicious sooner than a deep one's).
+	return d > stallWindowForModel(p.Claude.LastModel)
 }
 
 // Stalled reports whether the project's Claude session needs a push (see
