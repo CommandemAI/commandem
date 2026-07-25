@@ -50,12 +50,18 @@ enum CommandemAgentRuns {
         }
     }
 
+    // Wrapped is the object envelope `queue --json` emits ({"runs":[...]}),
+    // matching the --json "object with a named key" convention (and the web
+    // /api/queue shape). Decoded tolerantly alongside the legacy bare array so
+    // an older CLI (bare array) and a newer one (object) both parse -- no
+    // lockstep release needed, the same migration sessions --json used.
+    private struct Wrapped: Decodable { let runs: [Run] }
+
     static func list(commandemPath: String?) async -> [Run] {
         let r = await CommandemExec.capture(commandemPath: commandemPath,
                                           ["queue", "--json"])
-        guard r.ok, let data = r.output.data(using: .utf8),
-              let runs = decodeJSON([Run].self, from: data, context: "queue")
-        else { return [] }
-        return runs
+        guard r.ok, let data = r.output.data(using: .utf8) else { return [] }
+        if let w = try? JSONDecoder().decode(Wrapped.self, from: data) { return w.runs }
+        return decodeJSON([Run].self, from: data, context: "queue") ?? []
     }
 }
