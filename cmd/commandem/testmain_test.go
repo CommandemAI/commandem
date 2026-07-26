@@ -23,5 +23,24 @@ func TestMain(m *testing.M) {
 			}
 		}
 	}
-	os.Exit(m.Run())
+	// Hermetic HOME for the whole package -- the same leak class as GIT_*,
+	// caught the same way (by it happening): tests here call production code
+	// in-process (execVerb), and any verb that touches the registry or state
+	// resolves the REAL support dir unless HOME is redirected. new_test's
+	// fixtures (testproj/goproj/existing) were silently registering into the
+	// user's live registry on every `go test` run -- and every pre-commit --
+	// until they surfaced in the actual app's sidebar. Tests that need a
+	// specific HOME still t.Setenv over this. The COMMANDEM_HOME/POLARIS_HOME
+	// overrides are cleared too (they outrank HOME in support.Dir).
+	os.Unsetenv("COMMANDEM_HOME")
+	os.Unsetenv("POLARIS_HOME")
+	tmp, err := os.MkdirTemp("", "commandem-cmd-test-home-*")
+	if err == nil {
+		os.Setenv("HOME", tmp)
+	}
+	code := m.Run()
+	if tmp != "" {
+		os.RemoveAll(tmp) // os.Exit skips defers; clean up explicitly
+	}
+	os.Exit(code)
 }

@@ -547,6 +547,15 @@ final class CommandemChat {
         if let sid = sessionID, !messages.isEmpty {
             ChatTranscriptCache.set(sid, messages)
         }
+        // Vanish breadcrumb: every path that can blank a visible transcript
+        // names itself (2026-07-26 field report: "the chat disappeared for a
+        // while then came back" with no user action -- the cause was not
+        // reproducible from theory, so each clear logs; read via
+        // `log show --process Commandem` or Console).
+        if !messages.isEmpty {
+            NSLog("commandem-chat: transcript cleared for %@ (start/restart, resume=%@, %d msgs)",
+                  project, resume ?? "<fresh>", messages.count)
+        }
         messages.removeAll()
         filesTouched = []  // rebuilt below if a cached transcript is restored
         // Reset the replay buffers + the truncation flag on (re)start. Without
@@ -1598,6 +1607,8 @@ final class CommandemChat {
             if messagesMatch(messages, historyBuffer) {
                 historyBuffer.removeAll() // identical -> keep the instant preload
             } else {
+                NSLog("commandem-chat: transcript replaced for %@ (replay mismatch: preload %d msgs vs replay %d)",
+                      startedProject ?? "?", messages.count, historyBuffer.count)
                 messages.removeAll()
                 flushHistory()            // changed -> authoritative replay wins
             }

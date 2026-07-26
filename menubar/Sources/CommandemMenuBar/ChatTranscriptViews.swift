@@ -843,6 +843,13 @@ struct ChatTranscriptView: View, Equatable {
             // cancels on a project switch and re-arms for the new pane, so
             // every switch gets the cheap 12-row frame, then the full clamp
             // 120ms later with the bottom anchor re-asserted.
+            .onDisappear {
+                // Vanish breadcrumb (see CommandemChat.start's): a transcript
+                // leaving the hierarchy OUTSIDE a project switch is the
+                // identity-churn signature -- this plus the clear logs
+                // separate "view torn down" from "messages emptied".
+                NSLog("commandem-chat: transcript view for %@ left the hierarchy", project)
+            }
             .task(id: project) {
                 fastFirstPaint = true
                 try? await Task.sleep(nanoseconds: 120_000_000)

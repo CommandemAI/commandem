@@ -1518,6 +1518,16 @@ struct CommandemWindowView: View {
                     ? "\(model.attentionProjects.count)" : nil
             }
         }
+        // WINDOW-WIDE folder drop: register + open. The sidebar List has its
+        // own targeted drop (accent ring); this outer catch-all exists because
+        // a user's mental model is "drop the folder into Commandem" -- and a
+        // drop landing on the detail pane used to hit NO handler, so the drag
+        // just raised the window and nothing happened (reported exactly that
+        // way). Same handler; the sidebar's inner onDrop wins inside its area.
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+            handleProjectDrop(providers)
+            return true
+        }
         .onChange(of: selection) { sel in
             // Mirror the selection for the launch-restore fallback (see the
             // lastSelectionRaw declaration). Never cleared on nil: "last
@@ -1606,13 +1616,18 @@ struct CommandemWindowView: View {
         .onAppear { recomputeGroups() }
         .onChange(of: model.pendingNavigation) { nav in
             guard let nav, !nav.isEmpty else { return }
-            model.pendingNavigation = nil
-            if model.projects.contains(where: { $0.name == nav }) {
-                selection = nav
-            } else if let match = model.projects.first(where: {
-                $0.name.localizedCaseInsensitiveContains(nav)
-            }) {
-                selection = match.name
+            // Consume ONLY when satisfiable. A just-registered project (dock
+            // folder drop) isn't in model.projects until the next snapshot
+            // tick, and the old clear-then-match dropped the request on the
+            // floor -- the drop registered but the window stayed on the old
+            // project. Left pending, the projects onChange below retries.
+            if navigateToProject(nav) { model.pendingNavigation = nil }
+        }
+        .onChange(of: model.projects.count) { _ in
+            // Retry a pending navigation once the snapshot carries the
+            // project (the second half of the dock-drop fix above).
+            if let nav = model.pendingNavigation, navigateToProject(nav) {
+                model.pendingNavigation = nil
             }
         }
         .onChange(of: model.pendingMonitor) { want in
@@ -2002,6 +2017,23 @@ struct CommandemWindowView: View {
             p, statusMode: sidebarStatusRaw,
             attention: model.attentionNames.contains(p.name),
             active: model.activeNames.contains(p.name))
+    }
+
+    /// navigateToProject selects a project by exact name, else unique
+    /// case-insensitive substring. Returns false when no match exists yet
+    /// (the caller keeps the request pending -- see the dock-drop race).
+    private func navigateToProject(_ nav: String) -> Bool {
+        if model.projects.contains(where: { $0.name == nav }) {
+            selection = nav
+            return true
+        }
+        if let match = model.projects.first(where: {
+            $0.name.localizedCaseInsensitiveContains(nav)
+        }) {
+            selection = match.name
+            return true
+        }
+        return false
     }
 
     // rowMenu is the per-project right-click menu - the same verbs the

@@ -177,6 +177,17 @@ final class CommandemModel {
             flash("Drop a folder to add it as a project")
             return
         }
+        // Already registered? Just open it -- re-running `add` on a known
+        // project errors, and the drop gesture means "take me there".
+        let std = URL(fileURLWithPath: path).standardizedFileURL.path
+        if let existing = projects.first(where: {
+            URL(fileURLWithPath: ($0.workingDir as NSString).expandingTildeInPath)
+                .standardizedFileURL.path == std
+        }) {
+            pendingNavigation = existing.name
+            flash("Opening \(existing.name)")
+            return
+        }
         let name = (path as NSString).lastPathComponent
         let p = commandemPath
         Task {
@@ -190,6 +201,11 @@ final class CommandemModel {
             let add = await CommandemExec.capture(commandemPath: p, ["add", path])
             if add.ok {
                 flash("Added \(name)")
+                // Open what was just added (sticky: consumed once the next
+                // snapshot carries the project). The sidebar drop used to
+                // register WITHOUT navigating, which read as "nothing
+                // happened" until the row eventually appeared.
+                pendingNavigation = name
             } else {
                 flash("Couldn't add \(name): \(add.combined.prefix(90))")
             }
