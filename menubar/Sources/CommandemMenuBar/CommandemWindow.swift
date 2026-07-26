@@ -1623,6 +1623,7 @@ struct CommandemWindowView: View {
             case "commandCenter": showCommandCenter = true
             case "brief": showBrief = true
             case "discover": showDiscover = true
+            case "changelog": showChangelog = true
             case "insights": showInsights = true
             case "roadmapBoard": showRoadmapBoard = true
             case "manageGroups": showManageGroups = true

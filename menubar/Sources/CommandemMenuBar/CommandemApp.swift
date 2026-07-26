@@ -754,6 +754,15 @@ struct MenuContent: View {
                 Label("Relaunch to update", systemImage: "arrow.clockwise.circle")
             }
         }
+        // Always-available changelog (opt-in reading; the update banner links
+        // it too, but release notes shouldn't vanish between updates).
+        Button {
+            model.pendingWindowCommand = "changelog"
+            CommandemAppControl.restoreFromTray()
+            CommandemApp.raiseOrOpen(openWindow)
+        } label: {
+            Label("What's new", systemImage: "sparkles")
+        }
 
         // Primary action sits right after the status row, not buried
         // below the dashboard - it's the most-used entry point.
