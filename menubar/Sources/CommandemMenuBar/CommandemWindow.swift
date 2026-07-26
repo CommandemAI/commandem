@@ -2037,6 +2037,32 @@ struct CommandemWindowView: View {
             model.flash("Snoozed \(p.name) 24h")
         }
         Divider()
+        // Per-project landing view: "beacon always opens on Roadmap" as a
+        // setting instead of a habit. "Last used" (the default) keeps the
+        // long-standing reopen-where-you-were behavior.
+        Menu("Default view") {
+            let current = ProjectDefaultViewPrefs.tab(for: p.name)
+            Button {
+                ProjectDefaultViewPrefs.set(nil, for: p.name)
+                model.flash("\(p.name) reopens on its last-used view")
+            } label: {
+                if current == nil { Label("Last used", systemImage: "checkmark") }
+                else { Text("Last used") }
+            }
+            Divider()
+            ForEach(ProjectDetailView.Tab.allCases, id: \.self) { t in
+                Button {
+                    ProjectDefaultViewPrefs.set(t, for: p.name)
+                    // Apply live too -- setting a default then switching to
+                    // the project and NOT seeing it would read as broken.
+                    chatRegistry.viewState(for: p.name).tab = t
+                    model.flash("\(p.name) opens on \(t.rawValue)")
+                } label: {
+                    if current == t { Label(t.rawValue, systemImage: "checkmark") }
+                    else { Text(t.rawValue) }
+                }
+            }
+        }
         Menu("Group") {
             if availableGroups.isEmpty {
                 Text("No groups yet")
