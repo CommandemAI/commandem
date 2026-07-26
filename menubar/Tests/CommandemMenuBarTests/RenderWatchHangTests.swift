@@ -75,3 +75,34 @@ final class RenderWatchHangTests: XCTestCase {
                        "even a sub-second threshold must not fire on a responsive main")
     }
 }
+
+// STALL tier policy (the sub-HANG gap the 2026-07-26 switch-probe session
+// exposed: 1-4.9s wedges were invisible and unsampleable after the fact).
+extension RenderWatchHangTests {
+    func testStallLogsAtThresholdButNeverUnderOrWhenHangOwned() {
+        XCTAssertTrue(RenderWatch.shouldLogStall(duration: 1.0, threshold: 1, hangReported: false))
+        XCTAssertTrue(RenderWatch.shouldLogStall(duration: 4.9, threshold: 1, hangReported: false))
+        XCTAssertFalse(RenderWatch.shouldLogStall(duration: 0.9, threshold: 1, hangReported: false),
+                       "sub-threshold service is normal, not a stall")
+        XCTAssertFalse(RenderWatch.shouldLogStall(duration: 7, threshold: 1, hangReported: true),
+                       "a HANG-reported episode logs as HANG + recovery, never twice")
+        XCTAssertFalse(RenderWatch.shouldLogStall(duration: 3, threshold: 0, hangReported: false),
+                       "0 disables the tier")
+    }
+
+    func testStallSampleOncePerEpisodeWithCooldown() {
+        let now = Date()
+        XCTAssertTrue(RenderWatch.shouldSampleStall(since: 1.5, threshold: 1, alreadySampled: false,
+                                                    lastSample: nil, cooldown: 180, now: now))
+        XCTAssertFalse(RenderWatch.shouldSampleStall(since: 2.5, threshold: 1, alreadySampled: true,
+                                                     lastSample: nil, cooldown: 180, now: now),
+                       "one capture per wedge")
+        XCTAssertFalse(RenderWatch.shouldSampleStall(since: 1.5, threshold: 1, alreadySampled: false,
+                                                     lastSample: now.addingTimeInterval(-60), cooldown: 180, now: now),
+                       "cooldown holds across episodes so a recurring stall can't spam captures")
+        XCTAssertTrue(RenderWatch.shouldSampleStall(since: 1.5, threshold: 1, alreadySampled: false,
+                                                    lastSample: now.addingTimeInterval(-200), cooldown: 180, now: now))
+        XCTAssertFalse(RenderWatch.shouldSampleStall(since: 0.4, threshold: 1, alreadySampled: false,
+                                                     lastSample: nil, cooldown: 180, now: now))
+    }
+}
